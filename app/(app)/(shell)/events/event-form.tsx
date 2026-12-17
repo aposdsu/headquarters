@@ -39,7 +39,13 @@ import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
 import type { UploadSettings } from "@/lib/uploads";
 import { cn, within15s } from "@/lib/utils";
 import { Page } from "../../_shell/page-frame";
-import { create, finishImageUpload, startImageUpload, update } from "./actions";
+import {
+  create,
+  finishImageUpload,
+  linkPreview,
+  startImageUpload,
+  update,
+} from "./actions";
 import { NeedsJavaScript } from "./needs-javascript";
 
 // The event form, after Google Calendar's: "New event" opens it empty with
@@ -643,6 +649,7 @@ function FormBody({
                   onChange={edit(setDescription)}
                   placeholder="What to bring, where to meet, who to ask."
                   uploadImage={uploadImage}
+                  readPreview={linkPreview}
                 />
               </div>
             </div>

@@ -1,7 +1,7 @@
 // Acceptance tests for the setup checklist, server side: when each step counts
 // as done, who the two leader choices go to, and the permissions finishing
-// gives. Vitest + PGlite. The screens are in setup-checklist.spec.ts and
-// setup-checklist.switches-off.spec.ts (Playwright). Finishing gives real
+// gives. Vitest + PGlite. The screens are in setup-checklist.alone.spec.ts and
+// setup-checklist.alone.switches-off.spec.ts (Playwright). Finishing gives real
 // permissions, so what exactly it gives is tested here, where each test has its
 // own database, and not in the browser.
 //

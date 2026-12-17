@@ -7,6 +7,7 @@ import {
 import {
   GITHUB_PORT,
   GOOGLE_PORT,
+  LINK_PORT,
   NEON_PORT,
   OFF_PORT,
   PORT,
@@ -24,7 +25,7 @@ import {
 // up before review.
 // Specs import `test` from tests/support/test.ts, which checks every page with axe.
 //
-// Servers (ports 3100 to 3106, or from E2E_PORT: tests/support/ports.ts):
+// Servers (ports 3100 to 3107, or from E2E_PORT: tests/support/ports.ts):
 // - the app on PORT;
 // - a second app on OFF_PORT with every feature switch off, for the short set
 //   of tests that check a switched-off feature looks like it doesn't exist. Those
@@ -34,7 +35,10 @@ import {
 //   (tests/acceptance/fake-google-server.ts). The app swaps Google's
 //   addresses for it only when APP_TEST_PAGES=1 (server/google/urls.ts);
 // - the fake GitHub on GITHUB_PORT that bug reports are filed with
-//   (tests/acceptance/fake-github-server.ts), under the same rule.
+//   (tests/acceptance/fake-github-server.ts), under the same rule;
+// - the fake web on LINK_PORT that pasted links are read from
+//   (tests/acceptance/fake-link-server.ts): with APP_TEST_PAGES=1 the app
+//   connects every host ending in .test to LINK_TEST_ADDRESS.
 const ci = Boolean(process.env.CI);
 
 // Made-up values for the e2e server only; the sign-in helper in
@@ -59,6 +63,8 @@ const SERVER_ENV = {
   GITHUB_APP_ID,
   GITHUB_APP_PRIVATE_KEY,
   GITHUB_APP_REPOSITORY,
+  // The fake web (tests/acceptance/fake-link-server.ts) for hosts ending in .test.
+  LINK_TEST_ADDRESS: `127.0.0.1:${LINK_PORT}`,
   // The fake Neon (tests/acceptance/fake-neon-server.ts) the System page reads.
   NEON_API_URL: `${neonURL}/api/v2`,
   NEON_API_KEY: "e2e-neon-key",
@@ -82,6 +88,23 @@ const SERVER_ENV = {
 // Set here so the web server and the test workers both inherit them.
 Object.assign(process.env, E2E_ENV);
 
+// Specs that change something the whole chapter shares (two-step sign-in, the
+// chapter's name and settings, feature switches) are named *.alone.spec.ts or
+// *.alone.switches-off.spec.ts. They run one at a time, after every other spec,
+// so no test sees another's change. CI gives each of their projects a runner,
+// and a database, of its own.
+const ALONE = /\.alone(\.switches-off)?\.spec\.ts$/;
+
+// Phones are designed at 390px wide.
+const phone = {
+  ...devices["Pixel 7"],
+  viewport: { width: 390, height: 844 },
+};
+const desktop = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 1280, height: 800 },
+};
+
 export default defineConfig({
   testDir: "tests/acceptance",
   testMatch: "**/*.spec.ts",
@@ -95,17 +118,23 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
+    { name: "phone", testIgnore: ALONE, use: phone },
+    { name: "desktop", testIgnore: ALONE, use: desktop },
+    // The dependencies keep a full local run, which has one database, from
+    // starting these beside the specs above or beside each other.
     {
-      // Phones are designed at 390px wide.
-      name: "phone",
-      use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+      name: "phone-alone",
+      testMatch: ALONE,
+      workers: 1,
+      dependencies: ["phone", "desktop"],
+      use: phone,
     },
     {
-      name: "desktop",
-      use: {
-        ...devices["Desktop Chrome"],
-        viewport: { width: 1280, height: 800 },
-      },
+      name: "desktop-alone",
+      testMatch: ALONE,
+      workers: 1,
+      dependencies: ["phone", "desktop", "phone-alone"],
+      use: desktop,
     },
   ],
   // Started in order: locally the first one builds, so the second only starts.
@@ -136,6 +165,12 @@ export default defineConfig({
         PORT: String(GITHUB_PORT),
         FAKE_GITHUB_PRIVATE_KEY: GITHUB_APP_PRIVATE_KEY,
       },
+      reuseExistingServer: !ci,
+    },
+    {
+      command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-link-server.ts`,
+      url: `http://127.0.0.1:${LINK_PORT}/__fake/health`,
+      env: { PORT: String(LINK_PORT) },
       reuseExistingServer: !ci,
     },
     {

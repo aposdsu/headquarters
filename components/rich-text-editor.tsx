@@ -18,14 +18,21 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { Tooltip } from "@/components/ui/tooltip";
+import {
+  htmlWithoutCards,
+  useLinkCards,
+  type ReadPreview,
+} from "@/components/rich-text-link-cards";
 import { RICH_TEXT } from "@/components/rich-text-style";
+import { TYPE } from "@/components/ui/type";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 
 // Rich-text editor: a toolbar over a text area the browser edits itself
 // (contenteditable), so no editor package is needed. What it holds is HTML,
 // sanitised again by the server before it's saved; pasted HTML is sanitised
-// as it comes in. Images upload as files and sit in the text by id.
+// as it comes in. Images upload as files and sit in the text by id. A link
+// pasted on its own gets a preview card (rich-text-link-cards.tsx).
 
 // The toolbar's buttons, in groups.
 const COMMANDS = [
@@ -72,6 +79,7 @@ export function RichTextEditor({
   onChange,
   placeholder,
   uploadImage,
+  readPreview,
 }: {
   id: string;
   label: string;
@@ -80,6 +88,8 @@ export function RichTextEditor({
   onChange: (html: string) => void;
   placeholder?: string;
   uploadImage: UploadImage;
+  /** Reads a pasted link's preview; without it, pasted links get no card. */
+  readPreview?: ReadPreview;
 }) {
   const area = useRef<HTMLDivElement>(null);
   const saved = useRef<Range | null>(null);
@@ -88,22 +98,24 @@ export function RichTextEditor({
   const [address, setAddress] = useState("");
   const [empty, setEmpty] = useState(!initialHtml);
 
-  useEffect(() => {
-    if (!area.current) return;
-    area.current.innerHTML = initialHtml;
-    // New lines are paragraphs, as the saved HTML has them.
-    document.execCommand("defaultParagraphSeparator", false, "p");
-    // Only once: the editor owns its text after it opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const changed = () => {
-    const html = area.current?.innerHTML ?? "";
+    const html = area.current ? htmlWithoutCards(area.current) : "";
     setEmpty(
       !area.current?.textContent?.trim() && !/<(img|table)\b/.test(html),
     );
     onChange(html);
   };
+  const links = useLinkCards(area, readPreview, changed);
+
+  useEffect(() => {
+    if (!area.current) return;
+    area.current.innerHTML = initialHtml;
+    // New lines are paragraphs, as the saved HTML has them.
+    document.execCommand("defaultParagraphSeparator", false, "p");
+    links.open();
+    // Only once: the editor owns its text after it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Toolbar buttons work on the text area's selection; with none yet, the
   // caret goes to the end first.
@@ -218,118 +230,134 @@ export function RichTextEditor({
   };
 
   return (
-    <div
-      className={cn(
-        fieldClass(),
-        "h-auto px-0 has-[[role=textbox]:focus]:border-[var(--focus-ring)] has-[[role=textbox]:focus]:outline-2 has-[[role=textbox]:focus]:outline-[var(--focus-ring)] md:h-auto lg:h-auto",
-      )}
-    >
+    <>
       <div
-        role="toolbar"
-        aria-label={`${label} formatting`}
-        aria-controls={id}
-        onKeyDown={moveInToolbar}
-        className="flex items-center gap-0.5 overflow-x-auto rounded-t-md border-b border-border-muted bg-canvas-subtle p-1"
-      >
-        {COMMANDS.map((group, g) => (
-          <div key={g} className="flex items-center gap-0.5">
-            {g > 0 && (
-              <span
-                aria-hidden
-                className="mx-1 h-5 w-px shrink-0 bg-border-default"
-              />
-            )}
-            {group.map((c) => {
-              // One tab stop: the first button.
-              const tabIndex = c.label === "Bold" ? 0 : -1;
-              return (
-                <Tooltip key={c.label} label={c.label}>
-                  <Button
-                    variant="invisible"
-                    size="icon"
-                    aria-label={c.label}
-                    tabIndex={tabIndex}
-                    // Keeps the text area's selection.
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => run(c.label)}
-                  >
-                    <c.icon aria-hidden />
-                  </Button>
-                </Tooltip>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-      {linking && (
-        <div className="flex items-center gap-2 border-b border-border-muted p-2">
-          <input
-            aria-label="Link address"
-            type="url"
-            autoFocus
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addLink();
-              }
-              if (e.key === "Escape") setLinking(false);
-            }}
-            placeholder="https://"
-            className={fieldClass()}
-          />
-          <Button onClick={addLink}>Add link</Button>
-        </div>
-      )}
-      <div className="relative">
-        {empty && placeholder && (
-          <p
-            aria-hidden
-            className="pointer-events-none absolute top-2 left-3 text-fg-muted"
-          >
-            {placeholder}
-          </p>
+        className={cn(
+          fieldClass(),
+          "h-auto px-0 has-[[role=textbox]:focus]:border-[var(--focus-ring)] has-[[role=textbox]:focus]:outline-2 has-[[role=textbox]:focus]:outline-[var(--focus-ring)] md:h-auto lg:h-auto",
         )}
+      >
         <div
-          ref={area}
-          id={id}
-          role="textbox"
-          aria-label={label}
-          aria-multiline
-          contentEditable
-          suppressContentEditableWarning
-          onInput={changed}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-              e.preventDefault();
-              openLink();
-            }
-          }}
-          onPaste={(e) => {
-            const html = e.clipboardData.getData("text/html");
-            if (!html) return;
-            e.preventDefault();
-            document.execCommand("insertHTML", false, sanitizeRichText(html));
-            changed();
-          }}
-          className={cn(
-            "max-h-[calc(16lh+16px)] min-h-[calc(5lh+16px)] overflow-y-auto px-3 py-2 outline-none",
-            RICH_TEXT,
+          role="toolbar"
+          aria-label={`${label} formatting`}
+          aria-controls={id}
+          onKeyDown={moveInToolbar}
+          className="flex items-center gap-0.5 overflow-x-auto rounded-t-md border-b border-border-muted bg-canvas-subtle p-1"
+        >
+          {COMMANDS.map((group, g) => (
+            <div key={g} className="flex items-center gap-0.5">
+              {g > 0 && (
+                <span
+                  aria-hidden
+                  className="mx-1 h-5 w-px shrink-0 bg-border-default"
+                />
+              )}
+              {group.map((c) => {
+                // One tab stop: the first button.
+                const tabIndex = c.label === "Bold" ? 0 : -1;
+                return (
+                  <Tooltip key={c.label} label={c.label}>
+                    <Button
+                      variant="invisible"
+                      size="icon"
+                      aria-label={c.label}
+                      tabIndex={tabIndex}
+                      // Keeps the text area's selection.
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => run(c.label)}
+                    >
+                      <c.icon aria-hidden />
+                    </Button>
+                  </Tooltip>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        {linking && (
+          <div className="flex items-center gap-2 border-b border-border-muted p-2">
+            <input
+              aria-label="Link address"
+              type="url"
+              autoFocus
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addLink();
+                }
+                if (e.key === "Escape") setLinking(false);
+              }}
+              placeholder="https://"
+              className={fieldClass()}
+            />
+            <Button onClick={addLink}>Add link</Button>
+          </div>
+        )}
+        <div className="relative">
+          {empty && placeholder && (
+            <p
+              aria-hidden
+              className="pointer-events-none absolute top-2 left-3 text-fg-muted"
+            >
+              {placeholder}
+            </p>
           )}
+          <div
+            ref={area}
+            id={id}
+            role="textbox"
+            aria-label={label}
+            aria-multiline
+            contentEditable
+            suppressContentEditableWarning
+            onInput={() => {
+              links.interrupted();
+              links.place();
+              changed();
+            }}
+            onMouseDown={links.interrupted}
+            onKeyUp={links.keyUp}
+            onKeyDown={(e) => {
+              if (links.keyDown(e)) return;
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+                e.preventDefault();
+                openLink();
+              }
+            }}
+            onPaste={(e) => {
+              if (links.paste(e)) return;
+              const html = e.clipboardData.getData("text/html");
+              if (!html) return;
+              e.preventDefault();
+              document.execCommand("insertHTML", false, sanitizeRichText(html));
+              changed();
+            }}
+            className={cn(
+              "max-h-[calc(16lh+16px)] min-h-[calc(5lh+16px)] overflow-y-auto px-3 py-2 outline-none",
+              RICH_TEXT,
+            )}
+          />
+        </div>
+        <input
+          ref={picker}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void addImage(file);
+          }}
         />
       </div>
-      <input
-        ref={picker}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) void addImage(file);
-        }}
-      />
-    </div>
+      {links.portals}
+      {links.overLimit && (
+        <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+          Only the first 3 links get a preview.
+        </p>
+      )}
+    </>
   );
 }

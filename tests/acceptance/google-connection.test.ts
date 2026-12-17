@@ -1,6 +1,6 @@
 // Acceptance tests for the server half of "a connection breaks,
 // HQ notices": the error that reaches error tracking, and the rows the admins'
-// counts are read from. The screens are in google-connection.spec.ts.
+// counts are read from. The screens are in google-connection.alone.spec.ts.
 //
 // The Google client already does this, so these pass before the screen's code
 // exists: they guard the behaviour the screen and the warning depend on. Fake Google: fake-google.ts.
