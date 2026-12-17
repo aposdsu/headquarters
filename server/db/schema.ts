@@ -1756,6 +1756,9 @@ export const events = pgTable(
     attendanceLimit: integer("attendance_limit"),
     signUpsOpenAt: timestamp("sign_ups_open_at", { withTimezone: true }),
     signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
+    // When its reminder goes out. The evening before is 6 PM the day before,
+    // or 2 hours before for an event made less than a day ahead.
+    reminder: text("reminder").notNull().default("evening-before"),
     // Null until the event is closed. A closed event takes no more attendance.
     closedAt: timestamp("closed_at", { withTimezone: true }),
     closedByMemberId: uuid("closed_by_member_id").references(() => members.id, {
@@ -1832,6 +1835,10 @@ export const events = pgTable(
     check(
       "events_attendance_limit",
       sql`${t.attendanceLimit} is null or ${t.attendanceLimit} > 0`,
+    ),
+    check(
+      "events_reminder",
+      sql`${t.reminder} in ('none', 'evening-before', '24-hours-before', '2-hours-before')`,
     ),
     index("events_starts_at_idx").on(t.startsAt),
     index("events_series_idx").on(t.seriesId),
