@@ -153,7 +153,7 @@ function line(e: EventDetail, signedUp: boolean, timeZone: string): string {
     e.title,
   ];
   if (e.attendanceLimit !== null) {
-    parts.push(`${e.signedUpIds.length} of ${e.attendanceLimit} spots`);
+    parts.push(`${e.spotsTaken} of ${e.attendanceLimit} spots`);
   }
   return `${signedUp ? "Signed up · " : ""}${parts.join(" · ")}`;
 }
