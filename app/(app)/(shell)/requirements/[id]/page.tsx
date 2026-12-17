@@ -1,7 +1,9 @@
 import { Pencil } from "lucide-react";
+import { type ComponentProps, Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
 import { RequirementLabel } from "@/components/requirement-label";
 import { cn } from "@/lib/utils";
@@ -28,13 +30,16 @@ import { NeedsJavaScript } from "../needs-javascript";
 import { AdjustmentsBox } from "./adjust";
 import { loadAdjustable, loadAdjustments } from "./adjustments";
 import { AddCredit, CreditTab } from "./credit";
-import { RequirementTabs } from "./tabs";
+import { ProgressTable } from "./progress";
+import { loadProgressTable } from "./progress-data";
+import { RequirementTabs, type TabValue } from "./tabs";
 
-// One requirement: its header, its Credit tab and its Required amounts tab
-// (what each account type owes, and members adjusted one by one). There's no
-// Progress tab yet. Officers with "Set requirements" or "Add credit by hand"
-// see it; Required amounts only the first, since it shows why one member's
-// amount was changed. Only a current term's requirement can be changed.
+// One requirement: its header and three tabs: Progress (everyone's progress
+// on it, the tab it opens on), Credit, and Required amounts (what each
+// account type owes, and members adjusted one by one). Officers with "Set
+// requirements" or "Add credit by hand" see it; Required amounts only the
+// first, since it shows why one member's amount was changed. Only a current
+// term's requirement can be changed.
 export const instant = false;
 
 type Props = {
@@ -76,13 +81,27 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   const cap = outsideCreditLine(r);
   const canAdd = adds && term.isCurrent;
   const tab =
-    sets && askedTab === "required-amounts" ? "required-amounts" : "credit";
+    sets && askedTab === "required-amounts"
+      ? "required-amounts"
+      : askedTab === "credit"
+        ? "credit"
+        : "progress";
   const viewer = canAdd ? await getRequestViewer() : null;
+  // Everyone's progress loads behind its own skeleton, so the page shows
+  // without waiting for it.
+  const progress = loadProgressTable(db, r);
   const [credits, { timeZone }, roster] = await Promise.all([
     listCredits(db, { requirementId: r.id, termId: term.id }),
     getChapterSettings(db),
     viewer ? loadRoster(db, viewer) : null,
   ]);
+  const tabs = [
+    { value: "progress" as const, label: "Progress" },
+    { value: "credit" as const, label: "Credit", count: credits.length },
+    ...(sets
+      ? [{ value: "required-amounts" as const, label: "Required amounts" }]
+      : []),
+  ];
   const requirement = {
     id: r.id,
     name: r.name,
@@ -149,22 +168,21 @@ export default async function RequirementPage({ params, searchParams }: Props) {
       )}
 
       <div className="mt-4">
-        <RequirementTabs
-          tabs={[
-            { value: "credit", label: "Credit", count: credits.length },
-            ...(sets
-              ? [
-                  {
-                    value: "required-amounts" as const,
-                    label: "Required amounts",
-                  },
-                ]
-              : []),
-          ]}
-          value={tab}
-        />
+        <Suspense fallback={<RequirementTabs tabs={tabs} value={tab} />}>
+          <TabsWithCount tabs={tabs} value={tab} progress={progress} />
+        </Suspense>
       </div>
-      {tab === "credit" ? (
+      {tab === "progress" ? (
+        <div role="tabpanel" aria-label="Progress">
+          <Suspense fallback={<ProgressLoading />}>
+            <ProgressPanel
+              requirement={{ id: r.id, name: r.name, kind: r.kind }}
+              progress={progress}
+              linked={sets}
+            />
+          </Suspense>
+        </div>
+      ) : tab === "credit" ? (
         <CreditTab
           requirement={requirement}
           credits={credits.map(({ createdAt, ...c }) => ({
@@ -183,6 +201,62 @@ export default async function RequirementPage({ params, searchParams }: Props) {
         />
       )}
     </Page>
+  );
+}
+
+type ProgressTableData = Awaited<ReturnType<typeof loadProgressTable>>;
+
+/** The tabs, with the Progress counter once it's counted. */
+async function TabsWithCount({
+  tabs,
+  value,
+  progress,
+}: {
+  tabs: ComponentProps<typeof RequirementTabs>["tabs"];
+  value: TabValue;
+  progress: Promise<ProgressTableData>;
+}) {
+  const { owing } = await progress;
+  return (
+    <RequirementTabs
+      tabs={tabs.map((t) =>
+        t.value === "progress" ? { ...t, count: owing } : t,
+      )}
+      value={value}
+    />
+  );
+}
+
+async function ProgressPanel({
+  requirement,
+  progress,
+  linked,
+}: {
+  requirement: { id: string; name: string; kind: Requirement["kind"] };
+  progress: Promise<ProgressTableData>;
+  linked: boolean;
+}) {
+  const { members, types } = await progress;
+  return (
+    <ProgressTable
+      requirement={requirement}
+      members={members}
+      types={types}
+      linked={linked}
+    />
+  );
+}
+
+/** The Progress tab while it loads: the table's header row and 5 skeleton rows. */
+function ProgressLoading() {
+  return (
+    <div
+      aria-busy
+      className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
+    >
+      <div className="h-9 border-b border-border-default bg-canvas-subtle" />
+      <SkeletonRows widths={[60, 45, 70, 50, 65]} />
+    </div>
   );
 }
 

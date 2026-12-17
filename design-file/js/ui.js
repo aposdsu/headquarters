@@ -89,7 +89,12 @@ window.U = (function () {
   function progRow(p) {
     var st = STATUS[p.status];
     var top = '<div class="prog-top"><span class="row-title">' + esc(p.name) + '</span>' + (st ? lbl(st[0], st[1], p.status === 'met' ? 'check' : null) : '') + '</div>';
-    if (p.status === 'count') return '<div class="row" style="display:block">' + top + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(p.done) + '</span></div></div>';
+    // This calendar year and all time: plain totals, since a required amount is set for a term. Spelled as whole
+    // phrases so a line too long for the row breaks between them.
+    // The sample term is the year's first, so "This year" is the term's figure. A row with no all-time sample has only ever had this term.
+    var year = /attended|so far/.test(p.done) ? p.done.replace(/ so far.*| attended/, '') + ' attended' : p.done.split(/ of | this term/)[0];
+    var past = '<div class="prog-past"><span>This year ' + esc(year) + '</span><span>All time ' + esc(p.all || year) + '</span></div>';
+    if (p.status === 'count') return '<div class="row" style="display:block">' + top + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(p.done) + '</span></div>' + past + '</div>';
     var bad = p.status === 'behind' || p.status === 'cant';
     // The member's own progress also shows what they've signed up for (Kingsley, 2026-12-08): a hatched segment after the
     // done part, and "9h 30m of 15h done · 6h signed up" with what's left to sign up for on the right. p.signed: its width in %.
@@ -98,7 +103,7 @@ window.U = (function () {
     var left = sg ? esc(p.done) + (/attended$/.test(p.done) ? '' : ' done') + (p.signedTxt ? ' <span class="muted">· ' + esc(p.signedTxt) + ' signed up</span>' : '') : esc(p.done);
     return '<div class="row' + (p.counts ? ' prog-row-c' : '') + '" style="display:block">' + top +
       '<div class="pbar' + (bad ? ' behind' : '') + (seg ? ' has-s' : '') + '" role="progressbar" aria-valuenow="' + p.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(p.name + ', ' + p.aria + (sg && p.signedTxt ? ', ' + p.signedTxt + ' signed up' : '')) + '"><i style="width:' + p.pct + '%"></i>' + seg + '</div>' +
-      '<div class="prog-bot"><span>' + left + (p.excused ? ' <span class="muted">· ' + esc(p.excused) + '</span>' : '') + '</span><span class="need' + (bad ? ' bad' : '') + '">' + esc(sg && p.more ? p.more : p.need) + '</span></div>' +
+      '<div class="prog-bot"><span>' + left + (p.excused ? ' <span class="muted">· ' + esc(p.excused) + '</span>' : '') + '</span><span class="need' + (bad ? ' bad' : '') + '">' + esc(sg && p.more ? p.more : p.need) + '</span></div>' + past +
       (p.counts ? '<div class="prog-counts">' + p.counts + '</div>' : '') + '</div>';
   }
   function meterRow(mt, loading) {
