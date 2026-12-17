@@ -293,7 +293,8 @@ export type ReadSpec<S extends z.ZodType, T> = Pick<
 /**
  * A read that needs an action's checks but changes nothing, such as what
  * deleting something would change: the same refusals as defineAction, with
- * no transaction and no audit log entry.
+ * no transaction and no audit log entry. Throw `Forbidden` when the
+ * permission it needs depends on the record.
  */
 export function defineRead<S extends z.ZodType, T>(
   spec: ReadSpec<S, T>,
@@ -310,6 +311,7 @@ export function defineRead<S extends z.ZodType, T>(
       return { ok: true, data };
     } catch (error) {
       if (error instanceof NotFound) return { ok: false, error: "not-found" };
+      if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
       throw error;
     }
   };
