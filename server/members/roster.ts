@@ -113,7 +113,7 @@ export async function loadRoster(
 }
 
 /** Whether the viewer may see a member's pronouns, phone or email: two queries for everyone. */
-async function rosterVisibility(db: Database, viewer: ProfileViewer) {
+export async function rosterVisibility(db: Database, viewer: ProfileViewer) {
   const fields = (await listProfileFields(db)).filter(
     (f) => f.key === "pronouns" || f.key === "phone" || f.key === "email",
   );
