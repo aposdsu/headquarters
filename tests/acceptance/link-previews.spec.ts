@@ -151,6 +151,7 @@ test("Confirm Backspace right after the card appears removes it and leaves the p
   const url = article();
   await paste(page, url);
   await expect(removeButtons(page)).toHaveCount(1);
+  await expect(MAIN(page).getByText(TITLE, { exact: true })).toBeVisible();
 
   await page.keyboard.press("Backspace");
   await expect(removeButtons(page)).toHaveCount(0);
@@ -318,6 +319,7 @@ test("Confirm a saved event shows the card to readers as one link that opens in 
   const url = article();
   await paste(page, url);
   await expect(removeButtons(page)).toHaveCount(1);
+  await expect(MAIN(page).getByText(TITLE, { exact: true })).toBeVisible();
   const id = await saveEvent(page, `Food drive ${t}`, `Service ${t}`);
 
   const saved = await getEvent(getDb(), id);
@@ -388,6 +390,7 @@ test("Confirm the event's edit page shows a saved preview as a card with its x",
   await openEditor(page, context);
   await paste(page, article());
   await expect(removeButtons(page)).toHaveCount(1);
+  await expect(MAIN(page).getByText(TITLE, { exact: true })).toBeVisible();
   const id = await saveEvent(page, `Edit me ${t}`, `Service ${t}`);
   await page.goto(`/events/${id}/edit`);
   await expect(MAIN(page).getByText(TITLE, { exact: true })).toBeVisible();
@@ -405,6 +408,7 @@ test("Confirm the image route serves a cached preview's image and icon safely to
   const url = article();
   await paste(page, url);
   await expect(removeButtons(page)).toHaveCount(1);
+  await expect(MAIN(page).getByText(TITLE, { exact: true })).toBeVisible();
 
   const route = (target: string, part: string) =>
     `/api/link-preview/image?url=${encodeURIComponent(target)}&part=${part}`;
