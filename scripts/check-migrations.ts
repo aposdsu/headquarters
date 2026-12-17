@@ -1,5 +1,5 @@
 // Fails when this branch's database migrations (drizzle/) can't land beside
-// the ones from other pull requests. Migrations 0000 to 0052 are listed in
+// the ones from other pull requests. The numbered migrations (0000_…) are listed in
 // drizzle/meta/_journal.json, which never changes again; every later one is
 // named after the UTC moment `pnpm db:generate` made it
 // (YYYYMMDDHHMMSS_name.sql), with its snapshot in drizzle/meta. A database

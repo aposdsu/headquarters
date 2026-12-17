@@ -1,10 +1,10 @@
 // The database migrations in drizzle/: which there are, how to apply the ones a
 // database hasn't run, and the schema they add up to.
 //
-// Migrations 0000 to 0052 are listed in drizzle/meta/_journal.json, which never
-// changes again. Every later one is named after the UTC moment it was generated
-// (YYYYMMDDHHMMSS_name.sql), so pull requests made side by side never pick the
-// same name or edit the same file, and land in any order.
+// The numbered migrations (0000_…) are listed in drizzle/meta/_journal.json,
+// which never changes again. Every later one is named after the UTC moment it
+// was generated (YYYYMMDDHHMMSS_name.sql), so pull requests made side by side
+// never pick the same name or edit the same file, and land in any order.
 
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
