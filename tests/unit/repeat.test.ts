@@ -11,7 +11,9 @@ const weekly = (ends: Repeat["ends"], days?: Repeat["days"]): Repeat => ({
 it("words a repeat the way the form and the event page show it", () => {
   // Tue, Mar 16 2027 is the third Tuesday.
   const start = "2027-03-16";
-  expect(repeatWords(weekly({ after: 4 }, ["TU"]), start)).toBe("Every Tuesday");
+  expect(repeatWords(weekly({ after: 4 }, ["TU"]), start)).toBe(
+    "Every Tuesday",
+  );
   expect(repeatWords(weekly({ after: 4 }), start)).toBe("Every Tuesday");
   expect(
     repeatWords(
@@ -19,9 +21,9 @@ it("words a repeat the way the form and the event page show it", () => {
       start,
     ),
   ).toBe("Every 2 weeks on Tuesday and Thursday");
-  expect(
-    repeatWords(weekly({ after: 4 }, ["MO", "WE", "FR"]), start),
-  ).toBe("Every week on Monday, Wednesday and Friday");
+  expect(repeatWords(weekly({ after: 4 }, ["MO", "WE", "FR"]), start)).toBe(
+    "Every week on Monday, Wednesday and Friday",
+  );
   expect(
     repeatWords({ every: 1, unit: "day", ends: { after: 3 } }, start),
   ).toBe("Every day");
