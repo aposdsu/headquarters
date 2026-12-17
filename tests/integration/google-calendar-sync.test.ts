@@ -14,9 +14,14 @@ import {
   checkGoogleCalendars,
   googleCalendarHandlers,
 } from "@/server/google/calendar-sync.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
+import {
+  markGoogleConnectionBroken,
+  readRefreshToken,
+  saveGoogleConnection,
+} from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
+import { createFakeQstash } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
 
 // What the acceptance tests don't reach: an event whose calendar wasn't in
@@ -25,6 +30,7 @@ import { createTestDb } from "../support/db.ts";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let api: ReturnType<typeof createFakeCalendarApi>;
+let qstash: ReturnType<typeof createFakeQstash>;
 let actor: { memberId: string };
 let savedSwitches: string | undefined;
 
@@ -39,6 +45,7 @@ beforeEach(async () => {
   delete process.env.APP_SWITCHES;
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   api = createFakeCalendarApi();
+  qstash = createFakeQstash();
   clearSwitchCache();
   t = await createTestDb();
   pinClock(new Date("2027-02-10T20:00:00Z"));
@@ -97,6 +104,7 @@ function renamingFetch(): typeof fetch {
 const deps = () => ({
   fetch: renamingFetch(),
   env: { ...process.env, ...env },
+  qstash,
 });
 const deliver = () => processOutbox(t.db, googleCalendarHandlers(deps()));
 
@@ -136,11 +144,30 @@ it("writes an event into its calendar in the delivery that makes the calendar", 
   });
   await deliver();
   expect(api.calendars()).toHaveLength(0);
+  expect(qstash.published).toHaveLength(1); // the delivery that makes it
   await deliver();
+  expect(qstash.published).toHaveLength(1);
 
   const copy = api.find(made.data.id.replaceAll("-", ""));
   expect(copy?.calendar).toBe("Service");
   expect(copy?.event.summary).toBe("Beach cleanup, moved");
+});
+
+it("doesn't keep asking for deliveries while the calendar account is broken", async () => {
+  await setSwitch("off");
+  const service = await requirement("Service");
+  const made = await createEvent(t.db, actor, eventInput(service));
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  await setSwitch("everyone");
+  const connection = await readRefreshToken(t.db, "calendar", env);
+  await markGoogleConnectionBroken(t.db, "calendar", connection!.stored);
+
+  await updateEvent(t.db, actor, { ...eventInput(service), id: made.data.id });
+  await deliver();
+  await deliver();
+
+  expect(qstash.published).toHaveLength(0);
+  expect(api.calendars()).toHaveLength(0);
 });
 
 it("gives a Google calendar the name its requirement took while the switch was off", async () => {

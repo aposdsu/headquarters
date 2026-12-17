@@ -16,6 +16,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { calendars, events, googleEventCopies } from "../db/schema.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
+import type { QStashClient } from "../jobs/qstash.ts";
 import {
   deliverSoon,
   Waiting,
@@ -29,6 +30,7 @@ import {
   googleRequest,
   type GoogleDeps,
 } from "./client.ts";
+import { getGoogleConnection } from "./tokens.ts";
 import { googleUrl } from "./urls.ts";
 
 // Carries out the outbox rows that keep the chapter's Google calendars in
@@ -41,6 +43,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // The daily check looks at events that ended up to a week ago, and every
 // upcoming one.
 const CHECK_FROM_MS = 7 * DAY_MS;
+
+/** Google's client options, and the QStash to ask for deliveries (tests pass a fake). */
+type Deps = GoogleDeps & { qstash?: QStashClient | null };
 
 const Anything = z.unknown();
 const Made = z.object({ id: z.string().min(1) });
@@ -69,7 +74,7 @@ function isGone(error: unknown): boolean {
 
 function request<T>(
   db: Database,
-  deps: GoogleDeps,
+  deps: Deps,
   url: string,
   schema: z.ZodType<T>,
   init: { method?: string; body?: unknown } = {},
@@ -81,7 +86,7 @@ function request<T>(
 }
 
 /** Deletes something at Google that may already be gone. */
-async function remove(db: Database, deps: GoogleDeps, url: string) {
+async function remove(db: Database, deps: Deps, url: string) {
   try {
     await request(db, deps, url, Anything, { method: "DELETE" });
   } catch (error) {
@@ -106,7 +111,7 @@ async function readCalendar(db: Database, id: string) {
  * kind of row makes calendars, one row per calendar, so a calendar is never
  * made twice.
  */
-function createCalendar(deps: GoogleDeps): Handler {
+function createCalendar(deps: Deps): Handler {
   return async ({ payload, step, db }) => {
     const { calendarId } = CalendarPayload.parse(payload);
     const calendar = await readCalendar(db, calendarId);
@@ -164,7 +169,7 @@ async function eventsBelongingOn(
 }
 
 /** Gives the Google calendar the calendar's current name. */
-function renameCalendar(deps: GoogleDeps): Handler {
+function renameCalendar(deps: Deps): Handler {
   return async ({ payload, db }) => {
     const { calendarId } = CalendarPayload.parse(payload);
     const calendar = await readCalendar(db, calendarId);
@@ -186,7 +191,7 @@ const DeletePayload = z.object({
  * Moves the deleted calendar's events to where they belong now, then deletes
  * it from Google.
  */
-function deleteCalendar(deps: GoogleDeps): Handler {
+function deleteCalendar(deps: Deps): Handler {
   return async ({ payload, step, db }) => {
     const { googleCalendarId, eventIds } = DeletePayload.parse(payload);
     for (const eventId of eventIds) {
@@ -307,7 +312,7 @@ async function recordCopy(
  */
 async function syncEvent(
   db: Database,
-  deps: GoogleDeps,
+  deps: Deps,
   step: Step,
   eventId: string,
   prefix = "",
@@ -329,9 +334,16 @@ async function syncEvent(
   const destination = target.googleCalendarId;
   if (!destination) {
     // Only the calendar's own row makes it, on the next delivery, and puts
-    // its events in as it does.
-    await queueCalendarCreate(db, target.id);
-    await deliverSoon();
+    // its events in as it does. That delivery is asked for once, when this
+    // queues the row and the account works, so a calendar that can't be
+    // made never keeps asking.
+    const queued = await queueCalendarCreate(db, target.id);
+    if (
+      queued &&
+      (await getGoogleConnection(db, "calendar"))?.status === "connected"
+    ) {
+      await deliverSoon(deps.qstash);
+    }
     throw new Waiting("The event's calendar isn't in Google yet.");
   }
 
@@ -372,7 +384,7 @@ async function syncEvent(
  */
 async function writeEvent(
   db: Database,
-  deps: GoogleDeps,
+  deps: Deps,
   eventId: string,
   googleCalendarId: string,
   body: Body,
@@ -404,7 +416,7 @@ async function writeEvent(
 const EventPayload = z.object({ eventId: z.uuid() });
 
 /** The handlers for the kinds server/calendars.ts queues. */
-export function googleCalendarHandlers(deps: GoogleDeps = {}): Handlers {
+export function googleCalendarHandlers(deps: Deps = {}): Handlers {
   return {
     [CALENDAR_KIND]: createCalendar(deps),
     [CALENDAR_NAME_KIND]: renameCalendar(deps),
@@ -425,7 +437,7 @@ const EventPage = z.object({
 
 async function listGoogleEvents(
   db: Database,
-  deps: GoogleDeps,
+  deps: Deps,
   googleCalendarId: string,
   from: Date,
 ): Promise<GoogleEvent[]> {
@@ -461,7 +473,7 @@ const atOnce: Step = (_name, fn) => fn();
  */
 export async function checkGoogleCalendars(
   db: Database,
-  deps: GoogleDeps = {},
+  deps: Deps = {},
 ): Promise<{ repaired: number; queued: number }> {
   const result = { repaired: 0, queued: 0 };
   if (!(await googleCalendarsOn(db))) return result;
@@ -596,7 +608,7 @@ export async function checkGoogleCalendars(
 }
 
 /** The daily task: the check, then a delivery for anything it queued. */
-export function checkGoogleCalendarsDaily(deps: GoogleDeps = {}): DailyTask {
+export function checkGoogleCalendarsDaily(deps: Deps = {}): DailyTask {
   return async ({ db, qstash }) => {
     const { queued } = await checkGoogleCalendars(db, deps);
     if (queued > 0) await deliverSoon(qstash);

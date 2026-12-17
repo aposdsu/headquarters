@@ -23,14 +23,14 @@ export function googleCalendarsOn(db: Database): Promise<boolean> {
 /**
  * Queues making the calendar in Google. Its key is fixed, so the calendar is
  * made by one outbox row at most; the daily check passes `again` (the day)
- * to make one that's missing from Google.
+ * to make one that's missing from Google. True when this call queued it.
  */
 export async function queueCalendarCreate(
   tx: Database,
   calendarId: string,
   again?: string,
-): Promise<void> {
-  await queueSideEffect(tx, {
+): Promise<boolean> {
+  return queueSideEffect(tx, {
     key: `${CALENDAR_KIND}:${calendarId}${again ? `:${again}` : ""}`,
     kind: CALENDAR_KIND,
     payload: { calendarId },
@@ -202,6 +202,23 @@ export async function googleDeleteNeeded(
 }
 
 /**
+ * The events on a calendar being deleted that Google's copies should follow
+ * to their new calendar. None while HQ isn't keeping Google in step: the
+ * daily check writes them once it is again.
+ */
+export async function eventsToMove(
+  tx: Database,
+  calendarId: string,
+): Promise<string[]> {
+  if (!(await googleCalendarsOn(tx))) return [];
+  const on = await tx
+    .select({ id: events.id })
+    .from(events)
+    .where(eq(events.calendarId, calendarId));
+  return on.map((e) => e.id);
+}
+
+/**
  * Queues deleting the requirement's calendar from Google, before the
  * requirement and its calendar are deleted in HQ. Events other requirements
  * put on it move back to their own main requirement's calendar first.
@@ -215,13 +232,5 @@ export async function queueRequirementCalendarDelete(
     .from(calendars)
     .where(eq(calendars.requirementId, requirementId));
   if (!calendar || !(await googleDeleteNeeded(tx, calendar))) return;
-  const moved = await tx
-    .select({ id: events.id })
-    .from(events)
-    .where(eq(events.calendarId, calendar.id));
-  await queueCalendarDelete(
-    tx,
-    calendar,
-    moved.map((e) => e.id),
-  );
+  await queueCalendarDelete(tx, calendar, await eventsToMove(tx, calendar.id));
 }

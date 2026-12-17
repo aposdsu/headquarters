@@ -6,6 +6,7 @@ import {
 } from "../../lib/requirement-colors.ts";
 import {
   googleCalendarsOn,
+  eventsToMove,
   googleDeleteNeeded,
   otherCalendarColors,
   queueCalendarCreate,
@@ -139,9 +140,12 @@ export const deleteCalendar = defineAction({
   feature: FEATURE,
   run: async ({ tx, input }): Promise<Saved> => {
     const calendar = await ownCalendar(tx, input.id, true);
-    const moved = (await eventsOn(tx, calendar.id)).map((e) => e.id);
     if (await googleDeleteNeeded(tx, calendar)) {
-      await queueCalendarDelete(tx, calendar, moved);
+      await queueCalendarDelete(
+        tx,
+        calendar,
+        await eventsToMove(tx, calendar.id),
+      );
     }
     // Its events' calendar becomes empty: their main requirement's.
     await tx.delete(calendars).where(eq(calendars.id, calendar.id));
