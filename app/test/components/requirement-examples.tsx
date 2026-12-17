@@ -112,19 +112,36 @@ const row = (over: Partial<ProgressRow>): ProgressRow => ({
 });
 
 const PROGRESS: ProgressRow[] = [
-  row({ name: "Service", term: 240, status: "behind" }),
+  row({
+    name: "Service",
+    term: 240,
+    year: 1470,
+    allTime: 6720,
+    status: "behind",
+  }),
   row({
     name: "Fellowship",
     kind: "count",
     target: 6,
     term: 3,
+    year: 9,
+    allTime: 31,
     neededByNow: 3,
   }),
-  row({ name: "Leadership", target: 300, term: 330, status: "met" }),
+  row({
+    name: "Leadership",
+    target: 300,
+    term: 330,
+    year: 330,
+    allTime: 330,
+    status: "met",
+  }),
   row({
     name: "Fundraising",
     target: 120,
     term: 90,
+    year: 90,
+    allTime: 210,
     neededByNow: 60,
     adjusted: true,
   }),
@@ -133,6 +150,8 @@ const PROGRESS: ProgressRow[] = [
     kind: "counter",
     target: null,
     term: 4,
+    year: 9,
+    allTime: 22,
     neededByNow: null,
     status: "counter",
   }),

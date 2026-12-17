@@ -781,23 +781,27 @@ describe("The test-only setting", () => {
   });
 });
 
+/** The e2e config, leaving this process's environment as it was. */
+async function e2eConfig() {
+  const touched = [
+    "APP_TEST_PAGES",
+    "BETTER_AUTH_SECRET",
+    "BETTER_AUTH_URL",
+  ] as const;
+  const before = Object.fromEntries(touched.map((k) => [k, process.env[k]]));
+  try {
+    return (await load("@root/playwright.config.ts")).default;
+  } finally {
+    for (const k of touched) {
+      if (before[k] === undefined) delete process.env[k];
+      else process.env[k] = before[k];
+    }
+  }
+}
+
 describe("CI runs every switch on, plus a switched-off set", () => {
   it("Confirm the e2e config starts the main server with every switch on, a second server with every switch off, and a switches-off project for it", async () => {
-    const touched = [
-      "APP_TEST_PAGES",
-      "BETTER_AUTH_SECRET",
-      "BETTER_AUTH_URL",
-    ] as const;
-    const before = Object.fromEntries(touched.map((k) => [k, process.env[k]]));
-    let config;
-    try {
-      config = (await load("@root/playwright.config.ts")).default;
-    } finally {
-      for (const k of touched) {
-        if (before[k] === undefined) delete process.env[k];
-        else process.env[k] = before[k];
-      }
-    }
+    const config = await e2eConfig();
 
     const servers = [config.webServer].flat() as {
       command: string;
@@ -813,9 +817,6 @@ describe("CI runs every switch on, plus a switched-off set", () => {
     expect(off!.env?.APP_SWITCHES).toBe("off");
     expect(off!.command).toContain(String(OFF_PORT));
 
-    const projects = config.projects as { name: string }[];
-    expect(projects.map((p) => p.name).sort()).toEqual(["desktop", "phone"]);
-
     // Every switched-off spec points itself at the second server.
     const dir = join(root, "tests/acceptance");
     const offSpecs = readdirSync(dir).filter((f) =>
@@ -828,6 +829,53 @@ describe("CI runs every switch on, plus a switched-off set", () => {
         `${file} points at the second server via offURL`,
       ).toMatch(/baseURL:\s*offURL\b/);
     }
+  });
+});
+
+describe("Specs that change something the whole chapter shares run apart", () => {
+  it("Confirm specs named *.alone run one at a time after all other specs, at both widths, and the parallel projects skip them", async () => {
+    type Project = {
+      name: string;
+      testMatch?: RegExp;
+      testIgnore?: RegExp;
+      workers?: number;
+      dependencies?: string[];
+    };
+    const projects = (await e2eConfig()).projects as Project[];
+    expect(projects.map((p) => p.name).sort()).toEqual([
+      "desktop",
+      "desktop-alone",
+      "phone",
+      "phone-alone",
+    ]);
+    const project = (name: string) => projects.find((p) => p.name === name)!;
+
+    const alone = ["a.alone.spec.ts", "a.alone.switches-off.spec.ts"];
+    const together = ["a.spec.ts", "a.switches-off.spec.ts"];
+    for (const width of ["phone", "desktop"]) {
+      const parallel = project(width);
+      const serial = project(`${width}-alone`);
+      for (const file of alone) {
+        expect(parallel.testIgnore?.test(file), `${width}, ${file}`).toBe(true);
+        expect(serial.testMatch?.test(file), `${serial.name}, ${file}`).toBe(
+          true,
+        );
+      }
+      for (const file of together) {
+        expect(parallel.testIgnore?.test(file), `${width}, ${file}`).toBe(
+          false,
+        );
+        expect(serial.testMatch?.test(file), `${serial.name}, ${file}`).toBe(
+          false,
+        );
+      }
+      expect(serial.workers, `${serial.name} runs one test at a time`).toBe(1);
+      expect(serial.dependencies).toEqual(
+        expect.arrayContaining(["phone", "desktop"]),
+      );
+    }
+    // With one local database, the two serial projects can't overlap either.
+    expect(project("desktop-alone").dependencies).toContain("phone-alone");
   });
 });
 

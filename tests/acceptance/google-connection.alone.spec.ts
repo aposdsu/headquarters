@@ -32,8 +32,9 @@ import {
 // "Connected <Mon d> by <name>" names the admin who signed in on Google's screen.
 //
 // Every test runs one at a time (google-connection-helpers.ts): HQ has one pair of Google
-// accounts. Not tested here, by hand: Google's own "internal" check with the
-// real accounts.
+// accounts. A broken account puts a warning on every admin's pages, so this file
+// also runs apart from all other specs. Not tested here, by hand: Google's own
+// "internal" check with the real accounts.
 
 const SENDING_SCOPES = [
   "https://www.googleapis.com/auth/gmail.send",

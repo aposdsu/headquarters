@@ -1,5 +1,5 @@
 {
-  "id": "d3e40e91-0e4b-4692-b115-e6b7a6941707",
+  "id": "cd5a31c0-533c-4aa9-a9b8-5fe5cc9b690b",
   "prevId": "3e14195c-dacd-4aee-bf8e-1211a46955bd",
   "version": "7",
   "dialect": "postgresql",
@@ -592,204 +592,6 @@
           "value": "\"credits\".\"amount\" >= 0"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.dues_amounts": {
-      "name": "dues_amounts",
-      "schema": "",
-      "columns": {
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_type_id": {
-          "name": "account_type_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "dues_amounts_term_id_dues_terms_term_id_fk": {
-          "name": "dues_amounts_term_id_dues_terms_term_id_fk",
-          "tableFrom": "dues_amounts",
-          "tableTo": "dues_terms",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["term_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "dues_amounts_account_type_id_account_types_id_fk": {
-          "name": "dues_amounts_account_type_id_account_types_id_fk",
-          "tableFrom": "dues_amounts",
-          "tableTo": "account_types",
-          "columnsFrom": ["account_type_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "dues_amounts_term_id_account_type_id_pk": {
-          "name": "dues_amounts_term_id_account_type_id_pk",
-          "columns": ["term_id", "account_type_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dues_amounts_cents": {
-          "name": "dues_amounts_cents",
-          "value": "\"dues_amounts\".\"cents\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dues_payments": {
-      "name": "dues_payments",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_on": {
-          "name": "paid_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recorded_by_member_id": {
-          "name": "recorded_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dues_payments_member_idx": {
-          "name": "dues_payments_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dues_payments_member_id_members_id_fk": {
-          "name": "dues_payments_member_id_members_id_fk",
-          "tableFrom": "dues_payments",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "dues_payments_recorded_by_member_id_members_id_fk": {
-          "name": "dues_payments_recorded_by_member_id_members_id_fk",
-          "tableFrom": "dues_payments",
-          "tableTo": "members",
-          "columnsFrom": ["recorded_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dues_payments_cents": {
-          "name": "dues_payments_cents",
-          "value": "\"dues_payments\".\"cents\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dues_terms": {
-      "name": "dues_terms",
-      "schema": "",
-      "columns": {
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "set_at": {
-          "name": "set_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "dues_terms_term_id_terms_id_fk": {
-          "name": "dues_terms_term_id_terms_id_fk",
-          "tableFrom": "dues_terms",
-          "tableTo": "terms",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.email_sends": {
@@ -1592,76 +1394,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.fees": {
-      "name": "fees",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "fees_term_idx": {
-          "name": "fees_term_idx",
-          "columns": [
-            {
-              "expression": "term_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "fees_term_id_terms_id_fk": {
-          "name": "fees_term_id_terms_id_fk",
-          "tableFrom": "fees",
-          "tableTo": "terms",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.google_connections": {
       "name": "google_connections",
       "schema": "",
@@ -2204,6 +1936,103 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.link_previews": {
+      "name": "link_previews",
+      "schema": "",
+      "columns": {
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "preview": {
+          "name": "preview",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.link_reads": {
+      "name": "link_reads",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "link_reads_member_idx": {
+          "name": "link_reads_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "read_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "link_reads_member_id_members_id_fk": {
+          "name": "link_reads_member_id_members_id_fk",
+          "tableFrom": "link_reads",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.mailbox_reads": {
       "name": "mailbox_reads",
       "schema": "",
@@ -2457,82 +2286,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.member_fees": {
-      "name": "member_fees",
-      "schema": "",
-      "columns": {
-        "fee_id": {
-          "name": "fee_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "member_fees_member_idx": {
-          "name": "member_fees_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "member_fees_fee_id_fees_id_fk": {
-          "name": "member_fees_fee_id_fees_id_fk",
-          "tableFrom": "member_fees",
-          "tableTo": "fees",
-          "columnsFrom": ["fee_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "member_fees_member_id_members_id_fk": {
-          "name": "member_fees_member_id_members_id_fk",
-          "tableFrom": "member_fees",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "member_fees_fee_id_member_id_pk": {
-          "name": "member_fees_fee_id_member_id_pk",
-          "columns": ["fee_id", "member_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "member_fees_cents": {
-          "name": "member_fees_cents",
-          "value": "\"member_fees\".\"cents\" > 0"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.member_notes": {
