@@ -6,6 +6,7 @@ import type { Database } from "../db/index.ts";
 import { linkPreviews, linkReads } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { previewImageSrc } from "../../lib/link-preview-image.ts";
 import { checkLinkOpens, type LinkOpens } from "./check.ts";
 import { readLinkPreview, type LinkPreview } from "./preview.ts";
 import { readUrl, readableUrl } from "./reader.ts";
@@ -91,7 +92,7 @@ export async function takeRead(
 }
 
 /** The kept preview for a link, read now when there's none or it's old. */
-async function previewFor(
+export async function previewFor(
   db: Database,
   memberId: string,
   url: URL,
@@ -204,4 +205,96 @@ export async function previewImage(
     maxBytes: IMAGE_MAX_BYTES,
   });
   return read.ok ? { body: read.body, contentType: read.contentType } : null;
+}
+
+/** How long a link's passed check lets it be added without checking again. */
+export const LINK_CHECK_KEPT_MS = 60 * 60 * 1000;
+
+/**
+ * Checks a link opens for anyone and, when it does, reads its preview and
+ * marks it as opening, so it can be added within the hour. Counts against the
+ * member's limit; past it, the link counts as unreachable for now.
+ */
+async function checkAndMark(
+  db: Database,
+  memberId: string,
+  url: URL,
+): Promise<{ opens: LinkOpens; preview: LinkPreview | null }> {
+  if (!(await takeRead(db, memberId))) {
+    return { opens: "unreachable", preview: null };
+  }
+  const opens = await checkLinkOpens(url.href);
+  if (opens !== "public") return { opens, preview: null };
+  const preview = await previewFor(db, memberId, url);
+  const at = now();
+  await db
+    .insert(linkPreviews)
+    .values({ url: url.href, preview, readAt: at, opensCheckedAt: at })
+    .onConflictDoUpdate({
+      target: linkPreviews.url,
+      set: { opensCheckedAt: at },
+    });
+  return { opens, preview };
+}
+
+/**
+ * Checks a link about to be added again, unless it passed within the hour,
+ * so the change that adds it reads only what's stored and never waits on
+ * another site inside its transaction.
+ */
+export async function recheckLinkToAdd(
+  db: Database,
+  memberId: string,
+  raw: string,
+): Promise<void> {
+  const url = readableUrl(raw);
+  if (!url) return;
+  const [row] = await db
+    .select({ at: linkPreviews.opensCheckedAt })
+    .from(linkPreviews)
+    .where(eq(linkPreviews.url, url.href));
+  if (row?.at && now().getTime() - row.at.getTime() < LINK_CHECK_KEPT_MS) {
+    return;
+  }
+  await checkAndMark(db, memberId, url);
+}
+
+/** What checking a link before it's added finds. */
+export type LinkToAdd = {
+  opens: LinkOpens | "not-a-link";
+  /** The page's title, else its address's host; null unless it opens. */
+  name: string | null;
+  /** The address's host, as a file row names it ("canva.com"). */
+  site: string | null;
+  /** The preview's image, through HQ; null when it has none. */
+  thumbnail: string | null;
+};
+
+/**
+ * Checks a link a member wants to add as a file: whether it opens for anyone,
+ * and what HQ reads about it. A link that opens is marked so, for adding it
+ * within the hour without reading it again.
+ */
+export async function checkLinkToAdd(
+  db: Database,
+  actor: Actor | null,
+  raw: unknown,
+): Promise<ActionResult<LinkToAdd>> {
+  const checked = await check(db, actor, raw);
+  if (!checked.ok) return checked;
+  const nothing = { name: null, site: null, thumbnail: null };
+  const { url, memberId } = checked;
+  if (!url) return { ok: true, data: { opens: "not-a-link", ...nothing } };
+  const { opens, preview } = await checkAndMark(db, memberId, url);
+  if (opens !== "public") return { ok: true, data: { opens, ...nothing } };
+  const host = url.hostname.replace(/^www\./, "");
+  return {
+    ok: true,
+    data: {
+      opens,
+      name: preview?.title ?? host,
+      site: host,
+      thumbnail: preview?.imageUrl ? previewImageSrc(url.href, "image") : null,
+    },
+  };
 }
