@@ -1,7 +1,6 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { makeMember } from "./calendar-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import {
   cellLabel,
@@ -189,6 +188,21 @@ async function usesHq(
   await context.close();
 }
 
+/**
+ * Connects one member who has an account type this term, so "Everyone who can
+ * see it" has a connected calendar and the form shows the map, not the
+ * "No calendars connected" state. Each test needs its own, because the seeded
+ * database has nobody connected.
+ */
+async function someoneConnected(browser: Browser, baseURL: string | undefined) {
+  const [person] = (await makeAccountTypeAudience(1)).people;
+  await setGoogle(person.address, [
+    personal(person.address, THURSDAY, "09:00", "10:00", "Dentist visit"),
+  ]);
+  await connect(person.userId, person.address);
+  await usesHq(browser, baseURL, person);
+}
+
 // Same helpers as events.spec.ts, for the audience picker.
 async function choose(field: Locator, option: string) {
   const isNative = await field.evaluate((el) => el.tagName === "SELECT");
@@ -221,7 +235,10 @@ async function pickAudience(page: Page, name: string) {
 test("Confirm the event form shows Event details without the heat map, and the Find a time tab shows the map for who can sign up on the week of the event's start date", async ({
   context,
   page,
+  browser,
+  baseURL,
 }, testInfo) => {
+  await someoneConnected(browser, baseURL);
   await signIn(context, SEEDED.exec);
   const id = await makeAudienceEvent({
     title: "Find a time week",
@@ -261,7 +278,10 @@ test("Confirm the event form shows Event details without the heat map, and the F
 test("Confirm clicking a cell picks that half hour and dragging up or down a day picks the stretch, and the start date, start time and end time follow", async ({
   context,
   page,
+  browser,
+  baseURL,
 }, testInfo) => {
+  await someoneConnected(browser, baseURL);
   await signIn(context, SEEDED.exec);
   await openFindATime(page);
   await expectTimeLine(page, {
@@ -308,7 +328,12 @@ test("Confirm clicking a cell picks that half hour and dragging up or down a day
   });
 });
 
-test("Confirm past half hours can't be picked", async ({ context, page }) => {
+test("Confirm past half hours can't be picked", async ({
+  context,
+  page,
+  browser,
+  baseURL,
+}) => {
   // The first 7:00 AM slot of a Sunday is the only past cell there is when
   // today is a Sunday morning before it; every other day has whole days behind it.
   const todayIndex = new Date(`${today()}T12:00:00Z`).getUTCDay();
@@ -324,6 +349,7 @@ test("Confirm past half hours can't be picked", async ({ context, page }) => {
   );
   const rowName = todayIndex === 0 ? "7 AM" : "10 AM";
 
+  await someoneConnected(browser, baseURL);
   await signIn(context, SEEDED.exec);
   await page.goto("/events/new");
   await expect(
@@ -365,7 +391,10 @@ test("Confirm past half hours can't be picked", async ({ context, page }) => {
 test("Confirm dragging inside the event's outline moves it to that day and time keeping its length", async ({
   context,
   page,
+  browser,
+  baseURL,
 }, testInfo) => {
+  await someoneConnected(browser, baseURL);
   await signIn(context, SEEDED.exec);
   await openFindATime(page);
   await anchor(page, THURSDAY, "3:00 PM");
@@ -387,7 +416,10 @@ test("Confirm dragging inside the event's outline moves it to that day and time 
 test("Confirm dragging the outline's bottom edge changes the end and its top edge changes the start", async ({
   context,
   page,
+  browser,
+  baseURL,
 }) => {
+  await someoneConnected(browser, baseURL);
   await signIn(context, SEEDED.exec);
   await openFindATime(page);
   await anchor(page, WEDNESDAY, "3:00 PM");
@@ -422,7 +454,10 @@ test("Confirm dragging the outline's bottom edge changes the end and its top edg
 test("Confirm phones and tablets show 12 rows around the event's time with Show all hours, and desktop shows every row", async ({
   context,
   page,
+  browser,
+  baseURL,
 }, testInfo) => {
+  await someoneConnected(browser, baseURL);
   await signIn(context, SEEDED.exec);
   await openFindATime(page);
 
@@ -467,11 +502,11 @@ test("Confirm changing who can sign up updates the heat map in place", async ({
   baseURL,
 }, testInfo) => {
   // Two members of one account type, one busy on Wednesday from 1:00 to 2:00
-  // PM, and a third connected member outside it, so the whole chapter's count
-  // is never "of 2".
+  // PM, and a third connected member with another account type, so the whole
+  // chapter's count is never "of 2".
   const audience = await makeAccountTypeAudience(2);
   const [busy, free] = audience.people;
-  const outsider = await makeMember();
+  const [outsider] = (await makeAccountTypeAudience(1)).people;
   for (const [person, from, to] of [
     [busy, "13:00", "14:00"],
     [free, "09:00", "10:00"],
