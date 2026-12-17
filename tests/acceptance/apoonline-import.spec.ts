@@ -361,7 +361,12 @@ test("Confirm a PNM class that names no HQ term shows its warning in the preview
     await expect(
       row.getByRole("cell", { name: "Fall 1987", exact: true }),
     ).toBeVisible();
-    const result = row.getByRole("cell").filter({ has: warning });
+    // `has` resolves relative to each cell, so a row-scoped locator can't be
+    // reused there; match the cell by the warning's text instead.
+    const result = row
+      .getByRole("cell")
+      .filter({ hasText: "isn't one of HQ's terms" });
+    await expect(result).toHaveCount(1);
     const resultBox = (await result.boundingBox())!;
     expect(Math.round(resultBox.width)).toBeGreaterThanOrEqual(240);
   }
