@@ -218,7 +218,9 @@ export function Ledger({
             Net {money(v.netCents)}
           </span>
         </div>
-        {!v.anyEntries ? (
+        {/* With no filter changed there's nothing to clear: an empty term
+            gets the box's empty state, not "Nothing matches". */}
+        {!v.anyEntries || (v.count === 0 && changed === 0) ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <BookOpen aria-hidden className="size-6 text-fg-muted" />
             <p className="font-semibold">Nothing in the ledger yet</p>
