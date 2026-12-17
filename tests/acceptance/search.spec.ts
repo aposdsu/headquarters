@@ -14,8 +14,8 @@ import {
 // executive board), Riley (admin), Taylor (alumnus, no grants), Sam Okafor
 // (Service Chair), Jamie Chen (PNM). Page results come from the menu
 // (server/menu.ts) with its current names; "tasks" finds Requirements.
-// Events, announcements and blog posts have no tables yet: those cases are
-// fixme below. The Search page is in search-page.spec.ts.
+// Events and blog posts have no tables yet: those cases are
+// fixme below; announcements are in announcements.spec.ts. The Search page is in search-page.spec.ts.
 
 needsDatabase();
 
@@ -278,15 +278,5 @@ test.fixme(
 test.fixme(
   "Confirm a private profile field never matches or appears for a member who may not see it",
   waits("fixme", "waits for profile-field visibility"),
-  async () => {},
-);
-test.fixme(
-  "Confirm a search that finds nothing offers an include line for an announcements choice that would match, and its link turns the choice on",
-  waits("fixme", "waits for announcements"),
-  async () => {},
-);
-test.fixme(
-  "Confirm turning Announcements on adds its group after Pages",
-  waits("fixme", "waits for announcements"),
   async () => {},
 );
