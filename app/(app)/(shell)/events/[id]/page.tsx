@@ -20,10 +20,17 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
+import { checkInWindow } from "@/lib/check-in-times";
 import { linkHref } from "@/lib/locations";
 import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
+import {
+  anyWayOn,
+  canRunCheckIn,
+  getCheckInSettings,
+  memberCheckIn,
+} from "@/server/check-in";
 import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
@@ -40,21 +47,29 @@ import {
   type EventDetail,
   type SignUpWindow,
 } from "@/server/events";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
+import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
 import { MoreActions } from "../event-lifecycle";
 import { CopyContacts } from "./copy-contacts";
-import { SignUpActions, type SignUpState } from "./sign-up-actions";
+import {
+  SignUpActions,
+  type CheckInAction,
+  type SignUpState,
+} from "./sign-up-actions";
+import { FilesSection } from "./files-section";
 import { VolunteerButton } from "./volunteer-button";
 
 // An event's page: who runs it, what it gives, when and where, what it's
 // about, and who's signed up. Members sign up, with a note if they like, and
-// cancel while sign-ups are open. Organisers, chairs and anyone who can
+// cancel while sign-ups are open; after it ends, those on the list send their
+// attendance until it's closed. Organisers, chairs and anyone who can
 // create events get Edit event and copy everyone's emails or phone numbers;
 // a member gets Volunteer to chair while there's room. Files and photos come
 // later.
@@ -108,20 +123,29 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       : { emails: [], phones: [] },
     event.seriesId ? seriesSummary(db, event.seriesId) : null,
   ]);
+  const checkIn = await checkInAction(
+    db,
+    access,
+    event,
+    event.signedUpIds.includes(access.memberId),
+    (d) => formatChapterTime(d, timeZone, "h:mm a"),
+  );
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const cancelledBy = event.cancelled?.byId
     ? names.get(event.cancelled.byId)
     : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
-  const window = signUpWindow(event, now());
+  const loadedAt = now();
+  const window = signUpWindow(event, loadedAt);
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
   const signedUp = event.signedUpIds.includes(access.memberId);
   const at = (d: Date) => time(d, "EEE, MMM d 'at' h:mm a");
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
-  const state: SignUpState =
-    window.state === "not-open"
+  const state: SignUpState = event.closedAt
+    ? { window: "closed" }
+    : window.state === "not-open"
       ? { window: "not-open", opens }
       : { window: window.state, signedUp };
   const canVolunteer =
@@ -152,6 +176,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   function time(d: Date, pattern: string) {
     return formatChapterTime(d, timeZone, pattern);
   }
+  const sent = event.attendance.find((a) => a.memberId === access.memberId);
+  const attendance =
+    signedUp && !event.closedAt && loadedAt >= event.ends
+      ? {
+          sent: sent ?? null,
+          defaults: event.allDay
+            ? { arrived: null, left: null }
+            : {
+                arrived: time(event.starts, "HH:mm"),
+                left: time(event.ends, "HH:mm"),
+              },
+        }
+      : null;
   const lastDay = new Date(event.ends.getTime() - (event.allDay ? DAY : 0));
   const sameDay =
     time(event.starts, "yyyy-MM-dd") === time(lastDay, "yyyy-MM-dd");
@@ -218,6 +255,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       }
     >
       {((window.state === "open" && !event.cancelled) ||
+        attendance ||
         canVolunteer ||
         editable) && <NeedsJavaScript />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
@@ -278,10 +316,12 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             <SignUpActions
               id={event.id}
               state={state}
+              attendance={attendance}
               note={{
                 text: mine?.note ?? "",
                 forEveryone: mine?.noteForEveryone ?? false,
               }}
+              checkIn={checkIn}
             />
           )}
           {actions}
@@ -325,12 +365,46 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             editable={editable}
             contacts={contacts}
           />
+          <FilesSection
+            eventId={event.id}
+            editable={editable}
+            started={now() >= event.starts}
+          />
         </div>
       </div>
       {/* The sticky bar's room at the end of the page. */}
       {!event.cancelled && <div aria-hidden className="h-[69px] lg:hidden" />}
     </Page>
   );
+}
+
+/**
+ * Check-in's action on the page: from when check-in opens until the event
+ * ends, the people who run it open the check-in screen; while it's open, a
+ * member who may check in gets "Check in", and once they have, when.
+ */
+async function checkInAction(
+  db: ReturnType<typeof getDb>,
+  access: Access,
+  event: EventDetail,
+  signedUp: boolean,
+  clock: (at: Date) => string,
+): Promise<CheckInAction> {
+  if (!(await isOn(db, "check-in", access))) return null;
+  const settings = await getCheckInSettings(db);
+  if (!anyWayOn(settings)) return null;
+  const at = now();
+  const window = checkInWindow(event, at);
+  if (canRunCheckIn(access, event) && at >= window.opensAt && at < event.ends) {
+    return { kind: "run" };
+  }
+  const checkedIn = await memberCheckIn(db, event.id, access.memberId);
+  if (checkedIn) return { kind: "done", time: clock(checkedIn) };
+  return window.state === "open" &&
+    settings.qr &&
+    (signedUp || settings.withoutSignUp)
+    ? { kind: "scan" }
+    : null;
 }
 
 /** The facts box: when, where, and how many are signed up. */

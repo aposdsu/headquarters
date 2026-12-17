@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -932,6 +933,28 @@ export const notifications = pgTable(
   ],
 );
 
+// A member's push and email choices, only the ones they changed; the rest
+// start from the kind's default (server/notifications/kinds.ts).
+export const notificationChoices = pgTable(
+  "notification_choices",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // A settings row's id, such as "sign-up".
+    kind: text("kind").notNull(),
+    channel: text("channel").notNull(),
+    enabled: boolean("enabled").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.kind, t.channel] }),
+    check(
+      "notification_choices_channel",
+      sql`${t.channel} in ('push', 'email')`,
+    ),
+  ],
+);
+
 /** When a member last opened the notifications page while looking at it: the bell counts what came after. */
 export const notificationSeen = pgTable("notification_seen", {
   memberId: uuid("member_id")
@@ -1453,6 +1476,22 @@ export const events = pgTable(
     attendanceLimit: integer("attendance_limit"),
     signUpsOpenAt: timestamp("sign_ups_open_at", { withTimezone: true }),
     signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
+    // Null until the event is closed. A closed event takes no more attendance.
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    // When check-in opens and closes, relative to the event's times
+    // (lib/check-in-times.ts), so moving the event moves check-in too.
+    checkInOpens: text("check_in_opens").notNull().default("30-before-start"),
+    checkInCloses: text("check_in_closes").notNull().default("halfway"),
+    // Signs the event's check-in codes. Secret: never sent to a browser.
+    checkInKey: text("check_in_key")
+      .notNull()
+      .default(
+        sql`encode(sha256((gen_random_uuid()::text || gen_random_uuid()::text)::bytea), 'hex')`,
+      ),
+    // Where the organiser's check-in screen was when it opened: the point
+    // members must be near to check in with the code.
+    checkInLatitude: doublePrecision("check_in_latitude"),
+    checkInLongitude: doublePrecision("check_in_longitude"),
     // The calendar its organiser put it on; null for its main requirement's.
     // Deleting that calendar moves it back to the main requirement's.
     calendarId: uuid("calendar_id").references(() => calendars.id, {
@@ -1490,6 +1529,14 @@ export const events = pgTable(
     check(
       "events_volunteer_chairs",
       sql`${t.volunteerChairs} is null or ${t.volunteerChairs} > 0`,
+    ),
+    check(
+      "events_check_in_opens",
+      sql`${t.checkInOpens} in ('30-before-start', 'at-start')`,
+    ),
+    check(
+      "events_check_in_closes",
+      sql`${t.checkInCloses} in ('at-start', '10-after-start', '20-after-start', '30-after-start', '1h-after-start', 'halfway', '1h-before-end', '30-before-end', '10-before-end', 'at-end')`,
     ),
     check(
       "events_attendance_limit",
@@ -1588,6 +1635,70 @@ export const eventSignUps = pgTable(
 );
 
 /**
+ * Who checked in to an event, once each: with the organiser's code ("qr")
+ * or checked in by the organiser, a chair or a closer ("hand").
+ */
+export const eventCheckIns = pgTable(
+  "event_check_ins",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    method: text("method").notNull(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    // Who checked them in by hand; null for their own check-in, or once that
+    // person is no longer in HQ.
+    byMemberId: uuid("by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    check("event_check_ins_method", sql`${t.method} in ('qr', 'hand')`),
+    index("event_check_ins_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * What a member on an event's list says they did, waiting for the closer: a
+ * short summary, or the times they arrived and left ("14:15", on the clock in
+ * the chapter's time zone). One row per member, holding only the latest
+ * version. It never gives credit by itself.
+ */
+export const eventAttendance = pgTable(
+  "event_attendance",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    summary: text("summary"),
+    arrived: text("arrived"),
+    left: text("left_at"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_attendance_member_idx").on(t.memberId),
+    check(
+      "event_attendance_one_kind",
+      sql`(${t.summary} is not null and ${t.arrived} is null and ${t.left} is null) or (${t.summary} is null and ${t.arrived} is not null and ${t.left} is not null)`,
+    ),
+  ],
+);
+
+/**
  * What HQ read from a pasted link, kept so the same link isn't read again
  * for a while. Only the preview's few fields, never the page; a null
  * preview means the link has nothing to show.
@@ -1599,6 +1710,8 @@ export const linkPreviews = pgTable("link_previews", {
     .notNull()
     .defaultNow()
     .$defaultFn(now),
+  // When HQ last found the link opens for anyone, signed in to nothing.
+  opensCheckedAt: timestamp("opens_checked_at", { withTimezone: true }),
 });
 
 /**
@@ -1619,4 +1732,150 @@ export const linkReads = pgTable(
       .$defaultFn(now),
   },
   (t) => [index("link_reads_member_idx").on(t.memberId, t.readAt)],
+);
+
+// Money. Every amount is US dollars in whole cents, so nothing is lost to
+// rounding. HQ never records more paid than a member owes, so there's no
+// credit: the actions refuse anything that would leave one.
+
+/** A term's dues: when they're due. Their amounts are in dues_amounts. */
+export const duesTerms = pgTable("dues_terms", {
+  termId: uuid("term_id")
+    .primaryKey()
+    .references(() => terms.id),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  // When they were first set: the date a member's history shows the charge.
+  setAt: timestamp("set_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
+ * What each member of an account type owes for a term's dues. An account type
+ * without a row doesn't pay dues that term.
+ */
+export const duesAmounts = pgTable(
+  "dues_amounts",
+  {
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => duesTerms.termId, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id")
+      .notNull()
+      .references(() => accountTypes.id),
+    cents: integer("cents").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.termId, t.accountTypeId] }),
+    check("dues_amounts_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/** A one-off fee, added to one or more members (member_fees). */
+export const fees = pgTable(
+  "fees",
+  {
+    // The form's idempotency key, so a double submit adds one fee.
+    id: uuid("id").primaryKey(),
+    // The term it was added in, for the Dues and fees tab.
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    name: text("name").notNull(),
+    // Null: due as soon as it's added.
+    dueOn: date("due_on", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("fees_term_idx").on(t.termId)],
+);
+
+/** A member who owes a fee, and how much: it can differ from member to member. */
+export const memberFees = pgTable(
+  "member_fees",
+  {
+    feeId: uuid("fee_id")
+      .notNull()
+      .references(() => fees.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    cents: integer("cents").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.feeId, t.memberId] }),
+    index("member_fees_member_idx").on(t.memberId),
+    check("member_fees_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/**
+ * A payment the Treasurer recorded, made outside HQ (cash, Venmo, a check).
+ * It goes toward the member's dues and fees, oldest due first.
+ */
+export const duesPayments = pgTable(
+  "dues_payments",
+  {
+    // The form's idempotency key, so a double submit records one payment.
+    id: uuid("id").primaryKey(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    cents: integer("cents").notNull(),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    // Seen by the member too.
+    note: text("note"),
+    recordedByMemberId: uuid("recorded_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("dues_payments_member_idx").on(t.memberId),
+    check("dues_payments_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/**
+ * Files on an event: flyers, documents and photos uploaded to HQ's storage,
+ * or links HQ checked anyone can open. A link keeps only its address and what
+ * HQ read about it.
+ */
+export const eventFiles = pgTable(
+  "event_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    storedFileId: uuid("stored_file_id").references(() => storedFiles.id),
+    url: text("url"),
+    // The upload's file name, or the title HQ read from the link.
+    name: text("name").notNull(),
+    // A link's site, as HQ read it.
+    site: text("site"),
+    // An image added from the event page once the event started.
+    photo: boolean("photo").notNull().default(false),
+    addedBy: uuid("added_by").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "event_files_upload_or_link",
+      sql`(${t.storedFileId} is null) <> (${t.url} is null)`,
+    ),
+    index("event_files_event_idx").on(t.eventId),
+  ],
 );

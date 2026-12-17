@@ -37,7 +37,11 @@ export type Email = {
   /** An officer's contact email for a group email. Automatic emails reply to the chapter's contact address. */
   replyTo?: string;
   /** For kinds a member can turn off: where the one-click unsubscribe goes. */
-  unsubscribe?: { url: string };
+  unsubscribe?: {
+    url: string;
+    /** Where the mail app posts its one click, when `url` is a page. */
+    oneClickUrl?: string;
+  };
   /** The footer line for emails a member can't turn off, such as a group email's "Priya Raman sent this…". */
   footer?: string;
 };
@@ -210,7 +214,7 @@ async function compose(
           // RFC 8058 one-click unsubscribe. URL parsing drops line breaks,
           // so the address can't add headers of its own.
           headers: {
-            "List-Unsubscribe": `<${new URL(email.unsubscribe.url).href}>`,
+            "List-Unsubscribe": `<${new URL(email.unsubscribe.oneClickUrl ?? email.unsubscribe.url).href}>`,
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
           },
         }

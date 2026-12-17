@@ -327,8 +327,43 @@
     {
       "idx": 46,
       "version": "7",
-      "when": 1797484980869,
-      "tag": "0046_cancelled_events",
+      "when": 1797482976572,
+      "tag": "0046_event_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797485243559,
+      "tag": "0047_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797485483800,
+      "tag": "0048_notification_choices",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797489124210,
+      "tag": "0049_event_check_ins",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797490457915,
+      "tag": "0050_event_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797496722711,
+      "tag": "0051_cancelled_events",
       "breakpoints": true
     }
   ]

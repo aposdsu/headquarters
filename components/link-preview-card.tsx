@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TYPE } from "@/components/ui/type";
+import { previewImageSrc } from "@/lib/link-preview-image";
 import { cn } from "@/lib/utils";
 import type { LinkPreview } from "@/server/links/preview";
 
@@ -19,11 +20,6 @@ const PICTURE =
   "rounded-md bg-canvas-subtle outline-1 -outline-offset-1 outline-border-muted";
 // Room for the x at the top right: the content keeps clear of it.
 const CLEAR_OF_X = "pr-9";
-
-/** Where the card's image or icon comes from: always HQ itself. */
-export function previewImageSrc(url: string, part: "image" | "icon"): string {
-  return `/api/link-preview/image?${new URLSearchParams({ url, part })}`;
-}
 
 function RemoveButton({ onRemove }: { onRemove: () => void }) {
   return (

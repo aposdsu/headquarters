@@ -41,6 +41,7 @@ export function Checkbox({
   label: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <Box

@@ -2,15 +2,20 @@ import { NoPermission, SettingsList } from "./frame";
 import { loadSettingsGroups } from "./groups";
 import AccountPage from "./account/page";
 import AccountTypesPage from "./chapter/account-types/page";
+import CheckInSettingsPage from "./chapter/check-in/page";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
 import GooglePage from "./chapter/google/page";
 import ProfileFieldsPage from "./chapter/profile-fields/page";
 import TermsPage from "./chapter/terms/page";
 import GoogleCalendarPage from "./google-calendar/page";
+import NotificationsPage from "./notifications/page";
+import PrivacyPage from "./privacy/page";
 
 const PAGES = {
   account: AccountPage,
+  notifications: NotificationsPage,
+  privacy: PrivacyPage,
   "google-calendar": GoogleCalendarPage,
   general: GeneralPage,
   menu: MenuPage,
@@ -18,6 +23,7 @@ const PAGES = {
   "account-types": AccountTypesPage,
   terms: TermsPage,
   "profile-fields": ProfileFieldsPage,
+  "check-in": CheckInSettingsPage,
 };
 
 // Phones list the groups; tablet and desktop open the first one beside the
