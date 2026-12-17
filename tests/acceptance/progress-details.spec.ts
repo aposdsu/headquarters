@@ -120,7 +120,9 @@ test("Confirm each progress row on Requirements has a Counts line saying which c
   await expect(MAIN(page).getByText(/^Counts: /)).toHaveCount(1);
   await shot(page, testInfo, "what-counts");
   await page.goto("/");
-  await expect(MAIN(page).getByText(s.names[0]!)).toBeVisible();
+  await expect(
+    MAIN(page).getByText(s.names[0]!, { exact: true }),
+  ).toBeVisible();
   await expect(MAIN(page).getByText(/^Counts: /)).toHaveCount(0);
 });
 

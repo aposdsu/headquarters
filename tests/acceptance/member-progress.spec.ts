@@ -125,7 +125,7 @@ test("Confirm a member with credits sees each requirement's progress with a bar 
   await expect(
     main.getByRole("heading", { name: "My progress" }),
   ).toBeVisible();
-  await expect(main.getByText(s.name)).toBeVisible();
+  await expect(main.getByText(s.name, { exact: true })).toBeVisible();
   await expect(main.getByText("1h of 100h done")).toBeVisible();
   await expect(main.getByText("Behind", { exact: true })).toBeVisible();
   await expect(main.getByRole("img", { name: /^1%, behind/ })).toBeVisible();
@@ -142,7 +142,7 @@ test("Confirm the same progress shows on Requirements, and a member who has done
   await page.goto("/tasks");
   const main = MAIN(page);
   await expect(main.getByRole("heading", { name: "Progress" })).toBeVisible();
-  await expect(main.getByText(s.name)).toBeVisible();
+  await expect(main.getByText(s.name, { exact: true })).toBeVisible();
   await expect(main.getByText("10h 50m of 10h done")).toBeVisible();
   await expect(main.getByText("Met", { exact: true })).toBeVisible();
   await expect(main.getByText("Done for this term")).toBeVisible();
@@ -197,7 +197,7 @@ test("Confirm a requirement with no target is a counter with its count and no Be
   await signIn(context, s.member.email);
   await page.goto("/tasks");
   const main = MAIN(page);
-  await expect(main.getByText(s.name)).toBeVisible();
+  await expect(main.getByText(s.name, { exact: true })).toBeVisible();
   await expect(main.getByText("4 this term")).toBeVisible();
   await expect(main.getByText("Behind", { exact: true })).toHaveCount(0);
   await expect(main.getByText("On pace", { exact: true })).toHaveCount(0);
@@ -215,7 +215,7 @@ test("Confirm a member who owes nothing sees one muted row saying so on Home and
     await expect(
       MAIN(page).getByText("You don't owe any requirements this term."),
     ).toBeVisible();
-    await expect(MAIN(page).getByText(s.name)).toHaveCount(0);
+    await expect(MAIN(page).getByText(s.name, { exact: true })).toHaveCount(0);
   }
 });
 
@@ -230,13 +230,13 @@ test("Confirm another member's progress is shown only to someone with permission
   await signIn(context, peer.email);
   await page.goto(`/members/${s.member.id}`);
   await expect(MAIN(page)).toBeVisible();
-  await expect(MAIN(page).getByText(s.name)).toHaveCount(0);
+  await expect(MAIN(page).getByText(s.name, { exact: true })).toHaveCount(0);
   await expect(MAIN(page).getByText("1h of 100h")).toHaveCount(0);
 
   await context.clearCookies();
   await signIn(context, officer.email);
   await page.goto(`/members/${s.member.id}`);
-  await expect(MAIN(page).getByText(s.name)).toBeVisible();
+  await expect(MAIN(page).getByText(s.name, { exact: true })).toBeVisible();
   await expect(MAIN(page).getByText(/1h of 100h/)).toBeVisible();
   // An officer's view of someone else shows no "signed up" segment or wording.
   await expect(MAIN(page).getByText(/signed up/)).toHaveCount(0);

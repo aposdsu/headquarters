@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { pick } from "./feature-switches-page-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -65,8 +66,7 @@ async function createTask(
   const picker = page.getByRole("combobox", {
     name: /Search account types, groups, positions and members/,
   });
-  await picker.fill(typeName);
-  await page.getByRole("option", { name: new RegExp(typeName) }).click();
+  await pick(page, picker, typeName, new RegExp(typeName));
   await expect(MAIN(page).getByText(/Covers 1 members?/)).toBeVisible();
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page).not.toHaveURL(/\/tasks\/new/);
