@@ -1,5 +1,5 @@
 {
-  "id": "e75c5ebf-9445-449d-b8e0-513383651faf",
+  "id": "14615035-496a-4aab-a336-b116cda8ae7b",
   "prevId": "f7ef1654-528d-40b2-aed3-f2840399af13",
   "version": "7",
   "dialect": "postgresql",
@@ -746,6 +746,101 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.event_attendance": {
+      "name": "event_attendance",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "arrived": {
+          "name": "arrived",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "left_at": {
+          "name": "left_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "event_attendance_member_idx": {
+          "name": "event_attendance_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_attendance_event_id_events_id_fk": {
+          "name": "event_attendance_event_id_events_id_fk",
+          "tableFrom": "event_attendance",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_attendance_member_id_members_id_fk": {
+          "name": "event_attendance_member_id_members_id_fk",
+          "tableFrom": "event_attendance",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "event_attendance_event_id_member_id_pk": {
+          "name": "event_attendance_event_id_member_id_pk",
+          "columns": ["event_id", "member_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "event_attendance_one_kind": {
+          "name": "event_attendance_one_kind",
+          "value": "(\"event_attendance\".\"summary\" is not null and \"event_attendance\".\"arrived\" is null and \"event_attendance\".\"left_at\" is null) or (\"event_attendance\".\"summary\" is null and \"event_attendance\".\"arrived\" is not null and \"event_attendance\".\"left_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.event_chairs": {
       "name": "event_chairs",
       "schema": "",
@@ -1084,18 +1179,6 @@
           "notNull": true,
           "default": "''"
         },
-        "who_can_see": {
-          "name": "who_can_see",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "who_can_sign_up": {
-          "name": "who_can_sign_up",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "organiser_member_id": {
           "name": "organiser_member_id",
           "type": "uuid",
@@ -1122,6 +1205,12 @@
         },
         "sign_ups_lock_at": {
           "name": "sign_ups_lock_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

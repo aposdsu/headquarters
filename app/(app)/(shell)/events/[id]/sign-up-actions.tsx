@@ -1,28 +1,39 @@
 "use client";
 
-import { CircleCheck, Clock, Lock, StickyNote } from "lucide-react";
+import { CircleCheck, Clock, Lock, Pencil, StickyNote } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
+import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { cancelSignUp, saveNote, signUp } from "../actions";
+import { AttendanceSheet, type Sent } from "./attendance-sheet";
 
 // Where the member stands on an event and what they can do about it. One set
 // of controls for every width: on phones and tablets it's the sticky action
 // bar (the status line, then the buttons); on desktop the bar unwraps into
 // the right column, the status and the main button in the action box at the
-// top, and the note's button with the other actions under the facts.
+// top, and the note's button with the other actions under the facts. Once the
+// event ends, a member on its list sends their attendance here, until the
+// event is closed.
 
 export type SignUpState =
   | { window: "open"; signedUp: boolean }
   | { window: "locked"; signedUp: boolean }
   | { window: "not-open"; opens: string }
   /** They can see the event, but it's for others to sign up for. */
-  | { window: "not-allowed" };
+  | { window: "not-allowed" }
+  | { window: "closed" };
+
+/** Set while the member can send or change their attendance. */
+export type Attendance = {
+  sent: Sent | null;
+  defaults: { arrived: string | null; left: string | null };
+};
 
 type Note = { text: string; forEveryone: boolean };
 
@@ -43,10 +54,12 @@ export function SignUpActions({
   id,
   state,
   note: savedNote,
+  attendance,
 }: {
   id: string;
   state: SignUpState;
   note: Note;
+  attendance: Attendance | null;
 }) {
   // What the member just did, shown at once; the page's fresh data comes back
   // with the action's answer and says the same. Kept beside the saved state
@@ -55,6 +68,9 @@ export function SignUpActions({
   const signedUp = justDid ?? ("signedUp" in state && state.signedUp);
   const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
+  // What the sheet opened with, so a refresh of the page under it (the event
+  // closing, say) doesn't take it away before it can say why.
+  const [sheet, setSheet] = useState<Attendance | null>(null);
 
   const run = async (
     which: "sign-up" | "cancel",
@@ -109,12 +125,46 @@ export function SignUpActions({
   let status: ReactNode = null;
   let main: ReactNode = null;
   let noteButton = false;
-  if (state.window === "not-allowed") {
+  if (state.window === "closed") {
+    status = (
+      <div className="min-w-0 flex-1">
+        <StatusLabel variant="done">Closed</StatusLabel>
+      </div>
+    );
+  } else if (state.window === "not-allowed") {
     status = (
       <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
         {/* Placeholder copy, not yet worded by the designer. */}
         Only some people can sign up
       </Status>
+    );
+  } else if (attendance) {
+    const sent = attendance.sent !== null;
+    status = sent ? (
+      <Status
+        icon={<Clock aria-hidden className="text-attention-fg" />}
+        under="Waiting for approval"
+      >
+        Attendance sent
+      </Status>
+    ) : (
+      <Status
+        icon={<CircleCheck aria-hidden className="text-success-fg" />}
+        under={state.window === "locked" ? "Sign-ups are locked" : undefined}
+      >
+        {"You're signed up"}
+      </Status>
+    );
+    main = (
+      <Button
+        variant={sent ? "default" : "primary"}
+        size="bar"
+        onClick={() => setSheet(attendance)}
+        className="order-2 lg:h-10 lg:w-full lg:font-medium"
+      >
+        {sent && <Pencil aria-hidden />}
+        {sent ? "Edit attendance" : "Submit attendance"}
+      </Button>
     );
   } else if (state.window === "not-open") {
     status = (
@@ -198,6 +248,14 @@ export function SignUpActions({
           </Button>
         )}
       </div>
+      {sheet && (
+        <AttendanceSheet
+          id={id}
+          sent={sheet.sent}
+          defaults={sheet.defaults}
+          onClose={() => setSheet(null)}
+        />
+      )}
       {noteOpen && (
         <NoteDialog
           id={id}

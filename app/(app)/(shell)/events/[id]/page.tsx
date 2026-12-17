@@ -53,7 +53,8 @@ import { VolunteerButton } from "./volunteer-button";
 
 // An event's page: who runs it, what it gives, when and where, what it's
 // about, and who's signed up. Members sign up, with a note if they like, and
-// cancel while sign-ups are open. Organisers, chairs and anyone who can
+// cancel while sign-ups are open; after it ends, those on the list send their
+// attendance until it's closed. Organisers, chairs and anyone who can
 // create events get Edit event and copy everyone's emails or phone numbers;
 // a member gets Volunteer to chair while there's room. Files and photos come
 // later.
@@ -109,7 +110,8 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   ]);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
-  const window = signUpWindow(event, now());
+  const loadedAt = now();
+  const window = signUpWindow(event, loadedAt);
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
   const signedUp = event.signedUpIds.includes(access.memberId);
   const at = (d: Date) => time(d, "EEE, MMM d 'at' h:mm a");
@@ -119,8 +121,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // Someone already on the list keeps their spot, and can still leave it,
   // after who can sign up changes.
   const mayJoin = mayJoinEvent(access, event);
-  const state: SignUpState =
-    !mayJoin && !signedUp
+  const state: SignUpState = event.closedAt
+    ? { window: "closed" }
+    : !mayJoin && !signedUp
       ? { window: "not-allowed" }
       : window.state === "not-open"
         ? { window: "not-open", opens }
@@ -153,6 +156,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   function time(d: Date, pattern: string) {
     return formatChapterTime(d, timeZone, pattern);
   }
+  const sent = event.attendance.find((a) => a.memberId === access.memberId);
+  const attendance =
+    signedUp && !event.closedAt && loadedAt >= event.ends
+      ? {
+          sent: sent ?? null,
+          defaults: event.allDay
+            ? { arrived: null, left: null }
+            : {
+                arrived: time(event.starts, "HH:mm"),
+                left: time(event.ends, "HH:mm"),
+              },
+        }
+      : null;
   const lastDay = new Date(event.ends.getTime() - (event.allDay ? DAY : 0));
   const sameDay =
     time(event.starts, "yyyy-MM-dd") === time(lastDay, "yyyy-MM-dd");
@@ -201,7 +217,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
         )
       }
     >
-      {(window.state === "open" || canVolunteer || editable) && (
+      {(window.state === "open" || attendance || canVolunteer || editable) && (
         <NeedsJavaScript />
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
@@ -245,6 +261,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           <SignUpActions
             id={event.id}
             state={state}
+            attendance={attendance}
             note={{
               text: mine?.note ?? "",
               forEveryone: mine?.noteForEveryone ?? false,

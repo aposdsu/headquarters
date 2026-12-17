@@ -1059,6 +1059,260 @@ describe("Who can see and sign up for an event", () => {
   });
 });
 
+// ---- submitting attendance ----------------------------------------------------
+//
+// The interface these tests build to (written before any code):
+//   server/actions/events.ts  (permission "any-member", feature switch "events")
+//     submitAttendance(db, actor, { id, summary }) or (db, actor, { id, arrived, left })
+//       arrived and left: "HH:mm" wall-clock times in the chapter's time zone.
+//       For a member signed up and not cancelled, from the moment the event ends
+//       until it's closed. Sending again replaces what they sent.
+//   server/events.ts getEvent(...).attendance: [{ memberId, summary, arrived, left }]
+//     what the closer reads: one entry per member who sent attendance, with null
+//     for the form they didn't use.
+//   events.closedAt (nullable timestamp with time zone): set once the event is closed.
+
+/** A Beach cleanup (Mar 2, 2 to 4 PM) with one member on its list, the clock then moved past its end. */
+async function ended(over: Record<string, unknown> = {}) {
+  const w = await world();
+  const { id } = (await w.create(over)).data;
+  const m = await w.member();
+  await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+  const { pinClock } = await load("@root/server/clock.ts");
+  pinClock(w.at("2027-03-03T12:00"));
+  const send = (input: Record<string, unknown>, who = m) =>
+    w.actions.submitAttendance(w.db, { memberId: who.id }, { id, ...input });
+  const sent = async () => (await w.get(id)).attendance;
+  const close = async () => {
+    const { eq } = await load("drizzle-orm");
+    await w.db
+      .update(w.s.events)
+      .set({ closedAt: w.at("2027-03-03T13:00") })
+      .where(eq(w.s.events.id, id));
+  };
+  return { w, id, m, send, sent, close, pinClock };
+}
+
+const summaryOf = (memberId: string, summary: string) => ({
+  memberId,
+  summary,
+  arrived: null,
+  left: null,
+});
+const timesOf = (memberId: string, arrived: string, left: string) => ({
+  memberId,
+  summary: null,
+  arrived,
+  left,
+});
+
+describe("Submitting attendance", () => {
+  it("Confirm a member on an event's list submits a short summary, or their start and end times, and it waits for the closer", async () => {
+    const t = await ended();
+    const { eq } = await load("drizzle-orm");
+    const other = await t.w.member();
+    await t.w.db
+      .insert(t.w.s.eventSignUps)
+      .values({ eventId: t.id, memberId: other.id });
+    expect(await t.sent()).toEqual([]);
+
+    const a = await t.send({ summary: "Came at 10 and sorted cans" });
+    expect(a.ok, JSON.stringify(a)).toBe(true);
+    const b = await t.send({ arrived: "14:15", left: "15:45" }, other);
+    expect(b.ok, JSON.stringify(b)).toBe(true);
+
+    const list = await t.sent();
+    expect(list).toHaveLength(2);
+    expect(list).toEqual(
+      expect.arrayContaining([
+        summaryOf(t.m.id, "Came at 10 and sorted cans"),
+        timesOf(other.id, "14:15", "15:45"),
+      ]),
+    );
+    const [event] = await t.w.db
+      .select()
+      .from(t.w.s.events)
+      .where(eq(t.w.s.events.id, t.id));
+    expect(event.closedAt).toBeNull();
+  });
+
+  it("Confirm a member who never signed up, or who cancelled, is refused and nothing is saved, even the organiser", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const onList = await w.member();
+    const cancelled = await w.member();
+    const never = await w.member();
+    for (const m of [onList, cancelled]) {
+      await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    }
+    await w.actions.cancelEventSignUp(w.db, { memberId: cancelled.id }, { id });
+    (await load("@root/server/clock.ts")).pinClock(w.at("2027-03-03T12:00"));
+    const send = (memberId: string) =>
+      w.actions.submitAttendance(w.db, { memberId }, { id, summary: "Helped" });
+
+    for (const memberId of [never.id, cancelled.id, w.creator.id]) {
+      expect((await send(memberId)).ok).toBe(false);
+    }
+    expect((await w.get(id)).attendance).toEqual([]);
+    // The same send from a member on the list goes through.
+    const ok = await send(onList.id);
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+    expect((await w.get(id)).attendance).toEqual([
+      summaryOf(onList.id, "Helped"),
+    ]);
+  });
+
+  it("Confirm attendance is refused until the event ends and taken from that moment, by the chapter's time zone", async () => {
+    const w = await world();
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "timeZone", value: "America/Los_Angeles" });
+    // 3 to 5 PM in Los Angeles is Mar 2 23:00 to Mar 3 01:00 in UTC.
+    const { id } = (
+      await w.create({ starts: "2027-03-02T15:00", ends: "2027-03-02T17:00" })
+    ).data;
+    const m = await w.member();
+    await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    const { pinClock } = await load("@root/server/clock.ts");
+    const send = (input: Record<string, unknown>) =>
+      w.actions.submitAttendance(w.db, { memberId: m.id }, { id, ...input });
+
+    pinClock(new Date("2027-03-03T00:59:00Z"));
+    const early = await send({ summary: "Helped" });
+    expect(early.ok).toBe(false);
+    expect(early.error).toBe("invalid-input");
+    expect((await w.get(id)).attendance).toEqual([]);
+
+    pinClock(new Date("2027-03-03T01:00:00Z"));
+    // One date in the chapter's time zone, so leaving before arriving is wrong.
+    const backwards = await send({ arrived: "15:00", left: "10:00" });
+    expect(messages(backwards)).toContain(
+      "Enter a time you left after the time you arrived.",
+    );
+    const onTime = await send({ arrived: "15:00", left: "17:00" });
+    expect(onTime.ok, JSON.stringify(onTime)).toBe(true);
+  });
+
+  it("Confirm a leaving time at or before the arrival time is refused with the form's message and nothing changes, all-day events included", async () => {
+    for (const over of [
+      {},
+      {
+        allDay: true,
+        starts: "2027-03-02T00:00",
+        ends: "2027-03-02T00:00",
+      },
+    ]) {
+      const t = await ended(over);
+      const first = await t.send({ arrived: "14:00", left: "16:00" });
+      expect(first.ok, JSON.stringify(first)).toBe(true);
+      for (const left of ["13:00", "14:00"]) {
+        const r = await t.send({ arrived: "14:00", left });
+        expect(r.ok).toBe(false);
+        expect(r.error).toBe("invalid-input");
+        expect(messages(r)).toContain(
+          "Enter a time you left after the time you arrived.",
+        );
+      }
+      expect(await t.sent()).toEqual([timesOf(t.m.id, "14:00", "16:00")]);
+    }
+  });
+
+  it("Confirm on an event that runs past midnight a leaving time earlier on the clock than the arrival is taken", async () => {
+    const t = await ended({
+      starts: "2027-03-02T22:00",
+      ends: "2027-03-03T01:00",
+    });
+    const r = await t.send({ arrived: "22:00", left: "00:45" });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await t.sent()).toEqual([timesOf(t.m.id, "22:00", "00:45")]);
+  });
+
+  it("Confirm attendance is either a summary or both times, never both kinds or neither", async () => {
+    const t = await ended();
+    for (const input of [
+      { summary: "Helped", arrived: "14:00", left: "16:00" },
+      {},
+      { summary: "   " },
+      { arrived: "14:00" },
+      { left: "16:00" },
+    ]) {
+      const r = await t.send(input);
+      expect(r.error, JSON.stringify(input)).toBe("invalid-input");
+    }
+    expect(await t.sent()).toEqual([]);
+    const ok = await t.send({ summary: "Helped" });
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+  });
+
+  it("Confirm a member who edits their attendance before the event closes leaves only the latest version for the closer", async () => {
+    const t = await ended();
+    for (const [input, expected] of [
+      [{ summary: "Came at 10" }, summaryOf(t.m.id, "Came at 10")],
+      [{ summary: "Came at 11" }, summaryOf(t.m.id, "Came at 11")],
+      [{ arrived: "14:30", left: "15:30" }, timesOf(t.m.id, "14:30", "15:30")],
+      [{ summary: "Stayed all day" }, summaryOf(t.m.id, "Stayed all day")],
+    ] as const) {
+      const r = await t.send(input);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(await t.sent()).toEqual([expected]);
+    }
+  });
+
+  it("Confirm on a closed event sending or changing attendance is refused, says it's closed and keeps what was there", async () => {
+    const t = await ended();
+    const late = await t.w.member();
+    await t.w.db
+      .insert(t.w.s.eventSignUps)
+      .values({ eventId: t.id, memberId: late.id });
+    const before = await t.send({ summary: "Came at 10" });
+    expect(before.ok, JSON.stringify(before)).toBe(true);
+    await t.close();
+
+    for (const r of [
+      await t.send({ summary: "Changed my mind" }),
+      await t.send({ arrived: "14:00", left: "16:00" }, late),
+    ]) {
+      expect(r.ok).toBe(false);
+      expect(r.error).toBe("invalid-input");
+      expect(messages(r)).toMatch(/closed/i);
+    }
+    expect(await t.sent()).toEqual([summaryOf(t.m.id, "Came at 10")]);
+  });
+
+  it("Confirm saved attendance never creates credit by itself, first sent or changed", async () => {
+    const t = await ended();
+    for (const input of [
+      { summary: "Came at 10" },
+      { arrived: "14:00", left: "16:00" },
+    ]) {
+      const r = await t.send(input);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    expect(await t.sent()).toHaveLength(1);
+    expect(await t.w.db.select().from(t.w.s.credits)).toEqual([]);
+  });
+
+  it("Confirm nobody signed in can't submit attendance, and it is not found while the events switch is off", async () => {
+    const t = await ended();
+    const anon = await t.w.actions.submitAttendance(t.w.db, null, {
+      id: t.id,
+      summary: "Helped",
+    });
+    expect(anon.error).toBe("not-signed-in");
+
+    const { eq } = await load("drizzle-orm");
+    await t.w.db
+      .update(t.w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(t.w.s.featureSwitches.name, "events"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(await t.send({ summary: "Helped" })).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+  });
+});
+
 // ---- repeating events --------------------------------------------------------
 
 describe("Repeating events", () => {
