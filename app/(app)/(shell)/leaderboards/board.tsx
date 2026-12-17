@@ -159,6 +159,8 @@ export function Board({
       <PopoverContent
         align="end"
         aria-label="Filter the leaderboard"
+        // The class list opens on focus, so opening the panel mustn't focus it.
+        onOpenAutoFocus={(e) => e.preventDefault()}
         className={cn("w-[360px] max-w-[calc(100vw-32px)]", TYPE.body)}
       >
         {panel}
