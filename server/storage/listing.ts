@@ -1,0 +1,265 @@
+import { inArray } from "drizzle-orm";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { formatChapterTime } from "../chapter-time.ts";
+import type { Database } from "../db/index.ts";
+import {
+  backups,
+  eventFiles,
+  events,
+  members,
+  storedFiles,
+  unrecordedFiles,
+} from "../db/schema.ts";
+import { loadMemberNames } from "../members/name.ts";
+import { getStorageUsed } from "./check.ts";
+import { STORED_FILE_KINDS, SYSTEM_ADMIN_DELETE_REASON } from "./files.ts";
+
+// Everything HQ keeps in R2, for the system admin's Stored files page: each
+// stored file with what it belongs to and whether that still uses it, the
+// keys the daily check found with no record, and the nightly backups.
+
+export type StoredFileStatus =
+  "in-use" | "not-in-use" | "no-record" | "deleted";
+
+export type StoredFileRow = {
+  /** The stored file's id, "unrecorded:<key>" or "backup:<key>". */
+  id: string;
+  name: string;
+  kind: string;
+  kindLabel: string;
+  /** Where it's used, or null when what it belonged to is gone. */
+  belongsTo: { label: string; href: string | null } | null;
+  /** Null when HQ doesn't know it (a backup, or a key with no record). */
+  size: number | null;
+  uploadedAt: Date | null;
+  uploadedBy: string | null;
+  status: StoredFileStatus;
+  /** Why it can't be deleted here, or null when it can. */
+  locked: null | "profile-photo" | "logo" | "backup";
+  deletedAt: Date | null;
+  /** "the system admin", the member's name, or "HQ" for a timed rule. */
+  deletedBy: string | null;
+};
+
+export type StoredFilesView = {
+  usedBytes: number;
+  byKind: {
+    kind: string;
+    label: string;
+    count: number;
+    bytes: number | null;
+  }[];
+  files: StoredFileRow[];
+};
+
+// Each kind's name in the By kind box, and in a row's Kind column.
+export const KIND_LABELS: Record<string, { many: string; one: string }> = {
+  "profile-photo": { many: "Profile photos", one: "Profile photo" },
+  "announcement-image": {
+    many: "Announcement images",
+    one: "Announcement image",
+  },
+  "description-image": {
+    many: "Images in descriptions",
+    one: "Image in a description",
+  },
+  "event-file": { many: "Event files", one: "Event file" },
+  "check-in-photo": { many: "Check-in photos", one: "Check-in photo" },
+  "task-upload": { many: "Task uploads", one: "Task upload" },
+  "store-photo": { many: "Store photos", one: "Store photo" },
+  logo: { many: "Logo", one: "Logo" },
+  backup: { many: "Backups", one: "Backup" },
+  // Placeholder copy, not yet worded by the designer.
+  unknown: { many: "No record", one: "Unknown" },
+};
+
+const KIND_ORDER = [...STORED_FILE_KINDS, "backup"];
+
+const label = (kind: string) => KIND_LABELS[kind] ?? KIND_LABELS.unknown!;
+
+/** Everything in R2 as the Stored files page lists it. */
+export async function listStoredFiles(
+  db: Database,
+  { deleted = false }: { deleted?: boolean } = {},
+): Promise<StoredFilesView> {
+  const [files, unrecorded, nightly, settings, usedBytes] = await Promise.all([
+    db.select().from(storedFiles),
+    db.select().from(unrecordedFiles),
+    db.select().from(backups),
+    getChapterSettings(db),
+    getStorageUsed(db),
+  ]);
+
+  const eventIds = files
+    .filter((f) => f.belongsToType === "event")
+    .map((f) => f.belongsToId);
+  const memberIds = files
+    .filter((f) => f.belongsToType.startsWith("member-photo-"))
+    .map((f) => f.belongsToId);
+  const uuid = /^[0-9a-f-]{36}$/i;
+  const [eventRows, attached, memberRows, uploaders] = await Promise.all([
+    eventIds.length
+      ? db
+          .select({
+            id: events.id,
+            title: events.title,
+            startsAt: events.startsAt,
+            description: events.description,
+          })
+          .from(events)
+          .where(
+            inArray(
+              events.id,
+              [...new Set(eventIds)].filter((id) => uuid.test(id)),
+            ),
+          )
+      : [],
+    files.some((f) => f.kind === "event-file")
+      ? db
+          .select({
+            storedFileId: eventFiles.storedFileId,
+            name: eventFiles.name,
+          })
+          .from(eventFiles)
+      : [],
+    memberIds.length
+      ? db
+          .select({ id: members.id })
+          .from(members)
+          .where(
+            inArray(
+              members.id,
+              [...new Set(memberIds)].filter((id) => uuid.test(id)),
+            ),
+          )
+      : [],
+    loadMemberNames(
+      db,
+      files
+        .flatMap((f) => [f.uploadedBy, f.deletedBy, f.belongsToId])
+        .filter((id): id is string => !!id && uuid.test(id)),
+    ),
+  ]);
+  const eventsById = new Map(eventRows.map((e) => [e.id, e]));
+  const attachedNames = new Map(
+    attached.flatMap((a) =>
+      a.storedFileId ? [[a.storedFileId, a.name] as const] : [],
+    ),
+  );
+  const memberExists = new Set(memberRows.map((m) => m.id));
+  const nameOf = (id: string | null) =>
+    id ? (uploaders.get(id)?.name ?? null) : null;
+
+  const rows: StoredFileRow[] = [];
+  for (const f of files) {
+    if (f.deletedAt && !deleted) continue;
+    let belongsTo: StoredFileRow["belongsTo"] = null;
+    let inUse = false;
+    let locked: StoredFileRow["locked"] = null;
+    const event =
+      f.belongsToType === "event" ? eventsById.get(f.belongsToId) : undefined;
+    if (event) {
+      belongsTo = {
+        label: `${event.title}, ${formatChapterTime(event.startsAt, settings.timeZone, "EEE, MMM d")}`,
+        href: `/events/${event.id}`,
+      };
+      inUse =
+        f.kind === "event-file"
+          ? attachedNames.has(f.id)
+          : event.description.includes(`data-file-id="${f.id}"`);
+    } else if (f.belongsToType.startsWith("member-photo-")) {
+      if (memberExists.has(f.belongsToId)) {
+        const name = nameOf(f.belongsToId);
+        belongsTo = {
+          label: `${name}'s profile`,
+          href: `/members/${f.belongsToId}`,
+        };
+        inUse = f.kind === "profile-photo" && !!f.confirmedAt;
+        if (inUse) locked = "profile-photo";
+      }
+    } else if (f.belongsToType === "chapter-settings") {
+      belongsTo = {
+        label: "Chapter settings",
+        href: "/settings/chapter/general",
+      };
+      inUse = f.kind === "logo" && settings.logoFileKey === f.key;
+      if (inUse) locked = "logo";
+    }
+    if (f.deletedAt || !f.confirmedAt) {
+      inUse = false;
+      locked = null;
+    }
+    rows.push({
+      id: f.id,
+      name: attachedNames.get(f.id) ?? label(f.kind).one,
+      kind: f.kind,
+      kindLabel: label(f.kind).one,
+      belongsTo,
+      size: f.size,
+      uploadedAt: f.createdAt,
+      uploadedBy: nameOf(f.uploadedBy),
+      status: f.deletedAt ? "deleted" : inUse ? "in-use" : "not-in-use",
+      locked,
+      deletedAt: f.deletedAt,
+      deletedBy: f.deletedAt
+        ? f.deleteReason === SYSTEM_ADMIN_DELETE_REASON
+          ? "the system admin"
+          : (nameOf(f.deletedBy) ?? "HQ")
+        : null,
+    });
+  }
+  for (const u of unrecorded) {
+    rows.push({
+      id: `unrecorded:${u.key}`,
+      name: u.key,
+      kind: "unknown",
+      kindLabel: label("unknown").one,
+      belongsTo: null,
+      size: null,
+      uploadedAt: null,
+      uploadedBy: null,
+      status: "no-record",
+      locked: null,
+      deletedAt: null,
+      deletedBy: null,
+    });
+  }
+  for (const b of nightly) {
+    rows.push({
+      id: `backup:${b.objectKey}`,
+      name: b.objectKey,
+      kind: "backup",
+      kindLabel: label("backup").one,
+      // Placeholder copy, not yet worded by the designer.
+      belongsTo: { label: "Nightly backups", href: null },
+      size: null,
+      uploadedAt: b.finishedAt,
+      uploadedBy: null,
+      status: "in-use",
+      locked: "backup",
+      deletedAt: null,
+      deletedBy: null,
+    });
+  }
+
+  const live = rows.filter((r) => r.status !== "deleted");
+  const byKind = KIND_ORDER.map((kind) => {
+    const of = live.filter((r) => r.kind === kind);
+    return {
+      kind,
+      label: label(kind).many,
+      count: of.length,
+      bytes:
+        kind === "backup" ? null : of.reduce((s, r) => s + (r.size ?? 0), 0),
+    };
+  });
+  if (unrecorded.length) {
+    byKind.push({
+      kind: "unknown",
+      label: label("unknown").many,
+      count: unrecorded.length,
+      bytes: null,
+    });
+  }
+  return { usedBytes, byKind, files: rows };
+}
