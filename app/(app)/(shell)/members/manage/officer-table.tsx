@@ -56,7 +56,7 @@ import {
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
-import { saveRows, saveView } from "./actions";
+import { saveFilter as saveFilterAction, saveRows, saveView } from "./actions";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { ColumnsPanel } from "./columns-panel";
@@ -260,7 +260,7 @@ export function OfficerTableView({
   async function saveFilter(name: string) {
     const next = { name: name.trim(), filter };
     setNaming(null);
-    const result = await saveView({ filter: next });
+    const result = await saveFilterAction(next);
     if (!result.ok) {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the filter. Try again.");
@@ -545,40 +545,43 @@ export function OfficerTableView({
             className={cn(inputClass(), "h-10 pl-9 lg:h-8 lg:pl-9")}
           />
         </label>
-        <TablePanel
-          wide={tablet}
-          title="Filter"
-          open={open === "filter"}
-          onOpenChange={(o) => setOpen(o ? "filter" : null)}
-          footer={
-            <>
-              <Button variant="invisible" onClick={() => narrow(NO_FILTER)}>
-                Clear all
+        {table.filtersOn && (
+          <TablePanel
+            wide={tablet}
+            title="Filter"
+            open={open === "filter"}
+            onOpenChange={(o) => setOpen(o ? "filter" : null)}
+            footer={
+              <>
+                <Button variant="invisible" onClick={() => narrow(NO_FILTER)}>
+                  Clear all
+                </Button>
+                <Button variant="primary" onClick={() => setOpen(null)}>
+                  Show {found.length}{" "}
+                  {found.length === 1 ? "member" : "members"}
+                </Button>
+              </>
+            }
+            button={
+              <Button>
+                <SlidersHorizontal aria-hidden />
+                Filter
+                {chips.length > 0 && <span>{chips.length}</span>}
               </Button>
-              <Button variant="primary" onClick={() => setOpen(null)}>
-                Show {found.length} {found.length === 1 ? "member" : "members"}
-              </Button>
-            </>
-          }
-          button={
-            <Button>
-              <SlidersHorizontal aria-hidden />
-              Filter
-              {chips.length > 0 && <span>{chips.length}</span>}
-            </Button>
-          }
-        >
-          <FilterPanel
-            columns={table.columns}
-            filter={filter}
-            onChange={narrow}
-            saved={savedFilters}
-            onSave={() => {
-              setOpen(null);
-              setNaming("");
-            }}
-          />
-        </TablePanel>
+            }
+          >
+            <FilterPanel
+              columns={table.columns}
+              filter={filter}
+              onChange={narrow}
+              saved={savedFilters}
+              onSave={() => {
+                setOpen(null);
+                setNaming("");
+              }}
+            />
+          </TablePanel>
+        )}
         <TablePanel
           wide={tablet}
           title="Columns"

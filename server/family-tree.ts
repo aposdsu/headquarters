@@ -95,3 +95,53 @@ export async function profileFamily(
     bigs: index.bigsOf(memberId).map((l) => names.get(l.bigId)!.name),
   };
 }
+
+/** The families, and the family each of these members is in (left out when none). */
+export type MemberFamilies = {
+  families: { id: string; name: string }[];
+  of: Record<string, string>;
+};
+
+/** For filtering a list of members by family. */
+export async function loadMemberFamilies(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<MemberFamilies> {
+  const [links, named, lines] = await Promise.all([
+    db
+      .select({
+        bigId: familyLinks.bigId,
+        littleId: familyLinks.littleId,
+        official: familyLinks.official,
+      })
+      .from(familyLinks)
+      .orderBy(familyLinks.seq),
+    db
+      .select({ id: families.id, name: families.name })
+      .from(families)
+      .orderBy(asc(families.name)),
+    db.select().from(lineFamilies),
+  ]);
+  const index = indexTree({
+    people: memberIds.map((id) => ({
+      id,
+      name: "",
+      firstName: "",
+      initials: "",
+      pronouns: null,
+      photoUrl: null,
+      status: null,
+      pnmClass: null,
+      classStart: null,
+    })),
+    links,
+    families: named,
+    lineFamilies: Object.fromEntries(lines.map((l) => [l.rootId, l.familyId])),
+  });
+  const of: Record<string, string> = {};
+  for (const id of memberIds) {
+    const family = index.familyOf(id);
+    if (family) of[id] = family.id;
+  }
+  return { families: named, of };
+}

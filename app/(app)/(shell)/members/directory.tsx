@@ -22,9 +22,17 @@ import { StatusLabel } from "@/components/ui/label";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
-import { DESKTOP, useHydrated, useMedia } from "@/lib/use-media";
+import { DESKTOP, TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import type { Roster, RosterMember } from "@/server/members/roster";
+import {
+  DirectoryChips,
+  DirectoryFilterButton,
+  filterMembers,
+  NO_DIRECTORY_FILTER,
+  type DirectoryChoices,
+  type DirectoryFilter,
+} from "./directory-filter";
 import { PAGE_SIZES, Pagination, type PageSize } from "./pagination";
 import { VIEW_COOKIE, type MembersView } from "./view-cookie";
 
@@ -40,8 +48,15 @@ const VIEWS = [
   { value: "cards", label: "Cards", icon: LayoutGrid },
 ] as const;
 
-/** What the address asked for: `?tab=`, `?q=` and `?view=`. */
-export type DirectoryAddress = { tab?: string; q?: string; view?: string };
+/** What the address asked for: `?tab=`, `?q=`, `?view=` and the filters. */
+export type DirectoryAddress = {
+  tab?: string;
+  q?: string;
+  view?: string;
+  pnmClass?: string[];
+  position?: string[];
+  family?: string;
+};
 
 export function MembersDirectory({
   roster,
@@ -49,6 +64,7 @@ export function MembersDirectory({
   familyTree = false,
   remembered,
   address,
+  choices,
 }: {
   roster: Roster;
   canAdd: boolean;
@@ -57,8 +73,11 @@ export function MembersDirectory({
   /** The List or Cards choice kept on this device. */
   remembered: MembersView;
   address: DirectoryAddress;
+  /** What the Filter offers; null when member filters are off. */
+  choices: DirectoryChoices | null;
 }) {
   const desktop = useMedia(DESKTOP);
+  const tablet = useMedia(TABLET_UP);
 
   const tabs = useMemo(() => {
     const counted = roster.statuses.map((s) => ({
@@ -83,6 +102,17 @@ export function MembersDirectory({
       ? address.view
       : remembered,
   );
+  const [filter, setFilter] = useState<DirectoryFilter>(() => ({
+    pnmClass: (address.pnmClass ?? []).filter((v) =>
+      choices?.pnmClasses.includes(v),
+    ),
+    position: (address.position ?? []).filter((v) =>
+      choices?.positions.includes(v),
+    ),
+    family: choices?.families?.some((f) => f.id === address.family)
+      ? address.family!
+      : "",
+  }));
   const [size, setSize] = useState<PageSize>("50");
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -94,11 +124,18 @@ export function MembersDirectory({
     if (tab !== tabs[0].value) next.set("tab", tab);
     if (query) next.set("q", query);
     next.set("view", view);
+    for (const v of filter.pnmClass) next.append("pnmClass", v);
+    for (const v of filter.position) next.append("position", v);
+    if (filter.family) next.set("family", filter.family);
     window.history.replaceState(null, "", `/members?${next}`);
-  }, [tab, query, view, tabs]);
+  }, [tab, query, view, tabs, filter]);
 
-  const inTab = roster.members.filter((m) =>
-    tab === OFFICERS ? m.isOfficer : m.status?.id === tab,
+  const inTab = filterMembers(
+    roster.members.filter((m) =>
+      tab === OFFICERS ? m.isOfficer : m.status?.id === tab,
+    ),
+    filter,
+    choices?.familyOf ?? {},
   );
   const words = query.trim().toLowerCase();
   const found = words
@@ -224,6 +261,18 @@ export function MembersDirectory({
                 />
               </label>
             </form>
+            {choices && (
+              <DirectoryFilterButton
+                wide={tablet}
+                choices={choices}
+                filter={filter}
+                count={found.length}
+                onChange={(next) => {
+                  setFilter(next);
+                  setPage(0);
+                }}
+              />
+            )}
             <IconSegmentedControl
               label="View"
               value={view}
@@ -231,6 +280,17 @@ export function MembersDirectory({
               onChange={changeView}
             />
           </div>
+
+          {choices && (
+            <DirectoryChips
+              choices={choices}
+              filter={filter}
+              onChange={(next) => {
+                setFilter(next);
+                setPage(0);
+              }}
+            />
+          )}
 
           {view === "cards" ? (
             <Cards

@@ -2,6 +2,7 @@
 
 import { LayoutGrid, List } from "lucide-react";
 import { useState } from "react";
+import { MultiCombobox } from "@/components/multi-combobox";
 import { Checkbox } from "@/components/ui/checkbox";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Counter, StatusLabel } from "@/components/ui/label";
@@ -64,6 +65,11 @@ const POSITIONS = [
   { value: "s", label: "Secretary" },
   { value: "h", label: "Historian" },
 ];
+const CLASSES = [
+  { value: "Fall 2025", label: "Fall 2025" },
+  { value: "Spring 2025", label: "Spring 2025" },
+  { value: "Fall 2024", label: "Fall 2024" },
+];
 const COLUMNS = [
   column("status", "Status", "choice", ACTIVE),
   column("position", "Position", "positions", POSITIONS),
@@ -89,6 +95,7 @@ export function MembersExamples() {
   const [checked, setChecked] = useState(true);
   const [filter, setFilter] = useState(NO_FILTER);
   const [chosen, setChosen] = useState(STARTING_COLUMNS);
+  const [chosenPositions, setChosenPositions] = useState(["s"]);
   return (
     <>
       <section
@@ -240,6 +247,24 @@ export function MembersExamples() {
           saved={[]}
           onSave={() => {}}
         />
+      </section>
+      <section data-testid="multi-combobox" aria-label="Combobox with search">
+        <div className="flex flex-col gap-4">
+          <MultiCombobox
+            label="PNM class"
+            placeholder="Any PNM class"
+            options={CLASSES}
+            value={[]}
+            onChange={() => {}}
+          />
+          <MultiCombobox
+            label="Position"
+            placeholder="Any position"
+            options={POSITIONS}
+            value={chosenPositions}
+            onChange={setChosenPositions}
+          />
+        </div>
       </section>
       <section data-testid="table-columns" aria-label="Table columns">
         <ColumnsPanel columns={COLUMNS} chosen={chosen} onChange={setChosen} />
