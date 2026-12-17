@@ -25,6 +25,7 @@ import {
 import { Flash } from "@/components/ui/flash";
 import { MemberMenu, type ForceResetOffer } from "./member-menu";
 import { RestoreButton, type RemoveOffer } from "./remove-member";
+import type { DeleteOffer } from "./delete-account";
 import type { ProgressRow } from "@/server/progress";
 import { ProgressRows } from "../requirements/progress-rows";
 import { CopyButton, WhoCanSee } from "./profile-parts";
@@ -55,6 +56,7 @@ export function MemberProfile({
   forceReset,
   permissionsHref,
   remove,
+  deleteAccount,
   removed,
   progress,
   timeline,
@@ -70,6 +72,8 @@ export function MemberProfile({
   forceReset?: ForceResetOffer;
   /** Set for officers who may remove members: in the "…" menu. */
   remove?: RemoveOffer;
+  /** Set for officers who may delete accounts: in the "…" menu. */
+  deleteAccount?: DeleteOffer;
   /** Set when they're removed from the chapter: when ("Mar 15"), by whom, and whether the viewer may restore them. */
   removed?: { on: string; by: string | null; canRestore: boolean } | null;
   /** Their progress this term, for themselves and officers allowed to see it; left out when they owe nothing. */
@@ -291,16 +295,17 @@ export function MemberProfile({
             {removed.by && ` by ${removed.by}`}.
           </Flash>
         )}
-        {(edit || forceReset || remove) && (
+        {(edit || forceReset || remove || deleteAccount) && (
           <div className={cn("flex gap-2", LEFT)}>
             {edit && <div className="min-w-0 flex-1">{edit}</div>}
-            {(forceReset || remove) && (
+            {(forceReset || remove || deleteAccount) && (
               <MemberMenu
                 memberId={p.id}
                 name={p.name}
                 firstName={p.firstName}
                 forceReset={forceReset}
                 remove={remove}
+                deleteAccount={deleteAccount}
               />
             )}
           </div>
@@ -344,6 +349,45 @@ export function MemberProfile({
         )}
         {timeline && <div className={RIGHT}>{timeline}</div>}
       </div>
+    </Page>
+  );
+}
+
+/** A deleted account's profile: only the name is left. */
+export function DeletedProfile({
+  name,
+  initials,
+  on,
+}: {
+  name: string;
+  initials: string;
+  /** When it was deleted: "Mar 2". */
+  on: string;
+}) {
+  return (
+    <Page title={name} width="list" titleInContent>
+      <header className="flex flex-col items-center text-center">
+        <MemberAvatar
+          initials={initials}
+          size={96}
+          photoUrl={null}
+          className="lg:size-32 lg:text-[40px]"
+        />
+        <h1
+          id="page-title"
+          tabIndex={-1}
+          className="mt-3 text-xl leading-7 font-semibold break-words lg:text-2xl lg:leading-8"
+        >
+          {name}
+        </h1>
+        <p className="mt-2">
+          <StatusLabel>Account deleted</StatusLabel>
+        </p>
+        <p className="mt-2 text-fg-muted">
+          This account was deleted {on}. Its name stays on past events and
+          credit.
+        </p>
+      </header>
     </Page>
   );
 }
