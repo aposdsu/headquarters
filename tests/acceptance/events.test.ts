@@ -13,7 +13,8 @@
 //       title,
 //       starts, ends: "YYYY-MM-DDTHH:mm", wall-clock times in the chapter's time zone,
 //       allDay?: boolean              (the dates are kept, the times are ignored),
-//       repeat?: "none",
+//       repeat?: "none" | Repeat      (below; "none" when a new event leaves it out)
+//       applyTo?: "this" | "following" | "all"   (updateEvent only, below)
 //       locations?: [{ text, note? }],
 //       description?: string          (HTML from the editor),
 //       attendCredit: [{ requirementId, credit }]   the first row is the main requirement,
@@ -34,6 +35,31 @@
 //       attendCredit, runCredit, driverCredit: [{ requirementId, amount, main }],
 //       whoCanSee: "everyone", whoCanSignUp: "everyone-who-can-see" }
 //     (amount in the requirement's unit; main is true on the first attendCredit row only)
+//
+// Repeating events. Every date of a series is an event of its own, a row in
+// the events table with its own id, credit, chairs and sign-up list.
+//     Repeat: {
+//       every: number,                            1 or more
+//       unit: "day" | "week" | "month",
+//       days?: ("SU"|"MO"|"TU"|"WE"|"TH"|"FR"|"SA")[],   for weeks
+//       monthly?: "day" | "weekday",              for months: "day 16" or "the third Tuesday",
+//                                                 both taken from the start date
+//       ends: { on: "YYYY-MM-DD" } | { after: number } }  always one of the two;
+//                                                 "on" includes that date
+//     createEvent with a Repeat makes every date and answers with the first
+//     one's id. Each keeps the start's wall-clock time and the event's length.
+//     A Repeat with no end is invalid-input, under a field name starting "repeat".
+//     updateEvent with applyTo "this" changes that date only, "following" it and
+//     the later dates, "all" every date. starts and ends are the edited date's;
+//     each changed date takes the time of day and length and keeps its own date.
+//     Leaving repeat out of an update leaves the series as it is. Dates keep
+//     their ids, so their sign-ups stay.
+//   lib/repeat.ts
+//     readRepeatRule(rule, timeZone) -> Repeat | null
+//       rule is a Google Calendar recurrence line ("RRULE:FREQ=WEEKLY;..."), read
+//       with the rrule package. null means HQ can't take the rule, so the form
+//       offers its own choices: unreadable, no end, or a repeat the form has no
+//       choice for (yearly, hourly, two weekdays of a month).
 //
 // Field errors the form shows, by field name: title "Add a title.", ends
 // "Enter an end time after the start time.", attendCredit "Add a main
@@ -697,5 +723,303 @@ describe("Signing up and cancelling", () => {
     );
     expect(a).toMatchObject({ ok: false, error: "not-found" });
     expect(b).toMatchObject({ ok: false, error: "not-found" });
+  });
+});
+
+// ---- repeating events --------------------------------------------------------
+
+describe("Repeating events", () => {
+  const ZONE = "America/Los_Angeles";
+
+  async function seriesWorld() {
+    const w = await world();
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "timeZone", value: ZONE });
+    const { formatChapterTime } = await load("@root/server/chapter-time.ts");
+    const local = (d: Date): string =>
+      formatChapterTime(d, ZONE, "yyyy-MM-dd'T'HH:mm");
+    /** Every saved event, in date order. */
+    const all = async () =>
+      (
+        (await w.db.select().from(w.s.events)) as {
+          id: string;
+          startsAt: Date;
+          endsAt: Date;
+        }[]
+      ).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    const starts = async () => (await all()).map((e) => local(e.startsAt));
+    const series = async (repeat: object, over: object = {}) => {
+      const r = await w.create({
+        starts: "2027-03-02T18:00",
+        ends: "2027-03-02T20:00",
+        repeat,
+        ...over,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data.id as string;
+    };
+    return { ...w, local, all, starts, series };
+  }
+
+  const weekly = (ends: object) => ({
+    every: 1,
+    unit: "week",
+    days: ["TU"],
+    ends,
+  });
+
+  it("Confirm an event repeated weekly on Tuesdays until a date becomes one event each Tuesday, ending on that date", async () => {
+    const w = await seriesWorld();
+    const first = await w.series(weekly({ on: "2027-03-30" }));
+    expect(await w.starts()).toEqual(
+      ["03-02", "03-09", "03-16", "03-23", "03-30"].map(
+        (d) => `2027-${d}T18:00`,
+      ),
+    );
+    const rows = await w.all();
+    expect(rows[0]!.id).toBe(first);
+    for (const row of rows) {
+      expect(row.endsAt.getTime() - row.startsAt.getTime()).toBe(7_200_000);
+      const e = await w.get(row.id);
+      expect(e.title).toBe("Beach cleanup");
+      expect(e.attendCredit).toEqual([
+        { requirementId: w.service, amount: 120, main: true },
+      ]);
+    }
+  });
+
+  it("Confirm a repeating event with no end is refused and nothing is saved, because every series ends", async () => {
+    const w = await seriesWorld();
+    for (const repeat of [
+      { every: 1, unit: "week", days: ["TU"] },
+      weekly({}),
+      { every: 1, unit: "week", days: ["TU"], ends: "never" },
+    ]) {
+      const r = await w.create({ repeat });
+      expect(r.error, JSON.stringify(repeat)).toBe("invalid-input");
+      expect(Object.keys(r.fieldErrors).join()).toMatch(/^repeat/);
+    }
+    expect(await w.all()).toEqual([]);
+    // The same repeat with an end is saved, so the end is what was missing.
+    await w.series(weekly({ after: 2 }));
+    expect(await w.all()).toHaveLength(2);
+  });
+
+  it.each([
+    [
+      "every day, after 4 events",
+      { every: 1, unit: "day", ends: { after: 4 } },
+      "2027-03-02",
+      ["03-02", "03-03", "03-04", "03-05"],
+    ],
+    [
+      "every 2 weeks on Tuesday and Thursday, after 5 events",
+      { every: 2, unit: "week", days: ["TU", "TH"], ends: { after: 5 } },
+      "2027-03-02",
+      ["03-02", "03-04", "03-16", "03-18", "03-30"],
+    ],
+    [
+      "every month on the third Tuesday",
+      { every: 1, unit: "month", monthly: "weekday", ends: { after: 3 } },
+      "2027-03-16",
+      ["03-16", "04-20", "05-18"],
+    ],
+    [
+      "every month on day 16",
+      { every: 1, unit: "month", monthly: "day", ends: { after: 3 } },
+      "2027-03-16",
+      ["03-16", "04-16", "05-16"],
+    ],
+  ])(
+    "Confirm repeating %s makes exactly those dates",
+    async (_name, repeat, start, dates) => {
+      const w = await seriesWorld();
+      await w.series(repeat, {
+        starts: `${start}T18:00`,
+        ends: `${start}T20:00`,
+      });
+      expect(await w.starts()).toEqual(dates.map((d) => `2027-${d}T18:00`));
+    },
+  );
+
+  it("Confirm a weekly series across the start or end of daylight saving time keeps each event's local start time", async () => {
+    for (const [dates, offsets] of [
+      // Clocks go forward on March 14, 2027 and back on November 7.
+      [
+        ["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23"],
+        [8, 8, 7, 7],
+      ],
+      [
+        ["2027-10-26", "2027-11-02", "2027-11-09", "2027-11-16"],
+        [7, 7, 8, 8],
+      ],
+    ] as const) {
+      const w = await seriesWorld();
+      await w.series(weekly({ after: 4 }), {
+        starts: `${dates[0]}T18:00`,
+        ends: `${dates[0]}T20:00`,
+      });
+      const rows = await w.all();
+      expect(rows.map((r) => w.local(r.startsAt))).toEqual(
+        dates.map((d) => `${d}T18:00`),
+      );
+      expect(rows.map((r) => w.local(r.endsAt))).toEqual(
+        dates.map((d) => `${d}T20:00`),
+      );
+      // The same local time is a different instant on each side of the change.
+      expect(
+        rows.map((r) => (r.startsAt.getUTCHours() + 24 - 18) % 24),
+      ).toEqual([...offsets]);
+    }
+  });
+
+  const DATES = ["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23"];
+
+  /** Four Tuesdays, and a change to the time, location, credit, chairs and limit. */
+  async function changing() {
+    const w = await seriesWorld();
+    await w.series(weekly({ after: 4 }), {
+      locations: [{ text: "Room 1" }],
+    });
+    const ids = (await w.all()).map((e) => e.id);
+    expect(ids).toHaveLength(4);
+    const chair = await w.member();
+    const snapshot = async () =>
+      Promise.all(
+        ids.map(async (id) => {
+          const e = await w.get(id);
+          return {
+            title: e.title,
+            starts: w.local(e.starts),
+            ends: w.local(e.ends),
+            locations: e.locations.map((l: { text: string }) => l.text),
+            attendCredit: e.attendCredit,
+            chairIds: e.chairIds,
+            attendanceLimit: e.attendanceLimit,
+          };
+        }),
+      );
+    const change = async (index: number, applyTo: string) => {
+      const r = await w.actions.updateEvent(w.db, w.actor, {
+        ...w.base({
+          title: "Harbor cleanup",
+          starts: `${DATES[index]}T19:00`,
+          ends: `${DATES[index]}T21:30`,
+          locations: [{ text: "Dock 3" }],
+          attendCredit: [{ requirementId: w.meetings, credit: "1" }],
+          chairIds: [chair.id],
+          attendanceLimit: 12,
+        }),
+        id: ids[index],
+        applyTo,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+    const changed = (index: number) => ({
+      title: "Harbor cleanup",
+      starts: `${DATES[index]}T19:00`,
+      ends: `${DATES[index]}T21:30`,
+      locations: ["Dock 3"],
+      attendCredit: [{ requirementId: w.meetings, amount: 1, main: true }],
+      chairIds: [chair.id],
+      attendanceLimit: 12,
+    });
+    return { ...w, ids, snapshot, change, changed };
+  }
+
+  it("Confirm a change saved for This event changes that date of the series and no other", async () => {
+    const w = await changing();
+    const before = await w.snapshot();
+    await w.change(1, "this");
+    expect(await w.snapshot()).toEqual([
+      before[0],
+      w.changed(1),
+      before[2],
+      before[3],
+    ]);
+  });
+
+  it("Confirm a change saved for This and following events changes that date and the later ones, each keeping its own date", async () => {
+    const w = await changing();
+    const before = await w.snapshot();
+    await w.change(2, "following");
+    expect(await w.snapshot()).toEqual([
+      before[0],
+      before[1],
+      w.changed(2),
+      w.changed(3),
+    ]);
+  });
+
+  it("Confirm a change saved for All events changes every date, each keeping its own date and its sign-ups", async () => {
+    const w = await changing();
+    const member = await w.member();
+    const signed = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: member.id },
+      { id: w.ids[2] },
+    );
+    expect(signed.ok, JSON.stringify(signed)).toBe(true);
+    await w.change(1, "all");
+    expect(await w.snapshot()).toEqual([0, 1, 2, 3].map(w.changed));
+    expect((await w.get(w.ids[2]!)).signedUpIds).toEqual([member.id]);
+  });
+
+  it("Confirm a Google Calendar repeat rule the event form can express is read with rrule into that repeat", async () => {
+    const pkg = (await load("@root/package.json")).default;
+    expect(pkg.dependencies.rrule, "the rrule package").toBeTruthy();
+    const { readRepeatRule } = await load("@root/lib/repeat.ts");
+    const read = (rule: string) => readRepeatRule(rule, ZONE);
+
+    // Google writes the end as a UTC instant: 06:59:59Z is still May 6 here.
+    expect(
+      read("RRULE:FREQ=WEEKLY;WKST=SU;UNTIL=20270507T065959Z;BYDAY=TU"),
+    ).toMatchObject({
+      every: 1,
+      unit: "week",
+      days: ["TU"],
+      ends: { on: "2027-05-06" },
+    });
+    expect(
+      read("RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=6;BYDAY=TU,TH"),
+    ).toMatchObject({
+      every: 2,
+      unit: "week",
+      days: ["TU", "TH"],
+      ends: { after: 6 },
+    });
+    expect(read("RRULE:FREQ=DAILY;COUNT=5")).toMatchObject({
+      every: 1,
+      unit: "day",
+      ends: { after: 5 },
+    });
+    expect(read("RRULE:FREQ=MONTHLY;BYDAY=3TU;COUNT=4")).toMatchObject({
+      every: 1,
+      unit: "month",
+      monthly: "weekday",
+      ends: { after: 4 },
+    });
+    expect(read("RRULE:FREQ=MONTHLY;BYMONTHDAY=16;COUNT=3")).toMatchObject({
+      every: 1,
+      unit: "month",
+      monthly: "day",
+      ends: { after: 3 },
+    });
+  });
+
+  it("Confirm a Google Calendar repeat rule HQ can't take falls back to the event form's own choices", async () => {
+    const { readRepeatRule } = await load("@root/lib/repeat.ts");
+    for (const rule of [
+      "RRULE:FREQ=YEARLY;COUNT=3",
+      "RRULE:FREQ=HOURLY;COUNT=3",
+      "RRULE:FREQ=MONTHLY;BYDAY=1TU,3TU;COUNT=4",
+      "RRULE:FREQ=WEEKLY;BYDAY=TU", // no end
+      "RRULE:FREQ=SOMETIMES",
+      "not a rule",
+      "",
+    ]) {
+      expect(readRepeatRule(rule, ZONE), rule).toBeNull();
+    }
   });
 });

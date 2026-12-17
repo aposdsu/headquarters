@@ -18,6 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
 import type { LinkPreview } from "../links/preview.ts";
@@ -1410,6 +1411,19 @@ export const calendars = pgTable(
 export type EventLocation = { text: string; note: string | null };
 
 /**
+ * How a repeating event repeats. Every date of the series is an event of its
+ * own (events.seriesId), made when the series is, because every series ends.
+ */
+export const eventSeries = pgTable("event_series", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  repeat: jsonb("repeat").$type<Repeat>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
  * A chapter event. Times are stored in UTC; an all-day event runs from the
  * chapter's midnight on its first date to midnight after its last. Its
  * credit, chairs and sign-ups are in the tables below.
@@ -1448,6 +1462,12 @@ export const events = pgTable(
       () => members.id,
       { onDelete: "set null" },
     ),
+    // The series this date belongs to; null for an event that doesn't repeat.
+    seriesId: uuid("series_id").references(() => eventSeries.id, {
+      onDelete: "set null",
+    }),
+    // A date of a series that was changed on its own.
+    changedAlone: boolean("changed_alone").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -1468,6 +1488,7 @@ export const events = pgTable(
       sql`${t.attendanceLimit} is null or ${t.attendanceLimit} > 0`,
     ),
     index("events_starts_at_idx").on(t.startsAt),
+    index("events_series_idx").on(t.seriesId),
   ],
 );
 
