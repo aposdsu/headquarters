@@ -1410,7 +1410,7 @@ export const savedFilters = pgTable(
   ],
 );
 
-/** A report an officer built and saved: its owner's alone. */
+/** A report an officer built and saved. */
 export const savedReports = pgTable(
   "saved_reports",
   {
