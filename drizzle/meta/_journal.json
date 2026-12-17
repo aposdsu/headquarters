@@ -369,8 +369,29 @@
     {
       "idx": 52,
       "version": "7",
-      "when": 1797501275566,
-      "tag": "0052_ledger",
+      "when": 1797496436749,
+      "tag": "0052_member_calendar_copies",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797499524841,
+      "tag": "0053_member_dues",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797503255101,
+      "tag": "0054_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797504427881,
+      "tag": "0055_ledger",
       "breakpoints": true
     }
   ]

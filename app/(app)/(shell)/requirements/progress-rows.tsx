@@ -36,25 +36,52 @@ export function ProgressLabel({ status }: { status: ProgressStatus }) {
   return null;
 }
 
+// The signed-up segment's stripes: fg-muted at 60%, 2px wide every 5px at
+// 135 degrees, over the bar's track.
+const HATCH =
+  "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-fg-muted) 60%, transparent) 0 2px, transparent 2px 5px)";
+
+/** "Counts: events that give Service credit, and up to 5h …", for Requirements. */
+export function countsLine(r: ProgressRow): string {
+  const events = `Counts: events that give ${r.name} credit`;
+  if (r.blockHandCredit) return `${events}.`;
+  if (r.cap !== null) {
+    return `${events}, and up to ${amountFigure(r.kind, r.cap)} an officer adds for ${r.name} outside the chapter.`;
+  }
+  // Placeholder copy, not yet worded by the designer: what counts when hand
+  // credit has no cap.
+  return `${events}, and any an officer adds for ${r.name} outside the chapter.`;
+}
+
 /**
  * The rows, as `li`s for a box's list. `own` is for the member's own rows,
- * whose figures read "9h of 15h done".
+ * whose figures read "9h of 15h done" and show what they've signed up for;
+ * `counts` adds the line saying what counts under each (Requirements only).
  */
 export function ProgressRows({
   rows,
   own,
+  counts = false,
 }: {
   rows: ProgressRow[];
   own: boolean;
+  counts?: boolean;
 }) {
   return rows.map((r) => {
     const fig = (n: number) => amountFigure(r.kind, n);
-    const pct =
+    const share = (n: number) =>
       r.target === null
         ? 0
         : r.target === 0
           ? 100
-          : Math.min(100, Math.round((r.term / r.target) * 100));
+          : Math.min(100, Math.round((n / r.target) * 100));
+    const pct = share(r.term);
+    const signed = own ? r.signedUp : 0;
+    // Together the done part and the signed-up part never pass the bar's end.
+    const signedPct = Math.min(100 - pct, share(r.term + signed) - pct);
+    // What's left to sign up for to be on pace, on the member's own rows.
+    const toSignUp = Math.max(0, (r.neededByNow ?? 0) - r.term - signed);
+    const behind = r.status === "behind";
     return (
       <li
         key={r.requirementId}
@@ -72,18 +99,23 @@ export function ProgressRows({
         {r.target !== null && (
           <div
             role="img"
-            aria-label={`${pct}%, ${WORDS[r.status]}`}
-            className="mt-2.5 mb-2 h-2 overflow-hidden rounded-full bg-progress-track"
+            aria-label={`${pct}%, ${WORDS[r.status]}${signed ? `, ${fig(signed)} signed up` : ""}`}
+            className="mt-2.5 mb-2 flex h-2 overflow-hidden rounded-full bg-progress-track"
           >
             <div
               className={cn(
                 "h-full rounded-full",
-                r.status === "behind"
-                  ? "bg-progress-fill-danger"
-                  : "bg-progress-fill",
+                signedPct > 0 && "rounded-r-none",
+                behind ? "bg-progress-fill-danger" : "bg-progress-fill",
               )}
               style={{ width: `${pct}%` }}
             />
+            {signedPct > 0 && (
+              <div
+                className="h-full rounded-r-full"
+                style={{ width: `${signedPct}%`, backgroundImage: HATCH }}
+              />
+            )}
           </div>
         )}
         <div
@@ -100,10 +132,29 @@ export function ProgressRows({
               <span className="tabular-nums">
                 {fig(r.term)} of {fig(r.target)}
                 {own && " done"}
+                {signed > 0 && (
+                  <span className="text-fg-muted">
+                    {" "}
+                    · {fig(signed)} signed up
+                  </span>
+                )}
               </span>
               {r.status === "met" ? (
                 <span className="ml-auto text-fg-muted">
                   Done for this term
+                </span>
+              ) : own ? (
+                <span
+                  className={cn(
+                    "ml-auto tabular-nums",
+                    behind && toSignUp > 0
+                      ? "font-semibold text-danger-fg"
+                      : "text-fg-muted",
+                  )}
+                >
+                  {toSignUp > 0
+                    ? `${fig(toSignUp)} more to sign up for`
+                    : "Signed up for enough"}
                 </span>
               ) : (
                 // Placeholder copy while behind, not yet worded by the
@@ -112,9 +163,7 @@ export function ProgressRows({
                 <span
                   className={cn(
                     "ml-auto tabular-nums",
-                    r.status === "behind"
-                      ? "font-semibold text-danger-fg"
-                      : "text-fg-muted",
+                    behind ? "font-semibold text-danger-fg" : "text-fg-muted",
                   )}
                 >
                   {fig(r.neededByNow ?? 0)} needed by now
@@ -145,6 +194,11 @@ export function ProgressRows({
             </span>
           </span>
         </p>
+        {counts && (
+          <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+            {countsLine(r)}
+          </p>
+        )}
       </li>
     );
   });

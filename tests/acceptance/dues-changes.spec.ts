@@ -1,0 +1,163 @@
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { getDb } from "../../server/db/index.ts";
+import {
+  THIS_TERM,
+  arrangeDues,
+  makeAccountType,
+  makeMember,
+  makeTreasurer,
+  tag,
+} from "./dues-helpers";
+import { click, needsDatabase, shot } from "./shell-helpers";
+
+// Changing one member's dues, in the browser at phone and desktop width. What
+// the action does with the numbers is in dues-changes.test.ts.
+//
+// Names the screens must carry: on a member's account (/money/members/{id}) a
+// "Change dues…" button opens a dialog titled "Change Jordan Lee's dues" with
+// the fields "New amount" and "Note" and the button "Change dues". In History,
+// changed dues are a row "Fall 2026 dues changed" whose meta ends "$85.00 to
+// $45.00", with the note under it next to an icon whose accessible text is
+// "Note, seen only by money officers", and a "…" button in the row holding
+// "Change dues again…" and "Put back to $85.00…". Putting back confirms with a
+// red "Put back". What I owe (/owe) shows the same row with "−$40.00" and no note.
+
+needsDatabase();
+
+const main = (page: import("@playwright/test").Page) => page.getByRole("main");
+const NOTE = (t: string) => `Hardship request form ${t}`;
+
+// Loaded when used, so the file compiles before the action exists.
+async function changeDues(...args: unknown[]) {
+  const actions = await import("../../server/actions/dues.ts");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (actions as any).changeDues(...args);
+}
+
+async function scene(t: string) {
+  const type = await makeAccountType(`Change type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Jordan",
+    lastName: `Lee${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  return { type, treasurer, member };
+}
+
+test("Confirm the Treasurer changes a member's dues in the dialog, is refused with the allowed range and a missing note, and the member then owes the new amount", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { treasurer, member } = await scene(t);
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${member.id}`);
+  await click(page.getByRole("button", { name: "Change dues…" }).first());
+  const dialog = page.getByRole("dialog", {
+    name: `Change Jordan Lee${t}'s dues`,
+  });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("textbox", { name: "New amount" }).fill("90.00");
+  await dialog.getByRole("textbox", { name: "Note" }).fill(NOTE(t));
+  await click(dialog.getByRole("button", { name: "Change dues" }));
+  await expect(
+    dialog.getByText(/Enter up to \$85\.00, what .* pay\./),
+  ).toBeVisible();
+
+  await dialog.getByRole("textbox", { name: "New amount" }).fill("45.00");
+  await dialog.getByRole("textbox", { name: "Note" }).fill("");
+  await click(dialog.getByRole("button", { name: "Change dues" }));
+  await expect(dialog.getByText("Add a note saying why.")).toBeVisible();
+  await shot(page, testInfo, "change dues refused");
+
+  await dialog.getByRole("textbox", { name: "Note" }).fill(NOTE(t));
+  await click(dialog.getByRole("button", { name: "Change dues" }));
+  await expect(dialog).toBeHidden();
+  await expect(main(page).getByText("$45.00").first()).toBeVisible();
+  await expect(main(page).getByText("Fall 2026 dues changed")).toBeVisible();
+  await expect(main(page).getByText(NOTE(t))).toBeVisible();
+  await expect(
+    main(page).getByLabel("Note, seen only by money officers").first(),
+  ).toBeVisible();
+  await shot(page, testInfo, "changed dues in history with the note");
+
+  await context.clearCookies();
+  await signIn(context, member.email);
+  await page.goto("/owe");
+  await expect(main(page).getByText("$45.00").first()).toBeVisible();
+});
+
+test("Confirm What I owe tells the member their dues changed with the amounts and never shows the note, and no one without money permissions is sent it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { treasurer, member } = await scene(t);
+  const r = await changeDues(
+    getDb(),
+    { memberId: treasurer.id },
+    { memberId: member.id, termId: THIS_TERM, amount: "45.00", note: NOTE(t) },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+
+  await signIn(context, member.email);
+  await page.goto("/owe");
+  await expect(main(page).getByText("Fall 2026 dues changed")).toBeVisible();
+  await expect(main(page).getByText(/\$85\.00 to \$45\.00/)).toBeVisible();
+  await expect(main(page).getByText("−$40.00").first()).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(NOTE(t));
+  await shot(page, testInfo, "member sees dues changed without the note");
+
+  // Not even in the page's data, or on the officers' account page.
+  const html = await (await context.request.get("/owe")).text();
+  expect(html).not.toContain(NOTE(t));
+  const account = await context.request.get(`/money/members/${member.id}`);
+  expect(await account.text()).not.toContain(NOTE(t));
+});
+
+test("Confirm putting changed dues back asks first, and after confirming the member owes the full amount again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { treasurer, member } = await scene(t);
+  await changeDues(
+    getDb(),
+    { memberId: treasurer.id },
+    { memberId: member.id, termId: THIS_TERM, amount: "45.00", note: NOTE(t) },
+  );
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${member.id}`);
+  const row = main(page)
+    .getByText("Fall 2026 dues changed")
+    .locator("xpath=ancestor::li[1]");
+  await click(row.getByRole("button").first());
+  await expect(
+    page.getByRole("menuitem", { name: "Change dues again…" }),
+  ).toBeVisible();
+  await click(page.getByRole("menuitem", { name: "Put back to $85.00…" }));
+
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText(`Put Jordan Lee${t}'s dues back to $85.00?`),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(`Jordan Lee${t} will owe $40.00 more for Fall 2026 dues.`),
+  ).toBeVisible();
+  await shot(page, testInfo, "put back confirmation");
+  await click(dialog.getByRole("button", { name: "Put back" }));
+  await expect(dialog).toBeHidden();
+
+  await context.clearCookies();
+  await signIn(context, member.email);
+  await page.goto("/owe");
+  await expect(main(page).getByText("$85.00").first()).toBeVisible();
+  await expect(main(page).getByText("Fall 2026 dues changed")).toHaveCount(0);
+});

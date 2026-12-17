@@ -9,7 +9,9 @@ import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
-import { getRequestAccess } from "@/server/request";
+import { viewManagedTasks } from "@/server/actions/tasks";
+import { getRequestAccess, getRequestActor } from "@/server/request";
+import { taskToday } from "@/server/tasks";
 import {
   listRequirements,
   listTerms,
@@ -20,44 +22,72 @@ import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
 import { amountFigure, KIND_WORDS, outsideCreditLine } from "./figures";
 import { NeedsJavaScript } from "./needs-javascript";
+import { ManagedTasks, NewTask } from "./managed-tasks";
+import { ManageTabs, type ManageTab } from "./manage-tabs";
 import { TermSelect } from "./term-select";
 
-// Manage requirements, behind `requirements`. There is no Tasks tab yet, so
-// for now the page is the requirements list with no tabs. Who's behind
+// Manage requirements, behind `requirements`: the requirements list and, for
+// people with "Create tasks" while tasks are on, the tasks they set. Someone
+// with only one of the two gets that list with no tabs. Who's behind
 // (progress) isn't tracked yet: until then the table shows 0.
 export const instant = false;
 
-type Props = { searchParams: Promise<{ term?: string }> };
+type Props = { searchParams: Promise<{ term?: string; tab?: string }> };
 
 export default async function RequirementsPage({ searchParams }: Props) {
   await requireFeature("requirements");
   const access = await getRequestAccess();
+  const actor = await getRequestActor();
   // Officers who add credit by hand find each requirement's Credit tab here,
   // but only "Set requirements" makes new ones.
   const sets = Boolean(access && can(access, "set-requirements"));
-  if (!access || (!sets && !can(access, "add-credit-by-hand"))) {
-    return (
-      <Page title="Manage requirements" width="list">
-        <NoPermission />
-      </Page>
-    );
-  }
+  const seesRequirements =
+    sets || Boolean(access && can(access, "add-credit-by-hand"));
   const db = getDb();
-  const [{ term: asked }, terms] = await Promise.all([
+  const [{ term: asked, tab: askedTab }, terms] = await Promise.all([
     searchParams,
     listTerms(db),
   ]);
   const term =
     terms.find((t) => t.id === asked) ?? terms.find((t) => t.isCurrent);
   const editable = Boolean(term?.isCurrent);
+  // Tasks are there for people with "Create tasks" while tasks are on.
+  const managed = term
+    ? await viewManagedTasks(db, actor, { termId: term.id })
+    : null;
+  const tasks = managed?.ok ? managed.data : null;
+  if (!access || (!seesRequirements && !tasks)) {
+    return (
+      <Page title="Manage requirements" width="list">
+        <NoPermission />
+      </Page>
+    );
+  }
+  const tab: ManageTab =
+    !seesRequirements || (tasks && askedTab === "tasks")
+      ? "tasks"
+      : "requirements";
+  const requirementCount =
+    seesRequirements && tasks && term
+      ? (await listRequirements(db, term.id)).length
+      : 0;
 
   return (
     <Page
       title="Manage requirements"
       width="list"
-      actions={editable && sets && <NewRequirement />}
+      actions={
+        editable && (tab === "tasks" ? <NewTask /> : sets && <NewRequirement />)
+      }
     >
       <NeedsJavaScript />
+      {seesRequirements && tasks && (
+        <ManageTabs
+          value={tab}
+          requirements={requirementCount}
+          tasks={tasks.length}
+        />
+      )}
       {term && (
         <div className="mb-4">
           <TermSelect value={term.id} terms={terms} />
@@ -68,9 +98,17 @@ export default async function RequirementsPage({ searchParams }: Props) {
           )}
         </div>
       )}
-      <Suspense key={term?.id} fallback={<ListSkeleton />}>
-        <List termId={term?.id ?? null} editable={editable} sets={sets} />
-      </Suspense>
+      {tab === "tasks" ? (
+        <ManagedTasks
+          tasks={tasks ?? []}
+          today={await taskToday(db)}
+          editable={editable}
+        />
+      ) : (
+        <Suspense key={term?.id} fallback={<ListSkeleton />}>
+          <List termId={term?.id ?? null} editable={editable} sets={sets} />
+        </Suspense>
+      )}
     </Page>
   );
 }

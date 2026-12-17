@@ -1,5 +1,5 @@
 {
-  "id": "8028a16a-ca3c-4d38-b53b-dcce8c887be4",
+  "id": "1db1640c-66fd-42e4-a30b-b59f6f610e6d",
   "prevId": "c515cb6f-76cb-4b45-b3b3-70e0173244be",
   "version": "7",
   "dialect": "postgresql",
@@ -2713,104 +2713,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.ledger_entries": {
-      "name": "ledger_entries",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "direction": {
-          "name": "direction",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entered_on": {
-          "name": "entered_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_by_member_id": {
-          "name": "recorded_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ledger_entries_entered_on_idx": {
-          "name": "ledger_entries_entered_on_idx",
-          "columns": [
-            {
-              "expression": "entered_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ledger_entries_recorded_by_member_id_members_id_fk": {
-          "name": "ledger_entries_recorded_by_member_id_members_id_fk",
-          "tableFrom": "ledger_entries",
-          "tableTo": "members",
-          "columnsFrom": ["recorded_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ledger_entries_cents": {
-          "name": "ledger_entries_cents",
-          "value": "\"ledger_entries\".\"cents\" > 0"
-        },
-        "ledger_entries_direction": {
-          "name": "ledger_entries_direction",
-          "value": "\"ledger_entries\".\"direction\" in ('in', 'out')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.line_families": {
       "name": "line_families",
       "schema": "",
@@ -3208,6 +3110,116 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.member_calendar_adding": {
+      "name": "member_calendar_adding",
+      "schema": "",
+      "columns": {
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "on": {
+          "name": "on",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "google_calendar_id": {
+          "name": "google_calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "member_calendar_adding_member_id_members_id_fk": {
+          "name": "member_calendar_adding_member_id_members_id_fk",
+          "tableFrom": "member_calendar_adding",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.member_event_copies": {
+      "name": "member_event_copies",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "google_calendar_id": {
+          "name": "google_calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "member_event_copies_member_idx": {
+          "name": "member_event_copies_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "member_event_copies_member_id_members_id_fk": {
+          "name": "member_event_copies_member_id_members_id_fk",
+          "tableFrom": "member_event_copies",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "member_event_copies_event_id_member_id_pk": {
+          "name": "member_event_copies_event_id_member_id_pk",
+          "columns": ["event_id", "member_id"]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

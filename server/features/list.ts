@@ -176,6 +176,16 @@ export const FEATURES = [
     paths: ["/requirements"],
   },
   {
+    name: "tasks",
+    label: "Tasks",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Tasks officers set for members, ticked off on Requirements and followed on Manage requirements",
+    // Requirements (/tasks) itself is always there; the task pages under it
+    // are this feature's.
+    paths: ["/tasks/*"],
+  },
+  {
     name: "events",
     label: "Events",
     // Placeholder copy, not yet worded by the designer.
@@ -206,6 +216,16 @@ export const FEATURES = [
       "A public Google calendar for each requirement and chapter calendar, kept in step with HQ's events",
     // It changes Google and has no pages. It's chapter-wide: only "Everyone"
     // turns it on.
+    paths: [],
+  },
+  {
+    name: "calendar-adding",
+    label: "Adding events to Google Calendar",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Adding the events members sign up for to their own Google Calendar, once Google approves the permission",
+    // It works on top of "google-calendars" and has no pages of its own.
+    // It's chapter-wide: only "Everyone" turns it on.
     paths: [],
   },
   {

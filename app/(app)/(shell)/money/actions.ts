@@ -51,6 +51,14 @@ export async function removeFee(input: unknown) {
   return run(dues.removeFee, input);
 }
 
+export async function changeDues(input: unknown) {
+  return run(dues.changeDues, input);
+}
+
+export async function putBackDues(input: unknown) {
+  return run(dues.putBackDues, input);
+}
+
 export async function addEntry(input: unknown) {
   return run(ledger.addEntry, input);
 }
