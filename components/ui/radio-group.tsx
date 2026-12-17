@@ -15,7 +15,10 @@ export function RadioGroup<T extends string>({
   value,
   onChange,
   options,
+  hideLabel = false,
 }: {
+  /** The group's name, which a dialog's own title may already say. */
+  hideLabel?: boolean;
   label: string;
   value: T;
   onChange: (value: T) => void;
@@ -24,11 +27,13 @@ export function RadioGroup<T extends string>({
   const id = useId();
   return (
     <fieldset>
-      <legend className="font-semibold">{label}</legend>
+      <legend className={hideLabel ? "sr-only" : "font-semibold"}>
+        {label}
+      </legend>
       <RadioPrimitive.Root
         value={value}
         onValueChange={(v) => onChange(v as T)}
-        className="mt-2 flex flex-col gap-3"
+        className={cn("flex flex-col gap-3", !hideLabel && "mt-2")}
       >
         {options.map((o) => (
           <label

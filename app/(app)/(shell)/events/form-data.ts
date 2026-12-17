@@ -1,4 +1,5 @@
 import { formatDuration } from "@/lib/duration";
+import { addDays, repeatWords } from "@/lib/repeat";
 import { timeZoneSummary } from "@/lib/time-zones";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
@@ -17,7 +18,7 @@ import type { Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
-import { termForToday } from "@/server/terms";
+import { getTerm, termForToday } from "@/server/terms";
 import type { AudienceChoice, EventValues, When } from "./event-form";
 
 // What the event form needs from the server: the choices it offers, and its
@@ -30,7 +31,7 @@ export async function loadFormData(
   access: Access,
   event: EventDetail | null,
 ) {
-  const term = await termForToday(db);
+  const thisTerm = await termForToday(db);
   const [
     { timeZone },
     current,
@@ -40,6 +41,7 @@ export async function loadFormData(
     groupRows,
     reach,
     signUpNames,
+    term,
   ] = await Promise.all([
     getChapterSettings(db),
     listRequirements(db),
@@ -47,8 +49,9 @@ export async function loadFormData(
     getUploadSettings(db),
     listAccountTypes(db),
     listGroups(db, null),
-    audienceReach(db, term?.id ?? null),
+    audienceReach(db, thisTerm?.id ?? null),
     loadMemberNames(db, event?.signedUpIds ?? []),
+    thisTerm ? getTerm(db, thisTerm.id) : undefined,
   ]);
   const count = (key: string) => reach.members.get(key)?.size ?? 0;
   const members = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
@@ -209,8 +212,23 @@ export async function loadFormData(
     };
   }
 
+  // A new series starts out ending on the last day of the term.
+  const defaultEnds = term?.endsOn ?? addDays(today, 56);
+  const series =
+    event && event.repeat !== "none"
+      ? {
+          words: repeatWords(
+            event.repeat,
+            formatChapterTime(event.starts, timeZone, "yyyy-MM-dd"),
+          ),
+          changedAlone: event.changedAlone,
+        }
+      : null;
+
   return {
     initial,
+    defaultEnds,
+    series,
     requirements,
     people,
     covers: people.length,

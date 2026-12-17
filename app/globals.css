@@ -471,3 +471,10 @@ body {
 .reading-small a {
   color: inherit;
 }
+
+/* A pause that screen readers speak and nobody sees: between two figures
+   kept apart on screen only by a separator hidden from them. Not part of
+   the page's text, so the visible words stay as they are. */
+.spoken-pause::before {
+  content: "" / ", ";
+}

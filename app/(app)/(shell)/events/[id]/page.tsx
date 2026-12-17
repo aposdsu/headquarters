@@ -1,4 +1,10 @@
-import { CalendarDays, ExternalLink, Pencil, Users } from "lucide-react";
+import {
+  CalendarDays,
+  ExternalLink,
+  Pencil,
+  Repeat,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -9,6 +15,7 @@ import { RICH_TEXT } from "@/components/rich-text-style";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
 import { Counter, StatusLabel } from "@/components/ui/label";
+import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
 import { linkHref } from "@/lib/locations";
@@ -26,6 +33,7 @@ import {
   hasRoomToVolunteer,
   mayJoinEvent,
   requirementsById,
+  seriesSummary,
   signUpContacts,
   signUpWindow,
   type CreditRow,
@@ -76,6 +84,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     previews,
     photos,
     contacts,
+    series,
   ] = await Promise.all([
     getChapterSettings(db),
     loadMemberNames(db, [
@@ -96,6 +105,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     editable && event.signedUpIds.length > 0
       ? signUpContacts(db, access, event.signedUpIds)
       : { emails: [], phones: [] },
+    event.seriesId ? seriesSummary(db, event.seriesId) : null,
   ]);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
@@ -172,8 +182,25 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
 
   // One column on phones and tablets (who, credit, actions, facts, About);
   // on desktop the actions and facts sit in the right column.
+  // How it repeats: "Repeats every Tuesday", and where the series ends.
+  const repeats =
+    event.repeat !== "none" && series
+      ? {
+          words: `Repeats ${repeatWords(event.repeat, time(event.starts, "yyyy-MM-dd")).replace(/^Every/, "every")}`,
+          until: `Until ${time(series.lastStarts, "EEE, MMM d")} · ${series.events} events`,
+        }
+      : null;
+
   return (
-    <Page title={event.title} width="list">
+    <Page
+      title={event.title}
+      width="list"
+      sub={
+        event.changedAlone && (
+          <StatusLabel>Changed for this date only</StatusLabel>
+        )
+      }
+    >
       {(window.state === "open" || canVolunteer || editable) && (
         <NeedsJavaScript />
       )}
@@ -230,6 +257,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             window={window}
             opens={opens}
             locks={at}
+            repeats={repeats}
           />
         </aside>
 
@@ -278,7 +306,9 @@ function Facts({
   window,
   opens,
   locks,
+  repeats,
 }: {
+  repeats: { words: string; until: string } | null;
   when: string;
   event: EventDetail;
   window: SignUpWindow;
@@ -299,6 +329,14 @@ function Facts({
   return (
     <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4 lg:order-2">
       <Fact icon={<CalendarDays aria-hidden className="size-4" />}>{when}</Fact>
+      {repeats && (
+        <Fact icon={<Repeat aria-hidden className="size-4" />}>
+          <span className="block">{repeats.words}</span>
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {repeats.until}
+          </span>
+        </Fact>
+      )}
       {event.locations.map((l, i) => {
         const Icon = locationIcon(l.label);
         const note = l.note && (

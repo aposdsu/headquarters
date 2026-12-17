@@ -33,7 +33,9 @@ import { MemberAvatar } from "@/components/ui/avatar";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { Select } from "@/components/ui/select";
+import { StatusLabel } from "@/components/ui/status-label";
 import { TimePicker, type TimeOption } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import {
@@ -56,6 +58,12 @@ import {
   update,
 } from "./actions";
 import { NeedsJavaScript } from "./needs-javascript";
+import {
+  buildRepeat,
+  noRepeat,
+  RepeatFields,
+  seriesSentence,
+} from "./repeat-fields";
 
 // The event form, after Google Calendar's: "New event" opens it empty with
 // sensible defaults, and "Edit event" opens it filled in. Desktop has two
@@ -186,8 +194,10 @@ function check(v: {
   signEmpty: boolean;
   /** The first sign-up choice outside who can see it, saying why. */
   outside: string | undefined;
+  repeatError: string | null;
 }): Errors {
   const errors: Errors = {};
+  if (v.repeatError) errors.repeat = v.repeatError;
   if (!v.title.trim()) errors.title = "Add a title.";
   // Placeholder copy, not yet worded by the designer.
   if (v.seeEmpty) errors.whoCanSee = "Choose who can see it.";
@@ -217,7 +227,7 @@ function check(v: {
   return errors;
 }
 
-const ORDER = ["title", "times", "ends"];
+const ORDER = ["title", "times", "ends", "repeat"];
 /** The field to focus for an error key. */
 const fieldFor = (key: string) =>
   key === "times" || key === "ends"
@@ -244,6 +254,10 @@ type FormProps = {
   timeZone: string;
   timeZoneLabel: string;
   uploadSettings: UploadSettings;
+  /** The date a new series ends on to start with: the last day of the term. */
+  defaultEnds: string;
+  /** For a saved date of a series: how it repeats and whether it was changed on its own. */
+  series: { words: string; changedAlone: boolean } | null;
 };
 
 /**
@@ -271,6 +285,8 @@ function FormBody({
   timeZone,
   timeZoneLabel,
   uploadSettings,
+  defaultEnds,
+  series,
   onSaved,
 }: FormProps & { onSaved: () => void }) {
   const router = useRouter();
@@ -323,6 +339,10 @@ function FormBody({
   );
   const [signIds, setSignIds] = useState(() => idsOf(initial.whoCanSignUp));
   const [confirming, setConfirming] = useState<SignedUp[] | null>(null);
+  const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
+  // "Change which events?" asks first when a date of a series is saved.
+  const [asking, setAsking] = useState(false);
+  const [applyTo, setApplyTo] = useState<"this" | "following" | "all">("this");
   const [typos, setTypos] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
@@ -396,6 +416,7 @@ function FormBody({
     }),
   );
 
+  const built = buildRepeat(repeatState, start.date);
   const values = {
     title,
     start,
@@ -409,6 +430,7 @@ function FormBody({
     seeEmpty: seeSome && seeIds.length === 0,
     signEmpty: signSome && signIds.length === 0,
     outside: Object.values(outside)[0],
+    repeatError: "error" in built ? built.error : null,
   };
   // Checked on save, then on each change once shown.
   const errors: Errors = checked ? { ...check(values), ...refused } : refused;
@@ -495,7 +517,7 @@ function FormBody({
       setConfirming(leftOut);
       return;
     }
-    await send();
+    await carryOn();
   }
 
   /** People on the list the new audience leaves out who the saved one let in. */
@@ -511,8 +533,18 @@ function FormBody({
     return signedUp.filter((p) => before(p) && !after(p));
   }
 
-  async function send() {
+  async function carryOn() {
     setConfirming(null);
+    // A date of a series asks which dates the change reaches.
+    if (saved && series) {
+      setAsking(true);
+      return;
+    }
+    await send(undefined);
+  }
+
+  async function send(scope: "this" | "following" | "all" | undefined) {
+    if (saving) return;
     setSaving(true);
     const credit = (rows: Row[]) =>
       rows.map((r) => ({
@@ -546,8 +578,16 @@ function FormBody({
     try {
       const result = await within15s(
         saved
-          ? update({ id: saved.id, ...fields })
-          : create({ id: newId, ...fields }),
+          ? update({
+              id: saved.id,
+              ...fields,
+              ...(scope && { applyTo: scope }),
+            })
+          : create({
+              id: newId,
+              ...fields,
+              repeat: "repeat" in built ? built.repeat : "none",
+            }),
       );
       if (result.ok) {
         setChanged(false);
@@ -603,13 +643,21 @@ function FormBody({
   );
 
   const timeError = errors.times ?? errors.ends;
-  const repeat = repeatChoices(start.date);
+  const sentence =
+    "dates" in built
+      ? seriesSentence(built.repeat, built.dates, start.date)
+      : null;
   const chosenPeople = people.filter((p) => chairIds.includes(p.id));
 
   return (
     <Page
       title={saved ? "Edit event" : "New event"}
       width="list"
+      sub={
+        series?.changedAlone && (
+          <StatusLabel>Changed for this date only</StatusLabel>
+        )
+      }
       actions={<div className="hidden gap-2 lg:flex">{buttons(false)}</div>}
     >
       <NeedsJavaScript />
@@ -722,7 +770,7 @@ function FormBody({
             </p>
           )}
 
-          <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+          <div className="mt-3 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-6">
             <label className="flex min-h-11 items-center gap-2 md:min-h-0">
               <input
                 type="checkbox"
@@ -732,18 +780,15 @@ function FormBody({
               />
               All day
             </label>
-            <Select
-              aria-label="Repeat"
-              value={repeat[0]!}
-              onChange={() => {}}
-              // Repeating events come with their own work; only the first
-              // choice can be picked until then.
-              options={repeat.map((label, i) => ({
-                value: label,
-                label,
-                disabled: i > 0,
-              }))}
-              className="md:w-[300px]"
+            <RepeatFields
+              value={repeatState}
+              onChange={edit(setRepeatState)}
+              start={start.date}
+              today={today}
+              choices={repeatChoices(start.date)}
+              sentence={sentence}
+              error={errors.repeat}
+              locked={saved ? (series?.words ?? "Does not repeat") : undefined}
             />
           </div>
         </div>
@@ -1072,8 +1117,8 @@ function FormBody({
                 <DialogClose asChild>
                   <Button>Cancel</Button>
                 </DialogClose>
-                <Button variant="primary" busy={saving} onClick={send}>
-                  {saving ? "Saving…" : "Save changes"}
+                <Button variant="primary" onClick={() => void carryOn()}>
+                  Save changes
                 </Button>
               </>
             }
@@ -1100,6 +1145,53 @@ function FormBody({
             </ul>
           </DialogContent>
         </Dialog>
+
+        <Dialog open={asking} onOpenChange={setAsking}>
+          <DialogContent
+            title="Change which events?"
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setAsking(false);
+                    void send(applyTo);
+                  }}
+                >
+                  Save changes
+                </Button>
+              </>
+            }
+          >
+            <RadioGroup
+              hideLabel
+              label="Change which events?"
+              value={applyTo}
+              onChange={setApplyTo}
+              options={[
+                {
+                  value: "this",
+                  label: "This event",
+                  hint: `Only ${format(day(initial.start.date), "EEE, MMM d")} changes.`,
+                },
+                {
+                  value: "following",
+                  label: "This and following events",
+                  hint: `${format(day(initial.start.date), "EEE, MMM d")} and every date after it.`,
+                },
+                {
+                  value: "all",
+                  label: "All events",
+                  hint: "Every date in the series.",
+                },
+              ]}
+            />
+          </DialogContent>
+        </Dialog>
+
         <Dialog open={leaving} onOpenChange={setLeaving}>
           <DialogContent
             title="Leave without saving?"

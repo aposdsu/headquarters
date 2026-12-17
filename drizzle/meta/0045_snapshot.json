@@ -1,5 +1,5 @@
 {
-  "id": "99405f0d-d6fb-4fc9-b149-fb39332158b3",
+  "id": "f7ef1654-528d-40b2-aed3-f2840399af13",
   "prevId": "1e8c1cf9-d61c-49d5-aa86-bfa94bbaba39",
   "version": "7",
   "dialect": "postgresql",
@@ -910,6 +910,39 @@
       },
       "isRLSEnabled": false
     },
+    "public.event_series": {
+      "name": "event_series",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "repeat": {
+          "name": "repeat",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.event_sign_ups": {
       "name": "event_sign_ups",
       "schema": "",
@@ -1051,18 +1084,6 @@
           "notNull": true,
           "default": "''"
         },
-        "who_can_see": {
-          "name": "who_can_see",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "who_can_sign_up": {
-          "name": "who_can_sign_up",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "organiser_member_id": {
           "name": "organiser_member_id",
           "type": "uuid",
@@ -1105,6 +1126,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "series_id": {
+          "name": "series_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_alone": {
+          "name": "changed_alone",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1126,6 +1160,21 @@
           "columns": [
             {
               "expression": "starts_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "events_series_idx": {
+          "name": "events_series_idx",
+          "columns": [
+            {
+              "expression": "series_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1161,6 +1210,15 @@
           "tableFrom": "events",
           "tableTo": "members",
           "columnsFrom": ["created_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "events_series_id_event_series_id_fk": {
+          "name": "events_series_id_event_series_id_fk",
+          "tableFrom": "events",
+          "tableTo": "event_series",
+          "columnsFrom": ["series_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
