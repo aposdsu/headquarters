@@ -122,7 +122,7 @@ export const FEATURES = [
     name: "notifications",
     label: "Notifications",
     covers: "The bell, the Notifications page, and the notifications HQ sends",
-    paths: ["/notifications"],
+    paths: ["/notifications", "/settings/notifications"],
   },
   {
     name: "invitations",
@@ -183,6 +183,16 @@ export const FEATURES = [
     // The Events page itself is always there; the pages under it are this
     // feature's.
     paths: ["/events/*"],
+  },
+  {
+    name: "google-calendars",
+    label: "Google calendars",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "A public Google calendar for each requirement and chapter calendar, kept in step with HQ's events",
+    // It changes Google and has no pages. It's chapter-wide: only "Everyone"
+    // turns it on.
+    paths: [],
   },
   {
     name: "reports",

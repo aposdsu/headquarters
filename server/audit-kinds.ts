@@ -39,6 +39,8 @@ export const KINDS = [
       "requirements.",
       "google-",
       "feature-switches.",
+      "notification-settings.",
+      "privacy.",
     ],
   },
   {

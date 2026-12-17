@@ -18,6 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
 import type { LinkPreview } from "../links/preview.ts";
@@ -931,6 +932,28 @@ export const notifications = pgTable(
   ],
 );
 
+// A member's push and email choices, only the ones they changed; the rest
+// start from the kind's default (server/notifications/kinds.ts).
+export const notificationChoices = pgTable(
+  "notification_choices",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // A settings row's id, such as "sign-up".
+    kind: text("kind").notNull(),
+    channel: text("channel").notNull(),
+    enabled: boolean("enabled").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.kind, t.channel] }),
+    check(
+      "notification_choices_channel",
+      sql`${t.channel} in ('push', 'email')`,
+    ),
+  ],
+);
+
 /** When a member last opened the notifications page while looking at it: the bell counts what came after. */
 export const notificationSeen = pgTable("notification_seen", {
   memberId: uuid("member_id")
@@ -1373,8 +1396,54 @@ export const memberNotes = pgTable(
   (t) => [index("member_notes_member_idx").on(t.memberId)],
 );
 
+/**
+ * A chapter calendar: a requirement's, or another kind such as a meetings
+ * calendar. Each is a public Google calendar owned by HQ's calendar account.
+ * Its color is HQ's own and never sent to Google, where each person picks
+ * their own.
+ */
+export const calendars = pgTable(
+  "calendars",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Set for a requirement's calendar, which takes the requirement's name
+    // and color and goes when the requirement does.
+    requirementId: uuid("requirement_id")
+      .unique()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // One of lib/requirement-colors.ts's eight.
+    color: text("color").notNull(),
+    // Google's id for it, once the outbox has made it there.
+    googleCalendarId: text("google_calendar_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "calendars_color",
+      sql`${t.color} in ('blue', 'green', 'purple', 'orange', 'pink', 'yellow', 'red', 'gray')`,
+    ),
+  ],
+);
+
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };
+
+/**
+ * How a repeating event repeats. Every date of the series is an event of its
+ * own (events.seriesId), made when the series is, because every series ends.
+ */
+export const eventSeries = pgTable("event_series", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  repeat: jsonb("repeat").$type<Repeat>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
 
 /**
  * A chapter event. Times are stored in UTC; an all-day event runs from the
@@ -1406,10 +1475,23 @@ export const events = pgTable(
     attendanceLimit: integer("attendance_limit"),
     signUpsOpenAt: timestamp("sign_ups_open_at", { withTimezone: true }),
     signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
+    // Null until the event is closed. A closed event takes no more attendance.
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    // The calendar its organiser put it on; null for its main requirement's.
+    // Deleting that calendar moves it back to the main requirement's.
+    calendarId: uuid("calendar_id").references(() => calendars.id, {
+      onDelete: "set null",
+    }),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
     ),
+    // The series this date belongs to; null for an event that doesn't repeat.
+    seriesId: uuid("series_id").references(() => eventSeries.id, {
+      onDelete: "set null",
+    }),
+    // A date of a series that was changed on its own.
+    changedAlone: boolean("changed_alone").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -1430,8 +1512,19 @@ export const events = pgTable(
       sql`${t.attendanceLimit} is null or ${t.attendanceLimit} > 0`,
     ),
     index("events_starts_at_idx").on(t.startsAt),
+    index("events_series_idx").on(t.seriesId),
   ],
 );
+
+/**
+ * Which Google calendar holds an event's copy, once the outbox has sent it.
+ * Kept apart from the event, so a copy can still be deleted once the event
+ * is gone from HQ.
+ */
+export const googleEventCopies = pgTable("google_event_copies", {
+  eventId: uuid("event_id").primaryKey(),
+  googleCalendarId: text("google_calendar_id").notNull(),
+});
 
 /**
  * What an event gives: for attending, extra for running it (the organiser
@@ -1507,6 +1600,39 @@ export const eventSignUps = pgTable(
   (t) => [
     primaryKey({ columns: [t.eventId, t.memberId] }),
     index("event_sign_ups_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * What a member on an event's list says they did, waiting for the closer: a
+ * short summary, or the times they arrived and left ("14:15", on the clock in
+ * the chapter's time zone). One row per member, holding only the latest
+ * version. It never gives credit by itself.
+ */
+export const eventAttendance = pgTable(
+  "event_attendance",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    summary: text("summary"),
+    arrived: text("arrived"),
+    left: text("left_at"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_attendance_member_idx").on(t.memberId),
+    check(
+      "event_attendance_one_kind",
+      sql`(${t.summary} is not null and ${t.arrived} is null and ${t.left} is null) or (${t.summary} is null and ${t.arrived} is not null and ${t.left} is not null)`,
+    ),
   ],
 );
 

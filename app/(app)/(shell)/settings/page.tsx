@@ -8,9 +8,13 @@ import GooglePage from "./chapter/google/page";
 import ProfileFieldsPage from "./chapter/profile-fields/page";
 import TermsPage from "./chapter/terms/page";
 import GoogleCalendarPage from "./google-calendar/page";
+import NotificationsPage from "./notifications/page";
+import PrivacyPage from "./privacy/page";
 
 const PAGES = {
   account: AccountPage,
+  notifications: NotificationsPage,
+  privacy: PrivacyPage,
   "google-calendar": GoogleCalendarPage,
   general: GeneralPage,
   menu: MenuPage,

@@ -1,3 +1,4 @@
+import { getDb } from "../../server/db/index.ts";
 import { offURL } from "../support/ports";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -8,7 +9,8 @@ import { makeMember, note, readStates } from "./notifications-helpers";
 // With the `notifications` switch off (second
 // server, port 3101) HQ answers not found or refuses, and no menu entry, bell
 // or link points to the feature. The actions answering not-found is in
-// notifications.test.ts.
+// notifications.test.ts. Privacy and an email's unsubscribe link have no
+// switch, so they keep working.
 
 needsDatabase();
 test.use({ baseURL: offURL });
@@ -74,4 +76,51 @@ test("Confirm there is no bell in the shell, and neither the menu nor search poi
   await expect(
     page.getByRole("option", { name: /^Notifications/ }),
   ).toHaveCount(0);
+});
+
+test("Confirm notification settings answer not found and are not in Settings while the switch is off, and Privacy is still there", async ({
+  context,
+  page,
+}) => {
+  const m = await makeMember();
+  await signIn(context, m.email);
+
+  const settings = await page.goto("/settings/notifications");
+  expect(settings?.status()).toBe(404);
+
+  await page.goto("/settings");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("link", { name: /^Privacy(?! notice)/ }),
+  ).toBeVisible();
+  await expect(main.getByRole("link", { name: /^Notifications/ })).toHaveCount(
+    0,
+  );
+
+  const privacy = await page.goto("/settings/privacy");
+  expect(privacy?.status()).toBe(200);
+  const record = page.getByRole("switch", { name: "Record my visits" });
+  await expect(record).toBeChecked();
+  await record.click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(record).not.toBeChecked();
+});
+
+test("Confirm an email's unsubscribe link still turns the emails off while the switch is off, signed out", async ({
+  page,
+}) => {
+  const m = await makeMember();
+  const { unsubscribeToken } =
+    await import("../../server/notifications/unsubscribe.ts");
+  const { loadChoices } =
+    await import("../../server/notifications/preferences.ts");
+
+  await page.goto(`/unsubscribe/${unsubscribeToken(m.memberId, "task-due")}`);
+  await expect(
+    page.getByRole("heading", { name: "Emails turned off" }),
+  ).toBeVisible();
+  expect((await loadChoices(getDb(), m.memberId))["task-due"].email).toBe(
+    false,
+  );
 });
