@@ -1,14 +1,17 @@
 import { TZDate } from "@date-fns/tz";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, max } from "drizzle-orm";
 import { linkKind, type LinkKind } from "../lib/locations.ts";
+import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
 import type { Database } from "./db/index.ts";
 import {
+  calendars,
   eventAttendance,
   eventChairs,
   eventCredits,
   events,
+  eventSeries,
   eventSignUps,
   members,
   requirements,
@@ -53,9 +56,12 @@ export type EventDetail = {
   starts: Date;
   ends: Date;
   allDay: boolean;
-  // Every event is for everyone, once, until audiences and repeating
-  // events can be chosen.
-  repeat: "none";
+  /** How the series this date belongs to repeats; "none" for one event. */
+  repeat: "none" | Repeat;
+  seriesId: string | null;
+  /** This date of a series was changed on its own. */
+  changedAlone: boolean;
+  // Every event is for everyone until audiences can be chosen.
   whoCanSee: "everyone";
   whoCanSignUp: "everyone-who-can-see";
   organiserId: string | null;
@@ -79,6 +85,11 @@ export type EventDetail = {
   locations: { text: string; note: string | null; label: LinkKind | null }[];
   descriptionHtml: string;
   mainRequirementId: string | null;
+  /**
+   * The calendar it's on: the one its organiser picked, or its main
+   * requirement's.
+   */
+  calendarId: string | null;
   attendCredit: CreditRow[];
   runCredit: CreditRow[];
   driverCredit: CreditRow[];
@@ -91,6 +102,12 @@ export async function getEvent(
 ): Promise<EventDetail | null> {
   const [event] = await db.select().from(events).where(eq(events.id, id));
   if (!event) return null;
+  const [series] = event.seriesId
+    ? await db
+        .select({ repeat: eventSeries.repeat })
+        .from(eventSeries)
+        .where(eq(eventSeries.id, event.seriesId))
+    : [];
   // One after another: inside a transaction they share one connection.
   const credits = await db
     .select()
@@ -132,13 +149,24 @@ export async function getEvent(
   const signedUpIds = signUps
     .filter((s) => !s.cancelledAt)
     .map((s) => s.memberId);
+  const mainRequirementId =
+    attendCredit.find((c) => c.main)?.requirementId ?? null;
+  const [mainCalendar] =
+    event.calendarId || !mainRequirementId
+      ? []
+      : await db
+          .select({ id: calendars.id })
+          .from(calendars)
+          .where(eq(calendars.requirementId, mainRequirementId));
   return {
     id: event.id,
     title: event.title,
     starts: event.startsAt,
     ends: event.endsAt,
     allDay: event.allDay,
-    repeat: "none",
+    repeat: series?.repeat ?? "none",
+    seriesId: event.seriesId,
+    changedAlone: event.changedAlone,
     whoCanSee: "everyone",
     whoCanSignUp: "everyone-who-can-see",
     organiserId: event.organiserMemberId,
@@ -165,11 +193,24 @@ export async function getEvent(
       label: linkKind(l.text),
     })),
     descriptionHtml: event.description,
-    mainRequirementId: attendCredit.find((c) => c.main)?.requirementId ?? null,
+    mainRequirementId,
+    calendarId: event.calendarId ?? mainCalendar?.id ?? null,
     attendCredit,
     runCredit: rows("running"),
     driverCredit: rows("driving"),
   };
+}
+
+/** How many events a series has and when its last one starts. */
+export async function seriesSummary(
+  db: Database,
+  seriesId: string,
+): Promise<{ events: number; lastStarts: Date }> {
+  const [row] = await db
+    .select({ events: count(), lastStarts: max(events.startsAt) })
+    .from(events)
+    .where(eq(events.seriesId, seriesId));
+  return { events: row!.events, lastStarts: row!.lastStarts! };
 }
 
 /** The organiser, the event's chairs and anyone who can create events may edit it. */

@@ -1,16 +1,25 @@
-import { CalendarDays, ExternalLink, Pencil, Users } from "lucide-react";
+import {
+  CalendarDays,
+  ExternalLink,
+  Pencil,
+  Repeat,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
+import { LinkPreviewCard } from "@/components/link-preview-card";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
 import { Counter, StatusLabel } from "@/components/ui/label";
+import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
 import { linkHref } from "@/lib/locations";
+import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -23,6 +32,7 @@ import {
   hasRoomToVolunteer,
   isFull,
   requirementsById,
+  seriesSummary,
   signUpContacts,
   signUpWindow,
   type CreditRow,
@@ -30,6 +40,7 @@ import {
   type SignUpWindow,
 } from "@/server/events";
 import { requireFeature } from "@/server/features/page";
+import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import { getRequestAccess } from "@/server/request";
@@ -64,26 +75,37 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   ];
   const listed = event.signUps.map((s) => s.memberId);
   const editable = canEditEvent(access, event);
-  const [{ timeZone }, names, requirements, description, photos, contacts] =
-    await Promise.all([
-      getChapterSettings(db),
-      loadMemberNames(db, [
-        ...(event.organiserId ? [event.organiserId] : []),
-        ...event.chairIds,
-        ...listed,
-      ]),
-      requirementsById(
-        db,
-        credits.map((c) => c.requirementId),
-      ),
-      descriptionForReading(db, event),
-      loadPhotoUrls(db, listed, "small"),
-      // Only the organisers copy contacts, so only they load them, and only
-      // the ones each member lets them see.
-      editable && event.signedUpIds.length > 0
-        ? signUpContacts(db, access, event.signedUpIds)
-        : { emails: [], phones: [] },
-    ]);
+  const [
+    { timeZone },
+    names,
+    requirements,
+    description,
+    previews,
+    photos,
+    contacts,
+    series,
+  ] = await Promise.all([
+    getChapterSettings(db),
+    loadMemberNames(db, [
+      ...(event.organiserId ? [event.organiserId] : []),
+      ...event.chairIds,
+      ...listed,
+    ]),
+    requirementsById(
+      db,
+      credits.map((c) => c.requirementId),
+    ),
+    descriptionForReading(db, event),
+    // Reading the page never reads a link: only previews HQ already has show.
+    keptPreviews(db, richTextPreviewLinks(event.descriptionHtml)),
+    loadPhotoUrls(db, listed, "small"),
+    // Only the organisers copy contacts, so only they load them, and only
+    // the ones each member lets them see.
+    editable && event.signedUpIds.length > 0
+      ? signUpContacts(db, access, event.signedUpIds)
+      : { emails: [], phones: [] },
+    event.seriesId ? seriesSummary(db, event.seriesId) : null,
+  ]);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
   const loadedAt = now();
@@ -168,8 +190,25 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
 
   // One column on phones and tablets (who, credit, actions, facts, About);
   // on desktop the actions and facts sit in the right column.
+  // How it repeats: "Repeats every Tuesday", and where the series ends.
+  const repeats =
+    event.repeat !== "none" && series
+      ? {
+          words: `Repeats ${repeatWords(event.repeat, time(event.starts, "yyyy-MM-dd")).replace(/^Every/, "every")}`,
+          until: `Until ${time(series.lastStarts, "EEE, MMM d")} · ${series.events} events`,
+        }
+      : null;
+
   return (
-    <Page title={event.title} width="list">
+    <Page
+      title={event.title}
+      width="list"
+      sub={
+        event.changedAlone && (
+          <StatusLabel>Changed for this date only</StatusLabel>
+        )
+      }
+    >
       {(window.state === "open" || attendance || canVolunteer || editable) && (
         <NeedsJavaScript />
       )}
@@ -227,6 +266,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             window={window}
             opens={opens}
             locks={at}
+            repeats={repeats}
           />
         </aside>
 
@@ -234,11 +274,22 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           {description && (
             <section>
               <h2 className={TYPE.sectionTitle}>About</h2>
-              <div
-                className={cn("mt-2", RICH_TEXT)}
-                // Sanitised before it was saved (lib/rich-text.ts).
-                dangerouslySetInnerHTML={{ __html: description }}
-              />
+              {/* Each previewed link's card goes under its paragraph. */}
+              {splitAtPreviews(description, (url) => previews.has(url)).map(
+                (part, i) =>
+                  part.kind === "card" ? (
+                    <div key={i} className="mt-2">
+                      <LinkPreviewCard preview={previews.get(part.url)!} />
+                    </div>
+                  ) : (
+                    <div
+                      key={i}
+                      className={cn("mt-2", RICH_TEXT)}
+                      // Sanitised before it was saved (lib/rich-text.ts).
+                      dangerouslySetInnerHTML={{ __html: part.html }}
+                    />
+                  ),
+              )}
             </section>
           )}
           <SignUpList
@@ -264,7 +315,9 @@ function Facts({
   window,
   opens,
   locks,
+  repeats,
 }: {
+  repeats: { words: string; until: string } | null;
   when: string;
   event: EventDetail;
   window: SignUpWindow;
@@ -285,6 +338,14 @@ function Facts({
   return (
     <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4 lg:order-2">
       <Fact icon={<CalendarDays aria-hidden className="size-4" />}>{when}</Fact>
+      {repeats && (
+        <Fact icon={<Repeat aria-hidden className="size-4" />}>
+          <span className="block">{repeats.words}</span>
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {repeats.until}
+          </span>
+        </Fact>
+      )}
       {event.locations.map((l, i) => {
         const Icon = locationIcon(l.label);
         const note = l.note && (

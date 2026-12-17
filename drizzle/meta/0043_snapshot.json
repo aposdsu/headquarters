@@ -1,5 +1,5 @@
 {
-  "id": "2839b8c3-5ef0-43da-b6d4-51e6735106fe",
+  "id": "cd5a31c0-533c-4aa9-a9b8-5fe5cc9b690b",
   "prevId": "3e14195c-dacd-4aee-bf8e-1211a46955bd",
   "version": "7",
   "dialect": "postgresql",
@@ -674,101 +674,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.event_attendance": {
-      "name": "event_attendance",
-      "schema": "",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "summary": {
-          "name": "summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "arrived": {
-          "name": "arrived",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "left_at": {
-          "name": "left_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "event_attendance_member_idx": {
-          "name": "event_attendance_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_attendance_event_id_events_id_fk": {
-          "name": "event_attendance_event_id_events_id_fk",
-          "tableFrom": "event_attendance",
-          "tableTo": "events",
-          "columnsFrom": ["event_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_attendance_member_id_members_id_fk": {
-          "name": "event_attendance_member_id_members_id_fk",
-          "tableFrom": "event_attendance",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_attendance_event_id_member_id_pk": {
-          "name": "event_attendance_event_id_member_id_pk",
-          "columns": ["event_id", "member_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "event_attendance_one_kind": {
-          "name": "event_attendance_one_kind",
-          "value": "(\"event_attendance\".\"summary\" is not null and \"event_attendance\".\"arrived\" is null and \"event_attendance\".\"left_at\" is null) or (\"event_attendance\".\"summary\" is null and \"event_attendance\".\"arrived\" is not null and \"event_attendance\".\"left_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.event_chairs": {
       "name": "event_chairs",
       "schema": "",
@@ -1100,12 +1005,6 @@
         },
         "sign_ups_lock_at": {
           "name": "sign_ups_lock_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -2026,6 +1925,103 @@
           "tableFrom": "line_families",
           "tableTo": "families",
           "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.link_previews": {
+      "name": "link_previews",
+      "schema": "",
+      "columns": {
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "preview": {
+          "name": "preview",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.link_reads": {
+      "name": "link_reads",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "link_reads_member_idx": {
+          "name": "link_reads_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "read_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "link_reads_member_id_members_id_fk": {
+          "name": "link_reads_member_id_members_id_fk",
+          "tableFrom": "link_reads",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"

@@ -1,5 +1,5 @@
 // The system admin's alert and upload settings, on the server (PGlite). The
-// screens are in system-settings.spec.ts. Project modules are loaded with
+// screens are in system-settings.alone.spec.ts. Project modules are loaded with
 // load() so a missing module fails only the test that needs it. Beyond who
 // gets an email and how often, its subject, figures, link and closing line are
 // fixed.
