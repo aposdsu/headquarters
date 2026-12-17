@@ -63,7 +63,7 @@ export type UploadRules = {
   discard: (fileId: string) => Promise<unknown>;
 };
 
-type Upload = {
+export type Upload = {
   key: string;
   name: string;
   state: "uploading" | "done" | "failed";
@@ -349,6 +349,7 @@ export function AddFileDialog({
             {failure}
           </Flash>
         )}
+        {/* Its name is placeholder copy, not yet worded by the designer. */}
         <SegmentedControl
           label="Add a file by"
           fill
@@ -461,7 +462,7 @@ export function AddFileDialog({
   );
 }
 
-function UploadRow({
+export function UploadRow({
   row,
   onRemove,
   onRetry,
@@ -581,7 +582,18 @@ function LinkSide({
           autoFocus
           value={address}
           placeholder="Paste a link to a file or page"
-          onChange={(e) => onType(e.target.value)}
+          onChange={(e) => {
+            const value = e.target.value;
+            onType(value);
+            // A whole address arriving at once (dropped, autofilled) is
+            // checked as a paste is; typed ones wait for the field to blur.
+            if (
+              value.length - address.length > 1 &&
+              /^\S+\.\S+$/.test(value.trim())
+            ) {
+              onCheck(value);
+            }
+          }}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData("text/plain");
             e.preventDefault();
