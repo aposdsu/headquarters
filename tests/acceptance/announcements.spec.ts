@@ -906,7 +906,7 @@ test("Confirm Search has an Announcements choice that starts off and adds its gr
     "aria-pressed",
     "true",
   );
-  const found = result(page, new RegExp(word));
+  const found = result(page, new RegExp(`^A ${word}`));
   await expect(found).toBeVisible();
   await expect(found).toContainText(`Pat ${poster.lastName}`);
   await shot(page, testInfo, "search-announcements-group");
