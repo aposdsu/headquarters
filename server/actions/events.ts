@@ -234,7 +234,11 @@ function checkInChoice(
       saved &&
       !checkInProblem(times, saved.checkInOpens, saved.checkInCloses)
     ) {
-      return saved;
+      // Only the two choices: `saved` may be the whole event.
+      return {
+        checkInOpens: saved.checkInOpens,
+        checkInCloses: saved.checkInCloses,
+      };
     }
     const opens =
       saved && opensChoices(times).includes(saved.checkInOpens)

@@ -62,8 +62,8 @@ afterAll(async () => {
   await t.close();
 });
 
-const fields = (ends: string) => ({
-  title: "Beach cleanup",
+const fields = (ends: string, title = "Beach cleanup") => ({
+  title,
   starts: `${DAY}T14:00`,
   ends: `${DAY}T${ends}`,
   attendCredit: [{ requirementId, credit: "2h" }],
@@ -82,9 +82,15 @@ async function eventWithCheckIn() {
 describe("editing an event without its check-in fields", () => {
   it("keeps the saved check-in times", async () => {
     const id = await eventWithCheckIn();
-    const saved = await updateEvent(t.db, actor, { id, ...fields("17:00") });
+    const saved = await updateEvent(t.db, actor, {
+      id,
+      ...fields("17:00", "Beach cleanup 2"),
+    });
     expect(saved.ok).toBe(true);
     const event = await getEvent(t.db, id);
+    // The rest of the change is saved too.
+    expect(event?.title).toBe("Beach cleanup 2");
+    expect(event?.ends).toEqual(utc("17:00"));
     expect(event?.checkInOpens).toBe("at-start");
     expect(event?.checkInCloses).toBe("1h-after-start");
     expect(event?.checkInClosesAt).toEqual(utc("15:00"));
