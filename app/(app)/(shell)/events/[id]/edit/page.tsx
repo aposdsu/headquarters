@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
+import { listEventFiles } from "@/server/event-files";
 import { canEditEvent, getEvent } from "@/server/events";
 import { requireFeature } from "@/server/features/page";
 import { getRequestAccess } from "@/server/request";
@@ -27,6 +28,15 @@ export default async function EditEventPage({
       </Page>
     );
   }
-  const data = await loadFormData(db, access, event);
-  return <EventForm {...data} saved={{ id: event.id, title: event.title }} />;
+  const [data, { files, photos }] = await Promise.all([
+    loadFormData(db, access, event),
+    listEventFiles(db, event.id),
+  ]);
+  return (
+    <EventForm
+      {...data}
+      saved={{ id: event.id, title: event.title }}
+      files={[...files, ...photos]}
+    />
+  );
 }

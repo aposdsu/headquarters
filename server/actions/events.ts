@@ -24,6 +24,8 @@ import {
   type CreditKind,
   type EventDetail,
 } from "../events.ts";
+import { attachEventFiles, newEventFiles } from "../event-files.ts";
+import { withCheckedLinks } from "./event-files.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
   defineAction,
@@ -232,40 +234,43 @@ async function columns(tx: Database, input: Fields, organiserId: string) {
   };
 }
 
-export const createEvent = defineAction({
-  name: "events.create",
-  // The id is the form's idempotency key, so a double submit makes one event.
-  input: eventFields
-    .extend({ id: z.uuid().optional() })
-    .superRefine(checkFields),
-  permission: "create-events",
-  feature: FEATURE,
-  run: async ({ tx, actor, input }) => {
-    const id = input.id ?? randomUUID();
-    const [existing] = await tx
-      .select({ id: events.id })
-      .from(events)
-      .where(eq(events.id, id));
-    if (existing) return { id, title: input.title, created: false };
-    const organiserId = input.organiserId ?? actor.memberId;
-    await tx.insert(events).values({
-      id,
-      ...(await columns(tx, input, organiserId)),
-      createdByMemberId: actor.memberId,
-    });
-    await saveParts(tx, id, input, organiserId);
-    return { id, title: input.title, created: true };
-  },
-  audit: (_input, event) =>
-    event.created
-      ? {
-          summary: "Created an event",
-          recordType: "event",
-          recordId: event.id,
-          recordName: event.title,
-        }
-      : null,
-});
+export const createEvent = withCheckedLinks(
+  defineAction({
+    name: "events.create",
+    // The id is the form's idempotency key, so a double submit makes one event.
+    input: eventFields
+      .extend({ id: z.uuid().optional(), files: newEventFiles.default([]) })
+      .superRefine(checkFields),
+    permission: "create-events",
+    feature: FEATURE,
+    run: async ({ tx, actor, input }) => {
+      const id = input.id ?? randomUUID();
+      const [existing] = await tx
+        .select({ id: events.id })
+        .from(events)
+        .where(eq(events.id, id));
+      if (existing) return { id, title: input.title, created: false };
+      const organiserId = input.organiserId ?? actor.memberId;
+      await tx.insert(events).values({
+        id,
+        ...(await columns(tx, input, organiserId)),
+        createdByMemberId: actor.memberId,
+      });
+      await saveParts(tx, id, input, organiserId);
+      await attachEventFiles(tx, actor, id, input.files, null);
+      return { id, title: input.title, created: true };
+    },
+    audit: (_input, event) =>
+      event.created
+        ? {
+            summary: "Created an event",
+            recordType: "event",
+            recordId: event.id,
+            recordName: event.title,
+          }
+        : null,
+  }),
+);
 
 /** Loads the event for a change, refusing anyone who may not edit it. */
 async function forEditing(tx: Database, actor: Actor, id: string) {
@@ -282,31 +287,36 @@ async function forEditing(tx: Database, actor: Actor, id: string) {
   return event;
 }
 
-export const updateEvent = defineAction({
-  name: "events.update",
-  input: eventFields.extend({ id: z.uuid() }).superRefine(checkFields),
-  // The organiser, the event's chairs and anyone who can create events; checked
-  // against the event in `run`.
-  permission: "any-member",
-  feature: FEATURE,
-  run: async ({ tx, actor, input }) => {
-    const event = await forEditing(tx, actor, input.id);
-    const organiserId =
-      input.organiserId ?? event.organiserId ?? actor.memberId;
-    await tx
-      .update(events)
-      .set(await columns(tx, input, organiserId))
-      .where(eq(events.id, input.id));
-    await saveParts(tx, input.id, input, organiserId);
-    return { id: input.id, title: input.title };
-  },
-  audit: (_input, event) => ({
-    summary: "Changed an event",
-    recordType: "event",
-    recordId: event.id,
-    recordName: event.title,
+export const updateEvent = withCheckedLinks(
+  defineAction({
+    name: "events.update",
+    input: eventFields
+      .extend({ id: z.uuid(), files: newEventFiles.default([]) })
+      .superRefine(checkFields),
+    // The organiser, the event's chairs and anyone who can create events; checked
+    // against the event in `run`.
+    permission: "any-member",
+    feature: FEATURE,
+    run: async ({ tx, actor, input }) => {
+      const event = await forEditing(tx, actor, input.id);
+      const organiserId =
+        input.organiserId ?? event.organiserId ?? actor.memberId;
+      await tx
+        .update(events)
+        .set(await columns(tx, input, organiserId))
+        .where(eq(events.id, input.id));
+      await saveParts(tx, input.id, input, organiserId);
+      await attachEventFiles(tx, actor, input.id, input.files, null);
+      return { id: input.id, title: input.title };
+    },
+    audit: (_input, event) => ({
+      summary: "Changed an event",
+      recordType: "event",
+      recordId: event.id,
+      recordName: event.title,
+    }),
   }),
-});
+);
 
 export const volunteerToChair = defineAction({
   name: "events.volunteer-to-chair",
