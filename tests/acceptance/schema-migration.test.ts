@@ -28,6 +28,7 @@ const NEW_TABLES = [
   "event_waitlist",
   "event_links",
   "event_cars",
+  "event_chair_credits",
   "event_car_riders",
   "event_minutes",
   "calendar_audiences",

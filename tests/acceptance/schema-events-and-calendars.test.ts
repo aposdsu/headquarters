@@ -1171,3 +1171,111 @@ describe("Who can edit a calendar", () => {
     }
   });
 });
+
+describe("Extra credit for chairs", () => {
+  async function chair() {
+    const event = await make.event(c);
+    const member = await make.member(c);
+    await insert(c, "event_chairs", { event_id: event, member_id: member });
+    const requirement = await make.requirement(c, await make.term(c));
+    return { event, member, requirement };
+  }
+  function extra(
+    v: { event: string; member: string; requirement: string },
+    more: Record<string, unknown> = {},
+  ) {
+    return {
+      event_id: v.event,
+      member_id: v.member,
+      requirement_id: v.requirement,
+      amount: 30,
+      ...more,
+    };
+  }
+  const where = (v: {
+    event: string;
+    member: string;
+    requirement: string;
+  }) => ({
+    table: "event_chair_credits",
+    where: "event_id = $1 and member_id = $2 and requirement_id = $3",
+    params: [v.event, v.member, v.requirement],
+  });
+
+  it("Confirm an event's chair can be given extra credit for a requirement", async () => {
+    const v = await chair();
+    expect(await tryInsert(c, "event_chair_credits", extra(v))).toBeNull();
+  });
+
+  it("Confirm a member who isn't a chair of the event can't be given extra credit, even if they chair another event", async () => {
+    const v = await chair();
+    const other = await chair();
+    expect(
+      await tryInsert(
+        c,
+        "event_chair_credits",
+        extra(v, { member_id: other.member }),
+      ),
+    ).toBe(FOREIGN_KEY);
+    expect(
+      await tryInsert(
+        c,
+        "event_chair_credits",
+        extra(v, { member_id: await make.member(c) }),
+      ),
+    ).toBe(FOREIGN_KEY);
+  });
+
+  it("Confirm extra credit is more than zero", async () => {
+    const v = await chair();
+    for (const amount of [0, -5]) {
+      expect(
+        await tryInsert(c, "event_chair_credits", extra(v, { amount })),
+      ).toBe(CHECK);
+    }
+  });
+
+  it("Confirm a chair has one extra credit per requirement", async () => {
+    const v = await chair();
+    await insert(c, "event_chair_credits", extra(v));
+    expect(await tryInsert(c, "event_chair_credits", extra(v))).toBe(UNIQUE);
+  });
+
+  it("Confirm a chair can have extra credit for two requirements", async () => {
+    const v = await chair();
+    await insert(c, "event_chair_credits", extra(v));
+    const second = await make.requirement(c, await make.term(c));
+    expect(
+      await tryInsert(
+        c,
+        "event_chair_credits",
+        extra(v, { requirement_id: second }),
+      ),
+    ).toBeNull();
+  });
+
+  it("Confirm removing the chair, deleting the event, the requirement or the member removes the extra credit", async () => {
+    const cases: [
+      string,
+      string,
+      (v: { event: string; member: string; requirement: string }) => unknown,
+    ][] = [
+      [
+        "event_chairs",
+        "event_id = $1 and member_id = $2",
+        (v) => [v.event, v.member],
+      ],
+      ["events", "id = $1", (v) => [v.event]],
+      ["requirements", "id = $1", (v) => [v.requirement]],
+      ["members", "id = $1", (v) => [v.member]],
+    ];
+    for (const [table, parentWhere, params] of cases) {
+      const v = await chair();
+      await insert(c, "event_chair_credits", extra(v));
+      await expectOnDelete(c, "cascade", {
+        parent: { table, where: parentWhere, params: params(v) as unknown[] },
+        child: where(v),
+      });
+    }
+  });
+});
