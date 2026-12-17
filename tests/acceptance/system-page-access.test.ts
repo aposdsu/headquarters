@@ -152,7 +152,10 @@ describe("the decision behind requireSystemPage", () => {
 
   it("Confirm 'see the System page' opens /system and nothing else", async () => {
     const { db, access, member } = await world();
-    const visit = await member({ admin: true, grants: ["see-the-system-page"] });
+    const visit = await member({
+      admin: true,
+      grants: ["see-the-system-page"],
+    });
     for (const path of PATHS)
       expect(await access.systemPageAccess(db, path, visit)).toBe(
         path === "/system" ? "member" : "not-found",
