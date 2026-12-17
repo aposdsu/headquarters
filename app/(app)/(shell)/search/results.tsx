@@ -283,7 +283,7 @@ export function SearchResults({
                   SMALL,
                 )}
               >
-                <span className="text-fg-muted">{f.label}</span>
+                <span className="text-fg-muted">{f.label}</span>{" "}
                 <b className="font-semibold text-fg-default">{value}</b>
                 <X aria-hidden className="ml-1 size-4 text-fg-muted" />
               </button>
