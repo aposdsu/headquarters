@@ -732,7 +732,8 @@ export const jobCalls = pgTable("job_calls", {
 export const googleConnections = pgTable(
   "google_connections",
   {
-    // "sending" is notifications@, "calendar" is calendar@.
+    // "sending" is notifications@, "calendar" is calendar@, "files" is the
+    // account shared files are uploaded to Drive as.
     account: text("account").primaryKey(),
     email: text("email").notNull(),
     refreshToken: text("refresh_token").notNull(),
@@ -753,7 +754,7 @@ export const googleConnections = pgTable(
   (t) => [
     check(
       "google_connections_account",
-      sql`${t.account} in ('sending', 'calendar')`,
+      sql`${t.account} in ('sending', 'calendar', 'files')`,
     ),
   ],
 );
@@ -2236,6 +2237,47 @@ export const linkReads = pgTable(
 );
 
 /**
+ * A folder in Shared files, inside another or at the top (no parent).
+ * Removing one takes what's in it out of Shared files; Drive is untouched.
+ */
+export const sharedFileFolders = pgTable(
+  "shared_file_folders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    parentId: uuid("parent_id").references(
+      (): AnyPgColumn => sharedFileFolders.id,
+      { onDelete: "cascade" },
+    ),
+    name: text("name").notNull(),
+    // Its address: /files/<slug>.
+    slug: text("slug").notNull().unique(),
+    // Starred for every member by an officer, and when.
+    starredForEveryoneByMemberId: uuid(
+      "starred_for_everyone_by_member_id",
+    ).references(() => members.id, { onDelete: "set null" }),
+    starredForEveryoneAt: timestamp("starred_for_everyone_at", {
+      withTimezone: true,
+    }),
+    createdByMemberId: uuid("created_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    // No two folders in one place share a name. The top level has no
+    // parent, so it's compared as the all-zero id.
+    uniqueIndex("shared_file_folders_name_in_place").on(
+      sql`coalesce(${t.parentId}, '00000000-0000-0000-0000-000000000000')`,
+      sql`lower(${t.name})`,
+    ),
+  ],
+);
+
+/**
  * A file in Shared files: a link to a Drive file, or to any page or file
  * somewhere else, that anyone can open. HQ keeps only what it needs to list
  * and open it, never the file itself or any Google permission.
@@ -2269,8 +2311,60 @@ export const sharedFiles = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    // HQ's picture of a PDF's first page.
+    thumbnailFileId: uuid("thumbnail_file_id").references(() => storedFiles.id),
+    // Set while the daily check finds it no longer opens for anyone.
+    unavailableAt: timestamp("unavailable_at", { withTimezone: true }),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    // HQ made it in Drive, so it can upload a new version of it.
+    uploaded: boolean("uploaded").notNull().default(false),
+    // Its address: /files?file=<slug>.
+    slug: text("slug").unique(),
+    // Null at the top level.
+    folderId: uuid("folder_id").references(() => sharedFileFolders.id, {
+      onDelete: "cascade",
+    }),
+    // Starred for every member by an officer, and when.
+    starredForEveryoneByMemberId: uuid(
+      "starred_for_everyone_by_member_id",
+    ).references(() => members.id, { onDelete: "set null" }),
+    starredForEveryoneAt: timestamp("starred_for_everyone_at", {
+      withTimezone: true,
+    }),
   },
-  (t) => [index("shared_files_added_idx").on(t.addedAt)],
+  (t) => [
+    index("shared_files_added_idx").on(t.addedAt),
+    index("shared_files_folder_idx").on(t.folderId),
+  ],
+);
+
+/** A file or folder a member starred for themself. */
+export const sharedFileStars = pgTable(
+  "shared_file_stars",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    fileId: uuid("file_id").references(() => sharedFiles.id, {
+      onDelete: "cascade",
+    }),
+    folderId: uuid("folder_id").references(() => sharedFileFolders.id, {
+      onDelete: "cascade",
+    }),
+  },
+  (t) => [
+    check(
+      "shared_file_stars_one",
+      sql`num_nonnulls(${t.fileId}, ${t.folderId}) = 1`,
+    ),
+    uniqueIndex("shared_file_stars_file_once")
+      .on(t.memberId, t.fileId)
+      .where(sql`${t.fileId} is not null`),
+    uniqueIndex("shared_file_stars_folder_once")
+      .on(t.memberId, t.folderId)
+      .where(sql`${t.folderId} is not null`),
+  ],
 );
 
 // Money. Every amount is US dollars in whole cents, so nothing is lost to
@@ -2885,6 +2979,17 @@ export const announcements = pgTable(
     // Null while it waits for its time.
     postedAt: timestamp("posted_at", { withTimezone: true }),
     editedAt: timestamp("edited_at", { withTimezone: true }),
+    // A banner across the top of every page from bannerFrom until
+    // bannerUntil: all four set, or none.
+    bannerText: text("banner_text"),
+    bannerTone: text("banner_tone"),
+    bannerFrom: timestamp("banner_from", { withTimezone: true }),
+    bannerUntil: timestamp("banner_until", { withTimezone: true }),
+    // A pop-up shown once to each member in its window: all four set, or none.
+    popupTitle: text("popup_title"),
+    popupText: text("popup_text"),
+    popupFrom: timestamp("popup_from", { withTimezone: true }),
+    popupUntil: timestamp("popup_until", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -2895,8 +3000,126 @@ export const announcements = pgTable(
       "announcements_priority",
       sql`${t.priority} in ('standard', 'important')`,
     ),
+    check(
+      "announcements_banner_tone",
+      sql`${t.bannerTone} in ('urgent', 'warning', 'notice')`,
+    ),
+    check(
+      "announcements_banner_text_length",
+      sql`char_length(${t.bannerText}) <= 120`,
+    ),
+    check(
+      "announcements_banner_all_or_none",
+      sql`num_nulls(${t.bannerText}, ${t.bannerTone}, ${t.bannerFrom}, ${t.bannerUntil}) in (0, 4)`,
+    ),
+    check(
+      "announcements_popup_all_or_none",
+      sql`num_nulls(${t.popupTitle}, ${t.popupText}, ${t.popupFrom}, ${t.popupUntil}) in (0, 4)`,
+    ),
+    check(
+      "announcements_banner_window",
+      sql`${t.bannerUntil} > ${t.bannerFrom}`,
+    ),
+    check("announcements_popup_window", sql`${t.popupUntil} > ${t.popupFrom}`),
     index("announcements_posted_idx").on(t.postedAt),
+    // The shell reads live banners and pop-ups on every page.
+    index("announcements_banner_until_idx")
+      .on(t.bannerUntil)
+      .where(sql`${t.bannerUntil} is not null`),
+    index("announcements_popup_until_idx")
+      .on(t.popupUntil)
+      .where(sql`${t.popupUntil} is not null`),
   ],
+);
+
+/** A member closed an announcement's banner, or saw its pop-up. */
+export const announcementDismissals = pgTable(
+  "announcement_dismissals",
+  {
+    announcementId: uuid("announcement_id")
+      .notNull()
+      .references(() => announcements.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    bannerClosedAt: timestamp("banner_closed_at", { withTimezone: true }),
+    popupSeenAt: timestamp("popup_seen_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.announcementId, t.memberId] })],
+);
+
+/**
+ * An email an officer sent to a chosen group of members. Each copy's
+ * sending is recorded in email_sends under the job "group-email:<id>".
+ */
+export const groupEmails = pgTable("group_emails", {
+  // The form's idempotency key, so a double submit sends once.
+  id: uuid("id").primaryKey(),
+  sentByMemberId: uuid("sent_by_member_id").references(() => members.id, {
+    onDelete: "set null",
+  }),
+  subject: text("subject").notNull(),
+  // Sanitised HTML (lib/rich-text.ts).
+  body: text("body").notNull(),
+  // The saved filter it was sent to, read when it was sent.
+  savedFilterId: uuid("saved_filter_id").references(() => savedFilters.id, {
+    onDelete: "set null",
+  }),
+  sentAt: timestamp("sent_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+  recipientCount: integer("recipient_count").notNull(),
+  // Members left out because email to them bounced.
+  skippedBounced: integer("skipped_bounced").notNull(),
+});
+
+/** Who a group email went to: one account type, group, position or member per row. */
+export const groupEmailAudiences = pgTable(
+  "group_email_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupEmailId: uuid("group_email_id")
+      .notNull()
+      .references(() => groupEmails.id, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+  },
+  (t) => [
+    check(
+      "group_email_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = 1`,
+    ),
+    index("group_email_audiences_email_idx").on(t.groupEmailId),
+  ],
+);
+
+/**
+ * A browser a member turned push notifications on in. Deleted when the push
+ * service says it's gone.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    // The browser's keys for encrypting what's sent to it.
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (t) => [index("push_subscriptions_member_idx").on(t.memberId)],
 );
 
 /**
