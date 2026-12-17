@@ -1,5 +1,7 @@
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { METER_LABELS, METERS } from "../../lib/alerts.ts";
+import { chapterSettings } from "../db/schema.ts";
 import { storeAlert } from "../meter-alerts.ts";
 import { defineSystemAction } from "./define.ts";
 
@@ -38,5 +40,42 @@ export const saveAlertSettings = defineSystemAction({
     recordType: "alert-settings",
     recordId: meter,
     recordName: METER_LABELS[meter],
+  }),
+});
+
+const BAD_EMAIL = "Enter an email address, like name@example.com.";
+
+// The advisor's email address, which alerts and the overdue backup email go to.
+// Clearing it removes the row, so nothing is sent to the advisor.
+export const saveAdvisorEmail = defineSystemAction({
+  name: "system.advisor-email",
+  input: z.object({
+    email: z
+      .string()
+      .trim()
+      .max(254, BAD_EMAIL)
+      .pipe(z.union([z.literal(""), z.email(BAD_EMAIL)], BAD_EMAIL)),
+  }),
+  run: async ({ tx, input: { email } }) => {
+    const name = "advisorEmail";
+    if (!email) {
+      await tx.delete(chapterSettings).where(eq(chapterSettings.name, name));
+      return;
+    }
+    await tx
+      .insert(chapterSettings)
+      .values({ name, value: email })
+      .onConflictDoUpdate({
+        target: chapterSettings.name,
+        set: { value: email },
+      });
+  },
+  audit: ({ email }) => ({
+    summary: email
+      ? `Changed the advisor's email address to ${email}`
+      : "Cleared the advisor's email address",
+    recordType: "alert-settings",
+    recordId: "advisorEmail",
+    recordName: "The advisor",
   }),
 });

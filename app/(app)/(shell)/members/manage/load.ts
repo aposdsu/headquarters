@@ -17,6 +17,7 @@ export async function loadForRequest() {
         "manage-the-roster",
         "remove-members",
         "delete-an-account",
+        "change-a-members-status",
       ] as const
     ).some((p) => can(access, p));
   if (!access || !viewer || !allowed) return null;

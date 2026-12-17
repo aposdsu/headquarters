@@ -284,7 +284,7 @@ describe("Changing a switch", () => {
       recordId: FEATURE,
       recordName: FEATURE_LABEL,
     });
-    expect(audits[0].summary.startsWith("A developer turned")).toBe(true);
+    expect(audits[0].summary).toMatch(/^Turned /);
     expect(audits[0].summary).toContain(FEATURE_LABEL);
     expect(audits[0].summary).toContain("on for everyone");
     expect(new Date(audits[0].at).getTime()).toBe(new Date(PINNED).getTime());
@@ -301,7 +301,7 @@ describe("Changing a switch", () => {
     const audits = await w.audits();
     expect(audits).toHaveLength(1);
     expect(audits[0].action).toBe("feature-switches.change");
-    expect(audits[0].summary.startsWith("A developer turned")).toBe(true);
+    expect(audits[0].summary).toMatch(/^Turned /);
     expect(audits[0].summary).toContain(FEATURE_LABEL);
     expect(audits[0].summary).toMatch(/\boff\b/);
   });
@@ -325,7 +325,7 @@ describe("Changing a switch", () => {
     ]);
     const audits = await w.audits();
     expect(audits).toHaveLength(1);
-    expect(audits[0].summary.startsWith("A developer turned")).toBe(true);
+    expect(audits[0].summary).toMatch(/^Turned /);
     expect(audits[0].summary).toContain(FEATURE_LABEL);
     expect(audits[0].summary).toContain("on for some people (Testers)");
   });

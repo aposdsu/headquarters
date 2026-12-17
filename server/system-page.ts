@@ -54,6 +54,13 @@ async function attempt<T>(reading: () => Promise<T>): Promise<T | null> {
   }
 }
 
+const dayStatus = (used: number, limit: number, runsOutAt: Date | null) =>
+  used >= limit
+    ? ("limit-reached" as const)
+    : runsOutAt
+      ? ("runs-out-early" as const)
+      : ("within-limit" as const);
+
 /** When a daily limit runs out, if that's before the day does. */
 function dayPace(
   used: number,
@@ -70,12 +77,7 @@ function dayPace(
     const full = new Date(start.getTime() + (limit / used) * elapsed);
     if (full < end) runsOutAt = full;
   }
-  return {
-    used,
-    limit,
-    status: runsOutAt ? ("runs-out-early" as const) : ("within-limit" as const),
-    runsOutAt,
-  };
+  return { used, limit, status: dayStatus(used, limit, runsOutAt), runsOutAt };
 }
 
 export { storageFigures } from "./meter-alerts.ts";
@@ -129,9 +131,11 @@ export function startSystemPage(deps: Deps) {
       usedBytes,
       limitBytes: STORAGE_BYTES,
       status:
-        usedBytes >= STORAGE_BYTES * STORAGE_NEAR
-          ? ("near-limit" as const)
-          : ("within-limit" as const),
+        usedBytes > STORAGE_BYTES
+          ? ("over-limit" as const)
+          : usedBytes >= STORAGE_BYTES * STORAGE_NEAR
+            ? ("near-limit" as const)
+            : ("within-limit" as const),
     };
   }).then((r) => r ?? { read: false as const });
 
@@ -173,12 +177,17 @@ export function startSystemPage(deps: Deps) {
     const kinds = [
       !database.read
         ? "database-unreadable"
-        : database.hours.runsOutAt && "compute-runs-out",
+        : database.hours.status !== "within-limit" && "compute-runs-out",
+      database.read &&
+        database.transfer.usedBytes >= database.transfer.limitBytes &&
+        "transfer-used-up",
       !emails.read ? "emails-unreadable" : emails.runsOutAt && "emails-run-out",
       !jobs.read ? "jobs-unreadable" : jobs.runsOutAt && "jobs-run-out",
       !storage.read
         ? "storage-unreadable"
-        : storage.status === "near-limit" && "storage-near-limit",
+        : storage.status === "over-limit"
+          ? "storage-over-limit"
+          : storage.status === "near-limit" && "storage-near-limit",
       google.read &&
         google.accounts.sending.state === "broken" &&
         "sending-disconnected",
@@ -236,9 +245,7 @@ async function readDatabase(
     hours: {
       used: usage.hours,
       limit: FREE_CU_HOURS,
-      status: runsOutAt
-        ? ("runs-out-early" as const)
-        : ("within-limit" as const),
+      status: dayStatus(usage.hours, FREE_CU_HOURS, runsOutAt),
       runsOutAt,
       runsOutOn: runsOutAt
         ? formatChapterTime(runsOutAt, zone, "yyyy-MM-dd")

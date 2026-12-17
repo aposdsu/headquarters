@@ -9,10 +9,13 @@ import {
   eventCredits,
   events,
   eventSignUps,
+  members,
   requirements,
   storedFiles,
 } from "./db/schema.ts";
+import { rosterVisibility } from "./members/roster.ts";
 import { can, type Access } from "./permissions/check.ts";
+import { profileViewer } from "./profile-fields.ts";
 import type { Kind } from "./requirements.ts";
 import { signDownload } from "./storage/client.ts";
 
@@ -25,6 +28,14 @@ export type CreditRow = {
   requirementId: string;
   amount: number;
   main: boolean;
+};
+
+export type SignUp = {
+  memberId: string;
+  note: string | null;
+  /** Everyone signed up reads the note, not only the organiser and chairs. */
+  noteForEveryone: boolean;
+  cancelled: boolean;
 };
 
 export type EventDetail = {
@@ -42,7 +53,10 @@ export type EventDetail = {
   chairIds: string[];
   /** The chairs who volunteered, among chairIds. */
   volunteerIds: string[];
+  /** Everyone who has signed up and not cancelled. */
   signedUpIds: string[];
+  /** Everyone who ever signed up, cancelled included, in the order they did. */
+  signUps: SignUp[];
   /** Room for this many volunteer chairs; null when members can't volunteer. */
   volunteerChairs: number | null;
   attendanceLimit: number | null;
@@ -74,7 +88,12 @@ export async function getEvent(
     .from(eventChairs)
     .where(eq(eventChairs.eventId, id));
   const signUps = await db
-    .select({ memberId: eventSignUps.memberId })
+    .select({
+      memberId: eventSignUps.memberId,
+      note: eventSignUps.note,
+      noteForEveryone: eventSignUps.noteForEveryone,
+      cancelledAt: eventSignUps.cancelledAt,
+    })
     .from(eventSignUps)
     .where(eq(eventSignUps.eventId, id))
     .orderBy(asc(eventSignUps.createdAt));
@@ -99,7 +118,13 @@ export async function getEvent(
     organiserId: event.organiserMemberId,
     chairIds: chairs.map((c) => c.memberId),
     volunteerIds: chairs.filter((c) => c.volunteered).map((c) => c.memberId),
-    signedUpIds: signUps.map((s) => s.memberId),
+    signedUpIds: signUps.filter((s) => !s.cancelledAt).map((s) => s.memberId),
+    signUps: signUps.map((s) => ({
+      memberId: s.memberId,
+      note: s.note,
+      noteForEveryone: s.noteForEveryone,
+      cancelled: s.cancelledAt !== null,
+    })),
     volunteerChairs: event.volunteerChairs,
     attendanceLimit: event.attendanceLimit,
     signUpsOpenAt: event.signUpsOpenAt,
@@ -127,6 +152,27 @@ export function canEditEvent(
     event.chairIds.includes(access.memberId) ||
     can(access, "create-events")
   );
+}
+
+export type SignUpWindow =
+  | { state: "not-open"; opensAt: Date }
+  | { state: "open"; locksAt: Date }
+  | { state: "locked" };
+
+/**
+ * Whether members can sign up or cancel at this moment. With no lock time
+ * set, sign-ups lock when the event ends.
+ */
+export function signUpWindow(
+  event: Pick<EventDetail, "signUpsOpenAt" | "signUpsLockAt" | "ends">,
+  at: Date,
+): SignUpWindow {
+  const locksAt = event.signUpsLockAt ?? event.ends;
+  if (at >= locksAt) return { state: "locked" };
+  if (event.signUpsOpenAt && at < event.signUpsOpenAt) {
+    return { state: "not-open", opensAt: event.signUpsOpenAt };
+  }
+  return { state: "open", locksAt };
 }
 
 /** Whether there's room for one more volunteer chair. */
@@ -205,4 +251,32 @@ export function fromWallClock(wall: string, timeZone: string): Date {
   const [y, mo, da] = d!.split("-").map(Number);
   const [h, mi] = t!.split(":").map(Number);
   return new Date(new TZDate(y!, mo! - 1, da!, h!, mi!, 0, timeZone).getTime());
+}
+
+/**
+ * The emails and phone numbers of these members that the viewer may see, for
+ * copying everyone signed up. Each member's choice of who sees their phone
+ * and email holds here as on Members.
+ */
+export async function signUpContacts(
+  db: Database,
+  access: Access,
+  memberIds: string[],
+): Promise<{ emails: string[]; phones: string[] }> {
+  if (memberIds.length === 0) return { emails: [], phones: [] };
+  const [rows, sees] = await Promise.all([
+    db
+      .select({ id: members.id, email: members.email, phone: members.phone })
+      .from(members)
+      .where(inArray(members.id, memberIds)),
+    profileViewer(db, access).then((viewer) => rosterVisibility(db, viewer)),
+  ]);
+  return {
+    emails: rows.flatMap((r) =>
+      r.email && sees("email", r.id) ? r.email : [],
+    ),
+    phones: rows.flatMap((r) =>
+      r.phone?.trim() && sees("phone", r.id) ? r.phone.trim() : [],
+    ),
+  };
 }

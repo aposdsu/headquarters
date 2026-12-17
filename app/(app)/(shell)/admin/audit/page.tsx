@@ -9,6 +9,7 @@ import { listAuditLog } from "@/server/audit-log";
 import {
   isDateChoice,
   isKind,
+  DEVELOPER,
   HQ,
   SYSTEM_ADMIN,
   type DateChoice,
@@ -134,6 +135,7 @@ export default async function AuditLogPage({
       people={[
         { value: SYSTEM_ADMIN, label: "System admin" },
         { value: HQ, label: "HQ" },
+        { value: DEVELOPER, label: "A developer" },
         ...people.map((m) => ({ value: m.id, label: memberName(m) })),
       ]}
       filters={{ person, kind, dates, from, to }}

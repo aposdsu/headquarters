@@ -2,7 +2,7 @@
 
 import { CircleAlert, Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Toaster as Sonner } from "sonner";
+import { Toaster as Sonner, toast } from "sonner";
 
 // How much of the bottom of the screen the fixed bars (tab bar, action bar)
 // take up. Measured, since a bar grows with the phone's text size and the safe
@@ -73,3 +73,8 @@ export function Toaster() {
     />
   );
 }
+
+// An error toast stays until it's dismissed, whoever raises it.
+const raiseError = toast.error;
+toast.error = (message, options) =>
+  raiseError(message, { duration: Infinity, closeButton: true, ...options });

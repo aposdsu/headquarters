@@ -13,7 +13,7 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { test, expect, checkAccessibility } from "../support/test";
 import {
   holdChapterSettings,
   keepGeneralSettings,
@@ -413,5 +413,94 @@ test("Confirm changing the domain with no position account on the old one saves 
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     expect(await savedDomain()).toBe(next);
     await shot(page, testInfo, "workspace-domain-changed-without-asking");
+  });
+});
+
+// axe runs on each page load by itself; dialogs open afterwards, so they're
+// checked by hand.
+test("Confirm a position's page passes the accessibility check in light and dark, with its chapter settings link underlined and its Delete position button readable", async ({
+  context,
+  page,
+}, testInfo) => {
+  await withNoDomain(testInfo, async () => {
+    const position = await makePosition("Marshal");
+    const db = getDb();
+    const [role] = await db
+      .insert(roles)
+      .values({ name: `Marshal role ${position.t}` })
+      .returning({ id: roles.id });
+    try {
+      // A holder, a role and an override, so every part of the page has rows.
+      const holder = await makeMember({
+        lastName: `Holder${position.t}`,
+        signIn: true,
+      });
+      const id = position.path.split("/").pop()!;
+      await query(
+        "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+        [id, holder.id, THIS_TERM],
+      );
+      await db
+        .insert(rolePermissions)
+        .values({ roleId: role!.id, permission: "manage-the-roster" });
+      await db
+        .insert(grants)
+        .values({ roleId: role!.id, termId: THIS_TERM, positionId: id });
+      await query(
+        "insert into position_overrides (position_id, permission, effect) values ($1, 'manage-the-roster', 'take-away')",
+        [id],
+      );
+      await signIn(context, SEEDED.admin);
+
+      const remove = page.getByRole("button", { name: "Delete position…" });
+      const dialog = page.getByRole("dialog");
+      const underlined = async (scope: Page | Locator) =>
+        expect(settingsLink(scope)).toHaveCSS(
+          "text-decoration-line",
+          "underline",
+        );
+      const close = async () => {
+        await click(dialog.getByRole("button", { name: "Cancel" }));
+        await expect(dialog).toBeHidden();
+      };
+
+      for (const theme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: theme });
+
+        // No account: the link sits in a sentence on the page itself.
+        await query("update positions set account_email = null where id = $1", [
+          id,
+        ]);
+        await page.goto(position.path);
+        await underlined(accountBox(page));
+        if (theme === "dark")
+          await expect(remove).toHaveCSS("color", "rgb(255, 106, 105)");
+        await shot(page, testInfo, `position-page-${theme}`);
+        await click(remove);
+        await expect(dialog).toBeVisible();
+        await checkAccessibility(page);
+        await close();
+
+        // An account set: the same sentence and link sit in the Change dialog.
+        await query("update positions set account_email = $2 where id = $1", [
+          id,
+          `m${position.t}@example.org`,
+        ]);
+        await page.goto(position.path);
+        await click(page.getByRole("button", { name: "Change" }));
+        await underlined(dialog);
+        await checkAccessibility(page);
+        await close();
+      }
+    } finally {
+      // The holder and grant point at the position, so they go first.
+      for (const table of ["position_holders", "grants"])
+        await query(
+          `delete from ${table} where position_id in (select id from positions where name = $1)`,
+          [position.name],
+        );
+      await position.remove();
+      await query("delete from roles where id = $1", [role!.id]);
+    }
   });
 });

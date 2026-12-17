@@ -89,3 +89,13 @@ export const SYSTEM_ADMIN = "system-admin";
 
 /** The person filter's value for changes HQ made itself. */
 export const HQ = "hq";
+export const DEVELOPER = "developer";
+
+/**
+ * A sentence never names who made the change, since the log shows that beside
+ * it. Older command entries start with "A developer ", so it's taken off.
+ */
+export function withoutActor(summary: string): string {
+  const what = summary.replace(/^A developer /, "");
+  return what.charAt(0).toUpperCase() + what.slice(1);
+}

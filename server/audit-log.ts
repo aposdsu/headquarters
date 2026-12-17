@@ -18,7 +18,14 @@ import { auditLog } from "./db/schema.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
 import { isOn } from "./features/check.ts";
 import { can, loadAccess } from "./permissions/check.ts";
-import { HQ, KINDS, SYSTEM_ADMIN, type ActorKind } from "./audit-kinds.ts";
+import {
+  DEVELOPER,
+  HQ,
+  KINDS,
+  SYSTEM_ADMIN,
+  withoutActor,
+  type ActorKind,
+} from "./audit-kinds.ts";
 
 // Reading the audit log. Like an action it checks who is asking, the
 // `audit-log` switch and the permission, but it changes nothing and writes no
@@ -30,7 +37,12 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 // link still shows the log.
 const query = z.object({
   personId: z
-    .union([z.uuid(), z.literal(SYSTEM_ADMIN), z.literal(HQ)])
+    .union([
+      z.uuid(),
+      z.literal(SYSTEM_ADMIN),
+      z.literal(HQ),
+      z.literal(DEVELOPER),
+    ])
     .optional()
     .catch(undefined),
   kind: z
@@ -91,8 +103,9 @@ export async function listAuditLog(
   const where: SQL[] = [];
   if (q.personId === SYSTEM_ADMIN) {
     where.push(or(eq(auditLog.actorKind, "system-admin"), legacySystemAdmin)!);
-  } else if (q.personId === HQ) where.push(eq(auditLog.actorKind, "hq"));
-  else if (q.personId) where.push(eq(auditLog.actorMemberId, q.personId));
+  } else if (q.personId === HQ || q.personId === DEVELOPER) {
+    where.push(eq(auditLog.actorKind, q.personId));
+  } else if (q.personId) where.push(eq(auditLog.actorMemberId, q.personId));
   if (kind) {
     where.push(
       or(...kind.prefixes.map((p) => like(auditLog.action, `${p}%`)))!,
@@ -125,7 +138,11 @@ export async function listAuditLog(
   return {
     ok: true,
     data: {
-      entries: entries.map((e) => ({ ...e, actorKind: actorKindOf(e) })),
+      entries: entries.map((e) => ({
+        ...e,
+        actorKind: actorKindOf(e),
+        summary: withoutActor(e.summary),
+      })),
       total: counted[0]?.total ?? 0,
     },
   };

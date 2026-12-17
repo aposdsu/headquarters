@@ -1472,7 +1472,10 @@ export const eventChairs = pgTable(
   ],
 );
 
-/** Members on an event's sign-up list. */
+/**
+ * Members on an event's sign-up list. Nobody is ever taken off it: cancelling
+ * marks the row, and signing up again clears the mark.
+ */
 export const eventSignUps = pgTable(
   "event_sign_ups",
   {
@@ -1486,6 +1489,11 @@ export const eventSignUps = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    note: text("note"),
+    // Who reads the note: false is the organiser and chairs only, true is
+    // everyone signed up as well.
+    noteForEveryone: boolean("note_for_everyone").notNull().default(false),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   },
   (t) => [
     primaryKey({ columns: [t.eventId, t.memberId] }),

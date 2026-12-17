@@ -1,3 +1,4 @@
+import { format, parseISO } from "date-fns";
 import { and, asc, eq, inArray, isNotNull, isNull, min } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import {
@@ -18,8 +19,10 @@ import {
   type ShownField,
   type Visibility,
 } from "../profile-fields.ts";
+import { isOn } from "../features/check.ts";
+import { can, loadAccess } from "../permissions/check.ts";
 import { loadPhotoUrls } from "./photos.ts";
-import { termForToday, type Term } from "../terms.ts";
+import { listTerms, termForToday, type Term } from "../terms.ts";
 import {
   loadMemberNames,
   memberNameColumns,
@@ -110,7 +113,7 @@ export async function loadRoster(
 }
 
 /** Whether the viewer may see a member's pronouns, phone or email: two queries for everyone. */
-async function rosterVisibility(db: Database, viewer: ProfileViewer) {
+export async function rosterVisibility(db: Database, viewer: ProfileViewer) {
   const fields = (await listProfileFields(db)).filter(
     (f) => f.key === "pronouns" || f.key === "phone" || f.key === "email",
   );
@@ -168,8 +171,17 @@ export type Profile = RosterMember & {
   fullFirstName: string;
   preferredFirstName: string | null;
   birthday: { month: number; day: number } | null;
-  /** Every position this term, with its group and the term's name. */
-  positionsHeld: { name: string; group: string; term: string }[];
+  /**
+   * Every position this term, then next term's, each with its group and its
+   * term ("Spring 2027", or "Fall 2027, from Aug 24" for next term).
+   */
+  positionsHeld: {
+    name: string;
+    group: string;
+    term: string;
+    /** The position's page, when this viewer's row links to it. */
+    href: string | null;
+  }[];
   /**
    * Every profile field the viewer may see, answered or not, in profile
    * order. The pronouns, phone, email and birthday above are null when the
@@ -203,17 +215,15 @@ export async function loadProfile(
     ? (await loadMemberNames(db, [row.removedBy])).get(row.removedBy)
     : undefined;
   const term = await termForToday(db);
+  // Holders read their own positions' pages; anyone else's need the permission.
+  const access = await loadAccess(db, viewer.memberId);
+  const linked =
+    (viewer.memberId === row.id ||
+      can(access, "manage-groups-and-positions")) &&
+    (await isOn(db, "groups-and-positions", access));
   const [details, held, fields, photos] = await Promise.all([
     loadDetails(db, term, [row.id]),
-    term
-      ? heldPositions(db, term.id, [row.id]).then((rows) =>
-          rows.map((h) => ({
-            name: h.position,
-            group: h.group,
-            term: term.name,
-          })),
-        )
-      : [],
+    term ? positionsThisAndNext(db, term, row.id, linked) : [],
     loadShownFields(db, viewer, row.id).then((f) => f ?? []),
     loadPhotoUrls(db, [row.id], "large"),
   ]);
@@ -239,6 +249,34 @@ export async function loadProfile(
       ? { at: row.removedAt, by: removedBy?.name ?? null }
       : null,
   };
+}
+
+/** A member's positions this term, then in the first term to start after it. */
+async function positionsThisAndNext(
+  db: Database,
+  term: Term,
+  memberId: string,
+  linked: boolean,
+): Promise<Profile["positionsHeld"]> {
+  const all = await listTerms(db); // newest first
+  const endsOn = all.find((t) => t.id === term.id)?.endsOn;
+  const next = endsOn
+    ? all.filter((t) => t.startsOn > endsOn).at(-1)
+    : undefined;
+  const held = async (termId: string, label: string) =>
+    (await heldPositions(db, termId, [memberId])).map((h) => ({
+      name: h.position,
+      group: h.group,
+      term: label,
+      href: linked ? `/groups/${h.groupId}/positions/${h.positionId}` : null,
+    }));
+  const from = next && format(parseISO(next.startsOn), "MMM d");
+  return (
+    await Promise.all([
+      held(term.id, term.name),
+      next ? held(next.id, `${next.name}, from ${from}`) : [],
+    ])
+  ).flat();
 }
 
 type Details = Pick<
@@ -325,6 +363,8 @@ function heldPositions(db: Database, termId: string, ids: string[]) {
       .select({
         memberId: positionHolders.memberId,
         position: positions.name,
+        positionId: positions.id,
+        groupId: groups.id,
         group: groups.name,
         isExecutiveBoard: groups.isExecutiveBoard,
       })
