@@ -198,6 +198,17 @@ describe("The migration that adds the remaining tables", () => {
       role_id: editorRole,
       permission: "create-events",
     });
+    // The starter Chair role already holds the permission from an earlier migration.
+    const chairRole = (
+      await one(db, "select id from roles where name = 'Chair'")
+    ).id;
+    expect(
+      await rows(
+        db,
+        "select 1 from role_permissions where role_id = $1 and permission = 'create-events'",
+        [chairRole],
+      ),
+    ).toHaveLength(1);
     const otherRole = (await insert(db, "roles", { name: "Money only" })).id;
     await insert(db, "role_permissions", {
       role_id: otherRole,
@@ -263,16 +274,18 @@ describe("The migration that adds the remaining tables", () => {
       guest_answers_read_at: null,
     });
     // Every calendar that isn't read from Google starts with one editor row
-    // for each role that holds the permission to create events.
+    // for each role that holds the permission to create events, except the
+    // role named Chair, whose members edit only their own events.
     const holders = (
       await rows(
         db,
-        "select role_id from role_permissions where permission = 'create-events'",
+        "select rp.role_id from role_permissions rp join roles r on r.id = rp.role_id where rp.permission = 'create-events' and r.name <> 'Chair'",
       )
     )
       .map((r) => r.role_id)
       .sort();
     expect(holders).toContain(editorRole);
+    expect(holders).not.toContain(chairRole);
     for (const calendar of [editorCalendar, otherCalendar]) {
       const editors = await rows(
         db,
@@ -291,6 +304,11 @@ describe("The migration that adds the remaining tables", () => {
     expect(
       await rows(db, "select 1 from calendar_editors where role_id = $1", [
         otherRole,
+      ]),
+    ).toHaveLength(0);
+    expect(
+      await rows(db, "select 1 from calendar_editors where role_id = $1", [
+        chairRole,
       ]),
     ).toHaveLength(0);
 
