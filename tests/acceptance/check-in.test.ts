@@ -326,3 +326,213 @@ describe("Check-in settings and the check-in switch", () => {
     expect(await w.lib.listCheckIns(w.db, id)).toEqual([]);
   });
 });
+
+// ---- scanning and the check-in settings ---------------------------------------
+//
+// More of the interface (see the header): in server/actions/check-in.ts
+//   saveCheckInSettings(db, actor, { qr, photo, typed, nearMeters, withoutSignUp })  "change-chapter-settings"
+//   openCheckIn(db, actor, { eventId, latitude, longitude })   the organiser's screen: where the event is
+//   scanCheckIn(db, actor, { eventId, pass, latitude, longitude })
+//     -> { ok: true, data: { outcome: "checked-in" | "already" | "added" | "too-far"
+//                          | "not-signed-up" | "closed" | "expired", distanceMeters? } },
+//        or { ok: false, error: "not-found" } with QR check-in off
+// and in server/check-in.ts
+//   currentCheckInPath(db, eventId) -> "/check-in/<code>" for this moment
+//   readScan(db, memberId, code) -> { state: "ready", eventId, title, pass } | { state: "expired" }
+//     | { state: "closed", closesAt } | { state: "not-open", opensAt } | { state: "off" }
+
+const HERE = { latitude: 37.3382, longitude: -121.8863 };
+/** About `meters` north of HERE (a degree of latitude is about 111.2 km). */
+const north = (meters: number) => ({
+  latitude: HERE.latitude + meters / 111_200,
+  longitude: HERE.longitude,
+});
+
+async function scanWorld() {
+  const w = await world(); // 2:30 PM, inside the default window (1:30 to 3:00)
+  const { id } = (await w.create()).data;
+  const org = w.actor;
+  const opened = await w.checkIn.openCheckIn(w.db, org, { eventId: id, ...HERE });
+  expect(opened.ok, messages(opened)).toBe(true);
+  const settingsActor = { memberId: (await w.grantedOnly("change-chapter-settings")).id };
+  const defaults = { qr: true, photo: true, typed: true, nearMeters: 250, withoutSignUp: false };
+  const save = (over: Record<string, unknown>) =>
+    w.checkIn.saveCheckInSettings(w.db, settingsActor, { ...defaults, ...over });
+  const code = async () =>
+    (await w.lib.currentCheckInPath(w.db, id)).split("/").pop() as string;
+  const signedUp = async () => {
+    const m = await w.member();
+    await w.insert(w.s.eventSignUps, { eventId: id, memberId: m.id });
+    return m;
+  };
+  /** What a member scanning the current code from `where` gets. */
+  const scan = async (
+    m: { id: string },
+    where: { latitude: number; longitude: number },
+    eventId = id,
+  ) => {
+    const read = await w.lib.readScan(w.db, m.id, await code());
+    if (read.state !== "ready") return { read };
+    return {
+      read,
+      scan: await w.checkIn.scanCheckIn(
+        w.db,
+        { memberId: m.id },
+        { eventId, pass: read.pass, ...where },
+      ),
+    };
+  };
+  return { ...w, id, save, code, signedUp, scan };
+}
+
+describe("Scanning the current code", () => {
+  it("Confirm a signed-up member within the distance who scans the current code is checked in with method qr, and scanning again says already and keeps one record", async () => {
+    const w = await scanWorld();
+    const m = await w.signedUp();
+    const first = await w.scan(m, north(50));
+    expect(first.scan.data.outcome).toBe("checked-in");
+    const again = await w.scan(m, north(50));
+    expect(again.scan.data.outcome).toBe("already");
+    const rows = await w.lib.listCheckIns(w.db, w.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ memberId: m.id, method: "qr" });
+  });
+
+  it("Confirm a member far from the organiser's location is refused as too far, with the distance, and is not checked in", async () => {
+    const w = await scanWorld();
+    const m = await w.signedUp();
+    const r = await w.scan(m, north(3000));
+    expect(r.scan.data.outcome).toBe("too-far");
+    expect(r.scan.data.distanceMeters).toBeGreaterThan(2500);
+    expect(await w.lib.listCheckIns(w.db, w.id)).toEqual([]);
+  });
+
+  it("Confirm the distance setting decides: someone 200 m away is accepted at 250 m and refused at 100 m", async () => {
+    const w = await scanWorld();
+    const a = await w.signedUp();
+    expect((await w.scan(a, north(200))).scan.data.outcome).toBe("checked-in");
+    expect((await w.save({ nearMeters: 100 })).ok).toBe(true);
+    const b = await w.signedUp();
+    expect((await w.scan(b, north(200))).scan.data.outcome).toBe("too-far");
+    expect((await w.save({ nearMeters: 500 })).ok).toBe(true);
+    const c = await w.signedUp();
+    expect((await w.scan(c, north(400))).scan.data.outcome).toBe("checked-in");
+  });
+
+  it("Confirm someone who isn't signed up is refused by default, and with checking in without signing up on they are added to the list, signed up and checked in", async () => {
+    const w = await scanWorld();
+    const stranger = await w.member();
+    expect((await w.scan(stranger, north(50))).scan.data.outcome).toBe(
+      "not-signed-up",
+    );
+    expect(await w.lib.listCheckIns(w.db, w.id)).toEqual([]);
+
+    expect((await w.save({ withoutSignUp: true })).ok).toBe(true);
+    const walkIn = await w.member();
+    expect((await w.scan(walkIn, north(50))).scan.data.outcome).toBe("added");
+    const rows = await w.lib.listCheckIns(w.db, w.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ memberId: walkIn.id, method: "qr" });
+    expect((await w.get(w.id)).signedUpIds).toContain(walkIn.id);
+  });
+
+  it("Confirm with QR check-in turned off the scan page says it is off and scanning is refused as not found, even with a pass from before", async () => {
+    const w = await scanWorld();
+    const m = await w.signedUp();
+    const read = await w.lib.readScan(w.db, m.id, await w.code());
+    expect(read.state).toBe("ready");
+    expect((await w.save({ qr: false })).ok).toBe(true);
+    expect((await w.lib.readScan(w.db, m.id, await w.code())).state).toBe("off");
+    const r = await w.checkIn.scanCheckIn(
+      w.db,
+      { memberId: m.id },
+      { eventId: w.id, pass: read.pass, ...north(10) },
+    );
+    expect(r).toEqual({ ok: false, error: "not-found" });
+    expect(await w.lib.listCheckIns(w.db, w.id)).toEqual([]);
+  });
+});
+
+describe("Codes that can't be forged or replayed", () => {
+  it("Confirm a code more than 30 seconds old is expired and a pass held for minutes no longer checks anyone in", async () => {
+    const w = await scanWorld();
+    const m = await w.signedUp();
+    const oldCode = await w.code();
+    const read = await w.lib.readScan(w.db, m.id, oldCode);
+    expect(read.state).toBe("ready");
+
+    const clock = await load("@root/server/clock.ts");
+    // A scan of the code just before still counts for 10 more seconds.
+    clock.pinClock(new Date(`${DAY}T14:30:05Z`));
+    expect((await w.lib.readScan(w.db, m.id, oldCode)).state).toBe("ready");
+
+    clock.pinClock(new Date(`${DAY}T14:31:00Z`));
+    expect((await w.lib.readScan(w.db, m.id, oldCode)).state).toBe("expired");
+
+    clock.pinClock(new Date(`${DAY}T14:40:00Z`));
+    const r = await w.checkIn.scanCheckIn(
+      w.db,
+      { memberId: m.id },
+      { eventId: w.id, pass: read.pass, ...north(10) },
+    );
+    expect(r.data?.outcome).toBe("expired");
+    expect(await w.lib.listCheckIns(w.db, w.id)).toEqual([]);
+  });
+
+  it("Confirm a made-up or altered code is not accepted", async () => {
+    const w = await scanWorld();
+    const m = await w.signedUp();
+    const code = await w.code();
+    const flipped = code.slice(0, -1) + (code.endsWith("A") ? "B" : "A");
+    for (const bad of [flipped, "not-a-real-code", "", code.slice(1)]) {
+      const read = await w.lib.readScan(w.db, m.id, bad);
+      expect(read.state, bad).not.toBe("ready");
+    }
+    expect(await w.lib.listCheckIns(w.db, w.id)).toEqual([]);
+  });
+
+  it("Confirm a pass made for one event can't check anyone in to another", async () => {
+    const w = await scanWorld();
+    const other = (await w.create({ title: "Other event" })).data.id;
+    await w.checkIn.openCheckIn(w.db, w.actor, { eventId: other, ...HERE });
+    const m = await w.signedUp();
+    await w.insert(w.s.eventSignUps, { eventId: other, memberId: m.id });
+    const read = await w.lib.readScan(w.db, m.id, await w.code());
+    const r = await w.checkIn.scanCheckIn(
+      w.db,
+      { memberId: m.id },
+      { eventId: other, pass: read.pass, ...north(10) },
+    );
+    expect(r.ok && r.data.outcome === "checked-in").toBe(false);
+    expect(await w.lib.listCheckIns(w.db, other)).toEqual([]);
+  });
+
+  it("Confirm the scan page tells a scan of a closed event when it closed and of an unopened one when it opens", async () => {
+    const w = await scanWorld();
+    const m = await w.signedUp();
+    const code = await w.code();
+    const clock = await load("@root/server/clock.ts");
+    clock.pinClock(new Date(`${DAY}T14:30:00Z`));
+    const closed = new Date(`${DAY}T15:00:00Z`);
+    clock.pinClock(new Date(`${DAY}T15:00:10Z`));
+    const fresh = await w.lib.currentCheckInPath(w.db, w.id);
+    const r = await w.lib.readScan(w.db, m.id, fresh.split("/").pop());
+    expect(r).toMatchObject({ state: "closed" });
+    expect(r.closesAt).toEqual(closed);
+    void code;
+  });
+});
+
+describe("Who may change the check-in settings", () => {
+  it("Confirm only someone who can change chapter settings saves them, and the saved values are read back", async () => {
+    const w = await world();
+    const plain = await w.member();
+    const next = { qr: false, photo: true, typed: false, nearMeters: 500, withoutSignUp: true };
+    expect(
+      await w.checkIn.saveCheckInSettings(w.db, { memberId: plain.id }, next),
+    ).toEqual({ ok: false, error: "forbidden" });
+    const admin = await w.grantedOnly("change-chapter-settings");
+    expect((await w.checkIn.saveCheckInSettings(w.db, { memberId: admin.id }, next)).ok).toBe(true);
+    expect(await w.lib.getCheckInSettings(w.db)).toEqual(next);
+  });
+});

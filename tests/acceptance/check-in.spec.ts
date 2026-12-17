@@ -139,12 +139,25 @@ async function currentPath(page: Page) {
   return new URL(href!, "http://hq.test").pathname;
 }
 
-const closeSelect = (page: Page) => page.getByLabel("Check-in closes");
-const openSelect = (page: Page) => page.getByLabel("Check-in opens");
+// The form's selects are Radix selects: a combobox that opens a list of options.
+const closeSelect = (page: Page) =>
+  page.getByRole("combobox", { name: "Check-in closes" });
+const openSelect = (page: Page) =>
+  page.getByRole("combobox", { name: "Check-in opens" });
 
 async function optionNames(select: ReturnType<typeof closeSelect>) {
-  return select.evaluate((el) =>
-    Array.from((el as HTMLSelectElement).options).map((o) => o.text),
+  const page = select.page();
+  await click(select);
+  const names = await page.getByRole("option").allInnerTexts();
+  await page.keyboard.press("Escape");
+  return names.map((n) => n.trim());
+}
+
+async function pick(select: ReturnType<typeof closeSelect>, start: string) {
+  const page = select.page();
+  await click(select);
+  await click(
+    page.getByRole("option").filter({ hasText: new RegExp("^" + start) }).first(),
   );
 }
 
@@ -207,7 +220,7 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
   await page.getByLabel("End time").fill("6:00 PM");
 
   // Opening at the start: closing at the start or 10 or 20 minutes after would be too short.
-  await openSelect(page).selectOption({ index: 1 });
+  await pick(openSelect(page), "At the start");
   for (const name of ["At the start", "10 minutes after the start", "20 minutes after"]) {
     expect(
       (await optionNames(closeSelect(page))).some((o) => o.startsWith(name)),
@@ -220,10 +233,10 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
 
   // Closing at the start is fine opening 30 minutes before; then opening at the
   // start leaves it too short: the choice goes or the form says why.
-  await openSelect(page).selectOption({ index: 0 });
-  await closeSelect(page).selectOption({ index: 0 });
+  await pick(openSelect(page), "30 minutes before the start");
+  await pick(closeSelect(page), "At the start");
   await expect(closeSelect(page)).toContainText("At the start");
-  await openSelect(page).selectOption({ index: 1 });
+  await pick(openSelect(page), "At the start");
   const stillThere = (await optionNames(closeSelect(page))).some((o) =>
     o.startsWith("At the start"),
   );
