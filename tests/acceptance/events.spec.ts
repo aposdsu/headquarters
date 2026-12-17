@@ -6,7 +6,7 @@ import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import { eventSignUps, members } from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
-import { createEvent } from "../../server/actions/events.ts";
+import { createEvent, signUpForEvent } from "../../server/actions/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import { now } from "../../server/clock.ts";
@@ -18,7 +18,14 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
-import { makeAccountType, makeMany, makeMember } from "./roster-helpers";
+import {
+  givePosition,
+  makeAccountType,
+  makeMany,
+  makeMember,
+} from "./roster-helpers";
+import { makeAudienceEvent } from "./events-helpers";
+import { seedGroups } from "../../server/db/seed.ts";
 
 // Events, screens: /events/new (the form), /events/{id} (the event page) and
 // /events/{id}/edit (the same form, filled in). The server rules (permission,
@@ -812,4 +819,307 @@ test("Confirm the description editor's link popover adds a typed link with nothi
   const words = description.getByRole("link", { name: "read the guide" });
   await expect(words).toBeVisible();
   await expect(words).toHaveAttribute("href", "https://example.com/guide");
+});
+
+// ---- who can see and sign up -------------------------------------------------
+//
+// What these tests expect on the event form (assumed where the design gives no
+// exact accessible name):
+// - "Who can see it" and "Who can sign up" are selects found by those labels
+//   (exact), with the options "Everyone in the chapter" / "Only some people" and
+//   "Everyone who can see it" / "Only some people";
+// - choosing "Only some people" shows a picker whose placeholder is "Search
+//   account types, groups and positions" (the see picker comes first on the
+//   page, the sign-up picker second once both show one); typing a name lists
+//   it as an option, and a phone's sheet closes with "Done";
+// - the picker's chosen list shows "Covers N members" under it, and a chosen
+//   row outside who can see it shows "<name> can't see this event. Add them to
+//   who can see it first.";
+// - saving a change that leaves signed-up people outside the new audience opens
+//   a dialog named "Save these changes?" holding their names and the buttons
+//   "Save changes" and "Cancel". Its count reads "1 person on the list isn't
+//   in the new audience." (or "N people ... aren't ...");
+// - an event page for a member who can see it but not sign up has no "Sign up"
+//   button, and an event the member can't see answers not found (status 404).
+
+const AUDIENCE_PICKER = "Search account types, groups and positions";
+
+async function pickAudience(page: Page, nth: number, name: string) {
+  const picker = page.getByPlaceholder(AUDIENCE_PICKER).nth(nth);
+  await click(picker);
+  await page.keyboard.type(name);
+  await click(page.getByRole("option", { name: new RegExp(name) }).first());
+  const done = page.getByRole("button", { name: "Done" });
+  if (isPhone(page) && (await done.isVisible())) await click(done);
+  else await page.keyboard.press("Escape");
+}
+
+const audienceSelect = (page: Page, label: string) =>
+  page.getByLabel(label, { exact: true }).filter({ visible: true }).first();
+
+async function openEdit(page: Page, id: string) {
+  await page.goto(`/events/${id}/edit`);
+  await expect(
+    page.getByRole("heading", { name: "Edit event", level: 1 }),
+  ).toBeVisible();
+}
+
+test("Confirm an event visible to one account type and one group doesn't appear for a member outside them, whose event page answers not found, while members inside see it", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const inType = await makeAccountType(`Insiders ${t}`);
+  const outType = await makeAccountType(`Outsiders ${t}`);
+  const title = `Hidden gathering ${t}`;
+  const id = await makeAudienceEvent({
+    title,
+    whoCanSee: {
+      accountTypeIds: [inType.id],
+      groupIds: [seedGroups.service.id],
+    },
+  });
+
+  const outsider = await asNewMember(browser, {
+    lastName: `Outsider${t}`,
+    typeId: outType.id,
+  });
+  const byType = await asNewMember(browser, {
+    lastName: `ByType${t}`,
+    typeId: inType.id,
+  });
+  const byGroup = await asNewMember(browser, {
+    lastName: `ByGroup${t}`,
+    typeId: outType.id,
+  });
+  await givePosition(byGroup.member.id, `Helper ${t}`);
+  try {
+    const res = await outsider.page.goto(`/events/${id}`);
+    expect(res?.status()).toBe(404);
+    await expect(outsider.page.getByText(title)).toHaveCount(0);
+    await shot(outsider.page, testInfo, "event-hidden-from-outsider");
+
+    for (const inside of [byType, byGroup]) {
+      await inside.page.goto(`/events/${id}`);
+      await expect(
+        inside.page.getByRole("heading", { name: title, level: 1 }),
+      ).toBeVisible();
+    }
+  } finally {
+    for (const w of [outsider, byType, byGroup]) await w.context.close();
+  }
+});
+
+test("Confirm an event only one account type can sign up for shows to another member without a way to sign up, and the server refuses them", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const canType = await makeAccountType(`Joiners ${t}`);
+  const watchType = await makeAccountType(`Watchers ${t}`);
+  const title = `Joiners only ${t}`;
+  const id = await makeAudienceEvent({
+    title,
+    whoCanSignUp: { accountTypeIds: [canType.id] },
+  });
+  const watcher = await asNewMember(browser, {
+    lastName: `Watcher${t}`,
+    typeId: watchType.id,
+  });
+  const joiner = await asNewMember(browser, {
+    lastName: `Joiner${t}`,
+    typeId: canType.id,
+  });
+  try {
+    await watcher.page.goto(`/events/${id}`);
+    await expect(
+      watcher.page.getByRole("heading", { name: title, level: 1 }),
+    ).toBeVisible();
+    await expect(
+      control(watcher.page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+    await shot(watcher.page, testInfo, "event-visible-not-signable");
+
+    const refused = await signUpForEvent(
+      getDb(),
+      { memberId: watcher.member.id },
+      { id },
+    );
+    expect(refused).toMatchObject({ ok: false, error: "forbidden" });
+
+    await joiner.page.goto(`/events/${id}`);
+    await click(control(joiner.page, "Sign up").first());
+    await expect(
+      joiner.page.getByText("You're signed up").first(),
+    ).toBeVisible();
+  } finally {
+    await watcher.context.close();
+    await joiner.context.close();
+  }
+});
+
+test("Confirm an event open to the whole chapter is seen by any member", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Anyone ${t}`);
+  const title = `Everyone welcome ${t}`;
+  const id = await makeAudienceEvent({ title });
+  const member = await asNewMember(browser, {
+    lastName: `Anyone${t}`,
+    typeId: type.id,
+  });
+  try {
+    await member.page.goto(`/events/${id}`);
+    await expect(
+      member.page.getByRole("heading", { name: title, level: 1 }),
+    ).toBeVisible();
+    await shot(member.page, testInfo, "event-for-everyone");
+  } finally {
+    await member.context.close();
+  }
+});
+
+test("Confirm the organiser chooses who can see and who can sign up from the form, sees how many members it covers, and the choices are kept when editing", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const typeA = await makeAccountType(`Alpha ${t}`);
+  const typeB = await makeAccountType(`Bravo ${t}`);
+  await makeMany(`Cover${t}`, 3, typeA.id);
+  const id = await makeAudienceEvent({ title: `Audience form ${t}` });
+
+  await openEdit(page, id);
+  await expect(audienceSelect(page, "Who can see it")).toContainText(
+    "Everyone in the chapter",
+  );
+  await expect(audienceSelect(page, "Who can sign up")).toContainText(
+    "Everyone who can see it",
+  );
+
+  await choose(audienceSelect(page, "Who can see it"), "Only some people");
+  await pickAudience(page, 0, typeA.name);
+  await pickAudience(page, 0, typeB.name);
+  await expect(page.getByText("Covers 3 members")).toBeVisible();
+  await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+  await pickAudience(page, 1, typeA.name);
+  await shot(page, testInfo, "audience-chosen");
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(
+    page.getByRole("heading", { name: `Audience form ${t}`, level: 1 }),
+  ).toBeVisible();
+
+  await openEdit(page, id);
+  await expect(audienceSelect(page, "Who can see it")).toContainText(
+    "Only some people",
+  );
+  await expect(audienceSelect(page, "Who can sign up")).toContainText(
+    "Only some people",
+  );
+  await expect(page.getByText(typeA.name).first()).toBeVisible();
+  await expect(page.getByText(typeB.name).first()).toBeVisible();
+});
+
+test("Confirm choosing people for sign-up who can't see the event is an error on the form and nothing is saved", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const typeA = await makeAccountType(`Seers ${t}`);
+  const typeB = await makeAccountType(`Blind ${t}`);
+  const id = await makeAudienceEvent({ title: `Audience error ${t}` });
+
+  await openEdit(page, id);
+  await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+  await pickAudience(page, 0, typeB.name);
+  await choose(audienceSelect(page, "Who can see it"), "Only some people");
+  await pickAudience(page, 0, typeA.name);
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(
+    page.getByText(`${typeB.name} can't see this event.`, { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Add them to who can see it first.").first(),
+  ).toBeVisible();
+  await shot(page, testInfo, "audience-error");
+  await expect(page).toHaveURL(/\/edit$/);
+});
+
+test("Confirm changing who can sign up when people have already signed up says who is no longer allowed before saving, and they keep their spot", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const stays = await makeAccountType(`Stays ${t}`);
+  const leaves = await makeAccountType(`Leaves ${t}`);
+  const insider = await makeMember({
+    lastName: `Inside${t}`,
+    typeId: stays.id,
+  });
+  const outsider = await makeMember({
+    lastName: `Outside${t}`,
+    typeId: leaves.id,
+  });
+  const id = await makeAudienceEvent({ title: `Narrowing ${t}` });
+  for (const who of [insider, outsider]) {
+    const r = await signUpForEvent(getDb(), { memberId: who.id }, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  }
+
+  await openEdit(page, id);
+  await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+  await pickAudience(page, 0, stays.name);
+  await click(page.getByRole("button", { name: "Save changes" }));
+
+  const dialog = page.getByRole("dialog", { name: "Save these changes?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    /1 person on the list isn't in the new audience/,
+  );
+  await expect(dialog).toContainText(`Outside${t}`);
+  await expect(dialog).not.toContainText(`Inside${t}`);
+  await shot(page, testInfo, "audience-change-confirmation");
+
+  // Cancel saves nothing.
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toHaveCount(0);
+  const rows = async () =>
+    (await getDb().select().from(eventSignUps)).filter((r) => r.eventId === id);
+  expect(await rows()).toHaveLength(2);
+
+  // Saving keeps everyone on the list.
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await click(
+    page
+      .getByRole("dialog", { name: "Save these changes?" })
+      .getByRole("button", { name: "Save changes" }),
+  );
+  await expect(
+    page.getByText("Saved.").filter({ visible: true }),
+  ).toBeVisible();
+  const after = await rows();
+  expect(after).toHaveLength(2);
+  expect(after.every((r) => r.cancelledAt === null)).toBe(true);
+});
+
+test("Confirm saving an audience change nobody on the list is affected by opens no confirmation", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const type = await makeAccountType(`Quiet ${t}`);
+  const id = await makeAudienceEvent({ title: `Quiet change ${t}` });
+  await openEdit(page, id);
+  await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+  await pickAudience(page, 0, type.name);
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(
+    page.getByText("Saved.").filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Save these changes?" }),
+  ).toHaveCount(0);
 });
