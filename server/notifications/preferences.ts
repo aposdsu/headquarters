@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { eventChairs, events, notificationChoices } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
@@ -56,6 +56,33 @@ export async function wants(
       ),
     );
   return row?.enabled ?? setting[channel];
+}
+
+/** Which of these members get this kind over this channel, in one query. */
+export async function whoWants(
+  db: Database,
+  memberIds: string[],
+  kind: string,
+  channel: Channel,
+): Promise<Set<string>> {
+  const setting = settingFor(kind);
+  if (!setting) return new Set(memberIds);
+  if (memberIds.length === 0) return new Set();
+  const rows = await db
+    .select({
+      memberId: notificationChoices.memberId,
+      enabled: notificationChoices.enabled,
+    })
+    .from(notificationChoices)
+    .where(
+      and(
+        inArray(notificationChoices.memberId, memberIds),
+        eq(notificationChoices.kind, setting.id),
+        eq(notificationChoices.channel, channel),
+      ),
+    );
+  const chosen = new Map(rows.map((r) => [r.memberId, r.enabled]));
+  return new Set(memberIds.filter((id) => chosen.get(id) ?? setting[channel]));
 }
 
 /**

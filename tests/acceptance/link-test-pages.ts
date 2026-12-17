@@ -33,6 +33,8 @@
 //   /img/big.png        3 MB with a Content-Length; /img/big-stream.png without
 // www.shop.test
 //   /item               og:title only (no site name)
+// files.test
+//   /<name>.pdf         a PDF, named by its address and its Content-Disposition
 // publish.x.test
 //   /oembed?url=...     X's oEmbed answer for .../status/1001 (404 for any other)
 import {
@@ -142,6 +144,14 @@ export function handleLinkRequest(
     }
     res.writeHead(200, { "content-type": "application/json" });
     return void res.end(JSON.stringify(OEMBED));
+  }
+  if (host === "files.test" && path.endsWith(".pdf")) {
+    const file = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
+    res.writeHead(200, {
+      "content-type": "application/pdf",
+      "content-disposition": `inline; filename="${file}"`,
+    });
+    return void res.end("%PDF-1.4\n%%EOF\n");
   }
   if (host === "www.shop.test" && path === "/item") {
     return html(res, page('<meta property="og:title" content="Blue mug">'));

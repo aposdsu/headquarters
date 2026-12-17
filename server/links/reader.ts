@@ -83,9 +83,17 @@ const ACCEPT: Record<Want, string> = {
 const USER_AGENT = "Mozilla/5.0 (compatible; HQLinkPreview/1.0)";
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
+const DRIVE_HOSTS = new Set(["drive.google.com", "docs.google.com"]);
+
 class Refused extends Error {}
 
-type Target = { address: string; family: 4 | 6; port?: number };
+type Target = {
+  address: string;
+  family: 4 | 6;
+  port?: number;
+  /** Plain http, though the address says https: the fake Google speaks no TLS. */
+  plain?: true;
+};
 
 /** The address as one HQ may read, or null. */
 export function readableUrl(raw: string | URL): URL | null {
@@ -105,15 +113,28 @@ export function readableUrl(raw: string | URL): URL | null {
 
 /**
  * End-to-end tests point hosts ending in ".test" at a fake web server (a
- * reserved name no real DNS answers). Only on a server running test pages;
- * production refuses to start with LINK_TEST_ADDRESS set.
+ * reserved name no real DNS answers), and Google Drive's own hosts at the
+ * fake Google. Only on a server running test pages; production refuses to
+ * start with LINK_TEST_ADDRESS or GOOGLE_TEST_URL set.
  */
 function testTarget(
   hostname: string,
   env: Record<string, string | undefined>,
 ): Target | null {
-  if (env.APP_TEST_PAGES !== "1" || !env.LINK_TEST_ADDRESS) return null;
-  if (!hostname.endsWith(".test")) return null;
+  if (env.APP_TEST_PAGES !== "1") return null;
+  if (DRIVE_HOSTS.has(hostname) && env.GOOGLE_TEST_URL) {
+    const fake = new URL(env.GOOGLE_TEST_URL);
+    const host = fake.hostname === "localhost" ? "127.0.0.1" : fake.hostname;
+    return isIP(host)
+      ? {
+          address: host,
+          family: isIP(host) as 4 | 6,
+          port: Number(fake.port),
+          plain: true,
+        }
+      : null;
+  }
+  if (!env.LINK_TEST_ADDRESS || !hostname.endsWith(".test")) return null;
   const match = /^(.+):(\d+)$/.exec(env.LINK_TEST_ADDRESS);
   if (!match) return null;
   const address = match[1]!.replace(/^\[|\]$/g, "");
@@ -184,7 +205,7 @@ function send(
   signal: AbortSignal,
 ): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
-    const secure = url.protocol === "https:";
+    const secure = url.protocol === "https:" && !t.plain;
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const options: https.RequestOptions = {
       host,

@@ -27,25 +27,39 @@ export function isSignInPage(url: URL): boolean {
   );
 }
 
-/** Whether the link opens for anyone. Never throws. */
-export async function checkLinkOpens(
+/** What opening a link as a stranger found, and the kind of content it gave. */
+export type LinkReach = { opens: LinkOpens; contentType: string };
+
+/** Whether the link opens for anyone, and its content type. Never throws. */
+export async function readLinkOpens(
   url: string,
   env: Record<string, string | undefined> = process.env,
-): Promise<LinkOpens> {
+): Promise<LinkReach> {
   const read = await readUrl(url, {
     want: "headers",
     env,
     onRedirect: (location) => (isSignInPage(location) ? "stop" : "follow"),
   });
-  if (!read.ok) return "unreachable";
-  const { status } = read;
-  if (status >= 300 && status < 400) {
-    return isSignInPage(new URL(read.url)) ? "sign-in" : "unreachable";
-  }
-  if (status === 401 || status === 403) return "sign-in";
-  if (status === 404 || status === 410) return "not-found";
-  if (status >= 200 && status < 300) {
-    return isSignInPage(new URL(read.url)) ? "sign-in" : "public";
-  }
-  return "unreachable";
+  if (!read.ok) return { opens: "unreachable", contentType: "" };
+  const { status, contentType } = read;
+  const opens = ((): LinkOpens => {
+    if (status >= 300 && status < 400) {
+      return isSignInPage(new URL(read.url)) ? "sign-in" : "unreachable";
+    }
+    if (status === 401 || status === 403) return "sign-in";
+    if (status === 404 || status === 410) return "not-found";
+    if (status >= 200 && status < 300) {
+      return isSignInPage(new URL(read.url)) ? "sign-in" : "public";
+    }
+    return "unreachable";
+  })();
+  return { opens, contentType };
+}
+
+/** Whether the link opens for anyone. Never throws. */
+export async function checkLinkOpens(
+  url: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<LinkOpens> {
+  return (await readLinkOpens(url, env)).opens;
 }
