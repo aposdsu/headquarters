@@ -312,6 +312,9 @@ export function EventsCalendar(props: Props) {
       ? ["list", "day", "month"]
       : ["list", "day", "week", "month"];
   const chapterCount = entries.filter((e) => e.kind === "chapter").length;
+  // Filter holds the calendar's choices and the member's Google calendars;
+  // with neither switched on there's nothing to filter.
+  const filterable = months || reading;
 
   const panel = (sheet: boolean) => (
     <FilterBody
@@ -373,7 +376,9 @@ export function EventsCalendar(props: Props) {
           <Button size="small" onClick={() => go(today)}>
             Today
           </Button>
-          <FilterSheet count={filters}>{panel(true)}</FilterSheet>
+          {filterable && (
+            <FilterSheet count={filters}>{panel(true)}</FilterSheet>
+          )}
         </div>
 
         {/* Tablet and desktop: the toolbar, one row. */}
@@ -392,7 +397,9 @@ export function EventsCalendar(props: Props) {
           {months && (
             <ViewSwitch views={views} view={shownView} onChange={pick} />
           )}
-          <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+          {filterable && (
+            <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+          )}
           {months && (
             <Button
               className="hidden lg:inline-flex lg:h-8"
@@ -1428,7 +1435,8 @@ function MoreLines({
       <Popover.Trigger
         className={cn(
           SMALL,
-          "self-start rounded-md px-1 text-link hover:underline",
+          // 24px tall, the smallest target the accessibility rules allow.
+          "flex h-6 items-center self-start rounded-md px-1 text-link hover:underline",
         )}
       >
         {count} more
@@ -1616,8 +1624,9 @@ function TimeGrid({
                     onOpen={onOpen}
                     style={{
                       top: (minutes(entry.start) / 60) * HOUR_PX,
+                      // At least 24px, the smallest target allowed.
                       height: Math.max(
-                        20,
+                        24,
                         ((minutes(entry.end) - minutes(entry.start)) / 60) *
                           HOUR_PX,
                       ),

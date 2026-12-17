@@ -104,6 +104,9 @@ async function EventsBody({ searchParams }: Props) {
   const today = chapterToday(timeZone);
   const months = await isOn(db, "month-calendar", access);
   const reading = await isOn(db, "calendar-reading", access);
+  // Chapter events' pages exist only while `events` is on; without it the
+  // page lists only the member's own Google events.
+  const chapter = await isOn(db, "events", access);
 
   // Without a view in the address the browser picks the member's last one
   // for its kind of screen.
@@ -155,10 +158,18 @@ async function EventsBody({ searchParams }: Props) {
         next: period.next,
         days: period.days,
       }}
-      entries={viewEntries(data.entries, timeZone)}
+      entries={viewEntries(
+        chapter
+          ? data.entries
+          : data.entries.filter((e) => e.kind === "google"),
+        timeZone,
+      )}
       lists={{
-        signedUp: viewEntries(data.lists.signedUp, timeZone),
-        fits: data.lists.fits && viewEntries(data.lists.fits, timeZone),
+        signedUp: chapter ? viewEntries(data.lists.signedUp, timeZone) : [],
+        fits:
+          chapter && data.lists.fits
+            ? viewEntries(data.lists.fits, timeZone)
+            : null,
       }}
       calendars={data.calendars.map((c) => ({
         id: c.id,
