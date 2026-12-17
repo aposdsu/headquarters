@@ -1,4 +1,4 @@
-import { and, count, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, count, eq, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Actor, ActionResult } from "../actions/define.ts";
 import { now } from "../clock.ts";
@@ -79,13 +79,12 @@ export async function takeRead(
       .where(
         and(eq(linkReads.memberId, memberId), lte(linkReads.readAt, since)),
       );
-    const [{ n }] = (await tx
+    // Only the window's reads are left.
+    const [reads] = await tx
       .select({ n: count() })
       .from(linkReads)
-      .where(
-        and(eq(linkReads.memberId, memberId), gt(linkReads.readAt, since)),
-      )) as [{ n: number }];
-    if (n >= READS_PER_WINDOW) return false;
+      .where(eq(linkReads.memberId, memberId));
+    if ((reads?.n ?? 0) >= READS_PER_WINDOW) return false;
     await tx.insert(linkReads).values({ memberId, readAt: at });
     return true;
   });

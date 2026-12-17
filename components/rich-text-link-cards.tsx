@@ -114,10 +114,8 @@ export function useLinkCards(
       keep.push(card);
     }
     // So the caret can always get under the last card.
-    if (
-      el.lastChild &&
-      (el.lastChild as HTMLElement).dataset?.linkCard !== undefined
-    ) {
+    const last = el.lastChild;
+    if (last instanceof HTMLElement && last.dataset.linkCard !== undefined) {
       el.append(
         Object.assign(document.createElement("p"), { innerHTML: "<br>" }),
       );
