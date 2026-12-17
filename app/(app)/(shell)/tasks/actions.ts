@@ -1,0 +1,58 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { sortOwnProgress } from "@/server/actions/progress";
+import {
+  countAudience,
+  createTask,
+  deleteTask,
+  describeAudienceChange,
+  markTaskDone,
+  markTaskNotDone,
+  updateTask,
+} from "@/server/actions/tasks";
+import { getDb } from "@/server/db";
+import { getRequestActor } from "@/server/request";
+
+// Tasks' Server Actions: each calls its action for whoever is signed in (the
+// actions hold every rule). Ticking and sorting stay on the page they came
+// from, so they refresh it; the form moves to another page, which loads
+// fresh.
+
+export async function tick(input: unknown) {
+  const result = await markTaskDone(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function untick(input: unknown) {
+  const result = await markTaskNotDone(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function create(input: unknown) {
+  return createTask(getDb(), await getRequestActor(), input);
+}
+
+export async function update(input: unknown) {
+  return updateTask(getDb(), await getRequestActor(), input);
+}
+
+export async function remove(input: unknown) {
+  return deleteTask(getDb(), await getRequestActor(), input);
+}
+
+export async function count(input: unknown) {
+  return countAudience(getDb(), await getRequestActor(), input);
+}
+
+export async function sortProgress(input: unknown) {
+  const result = await sortOwnProgress(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function describeChange(input: unknown) {
+  return describeAudienceChange(getDb(), await getRequestActor(), input);
+}

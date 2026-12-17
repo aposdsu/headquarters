@@ -83,6 +83,9 @@ export const members = pgTable(
       (): AnyPgColumn => members.id,
       { onDelete: "set null" },
     ),
+    // How their own progress rows are sorted on Home and Requirements; null
+    // is the starting order, most behind first.
+    progressSort: text("progress_sort"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -92,6 +95,10 @@ export const members = pgTable(
   (t) => [
     uniqueIndex("members_email_unique").on(sql`lower(${t.email})`),
     check("members_onboarding_step", sql`${t.onboardingStep} between 1 and 3`),
+    check(
+      "members_progress_sort",
+      sql`${t.progressSort} is null or ${t.progressSort} in ('behind', 'needed', 'name')`,
+    ),
     // A month and day that exist in some year (February 29 included), or neither.
     check(
       "members_birthday",
@@ -1960,5 +1967,87 @@ export const memberDues = pgTable(
   (t) => [
     primaryKey({ columns: [t.memberId, t.termId] }),
     check("member_dues_cents", sql`${t.cents} >= 0`),
+  ],
+);
+
+/**
+ * Something officers ask members to do in a term, such as signing a waiver.
+ * Whether it's closed is worked out from its dates when it's read: it closes
+ * on the later of its due date and its term's last day.
+ */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    instructions: text("instructions").notNull().default(""),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    // How it's done: "tick", each member marks it done. Forms and dues come
+    // later.
+    how: text("how").notNull().default("tick"),
+    createdByMemberId: uuid("created_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check("tasks_how", sql`${t.how} in ('tick')`),
+    index("tasks_term_idx").on(t.termId),
+  ],
+);
+
+/**
+ * Who a task is for: one account type, group, position or member per row,
+ * each read as of the task's term whenever the task is read, so someone who
+ * joins a group later gets the task too.
+ */
+export const taskAudiences = pgTable(
+  "task_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+  },
+  (t) => [
+    check(
+      "task_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = 1`,
+    ),
+    index("task_audiences_task_idx").on(t.taskId),
+  ],
+);
+
+/** A member marked a task done. Unticking it deletes the row. */
+export const taskCompletions = pgTable(
+  "task_completions",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    doneAt: timestamp("done_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.memberId] }),
+    index("task_completions_member_idx").on(t.memberId),
   ],
 );
