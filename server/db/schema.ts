@@ -932,6 +932,28 @@ export const notifications = pgTable(
   ],
 );
 
+// A member's push and email choices, only the ones they changed; the rest
+// start from the kind's default (server/notifications/kinds.ts).
+export const notificationChoices = pgTable(
+  "notification_choices",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // A settings row's id, such as "sign-up".
+    kind: text("kind").notNull(),
+    channel: text("channel").notNull(),
+    enabled: boolean("enabled").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.kind, t.channel] }),
+    check(
+      "notification_choices_channel",
+      sql`${t.channel} in ('push', 'email')`,
+    ),
+  ],
+);
+
 /** When a member last opened the notifications page while looking at it: the bell counts what came after. */
 export const notificationSeen = pgTable("notification_seen", {
   memberId: uuid("member_id")

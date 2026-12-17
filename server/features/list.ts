@@ -122,7 +122,7 @@ export const FEATURES = [
     name: "notifications",
     label: "Notifications",
     covers: "The bell, the Notifications page, and the notifications HQ sends",
-    paths: ["/notifications"],
+    paths: ["/notifications", "/settings/notifications"],
   },
   {
     name: "invitations",
