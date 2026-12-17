@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import type { FileKind } from "@/server/shared-files/kinds";
 
-// A file kind's icon (DESIGN's table of kinds): Lucide's, never Google's.
+// A file kind's icon: Lucide's own, never Google's logos.
 const ICONS: Record<FileKind, LucideIcon> = {
   doc: FileText,
   sheet: FileSpreadsheet,

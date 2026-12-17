@@ -33,26 +33,36 @@ export const checkSharedLink = defineRead({
 /**
  * Turns on "Anyone with the link can view" for a Drive file the member
  * picked, with the permission the picker gave them, then checks the link
- * again. Only Google is changed, so there's nothing for HQ's audit log; when
- * Google refuses, the answer is the check's "It asks people to sign in".
+ * again. It changes who can open a chapter file, so it's in the audit log;
+ * when Google refuses, the answer is the check's "It asks people to sign in".
  */
-export const turnOnLinkSharing = defineRead({
+export const turnOnLinkSharing = defineAction({
+  name: "shared-files.turn-on-link-sharing",
   input: z.object({ url, accessToken }),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ db, actor, input }): Promise<LinkCheck> => {
-    const before = await checkLink(db, actor.memberId, input, {
+  run: async ({ tx, actor, input }): Promise<LinkCheck> => {
+    const before = await checkLink(tx, actor.memberId, input, {
       countRead: false,
     });
     if (before.status !== "not-shared") return before;
     if (!(await shareWithAnyone(before.file.driveFileId!, input.accessToken))) {
       return { status: "sign-in" };
     }
-    const after = await checkLink(db, actor.memberId, input, {
+    const after = await checkLink(tx, actor.memberId, input, {
       countRead: false,
     });
     return after.status === "passed" ? { ...after, turnedOn: true } : after;
   },
+  audit: (_input, checked) =>
+    checked.status === "passed" && checked.turnedOn
+      ? {
+          summary: "Turned on link sharing for a Drive file",
+          recordType: "drive-file",
+          recordId: checked.file.driveFileId!,
+          recordName: checked.file.title,
+        }
+      : null,
 });
 
 const REFUSALS: Record<Exclude<LinkCheck["status"], "passed">, string> = {
