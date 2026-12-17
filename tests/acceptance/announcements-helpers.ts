@@ -284,7 +284,12 @@ export async function makePhoto(
 export async function chooseImage(page: Page, file: Photo) {
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    click(page.getByText(/^choose files?$|^choose a file$/i).filter({ visible: true }).first()),
+    click(
+      page
+        .getByText(/^choose files?$|^choose a file$/i)
+        .filter({ visible: true })
+        .first(),
+    ),
   ]);
   await chooser.setFiles(file);
 }
