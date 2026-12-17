@@ -10,6 +10,8 @@
 //   GET  /v1/userinfo, /oauth2/v3/userinfo   the signed-in account's email and name
 //   GET  /calendar/v3/users/me/calendarList
 //   GET  /calendar/v3/calendars/{id}/events
+//   POST /calendar/v3/calendars/{id}/events   adds the event the caller sent (id, summary,
+//        description, start, end, iCalUID) to that calendar; 409 for an id already there
 // Sign in with Google uses the same consent screen with the openid, email and
 // profile scopes (shown by their own names), and the token answer carries an id
 // token with the account's email and name. The consent screen's "Google
@@ -22,6 +24,10 @@
 //   GET  /__fake/auth-requests?address=   query strings of the consent requests that address answered
 //   GET  /__fake/revoked?address=         refresh tokens that address had revoked
 //   GET  /__fake/reads?address=           how many event reads the address has had
+//   GET  /__fake/events?address=&calendar=   the events in that calendar (default: the primary),
+//                                         as {id, title, description, iCalUID, start, end}
+// An event in /__fake/set may also carry id, description and iCalUID; Google
+// reads give them back.
 // Unset, an address has one primary calendar named "Personal" and no events.
 import {
   createServer,
@@ -30,7 +36,14 @@ import {
 } from "node:http";
 import { randomUUID } from "node:crypto";
 
-type Event = { title: string; start: string; end: string };
+type Event = {
+  title: string;
+  start: string;
+  end: string;
+  id?: string;
+  description?: string;
+  iCalUID?: string;
+};
 type Calendar = { id: string; name: string; events: Event[] };
 type Account = {
   calendars: Calendar[] | null;
@@ -100,6 +113,8 @@ const SCOPE_NAMES: Record<string, string> = {
     "See the list of calendars you have access to",
   "https://www.googleapis.com/auth/calendar.events.readonly":
     "See events on all your calendars",
+  "https://www.googleapis.com/auth/calendar.events.owned":
+    "See, create, change, and delete events on Google calendars you own",
 };
 
 createServer(async (req, res) => {
@@ -125,6 +140,15 @@ createServer(async (req, res) => {
       return send(res, 200, account(asked).authRequests);
     if (path === "/__fake/revoked")
       return send(res, 200, account(asked).revoked);
+    if (path === "/__fake/events") {
+      const a = account(asked);
+      const wanted = url.searchParams.get("calendar") ?? asked;
+      return send(
+        res,
+        200,
+        (a.calendars ?? []).find((c) => c.id === wanted)?.events ?? [],
+      );
+    }
     if (path === "/__fake/reads")
       return send(res, 200, { reads: account(asked).reads });
 
@@ -256,6 +280,27 @@ createServer(async (req, res) => {
           })),
         });
       const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(path);
+      if (m && method === "POST") {
+        a.calendars ??= calendars;
+        const calendar = a.calendars.find(
+          (c) => c.id === decodeURIComponent(m[1]),
+        );
+        if (!calendar) return send(res, 404, { error: "not found" });
+        const sent = JSON.parse(await readBody(req));
+        if (calendar.events.some((e) => e.id === sent.id))
+          return send(res, 409, { error: "duplicate" });
+        const at = (w: { date?: string; dateTime?: string }) =>
+          w.dateTime ?? w.date ?? "";
+        calendar.events.push({
+          id: sent.id,
+          title: sent.summary ?? "",
+          description: sent.description,
+          iCalUID: sent.iCalUID ?? `${sent.id}@google.com`,
+          start: at(sent.start ?? {}),
+          end: at(sent.end ?? {}),
+        });
+        return send(res, 200, { id: sent.id });
+      }
       if (m) {
         const calendar = calendars.find(
           (c) => c.id === decodeURIComponent(m[1]),
@@ -271,8 +316,10 @@ createServer(async (req, res) => {
           items: calendar.events
             .filter((e) => Date.parse(e.start) < max && Date.parse(e.end) > min)
             .map((e, i) => ({
-              id: `${calendar.id}-${i}`,
+              id: e.id ?? `${calendar.id}-${i}`,
               summary: e.title,
+              description: e.description,
+              iCalUID: e.iCalUID,
               start: field(e.start),
               end: field(e.end),
             })),
