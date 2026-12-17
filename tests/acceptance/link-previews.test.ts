@@ -24,6 +24,8 @@ import {
 } from "vitest";
 import { startLinkPages, type LinkPages } from "./link-test-pages.ts";
 
+import * as DRIZZLE from "drizzle-orm";
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
   return import(/* @vite-ignore */ "../../" + specifier.slice("@root/".length));
@@ -145,12 +147,11 @@ describe("Who may ask for a preview", () => {
   it("Confirm both actions answer not found while the events switch is off", async () => {
     const w = await world();
     const me = await w.member();
+    const before = pages.hits("news.test/article");
     await w.db
       .update(w.s.featureSwitches)
       .set({ state: "off" })
-      .where(
-        (await load("drizzle-orm")).eq(w.s.featureSwitches.name, "events"),
-      );
+      .where(DRIZZLE.eq(w.s.featureSwitches.name, "events"));
     (await load("@root/server/features/check.ts")).clearSwitchCache();
     expect(await w.preview(me, ARTICLE)).toEqual({
       ok: false,
@@ -160,7 +161,7 @@ describe("Who may ask for a preview", () => {
       ok: false,
       error: "not-found",
     });
-    expect(pages.hits("news.test/article")).toBe(0);
+    expect(pages.hits("news.test/article")).toBe(before);
   });
 });
 
@@ -177,8 +178,7 @@ describe("The preview cache", () => {
     expect(again).toEqual(first);
     expect(other).toEqual(first);
     const rows = await w.db.execute(
-      (await load("drizzle-orm"))
-        .sql`select count(*)::int as n from link_previews`,
+      DRIZZLE.sql`select count(*)::int as n from link_previews`,
     );
     expect((rows.rows ?? rows)[0].n).toBeGreaterThan(0);
   });
