@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { money, readMoney } from "../../lib/money.ts";
+import { addDays } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import { chapterToday } from "../chapter-time.ts";
@@ -11,6 +12,7 @@ import {
   duesPayments,
   duesTerms,
   fees,
+  lateFeeSettings,
   memberAccountTypes,
   memberDues,
   memberFees,
@@ -577,4 +579,72 @@ export const putBackDues = defineAction({
     recordId: who.id,
     recordName: who.name,
   }),
+});
+
+// Placeholder copy, not yet worded by the designer.
+const GRACE_ERROR = "Enter a number of days from 0 to 365, like 7.";
+
+/**
+ * Turns automatic late fees on or off, with their amount and grace period.
+ * Turning them on starts the clock for "never back in time": a term whose
+ * grace period has already ended gets no late fees. Turned off, the late fees
+ * already added stay.
+ */
+export const setLateFees = defineAction({
+  name: "dues.set-late-fees",
+  input: z.object({
+    enabled: z.boolean(),
+    amount: z.string().max(30).optional(),
+    graceDays: z.number().optional(),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [saved] = await tx.select().from(lateFeeSettings).for("update");
+    if (!input.enabled) {
+      if (!saved?.enabled) return { changed: false, enabled: false };
+      await tx.update(lateFeeSettings).set({ enabled: false });
+      return { changed: true, enabled: false };
+    }
+    const cents = readMoney(input.amount ?? "");
+    if (typeof cents === "object")
+      throw new InvalidInput("amount", cents.error);
+    const grace = input.graceDays;
+    if (
+      grace === undefined ||
+      !Number.isInteger(grace) ||
+      grace < 0 ||
+      grace > 365
+    ) {
+      throw new InvalidInput("graceDays", GRACE_ERROR);
+    }
+    // Turning them on (again) sets which dues they cover; changing the
+    // amount or grace while they're on doesn't.
+    const today = chapterToday((await getChapterSettings(tx)).timeZone);
+    const values = {
+      enabled: true,
+      cents,
+      graceDays: grace,
+      firstDueOn:
+        saved?.enabled && saved.firstDueOn
+          ? saved.firstDueOn
+          : addDays(today, -grace),
+    };
+    await tx
+      .insert(lateFeeSettings)
+      .values({ id: true, ...values })
+      .onConflictDoUpdate({ target: lateFeeSettings.id, set: values });
+    return { changed: true, enabled: true };
+  },
+  audit: (_input, r) =>
+    r.changed
+      ? {
+          summary: r.enabled
+            ? "Turned on or changed late fees"
+            : "Turned off late fees",
+          recordType: "late-fees",
+          recordId: "late-fees",
+          recordName: "Late fees",
+        }
+      : null,
 });

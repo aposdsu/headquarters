@@ -1906,3 +1906,54 @@ export const memberDues = pgTable(
     check("member_dues_cents", sql`${t.cents} >= 0`),
   ],
 );
+
+/**
+ * The chapter's late fee settings: one row, or none while late fees have
+ * never been set (off). Turned off, the amount and grace period are kept for
+ * turning them on again.
+ */
+export const lateFeeSettings = pgTable(
+  "late_fee_settings",
+  {
+    // Always true: the table holds one row.
+    id: boolean("id").primaryKey().default(true),
+    enabled: boolean("enabled").notNull().default(false),
+    cents: integer("cents").notNull(),
+    // Days after dues are due before the fee is added.
+    graceDays: integer("grace_days").notNull(),
+    // Dues due on or after this day get late fees. Set when they're turned
+    // on (that day less the grace period then), so dues whose grace period
+    // had already ended get none, and changing the grace later never brings
+    // them back: late fees never apply back in time.
+    firstDueOn: date("first_due_on", { mode: "string" }),
+  },
+  (t) => [
+    check("late_fee_settings_one_row", sql`${t.id}`),
+    check("late_fee_settings_cents", sql`${t.cents} > 0`),
+    check("late_fee_settings_grace", sql`${t.graceDays} between 0 and 365`),
+  ],
+);
+
+/** A late fee added to a member for a term's dues: at most one each. */
+export const lateFees = pgTable(
+  "late_fees",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    cents: integer("cents").notNull(),
+    // The day after the grace period ended: when it's due.
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.termId] }),
+    check("late_fees_cents", sql`${t.cents} > 0`),
+  ],
+);

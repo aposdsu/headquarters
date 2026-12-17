@@ -13,6 +13,7 @@ import {
   memberDues,
   memberFees,
   members,
+  lateFees,
   positionHolders,
   terms,
 } from "./db/schema.ts";
@@ -23,6 +24,9 @@ import {
   shownFirstName,
 } from "./members/name.ts";
 import { TREASURER_ROW } from "./setup.ts";
+import { addDays, dayDate } from "../lib/term-dates.ts";
+
+export { addLateFees, getLateFees } from "./late-fees.ts";
 
 // A member's money account: what they've been charged (dues for each term
 // their account type pays, and one-off fees), what they've paid, and what's
@@ -31,8 +35,8 @@ import { TREASURER_ROW } from "./setup.ts";
 // place every screen and action reads it from.
 
 export type Charge = {
-  kind: "dues" | "fee";
-  /** The term's id for dues, the fee's id for a fee. */
+  kind: "dues" | "fee" | "late-fee";
+  /** The term's id for dues and a late fee, the fee's id for a fee. */
   id: string;
   name: string;
   amountCents: number;
@@ -43,6 +47,11 @@ export type Charge = {
   termId: string;
   /** The account type dues were set for ("Actives"); null for a fee. */
   accountType: string | null;
+  /**
+   * A late fee's line saying why: "Spring 2027 dues not paid by Fri, Mar 26",
+   * the last day of the grace period. Null for dues and fees.
+   */
+  detail: string | null;
   /**
    * Dues: what the member's account type pays, which `amountCents` differs
    * from when a money officer changed this member's dues. Null for a fee.
@@ -129,7 +138,7 @@ export async function loadAccounts(
     ? inArray(members.id, [...memberIds])
     : isNull(members.removedAt);
 
-  const [settings, dues, feeRows, payments] = await Promise.all([
+  const [settings, dues, feeRows, payments, late] = await Promise.all([
     getChapterSettings(db),
     db
       .select({
@@ -201,6 +210,19 @@ export async function loadAccounts(
       .from(duesPayments)
       .innerJoin(members, eq(members.id, duesPayments.memberId))
       .where(forMembers),
+    db
+      .select({
+        memberId: lateFees.memberId,
+        termId: lateFees.termId,
+        termName: terms.name,
+        cents: lateFees.cents,
+        dueOn: lateFees.dueOn,
+        addedAt: lateFees.addedAt,
+      })
+      .from(lateFees)
+      .innerJoin(members, eq(members.id, lateFees.memberId))
+      .innerJoin(terms, eq(terms.id, lateFees.termId))
+      .where(forMembers),
   ]);
 
   const accounts = new Map<
@@ -230,6 +252,7 @@ export async function loadAccounts(
       addedOn: day(d.setAt),
       termId: d.termId,
       accountType: d.accountType || d.accountTypeName,
+      detail: null,
       usualCents: d.usualCents,
       paidCents: 0,
     });
@@ -256,6 +279,22 @@ export async function loadAccounts(
       addedOn: day(f.createdAt),
       termId: f.termId,
       accountType: null,
+      detail: null,
+      usualCents: null,
+      paidCents: 0,
+    });
+  }
+  for (const l of late) {
+    of(l.memberId).charges.push({
+      kind: "late-fee",
+      id: l.termId,
+      name: "Late fee",
+      amountCents: l.cents,
+      dueOn: l.dueOn,
+      addedOn: day(l.addedAt),
+      termId: l.termId,
+      accountType: null,
+      detail: `${l.termName} dues not paid by ${dayDate(addDays(l.dueOn, -1))}`,
       usualCents: null,
       paidCents: 0,
     });
@@ -423,7 +462,7 @@ export async function loadOwesTable(
       status: p.status,
       owedCents: a?.owedCents ?? 0,
       duesCents: left("dues"),
-      feesCents: left("fee"),
+      feesCents: left("fee") + left("late-fee"),
       nextDue: a ? nextDue(a) : null,
     };
   });
