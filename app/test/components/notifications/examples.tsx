@@ -5,9 +5,9 @@ import { FilterPanel } from "@/app/(app)/(shell)/notifications/filter-panel";
 import { NotificationRow } from "@/app/(app)/(shell)/notifications/notification-row";
 import { NotificationChoices } from "@/app/(app)/(shell)/settings/notifications/choices";
 import {
-  SETTING_IDS,
   SETTING_KINDS,
   type Choices,
+  type SettingKind,
 } from "@/server/notifications/kinds";
 import {
   NOTIFICATION_CATEGORIES,
@@ -151,10 +151,21 @@ const ROWS: NotificationItem[] = [
   }),
 ];
 
-// Every row of the settings table, at its starting values.
+// A row from each group, at its starting values: the whole table is taller
+// than a phone's screen, and a fixed tab bar would show through the picture.
 const CHOICES = Object.fromEntries(
   SETTING_KINDS.map((k) => [k.id, { push: k.push, email: k.email }]),
 ) as Choices;
+
+const SHOWN: SettingKind[] = [
+  "event-cancelled",
+  "sign-up",
+  "credit",
+  "task-added",
+  "dues",
+  "announcement",
+  "event-to-close",
+];
 
 export function NotificationExamples() {
   const now = new Date(NOW);
@@ -202,7 +213,7 @@ export function NotificationExamples() {
         ))}
       </ul>
       <div data-testid="notification-choices" className="mt-4 max-w-[640px]">
-        <NotificationChoices choices={CHOICES} kinds={SETTING_IDS} />
+        <NotificationChoices choices={CHOICES} kinds={SHOWN} />
       </div>
     </Page>
   );
