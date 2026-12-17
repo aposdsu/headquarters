@@ -25,7 +25,7 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // header reads "<n> entries" and its aside "Net $754.50" ("Net −$120.00"); the
 // "Total" row follows; "Clear filters" shows when nothing matches. "Download
 // CSV" is a text button on tablet and desktop, a 40px icon button on phones.
-// Every test makes its own category and dates its entries in 2099, filtering
+// Every test makes its own category and dates its entries in 2099 (the filter test, in a year of its own), filtering
 // by those dates, so no other test's entries are counted.
 
 needsDatabase();
@@ -153,6 +153,8 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
 }, testInfo) => {
   const t = tag();
   const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  // A year no other test or run uses, so the date-only steps count just these entries.
+  const y = 3000 + (parseInt(t.slice(0, 5), 16) % 6000);
   const a = `Alpha ${t}`;
   const b = `Beta ${t}`;
   const entry = (
@@ -168,17 +170,17 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
       category,
       note: `${category} ${direction} ${date}`,
     });
-  await entry("in", "2099-02-10", "100.00", a);
-  await entry("out", "2099-02-11", "30.00", a);
-  await entry("in", "2099-06-10", "50.00", b);
+  await entry("in", `${y}-02-10`, "100.00", a);
+  await entry("out", `${y}-02-11`, "30.00", a);
+  await entry("in", `${y}-06-10`, "50.00", b);
 
   await signIn(context, keeper.email);
   await page.goto(LEDGER);
-  await filterBy(page, { from: "2099-01-01", to: "2099-12-31" });
+  await filterBy(page, { from: `${y}-01-01`, to: `${y}-12-31` });
   await expect(main(page).getByText("3 entries")).toBeVisible();
   await expect(main(page).getByText("Net $120.00")).toBeVisible();
 
-  await filterBy(page, { from: "2099-01-01", to: "2099-03-31" });
+  await filterBy(page, { from: `${y}-01-01`, to: `${y}-03-31` });
   await expect(main(page).getByText("2 entries")).toBeVisible();
   await expect(main(page).getByText("Net $70.00")).toBeVisible();
   const total = main(page).getByRole("row", { name: /^Total/ });
@@ -189,13 +191,13 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
   }
   await shot(page, testInfo, "ledger filtered by dates");
 
-  await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category: b });
+  await filterBy(page, { from: `${y}-01-01`, to: `${y}-12-31`, category: b });
   await expect(
     main(page).getByText("1 entry").or(main(page).getByText("1 entries")),
   ).toBeVisible();
   await expect(main(page).getByText("Net $50.00")).toBeVisible();
 
-  await filterBy(page, { from: "2099-01-01", to: "2099-01-31", category: b });
+  await filterBy(page, { from: `${y}-01-01`, to: `${y}-01-31`, category: b });
   await expect(
     main(page).getByText("Nothing matches these filters."),
   ).toBeVisible();
