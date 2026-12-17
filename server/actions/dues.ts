@@ -7,10 +7,12 @@ import type { Database } from "../db/index.ts";
 import {
   accountTypes,
   duesAmounts,
+  duesChanges,
   duesPayments,
   duesTerms,
   fees,
   memberAccountTypes,
+  memberDues,
   memberFees,
   members,
   terms,
@@ -469,5 +471,120 @@ export const removeFee = defineAction({
     recordType: "fee",
     recordId: fee.id,
     recordName: fee.name,
+  }),
+});
+
+const NOTE_ERROR = "Add a note saying why.";
+
+/** A money field where 0.00 is allowed: dues changed to nothing. */
+const amountOrZero = z
+  .string()
+  .max(30)
+  .transform((typed, ctx) => {
+    const cents = readMoney(typed, { allowZero: true });
+    if (typeof cents === "number") return cents;
+    ctx.addIssue({ code: "custom", message: cents.error });
+    return z.NEVER;
+  });
+
+/** The member's dues charge for a term, or not found when they have none. */
+async function duesFor(tx: Database, memberId: string, termId: string) {
+  const account = (await loadAccounts(tx, [memberId])).get(memberId)!;
+  const dues = account.charges.find(
+    (c) => c.kind === "dues" && c.termId === termId,
+  );
+  if (!dues || dues.usualCents === null) throw new NotFound("Those dues");
+  return { ...dues, usualCents: dues.usualCents };
+}
+
+/**
+ * Lowers one member's dues for a term, with a note only money officers see:
+ * no more than their account type pays, and no less than they've paid toward
+ * them. Their own amount stays when the account type's dues change later.
+ */
+export const changeDues = defineAction({
+  name: "dues.change",
+  input: z.object({
+    memberId: z.uuid(),
+    termId: z.uuid(),
+    amount: amountOrZero,
+    note: z.string().trim().min(1, NOTE_ERROR).max(500),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const who = await lockMember(tx, input.memberId);
+    const dues = await duesFor(tx, who.id, input.termId);
+    if (input.amount > dues.usualCents) {
+      throw new InvalidInput(
+        "amount",
+        `Enter up to ${money(dues.usualCents)}, what ${dues.accountType} pay.`,
+      );
+    }
+    if (input.amount < dues.paidCents) {
+      throw new InvalidInput(
+        "amount",
+        `${who.firstName} has paid ${money(dues.paidCents)} toward these dues. Enter ${money(dues.paidCents)} or more.`,
+      );
+    }
+    await tx
+      .insert(memberDues)
+      .values({ memberId: who.id, termId: input.termId, cents: input.amount })
+      .onConflictDoUpdate({
+        target: [memberDues.memberId, memberDues.termId],
+        set: { cents: input.amount },
+      });
+    await tx.insert(duesChanges).values({
+      memberId: who.id,
+      termId: input.termId,
+      fromCents: dues.amountCents,
+      toCents: input.amount,
+      note: input.note,
+      changedByMemberId: actor.memberId,
+    });
+    await refuseCredit(tx, [who.id]);
+    return who;
+  },
+  audit: (_input, who) => ({
+    summary: "Changed a member's dues",
+    recordType: "member",
+    recordId: who.id,
+    recordName: who.name,
+  }),
+});
+
+/** Puts a member's changed dues back to what their account type pays. */
+export const putBackDues = defineAction({
+  name: "dues.put-back",
+  input: z.object({ memberId: z.uuid(), termId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const who = await lockMember(tx, input.memberId);
+    const dues = await duesFor(tx, who.id, input.termId);
+    const [removed] = await tx
+      .delete(memberDues)
+      .where(
+        and(
+          eq(memberDues.memberId, who.id),
+          eq(memberDues.termId, input.termId),
+        ),
+      )
+      .returning({ cents: memberDues.cents });
+    if (!removed) throw new NotFound("Those changed dues");
+    await tx.insert(duesChanges).values({
+      memberId: who.id,
+      termId: input.termId,
+      fromCents: removed.cents,
+      toCents: dues.usualCents,
+      changedByMemberId: actor.memberId,
+    });
+    return who;
+  },
+  audit: (_input, who) => ({
+    summary: "Put a member's dues back",
+    recordType: "member",
+    recordId: who.id,
+    recordName: who.name,
   }),
 });
