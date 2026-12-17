@@ -18,7 +18,7 @@
 //         color left out = the first color no requirement of the term uses. Saved for the current term.
 //     updateRequirement(db, actor, { id, ...same fields })
 //     deleteRequirement(db, actor, { id })
-//     describeRequirementDelete(db, actor, { id }) -> data { credits, members, events, upcomingMainEvents }
+//     describeRequirementDelete(db, actor, { id }) -> data { credits, members, events, upcomingMainEvents, calendar }
 //   server/features/list.ts    a "requirements" entry whose paths include "/requirements"
 //
 // Gap: credit and events don't exist yet, so "what will change" can only be
@@ -396,7 +396,13 @@ describe("Editing and deleting", () => {
     });
     expect(summary).toEqual({
       ok: true,
-      data: { credits: 0, members: 0, events: 0, upcomingMainEvents: 0 },
+      data: {
+        credits: 0,
+        members: 0,
+        events: 0,
+        upcomingMainEvents: 0,
+        calendar: { name: "Service", whoLosesIt: "everyone" },
+      },
     });
     const d = await w.actions.deleteRequirement(w.db, w.actor, {
       id: r.data.id,

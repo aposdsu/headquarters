@@ -53,14 +53,20 @@ export function queuedWorkIn(tx: object): boolean {
 
 /**
  * Queue work outside HQ inside the caller's transaction, so it exists only if
- * the change commits. Queueing a key that's already there is ignored.
+ * the change commits. Queueing a key that's already there is ignored; the
+ * answer says whether this call queued it.
  */
 export async function queueSideEffect(
   tx: Database,
   work: { key: string; kind: string; payload: unknown },
-): Promise<void> {
-  await tx.insert(outbox).values(work).onConflictDoNothing();
+): Promise<boolean> {
+  const queued = await tx
+    .insert(outbox)
+    .values(work)
+    .onConflictDoNothing()
+    .returning({ id: outbox.id });
   queuedIn.add(tx);
+  return queued.length > 0;
 }
 
 /**

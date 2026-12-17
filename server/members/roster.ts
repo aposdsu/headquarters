@@ -289,7 +289,7 @@ type Details = Pick<
 >;
 
 /** Status, positions and PNM class for these members, three queries in all. */
-async function loadDetails(
+export async function loadDetails(
   db: Database,
   term: Term | null,
   ids: string[],

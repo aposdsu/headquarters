@@ -1,5 +1,5 @@
 {
-  "id": "d32418ee-f4d0-4392-8dc6-70cf788693db",
+  "id": "cd5a31c0-533c-4aa9-a9b8-5fe5cc9b690b",
   "prevId": "3e14195c-dacd-4aee-bf8e-1211a46955bd",
   "version": "7",
   "dialect": "postgresql",
@@ -979,18 +979,6 @@
           "notNull": true,
           "default": "''"
         },
-        "who_can_see": {
-          "name": "who_can_see",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "who_can_sign_up": {
-          "name": "who_can_sign_up",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "organiser_member_id": {
           "name": "organiser_member_id",
           "type": "uuid",
@@ -1937,6 +1925,103 @@
           "tableFrom": "line_families",
           "tableTo": "families",
           "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.link_previews": {
+      "name": "link_previews",
+      "schema": "",
+      "columns": {
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "preview": {
+          "name": "preview",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.link_reads": {
+      "name": "link_reads",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "link_reads_member_idx": {
+          "name": "link_reads_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "read_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "link_reads_member_id_members_id_fk": {
+          "name": "link_reads_member_id_members_id_fk",
+          "tableFrom": "link_reads",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"

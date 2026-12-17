@@ -3,12 +3,14 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { parseDuration } from "../../lib/duration.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
+import { queueEventSync } from "../calendars.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
+  calendars,
   eventChairs,
   eventCredits,
   events,
@@ -100,6 +102,9 @@ const eventFields = z.object({
   whoCanSignUp: z
     .union([z.literal("everyone-who-can-see"), audience])
     .default("everyone-who-can-see"),
+  // A chapter calendar other than its main requirement's; null for that
+  // one. Left out when changing an event, it stays where it is.
+  calendarId: z.uuid().nullable().optional(),
 });
 type Fields = z.output<typeof eventFields>;
 
@@ -310,6 +315,26 @@ async function columns(tx: Database, input: Fields, organiserId: string) {
   };
 }
 
+/**
+ * The calendar column for the calendar the form picked: null for the main
+ * requirement's own, so the event follows its main requirement.
+ */
+async function pickedCalendar(
+  tx: Database,
+  calendarId: string | null,
+  mainRequirementId: string | undefined,
+): Promise<string | null> {
+  if (!calendarId) return null;
+  const [calendar] = await tx
+    .select({ id: calendars.id, requirementId: calendars.requirementId })
+    .from(calendars)
+    .where(eq(calendars.id, calendarId));
+  if (!calendar) throw new NotFound("That calendar");
+  return calendar.requirementId && calendar.requirementId === mainRequirementId
+    ? null
+    : calendar.id;
+}
+
 export const createEvent = defineAction({
   name: "events.create",
   // The id is the form's idempotency key, so a double submit makes one event.
@@ -329,9 +354,15 @@ export const createEvent = defineAction({
     await tx.insert(events).values({
       id,
       ...(await columns(tx, input, organiserId)),
+      calendarId: await pickedCalendar(
+        tx,
+        input.calendarId ?? null,
+        input.attendCredit[0]?.requirementId,
+      ),
       createdByMemberId: actor.memberId,
     });
     await saveParts(tx, id, input, organiserId);
+    await queueEventSync(tx, id);
     return { id, title: input.title, created: true };
   },
   audit: (_input, event) =>
@@ -373,9 +404,21 @@ export const updateEvent = defineAction({
       input.organiserId ?? event.organiserId ?? actor.memberId;
     await tx
       .update(events)
-      .set(await columns(tx, input, organiserId))
+      .set({
+        ...(await columns(tx, input, organiserId)),
+        ...(input.calendarId === undefined
+          ? {}
+          : {
+              calendarId: await pickedCalendar(
+                tx,
+                input.calendarId,
+                input.attendCredit[0]?.requirementId,
+              ),
+            }),
+      })
       .where(eq(events.id, input.id));
     await saveParts(tx, input.id, input, organiserId);
+    await queueEventSync(tx, input.id);
     return { id: input.id, title: input.title };
   },
   audit: (_input, event) => ({
