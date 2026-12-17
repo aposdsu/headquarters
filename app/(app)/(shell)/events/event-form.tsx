@@ -31,12 +31,20 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { Select } from "@/components/ui/select";
+import { StatusLabel } from "@/components/ui/status-label";
 import { TimePicker, type TimeOption } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
 import type { UploadSettings } from "@/lib/uploads";
+import {
+  checkInProblem,
+  defaultCloses,
+  type CheckInCloses,
+  type CheckInOpens,
+} from "@/lib/check-in-times";
 import { cn, within15s } from "@/lib/utils";
 import { Page } from "../../_shell/page-frame";
 import {
@@ -46,7 +54,14 @@ import {
   startImageUpload,
   update,
 } from "./actions";
+import { CheckInFields, type WallTimes } from "./check-in-fields";
 import { NeedsJavaScript } from "./needs-javascript";
+import {
+  buildRepeat,
+  noRepeat,
+  RepeatFields,
+  seriesSentence,
+} from "./repeat-fields";
 
 // The event form, after Google Calendar's: "New event" opens it empty with
 // sensible defaults, and "Edit event" opens it filled in. Desktop has two
@@ -74,6 +89,9 @@ export type EventValues = {
   attendanceLimit: number | null;
   signUpsOpen: When | null;
   signUpsLock: When | null;
+  checkInOpens: CheckInOpens;
+  /** Null while it follows the event's own starting choice. */
+  checkInCloses: CheckInCloses | null;
 };
 type CreditValue = { requirementId: string; credit: string };
 
@@ -123,6 +141,15 @@ const dayDiff = (a: string, b: string) =>
 const between = (a: When, b: When) =>
   dayDiff(a.date, b.date) * 1440 + (b.time ?? 0) - (a.time ?? 0);
 
+/** The event's start and end as instants on a wall clock: only their differences and times of day are used. */
+function wallTimes(start: When, end: When, allDay: boolean): WallTimes {
+  const at = (w: When, time: number) =>
+    new Date(Date.parse(`${w.date}T00:00:00Z`) + time * 60_000);
+  return allDay
+    ? { starts: at(start, 0), ends: at(end, 1440) }
+    : { starts: at(start, start.time ?? 0), ends: at(end, end.time ?? 0) };
+}
+
 /** The end time's list: quarter-hours after the start, each with its length. */
 function endOptions(start: When, end: When): TimeOption[] {
   const sameDay = start.date === end.date;
@@ -151,8 +178,11 @@ function check(v: {
   volunteerChairs: string;
   attendanceLimit: string;
   typos: Set<string>;
+  checkIn: { opens: CheckInOpens; closes: CheckInCloses } | null;
+  repeatError: string | null;
 }): Errors {
   const errors: Errors = {};
+  if (v.repeatError) errors.repeat = v.repeatError;
   if (!v.title.trim()) errors.title = "Add a title.";
   if (v.typos.size) errors.times = TIME_TYPO;
   else if (v.end.date < v.start.date) errors.ends = END_DATE_BEFORE;
@@ -175,10 +205,18 @@ function check(v: {
   ) {
     errors.attendanceLimit = WHOLE_NUMBER;
   }
+  if (v.checkIn && !errors.times && !errors.ends) {
+    const problem = checkInProblem(
+      wallTimes(v.start, v.end, v.allDay),
+      v.checkIn.opens,
+      v.checkIn.closes,
+    );
+    if (problem) errors[problem.field] = problem.message;
+  }
   return errors;
 }
 
-const ORDER = ["title", "times", "ends"];
+const ORDER = ["title", "times", "ends", "repeat"];
 /** The field to focus for an error key. */
 const fieldFor = (key: string) =>
   key === "times" || key === "ends"
@@ -200,6 +238,12 @@ type FormProps = {
   timeZone: string;
   timeZoneLabel: string;
   uploadSettings: UploadSettings;
+  /** Whether the check-in switch is on for this member. */
+  checkIn: boolean;
+  /** The date a new series ends on to start with: the last day of the term. */
+  defaultEnds: string;
+  /** For a saved date of a series: how it repeats and whether it was changed on its own. */
+  series: { words: string; changedAlone: boolean } | null;
 };
 
 /**
@@ -224,6 +268,9 @@ function FormBody({
   timeZone,
   timeZoneLabel,
   uploadSettings,
+  checkIn,
+  defaultEnds,
+  series,
   onSaved,
 }: FormProps & { onSaved: () => void }) {
   const router = useRouter();
@@ -265,6 +312,12 @@ function FormBody({
   const [signUpsLock, setSignUpsLock] = useState<When>(
     initial.signUpsLock ?? { date: "", time: null },
   );
+  const [checkInOpens, setCheckInOpens] = useState(initial.checkInOpens);
+  const [chosenCloses, setChosenCloses] = useState(initial.checkInCloses);
+  const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
+  // "Change which events?" asks first when a date of a series is saved.
+  const [asking, setAsking] = useState(false);
+  const [applyTo, setApplyTo] = useState<"this" | "following" | "all">("this");
   const [typos, setTypos] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
@@ -301,7 +354,12 @@ function FormBody({
     toFocus.current = null;
   }, [lists]);
 
+  const times = wallTimes(start, end, allDay);
+  // Until the organiser picks one, closing follows the event's times.
+  const checkInCloses = chosenCloses ?? defaultCloses(times, checkInOpens);
+  const built = buildRepeat(repeatState, start.date);
   const values = {
+    checkIn: checkIn ? { opens: checkInOpens, closes: checkInCloses } : null,
     title,
     start,
     end,
@@ -311,6 +369,7 @@ function FormBody({
     volunteerChairs,
     attendanceLimit,
     typos,
+    repeatError: "error" in built ? built.error : null,
   };
   // Checked on save, then on each change once shown.
   const errors: Errors = checked ? { ...check(values), ...refused } : refused;
@@ -390,6 +449,16 @@ function FormBody({
       document.getElementById(fieldFor(first))?.focus();
       return;
     }
+    // A date of a series asks which dates the change reaches.
+    if (saved && series) {
+      setAsking(true);
+      return;
+    }
+    await send(undefined);
+  }
+
+  async function send(scope: "this" | "following" | "all" | undefined) {
+    if (saving) return;
     setSaving(true);
     const credit = (rows: Row[]) =>
       rows.map((r) => ({
@@ -417,12 +486,21 @@ function FormBody({
       attendanceLimit: attendanceLimit.trim() ? Number(attendanceLimit) : null,
       signUpsOpen: signUpsOpen.date ? wall(signUpsOpen) : null,
       signUpsLock: signUpsLock.date ? wall(signUpsLock) : null,
+      ...(checkIn && { checkInOpens, checkInCloses }),
     };
     try {
       const result = await within15s(
         saved
-          ? update({ id: saved.id, ...fields })
-          : create({ id: newId, ...fields }),
+          ? update({
+              id: saved.id,
+              ...fields,
+              ...(scope && { applyTo: scope }),
+            })
+          : create({
+              id: newId,
+              ...fields,
+              repeat: "repeat" in built ? built.repeat : "none",
+            }),
       );
       if (result.ok) {
         setChanged(false);
@@ -478,13 +556,21 @@ function FormBody({
   );
 
   const timeError = errors.times ?? errors.ends;
-  const repeat = repeatChoices(start.date);
+  const sentence =
+    "dates" in built
+      ? seriesSentence(built.repeat, built.dates, start.date)
+      : null;
   const chosenPeople = people.filter((p) => chairIds.includes(p.id));
 
   return (
     <Page
       title={saved ? "Edit event" : "New event"}
       width="list"
+      sub={
+        series?.changedAlone && (
+          <StatusLabel>Changed for this date only</StatusLabel>
+        )
+      }
       actions={<div className="hidden gap-2 lg:flex">{buttons(false)}</div>}
     >
       <NeedsJavaScript />
@@ -597,7 +683,7 @@ function FormBody({
             </p>
           )}
 
-          <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+          <div className="mt-3 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-6">
             <label className="flex min-h-11 items-center gap-2 md:min-h-0">
               <input
                 type="checkbox"
@@ -607,18 +693,15 @@ function FormBody({
               />
               All day
             </label>
-            <Select
-              aria-label="Repeat"
-              value={repeat[0]!}
-              onChange={() => {}}
-              // Repeating events come with their own work; only the first
-              // choice can be picked until then.
-              options={repeat.map((label, i) => ({
-                value: label,
-                label,
-                disabled: i > 0,
-              }))}
-              className="md:w-[300px]"
+            <RepeatFields
+              value={repeatState}
+              onChange={edit(setRepeatState)}
+              start={start.date}
+              today={today}
+              choices={repeatChoices(start.date)}
+              sentence={sentence}
+              error={errors.repeat}
+              locked={saved ? (series?.words ?? "Does not repeat") : undefined}
             />
           </div>
         </div>
@@ -673,6 +756,17 @@ function FormBody({
                 </FieldError>
               )}
             </section>
+
+            {checkIn && (
+              <CheckInFields
+                times={times}
+                opens={checkInOpens}
+                closes={checkInCloses}
+                onOpens={edit(setCheckInOpens)}
+                onCloses={edit(setChosenCloses)}
+                errors={errors}
+              />
+            )}
           </div>
 
           {/* The right column (desktop); after the details elsewhere. */}
@@ -846,6 +940,52 @@ function FormBody({
         >
           {buttons(true)}
         </div>
+
+        <Dialog open={asking} onOpenChange={setAsking}>
+          <DialogContent
+            title="Change which events?"
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setAsking(false);
+                    void send(applyTo);
+                  }}
+                >
+                  Save changes
+                </Button>
+              </>
+            }
+          >
+            <RadioGroup
+              hideLabel
+              label="Change which events?"
+              value={applyTo}
+              onChange={setApplyTo}
+              options={[
+                {
+                  value: "this",
+                  label: "This event",
+                  hint: `Only ${format(day(initial.start.date), "EEE, MMM d")} changes.`,
+                },
+                {
+                  value: "following",
+                  label: "This and following events",
+                  hint: `${format(day(initial.start.date), "EEE, MMM d")} and every date after it.`,
+                },
+                {
+                  value: "all",
+                  label: "All events",
+                  hint: "Every date in the series.",
+                },
+              ]}
+            />
+          </DialogContent>
+        </Dialog>
 
         <Dialog open={leaving} onOpenChange={setLeaving}>
           <DialogContent

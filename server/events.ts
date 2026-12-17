@@ -1,14 +1,23 @@
 import { TZDate } from "@date-fns/tz";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, max } from "drizzle-orm";
+import {
+  checkInClosesAt,
+  checkInOpensAt,
+  type CheckInCloses,
+  type CheckInOpens,
+} from "../lib/check-in-times.ts";
 import { linkKind, type LinkKind } from "../lib/locations.ts";
+import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
 import type { Database } from "./db/index.ts";
 import {
   calendars,
+  eventAttendance,
   eventChairs,
   eventCredits,
   events,
+  eventSeries,
   eventSignUps,
   members,
   requirements,
@@ -39,15 +48,26 @@ export type SignUp = {
   cancelled: boolean;
 };
 
+/** What one member sent: a summary, or the two times. */
+export type SentAttendance = {
+  memberId: string;
+  summary: string | null;
+  arrived: string | null;
+  left: string | null;
+};
+
 export type EventDetail = {
   id: string;
   title: string;
   starts: Date;
   ends: Date;
   allDay: boolean;
-  // Every event is for everyone, once, until audiences and repeating
-  // events can be chosen.
-  repeat: "none";
+  /** How the series this date belongs to repeats; "none" for one event. */
+  repeat: "none" | Repeat;
+  seriesId: string | null;
+  /** This date of a series was changed on its own. */
+  changedAlone: boolean;
+  // Every event is for everyone until audiences can be chosen.
   whoCanSee: "everyone";
   whoCanSignUp: "everyone-who-can-see";
   organiserId: string | null;
@@ -63,6 +83,13 @@ export type EventDetail = {
   attendanceLimit: number | null;
   signUpsOpenAt: Date | null;
   signUpsLockAt: Date | null;
+  checkInOpens: CheckInOpens;
+  checkInCloses: CheckInCloses;
+  checkInOpensAt: Date;
+  checkInClosesAt: Date;
+  closedAt: Date | null;
+  /** What members sent for the closer, the latest version of each. */
+  attendance: SentAttendance[];
   locations: { text: string; note: string | null; label: LinkKind | null }[];
   descriptionHtml: string;
   mainRequirementId: string | null;
@@ -83,6 +110,12 @@ export async function getEvent(
 ): Promise<EventDetail | null> {
   const [event] = await db.select().from(events).where(eq(events.id, id));
   if (!event) return null;
+  const [series] = event.seriesId
+    ? await db
+        .select({ repeat: eventSeries.repeat })
+        .from(eventSeries)
+        .where(eq(eventSeries.id, event.seriesId))
+    : [];
   // One after another: inside a transaction they share one connection.
   const credits = await db
     .select()
@@ -103,6 +136,15 @@ export async function getEvent(
     .from(eventSignUps)
     .where(eq(eventSignUps.eventId, id))
     .orderBy(asc(eventSignUps.createdAt));
+  const attendance = await db
+    .select({
+      memberId: eventAttendance.memberId,
+      summary: eventAttendance.summary,
+      arrived: eventAttendance.arrived,
+      left: eventAttendance.left,
+    })
+    .from(eventAttendance)
+    .where(eq(eventAttendance.eventId, id));
   const rows = (kind: CreditKind) =>
     credits
       .filter((c) => c.kind === kind)
@@ -127,7 +169,9 @@ export async function getEvent(
     starts: event.startsAt,
     ends: event.endsAt,
     allDay: event.allDay,
-    repeat: "none",
+    repeat: series?.repeat ?? "none",
+    seriesId: event.seriesId,
+    changedAlone: event.changedAlone,
     whoCanSee: "everyone",
     whoCanSignUp: "everyone-who-can-see",
     organiserId: event.organiserMemberId,
@@ -144,6 +188,18 @@ export async function getEvent(
     attendanceLimit: event.attendanceLimit,
     signUpsOpenAt: event.signUpsOpenAt,
     signUpsLockAt: event.signUpsLockAt,
+    checkInOpens: event.checkInOpens as CheckInOpens,
+    checkInCloses: event.checkInCloses as CheckInCloses,
+    checkInOpensAt: checkInOpensAt(
+      { starts: event.startsAt, ends: event.endsAt },
+      event.checkInOpens as CheckInOpens,
+    ),
+    checkInClosesAt: checkInClosesAt(
+      { starts: event.startsAt, ends: event.endsAt },
+      event.checkInCloses as CheckInCloses,
+    ),
+    closedAt: event.closedAt,
+    attendance,
     locations: event.locations.map((l) => ({
       text: l.text,
       note: l.note,
@@ -156,6 +212,18 @@ export async function getEvent(
     runCredit: rows("running"),
     driverCredit: rows("driving"),
   };
+}
+
+/** How many events a series has and when its last one starts. */
+export async function seriesSummary(
+  db: Database,
+  seriesId: string,
+): Promise<{ events: number; lastStarts: Date }> {
+  const [row] = await db
+    .select({ events: count(), lastStarts: max(events.startsAt) })
+    .from(events)
+    .where(eq(events.seriesId, seriesId));
+  return { events: row!.events, lastStarts: row!.lastStarts! };
 }
 
 /** The organiser, the event's chairs and anyone who can create events may edit it. */

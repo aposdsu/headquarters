@@ -1,0 +1,102 @@
+import { and, eq } from "drizzle-orm";
+import type { Database } from "../db/index.ts";
+import { eventChairs, events, notificationChoices } from "../db/schema.ts";
+import { isOn } from "../features/check.ts";
+import { can, type Access } from "../permissions/check.ts";
+import {
+  CHANNELS,
+  SETTING_KINDS,
+  settingFor,
+  type Channel,
+  type Choices,
+  type SettingKind,
+} from "./kinds.ts";
+
+// What a member chose for each kind. Only what they changed is stored; the
+// rest starts from the kind's own default. Every notification shows in HQ
+// whatever is chosen.
+
+export async function loadChoices(
+  db: Database,
+  memberId: string,
+): Promise<Choices> {
+  const rows = await db
+    .select()
+    .from(notificationChoices)
+    .where(eq(notificationChoices.memberId, memberId));
+  const choices = Object.fromEntries(
+    SETTING_KINDS.map((k) => [k.id, { push: k.push, email: k.email }]),
+  ) as Choices;
+  for (const row of rows) {
+    const choice = choices[row.kind as SettingKind];
+    const channel = CHANNELS.find((c) => c === row.channel);
+    if (choice && channel) choice[channel] = row.enabled;
+  }
+  return choices;
+}
+
+/** Whether the member gets this kind of notification over this channel. */
+export async function wants(
+  db: Database,
+  memberId: string,
+  kind: string,
+  channel: Channel,
+): Promise<boolean> {
+  const setting = settingFor(kind);
+  // A kind with no row can't be turned off.
+  if (!setting) return true;
+  const [row] = await db
+    .select({ enabled: notificationChoices.enabled })
+    .from(notificationChoices)
+    .where(
+      and(
+        eq(notificationChoices.memberId, memberId),
+        eq(notificationChoices.kind, setting.id),
+        eq(notificationChoices.channel, channel),
+      ),
+    );
+  return row?.enabled ?? setting[channel];
+}
+
+/**
+ * The rows this member's settings page lists: not those of a switched-off
+ * feature, and the officer's ones only when they can receive them.
+ */
+export async function shownKinds(
+  db: Database,
+  access: Access,
+): Promise<SettingKind[]> {
+  const [eventsOn, requirementsOn] = await Promise.all([
+    isOn(db, "events", access),
+    isOn(db, "requirements", access),
+  ]);
+  const featureOn = { events: eventsOn, requirements: requirementsOn };
+  const runsAnEvent = eventsOn && (await organisesOrChairs(db, access));
+  return SETTING_KINDS.filter((k) => {
+    if (k.feature && !featureOn[k.feature]) return false;
+    if (!k.permission || can(access, k.permission)) return true;
+    // Whoever can close an event: also its organiser and chairs, and anyone
+    // who creates events, since they organise them.
+    return (
+      k.id === "event-to-close" && (runsAnEvent || can(access, "create-events"))
+    );
+  }).map((k) => k.id);
+}
+
+async function organisesOrChairs(
+  db: Database,
+  { memberId }: Access,
+): Promise<boolean> {
+  const [organised] = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(eq(events.organiserMemberId, memberId))
+    .limit(1);
+  if (organised) return true;
+  const [chaired] = await db
+    .select({ id: eventChairs.eventId })
+    .from(eventChairs)
+    .where(eq(eventChairs.memberId, memberId))
+    .limit(1);
+  return Boolean(chaired);
+}

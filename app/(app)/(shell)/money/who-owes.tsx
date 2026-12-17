@@ -1,0 +1,356 @@
+"use client";
+
+import { ArrowDown, ArrowUp, ListFilter, Search, X } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { CopyContacts } from "../events/[id]/copy-contacts";
+import { MemberAvatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { CheckboxRow } from "@/components/ui/checkbox";
+import { Field, fieldClass } from "@/components/ui/field";
+import { Counter } from "@/components/ui/label";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Select } from "@/components/ui/select";
+import { StatusLabel } from "@/components/ui/status-label";
+import { TYPE } from "@/components/ui/type";
+import { money } from "@/lib/money";
+import { dayDate } from "@/lib/term-dates";
+import { cn } from "@/lib/utils";
+import { dueLabel, type OwesRow } from "@/server/dues";
+
+// Who owes what: every member with what they owe, the figures right after
+// the name, searchable and filtered by status and overdue. Every member who
+// owes shows on one page. Rows open the member's account.
+
+type Show = "owe" | "paid" | "everyone";
+type Column = "name" | "owed" | "next" | "dues" | "fees" | "status";
+
+const COLUMNS: { key: Column; label: string; money?: true }[] = [
+  { key: "name", label: "Member" },
+  { key: "owed", label: "Owes", money: true },
+  { key: "next", label: "Next due" },
+  { key: "dues", label: "Dues", money: true },
+  { key: "fees", label: "Fees", money: true },
+  { key: "status", label: "Status" },
+];
+
+const value = (r: OwesRow, c: Column): string | number => {
+  switch (c) {
+    case "name":
+      return r.name.toLocaleLowerCase();
+    case "owed":
+      return r.owedCents;
+    case "next":
+      return r.nextDue ?? "9999";
+    case "dues":
+      return r.duesCents;
+    case "fees":
+      return r.feesCents;
+    case "status":
+      return r.status ?? "";
+  }
+};
+
+/** A zero is a muted dash. */
+function Cents({ cents, strong = false }: { cents: number; strong?: boolean }) {
+  if (!cents) return <span className="text-fg-muted">–</span>;
+  return <span className={cn(strong && "font-semibold")}>{money(cents)}</span>;
+}
+
+export function WhoOwes({ rows, today }: { rows: OwesRow[]; today: string }) {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [overdue, setOverdue] = useState(false);
+  const [show, setShow] = useState<Show>("owe");
+  const [sort, setSort] = useState<{ by: Column; down: boolean }>({
+    by: "owed",
+    down: true,
+  });
+
+  const statuses = useMemo(
+    () =>
+      [
+        ...new Set(rows.map((r) => r.status).filter((s): s is string => !!s)),
+      ].sort(),
+    [rows],
+  );
+  const counts = {
+    owe: rows.filter((r) => r.owedCents > 0).length,
+    paid: rows.filter((r) => r.owedCents === 0).length,
+    everyone: rows.length,
+  };
+  const term = search.trim().toLocaleLowerCase();
+  const shown = rows
+    .filter((r) =>
+      show === "owe"
+        ? r.owedCents > 0
+        : show === "paid"
+          ? r.owedCents === 0
+          : true,
+    )
+    .filter((r) => !term || r.name.toLocaleLowerCase().includes(term))
+    .filter((r) => !status || r.status === status)
+    .filter((r) => !overdue || dueLabel(r.nextDue, today) === "Overdue")
+    .sort((a, b) => {
+      const x = value(a, sort.by);
+      const y = value(b, sort.by);
+      const order = x < y ? -1 : x > y ? 1 : 0;
+      return (sort.down ? -order : order) || a.name.localeCompare(b.name);
+    });
+  const total = (pick: (r: OwesRow) => number) =>
+    shown.reduce((s, r) => s + pick(r), 0);
+  const owed = total((r) => r.owedCents);
+  const filters = Number(Boolean(status)) + Number(overdue);
+  const emails = shown.flatMap((r) => (r.email ? [r.email] : []));
+  const clear = () => {
+    setStatus("");
+    setOverdue(false);
+    setSearch("");
+  };
+
+  const header = (c: (typeof COLUMNS)[number]) => {
+    const on = sort.by === c.key;
+    return (
+      <th
+        key={c.key}
+        aria-sort={on ? (sort.down ? "descending" : "ascending") : undefined}
+        className={cn(
+          "px-4 font-semibold whitespace-nowrap",
+          c.money && "text-right",
+          c.key === "name" && "sticky left-0 z-10 bg-canvas-subtle lg:static",
+        )}
+      >
+        <button
+          type="button"
+          onClick={() =>
+            setSort(
+              on
+                ? { by: c.key, down: !sort.down }
+                : {
+                    by: c.key,
+                    down:
+                      c.key !== "name" &&
+                      c.key !== "next" &&
+                      c.key !== "status",
+                  },
+            )
+          }
+          className="inline-flex items-center gap-1 hover:text-fg-default"
+        >
+          {c.label}
+          {on &&
+            (sort.down ? (
+              <ArrowDown aria-hidden className="size-3" />
+            ) : (
+              <ArrowUp aria-hidden className="size-3" />
+            ))}
+        </button>
+      </th>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1 md:max-w-[320px]">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
+          />
+          <input
+            type="search"
+            aria-label="Search members"
+            placeholder="Search members"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className={cn(fieldClass(), "pl-9")}
+          />
+        </div>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button>
+              <ListFilter aria-hidden />
+              Filter
+              {filters > 0 && <Counter>{filters}</Counter>}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="flex w-72 flex-col gap-4 p-4">
+            <Field id="owes-status" label="Status">
+              {(props) => (
+                <Select
+                  {...props}
+                  value={status || "all"}
+                  onChange={(v) => setStatus(v === "all" ? "" : v)}
+                  options={[
+                    // Placeholder copy, not yet worded by the designer.
+                    { value: "all", label: "Any status" },
+                    ...statuses.map((s) => ({ value: s, label: s })),
+                  ]}
+                />
+              )}
+            </Field>
+            <CheckboxRow checked={overdue} onCheckedChange={setOverdue}>
+              Overdue only
+            </CheckboxRow>
+          </PopoverContent>
+        </Popover>
+      </div>
+      {filters > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {status && (
+            <Chip onRemove={() => setStatus("")} label={`Status ${status}`} />
+          )}
+          {overdue && (
+            <Chip onRemove={() => setOverdue(false)} label="Overdue only" />
+          )}
+        </div>
+      )}
+
+      <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+        <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+          <h2 className={cn(TYPE.sectionTitle, "tabular-nums")}>
+            {shown.length} {shown.length === 1 ? "member owes" : "members owe"}{" "}
+            {money(owed)}
+          </h2>
+          <span className="ml-auto flex items-center gap-2">
+            <span className="max-md:hidden">
+              <CopyContacts emails={emails} phones={[]} />
+            </span>
+            <span className={cn("text-fg-muted", TYPE.small)} id="owes-show">
+              Show
+            </span>
+            <Select
+              aria-labelledby="owes-show"
+              value={show}
+              onChange={(v) => setShow(v as Show)}
+              className="w-40"
+              options={[
+                { value: "owe", label: `Owe (${counts.owe})` },
+                { value: "paid", label: `Paid up (${counts.paid})` },
+                { value: "everyone", label: `Everyone (${counts.everyone})` },
+              ]}
+            />
+          </span>
+        </div>
+        {emails.length > 0 && (
+          <div className="border-b border-border-muted px-4 py-2 md:hidden">
+            <CopyContacts emails={emails} phones={[]} />
+          </div>
+        )}
+        {shown.length === 0 ? (
+          <p className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
+            {filters || term ? (
+              <>
+                Nothing matches these filters.
+                <button type="button" onClick={clear} className="text-link">
+                  Clear filters
+                </button>
+              </>
+            ) : show === "owe" ? (
+              "Nobody owes anything."
+            ) : (
+              // Placeholder copy, not yet worded by the designer.
+              "Nobody here."
+            )}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm leading-5">
+              <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
+                <tr className="h-9 text-left">{COLUMNS.map(header)}</tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => {
+                  const label = dueLabel(r.nextDue, today);
+                  return (
+                    <tr
+                      key={r.memberId}
+                      className="relative h-11 border-t border-border-muted tabular-nums hover:bg-control-hover"
+                    >
+                      <td className="sticky left-0 z-10 bg-canvas px-4 py-2 lg:static lg:bg-transparent">
+                        <Link
+                          href={`/money/members/${r.memberId}`}
+                          prefetch={false}
+                          className="flex items-center gap-2 whitespace-nowrap after:absolute after:inset-0"
+                        >
+                          <MemberAvatar initials={r.initials} size={24} />
+                          {r.name}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        <Cents cents={r.owedCents} strong />
+                      </td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {r.nextDue ? (
+                          <span className="flex items-center gap-2">
+                            {dayDate(r.nextDue)}
+                            {label && (
+                              <StatusLabel
+                                variant={
+                                  label === "Overdue" ? "danger" : "attention"
+                                }
+                              >
+                                {label}
+                              </StatusLabel>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-fg-muted">–</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        <Cents cents={r.duesCents} />
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        <Cents cents={r.feesCents} />
+                      </td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {r.status ?? <span className="text-fg-muted">–</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="h-11 border-t border-border-default bg-canvas-subtle font-semibold tabular-nums">
+                  <td className="sticky left-0 z-10 bg-canvas-subtle px-4 py-2 lg:static">
+                    Total
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    <Cents cents={owed} />
+                  </td>
+                  <td />
+                  <td className="px-4 py-2 text-right">
+                    <Cents cents={total((r) => r.duesCents)} />
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    <Cents cents={total((r) => r.feesCents)} />
+                  </td>
+                  <td />
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <span className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default pr-1 pl-3 text-xs">
+      {label}
+      <button
+        type="button"
+        aria-label={`Remove ${label}`}
+        onClick={onRemove}
+        className="flex size-5 items-center justify-center rounded-full hover:bg-control-hover"
+      >
+        <X aria-hidden className="size-3" />
+      </button>
+    </span>
+  );
+}

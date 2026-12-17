@@ -14,6 +14,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { useOnline } from "@/components/use-online";
 import { cn } from "@/lib/utils";
 import { recordingUrl } from "../posthog-loader";
 import { loadBugReport, sendBugReport } from "./report-bug-actions";
@@ -45,15 +46,6 @@ export function useReportBug() {
   return ready ? open : null;
 }
 
-function subscribeOnline(onChange: () => void) {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-}
-
 export function ReportBugProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
@@ -64,11 +56,7 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const [failed, setFailed] = useState<string>();
-  const online = useSyncExternalStore(
-    subscribeOnline,
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useOnline();
 
   const show = () => {
     // The last report's toast would cover the dialog's words on a phone.

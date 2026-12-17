@@ -1,0 +1,51 @@
+"use server";
+
+import { refresh } from "next/cache";
+import * as dues from "@/server/actions/dues";
+import { getDb } from "@/server/db";
+import { getRequestActor } from "@/server/request";
+
+// The Money pages' Server Actions: each calls its action for whoever is
+// signed in (the actions hold every rule), then refreshes the page it was
+// sent from so its totals follow.
+
+async function run<T extends { ok: boolean }>(
+  action: (
+    db: ReturnType<typeof getDb>,
+    actor: Awaited<ReturnType<typeof getRequestActor>>,
+    input: unknown,
+  ) => Promise<T>,
+  input: unknown,
+): Promise<T> {
+  const result = await action(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function setDues(input: unknown) {
+  return run(dues.setDues, input);
+}
+
+export async function recordPayment(input: unknown) {
+  return run(dues.recordPayment, input);
+}
+
+export async function editPayment(input: unknown) {
+  return run(dues.editPayment, input);
+}
+
+export async function removePayment(input: unknown) {
+  return run(dues.removePayment, input);
+}
+
+export async function addFee(input: unknown) {
+  return run(dues.addFee, input);
+}
+
+export async function editFee(input: unknown) {
+  return run(dues.editFee, input);
+}
+
+export async function removeFee(input: unknown) {
+  return run(dues.removeFee, input);
+}
