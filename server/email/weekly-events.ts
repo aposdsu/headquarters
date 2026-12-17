@@ -113,7 +113,6 @@ export function weeklyEventsHandlers({
         )
         .map((e) => ({
           event: e,
-          mine: e.signedUpIds.includes(person.id),
           text: line(e, e.signedUpIds.includes(person.id), settings.timeZone),
         }));
       if (!lines.length) continue;
