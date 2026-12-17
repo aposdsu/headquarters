@@ -530,14 +530,15 @@ export function ImportFlow({
                       </StatusLabel>
                     </div>
                     {details.length > 0 && (
-                      <p
-                        className={cn("break-all text-fg-muted", TYPE.small)}
-                      >
+                      <p className={cn("break-all text-fg-muted", TYPE.small)}>
                         {details.join(" · ")}
                       </p>
                     )}
                     {r.warnings.map((w) => (
-                      <p key={w} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+                      <p
+                        key={w}
+                        className={cn("mt-1 text-fg-muted", TYPE.small)}
+                      >
                         {w}
                       </p>
                     ))}
