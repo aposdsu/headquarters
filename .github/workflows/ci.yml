@@ -113,6 +113,63 @@ jobs:
             echo "::endgroup::"
           done
 
+  # A pull request runs only the acceptance specs it adds or changes, at both
+  # widths, on one runner. The merge queue runs every spec (the e2e job below)
+  # before anything lands. GitHub's free plan runs 20 jobs at once across the
+  # whole account, and the full suite on every push left jobs waiting up to 20
+  # minutes for a runner.
+  e2e-changed:
+    name: e2e (changed specs)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services: *postgres
+    steps:
+      # The pull request's merge commit, and the base it was merged onto (HEAD^1).
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+          next-cache: true
+      # --only-changed also picks every spec that imports a changed test helper.
+      # When that's most of the suite (a change to a helper every spec uses), one
+      # runner can't finish it in time, so it's left to the merge queue's six.
+      # The -alone projects run with --no-deps, since their dependencies would
+      # otherwise come back unfiltered and run the whole suite first.
+      - name: Run agency.json commands
+        run: |
+          set -euo pipefail
+          for key in install build e2e; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            if [ "$key" != e2e ]; then
+              echo "::group::$key: $cmd"
+              bash -c "$cmd"
+              echo "::endgroup::"
+              continue
+            fi
+            changed="--only-changed=HEAD^1 --pass-with-no-tests"
+            files=$(pnpm exec playwright test --list $changed --project=phone --project=desktop | sed -n 's/^Total: .* in \([0-9]*\) files\{0,1\}$/\1/p')
+            if [ "${files:-0}" -gt 20 ]; then
+              echo "::notice::This change picks $files spec files, so the merge queue runs them across six runners instead."
+              continue
+            fi
+            for projects in "--project=phone --project=desktop" "--project=phone-alone --no-deps" "--project=desktop-alone --no-deps"; do
+              echo "::group::e2e: $cmd $changed $projects"
+              bash -c "$cmd $changed $projects"
+              echo "::endgroup::"
+            done
+          done
+      - name: Keep the e2e traces when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-e2e-changed
+          path: test-results/
+
   # The Playwright acceptance tests, split across six runners. Each width is
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
@@ -122,7 +179,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -198,21 +255,26 @@ jobs:
 
   # The one required check. Runs even when a job above failed or was cancelled,
   # since a skipped required check would count as passed. A skipped job passes
-  # only when `changes` found docs and design files alone.
+  # only when `changes` found docs and design files alone, or when it's the
+  # end-to-end job meant for the other event (pull request or merge queue).
   ci:
     if: always()
-    needs: [changes, quick, e2e, screenshots]
+    needs: [changes, quick, e2e-changed, e2e, screenshots]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          EVENT: ${{ github.event_name }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          for result in $RESULTS; do
+          for pair in $(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<< "$NEEDS"); do
+            job="${pair%%=*}"; result="${pair#*=}"
             if [ "$result" = success ]; then continue; fi
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
-            echo "::error::A job didn't pass ($result). Open it above to see why."
+            if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && [ "$EVENT" = merge_group ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "$EVENT" = pull_request ]; then continue; fi
+            echo "::error::$job didn't pass ($result). Open it above to see why."
             exit 1
           done
