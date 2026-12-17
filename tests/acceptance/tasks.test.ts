@@ -124,13 +124,14 @@ async function world(at: string = PINNED) {
       termId: term.id,
     });
 
+  const target = await member();
   const creator = await grantedOnly("create-tasks");
   const actor = { memberId: creator.id };
   const base = (over: Record<string, unknown> = {}) => ({
     title: "Sign the risk waiver",
     termId: term.id,
     dueOn: "2027-03-19",
-    audience: { memberIds: [] as string[] },
+    audience: { memberIds: [target.id] },
     ...over,
   });
   const create = (over: Record<string, unknown> = {}, who = actor) =>
@@ -316,23 +317,30 @@ describe("When a task closes", () => {
   });
 
   it("Confirm a task due after its term ends closes on its due date", async () => {
-    const w = await world("2027-05-20T20:00:00Z");
+    const w = await world();
     const m = await w.member();
     const id = await w.made({
       dueOn: "2027-05-28",
       audience: { memberIds: [m.id] },
     });
+    // The task is made while the term runs; the day is checked after it ends.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-05-20T20:00:00Z"),
+    );
     expect(await w.tasks.taskClosesOn(w.db, id)).toBe("2027-05-28");
     expect((await w.own(m)).todo.map((t: any) => t.id)).toEqual([id]); // eslint-disable-line @typescript-eslint/no-explicit-any
   });
 
   it("Confirm a task past its closing date is under Closed, can't be ticked, and the action refuses without changing anything", async () => {
-    const w = await world("2027-05-30T20:00:00Z");
+    const w = await world();
     const m = await w.member();
     const id = await w.made({
       dueOn: "2027-05-28",
       audience: { memberIds: [m.id] },
     });
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-05-30T20:00:00Z"),
+    );
     const own = await w.own(m);
     expect(own.closed.map((t: any) => t.id)).toEqual([id]); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(own.todo).toEqual([]);
