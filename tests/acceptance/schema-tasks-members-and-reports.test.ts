@@ -565,6 +565,23 @@ describe("Saved reports", () => {
     }
   });
 
+  it("Confirm a saved report is private unless it is saved as shared", async () => {
+    const row = await insert(c, "saved_reports", await report());
+    expect(row.shared).toBe(false);
+    const shared = await insert(
+      c,
+      "saved_reports",
+      await report({ shared: true }),
+    );
+    expect(shared.shared).toBe(true);
+  });
+
+  it("Confirm a report must say whether it is shared", async () => {
+    expect(
+      await tryInsert(c, "saved_reports", await report({ shared: null })),
+    ).toBe(NOT_NULL);
+  });
+
   it("Confirm deleting a member deletes their saved reports", async () => {
     const values = await report();
     const row = await insert(c, "saved_reports", values);
