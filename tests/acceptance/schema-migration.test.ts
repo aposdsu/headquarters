@@ -31,6 +31,7 @@ const NEW_TABLES = [
   "event_car_riders",
   "event_minutes",
   "calendar_audiences",
+  "calendar_editors",
   "subscribed_calendar_events",
   "task_form_sections",
   "task_questions",
@@ -183,6 +184,19 @@ describe("The migration that adds the remaining tables", () => {
     const requirement = await make.requirement(db, term);
     const member = await make.member(db);
     const event = await make.event(db);
+    const editorCalendar = await make.calendar(db);
+    const otherCalendar = await make.calendar(db);
+    const editorRole = (await insert(db, "roles", { name: "Event editors" }))
+      .id;
+    await insert(db, "role_permissions", {
+      role_id: editorRole,
+      permission: "create-events",
+    });
+    const otherRole = (await insert(db, "roles", { name: "Money only" })).id;
+    await insert(db, "role_permissions", {
+      role_id: otherRole,
+      permission: "manage-dues-and-fees",
+    });
     const closedEvent = await make.event(db, {
       closed_at: "2100-01-01T12:00:00Z",
     });
@@ -242,6 +256,38 @@ describe("The migration that adds the remaining tables", () => {
       link_id: null,
       guest_answers_read_at: null,
     });
+    // Every calendar that isn't read from Google starts with one editor row
+    // for each role that holds the permission to create events.
+    const holders = (
+      await rows(
+        db,
+        "select role_id from role_permissions where permission = 'create-events'",
+      )
+    )
+      .map((r) => r.role_id)
+      .sort();
+    expect(holders).toContain(editorRole);
+    for (const calendar of [editorCalendar, otherCalendar]) {
+      const editors = await rows(
+        db,
+        "select role_id, group_id, position_id, member_id from calendar_editors where calendar_id = $1",
+        [calendar],
+      );
+      expect(editors.map((r) => r.role_id).sort()).toEqual(holders);
+      for (const row of editors) {
+        expect([row.group_id, row.position_id, row.member_id]).toEqual([
+          null,
+          null,
+          null,
+        ]);
+      }
+    }
+    expect(
+      await rows(db, "select 1 from calendar_editors where role_id = $1", [
+        otherRole,
+      ]),
+    ).toHaveLength(0);
+
     // An event closed before the migration comes out approved when it closed.
     expect(
       await one(

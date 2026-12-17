@@ -1043,3 +1043,131 @@ describe("Events read from subscribed calendars", () => {
     });
   });
 });
+
+describe("Who can edit a calendar", () => {
+  const MISSING = "00000000-0000-4000-8000-000000000042";
+  const kinds = ["role_id", "group_id", "position_id", "member_id"] as const;
+
+  async function makeRole() {
+    return (await insert(c, "roles", { name: unique("Role") })).id as string;
+  }
+  async function makeTarget(column: (typeof kinds)[number]) {
+    switch (column) {
+      case "role_id":
+        return makeRole();
+      case "group_id":
+        return make.group(c);
+      case "position_id":
+        return make.position(c);
+      default:
+        return make.member(c);
+    }
+  }
+
+  it("Confirm a calendar's editors can be a role, a group, a position or a member", async () => {
+    const calendar = await make.calendar(c);
+    for (const column of kinds) {
+      expect(
+        await tryInsert(c, "calendar_editors", {
+          calendar_id: calendar,
+          [column]: await makeTarget(column),
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it("Confirm each row of editors names exactly one target", async () => {
+    const calendar = await make.calendar(c);
+    expect(
+      await tryInsert(c, "calendar_editors", { calendar_id: calendar }),
+    ).toBe(CHECK);
+    expect(
+      await tryInsert(c, "calendar_editors", {
+        calendar_id: calendar,
+        role_id: await makeRole(),
+        member_id: await make.member(c),
+      }),
+    ).toBe(CHECK);
+    expect(
+      await tryInsert(c, "calendar_editors", {
+        calendar_id: calendar,
+        group_id: await make.group(c),
+        position_id: await make.position(c),
+      }),
+    ).toBe(CHECK);
+  });
+
+  it("Confirm an editor row can't name a calendar, role, group, position or member that doesn't exist", async () => {
+    const calendar = await make.calendar(c);
+    expect(
+      await tryInsert(c, "calendar_editors", {
+        calendar_id: MISSING,
+        member_id: await make.member(c),
+      }),
+    ).toBe(FOREIGN_KEY);
+    for (const column of kinds) {
+      expect(
+        await tryInsert(c, "calendar_editors", {
+          calendar_id: calendar,
+          [column]: MISSING,
+        }),
+      ).toBe(FOREIGN_KEY);
+    }
+  });
+
+  it("Confirm deleting a calendar, a role or a member removes that editor row", async () => {
+    const calendar = await make.calendar(c);
+    const cases: [string, (typeof kinds)[number]][] = [
+      ["roles", "role_id"],
+      ["members", "member_id"],
+    ];
+    for (const [table, column] of cases) {
+      const parent = await makeTarget(column);
+      const row = await insert(c, "calendar_editors", {
+        calendar_id: calendar,
+        [column]: parent,
+      });
+      await expectOnDelete(c, "cascade", {
+        parent: { table, where: "id = $1", params: [parent] },
+        child: {
+          table: "calendar_editors",
+          where: "id = $1",
+          params: [row.id],
+        },
+      });
+    }
+    const other = await insert(c, "calendar_editors", {
+      calendar_id: calendar,
+      group_id: await make.group(c),
+    });
+    await expectOnDelete(c, "cascade", {
+      parent: { table: "calendars", where: "id = $1", params: [calendar] },
+      child: {
+        table: "calendar_editors",
+        where: "id = $1",
+        params: [other.id],
+      },
+    });
+  });
+
+  it("Confirm a group or position can't be deleted while it can edit a calendar", async () => {
+    for (const [table, column] of [
+      ["groups", "group_id"],
+      ["positions", "position_id"],
+    ] as const) {
+      const parent = await makeTarget(column);
+      const row = await insert(c, "calendar_editors", {
+        calendar_id: await make.calendar(c),
+        [column]: parent,
+      });
+      await expectOnDelete(c, "restrict", {
+        parent: { table, where: "id = $1", params: [parent] },
+        child: {
+          table: "calendar_editors",
+          where: "id = $1",
+          params: [row.id],
+        },
+      });
+    }
+  });
+});
