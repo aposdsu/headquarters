@@ -216,7 +216,11 @@ export const scanCheckIn = defineAction({
       ),
     );
     if (distance > settings.nearMeters) {
-      return result("too-far", { distanceMeters: distance });
+      // To the nearest 100 m: enough to tell the member how far off they
+      // are, too rough to pin down the organiser by trying again and again.
+      return result("too-far", {
+        distanceMeters: Math.max(100, Math.round(distance / 100) * 100),
+      });
     }
 
     const [signUp] = await tx

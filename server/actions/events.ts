@@ -7,6 +7,9 @@ import {
   checkInProblem,
   DEFAULT_CHECK_IN_OPENS,
   defaultCloses,
+  opensChoices,
+  type CheckInCloses,
+  type CheckInOpens,
 } from "../../lib/check-in-times.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
@@ -86,9 +89,11 @@ const eventFields = z.object({
   attendanceLimit: z.int().min(1).max(100_000).nullable().default(null),
   signUpsOpen: wallClock.nullable().default(null),
   signUpsLock: wallClock.nullable().default(null),
-  checkInOpens: z.enum(CHECK_IN_OPENS).default(DEFAULT_CHECK_IN_OPENS),
-  // Left out, it's the event's own starting choice (halfway, or the first
-  // that keeps check-in open long enough).
+  // Left out by someone the check-in switch is off for. A new event then
+  // gets the starting choices, and a saved one keeps its own.
+  checkInOpens: z.enum(CHECK_IN_OPENS).optional(),
+  // Left out with opening given, it's the starting choice for that opening
+  // (halfway, or the first that keeps check-in open long enough).
   checkInCloses: z.enum(CHECK_IN_CLOSES).optional(),
 });
 type Fields = z.output<typeof eventFields>;
@@ -208,8 +213,50 @@ async function saveParts(
   }
 }
 
-/** The event row's columns from the form's fields. */
-async function columns(tx: Database, input: Fields, organiserId: string) {
+type CheckInChoice = {
+  checkInOpens: CheckInOpens;
+  checkInCloses: CheckInCloses;
+};
+
+/**
+ * When check-in opens and closes. Choices the form sent are checked against
+ * the event's times. Without them, a saved event keeps its own unless the
+ * new times rule them out, and then it gets the starting choices, as a new
+ * event does.
+ */
+function checkInChoice(
+  times: { starts: Date; ends: Date },
+  input: Fields,
+  saved: CheckInChoice | null,
+): CheckInChoice {
+  if (!input.checkInOpens && !input.checkInCloses) {
+    if (
+      saved &&
+      !checkInProblem(times, saved.checkInOpens, saved.checkInCloses)
+    ) {
+      return saved;
+    }
+    const opens =
+      saved && opensChoices(times).includes(saved.checkInOpens)
+        ? saved.checkInOpens
+        : DEFAULT_CHECK_IN_OPENS;
+    return { checkInOpens: opens, checkInCloses: defaultCloses(times, opens) };
+  }
+  const opens =
+    input.checkInOpens ?? saved?.checkInOpens ?? DEFAULT_CHECK_IN_OPENS;
+  const closes = input.checkInCloses ?? defaultCloses(times, opens);
+  const problem = checkInProblem(times, opens, closes);
+  if (problem) throw new InvalidInput(problem.field, problem.message);
+  return { checkInOpens: opens, checkInCloses: closes };
+}
+
+/** The event row's columns from the form's fields; `saved` is the event's check-in before the change. */
+async function columns(
+  tx: Database,
+  input: Fields,
+  organiserId: string,
+  saved: CheckInChoice | null = null,
+) {
   const { timeZone } = await getChapterSettings(tx);
   const at = (wall: string | null) =>
     wall === null ? null : fromWallClock(wall, timeZone);
@@ -224,11 +271,11 @@ async function columns(tx: Database, input: Fields, organiserId: string) {
           24 * 60 * 60 * 1000,
       )
     : at(input.ends)!;
-  const times = { starts: startsAt, ends: endsAt };
-  const checkInCloses =
-    input.checkInCloses ?? defaultCloses(times, input.checkInOpens);
-  const problem = checkInProblem(times, input.checkInOpens, checkInCloses);
-  if (problem) throw new InvalidInput(problem.field, problem.message);
+  const checkIn = checkInChoice(
+    { starts: startsAt, ends: endsAt },
+    input,
+    saved,
+  );
   return {
     title: input.title,
     startsAt,
@@ -244,8 +291,7 @@ async function columns(tx: Database, input: Fields, organiserId: string) {
     attendanceLimit: input.attendanceLimit,
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
-    checkInOpens: input.checkInOpens,
-    checkInCloses,
+    ...checkIn,
     updatedAt: now(),
   };
 }
@@ -313,7 +359,7 @@ export const updateEvent = defineAction({
       input.organiserId ?? event.organiserId ?? actor.memberId;
     await tx
       .update(events)
-      .set(await columns(tx, input, organiserId))
+      .set(await columns(tx, input, organiserId, event))
       .where(eq(events.id, input.id));
     await saveParts(tx, input.id, input, organiserId);
     return { id: input.id, title: input.title };
