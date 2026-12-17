@@ -25,6 +25,8 @@ type Row = {
   detail?: string;
   push: boolean;
   email: boolean;
+  /** Only email: the Push column shows a dash and the choice can't be saved. */
+  emailOnly?: true;
   /** What happened, as a notification's `kind` says it. */
   happenings: readonly string[];
   /**
@@ -94,6 +96,20 @@ const ROWS = [
     about: "your suggested events",
     feature: "events",
     permission: "suggest-events",
+  },
+  {
+    id: "weekly-events",
+    group: "events",
+    label: "This week's events",
+    detail:
+      "Every Sunday at 6:00 PM, the events you can sign up for in the coming week.",
+    push: false,
+    email: true,
+    emailOnly: true,
+    // Never a notification in HQ, only the Sunday email.
+    happenings: ["weekly-events"],
+    about: "this week's events",
+    feature: "events",
   },
   {
     id: "credit",
