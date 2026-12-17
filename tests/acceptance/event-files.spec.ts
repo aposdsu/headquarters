@@ -247,14 +247,16 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
 
   await fileInput(page).setInputFiles(pdf("Cancelled.pdf"));
   await expect(d.getByText("Cancelled.pdf").first()).toBeVisible();
-  await click(d.getByRole("button", { name: "Cancel" }));
+  await click(d.getByRole("button", { name: "Cancel", exact: true }));
   await expect(d).toBeHidden();
   await expect(MAIN(page).getByText("Cancelled.pdf")).toHaveCount(0);
 
   // Reopening starts clean, on Upload.
   await openDialog(page);
   await expect(dialog(page).getByText("Cancelled.pdf")).toHaveCount(0);
-  await click(dialog(page).getByRole("button", { name: "Cancel" }));
+  await click(
+    dialog(page).getByRole("button", { name: "Cancel", exact: true }),
+  );
   await click(MAIN(page).getByRole("button", { name: "Save changes" }));
   await expect(page).toHaveURL(new RegExp(`/events/${o.eventId}$`));
   await expect(MAIN(page).getByText("No files yet.")).toBeVisible();
@@ -511,7 +513,7 @@ test("Confirm removing a saved file from the form asks first, and Cancel keeps i
   await expect(confirm).toBeVisible();
   await expect(confirm.getByText("It's deleted for everyone.")).toBeVisible();
   await shot(page, testInfo, "remove-saved-file");
-  await click(confirm.getByRole("button", { name: "Cancel" }));
+  await click(confirm.getByRole("button", { name: "Cancel", exact: true }));
   await expect(confirm).toBeHidden();
   await expect(remove).toBeVisible();
 
