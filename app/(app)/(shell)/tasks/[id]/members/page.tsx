@@ -35,7 +35,7 @@ export default async function WhosDonePage({
   const access = await getRequestAccess();
   if (!access || !can(access, "create-tasks")) {
     return (
-      <Page title="Who's done">
+      <Page title="Who's done" width="list">
         <NoPermission />
       </Page>
     );
