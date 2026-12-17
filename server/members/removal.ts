@@ -31,7 +31,7 @@ import { loadPhotoUrls } from "./photos.ts";
 // first, so it shares removeFromChapter.
 
 /** The ids of terms that haven't ended yet: today's and any later ones. */
-async function unendedTermIds(db: Database): Promise<string[]> {
+export async function unendedTermIds(db: Database): Promise<string[]> {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const rows = await db
     .select({ id: terms.id })
@@ -110,6 +110,8 @@ export type RemovedMember = {
   removedAt: Date;
   /** Who removed them, or null for an officer since deleted. */
   removedBy: string | null;
+  /** Set once their account is deleted: when, and by whom (null for an officer since deleted). */
+  deleted: { at: Date; by: string | null } | null;
 };
 
 /** Everyone removed from the chapter, the most recently removed first. */
@@ -119,6 +121,8 @@ export async function listRemoved(db: Database): Promise<RemovedMember[]> {
       ...memberNameColumns,
       removedAt: members.removedAt,
       removedBy: members.removedByMemberId,
+      deletedAt: members.deletedAt,
+      deletedBy: members.deletedByMemberId,
     })
     .from(members)
     .where(isNotNull(members.removedAt))
@@ -126,7 +130,7 @@ export async function listRemoved(db: Database): Promise<RemovedMember[]> {
   const [names, photos] = await Promise.all([
     loadMemberNames(
       db,
-      rows.flatMap((r) => r.removedBy ?? []),
+      rows.flatMap((r) => [r.removedBy ?? [], r.deletedBy ?? []].flat()),
     ),
     loadPhotoUrls(
       db,
@@ -143,6 +147,12 @@ export async function listRemoved(db: Database): Promise<RemovedMember[]> {
       photoUrl: photos.get(r.id) ?? null,
       removedAt: r.removedAt!,
       removedBy: r.removedBy ? (names.get(r.removedBy)?.name ?? null) : null,
+      deleted: r.deletedAt
+        ? {
+            at: r.deletedAt,
+            by: r.deletedBy ? (names.get(r.deletedBy)?.name ?? null) : null,
+          }
+        : null,
     };
   });
 }

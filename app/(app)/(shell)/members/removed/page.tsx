@@ -9,15 +9,16 @@ import { countMembers, listRemoved } from "@/server/members/removal";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../settings/frame";
+import { seesRemoved } from "./count";
 import { RemovedView } from "./removed-view";
 
 // Membership's Removed tab: everyone removed from the chapter, each with
-// Restore.
+// Restore for officers who may remove members, and every deleted account.
 export const instant = false;
 export default async function RemovedPage() {
   await requireFeature("remove-members");
   const access = await getRequestAccess();
-  if (!access || !can(access, "remove-members")) {
+  if (!access || !seesRemoved(access)) {
     return (
       <Page title="Membership" width="list">
         <NoPermission />
@@ -43,9 +44,15 @@ export default async function RemovedPage() {
         name: r.name,
         initials: r.initials,
         photoUrl: r.photoUrl,
-        on: formatChapterTime(r.removedAt, settings.timeZone, "MMM d"),
-        by: r.removedBy,
+        on: formatChapterTime(
+          r.deleted?.at ?? r.removedAt,
+          settings.timeZone,
+          "MMM d",
+        ),
+        by: r.deleted ? r.deleted.by : r.removedBy,
+        deleted: !!r.deleted,
       }))}
+      canRestore={can(access, "remove-members")}
       profilesOn={rosterOn}
       counts={{
         members,
