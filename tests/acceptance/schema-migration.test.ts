@@ -183,6 +183,9 @@ describe("The migration that adds the remaining tables", () => {
     const requirement = await make.requirement(db, term);
     const member = await make.member(db);
     const event = await make.event(db);
+    const closedEvent = await make.event(db, {
+      closed_at: "2100-01-01T12:00:00Z",
+    });
     await insert(db, "event_check_ins", {
       event_id: event,
       member_id: member,
@@ -239,6 +242,24 @@ describe("The migration that adds the remaining tables", () => {
       link_id: null,
       guest_answers_read_at: null,
     });
+    // An event closed before the migration comes out approved when it closed.
+    expect(
+      await one(
+        db,
+        "select close_approved_at = closed_at as approved_with_close, close_approved_by_member_id from events where id = $1",
+        [closedEvent],
+      ),
+    ).toEqual({
+      approved_with_close: true,
+      close_approved_by_member_id: null,
+    });
+    expect(
+      (
+        await one(db, "select close_approved_at from events where id = $1", [
+          event,
+        ])
+      ).close_approved_at,
+    ).toBeNull();
     expect(
       (
         await one(

@@ -137,6 +137,126 @@ describe("Event attendance decisions", () => {
   });
 });
 
+describe("Approving the closing of an event", () => {
+  const event = (extra: Record<string, unknown> = {}) => ({
+    title: unique("Event"),
+    starts_at: "2100-01-01T10:00:00Z",
+    ends_at: "2100-01-01T11:00:00Z",
+    ...extra,
+  });
+
+  it("Confirm an event starts with no approval", async () => {
+    const row = await insert(c, "events", event());
+    expect(row.close_approved_at).toBeNull();
+    expect(row.close_approved_by_member_id).toBeNull();
+  });
+
+  it("Confirm an event can't be approved before it is closed", async () => {
+    expect(
+      await tryInsert(c, "events", event({ close_approved_at: NOW })),
+    ).toBe(CHECK);
+    expect(
+      await tryInsert(
+        c,
+        "events",
+        event({
+          close_approved_at: NOW,
+          close_approved_by_member_id: await make.member(c),
+        }),
+      ),
+    ).toBe(CHECK);
+  });
+
+  it("Confirm an approver needs a time of approval", async () => {
+    expect(
+      await tryInsert(
+        c,
+        "events",
+        event({
+          closed_at: NOW,
+          closed_by_member_id: await make.member(c),
+          close_approved_by_member_id: await make.member(c),
+        }),
+      ),
+    ).toBe(CHECK);
+  });
+
+  it("Confirm the member who closed an event can't be the one who approves it", async () => {
+    const closer = await make.member(c);
+    expect(
+      await tryInsert(
+        c,
+        "events",
+        event({
+          closed_at: NOW,
+          closed_by_member_id: closer,
+          close_approved_at: NOW,
+          close_approved_by_member_id: closer,
+        }),
+      ),
+    ).toBe(CHECK);
+  });
+
+  it("Confirm another member can approve a closed event", async () => {
+    expect(
+      await tryInsert(
+        c,
+        "events",
+        event({
+          closed_at: NOW,
+          closed_by_member_id: await make.member(c),
+          close_approved_at: NOW,
+          close_approved_by_member_id: await make.member(c),
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("Confirm a closed event can be approved with a time and no approver", async () => {
+    expect(
+      await tryInsert(
+        c,
+        "events",
+        event({
+          closed_at: NOW,
+          closed_by_member_id: await make.member(c),
+          close_approved_at: NOW,
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("Confirm deleting the approver keeps the time of approval and empties who approved", async () => {
+    const approver = await make.member(c);
+    const row = await insert(
+      c,
+      "events",
+      event({
+        closed_at: NOW,
+        closed_by_member_id: await make.member(c),
+        close_approved_at: NOW,
+        close_approved_by_member_id: approver,
+      }),
+    );
+    await expectOnDelete(c, "set null", {
+      parent: { table: "members", where: "id = $1", params: [approver] },
+      child: {
+        table: "events",
+        where: "id = $1",
+        params: [row.id],
+        column: "close_approved_by_member_id",
+      },
+    });
+    expect(
+      (
+        await one(c, "select close_approved_at from events where id = $1", [
+          row.id,
+        ])
+      ).close_approved_at,
+    ).not.toBeNull();
+  });
+});
+
 describe("Closing an event, guest answers and linked events", () => {
   it("Confirm deleting the member who closed an event keeps the event and empties who closed it", async () => {
     const closer = await make.member(c);
