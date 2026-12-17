@@ -44,6 +44,7 @@ const CHECK_FROM_MS = 7 * DAY_MS;
 
 const Anything = z.unknown();
 const Made = z.object({ id: z.string().min(1) });
+const CalendarAnswer = z.object({ summary: z.string().optional() });
 
 /** Google's id for an HQ event: its id without hyphens, which is base32hex. */
 export function googleEventId(eventId: string): string {
@@ -137,7 +138,29 @@ function createCalendar(deps: GoogleDeps): Handler {
         body: { role: "reader", scope: { type: "default" } },
       });
     });
+    // Its events go in now: their own rows ran before it existed and wait
+    // for a later delivery.
+    for (const eventId of await eventsBelongingOn(db, calendarId)) {
+      await syncEvent(db, deps, step, eventId, `event:${eventId}:`);
+    }
   };
+}
+
+/** The recent and upcoming events that belong on a calendar. */
+async function eventsBelongingOn(
+  db: Database,
+  calendarId: string,
+): Promise<string[]> {
+  const from = new Date(now().getTime() - CHECK_FROM_MS);
+  const recent = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(gt(events.endsAt, from));
+  const on: string[] = [];
+  for (const { id } of recent) {
+    if ((await eventCalendar(db, id))?.id === calendarId) on.push(id);
+  }
+  return on;
 }
 
 /** Gives the Google calendar the calendar's current name. */
@@ -305,9 +328,10 @@ async function syncEvent(
 
   const destination = target.googleCalendarId;
   if (!destination) {
-    // Only the calendar's own row makes it; this row goes out, in its turn,
-    // on a delivery after that.
+    // Only the calendar's own row makes it, on the next delivery, and puts
+    // its events in as it does.
     await queueCalendarCreate(db, target.id);
+    await deliverSoon();
     throw new Waiting("The event's calendar isn't in Google yet.");
   }
 
@@ -481,7 +505,11 @@ export async function checkGoogleCalendars(
   }
 
   const made = await db
-    .select({ id: calendars.id, googleCalendarId: calendars.googleCalendarId })
+    .select({
+      id: calendars.id,
+      name: calendars.name,
+      googleCalendarId: calendars.googleCalendarId,
+    })
     .from(calendars)
     .where(isNotNull(calendars.googleCalendarId));
   const seen = new Set<string>();
@@ -491,6 +519,20 @@ export async function checkGoogleCalendars(
     const googleCalendarId = calendar.googleCalendarId!;
     let found: GoogleEvent[];
     try {
+      // A name changed while HQ wasn't keeping Google in step.
+      const { summary } = await request(
+        db,
+        deps,
+        calendarUrl(googleCalendarId),
+        CalendarAnswer,
+      );
+      if (summary !== calendar.name) {
+        await request(db, deps, calendarUrl(googleCalendarId), Anything, {
+          method: "PATCH",
+          body: { summary: calendar.name },
+        });
+        result.repaired++;
+      }
       found = await listGoogleEvents(db, deps, googleCalendarId, from);
     } catch (error) {
       // Everything waits for the account to be connected again.

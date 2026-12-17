@@ -190,6 +190,18 @@ export async function saveRequirementCalendar(
 }
 
 /**
+ * Whether deleting a calendar in HQ should delete it from Google: while HQ
+ * keeps Google in step, and also once it's off for a calendar already made
+ * there, so no public calendar is left in Google that HQ has no record of.
+ */
+export async function googleDeleteNeeded(
+  tx: Database,
+  calendar: { googleCalendarId: string | null },
+): Promise<boolean> {
+  return calendar.googleCalendarId !== null || (await googleCalendarsOn(tx));
+}
+
+/**
  * Queues deleting the requirement's calendar from Google, before the
  * requirement and its calendar are deleted in HQ. Events other requirements
  * put on it move back to their own main requirement's calendar first.
@@ -198,12 +210,11 @@ export async function queueRequirementCalendarDelete(
   tx: Database,
   requirementId: string,
 ): Promise<void> {
-  if (!(await googleCalendarsOn(tx))) return;
   const [calendar] = await tx
     .select({ id: calendars.id, googleCalendarId: calendars.googleCalendarId })
     .from(calendars)
     .where(eq(calendars.requirementId, requirementId));
-  if (!calendar) return;
+  if (!calendar || !(await googleDeleteNeeded(tx, calendar))) return;
   const moved = await tx
     .select({ id: events.id })
     .from(events)
