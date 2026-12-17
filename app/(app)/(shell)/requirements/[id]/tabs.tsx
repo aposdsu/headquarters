@@ -4,9 +4,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 
 // One requirement's tabs, kept in the address (?tab=) so a tab can be shared
-// and survives a reload. Progress joins them once progress is shown.
+// and survives a reload.
 
-export type TabValue = "credit" | "required-amounts";
+export type TabValue = "progress" | "credit" | "required-amounts";
 
 export function RequirementTabs({
   tabs,
