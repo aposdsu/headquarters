@@ -10,6 +10,23 @@
 //                                      registered as "notification-email" in server/jobs/handlers.ts
 //   server/actions/notifications.ts    markNotificationsRead({ ids }), actOnNotification({ id, action })
 //   server/notifications/retention.ts  deleteOldNotifications(db), one of `dailyTasks`
+//
+// Choosing push and email. A member chooses them per setting kind (the ids in
+// SETTINGS below), each of which covers one or more notification `kind`s:
+//   server/notifications/preferences.ts  loadChoices(db, memberId)
+//       -> Record<settingKindId, { push: boolean; email: boolean }>, defaults applied
+//   server/actions/notification-settings.ts
+//       setNotificationChoice(db, actor, { kind: settingKindId, channel: "push" | "email", on })
+//         (any member, behind `notifications`)
+//       unsubscribeEmails(db, { token }) and resubscribeEmails(db, { token })
+//         -> { ok: true, data: { kind: settingKindId } } | { ok: false, error }
+//         (no actor, and they work whatever the switch says)
+//   server/notifications/unsubscribe.ts  unsubscribeToken(memberId, settingKindId,
+//       issuedAt?: Date) -> string, signed with BETTER_AUTH_SECRET, valid 12 months
+//   The email: List-Unsubscribe is <BETTER_AUTH_URL>/unsubscribe/<token>/one-click,
+//   and the footer's "Turn off these emails" goes to <BETTER_AUTH_URL>/unsubscribe/<token>.
+// An email is queued only when the member has that kind's email on, and the
+// choice is checked again when it's sent.
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
@@ -25,6 +42,8 @@ async function load(specifier: string): Promise<any> {
 
 const open: { close: () => Promise<void> }[] = [];
 const realUrl = process.env.BETTER_AUTH_URL;
+const realSecret = process.env.BETTER_AUTH_SECRET;
+const SECRET = "test-secret-0123456789-abcdefghijklmnop";
 afterEach(async () => {
   try {
     (await load("@root/server/clock.ts")).unpinClock();
@@ -33,6 +52,8 @@ afterEach(async () => {
   }
   if (realUrl === undefined) delete process.env.BETTER_AUTH_URL;
   else process.env.BETTER_AUTH_URL = realUrl;
+  if (realSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
+  else process.env.BETTER_AUTH_SECRET = realSecret;
   while (open.length) await open.pop()!.close();
 });
 
@@ -66,6 +87,7 @@ async function world(options: { switchOff?: boolean } = {}) {
   const clock = await load("@root/server/clock.ts");
   clock.pinClock(NOW);
   process.env.BETTER_AUTH_URL = APP_URL;
+  process.env.BETTER_AUTH_SECRET = SECRET;
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const t = await createTestDb();
@@ -96,7 +118,7 @@ async function world(options: { switchOff?: boolean } = {}) {
       key: `k-${randomUUID()}`,
       memberId,
       category: "events",
-      kind: "spot-opened",
+      kind: "event-moved",
       icon: "clock",
       text: [
         { text: "A spot opened for you at " },
@@ -227,7 +249,7 @@ describe("Sending a notification (the send function)", () => {
           key: "undone",
           memberId: w.ana.memberId,
           category: "tasks",
-          kind: "task-added",
+          kind: "task-due",
           icon: "list-checks",
           text: [{ text: "New task." }],
           href: null,
@@ -315,6 +337,7 @@ async function emailWorld() {
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     BETTER_AUTH_URL: APP_URL,
+    BETTER_AUTH_SECRET: SECRET,
   };
   await tokens.saveGoogleConnection(
     w.db,
@@ -593,5 +616,338 @@ describe("Keeping 12 months", () => {
     expect((await w.rows()).map((r: Row) => r.id).sort()).toEqual(
       [keep.id, recent.id].sort(),
     );
+  });
+});
+
+// --- choosing push and email -------------------------------------------------------
+
+// Each setting kind: what push and email start as, and the notification kinds it covers.
+const SETTINGS: Record<
+  string,
+  { push: boolean; email: boolean; kinds: string[] }
+> = Object.fromEntries(
+  (
+    [
+      ["event-changed", true, true, ["event-moved"]],
+      ["event-cancelled", true, true, ["event-cancelled"]],
+      ["event-deleted", true, true, ["event-deleted"]],
+      ["sign-up", true, false, ["sign-up-confirmed", "spot-opened"]],
+      [
+        "suggestion-answered",
+        true,
+        true,
+        ["suggestion-approved", "suggestion-declined"],
+      ],
+      [
+        "credit",
+        false,
+        false,
+        [
+          "attendance-approved",
+          "attendance-rejected",
+          "attendance-excused",
+          "credit-added",
+          "credit-removed",
+        ],
+      ],
+      ["behind", true, true, ["falling-behind"]],
+      ["task-added", true, false, ["task-added"]],
+      ["task-due", true, true, ["task-due", "task-overdue"]],
+      ["form-answered", true, false, ["form-approved", "form-sent-back"]],
+      ["dues", true, true, ["dues", "late-fee"]],
+      ["store-order", false, true, ["store-order-paid"]],
+      ["announcement", false, false, ["announcement"]],
+      ["minutes", false, false, ["minutes-posted", "minutes-updated"]],
+      ["file-added", false, false, ["file-added"]],
+      ["file-broken", true, true, ["file-stopped-opening"]],
+      ["event-to-close", true, false, ["event-to-close"]],
+      ["form-to-approve", true, false, ["form-to-approve"]],
+      ["event-suggested", true, false, ["event-suggested"]],
+    ] as [string, boolean, boolean, string[]][]
+  ).map(([id, push, email, kinds]) => [id, { push, email, kinds }]),
+);
+const CHANNELS = ["push", "email"] as const;
+
+type Choices = Record<string, { push: boolean; email: boolean }>;
+type World = Awaited<ReturnType<typeof world>>;
+
+const choices = async (w: World, memberId: string): Promise<Choices> =>
+  (await load("@root/server/notifications/preferences.ts")).loadChoices(
+    w.db,
+    memberId,
+  );
+
+async function choose(
+  w: World,
+  actor: { memberId: string } | null,
+  kind: string,
+  channel: string,
+  on: unknown,
+) {
+  const { setNotificationChoice } = await load(
+    "@root/server/actions/notification-settings.ts",
+  );
+  return setNotificationChoice(w.db, actor, { kind, channel, on });
+}
+
+/** Sends one notification of this kind that asks for an email, and says whether one was queued. */
+async function emailQueuedFor(w: World, memberId: string, kind: string) {
+  const { id } = await w.sendTo(memberId, {
+    kind,
+    email: { subject: "Something happened" },
+  });
+  return (await w.outboxRows()).some(
+    (r: { key: string }) => r.key === `notification-email:${id}`,
+  );
+}
+
+describe("Choosing push and email for each kind", () => {
+  it("Confirm a member who has chosen nothing has every kind's starting push and email", async () => {
+    const w = await world();
+    const mine = await choices(w, w.ana.memberId);
+    for (const [id, { push, email }] of Object.entries(SETTINGS))
+      expect(mine[id], id).toEqual({ push, email });
+  });
+
+  it("Confirm every kind, cancellations and money included, can have push and email turned off and on again, saved for that member alone", async () => {
+    const w = await world();
+    for (const [id, start] of Object.entries(SETTINGS)) {
+      for (const channel of CHANNELS) {
+        const other = channel === "push" ? "email" : "push";
+        for (const on of [false, true]) {
+          expect(
+            await choose(w, w.ana, id, channel, on),
+            `${id} ${channel} ${on}`,
+          ).toMatchObject({ ok: true });
+          const saved = (await choices(w, w.ana.memberId))[id];
+          expect(saved[channel], `${id} ${channel}`).toBe(on);
+          // Push was switched off and on again before email is touched.
+          expect(saved[other], `${id} ${other} is left alone`).toBe(
+            channel === "push" ? start.email : true,
+          );
+        }
+      }
+    }
+    const his = await choices(w, w.ben.memberId);
+    for (const [id, { push, email }] of Object.entries(SETTINGS))
+      expect(his[id], id).toEqual({ push, email });
+  });
+
+  it("Confirm saving a choice writes one audit entry, and is refused for an unknown kind or channel, when signed out and while notifications are off", async () => {
+    const w = await world();
+    const before = await w.audits();
+    expect(await choose(w, w.ana, "dues", "email", false)).toMatchObject({
+      ok: true,
+    });
+    expect(await w.audits()).toBe(before + 1);
+
+    for (const [kind, channel, on] of [
+      ["no-such-kind", "email", false],
+      ["dues", "sms", false],
+      ["dues", "email", "no"],
+    ] as const)
+      expect(await choose(w, w.ana, kind, channel, on)).toMatchObject({
+        ok: false,
+        error: "invalid-input",
+      });
+    expect(await choose(w, null, "dues", "email", true)).toEqual({
+      ok: false,
+      error: "not-signed-in",
+    });
+    expect(await w.audits()).toBe(before + 1);
+    expect((await choices(w, w.ana.memberId)).dues.email).toBe(false);
+
+    const off = await world({ switchOff: true });
+    expect(await choose(off, off.ana, "dues", "email", false)).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    expect((await choices(off, off.ana.memberId)).dues.email).toBe(true);
+  });
+});
+
+describe("A kind turned off for email", () => {
+  it("Confirm with email off everything still shows in HQ and nothing is emailed, and turning one kind on emails everything it covers", async () => {
+    const w = await world();
+    for (const id of Object.keys(SETTINGS))
+      await choose(w, w.ana, id, "email", false);
+    const all = Object.values(SETTINGS).flatMap((s) => s.kinds);
+    for (const kind of all)
+      expect(await emailQueuedFor(w, w.ana.memberId, kind), kind).toBe(false);
+    expect(await w.rows()).toHaveLength(all.length);
+
+    // Only one kind is on at a time, so a notification filed under the wrong
+    // setting shows up.
+    for (const [id, { kinds }] of Object.entries(SETTINGS)) {
+      await choose(w, w.ana, id, "email", true);
+      for (const kind of kinds)
+        expect(await emailQueuedFor(w, w.ana.memberId, kind), kind).toBe(true);
+      await choose(w, w.ana, id, "email", false);
+    }
+  });
+
+  it("Confirm with nothing chosen, only the kinds that start with email on are emailed", async () => {
+    const w = await world();
+    for (const { email, kinds } of Object.values(SETTINGS))
+      for (const kind of kinds)
+        expect(await emailQueuedFor(w, w.ana.memberId, kind), kind).toBe(email);
+  });
+
+  it("Confirm an email queued before the member turned that kind off is not sent", async () => {
+    const w = await emailWorld();
+    await w.sendTo(w.ana.memberId, {
+      kind: "event-cancelled",
+      email: { subject: "Cancelled" },
+    });
+    expect(await w.outboxRows()).toHaveLength(1);
+    await choose(w, w.ana, "event-cancelled", "email", false);
+
+    expect(await w.deliver()).toMatchObject({ failed: 0 });
+    expect(w.accepted()).toHaveLength(0);
+    expect((await w.outboxRows())[0].done_at).not.toBeNull();
+    expect(await w.rows()).toHaveLength(1);
+  });
+});
+
+// --- unsubscribing -----------------------------------------------------------------
+
+async function unsubscribing() {
+  const actions = await load("@root/server/actions/notification-settings.ts");
+  const { unsubscribeToken } = await load(
+    "@root/server/notifications/unsubscribe.ts",
+  );
+  return {
+    unsubscribe: (w: World, token: string) =>
+      actions.unsubscribeEmails(w.db, { token }),
+    resubscribe: (w: World, token: string) =>
+      actions.resubscribeEmails(w.db, { token }),
+    token: unsubscribeToken as (
+      memberId: string,
+      kind: string,
+      issuedAt?: Date,
+    ) => string,
+  };
+}
+
+/** The token with one character changed, well inside it (negative counts from the end). */
+function changed(token: string, at: number) {
+  const i = at < 0 ? token.length + at : at;
+  return (
+    token.slice(0, i) + (token[i] === "A" ? "B" : "A") + token.slice(i + 1)
+  );
+}
+
+describe("The unsubscribe link in a notification email", () => {
+  it("Confirm the link in an email turns that kind's email off, and only that, and undoing it turns it back on", async () => {
+    const w = await emailWorld();
+    const u = await unsubscribing();
+    await w.sendTo(w.ana.memberId, {
+      kind: "event-cancelled",
+      email: { subject: "Cancelled: Trivia night" },
+    });
+    await w.deliver();
+
+    const [message] = w.accepted();
+    const base = `${APP_URL}/unsubscribe/`;
+    expect(message.h["list-unsubscribe-post"]).toBe(
+      "List-Unsubscribe=One-Click",
+    );
+    const header = /<([^>]+)>/.exec(message.h["list-unsubscribe"] ?? "")?.[1];
+    expect(header, "the List-Unsubscribe header").toBeTruthy();
+    expect(header!.startsWith(base), header).toBe(true);
+    expect(header!.endsWith("/one-click"), header).toBe(true);
+    const oneClick = header!.slice(base.length, -"/one-click".length);
+
+    const part = (type: string) =>
+      message.parts.find((p: { type: string }) => p.type === type)!
+        .text as string;
+    const html = part("text/html");
+    const page =
+      /<a\s[^>]*href="([^"]+)"[^>]*>\s*Turn off these emails\s*<\/a>/.exec(
+        html,
+      )?.[1];
+    expect(page, 'the "Turn off these emails" link').toBeTruthy();
+    expect(page!.startsWith(base), page).toBe(true);
+    const token = page!.slice(base.length);
+    expect(token).not.toContain("/");
+    expect(part("text/plain")).toContain(page!);
+    expect(html).toMatch(
+      /<a\s[^>]*href="https:\/\/hq\.example\.test\/settings\/notifications(\?[^"]*)?"/,
+    );
+
+    expect(await u.unsubscribe(w, token)).toMatchObject({
+      ok: true,
+      data: { kind: "event-cancelled" },
+    });
+    const mine = await choices(w, w.ana.memberId);
+    expect(mine["event-cancelled"]).toEqual({ push: true, email: false });
+    expect(mine["event-changed"]).toEqual({ push: true, email: true });
+    expect((await choices(w, w.ben.memberId))["event-cancelled"].email).toBe(
+      true,
+    );
+    expect(await emailQueuedFor(w, w.ana.memberId, "event-cancelled")).toBe(
+      false,
+    );
+
+    expect(await u.resubscribe(w, oneClick)).toMatchObject({
+      ok: true,
+      data: { kind: "event-cancelled" },
+    });
+    expect((await choices(w, w.ana.memberId))["event-cancelled"].email).toBe(
+      true,
+    );
+  });
+
+  it("Confirm an unsubscribe link works for 12 months and not after", async () => {
+    const w = await world();
+    const u = await unsubscribing();
+    const ago = (days: number) => new Date(NOW.getTime() - days * DAY);
+
+    const old = u.token(w.ana.memberId, "dues", ago(400));
+    expect((await u.unsubscribe(w, old)).ok).toBe(false);
+    expect((await choices(w, w.ana.memberId)).dues.email).toBe(true);
+
+    const recent = u.token(w.ana.memberId, "dues", ago(330));
+    expect((await u.unsubscribe(w, recent)).ok).toBe(true);
+    expect((await choices(w, w.ana.memberId)).dues.email).toBe(false);
+    expect((await u.resubscribe(w, old)).ok).toBe(false);
+    expect((await choices(w, w.ana.memberId)).dues.email).toBe(false);
+  });
+
+  it("Confirm a changed or made-up unsubscribe link is refused and changes nothing", async () => {
+    const w = await world();
+    const u = await unsubscribing();
+    const real = u.token(w.ana.memberId, "dues");
+    process.env.BETTER_AUTH_SECRET = "another-secret-0123456789-abcdefghij";
+    const forged = u.token(w.ana.memberId, "dues");
+    process.env.BETTER_AUTH_SECRET = SECRET;
+    const bad = [
+      changed(real, 0),
+      changed(real, -10),
+      real.slice(0, -10),
+      forged,
+      "not-a-link",
+      "",
+    ];
+
+    for (const token of bad)
+      expect((await u.unsubscribe(w, token)).ok, token).toBe(false);
+    expect((await choices(w, w.ana.memberId)).dues.email).toBe(true);
+
+    expect((await u.unsubscribe(w, real)).ok).toBe(true);
+    for (const token of bad)
+      expect((await u.resubscribe(w, token)).ok, token).toBe(false);
+    expect((await choices(w, w.ana.memberId)).dues.email).toBe(false);
+  });
+
+  it("Confirm an unsubscribe link still works while notifications are switched off", async () => {
+    const w = await world({ switchOff: true });
+    const u = await unsubscribing();
+    const token = u.token(w.ana.memberId, "dues");
+    expect(await u.unsubscribe(w, token)).toMatchObject({
+      ok: true,
+      data: { kind: "dues" },
+    });
+    expect((await choices(w, w.ana.memberId)).dues.email).toBe(false);
   });
 });

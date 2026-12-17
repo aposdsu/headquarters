@@ -10,6 +10,7 @@ import { FEATURES, type Feature } from "@/server/features/list";
 import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
+import { memberRecordsVisits } from "@/server/recording";
 import { getRequestAccess } from "@/server/request";
 import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
@@ -22,7 +23,9 @@ import { timeZoneSummary } from "@/lib/time-zones";
 export type SettingsGroup = {
   slug:
     | "account"
+    | "notifications"
     | "google-calendar"
+    | "privacy"
     | "general"
     | "menu"
     | "terms"
@@ -36,6 +39,8 @@ export type SettingsGroup = {
   href: string;
   icon:
     | "shield"
+    | "bell"
+    | "eye"
     | "calendar"
     | "settings"
     | "panel-left"
@@ -73,6 +78,17 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   const on = await featuresOn(access);
+  if (on("notifications")) {
+    groups.push({
+      slug: "notifications",
+      section: "You",
+      label: "Notifications",
+      href: "/settings/notifications",
+      icon: "bell",
+      // Turning push on for a device comes with push itself, so it's off.
+      summary: "Push is off for this device",
+    });
+  }
   // Google Calendar shows only while calendar-reading is on.
   if (on("calendar-reading")) {
     const connection = await getCalendarConnection(db, access.memberId);
@@ -87,6 +103,15 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
         : "Not connected",
     });
   }
+  const records = await memberRecordsVisits(db, access.memberId);
+  groups.push({
+    slug: "privacy",
+    section: "You",
+    label: "Privacy",
+    href: "/settings/privacy",
+    icon: "eye",
+    summary: `Recording your visits is ${records ? "on" : "off"}`,
+  });
   if (!on("chapter-setup")) return groups;
   if (can(access, "change-chapter-settings")) {
     groups.push({
