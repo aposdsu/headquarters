@@ -500,9 +500,12 @@ ALTER TABLE "tasks" ADD CONSTRAINT "tasks_how" CHECK ("tasks"."how" in ('tick', 
 UPDATE "events" SET "close_approved_at" = "closed_at" WHERE "closed_at" IS NOT NULL;--> statement-breakpoint
 -- Editing moves from "Create events" to each calendar's editors. Every role
 -- holding Create events becomes an editor of every calendar, so nobody loses
--- access they have now.
+-- access they have now. The starter Chair role is left out: chairs edit only
+-- their own events, and only when the chapter allows it. Nothing marks that
+-- role but the name an earlier migration gave it.
 INSERT INTO "calendar_editors" ("calendar_id", "role_id")
 SELECT "calendars"."id", "role_permissions"."role_id"
 FROM "calendars" CROSS JOIN "role_permissions"
 WHERE "role_permissions"."permission" = 'create-events'
-  AND "calendars"."subscribed_google_id" IS NULL;
+  AND "calendars"."subscribed_google_id" IS NULL
+  AND "role_permissions"."role_id" NOT IN (SELECT "id" FROM "roles" WHERE "name" = 'Chair');
