@@ -623,7 +623,7 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 | Ticket | Milestone | Epic | Waits on |
 |---|---|---|---|
 | Calendars settings page and who can see each calendar | 2 | #17 Calendar | #404 (#119's views), the audience resolver enabler |
-| Subscribed calendars | 2 | #17 Calendar | The Calendars settings ticket; **blocked** on the client's answer about the read-only Google permission (`docs/adr/0016-reading-calendars-shared-with-the-chapter.md`). Its tables still go in the schema pull request. |
+| Subscribed calendars | 2 | #17 Calendar | The Calendars settings ticket. The read-only Google permission was chosen on 2026-12-10 (Decisions needed, question 35); its switch goes on once an admin reconnects HQ's calendar account to grant it. |
 | Folders in shared files | 3 | #19 Telling people things and documents | #139 |
 | Stars in shared files | 3 | #19 Telling people things and documents | Folders in shared files |
 
@@ -687,7 +687,7 @@ Answered already, so not asked: who creates the dues task (the brief's "ticks of
 
 ### Tickets that need no Data and API section
 
-- **Milestone 1:** #59 PostHog check, #60 Google accounts and real email, #61 Google sign-in on the live site, #62 Google's branding check, #64 R2 in production, #115 Google's calendar-reading review: checks and submissions on the live services, no tables or actions. #409 (how migrations are numbered) is on hold until after launch: the schema pull request is one migration landed by one session, and slices add none, so nothing collides. #380, #401, #408 are bugs.
+- **Milestone 1:** #59 PostHog check, #60 Google accounts and real email, #61 Google sign-in on the live site, #62 Google's branding check, #64 R2 in production, #115 Google's calendar-reading review: checks and submissions on the live services, no tables or actions. #409 (how migrations are numbered) is on hold until after launch: the schema pull request is one migration landed by one session, and slices add none, so nothing collides. #380, #401, #408 are bugs. #415 (landing a ready pull request within 30 minutes) is CI.
 - **Milestone 2:** #165 (Google's second review) and #383 (tests only).
 - **Milestone 3:** #143 (a script that records what Drive answers).
 - **Milestone 4:** #65 Launch check (gains the squash step in the build plan), #82 Full test import (uses `invitations.import`).
@@ -814,17 +814,17 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 #### #102 Tasks HQ adds on its own (switch `tasks`)
 
-- **Tables read:** `events`, `event_check_ins`, `event_attendance`, `event_chairs`, `tasks`.
-- **Tables added:** none: worked out when read.
+- **Tables read:** `events` (`closed_at`, `closed_by_member_id`), `event_check_ins`, `event_attendance` (`updated_at`), `event_chairs`, `tasks`.
+- **Tables added:** none: worked out when read, from columns that already exist or are planned.
 - **Server functions:** none.
-- **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member checked in, the event ended, no attendance submitted, not closed) and "Close {event}" (the event is waiting to close and the member is its organiser or a chair; question 4). Each disappears when its condition does.
+- **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member checked in, the event ended, no attendance submitted, not closed) and "Close {event}" (the event is waiting to close and the member is its organiser or a chair; question 4). Each ticks itself off and shows under Done with when and who: Submit attendance once the member's `event_attendance` row exists (its `updated_at`, by them), Close once `events.closed_at` is set (by `closed_by_member_id`). A Submit attendance task whose event closed first shows under Closed.
 - **Routes:** `/tasks`, home's My tasks.
 
 #### #126 The dues task ticks itself off (switch `dues`)
 
 - **Tables read:** `dues_terms`, `dues_amounts`, `member_dues`, `fees`, `member_fees`, `late_fees`, `dues_payments`, `tasks`, `task_completions`.
 - **Tables added:** `tasks.how` check adds 'dues'; `tasks.dues_term_id` → terms, null, unique (one dues task per term).
-- **Server functions:** `dues.set` creates or updates the term's dues task (audience: the account types with a `dues_amounts` row; due on `dues_terms.due_on`). A helper `syncDuesTask(tx, memberId, termId)` in `server/tasks.ts` writes or deletes the member's `task_completions` row from `loadAccounts` while the task is open; `dues.record-payment`, `.edit-payment`, `.remove-payment`, `.change` and `.put-back` call it.
+- **Server functions:** `dues.set` creates or updates the term's dues task (audience: the account types with a `dues_amounts` row; due on `dues_terms.due_on`). A helper `syncDuesTask(tx, memberId, termId)` in `server/tasks.ts` writes or deletes the member's `task_completions` row from `loadAccounts` while the task is open. Every action that changes what a member owes or has paid calls it for the members it touches, since a payment covers the soonest-due charge first: `dues.set`, `.record-payment`, `.edit-payment`, `.remove-payment`, `.add-fee`, `.edit-fee`, `.remove-fee`, `.change`, `.put-back`, and the late-fee job (#127).
 - **Queries:** none new.
 - **Routes:** none new.
 
@@ -863,7 +863,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 - **Tables read:** `events`, `event_sign_ups`, `tasks`, `task_completions`, `credits`, `requirement_targets`, `notifications`.
 - **Tables added:** none: each reminder's `scheduled_job` key (`event-reminder:<eventId>`, `task-due:<taskId>`, `task-overdue:<taskId>`) and `notifications.key` (with the member id) make retries send once.
-- **Jobs:** event reminders before the event (question 5); tasks 3 days before the due date and the day after it, to members not done; the daily sweep sends falling-behind (once when a requirement turns behind, then at most every 7 days, never in the first 3 weeks of term) and the end-of-term "You're behind" email once per member per term (`notifications.key = behind-email:<termId>:<memberId>`).
+- **Jobs:** event reminders before the event (question 5), under a new kind `event-reminder` in `server/notifications/kinds.ts` (its label and wording come from the Designer Agent: `DESIGN.md` has none yet); tasks 3 days before the due date and the day after it, to members not done; the daily sweep sends falling-behind (once when a requirement turns behind, then at most every 7 days, never in the first 3 weeks of term) and the end-of-term "You're behind" email once per member per term (`notifications.key = behind-email:<termId>:<memberId>`).
 - **Routes:** none.
 
 #### #137 Home page built from blocks (switch `home-page`)
@@ -1027,7 +1027,7 @@ Built on the paused branch `feat/131-chapter-store` (commit 35d93233 and after);
   - `store_item_sizes`: `id`; `item_id` → store_items cascade; `size` text ('' for a one-size item); `price_cents` > 0; `position` smallint; unique (`item_id`, `size`).
   - `store_orders`: `id` (the form's key); `number` integer identity from 1001, unique (what the member writes in their payment's note); `member_id` → members cascade; `item_id` → store_items; `item_name`, `size`, `quantity` > 0 and `total_cents` > 0, copied when ordered so a later item change never changes an order; `status` 'not-paid', 'paid' or 'picked-up'; `ordered_at`, `paid_at`, `picked_up_at`. Indexes on `member_id` and `item_id`.
   - Chapter setting key `venmoAccount`.
-- **Server functions** (`store.ts`, permission manage-dues-and-fees unless marked; question 3): `store.create-item({ id, name, description?, photoFileId?, sizes })`, `store.update-item`, `store.delete-item` (refused once it has orders), `store.place-order({ id, itemId, size, quantity })` · any-member (at most 20), `store.mark-paid`, `store.mark-not-paid`, `store.mark-picked-up`, `store.mark-not-picked-up` (one order or several), `store.set-venmo-account`.
+- **Server functions** (`store.ts`, permission manage-dues-and-fees unless marked; question 3): `store.create-item({ id, name, description?, photoFileId?, sizes })`, `store.update-item`, `store.delete-item` (refused once it has orders), `store.place-order({ id, itemId, size, quantity })` · any-member (at most 20), `store.mark-paid` (tells the member, kind `store-order` with the happening `store-order-paid`), `store.mark-not-paid`, `store.mark-picked-up`, `store.mark-not-picked-up` (one order or several), `store.set-venmo-account`.
 - **Queries** (`server/store.ts`): the items a member sees (hidden ones only for store managers), one item, one order (its member or store managers), the orders list filtered by status, the member's own orders. `/owe` lists unpaid orders apart from dues.
 - **Routes:** `/store`, `/store/new`, `/store/[id]`, `/store/[id]/edit`, `/store/orders/[id]`; the Venmo account on `/settings/chapter/money`.
 
