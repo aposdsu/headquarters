@@ -30,11 +30,13 @@ async function load(specifier: string): Promise<any> {
 const ROOT = join(__dirname, "..", "..");
 const SYSTEM_DIR = join(ROOT, "app", "(app)", "system");
 
-function pages(dir: string): string[] {
+// Every page, and every layout below the top one (which decides between the
+// system admin's shell and the chapter's through systemPageAccess itself).
+function pages(dir: string, top = true): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory()
-      ? pages(join(dir, e.name))
-      : e.name === "page.tsx"
+      ? pages(join(dir, e.name), false)
+      : e.name === "page.tsx" || (e.name === "layout.tsx" && !top)
         ? [join(dir, e.name)]
         : [],
   );
@@ -46,7 +48,7 @@ const routeOf = (file: string) => {
 };
 
 describe("every /system page checks access itself", () => {
-  it("Confirm every page under /system calls requireSystemPage with its own path before anything else", () => {
+  it("Confirm every page and nested layout under /system calls requireSystemPage with its own path before anything else", () => {
     const found = pages(SYSTEM_DIR);
     expect(found.length).toBeGreaterThanOrEqual(10);
     const problems: string[] = [];
@@ -54,14 +56,18 @@ describe("every /system page checks access itself", () => {
       const route = routeOf(file);
       const src = readFileSync(file, "utf8");
       const call = `await requireSystemPage("${route}")`;
-      const at = src.indexOf(call);
+      // Helpers above the default export may read; the export's own first
+      // await is what counts.
+      const start = src.search(/export default\b/);
+      const body = start < 0 ? "" : src.slice(start);
+      const at = body.indexOf(call);
       if (at < 0) {
         problems.push(
           `${route} (${relative(ROOT, file)}) must start with ${call}, imported from "@/server/system-page-access".`,
         );
         continue;
       }
-      if (/\bawait\b|getDb\(|getRequestActor\(/.test(src.slice(0, at)))
+      if (/\bawait\b|getDb\(|getRequestActor\(/.test(body.slice(0, at)))
         problems.push(
           `${route} (${relative(ROOT, file)}) reads something before requireSystemPage; make ${call} the first thing the page does.`,
         );
