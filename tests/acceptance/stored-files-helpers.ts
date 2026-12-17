@@ -59,22 +59,54 @@ export async function openFiles(page: Page, find?: string, query = "") {
   }
 }
 
-/** Chooses an option of a select or a combobox, by its label. */
+/** Opens the Filter panel (its button carries a counter once filters are on). */
+export async function openFilter(page: Page) {
+  await click(page.getByRole("button", { name: /^Filter/ }));
+  const panel = page.getByRole("dialog");
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Closes the panel, so the rows behind it are reachable again. */
+export async function closeFilter(page: Page) {
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+}
+
+/**
+ * Chooses an option of a native select by its label. Kind and Status are in the
+ * Filter panel, which is opened and closed around the choice; "Rows per page"
+ * stays on the page under the table.
+ */
 export async function pick(page: Page, field: string, option: RegExp | string) {
-  const control = page.getByRole("combobox", { name: field });
-  if ((await control.evaluate((el) => el.tagName)) === "SELECT") {
-    await control.selectOption({
-      label:
-        typeof option === "string"
-          ? option
-          : (await control.locator("option").allInnerTexts())
-              .find((o) => option.test(o.trim()))!
-              .trim(),
-    });
-    return;
-  }
-  await click(control);
-  await click(page.getByRole("option", { name: option }));
+  const inPanel = field !== "Rows per page";
+  const scope = inPanel ? await openFilter(page) : page;
+  const control = scope.getByRole("combobox", { name: field });
+  const labels = (await control.locator("option").allInnerTexts()).map((o) =>
+    o.trim(),
+  );
+  const label = labels.find((o) =>
+    typeof option === "string" ? o === option : option.test(o),
+  );
+  expect(label, `${field} offers ${String(option)}: ${labels}`).toBeDefined();
+  await control.selectOption({ label });
+  if (inPanel) await closeFilter(page);
+}
+
+/** Sets "Uploaded before" to the 15th of last month, through the date picker. */
+export async function uploadedBeforeLastMonth(page: Page) {
+  const panel = await openFilter(page);
+  await click(panel.getByRole("button", { name: /^Uploaded before date/ }));
+  await click(page.getByRole("button", { name: "Previous month" }));
+  const now = new Date();
+  const last = new Date(now.getFullYear(), now.getMonth() - 1, 15);
+  const month = last.toLocaleString("en-US", { month: "short" });
+  await click(
+    page.getByRole("button", { name: new RegExp(`^\\w{3}, ${month} 15$`) }),
+  );
+  await closeFilter(page);
 }
 
 /** What is in R2 now (the fake's own list of keys). */

@@ -28,6 +28,7 @@ import {
   main,
   openFiles,
   pick,
+  uploadedBeforeLastMonth,
   r2Keys,
   rowMenu,
   search,
@@ -49,7 +50,8 @@ import {
 // back. The logo is chapter-wide, so its test is in stored-files.alone.spec.ts.
 //
 // Assumed on the screens, where the design gives no exact accessible name:
-// - the page's h1 is "Stored files"; the way back is a link named "System";
+// - the page's h1 is "Stored files"; the way back is a link named "System" on
+//   desktop (the app bar's back on phones and tablets);
 // - the storage meter is role="meter" named "Files stored"; the By kind box is a
 //   section with the h2 "By kind", one row per kind with its label, count and size;
 // - on desktop the table has column headers Name, Kind, Belongs to, Size,
@@ -57,8 +59,9 @@ import {
 //   and no rows-per-page (Show more instead), so sorting and paging are checked
 //   on desktop only;
 // - the search field is a searchbox named "Search ..."; Kind, Status and
-//   "Uploaded before" are a combobox, a combobox and a date field of those
-//   labels; "Show deleted" is a checkbox;
+//   "Uploaded before" are in the Filter panel (the "Filter" button): two native
+//   selects ("Any kind", "Any status") and a date picker whose button is named
+//   "Uploaded before date, ..."; "Show deleted" is a checkbox;
 // - a row's "..." is a button whose name starts with "More" (as "More for X");
 //   its menu items are menuitems; a row's checkbox is a checkbox in the row;
 // - the bulk bar reads "N selected" with a button "Delete N files...";
@@ -119,9 +122,11 @@ test("Confirm the system admin opens Stored files from the System page and sees 
       await expect(
         page.getByRole("meter", { name: /Files stored/ }),
       ).toBeVisible();
-      await expect(
-        main(page).getByRole("link", { name: "System" }),
-      ).toBeVisible();
+      // The way back is the frame's parent link on desktop; phones use the app bar.
+      if (!isPhone(page))
+        await expect(
+          main(page).getByRole("link", { name: "System" }),
+        ).toHaveAttribute("href", "/system");
 
       const kinds = box(page, "By kind");
       await expect(kinds).toBeVisible();
@@ -263,16 +268,16 @@ test("Confirm search finds names and what files belong to, and the Kind, Status 
       await pick(page, "Kind", /^Event files?$/);
       await expect(entries(page, t)).toHaveCount(1);
       await expect(entry(page, t)).toContainText(`Doc ${t}.pdf`);
-      await pick(page, "Kind", /^(All|Any|All kinds)/);
+      await pick(page, "Kind", "Any kind");
       await expect(entries(page, t)).toHaveCount(2);
 
       await pick(page, "Status", "Not in use");
       await expect(entries(page, t)).toHaveCount(1);
       await expect(entry(page, t)).toContainText("Image in a description");
-      await pick(page, "Status", /^(All|Any|All statuses)/);
+      await pick(page, "Status", "Any status");
       await expect(entries(page, t)).toHaveCount(2);
 
-      await page.getByLabel("Uploaded before").fill("2021-01-01");
+      await uploadedBeforeLastMonth(page);
       await expect(entries(page, t)).toHaveCount(1);
       await expect(entry(page, t)).toContainText(`Doc ${t}.pdf`);
       await shot(page, testInfo, "stored-files-filters");
