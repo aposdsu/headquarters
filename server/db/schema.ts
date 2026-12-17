@@ -1650,6 +1650,115 @@ export const linkReads = pgTable(
   (t) => [index("link_reads_member_idx").on(t.memberId, t.readAt)],
 );
 
+// Money. Every amount is US dollars in whole cents, so nothing is lost to
+// rounding. HQ never records more paid than a member owes, so there's no
+// credit: the actions refuse anything that would leave one.
+
+/** A term's dues: when they're due. Their amounts are in dues_amounts. */
+export const duesTerms = pgTable("dues_terms", {
+  termId: uuid("term_id")
+    .primaryKey()
+    .references(() => terms.id),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  // When they were first set: the date a member's history shows the charge.
+  setAt: timestamp("set_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
+ * What each member of an account type owes for a term's dues. An account type
+ * without a row doesn't pay dues that term.
+ */
+export const duesAmounts = pgTable(
+  "dues_amounts",
+  {
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => duesTerms.termId, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id")
+      .notNull()
+      .references(() => accountTypes.id),
+    cents: integer("cents").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.termId, t.accountTypeId] }),
+    check("dues_amounts_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/** A one-off fee, added to one or more members (member_fees). */
+export const fees = pgTable(
+  "fees",
+  {
+    // The form's idempotency key, so a double submit adds one fee.
+    id: uuid("id").primaryKey(),
+    // The term it was added in, for the Dues and fees tab.
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    name: text("name").notNull(),
+    // Null: due as soon as it's added.
+    dueOn: date("due_on", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("fees_term_idx").on(t.termId)],
+);
+
+/** A member who owes a fee, and how much: it can differ from member to member. */
+export const memberFees = pgTable(
+  "member_fees",
+  {
+    feeId: uuid("fee_id")
+      .notNull()
+      .references(() => fees.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    cents: integer("cents").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.feeId, t.memberId] }),
+    index("member_fees_member_idx").on(t.memberId),
+    check("member_fees_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/**
+ * A payment the Treasurer recorded, made outside HQ (cash, Venmo, a check).
+ * It goes toward the member's dues and fees, oldest due first.
+ */
+export const duesPayments = pgTable(
+  "dues_payments",
+  {
+    // The form's idempotency key, so a double submit records one payment.
+    id: uuid("id").primaryKey(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    cents: integer("cents").notNull(),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    // Seen by the member too.
+    note: text("note"),
+    recordedByMemberId: uuid("recorded_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("dues_payments_member_idx").on(t.memberId),
+    check("dues_payments_cents", sql`${t.cents} > 0`),
+  ],
+);
+
 /**
  * Files on an event: flyers, documents and photos uploaded to HQ's storage,
  * or links HQ checked anyone can open. A link keeps only its address and what
