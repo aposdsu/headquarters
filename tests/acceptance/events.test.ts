@@ -81,17 +81,28 @@
 //         A cancelled event refuses signUpForEvent, cancelEventSignUp,
 //         saveSignUpNote and volunteerToChair with invalid-input.
 //     describeEventDelete(db, actor, { id, applyTo? })  (a defineRead, same permission)
-//         -> data { events: number, members: number, files: number }: the dates in
-//         scope, the distinct members signed up to them (cancelled sign-ups not
-//         counted) and the stored files belonging to them that aren't deleted.
-//         Changes nothing.
+//         -> data { events: number, members: number, files: number,
+//         googleCalendars: string[] }: the dates in scope, the distinct members
+//         signed up to them (cancelled sign-ups not counted), the stored files
+//         belonging to them that aren't deleted, and the distinct names of the
+//         calendars (calendars.name, found through calendars.googleCalendarId =
+//         google_event_copies.googleCalendarId) that hold a Google copy of any
+//         date in scope; [] when no date has a copy. Changes nothing.
 //     deleteEvent(db, actor, { id, applyTo? })  action "events.delete"
 //         -> data { id, title, deleted: number }. Removes each date in scope with
 //         its sign-ups, credit and chairs, and marks its stored files deleted. Each
 //         member signed up (not a cancelled sign-up) gets sendNotification(...) in
 //         category "events", kind "event-deleted", icon "trash-2", no link, text
 //         "<Title> on <Tue, Mar 2> was deleted. You're no longer signed up." (the
-//         title bold), key `event-deleted:<event id>:<member id>`.
+//         title bold), key `event-deleted:<event id>:<member id>`. It passes
+//         `email: { subject }` too, so a member whose email choice for that kind
+//         is on gets a "notification-email" outbox row and one whose choice is
+//         off doesn't.
+//   server/actions/check-in.ts
+//     scanCheckIn answers "closed" for a cancelled event, whatever its window,
+//         and neither checks the member in nor signs them up (check-in.test.ts).
+//   server/progress.ts
+//     memberProgress's signedUp leaves out cancelled events (member-progress.test.ts).
 //   server/events.ts
 //     EventDetail.cancelled: null | { at: Date, byId: string | null, message: string | null }
 //     countsTowardProgress: a SQL condition on the events table that is false for
@@ -2636,7 +2647,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     const r = await w.describe_(w.creator, { id });
     expect(r).toEqual({
       ok: true,
-      data: { events: 1, members: 2, files: 2 },
+      data: { events: 1, members: 2, files: 2, googleCalendars: [] },
     });
     expect(await w.describe_(stranger, { id })).toEqual({
       ok: false,
@@ -2666,14 +2677,92 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
 
     const read = async (applyTo?: string) =>
       (await w.describe_(w.creator, { id: ids[1], applyTo })).data;
-    expect(await read()).toEqual({ events: 1, members: 2, files: 0 });
-    expect(await read("this")).toEqual({ events: 1, members: 2, files: 0 });
+    expect(await read()).toEqual({
+      events: 1,
+      members: 2,
+      files: 0,
+      googleCalendars: [],
+    });
+    expect(await read("this")).toEqual({
+      events: 1,
+      members: 2,
+      files: 0,
+      googleCalendars: [],
+    });
     expect(await read("following")).toEqual({
       events: 2,
       members: 3,
       files: 1,
+      googleCalendars: [],
     });
-    expect(await read("all")).toEqual({ events: 3, members: 3, files: 1 });
+    expect(await read("all")).toEqual({
+      events: 3,
+      members: 3,
+      files: 1,
+      googleCalendars: [],
+    });
+  });
+
+  /** A Google calendar HQ knows by name, and the events whose copies sit on it. */
+  async function copiesOn(
+    w: Awaited<ReturnType<typeof lifeWorld>>,
+    name: string,
+    eventIds: string[],
+  ) {
+    const googleCalendarId = `gcal-${randomUUID()}`;
+    await w.db
+      .insert(w.s.calendars)
+      .values({ name, color: "blue", googleCalendarId });
+    if (eventIds.length)
+      await w.db
+        .insert(w.s.googleEventCopies)
+        .values(eventIds.map((eventId) => ({ eventId, googleCalendarId })));
+  }
+  const calendarNames = (r: { data?: { googleCalendars: string[] } }) =>
+    [...(r.data?.googleCalendars ?? [])].sort();
+
+  it("Confirm before deleting, HQ names the Google calendar that holds the event's copy, and says none when it has no copy", async () => {
+    const w = await lifeWorld();
+    const id = (await w.create()).data.id as string;
+    const other = (await w.create({ title: "Other" })).data.id as string;
+
+    // No copy yet: nothing to take off Google.
+    expect((await w.describe_(w.creator, { id })).data.googleCalendars).toEqual(
+      [],
+    );
+
+    await copiesOn(w, "Tabling", [id]);
+    // Another event's copy, on another calendar, isn't this event's.
+    await copiesOn(w, "Mixers", [other]);
+    const r = await w.describe_(w.creator, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data.googleCalendars).toEqual(["Tabling"]);
+    expect((await w.describe_(w.creator, { id: other })).data).toMatchObject({
+      googleCalendars: ["Mixers"],
+    });
+  });
+
+  it("Confirm describing a series names the Google calendars only of the dates in scope, each name once, and none when no date in scope has a copy", async () => {
+    const w = await lifeWorld();
+    const ids = await w.series();
+    // The first date's copy is on Tabling, the last on Mixers, the middle has none.
+    await copiesOn(w, "Tabling", [ids[0]!]);
+    await copiesOn(w, "Mixers", [ids[2]!]);
+
+    const read = async (applyTo?: string) =>
+      calendarNames(await w.describe_(w.creator, { id: ids[1], applyTo }));
+    expect(await read()).toEqual([]);
+    expect(await read("this")).toEqual([]);
+    expect(await read("following")).toEqual(["Mixers"]);
+    expect(await read("all")).toEqual(["Mixers", "Tabling"]);
+
+    // A second copy on a calendar already named doesn't name it twice.
+    await copiesOn(w, "Tabling", [ids[1]!]);
+    expect(await read("this")).toEqual(["Tabling"]);
+    expect(await read("following")).toEqual(["Mixers", "Tabling"]);
+    expect(await read("all")).toEqual(["Mixers", "Tabling"]);
+    // Asking changed nothing.
+    expect((await w.eventRows(ids)).length).toBe(3);
   });
 
   it("Confirm deleting an event removes it with its sign-ups, credit and chairs, marks its files deleted, and leaves other events alone", async () => {
@@ -2772,6 +2861,39 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
         ),
       ).toBe(true);
     }
+  });
+
+  it("Confirm a member who has email turned on for deleted events gets an email queued through the outbox with the notification, and a member who turned it off gets only the notification", async () => {
+    const w = await lifeWorld();
+    const [wants, declines] = [await w.person(), await w.person()];
+    const { setNotificationChoice } = await load(
+      "@root/server/actions/notification-settings.ts",
+    );
+    for (const [m, on] of [
+      [wants, true],
+      [declines, false],
+    ] as const) {
+      const r = await setNotificationChoice(w.db, w.as(m), {
+        kind: "event-deleted",
+        channel: "email",
+        on,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    const id = (await w.create()).data.id as string;
+    await w.signUp(id, [wants.id, declines.id]);
+
+    expect((await w.remove(w.creator, { id })).ok).toBe(true);
+
+    const notes = await w.notifications();
+    expect(notes.map((n) => n.memberId).sort()).toEqual(
+      [wants.id, declines.id].sort(),
+    );
+    const mine = notes.find((n) => n.memberId === wants.id);
+    const emails = (await w.allOutboxRows()).filter(
+      (r) => r.kind === "notification-email",
+    );
+    expect(emails.map((r) => r.key)).toEqual([`notification-email:${mine.id}`]);
   });
 
   it("Confirm the organiser, an event's chair and anyone who can create events may delete it, and everyone else is refused with nothing changed", async () => {

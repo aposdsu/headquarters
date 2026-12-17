@@ -7,8 +7,10 @@ import { test, expect } from "../support/test";
 import { expect as quick } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
+  calendars,
   events,
   eventSignUps,
+  googleEventCopies,
   groups,
   members,
   notifications,
@@ -2158,8 +2160,11 @@ test.describe("Repeating events", () => {
 // - the cancel dialog's box says "3 people are told" and lists the first
 //   people's names; the delete dialog's box has one row per change: "3 members
 //   lose their spot", "3 members get a notification in HQ" (with "And by email
-//   or push, if they turned it on." under it) and "2 files are deleted", each
-//   left out when it doesn't apply;
+//   or push, if they turned it on." under it), "It comes off the Service
+//   calendar in Google" (several: "the Service and Fellowship calendars", with
+//   "Guests get Google's cancellation." under it, only when a date in scope has
+//   a copy in Google) and "2 files are deleted", each left out when it doesn't
+//   apply;
 // - "Cancel it instead" is a link or button inside the delete dialog;
 // - a cancelled event shows the label "Cancelled" under its title and a flash
 //   "<name> cancelled this event on <Wed, Dec 16>." with the message in quotes.
@@ -2626,6 +2631,90 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(toast(page, "Deleted.")).toBeVisible();
     await expect(page).toHaveURL(/\/events$/);
     expect(await read(ev.id)).toBeNull();
+  });
+
+  /** A Google calendar HQ knows by name, holding a copy of each of these events. */
+  async function copiesOn(name: string, eventIds: string[]) {
+    const googleCalendarId = `gcal-${randomUUID()}`;
+    await getDb()
+      .insert(calendars)
+      .values({ name, color: "blue", googleCalendarId });
+    await getDb()
+      .insert(googleEventCopies)
+      .values(eventIds.map((eventId) => ({ eventId, googleCalendarId })));
+  }
+
+  test("Confirm the delete dialog says the event comes off its calendar in Google, with Guests get Google's cancellation. under it, only when a copy is there", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 2 });
+    const calendar = `Service ${ev.t}`;
+
+    // No copy in Google yet: the dialog has no such row.
+    await openFromPage(page, ev.id, DELETE);
+    const bare = dialogNamed(page, "Delete this event?");
+    await expect(bare.getByText(/(lose|loses) their spot/)).toBeVisible();
+    await expect(bare.getByText(/in Google/)).toHaveCount(0);
+    await expect(bare.getByText(/Google's cancellation/)).toHaveCount(0);
+    await click(bare.getByRole("button", { name: "Cancel", exact: true }));
+    await expect(bare).toHaveCount(0);
+
+    await copiesOn(calendar, [ev.id]);
+    await openFromPage(page, ev.id, DELETE);
+    const dialog = dialogNamed(page, "Delete this event?");
+    await expect(
+      dialog.getByText(`It comes off the ${calendar} calendar in Google`),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText("Guests get Google's cancellation."),
+    ).toBeVisible();
+    await shot(page, testInfo, "delete-event-dialog-google");
+
+    // Asking changed nothing.
+    await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
+    await expect(dialog).toHaveCount(0);
+    expect(await read(ev.id)).not.toBeNull();
+  });
+
+  test("Confirm for a series the delete dialog names the Google calendars of the dates the chosen events reach: none for This event, one for This and following events, both for All events", async ({
+    context,
+    page,
+  }) => {
+    await signIn(context, SEEDED.exec);
+    const { ids } = await makeSeriesEvent();
+    const t = tag();
+    const first = `Tabling ${t}`;
+    const last = `Mixers ${t}`;
+    // The first date's copy is on one calendar, the last on another, the middle has none.
+    await copiesOn(first, [ids[0]!]);
+    await copiesOn(last, [ids[2]!]);
+
+    await openFromPage(page, ids[1]!, DELETE);
+    const dialog = dialogNamed(page, "Delete this event?");
+    await expect(dialog.getByRole("radio")).toHaveCount(3);
+    await expect(
+      dialog.getByRole("radio", { name: /^This event/ }),
+    ).toBeChecked();
+    await expect(dialog.getByText(/in Google/)).toHaveCount(0);
+
+    await click(
+      dialog.getByRole("radio", { name: /^This and following events/ }),
+    );
+    await expect(
+      dialog.getByText(`It comes off the ${last} calendar in Google`),
+    ).toBeVisible();
+    await expect(dialog.getByText(first)).toHaveCount(0);
+
+    await click(dialog.getByRole("radio", { name: /^All events/ }));
+    await expect(
+      dialog.getByText(
+        new RegExp(
+          `It comes off the (${first} and ${last}|${last} and ${first}) calendars in Google`,
+        ),
+      ),
+    ).toBeVisible();
   });
 
   test("Confirm the edit form ends with danger buttons Cancel event… and Delete event… that open the same confirmations, and each can be completed from there", async ({
