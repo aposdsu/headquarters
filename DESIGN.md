@@ -1336,8 +1336,11 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 **Import a spreadsheet**
 - The steps pattern, started from the Invitations page:
   1. **Choose a file:** a one-file upload field for a CSV. Hint: "A CSV file with a column of names and, if you have them, a column of emails."
-  2. **Match columns:** a box headed "Columns" with a counter, and one row per column in the file: the column's name in item title type, a few of its values in small `fg-muted`, then a select of HQ's fields, with "Don't import" as a choice. On phones the select fills the row under the values; on tablet and desktop the row has two columns, the name and values on the left and a 240px select on the right. A required field left unmatched is a form error: "Match a column to Name."
+  2. **Match columns:** a box headed "Columns" with a counter, and one row per column in the file: the column's name in item title type, a few of its values in small `fg-muted`, then a select of HQ's fields, with "Don't import" as a choice. On phones the select fills the row under the values; on tablet and desktop the row has two columns, the name and values on the left and a 240px select on the right. A required field left unmatched is a form error: "Match a column to Name." HQ's field for the PNM class is "PNM class", in the select and as the preview's column heading; an APOonline export's "Potential New Member Class" column starts matched to it.
   3. **Check the preview:** "Nothing is saved until you import, and HQ doesn't keep the file." Then a summary line, "**197** ready · 3 won't import" (the second part in `danger-fg` 600), underline tabs "All", "Ready" and "Won't import" with counters, and a table: Name (sticky), Result, then the other matched columns. The Result labels: success "Ready"; danger "Bad email", "Missing name" or "Duplicate"; default "No email" (imported, but nobody contacts them). The green button counts them: "Import 197 people".
+     - **A warning** is something HQ will import but couldn't match, in small `fg-muted`, 4px under the row's Result label, one paragraph each. It doesn't change the label: the row is still "Ready". A PNM class that names none of HQ's terms: "PNM class “Fall 1987” isn't one of HQ's terms. It's kept as written."
+     - **Phones:** rows in a box, not a table, so a warning is never squeezed into a column. Each row, 12px 16px: the name in item title type ("—" when there's none) with the Result label on the right, level with the name's first line; under it, in small `fg-muted`, the email and the other matched values joined by " · " (a PNM class as "Fall 1987 PNM class"), wrapping anywhere when an address is long, and left out when there are none; then any warnings, 4px below, across the row's full width, under the label too.
+     - **Tablet and desktop:** the table, with a Result column that holds a warning at least 240px wide, so it wraps into a few readable lines. Too wide for the page, the table scrolls sideways, Name sticky.
   4. **Done:** an empty-state box: "197 people imported", "Invitations go out over the next few minutes.", and a "See invitations" button.
 - **One column on every step:** the step indicator, the title and the step's fields stay in the 640px form column on every step, so nothing jumps between steps. Only step 3's tabs and table take the page's full width.
 - **The way back** reads "Membership" on every step (the app bar on phones and tablets, the link line on desktop).
@@ -3769,7 +3772,13 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 - **Bottom line:** small type, two parts.
   - Left, `fg-default`: what's done ("12h 30m of 25h", "3 of 6 events", "3 of 12 attended"; see Percentage targets in Layout). On the member's own rows it reads "9h 30m of 15h done", then, in `fg-muted`, " · 6h signed up" ("3 of 6 events done · 1 signed up"; a percentage requirement keeps "2 of 12 attended · 1 signed up"). Nothing signed up: no " · 0 signed up".
   - Right, `fg-muted`, right-aligned: what's needed ("10h 56m needed by now"). When behind it's `danger-fg` 600: "Needs 7 of the 8 left". On the member's own rows it says what's left to sign up for to be on pace: "34m more to sign up for", "2 more to sign up for" (`danger-fg` 600 when behind), or "Signed up for enough" once what's signed up covers it. Met: "Done for this term", as before.
-- **What counts** (Requirements only): a small `fg-muted` line under the bottom line, 4px below, saying which credit counts: "Counts: events that give Service credit, and up to 5h an officer adds for service outside the chapter." or "Counts: chapter meetings you attend. Excused meetings are left out."
+- **This year and all time** (every progress row, wherever it shows): one line 4px under the bottom line, in small tabular `fg-muted`, left-aligned: "This year 24h 30m · All time 112h". The same on phone, tablet and desktop.
+  - **No bar, label or percentage.** A required amount is set for a term, so a year or all time has nothing to be measured against: they're plain totals. The bar, its colors, the status label and Behind stay about this term only.
+  - **The figures** are credit that counts, in the requirement's unit, with no noun after a count ("This year 9 · All time 31"). A percentage requirement says how many of how many: "This year 14 of 20 attended · All time 48 of 70".
+  - "This year" is the calendar year's terms up to the current one, so in the year's first term it matches what's done this term.
+  - It always shows, zeros included ("This year 0h · All time 0h"), so every row is read the same way. Counter-only rows have it too.
+  - Too long for one line, "All time …" moves whole to its own line, left-aligned, with no "·".
+- **What counts** (Requirements only): a small `fg-muted` line under the year and all-time line, 4px below, saying which credit counts: "Counts: events that give Service credit, and up to 5h an officer adds for service outside the chapter." or "Counts: chapter meetings you attend. Excused meetings are left out."
   - When both parts don't fit on one line (a 320px phone, or figures followed by " · Adjusted"), the right part moves whole to its own line under the left, still right-aligned. Neither part ever breaks mid-phrase.
 - **The bar's accessible name** says it in words ("50%, on pace"), and on the member's own rows what's signed up too ("63%, on pace, 6h signed up").
 - **Statuses:**
@@ -3780,7 +3789,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 | Behind | danger "Behind" | red | danger 600, "Needs …" |
 | Met | done "Met", with a check icon | green, full | muted, "Done for this term" |
 | Can't meet this term | danger "Can't meet" | red | danger 600, "Needs 9, only 8 left" |
-| Counter only (nothing required) | none | none | the count only: "4 this term" |
+| Counter only (nothing required) | none | none | the count only: "4 this term", then the year and all-time line |
 | Excused events | — | — | muted, "1 excused" after the figures |
 | Adjusted (an officer lowered it for this term) | — | — | muted " · Adjusted" and an info button after the figures, explained in Layout › Requirements, credit and tasks › Adjusting one member |
 

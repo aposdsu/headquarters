@@ -11,6 +11,7 @@ const VARIANT = {
   success: "border-success-fg text-success-fg",
   attention: "border-attention-fg text-attention-fg",
   danger: "border-danger-fg text-danger-fg",
+  done: "border-done-fg text-done-fg",
 };
 
 export function StatusLabel({

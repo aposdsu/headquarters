@@ -296,6 +296,9 @@
 .app-ui .prog-bot { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
 .app-ui .prog-bot .need { color: var(--fg-muted); text-align: right; white-space: nowrap; margin-left: auto; } /* Progress row: too long for one line, the need moves to its own line whole */
 .app-ui .prog-bot .need.bad { color: var(--danger-fg); font-weight: 600; }
+.app-ui .prog-past { display: flex; flex-wrap: wrap; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.app-ui .prog-past span { white-space: nowrap; }
+.app-ui .prog-past span + span::before { content: "·"; margin: 0 4px; }
 .app-ui .prog-note { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-top: 4px; }
 .app-ui .pbar.thin { height: 4px; margin: 8px 0 0; }
 .app-ui .pbar.thin > i { background: var(--accent-emphasis); }
@@ -2027,6 +2030,12 @@
 .app-ui:not(.sz-phone) .im-row .im-col .row-meta { margin-bottom: 0; }
 .app-ui:not(.sz-phone) .im-row .im-sel { flex: none; width: 240px; }
 .app-ui .im-wide { margin-top: 0; }
+.app-ui .im-list { list-style: none; margin: 0; padding: 0; }
+.app-ui .im-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.app-ui .im-top .row-title { min-width: 0; overflow-wrap: anywhere; }
+.app-ui .im-vals { overflow-wrap: anywhere; }
+.app-ui .im-warn { margin-top: 4px; }
+.app-ui .tbl td.im-res .im-warn { min-width: 208px; }
 
 /* Table page › What a phone sees first: a name in the 128px sticky column wraps to two lines, never runs into the next column */
 .app-ui.sz-phone .tbl .sticky-col .who, .app-ui.sz-tablet .tbl .sticky-col .who { white-space: normal; }
