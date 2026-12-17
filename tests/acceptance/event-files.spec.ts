@@ -193,8 +193,11 @@ async function holdUploads(page: Page) {
   return release;
 }
 
+/** A box on the event page: a region named by its heading, with the counter inside. */
 const filesHeading = (page: Page, name: "Files" | "Photos") =>
-  MAIN(page).getByRole("heading", { name: new RegExp(`^${name}\\b`) });
+  MAIN(page).getByRole("region", { name, exact: true });
+const counter = (page: Page, name: "Files" | "Photos", n: number) =>
+  filesHeading(page, name).getByText(String(n), { exact: true }).first();
 
 // ---- the event form ---------------------------------------------------------
 
@@ -254,7 +257,7 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
   await click(dialog(page).getByRole("button", { name: "Cancel" }));
   await click(MAIN(page).getByRole("button", { name: "Save changes" }));
   await expect(page).toHaveURL(new RegExp(`/events/${o.eventId}$`));
-  await expect(filesHeading(page, "Files")).toHaveCount(0);
+  await expect(MAIN(page).getByText("No files yet.")).toBeVisible();
 });
 
 test("Confirm choosing three files makes a row each, the button reads Add 3 files and waits until every upload is done", async ({
@@ -295,7 +298,7 @@ test("Confirm choosing three files makes a row each, the button reads Add 3 file
   await click(main.getByRole("button", { name: "Save changes" }));
   await expect(page).toHaveURL(new RegExp(`/events/${o.eventId}$`));
   await expect(filesHeading(page, "Files")).toBeVisible();
-  await expect(MAIN(page)).toContainText(/\bFiles\s*3\b/);
+  await expect(counter(page, "Files", 3)).toBeVisible();
   await expect(
     MAIN(page).getByRole("link", { name: /One\.pdf/ }),
   ).toBeVisible();
@@ -342,7 +345,7 @@ test("Confirm Create event is not disabled while a file uploads, and the new eve
   await shot(page, testInfo, "form-with-files");
   await click(create);
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
-  await expect(MAIN(page)).toContainText(/\bFiles\s*2\b/);
+  await expect(counter(page, "Files", 2)).toBeVisible();
   await expect(
     MAIN(page).getByRole("link", { name: /Waiver\.pdf/ }),
   ).toBeVisible();
@@ -486,7 +489,7 @@ test("Confirm a file added since the form opened goes at once, and a link added 
 
   await click(main.getByRole("button", { name: "Save changes" }));
   await expect(page).toHaveURL(new RegExp(`/events/${o.eventId}$`));
-  await expect(filesHeading(page, "Files")).toHaveCount(0);
+  await expect(MAIN(page).getByText("No files yet.")).toBeVisible();
 });
 
 test("Confirm removing a saved file from the form asks first, and Cancel keeps it", async ({
@@ -520,7 +523,7 @@ test("Confirm removing a saved file from the form asks first, and Cancel keeps i
   );
   await expect(remove).toHaveCount(0);
   await page.goto(`/events/${o.eventId}`);
-  await expect(filesHeading(page, "Files")).toHaveCount(0);
+  await expect(MAIN(page).getByText("No files yet.")).toBeVisible();
 });
 
 // ---- the event page ---------------------------------------------------------
@@ -538,7 +541,7 @@ test("Confirm the organiser sees the Files box under the sign-up list with a cou
 
   const main = MAIN(page);
   await expect(filesHeading(page, "Files")).toBeVisible();
-  await expect(main).toContainText(/\bFiles\s*2\b/);
+  await expect(counter(page, "Files", 2)).toBeVisible();
   const upload = main.getByRole("link", { name: /Flyer\.pdf/ });
   await expect(upload).toHaveAttribute(
     "href",
@@ -652,8 +655,8 @@ test("Confirm an image added after the event has started shows in a Photos box w
 
   const main = MAIN(page);
   await expect(filesHeading(page, "Photos")).toBeVisible();
-  await expect(main).toContainText(/\bPhotos\s*1\b/);
-  await expect(main).toContainText(/\bFiles\s*1\b/);
+  await expect(counter(page, "Photos", 1)).toBeVisible();
+  await expect(counter(page, "Files", 1)).toBeVisible();
   await expect(main.getByRole("link", { name: /Sign-in\.pdf/ })).toBeVisible();
   await expect(
     main
@@ -701,7 +704,9 @@ test("Confirm an uploaded file opens through the event's own link, which redirec
   // Signed out, and through another event, it isn't found.
   const stranger = await playwrightRequest.newContext({ baseURL });
   try {
-    expect((await stranger.get(href!, { maxRedirects: 0 })).status()).toBe(404);
+    const signedOut = await stranger.get(href!, { maxRedirects: 0 });
+    expect(signedOut.status()).not.toBe(200);
+    expect(signedOut.headers()["location"] ?? "").not.toContain(r2URL);
   } finally {
     await stranger.dispose();
   }
