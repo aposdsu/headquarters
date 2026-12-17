@@ -19,6 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AnnouncementAudience } from "../../lib/announcements.ts";
 import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
@@ -2110,5 +2111,47 @@ export const ledgerEntries = pgTable(
     index("ledger_entries_entered_on_idx").on(t.enteredOn),
     check("ledger_entries_cents", sql`${t.cents} > 0`),
     check("ledger_entries_direction", sql`${t.direction} in ('in', 'out')`),
+  ],
+);
+
+/**
+ * What a member with "Post announcements" posted, or scheduled to post. Who
+ * may read it is worked out from its audience when it's read, so a member who
+ * joins an account type later sees what was posted to it.
+ */
+export const announcements = pgTable(
+  "announcements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postedBy: uuid("posted_by")
+      .notNull()
+      .references(() => members.id),
+    text: text("text").notNull(),
+    // A confirmed upload of kind "announcement-image", and its alt text.
+    imageFileId: uuid("image_file_id").references(() => storedFiles.id),
+    imageDescription: text("image_description"),
+    audience: jsonb("audience").$type<AnnouncementAudience>().notNull(),
+    priority: text("priority").notNull().default("standard"),
+    // The links shown as preview cards: lines of the text holding only a link.
+    cardLinks: text("card_links")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    // When it's due to post, for a scheduled one; null when posted at once.
+    postAt: timestamp("post_at", { withTimezone: true }),
+    // Null while it waits for its time.
+    postedAt: timestamp("posted_at", { withTimezone: true }),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "announcements_priority",
+      sql`${t.priority} in ('standard', 'important')`,
+    ),
+    index("announcements_posted_idx").on(t.postedAt),
   ],
 );
