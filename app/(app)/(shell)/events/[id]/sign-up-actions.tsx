@@ -34,6 +34,8 @@ export type SignUpState =
   | { window: "open"; signedUp: boolean; full: boolean }
   | { window: "locked"; signedUp: boolean; full: boolean }
   | { window: "not-open"; opens: string }
+  /** They can see the event, but it's for others to sign up for. */
+  | { window: "not-allowed" }
   | { window: "closed" };
 
 /** Set while the member can send or change their attendance. */
@@ -147,6 +149,13 @@ export function SignUpActions({
       <div className="min-w-0 flex-1">
         <StatusLabel variant="done">Closed</StatusLabel>
       </div>
+    );
+  } else if (state.window === "not-allowed") {
+    status = (
+      <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
+        {/* Placeholder copy, not yet worded by the designer. */}
+        Only some people can sign up
+      </Status>
     );
   } else if (attendance) {
     const sent = attendance.sent !== null;

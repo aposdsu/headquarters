@@ -34,10 +34,12 @@ import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import {
   canEditEvent,
+  canSeeEvent,
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
   isFull,
+  mayJoinEvent,
   requirementsById,
   seriesSummary,
   signUpContacts,
@@ -81,7 +83,8 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   if (!/^[0-9a-f-]{36}$/i.test(id) || !access) notFound();
   const db = getDb();
   const event = await getEvent(db, id);
-  if (!event) notFound();
+  // An event the member may not see answers as if it didn't exist.
+  if (!event || !canSeeEvent(access, event)) notFound();
   const credits = [
     ...event.attendCredit,
     ...event.runCredit,
@@ -137,12 +140,18 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
+  // Someone already on the list keeps their spot, and can still leave it,
+  // after who can sign up changes.
+  const mayJoin = mayJoinEvent(access, event);
   const state: SignUpState = event.closedAt
     ? { window: "closed" }
-    : window.state === "not-open"
-      ? { window: "not-open", opens }
-      : { window: window.state, signedUp, full: isFull(event) };
+    : !mayJoin && !signedUp
+      ? { window: "not-allowed" }
+      : window.state === "not-open"
+        ? { window: "not-open", opens }
+        : { window: window.state, signedUp, full: isFull(event) };
   const canVolunteer =
+    mayJoin &&
     hasRoomToVolunteer(event) &&
     event.organiserId !== access.memberId &&
     !event.chairIds.includes(access.memberId);
