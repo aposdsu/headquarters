@@ -1,5 +1,5 @@
 {
-  "id": "4d1e74ff-a1b3-4be8-9ec9-8317ff32bb4d",
+  "id": "1db1640c-66fd-42e4-a30b-b59f6f610e6d",
   "prevId": "c515cb6f-76cb-4b45-b3b3-70e0173244be",
   "version": "7",
   "dialect": "postgresql",
@@ -2555,55 +2555,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.hidden_chapter_calendars": {
-      "name": "hidden_chapter_calendars",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "calendar_id": {
-          "name": "calendar_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "hidden_chapter_calendars_member_id_members_id_fk": {
-          "name": "hidden_chapter_calendars_member_id_members_id_fk",
-          "tableFrom": "hidden_chapter_calendars",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "hidden_chapter_calendars_calendar_id_calendars_id_fk": {
-          "name": "hidden_chapter_calendars_calendar_id_calendars_id_fk",
-          "tableFrom": "hidden_chapter_calendars",
-          "tableTo": "calendars",
-          "columnsFrom": ["calendar_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "hidden_chapter_calendars_member_id_calendar_id_pk": {
-          "name": "hidden_chapter_calendars_member_id_calendar_id_pk",
-          "columns": ["member_id", "calendar_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.hidden_calendars": {
       "name": "hidden_calendars",
       "schema": "",
@@ -3164,34 +3115,98 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.member_calendar_views": {
-      "name": "member_calendar_views",
+    "public.member_calendar_adding": {
+      "name": "member_calendar_adding",
       "schema": "",
       "columns": {
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "on": {
+          "name": "on",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "google_calendar_id": {
+          "name": "google_calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "member_calendar_adding_member_id_members_id_fk": {
+          "name": "member_calendar_adding_member_id_members_id_fk",
+          "tableFrom": "member_calendar_adding",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.member_event_copies": {
+      "name": "member_event_copies",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "member_id": {
           "name": "member_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "screen": {
-          "name": "screen",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "view": {
-          "name": "view",
+        "google_calendar_id": {
+          "name": "google_calendar_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "member_event_copies_member_idx": {
+          "name": "member_event_copies_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
-        "member_calendar_views_member_id_members_id_fk": {
-          "name": "member_calendar_views_member_id_members_id_fk",
-          "tableFrom": "member_calendar_views",
+        "member_event_copies_member_id_members_id_fk": {
+          "name": "member_event_copies_member_id_members_id_fk",
+          "tableFrom": "member_event_copies",
           "tableTo": "members",
           "columnsFrom": ["member_id"],
           "columnsTo": ["id"],
@@ -3200,23 +3215,14 @@
         }
       },
       "compositePrimaryKeys": {
-        "member_calendar_views_member_id_screen_pk": {
-          "name": "member_calendar_views_member_id_screen_pk",
-          "columns": ["member_id", "screen"]
+        "member_event_copies_event_id_member_id_pk": {
+          "name": "member_event_copies_event_id_member_id_pk",
+          "columns": ["event_id", "member_id"]
         }
       },
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "member_calendar_views_screen": {
-          "name": "member_calendar_views_screen",
-          "value": "\"member_calendar_views\".\"screen\" in ('phone', 'large')"
-        },
-        "member_calendar_views_view": {
-          "name": "member_calendar_views_view",
-          "value": "\"member_calendar_views\".\"view\" in ('list', 'day', 'week', 'month')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.member_fees": {

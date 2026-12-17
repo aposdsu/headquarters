@@ -14,6 +14,10 @@ export const SCOPES = [
   "https://www.googleapis.com/auth/calendar.events.readonly",
 ];
 
+/** The permission to add events to calendars the member owns. */
+export const ADDING_SCOPE =
+  "https://www.googleapis.com/auth/calendar.events.owned";
+
 export type FakeCalendar = {
   id: string;
   name: string;
@@ -22,8 +26,8 @@ export type FakeCalendar = {
     start: string;
     end: string;
     id?: string;
-    iCalUID?: string;
     description?: string;
+    iCalUID?: string;
   }[];
 };
 
@@ -89,7 +93,11 @@ export const fakeGet = async <T>(path: string, address: string): Promise<T> =>
   (await fetch(`${FAKE}${path}?address=${encodeURIComponent(address)}`)).json();
 
 /** Connects the member's Google Calendar as Better Auth would have stored it. */
-export async function connect(userId: string, address: string) {
+export async function connect(
+  userId: string,
+  address: string,
+  scopes: string[] = SCOPES,
+) {
   const secret = process.env.BETTER_AUTH_SECRET!;
   await getDb()
     .insert(signInMethods)
@@ -104,7 +112,7 @@ export async function connect(userId: string, address: string) {
         data: `refresh-${address}`,
       }),
       accessTokenExpiresAt: new Date("2020-01-01T00:00:00Z"),
-      scope: SCOPES.join(","),
+      scope: scopes.join(","),
       createdAt: new Date(),
       updatedAt: new Date(),
     });

@@ -369,8 +369,15 @@
     {
       "idx": 52,
       "version": "7",
-      "when": 1797500997525,
-      "tag": "0052_calendar_views",
+      "when": 1797496436749,
+      "tag": "0052_member_calendar_copies",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797504521194,
+      "tag": "0053_calendar_views",
       "breakpoints": true
     }
   ]

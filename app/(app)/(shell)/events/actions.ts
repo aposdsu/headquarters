@@ -11,7 +11,10 @@ import {
   volunteerToChair,
 } from "@/server/actions/events";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
-import { setGoogleCalendarShown } from "@/server/actions/google-calendar";
+import {
+  addEventToGoogleCalendar,
+  setGoogleCalendarShown,
+} from "@/server/actions/google-calendar";
 import {
   saveCalendarView,
   setCalendarColor,
@@ -111,4 +114,9 @@ export async function setHidden(input: unknown) {
 /** Sets a calendar's color for everyone. */
 export async function setColor(input: unknown) {
   return setCalendarColor(getDb(), await getRequestActor(), input);
+}
+
+/** Adds one event the member is signed up for to their Google Calendar. */
+export async function addToGoogleCalendar(input: unknown) {
+  return addEventToGoogleCalendar(getDb(), await getRequestActor(), input);
 }
