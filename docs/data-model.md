@@ -599,6 +599,7 @@ Work order is the roadmap's (milestone 1 first, then the earliest milestone), wi
 
 - #97 closing, before #101, #102, #111, #133's attendance notifications and #398.
 - #121 before #122; #137 before #140; #139 before #144 and #190; #141 before #142; #147 before #148, #149 and #150; #154 and #155 are one slice; #133 before #146.
+- #129 waits on #417 (setup makes the starter Chair role and writes `chairRoleId`).
 - #120 waits on the Calendars settings ticket, whose calendar page holds its share screen. The four [tickets to write](#tickets-to-write) wait as their table says.
 
 Slices in different areas can run side by side, since none of them adds a migration.
@@ -840,7 +841,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
   - `budgets.set-audience({ budgetId, holdersCanSee, execBoardCanSee, people })` · manage-the-ledger, or the President in run.
   - `ledger.add-entry` and `ledger.edit-entry` accept `budgetId` (direction 'out' only).
 - **Queries:** `listBudgets(db, access, termId)` with spent, left and over; budgets the member isn't reached by aren't returned unless they're the Treasurer, the President or manage-the-ledger. A group budget's chair is whoever holds, in the budget's term, a position in that group with a `grants` row that term for the Chair role (`grants.position_id`, `grants.role_id`, `grants.term_id`). The Chair role is found by the chapter setting key `chairRoleId`, since admins can rename or delete roles; with no `chairRoleId`, or its role deleted, a group budget has no chair.
-- **Setup:** setup doesn't make the starter Chair role yet (`STARTING_ROLES` in `server/setup.ts` has Executive board, Announcements and Treasurer), so this slice adds it: `setup.finish` makes "Chair" with the permissions `DESIGN.md` gives it, grants it to nobody (the admin grants it to each chair position), and writes `chairRoleId`. A chapter that finished setup before this lands gets the key from a one-off script run with the deploy: it sets `chairRoleId` to the role named "Chair" when exactly one exists, and otherwise makes the role as setup would.
+- **Waits on:** #417, which makes setup create the starter Chair role and write `chairRoleId`, and adds both once to a chapter that's already set up.
 - **Routes:** `/money/budgets`, `/money/budgets/[id]`.
 
 #### #133 Notifications about events, sign-ups, attendance and credit (switch `notifications`)
