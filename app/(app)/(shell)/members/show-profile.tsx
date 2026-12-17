@@ -18,7 +18,9 @@ import { and, eq } from "drizzle-orm";
 import type { SignInEmail } from "./change-sign-in-email";
 import type { ForceResetOffer } from "./member-menu";
 import type { RemoveOffer } from "./remove-member";
-import { MemberProfile } from "./profile";
+import type { DeleteOffer } from "./delete-account";
+import { DeletedProfile, MemberProfile } from "./profile";
+import { viewMemberProgress } from "@/server/actions/progress";
 import { MemberTimeline } from "./timeline";
 
 /** A member's profile page, for `/members/{id}` and the member's own `/profile`. */
@@ -38,10 +40,26 @@ export async function showProfile(memberId: string | null) {
     other &&
     can(access, "remove-members") &&
     (await isOn(db, "remove-members", access));
-  // A removed member's profile is for officers who manage the roster or
-  // remove members; to everyone else it doesn't exist.
-  if (profile.removed && !viewer.managesRoster && !mayRemove) notFound();
+  const mayDelete =
+    !!access &&
+    other &&
+    can(access, "delete-an-account") &&
+    (await isOn(db, "remove-members", access));
+  // A removed member's profile is for officers who manage the roster, remove
+  // members or delete accounts; to everyone else it doesn't exist.
+  if (profile.removed && !viewer.managesRoster && !mayRemove && !mayDelete) {
+    notFound();
+  }
   const { timeZone } = await getChapterSettings(db);
+  if (profile.deletedAt) {
+    return (
+      <DeletedProfile
+        name={profile.name}
+        initials={profile.initials}
+        on={formatChapterTime(profile.deletedAt, timeZone, "MMM d")}
+      />
+    );
+  }
 
   // The "…" menu's items, each with its permission and switch, and none for
   // a removed member until they're restored.
@@ -84,7 +102,23 @@ export async function showProfile(memberId: string | null) {
     ]);
     remove = { impact, lastAdmin: who.size === 1 && who.has(profile.id) };
   }
+  // Someone already removed can still have their account deleted.
+  let deleteAccount: DeleteOffer | undefined;
+  if (mayDelete) {
+    const [impact, who] = await Promise.all([
+      profile.removed ? null : removalImpact(db, profile.id),
+      whoCanChangePermissions(db),
+    ]);
+    deleteAccount = {
+      impact,
+      lastAdmin: who.size === 1 && who.has(profile.id),
+    };
+  }
   const timelineOn = await isOn(getDb(), "member-timeline", access);
+  // Shown to the member and the officers allowed to read it; the read says who.
+  const progress = await viewMemberProgress(db, access, {
+    memberId: profile.id,
+  });
   return (
     <MemberProfile
       permissionsHref={permissionsHref}
@@ -95,6 +129,7 @@ export async function showProfile(memberId: string | null) {
       }
       forceReset={forceReset}
       remove={remove}
+      deleteAccount={deleteAccount}
       removed={
         profile.removed && {
           on: formatChapterTime(profile.removed.at, timeZone, "MMM d"),
@@ -102,6 +137,7 @@ export async function showProfile(memberId: string | null) {
           canRestore: mayRemove,
         }
       }
+      progress={progress.ok ? progress.data : undefined}
       timeline={
         timelineOn && (
           <MemberTimeline

@@ -7,10 +7,12 @@ import { DurationField } from "@/components/duration-field";
 import { RequirementLabel } from "@/components/requirement-label";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SWATCH_ORDER, COLOR_NAMES } from "@/lib/requirement-colors";
+import type { ProgressRow } from "@/server/progress";
+import { ProgressRows } from "@/app/(app)/(shell)/requirements/progress-rows";
 
 // Examples for the requirement parts: the filled requirement label in each color, the
 // Color field, the duration field (reading, empty and error) and the
-// "Adjusted" marker after a requirement's name.
+// "Adjusted" marker after a requirement's name, and progress rows in each status.
 export function RequirementExamples() {
   const [color, setColor] = useState<(typeof SWATCH_ORDER)[number]>("pink");
   const [typed, setTyped] = useState("1:30");
@@ -67,6 +69,17 @@ export function RequirementExamples() {
         />
       </section>
       <section
+        data-testid="progress-rows"
+        aria-label="Progress rows"
+        className="p-4"
+      >
+        <TooltipProvider>
+          <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
+            <ProgressRows rows={PROGRESS} own />
+          </ul>
+        </TooltipProvider>
+      </section>
+      <section
         data-testid="adjusted-marker"
         aria-label="Adjusted marker"
         className="p-4"
@@ -82,3 +95,45 @@ export function RequirementExamples() {
     </>
   );
 }
+
+const row = (over: Partial<ProgressRow>): ProgressRow => ({
+  requirementId: over.name ?? "",
+  name: "",
+  color: "blue",
+  kind: "hours",
+  target: 900,
+  adjusted: false,
+  term: 0,
+  year: 0,
+  allTime: 0,
+  neededByNow: 450,
+  status: "on-pace",
+  ...over,
+});
+
+const PROGRESS: ProgressRow[] = [
+  row({ name: "Service", term: 240, status: "behind" }),
+  row({
+    name: "Fellowship",
+    kind: "count",
+    target: 6,
+    term: 3,
+    neededByNow: 3,
+  }),
+  row({ name: "Leadership", target: 300, term: 330, status: "met" }),
+  row({
+    name: "Fundraising",
+    target: 120,
+    term: 90,
+    neededByNow: 60,
+    adjusted: true,
+  }),
+  row({
+    name: "Chapter visits",
+    kind: "counter",
+    target: null,
+    term: 4,
+    neededByNow: null,
+    status: "counter",
+  }),
+];

@@ -1,5 +1,5 @@
 {
-  "id": "3504b141-0b00-4c4f-ad6d-65974a937b4d",
+  "id": "3e14195c-dacd-4aee-bf8e-1211a46955bd",
   "prevId": "bc775920-8be1-4b9c-a6c4-e4081d56611f",
   "version": "7",
   "dialect": "postgresql",
@@ -978,18 +978,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
-        },
-        "who_can_see": {
-          "name": "who_can_see",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "who_can_sign_up": {
-          "name": "who_can_sign_up",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "organiser_member_id": {
           "name": "organiser_member_id",
@@ -2395,6 +2383,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_member_id": {
+          "name": "deleted_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2435,6 +2435,15 @@
           "tableFrom": "members",
           "tableTo": "members",
           "columnsFrom": ["removed_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "members_deleted_by_member_id_members_id_fk": {
+          "name": "members_deleted_by_member_id_members_id_fk",
+          "tableFrom": "members",
+          "tableTo": "members",
+          "columnsFrom": ["deleted_by_member_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
