@@ -57,12 +57,12 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 
 ### Guests
 
-- An organiser or event chair adds guests in HQ, in two ways:
+- Anyone who can edit the event (calendar access, 2026-12-17) adds guests in HQ, in two ways:
   - **By email.** HQ adds them to the Google event and Google sends the invitation. They answer, change their answer or cancel in Google.
   - **By name only.** An entry on the event's list with no invitation, for someone without an email.
 - Guests count toward the attendance limit, except an invited guest who has answered "No". When an event is full, HQ doesn't let organisers add more guests.
 - "Guests can invite others" is off on every Google event, so the guest list only changes through HQ or a guest's own answer.
-- Organisers and event chairs can remove a guest or change their answer from HQ, which changes the Google event.
+- Anyone who can edit the event can remove a guest or change their answer from HQ, which changes the Google event.
 - Guests never earn credit, and there's no guest form or "ask to join" in HQ.
 
 ### Guests' answers from Google

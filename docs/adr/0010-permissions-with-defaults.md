@@ -26,7 +26,7 @@ A few rules in the brief were written as facts about who can do something, such 
   |---|---|
   | Delete an account | The executive board group |
   | Set requirements (create, change and delete requirements and their targets) | The executive board group |
-  | Create events | The executive board group, and the starter "Event organiser" role |
+  | Edit all calendars (create, change, cancel and delete events on every calendar). Replaced "Create events" on 2026-12-17, when the client made edit access per calendar: each calendar has editors, usually positions, who can also share edit access, and this permission covers every calendar | The executive board group |
   | Manage dues and fees, which includes lowering one member's dues with a note only money officers see. This replaced "Waive dues" (question 14, 2026-12-03) on 2026-12-04, when the client dropped dues waivers | The Treasurer position |
   | Manage the ledger (money in and out, and its CSV). Added on 2026-12-17 from the brief's roles table, where the Treasurer tracks the ledger, and its money section, where the Treasurer records spending | The Treasurer position |
   | Manage the store (items, orders, marking orders paid and picked up). Added on 2026-12-17: the client chose a permission of its own over sharing "Manage dues and fees", so the chapter can give the store to someone else without showing them members' dues (Decisions needed 39) | The Treasurer position |
