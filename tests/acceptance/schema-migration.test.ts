@@ -55,8 +55,12 @@ const NEW_TABLES = [
 ];
 
 const NEW_COLUMNS: Record<string, string[]> = {
+  dues_payments: ["dues_term_id", "fee_id", "late_fee_term_id"],
   events: [
+    "reminder",
     "closed_by_member_id",
+    "close_approved_at",
+    "close_approved_by_member_id",
     "guest_answers_read_at",
     "link_id",
     "offers_typed_code",
