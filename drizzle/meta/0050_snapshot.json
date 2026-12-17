@@ -1,5 +1,5 @@
 {
-  "id": "53a98e9c-d464-4d51-9d3f-a4d75cd61136",
+  "id": "6bf2dc9d-29ac-4222-a097-8ce589f20413",
   "prevId": "e1b36e3d-b21f-4c37-a193-0beb3cfeea38",
   "version": "7",
   "dialect": "postgresql",
@@ -1297,6 +1297,125 @@
         "event_credits_amount": {
           "name": "event_credits_amount",
           "value": "\"event_credits\".\"amount\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.event_files": {
+      "name": "event_files",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stored_file_id": {
+          "name": "stored_file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "site": {
+          "name": "site",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "photo": {
+          "name": "photo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "event_files_event_idx": {
+          "name": "event_files_event_idx",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_files_event_id_events_id_fk": {
+          "name": "event_files_event_id_events_id_fk",
+          "tableFrom": "event_files",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_files_stored_file_id_stored_files_id_fk": {
+          "name": "event_files_stored_file_id_stored_files_id_fk",
+          "tableFrom": "event_files",
+          "tableTo": "stored_files",
+          "columnsFrom": ["stored_file_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "event_files_added_by_members_id_fk": {
+          "name": "event_files_added_by_members_id_fk",
+          "tableFrom": "event_files",
+          "tableTo": "members",
+          "columnsFrom": ["added_by"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "event_files_upload_or_link": {
+          "name": "event_files_upload_or_link",
+          "value": "(\"event_files\".\"stored_file_id\" is null) <> (\"event_files\".\"url\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -2648,6 +2767,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "opens_checked_at": {
+          "name": "opens_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -3258,12 +3383,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "progress_sort": {
-          "name": "progress_sort",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3336,10 +3455,6 @@
         "members_onboarding_step": {
           "name": "members_onboarding_step",
           "value": "\"members\".\"onboarding_step\" between 1 and 3"
-        },
-        "members_progress_sort": {
-          "name": "members_progress_sort",
-          "value": "\"members\".\"progress_sort\" is null or \"members\".\"progress_sort\" in ('behind', 'needed', 'name')"
         },
         "members_birthday": {
           "name": "members_birthday",
@@ -5191,300 +5306,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.task_audiences": {
-      "name": "task_audiences",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "task_id": {
-          "name": "task_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_type_id": {
-          "name": "account_type_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "position_id": {
-          "name": "position_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "task_audiences_task_idx": {
-          "name": "task_audiences_task_idx",
-          "columns": [
-            {
-              "expression": "task_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "task_audiences_task_id_tasks_id_fk": {
-          "name": "task_audiences_task_id_tasks_id_fk",
-          "tableFrom": "task_audiences",
-          "tableTo": "tasks",
-          "columnsFrom": ["task_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "task_audiences_account_type_id_account_types_id_fk": {
-          "name": "task_audiences_account_type_id_account_types_id_fk",
-          "tableFrom": "task_audiences",
-          "tableTo": "account_types",
-          "columnsFrom": ["account_type_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "task_audiences_group_id_groups_id_fk": {
-          "name": "task_audiences_group_id_groups_id_fk",
-          "tableFrom": "task_audiences",
-          "tableTo": "groups",
-          "columnsFrom": ["group_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "task_audiences_position_id_positions_id_fk": {
-          "name": "task_audiences_position_id_positions_id_fk",
-          "tableFrom": "task_audiences",
-          "tableTo": "positions",
-          "columnsFrom": ["position_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "task_audiences_member_id_members_id_fk": {
-          "name": "task_audiences_member_id_members_id_fk",
-          "tableFrom": "task_audiences",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "task_audiences_one": {
-          "name": "task_audiences_one",
-          "value": "num_nonnulls(\"task_audiences\".\"account_type_id\", \"task_audiences\".\"group_id\", \"task_audiences\".\"position_id\", \"task_audiences\".\"member_id\") = 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.task_completions": {
-      "name": "task_completions",
-      "schema": "",
-      "columns": {
-        "task_id": {
-          "name": "task_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "done_at": {
-          "name": "done_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "task_completions_member_idx": {
-          "name": "task_completions_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "task_completions_task_id_tasks_id_fk": {
-          "name": "task_completions_task_id_tasks_id_fk",
-          "tableFrom": "task_completions",
-          "tableTo": "tasks",
-          "columnsFrom": ["task_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "task_completions_member_id_members_id_fk": {
-          "name": "task_completions_member_id_members_id_fk",
-          "tableFrom": "task_completions",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "task_completions_task_id_member_id_pk": {
-          "name": "task_completions_task_id_member_id_pk",
-          "columns": ["task_id", "member_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.tasks": {
-      "name": "tasks",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "instructions": {
-          "name": "instructions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "how": {
-          "name": "how",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'tick'"
-        },
-        "created_by_member_id": {
-          "name": "created_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "tasks_term_idx": {
-          "name": "tasks_term_idx",
-          "columns": [
-            {
-              "expression": "term_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tasks_term_id_terms_id_fk": {
-          "name": "tasks_term_id_terms_id_fk",
-          "tableFrom": "tasks",
-          "tableTo": "terms",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "tasks_created_by_member_id_members_id_fk": {
-          "name": "tasks_created_by_member_id_members_id_fk",
-          "tableFrom": "tasks",
-          "tableTo": "members",
-          "columnsFrom": ["created_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "tasks_how": {
-          "name": "tasks_how",
-          "value": "\"tasks\".\"how\" in ('tick')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.terms": {
