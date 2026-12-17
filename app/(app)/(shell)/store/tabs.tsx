@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 
-// The Treasurer's store tabs, kept in the address (?tab=orders) so a tab
+// The store manager's tabs, kept in the address (?tab=orders) so a tab
 // survives a reload and the back button.
 
 export type StoreTab = "items" | "orders";

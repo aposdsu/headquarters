@@ -25,7 +25,7 @@ import {
   markPickedUp,
 } from "./actions";
 
-// The Treasurer's Orders tab: every order with who placed it, what for and
+// The store manager's Orders tab: every order with who placed it, what for and
 // whether it's paid, "Show" picking which, and a button per row (or for the
 // selected rows) to mark them paid, then picked up. Each mark can be undone
 // from its toast.

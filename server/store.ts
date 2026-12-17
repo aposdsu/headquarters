@@ -16,7 +16,7 @@ import { type Access, can, loadAccess } from "./permissions/check.ts";
 import { signDownload } from "./storage/client.ts";
 
 // What the store's pages read: the items, an item, and orders. Amounts are
-// whole cents. The Treasurer is whoever can manage dues and fees; they see
+// whole cents. The store manager is whoever has "Manage the store"; they see
 // hidden items and everyone's orders. While the store switch is off for the
 // reader, every read finds nothing.
 
@@ -67,7 +67,7 @@ export async function getVenmoAccount(db: Database): Promise<string | null> {
 
 /** Whether this member runs the store: adds items and marks orders. */
 export function runsStore(access: Access): boolean {
-  return can(access, "manage-dues-and-fees");
+  return can(access, "manage-the-store");
 }
 
 /** The reader's access, or null when the store is off for them. */
@@ -138,7 +138,7 @@ async function loadItems(
   }));
 }
 
-/** The store's items, newest first; hidden ones only for the Treasurer. */
+/** The store's items, newest first; hidden ones only for the store manager. */
 export async function listStoreItems(
   db: Database,
   actor: Actor | null,
@@ -194,7 +194,7 @@ async function loadOrders(
   }));
 }
 
-/** Everyone's orders, newest first, for the Treasurer only. */
+/** Everyone's orders, newest first, for the store manager only. */
 export async function listOrders(
   db: Database,
   actor: Actor | null,
@@ -208,7 +208,7 @@ export async function listOrders(
   );
 }
 
-/** How many orders the Treasurer has in each status. */
+/** How many orders the store manager has in each status. */
 export async function countOrders(
   db: Database,
   actor: Actor | null,
@@ -246,7 +246,7 @@ export async function listMyOrders(
 
 /**
  * One order with how to pay for it, for the member who placed it or the
- * Treasurer; null for anyone else.
+ * store manager; null for anyone else.
  */
 export async function getOrder(
   db: Database,

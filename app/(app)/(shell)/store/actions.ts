@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import type { Action, ActionResult } from "@/server/actions/define";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import {
+  cancelOrder,
   createStoreItem,
   deleteStoreItem,
   markOrdersNotPaid,
@@ -77,6 +78,8 @@ export async function saveItem(input: unknown) {
 export const deleteItem = async (input: unknown) => run(deleteStoreItem, input);
 
 export const order = async (input: unknown) => run(placeOrder, input);
+
+export const cancel = async (input: unknown) => run(cancelOrder, input);
 
 export const markPaid = async (input: unknown) => run(markOrdersPaid, input);
 export const markNotPaid = async (input: unknown) =>

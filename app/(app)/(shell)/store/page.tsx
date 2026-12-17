@@ -19,7 +19,7 @@ import { ItemGrid, YourOrders } from "./parts";
 import { OrdersTable, type Show } from "./orders-table";
 import { StoreTabs } from "./tabs";
 
-// The store: the member's own orders, then the items. The Treasurer also has
+// The store: the member's own orders, then the items. The store manager also has
 // "New item" and the Orders tab, where orders are marked paid and picked up.
 export const instant = false;
 

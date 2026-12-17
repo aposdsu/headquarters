@@ -13,6 +13,7 @@ import { getRequestActor } from "@/server/request";
 import { getOrder } from "@/server/store";
 import { Page } from "../../../../_shell/page-frame";
 import { OrderStatusLabel } from "../../parts";
+import { CancelOrder } from "./cancel-order";
 
 // An order: how to pay for it on Venmo while it's unpaid (HQ never takes the
 // payment), then that it's paid and waiting to be picked up.
@@ -110,6 +111,7 @@ export default async function StoreOrderPage({ params }: Props) {
               </Fact>
             </dl>
           )}
+          {unpaid && <CancelOrder orderId={order.id} />}
           <p className="mt-4 lg:hidden">{back}</p>
         </div>
         <div className="hidden flex-col gap-4 lg:flex">

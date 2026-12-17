@@ -17,7 +17,7 @@ import { ItemPhoto } from "../parts";
 
 // An item, and the form to order it: a size (segments for 2 to 4, a select
 // for more, none for one size only), a quantity, and "Order". The order is
-// unpaid until the Treasurer marks it paid.
+// unpaid until the store manager marks it paid.
 
 type Item = {
   id: string;

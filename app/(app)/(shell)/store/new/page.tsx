@@ -5,7 +5,7 @@ import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { ItemForm } from "../item-form";
 
-// New item: the Treasurer adds something to the store.
+// New item: the store manager adds something to the store.
 export const instant = false;
 
 export default async function NewStoreItemPage() {

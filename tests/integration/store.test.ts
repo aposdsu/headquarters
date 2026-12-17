@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
+  cancelOrder,
   createStoreItem,
   deleteStoreItem,
   markOrderPaid,
@@ -65,7 +66,7 @@ beforeEach(async () => {
   const [role] = await t.db.insert(roles).values({ name: "Money" }).returning();
   await t.db
     .insert(rolePermissions)
-    .values({ roleId: role.id, permission: "manage-dues-and-fees" });
+    .values({ roleId: role.id, permission: "manage-the-store" });
   await t.db
     .insert(grants)
     .values({ roleId: role.id, termId: term.id, memberId: maya.id });
@@ -304,4 +305,28 @@ it("lets the Treasurer set and clear the Venmo account, starting with @", async 
   expect((await getOrder(t.db, jordan, a.id))?.venmoAccount).toBe("@apo-sdsu");
   await setVenmoAccount(t.db, treasurer, { venmoAccount: null });
   expect(await getVenmoAccount(t.db)).toBeNull();
+});
+
+it("cancels an unpaid order once, with one audit entry, and hides others' orders from members", async () => {
+  const item = await hoodie();
+  const mine = await order(jordan, item);
+  const theirs = await order(avery, item);
+  expect(await cancelOrder(t.db, jordan, { id: theirs.id })).toMatchObject({
+    ok: false,
+    error: "not-found",
+  });
+  expect((await cancelOrder(t.db, jordan, { id: mine.id })).ok).toBe(true);
+  expect(await cancelOrder(t.db, jordan, { id: mine.id })).toMatchObject({
+    ok: false,
+    error: "not-found",
+  });
+  const entries = await t.db
+    .select()
+    .from(auditLog)
+    .where(eq(auditLog.action, "store.cancel-order"));
+  expect(entries.map((e) => e.recordName)).toEqual([
+    `Order ${mine.number}: Chapter hoodie`,
+  ]);
+  expect((await cancelOrder(t.db, treasurer, { id: theirs.id })).ok).toBe(true);
+  expect(await listMyOrders(t.db, avery)).toEqual([]);
 });

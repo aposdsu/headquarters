@@ -13,19 +13,21 @@ import {
   storeItemSizes,
   storeOrders,
 } from "../db/schema.ts";
+import { can, loadAccess } from "../permissions/check.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { removeStoredFile } from "../storage/files.ts";
 import { VENMO_ACCOUNT } from "../store.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
-// The chapter store: the Treasurer (whoever can manage dues and fees) lists
-// items with a price for each size; members order, and pay outside HQ, by
-// Venmo. The Treasurer then marks each order paid, which tells the member,
-// and picked up. HQ never takes a payment. Money is typed as dollars and
+// The chapter store: whoever has "Manage the store" (the Treasurer, to
+// start) lists items with a price for each size; members order, and pay
+// outside HQ, by Venmo. The store manager then marks each order paid, which
+// tells the member, and picked up. HQ never takes a payment. Items are always
+// open and unlimited: no stock count and no closing date. Money is typed as dollars and
 // cents ("35", "35.00") and kept as whole cents.
 
 const FEATURE = "store";
-const TREASURER = "manage-dues-and-fees";
+const MANAGER = "manage-the-store";
 
 /** Most of one item a member can order at once; more is a typo. */
 const MAX_QUANTITY = 20;
@@ -134,7 +136,7 @@ async function dropPhoto(
 export const createStoreItem = defineAction({
   name: "store.create-item",
   input: z.object({ id: z.uuid().optional(), ...itemFields }),
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
@@ -190,7 +192,7 @@ async function lockItem(tx: Database, itemId: string) {
 export const updateStoreItem = defineAction({
   name: "store.update-item",
   input: z.object({ itemId: z.uuid(), ...itemFields }),
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const item = await lockItem(tx, input.itemId);
@@ -236,7 +238,7 @@ export const updateStoreItem = defineAction({
 export const deleteStoreItem = defineAction({
   name: "store.delete-item",
   input: z.object({ itemId: z.uuid() }),
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const item = await lockItem(tx, input.itemId);
@@ -431,7 +433,7 @@ async function markPickedUp(
 export const markOrderPaid = defineAction({
   name: "store.mark-paid",
   input: z.object({ orderId: z.uuid() }),
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: ({ tx, input }) => markPaid(tx, [input.orderId]),
   audit: markedAudit("Marked a store order paid"),
@@ -440,7 +442,7 @@ export const markOrderPaid = defineAction({
 export const markOrdersPaid = defineAction({
   name: "store.mark-paid",
   input: ordersInput,
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: ({ tx, input }) => markPaid(tx, input.orderIds),
   audit: markedAudit("Marked a store order paid"),
@@ -449,7 +451,7 @@ export const markOrdersPaid = defineAction({
 export const markOrderPickedUp = defineAction({
   name: "store.mark-picked-up",
   input: z.object({ orderId: z.uuid() }),
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: ({ tx, input }) => markPickedUp(tx, [input.orderId]),
   audit: markedAudit("Marked a store order picked up"),
@@ -458,7 +460,7 @@ export const markOrderPickedUp = defineAction({
 export const markOrdersPickedUp = defineAction({
   name: "store.mark-picked-up",
   input: ordersInput,
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: ({ tx, input }) => markPickedUp(tx, input.orderIds),
   audit: markedAudit("Marked a store order picked up"),
@@ -471,7 +473,7 @@ export const markOrdersPickedUp = defineAction({
 export const markOrdersNotPaid = defineAction({
   name: "store.mark-not-paid",
   input: ordersInput,
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: async ({ tx, input }) => {
     const orders = await lockOrders(tx, input.orderIds);
@@ -502,7 +504,7 @@ export const markOrdersNotPaid = defineAction({
 export const markOrdersNotPickedUp = defineAction({
   name: "store.mark-not-picked-up",
   input: ordersInput,
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: async ({ tx, input }) => {
     const orders = await lockOrders(tx, input.orderIds);
@@ -524,6 +526,42 @@ export const markOrdersNotPickedUp = defineAction({
 });
 
 /**
+ * Cancels an order that isn't marked paid yet, which removes it: a member
+ * cancels their own, and the store manager anyone's. Someone else's order
+ * looks like it doesn't exist to a member.
+ */
+export const cancelOrder = defineAction({
+  name: "store.cancel-order",
+  input: z.object({ id: z.uuid() }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const [order] = await tx
+      .select()
+      .from(storeOrders)
+      .where(eq(storeOrders.id, input.id))
+      .for("update");
+    const allowed =
+      order &&
+      (order.memberId === actor.memberId ||
+        can(await loadAccess(tx, actor.memberId), MANAGER));
+    if (!allowed) throw new NotFound("That order");
+    if (order.status !== "not-paid") {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "A paid order can't be cancelled.");
+    }
+    await tx.delete(storeOrders).where(eq(storeOrders.id, order.id));
+    return order;
+  },
+  audit: (_input, order) => ({
+    summary: "Cancelled a store order",
+    recordType: "store-order",
+    recordId: order.id,
+    recordName: `Order ${order.number}: ${order.itemName}`,
+  }),
+});
+
+/**
  * Sets the chapter's Venmo account, which members pay store orders to, or
  * clears it with null. Members then pay the Treasurer the way the chapter asks.
  */
@@ -541,7 +579,7 @@ export const setVenmoAccount = defineAction({
       )
       .nullable(),
   }),
-  permission: TREASURER,
+  permission: MANAGER,
   feature: FEATURE,
   run: async ({ tx, input: { venmoAccount } }) => {
     if (venmoAccount) {
