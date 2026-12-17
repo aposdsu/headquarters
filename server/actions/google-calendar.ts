@@ -1,16 +1,26 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
+  eventSignUps,
   hiddenGoogleCalendars,
   memberBusySync,
+  memberCalendarAdding,
   memberBusyTimes,
   members,
   signInMethods,
 } from "../db/schema.ts";
-import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
+import {
+  CALENDAR_PROVIDER,
+  getCalendarConnection,
+} from "../google/member-calendar.ts";
+import {
+  addingSwitchedOn,
+  queueCatchUp,
+  queueMemberCopy,
+} from "../google/member-copies.ts";
 import type { Database } from "../db/index.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
-import { defineAction } from "./define.ts";
+import { defineAction, NotFound } from "./define.ts";
 
 // A member's own Google Calendar connection. Connecting is Better
 // Auth's (server/auth.ts); these are what a member changes afterwards.
@@ -123,6 +133,106 @@ export const disconnectGoogleCalendar = defineAction({
     summary: "Disconnected Google Calendar",
     recordType: "member",
     recordId: memberId,
+    recordName: "Google Calendar",
+  }),
+});
+
+// Adding the events a member signs up for to their own Google Calendar.
+// Behind "calendar-adding" and, under it, "google-calendars".
+
+/** The member's calendar connection, refusing as not found while adding is switched off. */
+async function forAdding(tx: Database, memberId: string) {
+  if (!(await addingSwitchedOn(tx))) throw new NotFound("That page");
+  const connection = await getCalendarConnection(tx, memberId);
+  if (!connection) throw new NotFound("Your Google Calendar connection");
+}
+
+/**
+ * Turns adding the events the member signs up for on or off, and picks which
+ * of their Google calendars the copies go to (theirs to choose; Google refuses
+ * one they can't write to). Copies already added stay where they are.
+ */
+export const setAddSignedUpEvents = defineAction({
+  name: "google-calendar.set-adding",
+  input: z.object({
+    on: z.boolean(),
+    calendarId: z.string().trim().min(1).max(1024).nullable().optional(),
+  }),
+  permission: "any-member",
+  feature: "calendar-adding",
+  run: async ({ tx, actor, input }) => {
+    await forAdding(tx, actor.memberId);
+    const set = {
+      on: input.on,
+      ...(input.calendarId === undefined
+        ? {}
+        : { googleCalendarId: input.calendarId }),
+    };
+    await tx
+      .insert(memberCalendarAdding)
+      .values({ memberId: actor.memberId, ...set })
+      .onConflictDoUpdate({ target: memberCalendarAdding.memberId, set });
+    return { memberId: actor.memberId, on: input.on };
+  },
+  audit: (_input, { memberId, on }) => ({
+    summary: on
+      ? "Turned on adding signed-up events to Google Calendar"
+      : "Turned off adding signed-up events to Google Calendar",
+    recordType: "member",
+    recordId: memberId,
+    recordName: "Google Calendar",
+  }),
+});
+
+/** Adds this term's signed-up events that aren't in the member's Google Calendar yet, once each. */
+export const addSignedUpEvents = defineAction({
+  name: "google-calendar.add-signed-up",
+  input: z.object({}),
+  permission: "any-member",
+  feature: "calendar-adding",
+  run: async ({ tx, actor }) => {
+    await forAdding(tx, actor.memberId);
+    return {
+      memberId: actor.memberId,
+      added: await queueCatchUp(tx, actor.memberId),
+    };
+  },
+  audit: (_input, { memberId, added }) =>
+    added > 0
+      ? {
+          summary: "Added signed-up events to Google Calendar",
+          recordType: "member",
+          recordId: memberId,
+          recordName: "Google Calendar",
+        }
+      : null,
+});
+
+/** Adds one event the member is signed up for to their Google Calendar, with adding off. */
+export const addEventToGoogleCalendar = defineAction({
+  name: "google-calendar.add-event",
+  input: z.object({ id: z.uuid() }),
+  permission: "any-member",
+  feature: "calendar-adding",
+  run: async ({ tx, actor, input }) => {
+    await forAdding(tx, actor.memberId);
+    const [signUp] = await tx
+      .select({ cancelledAt: eventSignUps.cancelledAt })
+      .from(eventSignUps)
+      .where(
+        and(
+          eq(eventSignUps.eventId, input.id),
+          eq(eventSignUps.memberId, actor.memberId),
+        ),
+      );
+    if (!signUp || signUp.cancelledAt) throw new NotFound("Your sign-up");
+    await queueMemberCopy(tx, input.id, actor.memberId, { add: true });
+    return { id: input.id };
+  },
+  audit: (_input, { id }) => ({
+    summary: "Added an event to Google Calendar",
+    recordType: "event",
+    recordId: id,
     recordName: "Google Calendar",
   }),
 });
