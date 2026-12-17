@@ -69,6 +69,15 @@ export function ProgressTable({
   const [filtering, setFiltering] = useState(false);
   const fig = (n: number) => amountFigure(r.kind, n);
 
+  if (r.kind === "percentage") {
+    return (
+      // Placeholder copy, not yet worded by the designer: percentage
+      // requirements count attendance, which progress doesn't read yet.
+      <p className="rounded-md border border-border-default px-4 py-6 text-center text-fg-muted">
+        Progress for percentage requirements isn&rsquo;t shown yet.
+      </p>
+    );
+  }
   if (members.length === 0) {
     return (
       <p className="rounded-md border border-border-default px-4 py-6 text-center text-fg-muted">
@@ -97,6 +106,8 @@ export function ProgressTable({
       return sort.up ? by : -by;
     });
 
+  // Members who owe it, as the tab's counter; counters aren't among them.
+  const owing = members.filter((m) => m.target !== null).length;
   const behind = members.filter((m) => m.status === "behind").length;
   const met = members.filter((m) => m.status === "met").length;
   const clear = () => {
@@ -176,7 +187,7 @@ export function ProgressTable({
   return (
     <div>
       <p className={cn("text-fg-muted", TYPE.small)}>
-        {members.length} {members.length === 1 ? "member" : "members"} ·{" "}
+        {owing} {owing === 1 ? "member" : "members"} ·{" "}
         <span className={cn(behind > 0 && "font-semibold text-danger-fg")}>
           {behind} behind
         </span>{" "}
