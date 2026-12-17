@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LocationField, type LocationValue } from "@/components/location-field";
+import { CheckInFields } from "@/app/(app)/(shell)/events/check-in-fields";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { TimePicker } from "@/components/ui/time-picker";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -14,6 +15,12 @@ const LOCATIONS: LocationValue[] = [
   },
   { key: "b", text: "https://meet.google.com/abc-defg-hij", note: "" },
 ];
+
+// 2:00 to 4:00 PM on a wall clock: only the times of day show.
+const TIMES = {
+  starts: new Date("2027-03-02T14:00:00Z"),
+  ends: new Date("2027-03-02T16:00:00Z"),
+};
 
 const DESCRIPTION =
   "<h3>What to bring</h3><p>Water, a hat and <strong>closed-toe shoes</strong>. Gloves are <em>provided</em>.</p>" +
@@ -44,6 +51,37 @@ export function EventsExamples() {
           onChange={() => {}}
           error
           className="w-[112px]"
+        />
+      </section>
+      <section
+        data-testid="check-in-fields"
+        aria-label="Check-in fields"
+        className="max-w-[640px] p-4"
+      >
+        <CheckInFields
+          times={TIMES}
+          opens="30-before-start"
+          closes="halfway"
+          onOpens={() => {}}
+          onCloses={() => {}}
+          errors={{}}
+        />
+      </section>
+      <section
+        data-testid="check-in-fields-error"
+        aria-label="Check-in fields with an error"
+        className="max-w-[640px] p-4"
+      >
+        <CheckInFields
+          times={TIMES}
+          opens="at-start"
+          closes="10-after-start"
+          onOpens={() => {}}
+          onCloses={() => {}}
+          errors={{
+            checkInCloses:
+              "Check-in has to stay open for at least 30 minutes. Choose a later time.",
+          }}
         />
       </section>
       <section

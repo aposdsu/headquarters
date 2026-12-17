@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gte, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
+import {
+  CHECK_IN_CLOSES,
+  CHECK_IN_OPENS,
+  checkInProblem,
+  DEFAULT_CHECK_IN_OPENS,
+  defaultCloses,
+  opensChoices,
+  type CheckInCloses,
+  type CheckInOpens,
+} from "../../lib/check-in-times.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import {
   addDays,
@@ -90,6 +100,12 @@ const eventFields = z.object({
   attendanceLimit: z.int().min(1).max(100_000).nullable().default(null),
   signUpsOpen: wallClock.nullable().default(null),
   signUpsLock: wallClock.nullable().default(null),
+  // Left out by someone the check-in switch is off for. A new event then
+  // gets the starting choices, and a saved one keeps its own.
+  checkInOpens: z.enum(CHECK_IN_OPENS).optional(),
+  // Left out with opening given, it's the starting choice for that opening
+  // (halfway, or the first that keeps check-in open long enough).
+  checkInCloses: z.enum(CHECK_IN_CLOSES).optional(),
   // A chapter calendar other than its main requirement's; null for that
   // one. Left out when changing an event, it stays where it is.
   calendarId: z.uuid().nullable().optional(),
@@ -243,8 +259,54 @@ async function writeChairs(
   if (rows.length) await tx.insert(eventChairs).values(rows);
 }
 
-/** The event row's columns from the form's fields. */
-function columns(timeZone: string, input: Core, organiserId: string) {
+type CheckInChoice = {
+  checkInOpens: CheckInOpens;
+  checkInCloses: CheckInCloses;
+};
+
+/**
+ * When check-in opens and closes. Choices the form sent are checked against
+ * the event's times. Without them, a saved event keeps its own unless the
+ * new times rule them out, and then it gets the starting choices, as a new
+ * event does.
+ */
+function checkInChoice(
+  times: { starts: Date; ends: Date },
+  input: Core,
+  saved: CheckInChoice | null,
+): CheckInChoice {
+  if (!input.checkInOpens && !input.checkInCloses) {
+    if (
+      saved &&
+      !checkInProblem(times, saved.checkInOpens, saved.checkInCloses)
+    ) {
+      // Only the two choices: `saved` may be the whole event.
+      return {
+        checkInOpens: saved.checkInOpens,
+        checkInCloses: saved.checkInCloses,
+      };
+    }
+    const opens =
+      saved && opensChoices(times).includes(saved.checkInOpens)
+        ? saved.checkInOpens
+        : DEFAULT_CHECK_IN_OPENS;
+    return { checkInOpens: opens, checkInCloses: defaultCloses(times, opens) };
+  }
+  const opens =
+    input.checkInOpens ?? saved?.checkInOpens ?? DEFAULT_CHECK_IN_OPENS;
+  const closes = input.checkInCloses ?? defaultCloses(times, opens);
+  const problem = checkInProblem(times, opens, closes);
+  if (problem) throw new InvalidInput(problem.field, problem.message);
+  return { checkInOpens: opens, checkInCloses: closes };
+}
+
+/** The event row's columns from the form's fields; `saved` is the event's check-in before the change. */
+function columns(
+  timeZone: string,
+  input: Core,
+  organiserId: string,
+  saved: CheckInChoice | null = null,
+) {
   const at = (wall: string | null) =>
     wall === null ? null : fromWallClock(wall, timeZone);
   // An all-day event runs from midnight on its first date to midnight after
@@ -258,6 +320,11 @@ function columns(timeZone: string, input: Core, organiserId: string) {
           24 * 60 * 60 * 1000,
       )
     : at(input.ends)!;
+  const checkIn = checkInChoice(
+    { starts: startsAt, ends: endsAt },
+    input,
+    saved,
+  );
   return {
     title: input.title,
     startsAt,
@@ -273,6 +340,7 @@ function columns(timeZone: string, input: Core, organiserId: string) {
     attendanceLimit: input.attendanceLimit,
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
+    ...checkIn,
     updatedAt: now(),
   };
 }
@@ -434,7 +502,7 @@ export const updateEvent = defineAction({
       input.organiserId ?? event.organiserId ?? actor.memberId;
     const { timeZone } = await getChapterSettings(tx);
     const parts = await prepareParts(tx, input, organiserId);
-    const submitted = columns(timeZone, input, organiserId);
+    const submitted = columns(timeZone, input, organiserId, event);
     const [{ calendarId: ownCalendar }] = await tx
       .select({ calendarId: events.calendarId })
       .from(events)
@@ -538,6 +606,9 @@ export const updateEvent = defineAction({
       chairs:
         JSON.stringify([...parts.chairIds].sort()) !==
         JSON.stringify([...event.chairIds].sort()),
+      checkIn:
+        submitted.checkInOpens !== event.checkInOpens ||
+        submitted.checkInCloses !== event.checkInCloses,
     };
     const anyChange =
       Object.values(changed).some(Boolean) || changedKinds.length > 0;
@@ -574,6 +645,11 @@ export const updateEvent = defineAction({
         }),
         ...(changed.attendanceLimit && {
           attendanceLimit: submitted.attendanceLimit,
+        }),
+        // Relative to each date's own times, so the same choice fits them all.
+        ...(changed.checkIn && {
+          checkInOpens: submitted.checkInOpens,
+          checkInCloses: submitted.checkInCloses,
         }),
       };
       const perDate =
