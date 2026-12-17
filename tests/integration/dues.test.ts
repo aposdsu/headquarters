@@ -17,6 +17,7 @@ import {
   fees,
   grants,
   memberAccountTypes,
+  memberDues,
   members,
   rolePermissions,
   roles,
@@ -283,4 +284,27 @@ it("never charges changed dues above what the member's account type pays, after 
   const account = await getAccount(t.db, jordan);
   expect(account.owedCents).toBe(8500);
   expect(account.changes).toEqual([]);
+});
+
+it("treats changing dues to the account type's own amount as putting them back, so no hidden change is kept", async () => {
+  const change = (amount: string) =>
+    changeDues(t.db, actor, {
+      memberId: jordan,
+      termId,
+      amount,
+      note: "Hardship request form",
+    });
+  expect((await change("45.00")).ok).toBe(true);
+  expect((await getAccount(t.db, jordan)).changes).toHaveLength(1);
+  expect((await change("85.00")).ok).toBe(true);
+  expect(await t.db.select().from(memberDues)).toEqual([]);
+  expect((await getAccount(t.db, jordan)).changes).toEqual([]);
+
+  // Raising the type's dues later reaches this member like everyone else.
+  await setDues(t.db, actor, {
+    termId,
+    dueOn: "2027-03-19",
+    amounts: [{ accountTypeId: typeId, amount: "90.00" }],
+  });
+  expect((await getAccount(t.db, jordan)).owedCents).toBe(9000);
 });
