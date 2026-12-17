@@ -17,7 +17,8 @@ import {
   type GoogleEvent,
   type MemberGoogleDeps,
 } from "./google/member-calendar.ts";
-import { appUrl } from "./jobs/qstash.ts";
+import { googleEventId } from "./google/calendar-sync.ts";
+import { eventLink, memberEventId } from "./google/member-copies.ts";
 import { loadAccess, type Access } from "./permissions/check.ts";
 
 // What the Events page's calendar shows a member: the chapter events they can
@@ -167,11 +168,21 @@ const audienceOf = (e: EventRow) => ({
   chairIds: e.chairIds,
 });
 
-/** A Google event that is a copy of the chapter event: by its iCalendar UID or HQ's link in it. */
-function isCopyOf(google: GoogleEvent, eventId: string): boolean {
+/**
+ * A Google event that is the member's copy of the chapter event: one HQ
+ * added (by its id), one saved from the public calendar or the file (by the
+ * chapter event's iCalendar UID), or one added through Google's link (by
+ * HQ's link in its description).
+ */
+function isCopyOf(
+  google: GoogleEvent,
+  eventId: string,
+  memberId: string,
+): boolean {
   return (
-    google.iCalUID === `${eventId.replaceAll("-", "")}@google.com` ||
-    (google.description ?? "").includes(appUrl(`/events/${eventId}`))
+    google.id === memberEventId(eventId, memberId) ||
+    google.iCalUID === `${googleEventId(eventId)}@google.com` ||
+    (google.description ?? "").includes(eventLink(eventId))
   );
 }
 
@@ -203,6 +214,7 @@ async function theirs(db: Database, memberId: string, eventIds: string[]) {
 function fitting(
   rows: EventRow[],
   access: Access,
+  memberId: string,
   signedUp: Set<string>,
   busy: GoogleEvent[],
   at: Date,
@@ -223,7 +235,7 @@ function fitting(
       !busy.some(
         (g) =>
           g.busy &&
-          !isCopyOf(g, e.id) &&
+          !isCopyOf(g, e.id, memberId) &&
           overlaps({ starts: e.startsAt, ends: e.endsAt }, g),
       ),
   );
@@ -286,7 +298,14 @@ export async function loadCalendarView(
   // so its count matches the summary box.
   let fits: EventRow[] | null = null;
   if (own.status === "ok") {
-    const candidates = fitting(upcoming, access, mine.signedUp, [], at);
+    const candidates = fitting(
+      upcoming,
+      access,
+      memberId,
+      mine.signedUp,
+      [],
+      at,
+    );
     const last = Math.max(...candidates.map((e) => e.endsAt.getTime()), 0);
     const busy =
       candidates.length === 0
@@ -297,12 +316,12 @@ export async function loadCalendarView(
             { from: at, to: new Date(last) },
             deps,
           ).then((r) => (r.status === "ok" ? r.events : googleEvents));
-    fits = fitting(upcoming, access, mine.signedUp, busy, at);
+    fits = fitting(upcoming, access, memberId, mine.signedUp, busy, at);
   }
 
   const copies = new Set<GoogleEvent>();
   const toEntry = (e: EventRow): ChapterEntry => {
-    const own = googleEvents.filter((g) => isCopyOf(g, e.id));
+    const own = googleEvents.filter((g) => isCopyOf(g, e.id, memberId));
     for (const g of own) copies.add(g);
     const signedUp = mine.signedUp.has(e.id);
     const window = signUpWindow(
@@ -329,7 +348,7 @@ export async function loadCalendarView(
       clash: googleEvents.some(
         (g) =>
           g.busy &&
-          !isCopyOf(g, e.id) &&
+          !isCopyOf(g, e.id, memberId) &&
           overlaps({ starts: e.startsAt, ends: e.endsAt }, g),
       ),
       place: e.locations[0]?.text ?? null,

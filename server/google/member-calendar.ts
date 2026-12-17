@@ -56,7 +56,8 @@ export type GoogleEvent = {
    * "free" (a birthday, say) and one the member declined.
    */
   busy: boolean;
-  /** What tells a copy of a chapter event: its iCalendar UID and description. */
+  /** What tells a copy of a chapter event: its id, iCalendar UID and description. */
+  id?: string;
   iCalUID?: string;
   description?: string;
 };
@@ -274,6 +275,7 @@ const Events = z.object({
       z.object({
         status: z.string().optional(),
         summary: z.string().optional(),
+        id: z.string().optional(),
         iCalUID: z.string().optional(),
         description: z.string().optional(),
         start: When.optional(),
@@ -313,6 +315,7 @@ function toEvent(
       busy:
         e.transparency !== "transparent" &&
         !e.attendees?.some((a) => a.self && a.responseStatus === "declined"),
+      ...(e.id ? { id: e.id } : {}),
       ...(e.iCalUID ? { iCalUID: e.iCalUID } : {}),
       ...(e.description ? { description: e.description } : {}),
     },
