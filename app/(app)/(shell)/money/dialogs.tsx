@@ -24,6 +24,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
 import { cn, within15s } from "@/lib/utils";
+import type { ActionResult } from "@/server/actions/define";
 import {
   addFee,
   editFee,
@@ -50,14 +51,12 @@ export type PayableMember = PickableMember & {
   owedCents: number;
 };
 
-type Result =
-  | { ok: true }
-  | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+type Result = ActionResult<unknown>;
 
 /** The refusal's words for each field, or throws for anything that isn't one. */
 function refusals(result: Result): Record<string, string | undefined> {
   if (result.ok) return {};
-  if (result.error !== "invalid-input" || !result.fieldErrors) {
+  if (result.error !== "invalid-input") {
     throw new Error(result.error);
   }
   return Object.fromEntries(
@@ -162,11 +161,11 @@ export function PaymentDialog({
         paidOn: f.paidOn,
         note: f.note.trim(),
       };
-      const result = (await within15s(
+      const result = await within15s(
         payment
           ? editPayment({ paymentId: payment.id, ...fields })
           : recordPayment({ id: f.id, memberId: who.id, ...fields }),
-      )) as Result;
+      );
       if (result.ok) {
         if (payment) toast.success("Saved.");
         else {
@@ -377,7 +376,7 @@ export function FeeDialog({
     setSaving(true);
     try {
       const dueOn = f.dueOn || undefined;
-      const result = (await within15s(
+      const result = await within15s(
         fee
           ? editFee({
               feeId: fee.id,
@@ -393,7 +392,7 @@ export function FeeDialog({
               dueOn,
               memberIds: f.chosen,
             }),
-      )) as Result;
+      );
       if (result.ok) {
         toast.success(
           fee
@@ -611,7 +610,7 @@ async function removing(
       toast.success(done);
       return true;
     }
-    if (result.error === "invalid-input" && result.fieldErrors?.[""]) {
+    if (result.error === "invalid-input" && result.fieldErrors[""]) {
       toast.error(result.fieldErrors[""][0]);
       return false;
     }
@@ -687,7 +686,7 @@ export function PaymentMenu({
           // Placeholder copy, not yet worded by the designer.
           if (
             await removing(
-              () => removePayment({ paymentId: payment.id }) as Promise<Result>,
+              () => removePayment({ paymentId: payment.id }),
               "Payment removed.",
             )
           ) {
@@ -755,7 +754,7 @@ export function FeeMenu({
                 removeFee({
                   feeId: fee.id,
                   memberId: member?.id,
-                }) as Promise<Result>,
+                }),
               "Fee removed.",
             )
           ) {
