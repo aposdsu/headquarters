@@ -6,11 +6,7 @@ import { credits, memberAccountTypes, members, terms } from "./db/schema.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { classStart } from "./members/pnm-class.ts";
 import { loadDetails } from "./members/roster.ts";
-import {
-  getRequirement,
-  listRequirements,
-  type Requirement,
-} from "./requirements.ts";
+import { listRequirements, type Requirement } from "./requirements.ts";
 
 // A requirement's leaderboard for one term: every member of the chapter that
 // term, with the credit that counts, worked out when the page loads. Ranking
@@ -31,28 +27,27 @@ export async function leaderboardRequirements(
 }
 
 /**
- * Everyone still in the chapter who held an account type in the term, and
- * anyone with credit on the requirement in it, with this term's credit that
- * counts (the cap on outside credit applies). In no order: ranking is the
- * caller's.
+ * Every requirement's board for the term, by requirement id: everyone still
+ * in the chapter who held an account type in the term, and anyone with credit
+ * in it, each with this term's credit that counts (the cap on outside credit
+ * applies). In no order: ranking is the caller's. They're all read at once so
+ * the page can switch tabs without another trip to the server.
  */
-export async function loadLeaderboard(
+export async function loadLeaderboards(
   db: Database,
-  where: { requirementId: string; termId: string },
-): Promise<BoardMember[]> {
-  const requirement = await getRequirement(
-    db,
-    where.requirementId,
-    where.termId,
-  );
-  if (!requirement) return [];
+  termId: string,
+  requirements: readonly Requirement[],
+): Promise<Map<string, BoardMember[]>> {
+  const boards = new Map<string, BoardMember[]>();
+  if (requirements.length === 0) return boards;
   const [held, given, allTerms] = await Promise.all([
     db
       .select({ memberId: memberAccountTypes.memberId })
       .from(memberAccountTypes)
-      .where(eq(memberAccountTypes.termId, where.termId)),
+      .where(eq(memberAccountTypes.termId, termId)),
     db
       .select({
+        requirementId: credits.requirementId,
         memberId: credits.memberId,
         amount: credits.amount,
         createdAt: credits.createdAt,
@@ -60,26 +55,29 @@ export async function loadLeaderboard(
       .from(credits)
       .where(
         and(
-          eq(credits.requirementId, where.requirementId),
-          eq(credits.termId, where.termId),
+          inArray(
+            credits.requirementId,
+            requirements.map((r) => r.id),
+          ),
+          eq(credits.termId, termId),
         ),
       ),
     db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
   ]);
   const wanted = [...new Set([...held, ...given].map((row) => row.memberId))];
-  if (wanted.length === 0) return [];
-  const inChapter = await db
-    .select({ id: members.id })
-    .from(members)
-    .where(and(inArray(members.id, wanted), isNull(members.removedAt)));
+  const inChapter = wanted.length
+    ? await db
+        .select({ id: members.id })
+        .from(members)
+        .where(and(inArray(members.id, wanted), isNull(members.removedAt)))
+    : [];
   const ids = inChapter.map((m) => m.id);
   const [names, details] = await Promise.all([
     loadMemberNames(db, ids),
     loadDetails(db, null, ids),
   ]);
   const starts = new Map(allTerms.map((t) => [t.name, t.startsOn]));
-  const byMember = Map.groupBy(given, (c) => c.memberId);
-  return ids.map((id) => {
+  const people = ids.map((id) => {
     const pnmClass = details(id).pnmClass;
     return {
       memberId: id,
@@ -87,10 +85,29 @@ export async function loadLeaderboard(
       initials: names.get(id)?.initials ?? "",
       pnmClass,
       classStart: (pnmClass && classStart(pnmClass, starts)) || "",
-      credit: countCredits(
-        (byMember.get(id) ?? []).map((c) => ({ ...c, fromEvent: false })),
-        requirement.cap,
-      ).total,
     };
   });
+  const heldIds = new Set(held.map((h) => h.memberId));
+  for (const requirement of requirements) {
+    const byMember = Map.groupBy(
+      given.filter((c) => c.requirementId === requirement.id),
+      (c) => c.memberId,
+    );
+    boards.set(
+      requirement.id,
+      people
+        .filter((p) => heldIds.has(p.memberId) || byMember.has(p.memberId))
+        .map((p) => ({
+          ...p,
+          credit: countCredits(
+            (byMember.get(p.memberId) ?? []).map((c) => ({
+              ...c,
+              fromEvent: false,
+            })),
+            requirement.cap,
+          ).total,
+        })),
+    );
+  }
+  return boards;
 }

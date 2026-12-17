@@ -4,7 +4,10 @@ import { buttonClass } from "@/components/ui/button";
 import { getDb } from "@/server/db";
 import { listMoneyTerms, type MoneyTerm } from "@/server/dues";
 import { requireFeature } from "@/server/features/page";
-import { leaderboardRequirements, loadLeaderboard } from "@/server/leaderboard";
+import {
+  leaderboardRequirements,
+  loadLeaderboards,
+} from "@/server/leaderboard";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { termForToday } from "@/server/terms";
@@ -42,19 +45,19 @@ export default async function LeaderboardsPage({ searchParams }: Props) {
       </Page>
     );
   }
-  const requirement =
+  const boards = await loadLeaderboards(db, term.id, requirements);
+  const first =
     requirements.find((r) => r.id === askedRequirement) ?? requirements[0]!;
-  const members = await loadLeaderboard(db, {
-    requirementId: requirement.id,
-    termId: term.id,
-  });
   return (
     <Board
       period={period(terms, term)}
-      requirements={requirements.map((r) => ({ id: r.id, name: r.name }))}
-      requirementId={requirement.id}
-      kind={requirement.kind}
-      members={members}
+      boards={requirements.map((r) => ({
+        id: r.id,
+        name: r.name,
+        kind: r.kind,
+        members: boards.get(r.id) ?? [],
+      }))}
+      firstId={first.id}
       viewerId={access?.memberId ?? null}
     />
   );

@@ -2,7 +2,6 @@
 
 import { ArrowDown, ArrowUp, Check, SlidersHorizontal, X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -51,22 +50,24 @@ const FIRST_DOWN: Record<SortBy | GroupSortBy, boolean> = {
 
 export function Board({
   period,
-  requirements,
-  requirementId,
-  kind,
-  members,
+  boards,
+  firstId,
   viewerId,
 }: {
   period: ReactNode;
-  requirements: { id: string; name: string }[];
-  requirementId: string;
-  kind: Kind;
-  members: BoardMember[];
+  boards: {
+    id: string;
+    name: string;
+    kind: Kind;
+    members: BoardMember[];
+  }[];
+  /** The requirement the address asked for, or the first. */
+  firstId: string;
   viewerId: string | null;
 }) {
-  const router = useRouter();
-  const path = usePathname();
-  const params = useSearchParams();
+  // Every board is here already, so a tab switches at once and keeps the
+  // filters; the address follows it, for sharing.
+  const [requirementId, setRequirementId] = useState(firstId);
   const [pnmClass, setPnmClass] = useState("");
   const [grouped, setGrouped] = useState(false);
   const [sort, setSort] = useState<{ by: SortBy; down: boolean }>({
@@ -78,7 +79,9 @@ export function Board({
     down: boolean;
   }>({ by: "average", down: true });
 
-  const requirement = requirements.find((r) => r.id === requirementId)!;
+  const { members, kind, ...requirement } = boards.find(
+    (b) => b.id === requirementId,
+  )!;
   const figure = (credit: number) => amountFigure(kind, credit);
 
   // Newest class first, as classes are read.
@@ -174,12 +177,13 @@ export function Board({
     <Page title="Leaderboards" width="list" period={period} actions={header}>
       <UnderlineTabs
         label="Requirements"
-        tabs={requirements.map((r) => ({ value: r.id, label: r.name }))}
+        tabs={boards.map((b) => ({ value: b.id, label: b.name }))}
         value={requirementId}
         onChange={(id) => {
-          const next = new URLSearchParams(params);
-          next.set("requirement", id);
-          router.replace(`${path}?${next.toString()}`, { scroll: false });
+          setRequirementId(id);
+          const url = new URL(window.location.href);
+          url.searchParams.set("requirement", id);
+          window.history.replaceState(null, "", url);
         }}
         className="border-b border-border-default max-md:-mx-4 max-md:px-4"
       />
@@ -225,7 +229,7 @@ export function Board({
             <Chip
               name="PNM class"
               value={pnmClass}
-              onRemove={clear1(setPnmClass)}
+              onRemove={() => setPnmClass("")}
             />
           )}
           {grouped && (
@@ -289,8 +293,6 @@ function next<K extends SortBy | GroupSortBy>(
     ? { by, down: !sort.down }
     : { by, down: FIRST_DOWN[by] };
 }
-
-const clear1 = (set: (value: string) => void) => () => set("");
 
 /** Rows with no class always come last, whichever way the class column sorts. */
 function compareBy({ by, down }: { by: SortBy; down: boolean }) {
