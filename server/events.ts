@@ -6,6 +6,7 @@ import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
 import type { Database } from "./db/index.ts";
 import {
+  calendars,
   eventChairs,
   eventCredits,
   events,
@@ -70,6 +71,11 @@ export type EventDetail = {
   locations: { text: string; note: string | null; label: LinkKind | null }[];
   descriptionHtml: string;
   mainRequirementId: string | null;
+  /**
+   * The calendar it's on: the one its organiser picked, or its main
+   * requirement's.
+   */
+  calendarId: string | null;
   attendCredit: CreditRow[];
   runCredit: CreditRow[];
   driverCredit: CreditRow[];
@@ -117,6 +123,15 @@ export async function getEvent(
         main: kind === "attending" && c.position === 0,
       }));
   const attendCredit = rows("attending");
+  const mainRequirementId =
+    attendCredit.find((c) => c.main)?.requirementId ?? null;
+  const [mainCalendar] =
+    event.calendarId || !mainRequirementId
+      ? []
+      : await db
+          .select({ id: calendars.id })
+          .from(calendars)
+          .where(eq(calendars.requirementId, mainRequirementId));
   return {
     id: event.id,
     title: event.title,
@@ -148,7 +163,8 @@ export async function getEvent(
       label: linkKind(l.text),
     })),
     descriptionHtml: event.description,
-    mainRequirementId: attendCredit.find((c) => c.main)?.requirementId ?? null,
+    mainRequirementId,
+    calendarId: event.calendarId ?? mainCalendar?.id ?? null,
     attendCredit,
     runCredit: rows("running"),
     driverCredit: rows("driving"),

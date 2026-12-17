@@ -9,11 +9,13 @@ import {
   repeatSchema,
 } from "../../lib/repeat.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
+import { queueEventSync } from "../calendars.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
+  calendars,
   eventChairs,
   eventCredits,
   events,
@@ -87,6 +89,9 @@ const eventFields = z.object({
   attendanceLimit: z.int().min(1).max(100_000).nullable().default(null),
   signUpsOpen: wallClock.nullable().default(null),
   signUpsLock: wallClock.nullable().default(null),
+  // A chapter calendar other than its main requirement's; null for that
+  // one. Left out when changing an event, it stays where it is.
+  calendarId: z.uuid().nullable().optional(),
 });
 type Fields = z.output<typeof eventFields>;
 
@@ -275,6 +280,26 @@ function columns(timeZone: string, input: Core, organiserId: string) {
 const shifted = (wall: string, days: number) =>
   `${addDays(wall.slice(0, 10), days)}${wall.slice(10)}`;
 
+/**
+ * The calendar column for the calendar the form picked: null for the main
+ * requirement's own, so the event follows its main requirement.
+ */
+async function pickedCalendar(
+  tx: Database,
+  calendarId: string | null,
+  mainRequirementId: string | undefined,
+): Promise<string | null> {
+  if (!calendarId) return null;
+  const [calendar] = await tx
+    .select({ id: calendars.id, requirementId: calendars.requirementId })
+    .from(calendars)
+    .where(eq(calendars.id, calendarId));
+  if (!calendar) throw new NotFound("That calendar");
+  return calendar.requirementId && calendar.requirementId === mainRequirementId
+    ? null
+    : calendar.id;
+}
+
 export const createEvent = defineAction({
   name: "events.create",
   // The id is the form's idempotency key, so a double submit makes one event.
@@ -319,6 +344,11 @@ export const createEvent = defineAction({
         .values({ repeat: input.repeat })
         .returning({ id: eventSeries.id });
     }
+    const calendarId = await pickedCalendar(
+      tx,
+      input.calendarId ?? null,
+      input.attendCredit[0]?.requirementId,
+    );
     const rows = dates.map((date, i) => {
       const days = daysBetween(first, date);
       const dated = {
@@ -331,6 +361,7 @@ export const createEvent = defineAction({
       return {
         id: i === 0 ? id : randomUUID(),
         ...columns(timeZone, dated, organiserId),
+        calendarId,
         createdByMemberId: actor.memberId,
         seriesId,
       };
@@ -339,6 +370,7 @@ export const createEvent = defineAction({
     const ids = rows.map((r) => r.id);
     await writeCredits(tx, ids, parts.credits, ALL_KINDS);
     if (parts.chairIds.length) await writeChairs(tx, ids, parts.chairIds);
+    for (const eventId of ids) await queueEventSync(tx, eventId);
     return { id, title: input.title, created: true, events: ids.length };
   },
   audit: (_input, event) =>
@@ -402,6 +434,19 @@ export const updateEvent = defineAction({
     const { timeZone } = await getChapterSettings(tx);
     const parts = await prepareParts(tx, input, organiserId);
     const submitted = columns(timeZone, input, organiserId);
+    const [{ calendarId: ownCalendar }] = await tx
+      .select({ calendarId: events.calendarId })
+      .from(events)
+      .where(eq(events.id, input.id));
+    // Leaving the calendar out keeps it.
+    const picked =
+      input.calendarId === undefined
+        ? ownCalendar
+        : await pickedCalendar(
+            tx,
+            input.calendarId,
+            input.attendCredit[0]?.requirementId,
+          );
 
     // The other dates the change reaches, each keeping what it wasn't
     // changed in: only what the organiser changed on this date is changed there.
@@ -480,6 +525,7 @@ export const updateEvent = defineAction({
       organiser: submitted.organiserMemberId !== event.organiserId,
       volunteerChairs: submitted.volunteerChairs !== event.volunteerChairs,
       attendanceLimit: submitted.attendanceLimit !== event.attendanceLimit,
+      calendar: picked !== ownCalendar,
       // Time of day and length; a date stays where it is.
       time:
         submitted.allDay !== event.allDay ||
@@ -501,6 +547,7 @@ export const updateEvent = defineAction({
       .update(events)
       .set({
         ...submitted,
+        calendarId: picked,
         ...(event.seriesId && input.applyTo === "this" && anyChange
           ? { changedAlone: true }
           : {}),
@@ -513,6 +560,7 @@ export const updateEvent = defineAction({
       const ids = others.map((o) => o.id);
       const common = {
         updatedAt: submitted.updatedAt,
+        ...(changed.calendar && { calendarId: picked }),
         ...(changed.title && { title: submitted.title }),
         ...(changed.description && { description: submitted.description }),
         ...(changed.locations && { locations: submitted.locations }),
@@ -574,6 +622,10 @@ export const updateEvent = defineAction({
         await writeCredits(tx, ids, parts.credits, changedKinds);
       }
       if (changed.chairs) await writeChairs(tx, ids, parts.chairIds);
+    }
+    await queueEventSync(tx, input.id);
+    if (anyChange) {
+      for (const other of others) await queueEventSync(tx, other.id);
     }
     return {
       id: input.id,
