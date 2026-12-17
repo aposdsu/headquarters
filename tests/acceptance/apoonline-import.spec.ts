@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   makeAccountType,
   makeInviter,
@@ -302,4 +302,73 @@ test("Confirm a person already in HQ with the same APOonline ID shows as Already
     }),
   ).toBeVisible();
   expect(await memberWithName("Avery", `Known${t}`)).toHaveLength(1);
+});
+
+test("Confirm a PNM class that names no HQ term shows its warning in the preview, across the row's full width on a phone and in a PNM class column with a wide Result cell on a desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Warned${t}`);
+  const typeName = (await makeAccountType(`Active ${t}`)).name;
+  await signIn(context, officer.email);
+  await openImport(page);
+  await chooseFile(
+    page,
+    exportFile([
+      {
+        "APOonline ID": apoId(),
+        "First Name": "Wren",
+        "Last Name": `Warned${t}`,
+        "Contact Email": `wren-${t}@example.test`,
+        "Potential New Member Class": "Fall 1987",
+        "Account Type": "Active",
+      },
+    ]),
+  );
+  await next(page, "Match columns");
+  await chooseKind(page, "Active", typeName);
+  await next(page, "Preview import");
+  await checked(page);
+  await expectStep(page, 3, "Check the preview");
+
+  const row = previewRow(page, `Wren Warned${t}`);
+  const warning = row.getByText(
+    "PNM class \u201cFall 1987\u201d isn't one of HQ's terms. It's kept as written.",
+  );
+  await expect(warning).toBeVisible();
+  // The warning never changes the label.
+  const label = row.getByText("Ready", { exact: true });
+  await expect(label).toBeVisible();
+
+  if (isPhone(page)) {
+    // A list of rows in a box, so the warning isn't squeezed into a column.
+    await expect(main(page).getByRole("table")).toHaveCount(0);
+    await expect(row.getByText("Fall 1987 PNM class")).toBeVisible();
+    const rowBox = (await row.boundingBox())!;
+    const warningBox = (await warning.boundingBox())!;
+    const labelBox = (await label.boundingBox())!;
+    expect(warningBox.width).toBeGreaterThanOrEqual(rowBox.width * 0.9);
+    expect(
+      warningBox.y,
+      "the warning sits under the Result label, not beside it",
+    ).toBeGreaterThanOrEqual(labelBox.y + labelBox.height - 1);
+  } else {
+    const table = main(page).getByRole("table");
+    await expect(
+      table.getByRole("columnheader", { name: "PNM class", exact: true }),
+    ).toBeVisible();
+    await expect(
+      row.getByRole("cell", { name: "Fall 1987", exact: true }),
+    ).toBeVisible();
+    // `has` resolves relative to each cell, so a row-scoped locator can't be
+    // reused there; match the cell by the warning's text instead.
+    const result = row
+      .getByRole("cell")
+      .filter({ hasText: "isn't one of HQ's terms" });
+    await expect(result).toHaveCount(1);
+    const resultBox = (await result.boundingBox())!;
+    expect(Math.round(resultBox.width)).toBeGreaterThanOrEqual(240);
+  }
+  await shot(page, testInfo, "apoonline-preview-pnm-warning");
 });
