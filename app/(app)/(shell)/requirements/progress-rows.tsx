@@ -123,6 +123,28 @@ export function ProgressRows({
             </>
           )}
         </div>
+        {/* This year and all time are plain totals: a required amount is set
+            for a term, so they have nothing to be measured against. When "All
+            time" wraps to its own line, its "·" slides into the clipped
+            margin, so no line starts with one. */}
+        <p
+          className={cn(
+            "mt-1 overflow-hidden text-fg-muted tabular-nums",
+            TYPE.small,
+          )}
+        >
+          <span className="flex flex-wrap">
+            <span className="pr-4 whitespace-nowrap">
+              This year {fig(r.year)}
+            </span>
+            <span className="-ml-4 whitespace-nowrap">
+              <span aria-hidden className="inline-block w-4 text-center">
+                {" · "}
+              </span>
+              All time {fig(r.allTime)}
+            </span>
+          </span>
+        </p>
       </li>
     );
   });
