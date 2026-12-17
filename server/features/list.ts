@@ -199,6 +199,14 @@ export const FEATURES = [
     signedOut: true,
   },
   {
+    name: "carpools",
+    label: "Carpools",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Offering to drive to an event and taking a seat in a member's car",
+    // The page under each event; the longer path wins over Events'.
+    paths: ["/events/*/carpools"],
+  },
+  {
     name: "google-calendars",
     label: "Google calendars",
     // Placeholder copy, not yet worded by the designer.

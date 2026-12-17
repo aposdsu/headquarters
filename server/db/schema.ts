@@ -1705,6 +1705,71 @@ export const eventCheckIns = pgTable(
   ],
 );
 
+/** A member driving to an event, with seats for riders. One car per driver. */
+export const eventCars = pgTable(
+  "event_cars",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    driverId: uuid("driver_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    seats: smallint("seats").notNull(),
+    leavingFrom: text("leaving_from"),
+    // Minutes after midnight on the chapter's clock.
+    leavingAt: smallint("leaving_at"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.driverId] }),
+    check("event_cars_seats", sql`${t.seats} between 1 and 20`),
+    check(
+      "event_cars_leaving_at",
+      sql`${t.leavingAt} is null or ${t.leavingAt} between 0 and 1439`,
+    ),
+  ],
+);
+
+/**
+ * A member's seat in a car, one per event. When the driver stops, the row
+ * keeps who stopped (and no car) until the member takes another seat, so
+ * their carpools page can say why they have none.
+ */
+export const eventCarRiders = pgTable(
+  "event_car_riders",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    driverId: uuid("driver_id"),
+    droppedById: uuid("dropped_by_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    foreignKey({
+      columns: [t.eventId, t.driverId],
+      foreignColumns: [eventCars.eventId, eventCars.driverId],
+    }).onDelete("cascade"),
+    check(
+      "event_car_riders_seat_or_dropped",
+      sql`(${t.driverId} is null) <> (${t.droppedById} is null)`,
+    ),
+  ],
+);
+
 /**
  * What a member on an event's list says they did, waiting for the closer: a
  * short summary, or the times they arrived and left ("14:15", on the clock in

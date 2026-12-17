@@ -29,6 +29,7 @@ import {
   accountTypes,
   calendars,
   eventAttendance,
+  eventCarRiders,
   eventChairs,
   eventCredits,
   events,
@@ -63,6 +64,7 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
+import { removeCar } from "./carpools.ts";
 import { withCheckedLinks } from "./event-files.ts";
 
 // Creating and changing events. Times come in as wall-clock times in the
@@ -1009,6 +1011,17 @@ export const cancelEventSignUp = defineAction({
         and(
           eq(eventSignUps.eventId, event.id),
           eq(eventSignUps.memberId, actor.memberId),
+        ),
+      );
+    // Off the list is out of the carpools: their seat goes, and a driver's
+    // riders are told.
+    await removeCar(tx, event.id, actor.memberId, event.title);
+    await tx
+      .delete(eventCarRiders)
+      .where(
+        and(
+          eq(eventCarRiders.eventId, event.id),
+          eq(eventCarRiders.memberId, actor.memberId),
         ),
       );
     await queueMemberCopy(tx, event.id, actor.memberId);

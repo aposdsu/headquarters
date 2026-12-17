@@ -53,6 +53,7 @@ export const NOTIFICATION_ICONS = [
   "calendar-clock",
   "calendar-plus",
   "calendar-x",
+  "car",
   "circle-alert",
   "circle-check",
   "clipboard-list",
