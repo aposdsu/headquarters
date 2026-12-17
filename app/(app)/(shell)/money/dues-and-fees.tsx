@@ -1,0 +1,100 @@
+import { Banknote } from "lucide-react";
+import Link from "next/link";
+import { buttonClass } from "@/components/ui/button";
+import { TYPE } from "@/components/ui/type";
+import { money } from "@/lib/money";
+import { dayDate } from "@/lib/term-dates";
+import { cn } from "@/lib/utils";
+import { getDb } from "@/server/db";
+import { loadDuesAndFees, type MoneyTerm } from "@/server/dues";
+import { FeeMenu } from "./dialogs";
+import { MoneyBox, MoneyRow, MutedRow } from "./parts";
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/** The Dues and fees tab: the term's dues per account type, and its one-off fees. */
+export async function DuesAndFees({ term }: { term: MoneyTerm }) {
+  const { dueOn, types, fees } = await loadDuesAndFees(getDb(), term.id);
+  const setHref = `/money/dues/${term.slug}`;
+  const anySet = dueOn !== null && types.some((t) => t.cents !== null);
+  return (
+    <div className="flex flex-col gap-4 md:gap-6">
+      <MoneyBox
+        title={`${term.name} dues`}
+        aside={
+          anySet && (
+            <>
+              <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
+                Due {dayDate(dueOn)}
+              </span>
+              <Link href={setHref} className={buttonClass("default", "small")}>
+                Edit
+              </Link>
+            </>
+          )
+        }
+      >
+        {anySet ? (
+          types.map((t) => (
+            <MoneyRow
+              key={t.id}
+              title={t.name}
+              meta={[
+                plural(t.members, "member"),
+                t.cents !== null && `${t.paidInFull} paid in full`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              amount={t.cents === null ? "No dues" : money(t.cents)}
+            />
+          ))
+        ) : (
+          <li className="flex flex-col items-center gap-2 p-8 text-center">
+            <Banknote aria-hidden className="size-6 text-fg-muted" />
+            <p className="text-base leading-6 font-semibold">
+              No dues for {term.name} yet
+            </p>
+            <p className="text-fg-muted">
+              Set what each account type owes and when it&apos;s due.
+            </p>
+            <Link
+              href={setHref}
+              className={buttonClass("default", "control", "mt-2")}
+            >
+              Set dues
+            </Link>
+          </li>
+        )}
+      </MoneyBox>
+      <MoneyBox title="One-off fees" count={fees.length}>
+        {fees.length === 0 && <MutedRow>No one-off fees this term.</MutedRow>}
+        {fees.map((f) => (
+          <MoneyRow
+            key={f.id}
+            title={f.name}
+            meta={[
+              `${money(f.cents)} each`,
+              plural(f.members, "member"),
+              f.dueOn && `Due ${dayDate(f.dueOn)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            amount=""
+            menu={
+              <FeeMenu
+                fee={{
+                  id: f.id,
+                  name: f.name,
+                  amountCents: f.cents,
+                  dueOn: f.dueOn,
+                  members: f.members,
+                }}
+              />
+            }
+          />
+        ))}
+      </MoneyBox>
+    </div>
+  );
+}

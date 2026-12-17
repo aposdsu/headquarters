@@ -5,12 +5,14 @@ import {
   Calendar,
   CalendarRange,
   ChevronRight,
+  Eye,
   IdCard,
   ImageIcon,
   KeyRound,
   Link2,
   Lock,
   PanelLeft,
+  QrCode,
   Settings,
   Shield,
   Users,
@@ -35,8 +37,10 @@ const GROUP_ICONS = {
   "id-card": IdCard,
   "calendar-range": CalendarRange,
   bell: Bell,
+  eye: Eye,
   image: ImageIcon,
   "key-round": KeyRound,
+  "qr-code": QrCode,
 };
 
 /**

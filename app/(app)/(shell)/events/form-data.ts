@@ -1,6 +1,7 @@
 import { formatDuration } from "@/lib/duration";
 import { addDays, repeatWords } from "@/lib/repeat";
 import { timeZoneSummary } from "@/lib/time-zones";
+import { DEFAULT_CHECK_IN_OPENS } from "@/lib/check-in-times";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
@@ -12,6 +13,7 @@ import {
   requirementsById,
   type EventDetail,
 } from "@/server/events";
+import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
 import type { Access } from "@/server/permissions/check";
@@ -42,6 +44,7 @@ export async function loadFormData(
     reach,
     signUpNames,
     term,
+    checkIn,
   ] = await Promise.all([
     getChapterSettings(db),
     listRequirements(db),
@@ -52,6 +55,7 @@ export async function loadFormData(
     audienceReach(db, thisTerm?.id ?? null),
     loadMemberNames(db, event?.signedUpIds ?? []),
     thisTerm ? getTerm(db, thisTerm.id) : undefined,
+    isOn(db, "check-in", access),
   ]);
   const count = (key: string) => reach.members.get(key)?.size ?? 0;
   const members = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
@@ -172,6 +176,8 @@ export async function loadFormData(
       signUpsLock: event.signUpsLockAt && when(event.signUpsLockAt),
       whoCanSee: event.whoCanSee,
       whoCanSignUp: event.whoCanSignUp,
+      checkInOpens: event.checkInOpens,
+      checkInCloses: event.checkInCloses,
     };
   } else {
     // Today, from the next whole hour, for an hour; sign-ups lock the day
@@ -209,6 +215,8 @@ export async function loadFormData(
       signUpsLock: lockPassed ? start : lockAtFive,
       whoCanSee: "everyone",
       whoCanSignUp: "everyone-who-can-see",
+      checkInOpens: DEFAULT_CHECK_IN_OPENS,
+      checkInCloses: null,
     };
   }
 
@@ -244,5 +252,6 @@ export async function loadFormData(
     timeZone,
     timeZoneLabel: timeZoneSummary(timeZone),
     uploadSettings,
+    checkIn,
   };
 }

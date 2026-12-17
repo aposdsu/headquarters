@@ -1,0 +1,123 @@
+"use client";
+
+import { useState } from "react";
+import { AuthScreen } from "@/components/auth-screen";
+import { Button } from "@/components/ui/button";
+import { within15s } from "@/lib/utils";
+import { checkInHere } from "./actions";
+import { ScanResult, type Result } from "./results";
+
+// After a fresh scan: asks for the member's location once, then checks them
+// in, or says why not.
+
+/** "350 m", or "2.4 km" from a kilometre up. */
+function distanceWords(meters: number): string {
+  return meters < 1000
+    ? `${Math.round(meters)} m`
+    : `${(meters / 1000).toFixed(1)} km`;
+}
+
+export function ScanForm({
+  eventId,
+  title,
+  place,
+  pass,
+  timeZone,
+}: {
+  eventId: string;
+  title: string;
+  place: string | null;
+  pass: string;
+  timeZone: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
+  const clock = (at: Date) =>
+    new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(at);
+
+  const share = () => {
+    if (busy) return;
+    if (!("geolocation" in navigator)) {
+      setResult({ kind: "no-location" });
+      return;
+    }
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        let answer: Awaited<ReturnType<typeof checkInHere>> | null = null;
+        try {
+          answer = await within15s(
+            checkInHere({
+              eventId,
+              pass,
+              latitude: coords.latitude,
+              longitude: coords.longitude,
+            }),
+          );
+        } catch {
+          answer = null;
+        }
+        setBusy(false);
+        if (!answer?.ok) {
+          // Placeholder copy, not yet worded by the designer: a failed
+          // request reads as an old code, since scanning again fixes both.
+          setResult({ kind: "expired" });
+          return;
+        }
+        const { outcome, at, distanceMeters } = answer.data;
+        const time = at ? clock(new Date(at)) : "";
+        switch (outcome) {
+          case "checked-in":
+            return setResult({ kind: "checked-in", title, place, time });
+          case "already":
+            return setResult({ kind: "already", time });
+          case "added":
+            return setResult({ kind: "added" });
+          case "too-far":
+            return setResult({
+              kind: "too-far",
+              distance: distanceWords(distanceMeters ?? 0),
+              place,
+            });
+          case "not-signed-up":
+            return setResult({ kind: "not-signed-up" });
+          case "closed":
+            return setResult({ kind: "closed", time });
+          case "expired":
+            return setResult({ kind: "expired" });
+        }
+      },
+      () => {
+        setBusy(false);
+        setResult({ kind: "no-location" });
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
+  };
+
+  if (result) return <ScanResult result={result} eventId={eventId} />;
+  return (
+    <AuthScreen
+      heading={
+        place ? `Check in to ${title} at ${place}` : `Check in to ${title}`
+      }
+    >
+      <p className="mt-4 text-center">
+        HQ checks that you&apos;re at the event. It uses your location once and
+        doesn&apos;t keep it.
+      </p>
+      <Button
+        variant="primary"
+        busy={busy}
+        onClick={share}
+        className="mt-4 h-10 w-full lg:h-10"
+      >
+        {busy ? "Checking…" : "Share my location"}
+      </Button>
+    </AuthScreen>
+  );
+}
