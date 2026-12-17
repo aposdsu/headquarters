@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
   memberProgress,
   ownProgressSort,
   PROGRESS_SORTS,
+  requirementProgress,
   sortProgress,
 } from "../progress.ts";
 import { currentTerm } from "../requirements.ts";
@@ -23,15 +25,7 @@ export const viewMemberProgress = defineRead({
   feature: "requirements",
   run: async ({ db, actor, input }) => {
     const own = input.memberId === actor.memberId;
-    if (!own) {
-      const access = await loadAccess(db, actor.memberId);
-      if (
-        !can(access, "set-requirements") &&
-        !can(access, "add-credit-by-hand")
-      ) {
-        throw new Forbidden();
-      }
-    }
+    if (!own) await officer(db, actor.memberId);
     // With no current term nobody owes anything yet.
     const termId = input.termId ?? (await currentTerm(db))?.id;
     if (!termId) return [];
@@ -62,3 +56,28 @@ export const sortOwnProgress = defineAction({
   // Only how their own page is sorted changed: nothing for the audit log.
   audit: () => null,
 });
+
+/**
+ * Everyone's progress on one requirement (see requirementProgress), for the
+ * current term when no term is given, for the same officers.
+ */
+export const viewRequirementProgress = defineRead({
+  input: z.object({ requirementId: z.uuid(), termId: z.uuid().optional() }),
+  permission: "any-member",
+  feature: "requirements",
+  run: async ({ db, actor, input }) => {
+    await officer(db, actor.memberId);
+    const termId = input.termId ?? (await currentTerm(db))?.id;
+    return termId
+      ? requirementProgress(db, { requirementId: input.requirementId, termId })
+      : [];
+  },
+});
+
+/** Refuses anyone who can't set requirements or add credit by hand. */
+async function officer(db: Database, memberId: string) {
+  const access = await loadAccess(db, memberId);
+  if (!can(access, "set-requirements") && !can(access, "add-credit-by-hand")) {
+    throw new Forbidden();
+  }
+}

@@ -18,7 +18,8 @@ const WORDS: Record<ProgressStatus, string> = {
   counter: "",
 };
 
-function Label({ status }: { status: ProgressStatus }) {
+/** The status label a progress row and a progress table show. */
+export function ProgressLabel({ status }: { status: ProgressStatus }) {
   if (status === "on-pace")
     return <StatusLabel variant="success">On pace</StatusLabel>;
   if (status === "behind")
@@ -92,7 +93,7 @@ export function ProgressRows({
             {r.adjusted && <AdjustedMarker />}
           </span>
           <span className="ml-auto">
-            <Label status={r.status} />
+            <ProgressLabel status={r.status} />
           </span>
         </div>
         {r.target !== null && (
@@ -171,6 +172,28 @@ export function ProgressRows({
             </>
           )}
         </div>
+        {/* This year and all time are plain totals: a required amount is set
+            for a term, so they have nothing to be measured against. When "All
+            time" wraps to its own line, its "·" slides into the clipped
+            margin, so no line starts with one. */}
+        <p
+          className={cn(
+            "mt-1 overflow-hidden text-fg-muted tabular-nums",
+            TYPE.small,
+          )}
+        >
+          <span className="flex flex-wrap">
+            <span className="pr-4 whitespace-nowrap">
+              This year {fig(r.year)}
+            </span>
+            <span className="spoken-pause -ml-4 whitespace-nowrap">
+              <span aria-hidden className="inline-block w-4 text-center">
+                {" · "}
+              </span>
+              All time {fig(r.allTime)}
+            </span>
+          </span>
+        </p>
         {counts && (
           <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
             {countsLine(r)}

@@ -84,6 +84,7 @@ export const config = {
     "/settings/chapter/:path*",
     "/settings/google-calendar/:path*",
     "/notifications/:path*",
+    "/settings/notifications/:path*",
     "/members/:path*",
     "/members/invitations/:path*",
     "/members/import/:path*",
@@ -102,6 +103,9 @@ export const config = {
     "/two-step/:path*",
     "/settings/account/two-step/:path*",
     "/events/:path+",
+    "/reports/:path*",
+    "/owe/:path*",
+    "/money/:path*",
     "/tasks/:path+",
   ],
 };

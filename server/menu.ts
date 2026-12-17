@@ -122,7 +122,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
       { label: "Home", href: "/", icon: "house" },
       { label: "Events", href: "/events", icon: "calendar-days" },
       { label: "Requirements", href: "/tasks", icon: "list-checks" },
-      { label: "What I owe", href: "/owe", icon: "wallet" },
+      { label: "What I owe", href: "/owe", icon: "wallet", feature: "dues" },
     ],
   },
   {
@@ -165,13 +165,17 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Money",
         href: "/money",
         icon: "banknote",
-        anyOf: ["manage-dues-and-fees", "manage-the-ledger"],
+        // "manage-the-ledger" joins with the Ledger and Budgets tabs, so
+        // nobody is shown a page they can't use until then.
+        anyOf: ["manage-dues-and-fees"],
+        feature: "dues",
       },
       {
         label: "Reports",
         href: "/reports",
         icon: "chart-column",
         anyOf: ["view-reports"],
+        feature: "reports",
       },
       {
         label: "Group email",

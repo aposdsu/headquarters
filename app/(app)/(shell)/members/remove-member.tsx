@@ -43,27 +43,11 @@ export function RemoveDialog({
 
   if (offer.lastAdmin) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent
-          hideX
-          title={`${name} can't be removed`}
-          description={
-            <>
-              They&apos;re the chapter&apos;s only admin, and someone has to be
-              able to change permissions. Make another member an admin in{" "}
-              <Link href="/permissions?tab=admins" className="text-link">
-                Permissions
-              </Link>{" "}
-              first.
-            </>
-          }
-          footer={
-            <DialogClose asChild>
-              <Button>Close</Button>
-            </DialogClose>
-          }
-        />
-      </Dialog>
+      <LastAdminDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={`${name} can't be removed`}
+      />
     );
   }
 
@@ -120,6 +104,44 @@ export function RemoveDialog({
         )}
         <WhatChanges impact={offer.impact} />
       </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Opens instead of the confirmation when the member is the chapter's only
+ * admin, so removing or deleting them isn't offered as a choice that fails.
+ */
+export function LastAdminDialog({
+  open,
+  onOpenChange,
+  title,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        hideX
+        title={title}
+        description={
+          <>
+            They&apos;re the chapter&apos;s only admin, and someone has to be
+            able to change permissions. Make another member an admin in{" "}
+            <Link href="/permissions?tab=admins" className="text-link">
+              Permissions
+            </Link>{" "}
+            first.
+          </>
+        }
+        footer={
+          <DialogClose asChild>
+            <Button>Close</Button>
+          </DialogClose>
+        }
+      />
     </Dialog>
   );
 }

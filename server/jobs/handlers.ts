@@ -29,10 +29,15 @@ import {
 } from "../email-change.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
+import {
+  checkGoogleCalendarsDaily,
+  googleCalendarHandlers,
+} from "../google/calendar-sync.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
+import { DELETE_OBJECT_KIND, deleteStoredObject } from "../storage/files.ts";
 import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
 import type { Handlers } from "./outbox.ts";
 import { getQStashSchedules, type QStashClient } from "./qstash.ts";
@@ -69,6 +74,10 @@ export const handlers: Handlers = {
   ...meterAlertHandlers(),
   // The email when the nightly backup is overdue.
   ...backupOverdueHandlers(),
+  // The chapter's Google calendars and their events, kept in line with HQ.
+  ...googleCalendarHandlers(),
+  // A deleted file's object in R2, once the deletion has committed.
+  [DELETE_OBJECT_KIND]: deleteStoredObject,
 };
 
 export type DailyTask = (ctx: {
@@ -90,6 +99,8 @@ export const dailyTasks: DailyTask[] = [
   checkBackupAge(createErrorClient(process.env)),
   // Members' busy times for the free-time heat map, read again.
   async ({ db }) => void (await refreshAllBusyTimes(db)),
+  // Anything changed in the chapter's Google calendars, put back.
+  checkGoogleCalendarsDaily(),
 
   // Failure notices that arrived since the last check.
   createBounceCheckTask(),

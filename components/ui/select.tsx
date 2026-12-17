@@ -25,8 +25,10 @@ export function Select({
   error,
   placeholder,
   className,
+  disabled,
   ...field
 }: Partial<FieldControlProps> & {
+  disabled?: boolean;
   /** For a select with no visible label. */
   "aria-label"?: string;
   value: string;
@@ -41,8 +43,10 @@ export function Select({
     <SelectPrimitive.Root value={value} onValueChange={onChange}>
       <SelectPrimitive.Trigger
         {...field}
+        disabled={disabled}
         className={cn(
           fieldClass(error),
+          "disabled:cursor-not-allowed disabled:opacity-50",
           "flex items-center justify-between gap-2 text-left data-[placeholder]:text-fg-muted",
           className,
         )}

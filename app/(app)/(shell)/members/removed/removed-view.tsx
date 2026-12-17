@@ -5,32 +5,38 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn } from "@/lib/utils";
 import { RestoreButton } from "../remove-member";
 
 // Phones and tablets: a row per member with Restore under the text.
-// Desktop: a table of name, when, by whom and Restore.
+// Desktop: a table of name, when, by whom and Restore. A deleted account has
+// an "Account deleted" label where Restore would be.
 
 export type RemovedItem = {
   id: string;
   name: string;
   initials: string;
   photoUrl: string | null;
-  /** "Mar 15". */
+  /** "Mar 15": when they were removed, or when the account was deleted. */
   on: string;
-  /** Who removed them, or null for an officer since deleted. */
+  /** Who removed them (or deleted the account), or null for an officer since deleted. */
   by: string | null;
+  deleted: boolean;
 };
 
 export function RemovedView({
   items,
   profilesOn,
+  canRestore,
   counts,
 }: {
   items: RemovedItem[];
   profilesOn: boolean;
+  /** The officer may remove members, so may restore them. */
+  canRestore: boolean;
   /** The other tabs' counts, or null where the officer doesn't see the tab. */
   counts: { members: number | null; invitations: number | null };
 }) {
@@ -44,7 +50,19 @@ export function RemovedView({
       item.name
     );
   const removedLine = (item: RemovedItem) =>
-    `Removed ${item.on}${item.by ? ` by ${item.by}` : ""}`;
+    `${item.deleted ? "Account deleted" : "Removed"} ${item.on}${item.by ? ` by ${item.by}` : ""}`;
+  const action = (item: RemovedItem, className?: string) =>
+    item.deleted ? (
+      <StatusLabel>Account deleted</StatusLabel>
+    ) : (
+      canRestore && (
+        <RestoreButton
+          memberId={item.id}
+          name={item.name}
+          className={className}
+        />
+      )
+    );
 
   return (
     <Page title="Membership" width="list">
@@ -103,12 +121,11 @@ export function RemovedView({
                     <p className={cn("text-fg-muted", TYPE.small)}>
                       {removedLine(item)}
                     </p>
-                    <RestoreButton
-                      memberId={item.id}
-                      name={item.name}
-                      className="mt-2"
-                    />
+                    {!item.deleted && action(item, "mt-2")}
                   </div>
+                  {item.deleted && (
+                    <div className="shrink-0">{action(item)}</div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -144,9 +161,7 @@ export function RemovedView({
                       <td className="px-4 py-2">
                         {item.by ?? <span className="text-fg-muted">—</span>}
                       </td>
-                      <td className="px-4 py-2 text-right">
-                        <RestoreButton memberId={item.id} name={item.name} />
-                      </td>
+                      <td className="px-4 py-2 text-right">{action(item)}</td>
                     </tr>
                   ))}
                 </tbody>

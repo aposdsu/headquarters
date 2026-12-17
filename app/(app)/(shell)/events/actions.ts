@@ -6,17 +6,25 @@ import {
   createEvent,
   saveSignUpNote,
   signUpForEvent,
+  submitAttendance,
   updateEvent,
   volunteerToChair,
 } from "@/server/actions/events";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import { setGoogleCalendarShown } from "@/server/actions/google-calendar";
 import { getDb } from "@/server/db";
+import { previewLink } from "@/server/links/previews";
 import { getRequestActor } from "@/server/request";
 
 /** Shows or hides one of the member's Google calendars in HQ. */
 export async function showGoogleCalendar(input: unknown) {
   return setGoogleCalendarShown(getDb(), await getRequestActor(), input);
+}
+
+/** A pasted link's preview for the description editor; null when it has none. */
+export async function linkPreview(url: string) {
+  const result = await previewLink(getDb(), await getRequestActor(), { url });
+  return result.ok ? result.data : null;
 }
 
 /** Creates an event from the event form. */
@@ -58,6 +66,19 @@ export async function cancelSignUp(input: unknown) {
 export async function saveNote(input: unknown) {
   const result = await saveSignUpNote(getDb(), await getRequestActor(), input);
   // The page's sign-up list and status come back with the answer.
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Sends what the member did at an event, for the closer. */
+export async function sendAttendance(input: unknown) {
+  const result = await submitAttendance(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  // The page's status comes back with the answer. A refusal leaves the page
+  // as it is, so the sheet keeps what was typed and says why.
   if (result.ok) refresh();
   return result;
 }

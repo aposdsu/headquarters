@@ -299,8 +299,57 @@
     {
       "idx": 42,
       "version": "7",
-      "when": 1797468059050,
-      "tag": "0042_tasks",
+      "when": 1797465220142,
+      "tag": "0042_accounts_deleted",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797474167005,
+      "tag": "0043_link_previews",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797480285878,
+      "tag": "0044_google_calendars",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797482826888,
+      "tag": "0045_repeating_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797482976572,
+      "tag": "0046_event_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797485243559,
+      "tag": "0047_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797485483800,
+      "tag": "0048_notification_choices",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797490371555,
+      "tag": "0049_tasks",
       "breakpoints": true
     }
   ]

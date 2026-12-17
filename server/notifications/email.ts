@@ -8,7 +8,10 @@ import type { GoogleDeps } from "../google/client.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { settingFor } from "./kinds.ts";
 import { plainText, type TextPart } from "./model.ts";
+import { wants } from "./preferences.ts";
+import { unsubscribeUrls } from "./unsubscribe.ts";
 
 // The email for a notification, queued by sendNotification as a "notification-email" outbox row.
 
@@ -24,6 +27,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
     const [row] = await db
       .select({
         memberId: notifications.memberId,
+        kind: notifications.kind,
         parts: notifications.parts,
         firstName: members.firstName,
         lastName: members.lastName,
@@ -34,6 +38,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
       .where(eq(notifications.id, notificationId));
     // Deleted since, or a member with no email yet: nothing to send.
     if (!row?.address) return;
+    if (!(await wants(db, row.memberId, row.kind, "email"))) return;
     // The email's link opens the notifications page, so while the switch is
     // off for this member nothing is sent.
     if (
@@ -45,6 +50,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
     const parts = row.parts as TextPart[];
     const open = appUrl(`/notifications/open/${notificationId}`);
     const name = appName(await getChapterSettings(db));
+    const setting = settingFor(row.kind);
     await sendEmails(
       {
         db,
@@ -59,9 +65,9 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
             subject,
             text: `${plainText(parts)}\n\nOpen in ${name}: ${open}`,
             html: `<p style="margin:0 0 16px">${parts.map(html).join("")}</p><p style="margin:0"><a href="${escapeHtml(open)}" style="color:#0969DA;text-decoration:underline">Open in ${escapeHtml(name)}</a></p>`,
-            // Placeholder copy until the notification settings page and its
-            // per-kind unsubscribe link exist; the footer will name the kind.
-            footer: `You get these emails for notifications. Change that in Notification settings: ${appUrl("/settings/notifications")}`,
+            ...(setting && {
+              unsubscribe: unsubscribeUrls(row.memberId, setting.id),
+            }),
           },
         ],
       },

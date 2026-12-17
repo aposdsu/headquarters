@@ -6,8 +6,8 @@
 // every new member, so a test that turns one on would add a step to every
 // other test's onboarding. Tests that walk onboarding import `test` from here
 // (a shared database lock: they run side by side). Tests that turn a field on
-// import `changingFieldsTest` (the same lock, exclusive: they run alone), which
-// also turns everything off again when the test ends.
+// import `changingFieldsTest` (the same lock, exclusive), which also turns
+// everything off again when the test ends, and go in *.alone.spec.ts files.
 //
 // Assumed markup (the tests find things by role and visible text):
 // - a field with an error has aria-invalid="true";
@@ -180,3 +180,14 @@ export const button = (page: Page, name: string) =>
 /** A button, or a link styled as one. */
 export const buttonOrLink = (page: Page, name: string) =>
   button(page, name).or(page.getByRole("link", { name, exact: true }));
+
+/** Loads the page in dark and then light mode; every load is checked with axe. */
+export async function checkBothModes(page: Page, path: string) {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(path);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(path);
+}
+
+export const heading = (page: Page, name: string | RegExp) =>
+  page.getByRole("heading", { name });

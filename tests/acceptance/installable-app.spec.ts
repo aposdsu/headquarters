@@ -19,8 +19,8 @@ type Manifest = {
   icons: Icon[];
 };
 
-// Other specs (37) save the chapter name "APO SDSU" into the shared database,
-// and the server caches the first name it reads, so either name may show.
+// shell-appearance.alone.spec.ts names the chapter "APO SDSU" for a moment, and
+// the server keeps the first name it reads, so either name may show.
 function expectAppName(m: Manifest) {
   expect(m.name).toMatch(/^(APO|APO SDSU) HQ$/);
   expect(m.short_name).toBe(m.name.length <= 12 ? m.name : "HQ");
@@ -184,13 +184,18 @@ test("Confirm the app and its service worker send no repeated requests while a p
   page.context().on("request", (r) => {
     if (r.url().startsWith(origin)) seen.push(r.url());
   });
-  await page.clock.fastForward("10:00");
-  // Requests are reported in the order they start, so once this one of the
-  // test's own shows up, any a timer started is already listed.
-  const marker = `${origin}/?after-idle`;
-  await page.evaluate((url) => fetch(url), marker);
-  await expect.poll(() => seen).toContain(marker);
-  expect(seen, "no request to HQ while the page sits idle").toEqual([marker]);
+  // Requests are reported in the order they start, so once one of the test's
+  // own shows up, any a timer started is already listed. The clock moves twice:
+  // a timer that waits on something before asking is caught by the second.
+  const markers: string[] = [];
+  for (const round of [1, 2]) {
+    await page.clock.fastForward("10:00");
+    const marker = `${origin}/?after-idle-${round}`;
+    markers.push(marker);
+    await page.evaluate((url) => fetch(url), marker);
+    await expect.poll(() => seen).toContain(marker);
+  }
+  expect(seen, "no request to HQ while the page sits idle").toEqual(markers);
 });
 
 test("Confirm the installed app shows HQ's offline page instead of the browser's error when there's no connection", async ({

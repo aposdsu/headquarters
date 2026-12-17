@@ -11,6 +11,9 @@ import { SEEDED, needsDatabase, openMenu } from "./shell-helpers";
 // With the chapter-setup switch off (second server) the checklist doesn't
 // exist, even for an admin of a chapter that hasn't finished setup. Its
 // actions answering not found is in setup-checklist.test.ts.
+//
+// It unfinishes setup in the database both servers share, so it runs apart from
+// all other specs.
 
 needsDatabase();
 test.use({ baseURL: offURL });

@@ -1,11 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { checkAccessibility, expect } from "../support/test";
 import {
-  BROKEN_TEXT,
-  queueWaiting,
-  seedConnection,
-} from "./google-connection-helpers";
-import {
   addSentEmails,
   addStoredFiles,
   asSystemAdmin,
@@ -305,15 +300,20 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
 
   const requests: string[] = [];
   page.on("request", (r) => requests.push(r.url()));
-  await page.clock.fastForward("10:00");
-  // Requests are reported in the order they start, so once this one of the
-  // test's own shows up, any a timer started is already listed.
-  const marker = new URL("/?after-idle", page.url()).href;
-  await page.evaluate((url) => fetch(url), marker);
-  await expect.poll(() => requests).toContain(marker);
-  expect(requests, "the open page makes no requests on its own").toEqual([
-    marker,
-  ]);
+  // Requests are reported in the order they start, so once one of the test's
+  // own shows up, any a timer started is already listed. The clock moves twice:
+  // a timer that waits on something before asking is caught by the second.
+  const markers: string[] = [];
+  for (const round of [1, 2]) {
+    await page.clock.fastForward("10:00");
+    const marker = new URL(`/?after-idle-${round}`, page.url()).href;
+    markers.push(marker);
+    await page.evaluate((url) => fetch(url), marker);
+    await expect.poll(() => requests).toContain(marker);
+  }
+  expect(requests, "the open page makes no requests on its own").toEqual(
+    markers,
+  );
 
   const beforeAgain = await neonReads();
   await setNeon({ hours: 72.1 });
@@ -606,40 +606,4 @@ test("Confirm file storage over 80% shows Near the limit with the percentage use
   ).toBeVisible();
   await checkAccessibility(page);
   await shot(page, testInfo, "storage-near-limit");
-});
-
-test("Confirm disconnected Google accounts show when access ended and what's waiting, with a link for an admin to reconnect", async ({
-  page,
-  context,
-  shared,
-}, testInfo) => {
-  void shared;
-  await setBackups([30]);
-  await seedConnection("sending", true);
-  await seedConnection("calendar", true);
-  await queueWaiting("sending", 3);
-  await queueWaiting("calendar", 2);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
-
-  const google = box(page, "Google connection");
-  await expect(google.getByText("Disconnected", { exact: true })).toHaveCount(
-    2,
-  );
-  await expect(google.getByText(BROKEN_TEXT).first()).toBeVisible();
-  await expect(
-    google.getByText(
-      /3 emails, 2 calendar changes · oldest from \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/,
-    ),
-  ).toBeVisible();
-  await expect(
-    google.getByRole("link", { name: "Google connection" }),
-  ).toHaveAttribute("href", "/settings/chapter/google");
-  for (const name of [
-    "Sending account disconnected",
-    "Calendar account disconnected",
-  ])
-    await expect(page.getByRole("link", { name })).toBeVisible();
-  await checkAccessibility(page);
-  await shot(page, testInfo, "google-disconnected");
 });

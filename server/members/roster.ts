@@ -190,6 +190,8 @@ export type Profile = RosterMember & {
   fields: ShownField[];
   /** Set once they're removed from the chapter: when, and by whom (null for someone since deleted). */
   removed: { at: Date; by: string | null } | null;
+  /** When the account was deleted: only the name is left. */
+  deletedAt: Date | null;
 };
 
 /** One member's profile as the viewer may see it, or null when there's no such member. */
@@ -207,6 +209,7 @@ export async function loadProfile(
       birthdayDay: members.birthdayDay,
       removedAt: members.removedAt,
       removedBy: members.removedByMemberId,
+      deletedAt: members.deletedAt,
     })
     .from(members)
     .where(eq(members.id, memberId));
@@ -248,6 +251,7 @@ export async function loadProfile(
     removed: row.removedAt
       ? { at: row.removedAt, by: removedBy?.name ?? null }
       : null,
+    deletedAt: row.deletedAt,
   };
 }
 
@@ -285,7 +289,7 @@ type Details = Pick<
 >;
 
 /** Status, positions and PNM class for these members, three queries in all. */
-async function loadDetails(
+export async function loadDetails(
   db: Database,
   term: Term | null,
   ids: string[],
