@@ -2129,7 +2129,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - **Columns, desktop:** Date (never wraps), What (the note, item title type, wraps), Category, Budget (or "–"), In, Out, Recorded by. In and Out are right-aligned; an entry fills one of them, and the other shows "–".
 - **Columns, phones and tablets:** Date (sticky), What, Amount, Category, Budget. Amount is one signed column, right-aligned: money in as "$342.50", money out with a true minus, "−$600.00" (Writing money), so the figure is in the first view (Page patterns › Table page › What a phone sees first).
 - **Total row:** "Total" with the In and Out sums on desktop; on phones and tablets the Amount column's sum, signed, which is the net.
-- **Rows** open the entry dialog. Newest first; Date, In and Out sort. 50 rows, then pagination on tablet and desktop and "Show 50 more" on phones (rule B of How a list loads more).
+- **Rows** open the entry dialog. Newest first; Date, In and Out sort. 50 rows, then pagination on tablet and desktop, up to 100 a page (no All: the ledger grows every year), and "Show 50 more" on phones (rule B of How a list loads more).
 - **Download CSV:** every entry that matches the filters, not just the page shown, as `ledger-2027-01-19-to-2027-05-14.csv`, with the columns Date, In or out, Amount, Category, Budget, Note, Recorded by. Toast: "Downloaded ledger-2027-01-19-to-2027-05-14.csv."
 - **States:** empty ledger, the box's empty state: `book-open`, "Nothing in the ledger yet", "Record money in and out, like fundraising or supplies. Dues payments aren't added here automatically."; nothing matches, "Nothing matches these filters." with "Clear filters"; loading and failed as tables do.
 
