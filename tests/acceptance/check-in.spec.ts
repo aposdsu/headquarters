@@ -157,7 +157,10 @@ async function pick(select: ReturnType<typeof closeSelect>, start: string) {
   const page = select.page();
   await click(select);
   await click(
-    page.getByRole("option").filter({ hasText: new RegExp("^" + start) }).first(),
+    page
+      .getByRole("option")
+      .filter({ hasText: new RegExp("^" + start) })
+      .first(),
   );
 }
 
@@ -198,7 +201,10 @@ test("Confirm a new event's form starts with check-in opening 30 minutes before 
     "10 minutes before the end",
     "At the end",
   ]) {
-    expect(closes.some((o) => o.startsWith(name)), name).toBe(true);
+    expect(
+      closes.some((o) => o.startsWith(name)),
+      name,
+    ).toBe(true);
   }
 
   // A 1-hour event has no "1 hour before the end" and no "30 minutes before the
@@ -206,7 +212,9 @@ test("Confirm a new event's form starts with check-in opening 30 minutes before 
   await page.getByLabel("End time").fill("3:00 PM");
   const short = await optionNames(closeSelect(page));
   expect(short.some((o) => o.startsWith("1 hour before the end"))).toBe(false);
-  expect(short.some((o) => o.startsWith("30 minutes before the end"))).toBe(false);
+  expect(short.some((o) => o.startsWith("30 minutes before the end"))).toBe(
+    false,
+  );
   await shot(page, testInfo, "check-in-choices");
 });
 
@@ -221,14 +229,20 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
 
   // Opening at the start: closing at the start or 10 or 20 minutes after would be too short.
   await pick(openSelect(page), "At the start");
-  for (const name of ["At the start", "10 minutes after the start", "20 minutes after"]) {
+  for (const name of [
+    "At the start",
+    "10 minutes after the start",
+    "20 minutes after",
+  ]) {
     expect(
       (await optionNames(closeSelect(page))).some((o) => o.startsWith(name)),
       name,
     ).toBe(false);
   }
   expect(
-    (await optionNames(closeSelect(page))).some((o) => o.startsWith("30 minutes after")),
+    (await optionNames(closeSelect(page))).some((o) =>
+      o.startsWith("30 minutes after"),
+    ),
   ).toBe(true);
 
   // Closing at the start is fine opening 30 minutes before; then opening at the
@@ -243,7 +257,9 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
   if (stillThere) {
     await click(page.getByRole("button", { name: "Create event" }));
     await expect(
-      page.getByText(/Check-in has to (stay|be) open for at least 30 minutes\./),
+      page.getByText(
+        /Check-in has to (stay|be) open for at least 30 minutes\./,
+      ),
     ).toBeVisible();
   }
 });
@@ -306,7 +322,9 @@ test("Confirm a signed-up member sees Check in on the event page while check-in 
     await m.page.goto(`/events/${ev.id}`);
     await click(control(m.page, "Check in").first());
     await expect(
-      m.page.getByText("Scan the code on the organiser's phone with your camera."),
+      m.page.getByText(
+        "Scan the code on the organiser's phone with your camera.",
+      ),
     ).toBeVisible();
     await shot(m.page, testInfo, "member-check-in-sheet");
   } finally {
@@ -339,7 +357,9 @@ test("Confirm a member near the organiser's phone who scans the current code and
     await shot(m.page, testInfo, "scan-checked-in");
 
     await expect(
-      MAIN(org.page).getByRole("listitem").filter({ hasText: `Near${ev.t}` }),
+      MAIN(org.page)
+        .getByRole("listitem")
+        .filter({ hasText: `Near${ev.t}` }),
     ).toHaveCount(1, { timeout: 15_000 });
     await m.page.goto(`/events/${ev.id}`);
     await expect(m.page.getByText("Checked in").first()).toBeVisible();
@@ -368,7 +388,9 @@ test("Confirm a member who has already checked in and scans again is told so and
       m.page.getByRole("heading", { name: "You're already checked in" }),
     ).toBeVisible();
     await expect(
-      MAIN(org.page).getByRole("listitem").filter({ hasText: `Twice${ev.t}` }),
+      MAIN(org.page)
+        .getByRole("listitem")
+        .filter({ hasText: `Twice${ev.t}` }),
     ).toHaveCount(1);
   } finally {
     await m.context.close();
@@ -389,13 +411,15 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
       m.page.getByRole("heading", { name: "You seem to be too far away" }),
     ).toBeVisible();
     await expect(
-      m.page.getByRole("button", { name: "Send a photo instead" }).or(
-        m.page.getByText("Ask the organiser to check you in."),
-      ),
+      m.page
+        .getByRole("button", { name: "Send a photo instead" })
+        .or(m.page.getByText("Ask the organiser to check you in.")),
     ).toBeVisible();
     await shot(m.page, testInfo, "scan-too-far");
     await expect(
-      MAIN(org.page).getByRole("listitem").filter({ hasText: `Far${ev.t}` }),
+      MAIN(org.page)
+        .getByRole("listitem")
+        .filter({ hasText: `Far${ev.t}` }),
     ).toHaveCount(0);
   } finally {
     await m.context.close();
@@ -430,13 +454,18 @@ test("Confirm a made-up or tampered code is refused and checks nobody in", async
       } else {
         expect(
           [403, 404].includes(res?.status() ?? 0) ||
-            (await m.page.getByText(/expired|not found|invalid/i).first().isVisible()),
+            (await m.page
+              .getByText(/expired|not found|invalid/i)
+              .first()
+              .isVisible()),
           bad,
         ).toBe(true);
       }
     }
     await expect(
-      MAIN(org.page).getByRole("listitem").filter({ hasText: `Forger${ev.t}` }),
+      MAIN(org.page)
+        .getByRole("listitem")
+        .filter({ hasText: `Forger${ev.t}` }),
     ).toHaveCount(0);
   } finally {
     await m.context.close();
@@ -475,7 +504,9 @@ test("Confirm a code from an earlier window is refused once it is more than 30 s
     ).toBeVisible();
     await shot(m.page, testInfo, "scan-old-code");
     await expect(
-      MAIN(org.page).getByRole("listitem").filter({ hasText: `Stale${ev.t}` }),
+      MAIN(org.page)
+        .getByRole("listitem")
+        .filter({ hasText: `Stale${ev.t}` }),
     ).toHaveCount(0);
   } finally {
     await m.context.close();
@@ -493,7 +524,9 @@ test("Confirm a member who isn't signed up is refused when checking in without s
     await m.page.goto(await currentPath(org.page));
     await click(m.page.getByRole("button", { name: "Share my location" }));
     await expect(
-      m.page.getByRole("heading", { name: "You're not signed up for this event" }),
+      m.page.getByRole("heading", {
+        name: "You're not signed up for this event",
+      }),
     ).toBeVisible();
     await expect(
       m.page.getByText("Ask the organiser to add you to the list."),
@@ -570,13 +603,19 @@ test("Confirm the organiser checks members in by hand after check-in has closed,
     ).toBeVisible();
     await expect(page.getByText(/^It closed at /)).toBeVisible();
     await click(control(page, "Check someone in").first());
-    await page.getByRole("checkbox", { name: new RegExp(`HandA${ev.t}`) }).check();
-    await page.getByRole("checkbox", { name: new RegExp(`HandB${ev.t}`) }).check();
+    await page
+      .getByRole("checkbox", { name: new RegExp(`HandA${ev.t}`) })
+      .check();
+    await page
+      .getByRole("checkbox", { name: new RegExp(`HandB${ev.t}`) })
+      .check();
     await click(page.getByRole("button", { name: "Check in 2" }));
     await expect(page.getByText("Checked in 2 people.")).toBeVisible();
     for (const n of ["HandA", "HandB"]) {
       await expect(
-        MAIN(page).getByRole("listitem").filter({ hasText: `${n}${ev.t}` }),
+        MAIN(page)
+          .getByRole("listitem")
+          .filter({ hasText: `${n}${ev.t}` }),
       ).toContainText("By hand");
     }
     await shot(page, testInfo, "checked-in-by-hand");

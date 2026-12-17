@@ -56,7 +56,9 @@ export function makeCode(eventId: string, key: string, at: Date): string {
 }
 
 /** The event a code says it's for, before it's checked. Null when it isn't a code at all. */
-export function readCode(code: string): { eventId: string; step: number } | null {
+export function readCode(
+  code: string,
+): { eventId: string; step: number } | null {
   if (!/^[A-Za-z0-9_-]{43}$/.test(code)) return null;
   const bytes = Buffer.from(code, "base64url");
   // The last character carries two spare bits that decoding ignores, so one

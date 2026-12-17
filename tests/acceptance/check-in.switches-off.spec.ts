@@ -29,5 +29,7 @@ test("Confirm no menu entry or link points to check-in", async ({
   await signIn(context, SEEDED.exec);
   await page.goto("/events");
   await expect(page.getByRole("link", { name: /check-in/i })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /open check-in/i })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /open check-in/i }),
+  ).toHaveCount(0);
 });

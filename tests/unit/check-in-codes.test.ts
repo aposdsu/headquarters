@@ -41,7 +41,8 @@ describe("check-in codes", () => {
     ).toBe("forged");
     expect(checkCode("not-a-code", key, at(0))).toBe("forged");
     // Decodes to the same bytes, but isn't how HQ wrote it.
-    const spare = code.slice(0, -1) + String.fromCharCode(code.charCodeAt(42) ^ 1);
+    const spare =
+      code.slice(0, -1) + String.fromCharCode(code.charCodeAt(42) ^ 1);
     expect(checkCode(spare, key, at(0))).toBe("forged");
   });
 
@@ -54,9 +55,7 @@ describe("check-in codes", () => {
     expect(checkCode(otherEvent, key, at(0))).toBe("forged");
     const later = Buffer.from(code);
     later.writeUInt32BE(later.readUInt32BE(16) + 30, 16);
-    expect(checkCode(later.toString("base64url"), key, at(600))).toBe(
-      "forged",
-    );
+    expect(checkCode(later.toString("base64url"), key, at(600))).toBe("forged");
   });
 
   it("gives a pass that only works for the member who scanned, for a few minutes", () => {
@@ -64,7 +63,13 @@ describe("check-in codes", () => {
     expect(checkPass(pass, event, member, key, at(120))).toBe("valid");
     expect(checkPass(pass, event, member, key, at(181))).toBe("expired");
     expect(
-      checkPass(pass, event, "99999999-2222-4333-8444-555555555555", key, at(1)),
+      checkPass(
+        pass,
+        event,
+        "99999999-2222-4333-8444-555555555555",
+        key,
+        at(1),
+      ),
     ).toBe("forged");
     expect(checkPass(pass, other, member, key, at(1))).toBe("forged");
   });

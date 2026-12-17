@@ -81,7 +81,11 @@ async function world(pinned = new Date(`${DAY}T14:30:00Z`)) {
     for (const permission of permissions) {
       await insert(s.rolePermissions, { roleId: role.id, permission });
     }
-    await insert(s.grants, { roleId: role.id, termId: term.id, memberId: m.id });
+    await insert(s.grants, {
+      roleId: role.id,
+      termId: term.id,
+      memberId: m.id,
+    });
     return m;
   };
   for (const name of ["requirements", "events", "check-in"]) {
@@ -201,24 +205,20 @@ describe("When check-in opens and closes", () => {
         checkInCloses: "30-after-start",
       })
     ).data;
-    const r = await w.actions.updateEvent(
-      w.db,
-      w.actor,
-      {
-        id,
-        title: "Beach cleanup",
-        starts: `${DAY}T14:00`,
-        ends: `${DAY}T14:20`,
-        checkInOpens: "at-start",
-        checkInCloses: "30-after-start",
-        attendCredit: (await w.get(id)).attendCredit.map(
-          (c: { requirementId: string }) => ({
-            requirementId: c.requirementId,
-            credit: "2h",
-          }),
-        ),
-      },
-    );
+    const r = await w.actions.updateEvent(w.db, w.actor, {
+      id,
+      title: "Beach cleanup",
+      starts: `${DAY}T14:00`,
+      ends: `${DAY}T14:20`,
+      checkInOpens: "at-start",
+      checkInCloses: "30-after-start",
+      attendCredit: (await w.get(id)).attendCredit.map(
+        (c: { requirementId: string }) => ({
+          requirementId: c.requirementId,
+          credit: "2h",
+        }),
+      ),
+    });
     expect(r.ok).toBe(false);
     expect(r.error).toBe("invalid-input");
   });
@@ -255,13 +255,23 @@ describe("Checking someone in by hand", () => {
     const { id } = (await w.create()).data;
     const m = await w.member();
     expect(
-      (await w.checkIn.checkInByHand(w.db, w.actor, { eventId: id, memberIds: [m.id] })).ok,
+      (
+        await w.checkIn.checkInByHand(w.db, w.actor, {
+          eventId: id,
+          memberIds: [m.id],
+        })
+      ).ok,
     ).toBe(true);
     const early = await world(new Date(`${DAY}T08:00:00Z`));
     const e = (await early.create()).data;
     const m2 = await early.member();
     expect(
-      (await early.checkIn.checkInByHand(early.db, early.actor, { eventId: e.id, memberIds: [m2.id] })).ok,
+      (
+        await early.checkIn.checkInByHand(early.db, early.actor, {
+          eventId: e.id,
+          memberIds: [m2.id],
+        })
+      ).ok,
     ).toBe(true);
   });
 
@@ -271,11 +281,21 @@ describe("Checking someone in by hand", () => {
     const { id } = (await w.create({ chairIds: [chair.id] })).data;
     const m = await w.member();
     expect(
-      (await w.checkIn.checkInByHand(w.db, { memberId: chair.id }, { eventId: id, memberIds: [m.id] })).ok,
+      (
+        await w.checkIn.checkInByHand(
+          w.db,
+          { memberId: chair.id },
+          { eventId: id, memberIds: [m.id] },
+        )
+      ).ok,
     ).toBe(true);
     const plain = await w.member();
     const m2 = await w.member();
-    const r = await w.checkIn.checkInByHand(w.db, { memberId: plain.id }, { eventId: id, memberIds: [m2.id] });
+    const r = await w.checkIn.checkInByHand(
+      w.db,
+      { memberId: plain.id },
+      { eventId: id, memberIds: [m2.id] },
+    );
     expect(r).toEqual({ ok: false, error: "forbidden" });
     expect(await w.lib.listCheckIns(w.db, id)).toHaveLength(1);
   });
@@ -320,7 +340,10 @@ describe("Check-in settings and the check-in switch", () => {
       .set({ state: "off" })
       .where(eq(w.s.featureSwitches.name, "check-in"));
     (await load("@root/server/features/check.ts")).clearSwitchCache();
-    const r = await w.checkIn.checkInByHand(w.db, w.actor, { eventId: id, memberIds: [m.id] });
+    const r = await w.checkIn.checkInByHand(w.db, w.actor, {
+      eventId: id,
+      memberIds: [m.id],
+    });
     expect(r.ok).toBe(false);
     expect(["not-found", "forbidden"]).toContain(r.error);
     expect(await w.lib.listCheckIns(w.db, id)).toEqual([]);
@@ -352,12 +375,26 @@ async function scanWorld() {
   const w = await world(); // 2:30 PM, inside the default window (1:30 to 3:00)
   const { id } = (await w.create()).data;
   const org = w.actor;
-  const opened = await w.checkIn.openCheckIn(w.db, org, { eventId: id, ...HERE });
+  const opened = await w.checkIn.openCheckIn(w.db, org, {
+    eventId: id,
+    ...HERE,
+  });
   expect(opened.ok, messages(opened)).toBe(true);
-  const settingsActor = { memberId: (await w.grantedOnly("change-chapter-settings")).id };
-  const defaults = { qr: true, photo: true, typed: true, nearMeters: 250, withoutSignUp: false };
+  const settingsActor = {
+    memberId: (await w.grantedOnly("change-chapter-settings")).id,
+  };
+  const defaults = {
+    qr: true,
+    photo: true,
+    typed: true,
+    nearMeters: 250,
+    withoutSignUp: false,
+  };
   const save = (over: Record<string, unknown>) =>
-    w.checkIn.saveCheckInSettings(w.db, settingsActor, { ...defaults, ...over });
+    w.checkIn.saveCheckInSettings(w.db, settingsActor, {
+      ...defaults,
+      ...over,
+    });
   const code = async () =>
     (await w.lib.currentCheckInPath(w.db, id)).split("/").pop() as string;
   const signedUp = async () => {
@@ -442,7 +479,9 @@ describe("Scanning the current code", () => {
     const read = await w.lib.readScan(w.db, m.id, await w.code());
     expect(read.state).toBe("ready");
     expect((await w.save({ qr: false })).ok).toBe(true);
-    expect((await w.lib.readScan(w.db, m.id, await w.code())).state).toBe("off");
+    expect((await w.lib.readScan(w.db, m.id, await w.code())).state).toBe(
+      "off",
+    );
     const r = await w.checkIn.scanCheckIn(
       w.db,
       { memberId: m.id },
@@ -527,12 +566,21 @@ describe("Who may change the check-in settings", () => {
   it("Confirm only someone who can change chapter settings saves them, and the saved values are read back", async () => {
     const w = await world();
     const plain = await w.member();
-    const next = { qr: false, photo: true, typed: false, nearMeters: 500, withoutSignUp: true };
+    const next = {
+      qr: false,
+      photo: true,
+      typed: false,
+      nearMeters: 500,
+      withoutSignUp: true,
+    };
     expect(
       await w.checkIn.saveCheckInSettings(w.db, { memberId: plain.id }, next),
     ).toEqual({ ok: false, error: "forbidden" });
     const admin = await w.grantedOnly("change-chapter-settings");
-    expect((await w.checkIn.saveCheckInSettings(w.db, { memberId: admin.id }, next)).ok).toBe(true);
+    expect(
+      (await w.checkIn.saveCheckInSettings(w.db, { memberId: admin.id }, next))
+        .ok,
+    ).toBe(true);
     expect(await w.lib.getCheckInSettings(w.db)).toEqual(next);
   });
 });

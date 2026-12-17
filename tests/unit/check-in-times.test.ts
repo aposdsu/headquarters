@@ -73,18 +73,18 @@ describe("check-in times", () => {
       field: "checkInCloses",
       message: TOO_SHORT,
     });
-    expect(checkInProblem(event(30), "30-before-start", "1h-after-start")).toEqual(
-      { field: "checkInCloses", message: OUTSIDE_EVENT },
-    );
+    expect(
+      checkInProblem(event(30), "30-before-start", "1h-after-start"),
+    ).toEqual({ field: "checkInCloses", message: OUTSIDE_EVENT });
     expect(checkInProblem(event(20), "at-start", "at-end")).toEqual({
       field: "checkInOpens",
       message: TOO_SHORT,
     });
     // In a 1-hour event, 1 hour before the end is the start: not later than
     // halfway, so it isn't a choice.
-    expect(checkInProblem(event(60), "30-before-start", "1h-before-end")).toEqual(
-      { field: "checkInCloses", message: BEFORE_HALFWAY },
-    );
+    expect(
+      checkInProblem(event(60), "30-before-start", "1h-before-end"),
+    ).toEqual({ field: "checkInCloses", message: BEFORE_HALFWAY });
     // In a 2-hour event, 1 hour after the start is halfway: the same time.
     expect(
       checkInProblem(event(120), "30-before-start", "1h-after-start"),
