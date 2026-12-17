@@ -66,7 +66,9 @@ export function SignUpActions({
   const signedUp = justDid ?? ("signedUp" in state && state.signedUp);
   const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  // What the sheet opened with, so a refresh of the page under it (the event
+  // closing, say) doesn't take it away before it can say why.
+  const [sheet, setSheet] = useState<Attendance | null>(null);
 
   const run = async (
     which: "sign-up" | "cancel",
@@ -148,7 +150,7 @@ export function SignUpActions({
       <Button
         variant={sent ? "default" : "primary"}
         size="bar"
-        onClick={() => setSheetOpen(true)}
+        onClick={() => setSheet(attendance)}
         className="order-2 lg:h-10 lg:w-full lg:font-medium"
       >
         {sent && <Pencil aria-hidden />}
@@ -237,12 +239,12 @@ export function SignUpActions({
           </Button>
         )}
       </div>
-      {sheetOpen && attendance && (
+      {sheet && (
         <AttendanceSheet
           id={id}
-          sent={attendance.sent}
-          defaults={attendance.defaults}
-          onClose={() => setSheetOpen(false)}
+          sent={sheet.sent}
+          defaults={sheet.defaults}
+          onClose={() => setSheet(null)}
         />
       )}
       {noteOpen && (
