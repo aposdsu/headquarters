@@ -442,39 +442,52 @@ export function FilesTable({
               )}
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm leading-5">
-                <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
-                  <tr className="h-9 text-left">
-                    <th className="w-12 px-4">
-                      <Checkbox
-                        label="Select every file on this page"
-                        checked={allOnPage}
-                        disabled={pageSelectable.length === 0}
-                        onCheckedChange={(on) =>
-                          pageSelectable.forEach((r) => toggle(r.id, on))
-                        }
+            <>
+              <ul className="lg:hidden">
+                {visible.map((r) => (
+                  <FileListRow
+                    key={r.id}
+                    row={r}
+                    selected={selected.has(r.id)}
+                    onSelect={(on) => toggle(r.id, on)}
+                    onDelete={() => setConfirming([r])}
+                  />
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto lg:block">
+                <table className="w-full text-sm leading-5">
+                  <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
+                    <tr className="h-9 text-left">
+                      <th className="w-12 px-4">
+                        <Checkbox
+                          label="Select every file on this page"
+                          checked={allOnPage}
+                          disabled={pageSelectable.length === 0}
+                          onCheckedChange={(on) =>
+                            pageSelectable.forEach((r) => toggle(r.id, on))
+                          }
+                        />
+                      </th>
+                      {COLUMNS.map(header)}
+                      <th className="w-12 px-4">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((r) => (
+                      <FileTableRow
+                        key={r.id}
+                        row={r}
+                        selected={selected.has(r.id)}
+                        onSelect={(on) => toggle(r.id, on)}
+                        onDelete={() => setConfirming([r])}
                       />
-                    </th>
-                    {COLUMNS.map(header)}
-                    <th className="w-12 px-4">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((r) => (
-                    <FileTableRow
-                      key={r.id}
-                      row={r}
-                      selected={selected.has(r.id)}
-                      onSelect={(on) => toggle(r.id, on)}
-                      onDelete={() => setConfirming([r])}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
         {shown.length > 0 && (
@@ -503,19 +516,15 @@ export function FilesTable({
   );
 }
 
-function FileTableRow({
-  row: r,
-  selected,
-  onSelect,
-  onDelete,
-}: {
+type RowProps = {
   row: FileRowView;
   selected: boolean;
   onSelect: (on: boolean) => void;
   onDelete: () => void;
-}) {
-  const Icon = ICONS[r.kind] ?? CircleHelp;
-  const status = STATUS[r.status];
+};
+
+/** The row's checkbox; locked rows say why on hover. */
+function RowCheckbox({ row: r, selected, onSelect }: RowProps) {
   const lock = r.locked ? LOCKED[r.locked] : null;
   const checkbox = (
     <Checkbox
@@ -525,16 +534,77 @@ function FileTableRow({
       onCheckedChange={onSelect}
     />
   );
+  return lock ? (
+    <Tooltip label={lock}>
+      <span className="inline-flex">{checkbox}</span>
+    </Tooltip>
+  ) : (
+    checkbox
+  );
+}
+
+function BelongsTo({ row: r }: { row: FileRowView }) {
+  if (!r.belongsTo) return <span className="text-fg-muted">Nothing</span>;
+  return r.belongsTo.href ? (
+    <Link href={r.belongsTo.href} className="text-link underline">
+      {r.belongsTo.label}
+    </Link>
+  ) : (
+    <>{r.belongsTo.label}</>
+  );
+}
+
+function Status({ row: r }: { row: FileRowView }) {
+  if (r.status === "deleted") {
+    return (
+      <span className="text-fg-muted">
+        Deleted {r.deletedOn} by {r.deletedBy}
+      </span>
+    );
+  }
+  const status = STATUS[r.status];
+  return <StatusLabel variant={status.variant}>{status.label}</StatusLabel>;
+}
+
+/** "…": Delete file…, or for a locked file only Open, where it lives. */
+function RowMenu({ row: r, onDelete }: RowProps) {
+  const lock = r.locked ? LOCKED[r.locked] : null;
+  if (r.status === "deleted" || (lock && !r.belongsTo?.href)) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="invisible"
+          size="icon"
+          aria-label={`More for ${r.name}`}
+        >
+          <Ellipsis aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {lock ? (
+          <DropdownMenuItem asChild>
+            <Link href={r.belongsTo!.href!}>Open</Link>
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onSelect={onDelete}>Delete file…</DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const size = (r: FileRowView) =>
+  r.size === null ? <span className="text-fg-muted">–</span> : fileSize(r.size);
+
+/** A file in the desktop's table. */
+function FileTableRow(props: RowProps) {
+  const r = props.row;
+  const Icon = ICONS[r.kind] ?? CircleHelp;
   return (
     <tr className="h-11 border-t border-border-muted tabular-nums">
       <td className="px-4 py-2">
-        {lock ? (
-          <Tooltip label={lock}>
-            <span className="inline-flex">{checkbox}</span>
-          </Tooltip>
-        ) : (
-          checkbox
-        )}
+        <RowCheckbox {...props} />
       </td>
       <td className="px-4 py-2">
         <span className="flex min-w-40 items-center gap-2">
@@ -544,25 +614,9 @@ function FileTableRow({
       </td>
       <td className="px-4 py-2 whitespace-nowrap">{r.kindLabel}</td>
       <td className="px-4 py-2">
-        {r.belongsTo ? (
-          r.belongsTo.href ? (
-            <Link href={r.belongsTo.href} className="text-link underline">
-              {r.belongsTo.label}
-            </Link>
-          ) : (
-            r.belongsTo.label
-          )
-        ) : (
-          <span className="text-fg-muted">Nothing</span>
-        )}
+        <BelongsTo row={r} />
       </td>
-      <td className="px-4 py-2 text-right whitespace-nowrap">
-        {r.size === null ? (
-          <span className="text-fg-muted">–</span>
-        ) : (
-          fileSize(r.size)
-        )}
-      </td>
+      <td className="px-4 py-2 text-right whitespace-nowrap">{size(r)}</td>
       <td className="px-4 py-2 whitespace-nowrap">
         {r.uploadedOn ?? <span className="text-fg-muted">–</span>}
         {r.uploadedBy && (
@@ -572,41 +626,41 @@ function FileTableRow({
         )}
       </td>
       <td className="px-4 py-2 whitespace-nowrap">
-        {r.status === "deleted" ? (
-          <span className="text-fg-muted">
-            Deleted {r.deletedOn} by {r.deletedBy}
-          </span>
-        ) : (
-          <StatusLabel variant={status.variant}>{status.label}</StatusLabel>
-        )}
+        <Status row={r} />
       </td>
       <td className="px-4 py-2">
-        {r.status !== "deleted" && (lock ? r.belongsTo?.href : true) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="invisible"
-                size="icon"
-                aria-label={`More for ${r.name}`}
-              >
-                <Ellipsis aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {lock ? (
-                <DropdownMenuItem asChild>
-                  <Link href={r.belongsTo!.href!}>Open</Link>
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem onSelect={onDelete}>
-                  Delete file…
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        <RowMenu {...props} />
       </td>
     </tr>
+  );
+}
+
+/** A file on phones and tablets: a row with the table's columns as lines. */
+function FileListRow(props: RowProps) {
+  const r = props.row;
+  const Icon = ICONS[r.kind] ?? CircleHelp;
+  return (
+    <li className="flex items-start gap-3 px-4 py-2.5 tabular-nums not-first:border-t not-first:border-border-muted md:py-3">
+      <span className="mt-0.5 flex shrink-0">
+        <RowCheckbox {...props} />
+      </span>
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+      <div className="min-w-0 flex-1">
+        <p className={cn("break-all", TYPE.itemTitle)}>{r.name}</p>
+        <p className={cn("text-fg-muted", TYPE.small)}>
+          {r.kindLabel} · {size(r)}
+          {r.uploadedOn && ` · ${r.uploadedOn}`}
+          {r.uploadedBy && ` · ${r.uploadedBy}`}
+        </p>
+        <p className={cn("mt-1", TYPE.small)}>
+          <BelongsTo row={r} />
+        </p>
+        <div className="mt-1">
+          <Status row={r} />
+        </div>
+      </div>
+      <RowMenu {...props} />
+    </li>
   );
 }
 
