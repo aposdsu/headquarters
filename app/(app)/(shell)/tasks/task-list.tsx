@@ -127,28 +127,31 @@ export function TaskRow({
       <span className="flex h-11 w-5 shrink-0 items-center justify-center lg:h-12">
         {lead}
       </span>
+      {/* One status label: on its own line under the metadata on phones, on
+          the right from tablets up. */}
       <Link
         href={href}
         prefetch={false}
-        className="flex min-w-0 flex-1 items-center gap-2 py-3 pr-4 hover:bg-control-hover"
+        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4 hover:bg-control-hover md:grid-cols-[minmax(0,1fr)_auto_auto]"
       >
-        <span className="min-w-0 flex-1">
+        <span className="col-start-1 row-start-1 min-w-0">
           <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
             {task.meta}
           </span>
-          {label && (
-            <StatusLabel variant={label.variant} className="mt-2 md:hidden">
-              {label.text}
-            </StatusLabel>
-          )}
         </span>
         {label && (
-          <StatusLabel variant={label.variant} className="max-md:hidden">
+          <StatusLabel
+            variant={label.variant}
+            className="col-start-1 row-start-2 mt-2 justify-self-start md:col-start-2 md:row-start-1 md:mt-0"
+          >
             {label.text}
           </StatusLabel>
         )}
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
+        <ChevronRight
+          aria-hidden
+          className="col-start-2 row-span-2 row-start-1 size-4 text-fg-muted md:col-start-3 md:row-span-1"
+        />
       </Link>
     </li>
   );

@@ -89,7 +89,13 @@ export function WhosDone({
           className={cn(fieldClass(), "pl-9")}
         />
       </div>
-      <div className="overflow-x-auto rounded-md border border-border-default bg-canvas">
+      {/* It scrolls sideways on phones, so it takes focus for the keyboard. */}
+      <div
+        role="region"
+        aria-label="Who's done"
+        tabIndex={0}
+        className="overflow-x-auto rounded-md border border-border-default bg-canvas"
+      >
         <table className="w-full text-sm leading-5">
           <thead className="bg-canvas-subtle text-xs leading-[18px] font-semibold text-fg-muted">
             <tr className="h-9 text-left">

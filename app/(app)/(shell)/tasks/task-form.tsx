@@ -172,7 +172,8 @@ export function TaskForm({
       );
       if (result.ok) {
         toast.success("Saved.");
-        router.push(task ? `/tasks/${task.id}` : "/requirements?tab=tasks");
+        // On to the task, where officers reach Who's done and Edit task.
+        router.push(`/tasks/${task?.id ?? key}`);
         return;
       }
       if (result.error === "invalid-input") {
