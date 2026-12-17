@@ -586,3 +586,14 @@ test("Confirm a saved Drive file keeps its id, resource key, name and dates, a s
   if (isPhone(page)) await expect(pageRow).toContainText("news.test");
   expect(await tablesHolding(`t=${t}`), "its address").not.toEqual([]);
 });
+
+test("Confirm the Shared files and Manage shared files pages open while the shared files switch is on", async ({
+  context,
+}) => {
+  const officer = await makeOfficer(`Opened${tag()}`);
+  await signIn(context, officer.email);
+  for (const path of ["/files", "/files/manage"]) {
+    const response = await context.request.get(path);
+    expect(response.status(), path).toBe(200);
+  }
+});
