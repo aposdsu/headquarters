@@ -131,6 +131,9 @@ const value = (r: FileRowView, c: Column): string | number => {
 
 const freed = (bytes: number) => fileSize(bytes);
 
+/** Rows a phone or tablet shows, and adds with each "Show more". */
+const STEP = 50;
+
 export function FilesTable({
   rows,
   byKind,
@@ -153,10 +156,17 @@ export function FilesTable({
   });
   const [size, setSize] = useState<PageSize>("50");
   const [page, setPage] = useState(0);
+  // Phones and tablets list rows and grow the list 50 at a time instead.
+  const [more, setMore] = useState(STEP);
+  const [said, setSaid] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<FileRowView[] | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const restart = () => {
+    setPage(0);
+    setMore(STEP);
+  };
   const term = search.trim().toLocaleLowerCase();
   const shown = rows
     .filter((r) => showDeleted || r.status !== "deleted")
@@ -187,7 +197,7 @@ export function FilesTable({
     setStatus("");
     setBefore("");
     setSearch("");
-    setPage(0);
+    restart();
   };
 
   const selectable = (r: FileRowView) => !r.locked && r.status !== "deleted";
@@ -293,7 +303,7 @@ export function FilesTable({
                 type="button"
                 onClick={() => {
                   setKind(k.kind);
-                  setPage(0);
+                  restart();
                 }}
                 className="flex min-h-11 w-full items-center gap-4 px-4 py-2 text-left tabular-nums hover:bg-control-hover"
               >
@@ -327,7 +337,7 @@ export function FilesTable({
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setPage(0);
+                restart();
               }}
               className={cn(fieldClass(), "pl-9")}
             />
@@ -351,7 +361,7 @@ export function FilesTable({
                     value={kind || "all"}
                     onChange={(v) => {
                       setKind(v === "all" ? "" : v);
-                      setPage(0);
+                      restart();
                     }}
                     options={[
                       // Placeholder copy, not yet worded by the designer.
@@ -368,7 +378,7 @@ export function FilesTable({
                     value={status || "all"}
                     onChange={(v) => {
                       setStatus(v === "all" ? "" : v);
-                      setPage(0);
+                      restart();
                     }}
                     options={[
                       // Placeholder copy, not yet worded by the designer.
@@ -387,7 +397,7 @@ export function FilesTable({
                   value={before}
                   onChange={(v) => {
                     setBefore(v);
-                    setPage(0);
+                    restart();
                   }}
                   today={today}
                 />
@@ -443,8 +453,8 @@ export function FilesTable({
             </p>
           ) : (
             <>
-              <ul className="lg:hidden">
-                {visible.map((r) => (
+              <ul className="lg:hidden" id="stored-files-rows">
+                {shown.slice(0, more).map((r) => (
                   <FileListRow
                     key={r.id}
                     row={r}
@@ -490,19 +500,55 @@ export function FilesTable({
             </>
           )}
         </section>
+        {shown.length > STEP && (
+          <div className="flex flex-col items-center gap-2 lg:hidden">
+            <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
+              {Math.min(more, shown.length)} of {shown.length}
+            </p>
+            {more < shown.length ? (
+              <Button
+                onClick={() => {
+                  const first = more;
+                  const next = Math.min(shown.length, more + STEP);
+                  setMore(next);
+                  setSaid(`Showing ${next} of ${shown.length}.`);
+                  // Keyboard focus moves to the first new row.
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelectorAll<HTMLElement>("#stored-files-rows > li")
+                      [first]?.focus(),
+                  );
+                }}
+              >
+                {shown.length - more > STEP
+                  ? `Show ${STEP} more`
+                  : `Show the last ${shown.length - more}`}
+              </Button>
+            ) : (
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                That&apos;s all {shown.length}.
+              </p>
+            )}
+            <p aria-live="polite" className="sr-only">
+              {said}
+            </p>
+          </div>
+        )}
         {shown.length > 0 && (
-          <Pagination
-            size={size}
-            onSize={(s) => {
-              setSize(s);
-              setPage(0);
-            }}
-            from={at * perPage + 1}
-            to={Math.min(shown.length, (at + 1) * perPage)}
-            total={shown.length}
-            onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
-            onNext={at < pages - 1 ? () => setPage(at + 1) : undefined}
-          />
+          <div className="hidden lg:block">
+            <Pagination
+              size={size}
+              onSize={(s) => {
+                setSize(s);
+                restart();
+              }}
+              from={at * perPage + 1}
+              to={Math.min(shown.length, (at + 1) * perPage)}
+              total={shown.length}
+              onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
+              onNext={at < pages - 1 ? () => setPage(at + 1) : undefined}
+            />
+          </div>
         )}
       </div>
 
@@ -640,7 +686,10 @@ function FileListRow(props: RowProps) {
   const r = props.row;
   const Icon = ICONS[r.kind] ?? CircleHelp;
   return (
-    <li className="flex items-start gap-3 px-4 py-2.5 tabular-nums not-first:border-t not-first:border-border-muted md:py-3">
+    <li
+      tabIndex={-1}
+      className="flex items-start gap-3 px-4 py-2.5 tabular-nums not-first:border-t not-first:border-border-muted md:py-3"
+    >
       <span className="mt-0.5 flex shrink-0">
         <RowCheckbox {...props} />
       </span>
