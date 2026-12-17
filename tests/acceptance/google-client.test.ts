@@ -266,14 +266,17 @@ describe("Token storage", () => {
         "select table_name from information_schema.tables where table_schema = 'public' and table_name like '%google%'",
       )
     ).rows as { table_name: string }[];
-    expect(tables.length).toBeGreaterThan(0);
+    expect(tables.map((t) => t.table_name)).toContain("google_connections");
     const hex = Buffer.from(REFRESH_TOKEN).toString("hex");
     const b64 = Buffer.from(REFRESH_TOKEN).toString("base64");
     for (const { table_name } of tables) {
       const dump = JSON.stringify(
         (await w.pg.query(`select t::text as row from "${table_name}" t`)).rows,
       );
-      expect(dump).toContain("notifications@example.test"); // it is saved
+      // Only the connections table holds the connection; other google tables
+      // (such as event copies) are still scanned for the token.
+      if (table_name === "google_connections")
+        expect(dump).toContain("notifications@example.test"); // it is saved
       for (const form of [REFRESH_TOKEN, hex, b64])
         expect(dump).not.toContain(form);
     }

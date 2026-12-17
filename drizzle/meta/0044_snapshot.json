@@ -1,5 +1,5 @@
 {
-  "id": "72cfdfea-efd5-4937-8595-90eeaea8b178",
+  "id": "1e8c1cf9-d61c-49d5-aa86-bfa94bbaba39",
   "prevId": "cd5a31c0-533c-4aa9-a9b8-5fe5cc9b690b",
   "version": "7",
   "dialect": "postgresql",
@@ -419,6 +419,78 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.calendars": {
+      "name": "calendars",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "requirement_id": {
+          "name": "requirement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "google_calendar_id": {
+          "name": "google_calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "calendars_requirement_id_requirements_id_fk": {
+          "name": "calendars_requirement_id_requirements_id_fk",
+          "tableFrom": "calendars",
+          "tableTo": "requirements",
+          "columnsFrom": ["requirement_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "calendars_requirement_id_unique": {
+          "name": "calendars_requirement_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["requirement_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "calendars_color": {
+          "name": "calendars_color",
+          "value": "\"calendars\".\"color\" in ('blue', 'green', 'purple', 'orange', 'pink', 'yellow', 'red', 'gray')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.chapter_settings": {
@@ -1009,6 +1081,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by_member_id": {
           "name": "created_by_member_id",
           "type": "uuid",
@@ -1053,6 +1131,15 @@
           "tableFrom": "events",
           "tableTo": "members",
           "columnsFrom": ["organiser_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "events_calendar_id_calendars_id_fk": {
+          "name": "events_calendar_id_calendars_id_fk",
+          "tableFrom": "events",
+          "tableTo": "calendars",
+          "columnsFrom": ["calendar_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -1463,6 +1550,31 @@
           "value": "\"google_connections\".\"account\" in ('sending', 'calendar')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.google_event_copies": {
+      "name": "google_event_copies",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "google_calendar_id": {
+          "name": "google_calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.grants": {
@@ -2568,63 +2680,6 @@
         "members_birthday": {
           "name": "members_birthday",
           "value": "(\"members\".\"birthday_month\" is null and \"members\".\"birthday_day\" is null) or (\"members\".\"birthday_month\" between 1 and 12 and \"members\".\"birthday_day\" between 1 and 31 and make_date(2000, \"members\".\"birthday_month\", \"members\".\"birthday_day\") is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.notification_choices": {
-      "name": "notification_choices",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "notification_choices_member_id_members_id_fk": {
-          "name": "notification_choices_member_id_members_id_fk",
-          "tableFrom": "notification_choices",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "notification_choices_member_id_kind_channel_pk": {
-          "name": "notification_choices_member_id_kind_channel_pk",
-          "columns": ["member_id", "kind", "channel"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "notification_choices_channel": {
-          "name": "notification_choices_channel",
-          "value": "\"notification_choices\".\"channel\" in ('push', 'email')"
         }
       },
       "isRLSEnabled": false
