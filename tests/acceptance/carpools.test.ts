@@ -39,10 +39,17 @@ const open: Opened[] = [];
 afterEach(async () => {
   if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
   else process.env.APP_SWITCHES = savedSwitches;
+  try {
+    (await load("@root/server/clock.ts")).unpinClock();
+  } catch {
+    /* the test itself reports the missing module */
+  }
   while (open.length) await open.pop()!.close();
 });
 
-async function world() {
+// Pinned inside the term and before the event, so the tests don't depend on today's date.
+async function world(pinned = new Date("2027-03-02T12:00:00Z")) {
+  (await load("@root/server/clock.ts")).pinClock(pinned);
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const t: Opened = await createTestDb();
