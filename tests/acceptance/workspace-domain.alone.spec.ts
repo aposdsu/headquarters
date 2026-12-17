@@ -5,7 +5,8 @@
 // SHARED STATE: the chapter has one domain, and other specs set it to
 // example.org, so every test here holds the chapter settings lock to itself
 // and puts the settings back. A test that counts the position accounts on a
-// domain makes up a domain of its own, so only its own accounts are on it.
+// domain makes up a domain of its own, so only its own accounts are on it. Other
+// specs read the domain, so this file also runs apart from all of them.
 //
 // The switched-off chapter-setup case isn't tried in a browser: the server with
 // switches off turns off every switch, so it has no position pages either.

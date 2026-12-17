@@ -19,8 +19,8 @@ type Manifest = {
   icons: Icon[];
 };
 
-// Other specs (37) save the chapter name "APO SDSU" into the shared database,
-// and the server caches the first name it reads, so either name may show.
+// shell-appearance.alone.spec.ts names the chapter "APO SDSU" for a moment, and
+// the server keeps the first name it reads, so either name may show.
 function expectAppName(m: Manifest) {
   expect(m.name).toMatch(/^(APO|APO SDSU) HQ$/);
   expect(m.short_name).toBe(m.name.length <= 12 ? m.name : "HQ");

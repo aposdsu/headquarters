@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
+import { LinkPreviewCard } from "@/components/link-preview-card";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
 import { linkHref } from "@/lib/locations";
+import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -39,6 +41,7 @@ import {
   type SignUpWindow,
 } from "@/server/events";
 import { requireFeature } from "@/server/features/page";
+import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import { getRequestAccess } from "@/server/request";
@@ -78,6 +81,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     names,
     requirements,
     description,
+    previews,
     photos,
     contacts,
     series,
@@ -94,6 +98,8 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       credits.map((c) => c.requirementId),
     ),
     descriptionForReading(db, event),
+    // Reading the page never reads a link: only previews HQ already has show.
+    keptPreviews(db, richTextPreviewLinks(event.descriptionHtml)),
     loadPhotoUrls(db, listed, "small"),
     // Only the organisers copy contacts, so only they load them, and only
     // the ones each member lets them see.
@@ -293,11 +299,22 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           {description && (
             <section>
               <h2 className={TYPE.sectionTitle}>About</h2>
-              <div
-                className={cn("mt-2", RICH_TEXT)}
-                // Sanitised before it was saved (lib/rich-text.ts).
-                dangerouslySetInnerHTML={{ __html: description }}
-              />
+              {/* Each previewed link's card goes under its paragraph. */}
+              {splitAtPreviews(description, (url) => previews.has(url)).map(
+                (part, i) =>
+                  part.kind === "card" ? (
+                    <div key={i} className="mt-2">
+                      <LinkPreviewCard preview={previews.get(part.url)!} />
+                    </div>
+                  ) : (
+                    <div
+                      key={i}
+                      className={cn("mt-2", RICH_TEXT)}
+                      // Sanitised before it was saved (lib/rich-text.ts).
+                      dangerouslySetInnerHTML={{ __html: part.html }}
+                    />
+                  ),
+              )}
             </section>
           )}
           <SignUpList

@@ -16,11 +16,18 @@ import {
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import { setGoogleCalendarShown } from "@/server/actions/google-calendar";
 import { getDb } from "@/server/db";
+import { previewLink } from "@/server/links/previews";
 import { getRequestActor } from "@/server/request";
 
 /** Shows or hides one of the member's Google calendars in HQ. */
 export async function showGoogleCalendar(input: unknown) {
   return setGoogleCalendarShown(getDb(), await getRequestActor(), input);
+}
+
+/** A pasted link's preview for the description editor; null when it has none. */
+export async function linkPreview(url: string) {
+  const result = await previewLink(getDb(), await getRequestActor(), { url });
+  return result.ok ? result.data : null;
 }
 
 /** Creates an event from the event form. */
