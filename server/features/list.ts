@@ -198,6 +198,13 @@ export const FEATURES = [
     paths: ["/events/*/check-in", "/check-in", "/settings/chapter/check-in"],
     signedOut: true,
   },
+  {
+    name: "reports",
+    label: "Reports",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Reports, starting with the Member details report and its CSV",
+    paths: ["/reports"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];
