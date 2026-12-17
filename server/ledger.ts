@@ -1,0 +1,139 @@
+import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import type { Database } from "./db/index.ts";
+import { ledgerEntries, terms } from "./db/schema.ts";
+import { termForToday } from "./terms.ts";
+
+// The ledger: money in and out, recorded by hand. Changes go through
+// server/actions/ledger.ts. Amounts are whole cents.
+
+/** The categories HQ starts with, in this order. */
+export const STARTING_CATEGORIES = [
+  "Dues",
+  "Fundraising",
+  "Events",
+  "Food",
+  "Supplies",
+  "Travel",
+  "National fees",
+  "Other",
+] as const;
+
+export type LedgerEntry = {
+  id: string;
+  direction: "in" | "out";
+  amountCents: number;
+  /** "YYYY-MM-DD". */
+  date: string;
+  category: string;
+  note: string;
+  recordedById: string | null;
+};
+
+export type LedgerFilters = {
+  /** "YYYY-MM-DD", both ends included; left out, the current term's dates. */
+  from?: string;
+  to?: string;
+  /** A category's name; left out, every category. */
+  category?: string;
+};
+
+export type Ledger = {
+  entries: LedgerEntry[];
+  /** Over every entry the filters match, not just the page. */
+  count: number;
+  inCents: number;
+  outCents: number;
+  netCents: number;
+  /** The dates the filters came to. */
+  from: string | null;
+  to: string | null;
+};
+
+/** The current term's first and last day, or nulls while the chapter has none. */
+export async function currentTermDates(
+  db: Database,
+): Promise<{ from: string | null; to: string | null }> {
+  const term = await termForToday(db);
+  if (!term) return { from: null, to: null };
+  const [dates] = await db
+    .select({ from: terms.startsOn, to: terms.endsOn })
+    .from(terms)
+    .where(eq(terms.id, term.id));
+  return dates ?? { from: null, to: null };
+}
+
+/** The entries the filters match, newest first, and their totals. */
+export async function listLedger(
+  db: Database,
+  filters: LedgerFilters & { limit?: number; offset?: number } = {},
+): Promise<Ledger> {
+  const term = filters.from && filters.to ? null : await currentTermDates(db);
+  const from = filters.from ?? term?.from ?? null;
+  const to = filters.to ?? term?.to ?? null;
+  const where = and(
+    from ? gte(ledgerEntries.enteredOn, from) : undefined,
+    to ? lte(ledgerEntries.enteredOn, to) : undefined,
+    filters.category ? eq(ledgerEntries.category, filters.category) : undefined,
+  );
+  const [rows, [totals]] = await Promise.all([
+    db
+      .select({
+        id: ledgerEntries.id,
+        direction: ledgerEntries.direction,
+        amountCents: ledgerEntries.cents,
+        date: ledgerEntries.enteredOn,
+        category: ledgerEntries.category,
+        note: ledgerEntries.note,
+        recordedById: ledgerEntries.recordedByMemberId,
+      })
+      .from(ledgerEntries)
+      .where(where)
+      .orderBy(desc(ledgerEntries.enteredOn), desc(ledgerEntries.recordedAt))
+      .limit(filters.limit ?? Number.MAX_SAFE_INTEGER)
+      .offset(filters.offset ?? 0),
+    db
+      .select({
+        count: sql<number>`count(*)::int`,
+        inCents: sql<number>`coalesce(sum(${ledgerEntries.cents}) filter (where ${ledgerEntries.direction} = 'in'), 0)::int`,
+        outCents: sql<number>`coalesce(sum(${ledgerEntries.cents}) filter (where ${ledgerEntries.direction} = 'out'), 0)::int`,
+      })
+      .from(ledgerEntries)
+      .where(where),
+  ]);
+  const t = totals ?? { count: 0, inCents: 0, outCents: 0 };
+  return {
+    entries: rows as LedgerEntry[],
+    count: t.count,
+    inCents: t.inCents,
+    outCents: t.outCents,
+    netCents: t.inCents - t.outCents,
+    from,
+    to,
+  };
+}
+
+/** HQ's starting categories, then any used since, in the order they were first used. */
+export async function listCategories(db: Database): Promise<string[]> {
+  const used = await db
+    .select({
+      name: ledgerEntries.category,
+      first: sql`min(${ledgerEntries.recordedAt})`,
+    })
+    .from(ledgerEntries)
+    .groupBy(ledgerEntries.category)
+    .orderBy(asc(sql`min(${ledgerEntries.recordedAt})`));
+  const starting = new Set<string>(STARTING_CATEGORIES);
+  return [
+    ...STARTING_CATEGORIES,
+    ...used.map((u) => u.name).filter((n) => !starting.has(n)),
+  ];
+}
+
+/** Whether anything is in the ledger at all, filters aside. */
+export async function ledgerHasEntries(db: Database): Promise<boolean> {
+  const [row] = await db
+    .select({ id: ledgerEntries.id })
+    .from(ledgerEntries)
+    .limit(1);
+  return Boolean(row);
+}

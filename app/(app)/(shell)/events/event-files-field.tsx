@@ -73,7 +73,8 @@ export function EventFilesField({
     });
   };
 
-  const count = saved.length + added.length;
+  const shown = saved.filter((file) => !file.removedOn);
+  const count = shown.length + added.length;
   return (
     <div>
       <p className="font-semibold">
@@ -87,7 +88,7 @@ export function EventFilesField({
       {count > 0 && (
         <div className="mt-2">
           <FileRows>
-            {saved.map((file) => (
+            {shown.map((file) => (
               <FileRow
                 key={file.id}
                 kind={kindOf(file)}
