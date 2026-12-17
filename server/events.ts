@@ -51,6 +51,12 @@ export type EventDetail = {
   seriesId: string | null;
   /** This date of a series was changed on its own. */
   changedAlone: boolean;
+  /** Who cancelled it, when and what they told everyone; null while it's on. */
+  cancelled: {
+    at: Date;
+    byId: string | null;
+    message: string | null;
+  } | null;
   // Every event is for everyone until audiences can be chosen.
   whoCanSee: "everyone";
   whoCanSignUp: "everyone-who-can-see";
@@ -126,6 +132,13 @@ export async function getEvent(
     repeat: series?.repeat ?? "none",
     seriesId: event.seriesId,
     changedAlone: event.changedAlone,
+    cancelled: event.cancelledAt
+      ? {
+          at: event.cancelledAt,
+          byId: event.cancelledByMemberId,
+          message: event.cancelMessage,
+        }
+      : null,
     whoCanSee: "everyone",
     whoCanSignUp: "everyone-who-can-see",
     organiserId: event.organiserMemberId,
@@ -154,6 +167,9 @@ export async function getEvent(
     driverCredit: rows("driving"),
   };
 }
+
+/** Put in the `where` of anything that adds up events: a cancelled one never counts. */
+export const countsTowardProgress = isNull(events.cancelledAt);
 
 /** How many events a series has and when its last one starts. */
 export async function seriesSummary(

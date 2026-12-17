@@ -1429,6 +1429,14 @@ export const events = pgTable(
     }),
     // A date of a series that was changed on its own.
     changedAlone: boolean("changed_alone").notNull().default(false),
+    // A cancelled event stays, marked, with who cancelled it and what they
+    // told everyone; it never counts toward progress. All null until then.
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledByMemberId: uuid("cancelled_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    cancelMessage: text("cancel_message"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()

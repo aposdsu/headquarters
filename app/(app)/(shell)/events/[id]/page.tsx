@@ -13,7 +13,9 @@ import { RequirementLabel } from "@/components/requirement-label";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
-import { Counter, StatusLabel } from "@/components/ui/label";
+import { Flash } from "@/components/ui/flash";
+import { Counter } from "@/components/ui/label";
+import { StatusLabel } from "@/components/ui/status-label";
 import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
@@ -42,6 +44,7 @@ import { loadPhotoUrls } from "@/server/members/photos";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
+import { MoreActions } from "../event-lifecycle";
 import { CopyContacts } from "./copy-contacts";
 import { SignUpActions, type SignUpState } from "./sign-up-actions";
 import { VolunteerButton } from "./volunteer-button";
@@ -82,6 +85,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     getChapterSettings(db),
     loadMemberNames(db, [
       ...(event.organiserId ? [event.organiserId] : []),
+      ...(event.cancelled?.byId ? [event.cancelled.byId] : []),
       ...event.chairIds,
       ...listed,
     ]),
@@ -99,6 +103,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     event.seriesId ? seriesSummary(db, event.seriesId) : null,
   ]);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
+  const cancelledBy = event.cancelled?.byId
+    ? names.get(event.cancelled.byId)
+    : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
   const window = signUpWindow(event, now());
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
@@ -112,6 +119,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       ? { window: "not-open", opens }
       : { window: window.state, signedUp };
   const canVolunteer =
+    !event.cancelled &&
     hasRoomToVolunteer(event) &&
     event.organiserId !== access.memberId &&
     !event.chairIds.includes(access.memberId);
@@ -162,6 +170,16 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           Edit event
         </Link>
       )}
+      {editable && (
+        <MoreActions
+          event={{
+            id: event.id,
+            day: time(event.starts, "EEE, MMM d"),
+            inSeries: event.seriesId !== null,
+            cancelled: event.cancelled !== null,
+          }}
+        />
+      )}
     </div>
   );
 
@@ -181,14 +199,21 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       title={event.title}
       width="list"
       sub={
-        event.changedAlone && (
-          <StatusLabel>Changed for this date only</StatusLabel>
+        (event.cancelled || event.changedAlone) && (
+          <>
+            {event.cancelled && (
+              <StatusLabel variant="danger">Cancelled</StatusLabel>
+            )}
+            {event.changedAlone && (
+              <StatusLabel>Changed for this date only</StatusLabel>
+            )}
+          </>
         )
       }
     >
-      {(window.state === "open" || canVolunteer || editable) && (
-        <NeedsJavaScript />
-      )}
+      {((window.state === "open" && !event.cancelled) ||
+        canVolunteer ||
+        editable) && <NeedsJavaScript />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
           {(organiser || chairs.length > 0) && (
@@ -227,14 +252,32 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           aria-label="Event details"
           className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
         >
-          <SignUpActions
-            id={event.id}
-            state={state}
-            note={{
-              text: mine?.note ?? "",
-              forEveryone: mine?.noteForEveryone ?? false,
-            }}
-          />
+          {event.cancelled && (
+            <Flash variant="info">
+              <span className="block">
+                <strong className="font-semibold">
+                  {cancelledBy?.name ?? "An organiser"}
+                </strong>{" "}
+                cancelled this event on {time(event.cancelled.at, "EEE, MMM d")}
+                .
+              </span>
+              {event.cancelled.message && (
+                <span className="block">
+                  &ldquo;{event.cancelled.message}&rdquo;
+                </span>
+              )}
+            </Flash>
+          )}
+          {!event.cancelled && (
+            <SignUpActions
+              id={event.id}
+              state={state}
+              note={{
+                text: mine?.note ?? "",
+                forEveryone: mine?.noteForEveryone ?? false,
+              }}
+            />
+          )}
           {actions}
           <Facts
             when={when}
@@ -268,7 +311,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
         </div>
       </div>
       {/* The sticky bar's room at the end of the page. */}
-      <div aria-hidden className="h-[69px] lg:hidden" />
+      {!event.cancelled && <div aria-hidden className="h-[69px] lg:hidden" />}
     </Page>
   );
 }

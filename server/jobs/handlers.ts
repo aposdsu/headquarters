@@ -9,6 +9,10 @@ import {
   createBounceCheckHandler,
   createBounceCheckTask,
 } from "../email/bounces.ts";
+import {
+  EVENT_CANCELLED_KIND,
+  sendEventCancelledEmails,
+} from "../email/event-cancelled.ts";
 import { sendInvitationBatch, sendInvitationEmail } from "../email/invite.ts";
 import {
   RESET_EMAIL_KIND,
@@ -62,6 +66,8 @@ export const handlers: Handlers = {
   [CONFIRM_KIND]: sendConfirmEmail(),
   [NOTICE_KIND]: sendNoticeEmail(),
   [CHANGED_KIND]: sendChangedEmail(),
+  // An event was cancelled: one email to each member signed up.
+  [EVENT_CANCELLED_KIND]: sendEventCancelledEmails(),
   // 30 minutes after a batch of email: read Gmail's failure notices.
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.

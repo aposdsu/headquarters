@@ -28,5 +28,14 @@ export default async function EditEventPage({
     );
   }
   const data = await loadFormData(db, access, event);
-  return <EventForm {...data} saved={{ id: event.id, title: event.title }} />;
+  return (
+    <EventForm
+      {...data}
+      saved={{
+        id: event.id,
+        title: event.title,
+        cancelled: event.cancelled !== null,
+      }}
+    />
+  );
 }
