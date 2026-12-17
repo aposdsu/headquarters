@@ -10,6 +10,7 @@ import { loadMemberNames } from "@/server/members/name";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../../_shell/page-frame";
+import { NoPermission } from "../../../settings/frame";
 import { NeedsJavaScript } from "../../needs-javascript";
 import { CheckInScreen, type Person } from "./screen";
 
@@ -26,8 +27,14 @@ export default async function CheckInPage({
   const [{ id }, access] = await Promise.all([params, getRequestAccess()]);
   if (!/^[0-9a-f-]{36}$/i.test(id) || !access) notFound();
   const db = getDb();
-  // Refuses anyone who doesn't run this event's check-in, as not found.
   const first = await checkInScreen(db, access, { eventId: id });
+  if (!first.ok && first.error === "forbidden") {
+    return (
+      <Page title="Check-in" width="list">
+        <NoPermission />
+      </Page>
+    );
+  }
   if (!first.ok) notFound();
 
   const settings = await getCheckInSettings(db);
