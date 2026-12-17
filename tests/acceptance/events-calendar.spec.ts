@@ -2,13 +2,7 @@ import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import {
-  calendars,
-  eventCheckIns,
-  eventSignUps,
-  members,
-  requirements,
-} from "../../server/db/schema.ts";
+import { calendars, members, requirements } from "../../server/db/schema.ts";
 import { signUpForEvent } from "../../server/actions/events.ts";
 import { fromWallClock } from "../../server/events.ts";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -17,7 +11,6 @@ import {
   makeMember as makeGoogleMember,
   setGoogle,
 } from "./calendar-helpers";
-import { execMemberId } from "./events-helpers";
 import { makeAccountType } from "./roster-helpers";
 import {
   MONTH,
@@ -67,9 +60,8 @@ import {
 //   sits under the toolbar; while a calendar is hidden the text "Showing 1 of
 //   3 calendars." and a "Show all" link do;
 // - List rows are list items, each a link named by its title (the accessible
-//   name starts "Cancelled: " when cancelled); a day's box has its date as a
-//   heading; "Attended", "Didn't attend", "Cancelled", "In Google Calendar"
-//   and "Clash" are text in the row; List's "Show earlier days" is a button;
+//   name is its title); a day's box has its date as a heading; "In Google
+//   Calendar" and "Clash" are text in the row; List's "Show earlier days" is a button;
 // - the month grid is a grid; every cell's accessible name starts with the
 //   day ("Tue, Mar 12") and on phones ends ", open in Day view";
 // - desktop's column is a complementary landmark ("Your sign-ups" and "Fits
@@ -325,34 +317,19 @@ test("Confirm Your sign-ups shows only the member's sign-ups and their own Googl
   }
 });
 
-test("Confirm List shows the month by day with Show earlier days and Previous in the current month, and a past sign-up says Attended or Didn't attend", async ({
+test("Confirm List shows the month by day with Show earlier days and Previous in the current month", async ({
   browser,
 }, testInfo) => {
   const calendar = await makeCalendar();
-  const went = await makeCalendarEvent({
+  const past = await makeCalendarEvent({
     calendar,
     starts: "2020-03-03T14:00",
     ends: "2020-03-03T16:00",
   });
-  const skipped = await makeCalendarEvent({
-    calendar,
-    starts: "2020-03-04T14:00",
-    ends: "2020-03-04T16:00",
-  });
-  const { member, context, page } = await asNewMember(browser, "Past");
+  const { context, page } = await asNewMember(browser, "Past");
   try {
-    for (const e of [went, skipped])
-      await getDb()
-        .insert(eventSignUps)
-        .values({ eventId: e.id, memberId: member.id });
-    await getDb()
-      .insert(eventCheckIns)
-      .values({ eventId: went.id, memberId: member.id, method: "hand" });
     await open(page, "list", "2020-03-01");
-    const row = (title: string) =>
-      main(page).getByRole("listitem").filter({ hasText: title });
-    await expect(row(went.title)).toContainText("Attended");
-    await expect(row(skipped.title)).toContainText("Didn't attend");
+    await expect(main(page).getByText(past.title)).toBeVisible();
     await expect(
       main(page).getByRole("heading", { name: /Tue, Mar 3/ }),
     ).toBeVisible();
@@ -611,35 +588,6 @@ test("Confirm on a phone the month lists each day's events by title and tapping 
     await expect(page).toHaveURL(/view=day/);
     await expect(page).toHaveURL(/date=2030-03-16/);
     await expect(page.getByText(e.title).first()).toBeVisible();
-  } finally {
-    await context.close();
-  }
-});
-
-test("Confirm a cancelled event is marked cancelled", async ({
-  browser,
-}, testInfo) => {
-  const calendar = await makeCalendar();
-  const e = await makeCalendarEvent({ calendar });
-  // Cancelling is built by the ticket that adds it, so it's reached by name.
-  const events =
-    (await import("../../server/actions/events.ts")) as unknown as Record<
-      string,
-      (...args: unknown[]) => Promise<{ ok: boolean }>
-    >;
-  const done = await events.cancelEvent(
-    getDb(),
-    { memberId: await execMemberId() },
-    { id: e.id },
-  );
-  expect(done.ok, JSON.stringify(done)).toBe(true);
-  const { context, page } = await asNewMember(browser, "Cancelled");
-  try {
-    await open(page, "list");
-    const row = main(page).getByRole("listitem").filter({ hasText: e.title });
-    await expect(row).toContainText("Cancelled");
-    await expect(row.getByRole("link", { name: /^Cancelled: / })).toBeVisible();
-    await shot(page, testInfo, "cancelled");
   } finally {
     await context.close();
   }

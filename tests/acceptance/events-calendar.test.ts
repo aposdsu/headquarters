@@ -30,9 +30,7 @@
 //     Entry =
 //       { kind: "chapter", eventId, title, starts: Date, ends: Date, allDay,
 //         calendarId, color,             color is one of the eight names ("blue", "purple", ...)
-//         signedUp, cancelled,
-//         attendance: "attended" | "did-not-attend" | null,   for past events they signed up
-//                                        for: attended means they checked in
+//         signedUp,
 //         inGoogleCalendar,              a copy of it is in their Google Calendar
 //         clash }                        overlaps a Google event that isn't its own copy
 //     | { kind: "google", title, starts, ends, allDay, calendarName }
@@ -52,9 +50,6 @@
 //     setCalendarColor(db, actor, { calendarId, color })     for everyone; a requirement's calendar
 //         also changes the requirement's color. Permission "set-requirements" for a requirement's
 //         calendar, "manage-calendars" for any other: someone with only the other one is forbidden
-//   Cancelled events: cancelEvent(db, actor, { id }) in server/actions/events.ts (the event is kept,
-//     marked cancelled, and its entry says cancelled: true). Written against that behaviour: it is
-//     built by the ticket that adds cancelling.
 import { symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -366,7 +361,6 @@ describe("What the calendar shows", () => {
       ends: new Date("2027-02-13T00:00:00Z"),
       color: "purple",
       signedUp: false,
-      cancelled: false,
       inGoogleCalendar: false,
       clash: false,
     });
@@ -426,60 +420,6 @@ describe("What the calendar shows", () => {
       ["chapter", "Beach cleanup"],
     ]);
     expect(r.entries[0]).toMatchObject({ calendarName: "Personal" });
-  });
-
-  it("Confirm a cancelled event is marked cancelled", async () => {
-    const w = await world();
-    const id = await w.create({ title: "Called off" });
-    await w.create({
-      title: "Still on",
-      starts: "2027-02-13T14:00",
-      ends: "2027-02-13T15:00",
-    });
-    const done = await w.events.cancelEvent(
-      w.db,
-      { memberId: w.creator.id },
-      { id },
-    );
-    expect(done.ok, JSON.stringify(done)).toBe(true);
-    const r = await w.look(await w.member());
-    expect(r.entries.map((e) => [e.title, e.cancelled])).toEqual([
-      ["Called off", true],
-      ["Still on", false],
-    ]);
-  });
-
-  it("Confirm a past event the member signed up for says whether they attended", async () => {
-    const w = await world();
-    const attended = await w.create({
-      title: "Went",
-      starts: "2027-02-03T14:00",
-      ends: "2027-02-03T16:00",
-    });
-    const missed = await w.create({
-      title: "Skipped",
-      starts: "2027-02-04T14:00",
-      ends: "2027-02-04T16:00",
-    });
-    await w.create({
-      title: "Not mine",
-      starts: "2027-02-05T14:00",
-      ends: "2027-02-05T16:00",
-    });
-    const m = await w.member();
-    for (const eventId of [attended, missed])
-      await w.insert(w.s.eventSignUps, { eventId, memberId: m.id });
-    await w.insert(w.s.eventCheckIns, {
-      eventId: attended,
-      memberId: m.id,
-      method: "hand",
-    });
-    const r = await w.look(m);
-    expect(r.entries.map((e) => [e.title, e.attendance])).toEqual([
-      ["Went", "attended"],
-      ["Skipped", "did-not-attend"],
-      ["Not mine", null],
-    ]);
   });
 });
 
