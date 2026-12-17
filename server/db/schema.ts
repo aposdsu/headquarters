@@ -1806,6 +1806,9 @@ export const events = pgTable(
     // (lib/check-in-times.ts), so moving the event moves check-in too.
     checkInOpens: text("check_in_opens").notNull().default("30-before-start"),
     checkInCloses: text("check_in_closes").notNull().default("halfway"),
+    // Whether members can check in by typing the code shown at the event,
+    // with no location check. The form starts it on for an online-only event.
+    offersTypedCode: boolean("offers_typed_code").notNull().default(false),
     // Signs the event's check-in codes. Secret: never sent to a browser.
     checkInKey: text("check_in_key")
       .notNull()
