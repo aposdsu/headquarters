@@ -1764,6 +1764,14 @@ export const events = pgTable(
     closedByMemberId: uuid("closed_by_member_id").references(() => members.id, {
       onDelete: "set null",
     }),
+    // Credit counts from approval. Closing that needs no second approval sets
+    // the time with closed_at and no approver; otherwise someone other than
+    // the closer approves. Null until then.
+    closeApprovedAt: timestamp("close_approved_at", { withTimezone: true }),
+    closeApprovedByMemberId: uuid("close_approved_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
     // When check-in opens and closes, relative to the event's times
     // (lib/check-in-times.ts), so moving the event moves check-in too.
     checkInOpens: text("check_in_opens").notNull().default("30-before-start"),
@@ -1839,6 +1847,18 @@ export const events = pgTable(
     check(
       "events_reminder",
       sql`${t.reminder} in ('none', 'evening-before', '24-hours-before', '2-hours-before')`,
+    ),
+    check(
+      "events_close_approved_when_closed",
+      sql`${t.closeApprovedAt} is null or ${t.closedAt} is not null`,
+    ),
+    check(
+      "events_close_approver_has_time",
+      sql`${t.closeApprovedByMemberId} is null or ${t.closeApprovedAt} is not null`,
+    ),
+    check(
+      "events_close_approver_not_closer",
+      sql`${t.closeApprovedByMemberId} is null or ${t.closeApprovedByMemberId} is distinct from ${t.closedByMemberId}`,
     ),
     index("events_starts_at_idx").on(t.startsAt),
     index("events_series_idx").on(t.seriesId),
