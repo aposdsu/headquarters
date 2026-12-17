@@ -1,43 +1,48 @@
-import { describe, expect, it } from "vitest";
-import {
-  migrationClashes,
-  type Entry,
-} from "../../scripts/check-migrations.ts";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { migrationProblems } from "../../scripts/check-migrations.ts";
+import journalFile from "../../drizzle/meta/_journal.json" with { type: "json" };
 
-const main: Entry[] = [
-  { idx: 0, tag: "0000_members", when: 100 },
-  { idx: 1, tag: "0001_auth", when: 200 },
-];
-const files = (entries: Entry[]) => entries.map((e) => `${e.tag}.sql`);
+const main = journalFile.entries;
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
-describe("migrationClashes", () => {
-  it("passes main itself, a branch behind it, and a new migration after it", () => {
-    expect(migrationClashes(main, main, files(main))).toEqual([]);
-    expect(
-      migrationClashes(main, main.slice(0, 1), ["0000_members.sql"]),
-    ).toEqual([]);
-    const ahead = [...main, { idx: 2, tag: "0002_events", when: 300 }];
-    expect(migrationClashes(main, ahead, files(ahead))).toEqual([]);
+function copyOfDrizzle() {
+  const dir = mkdtempSync(join(tmpdir(), "check-migrations-"));
+  dirs.push(dir);
+  cpSync(new URL("../../drizzle", import.meta.url), dir, { recursive: true });
+  return dir;
+}
+
+describe("migrationProblems", () => {
+  it("passes the committed migrations", () => {
+    expect(migrationProblems(copyOfDrizzle(), main)).toEqual([]);
   });
 
-  it("fails two files with one number", () => {
-    const fs = [...files(main), "0001_events.sql"];
-    expect(migrationClashes(main, main, fs)).toEqual([
-      "0001_auth.sql and 0001_events.sql share the number 0001.",
-    ]);
+  it("fails a journal that differs from main's", () => {
+    const changed = main.map((e, i) =>
+      i === 0 ? { ...e, when: e.when + 1 } : e,
+    );
+    expect(migrationProblems(copyOfDrizzle(), changed).length).toBeGreaterThan(
+      0,
+    );
   });
 
-  it("fails a number main already uses for another migration", () => {
-    const branch = [main[0], { idx: 1, tag: "0001_events", when: 150 }];
-    expect(migrationClashes(main, branch, files(branch))).toEqual([
-      "Migration 1 is 0001_events here but 0001_auth on main.",
-    ]);
+  it("fails a new numbered migration", () => {
+    const dir = copyOfDrizzle();
+    writeFileSync(join(dir, "0999_extra.sql"), "select 1;\n");
+    expect(migrationProblems(dir, main).join("\n")).toContain("0999_extra.sql");
   });
 
-  it("fails a new migration dated before main's newest", () => {
-    const branch = [...main, { idx: 2, tag: "0002_events", when: 150 }];
-    expect(migrationClashes(main, branch, files(branch))).toEqual([
-      "0002_events is dated before main's newest migration.",
-    ]);
+  it("fails a timestamped migration without its snapshot", () => {
+    const dir = copyOfDrizzle();
+    writeFileSync(join(dir, "20990101000000_extra.sql"), "select 1;\n");
+    expect(migrationProblems(dir, main).join("\n")).toContain(
+      "20990101000000_extra.sql",
+    );
   });
 });
