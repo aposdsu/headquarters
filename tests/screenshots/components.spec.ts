@@ -120,7 +120,7 @@ test("notifications: rows in every state", async ({ page }) => {
 test("notifications: the settings table at its starting values", async ({
   page,
 }) => {
-  await page.goto("/test/components/notifications");
+  await page.goto("/test/components/notification-settings");
   await expect(page.getByTestId("notification-choices")).toHaveScreenshot(
     "notification-choices.png",
   );
