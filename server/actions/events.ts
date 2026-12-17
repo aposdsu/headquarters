@@ -16,6 +16,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   calendars,
+  eventAttendance,
   eventChairs,
   eventCredits,
   events,
@@ -792,6 +793,110 @@ export const cancelEventSignUp = defineAction({
           recordName: event.title,
         }
       : null,
+});
+
+const clockTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time.");
+
+// A summary, or the times arrived and left, never both.
+const attendanceFields = z
+  .object({
+    id: z.uuid(),
+    summary: z
+      .string()
+      .trim()
+      // Placeholder copy, not yet worded by the designer.
+      .min(1, "Say what you did.")
+      .max(500, "Keep it to 500 characters.")
+      .optional(),
+    arrived: clockTime.optional(),
+    left: clockTime.optional(),
+  })
+  .superRefine((v, ctx) => {
+    const times = v.arrived !== undefined || v.left !== undefined;
+    const complete =
+      v.summary !== undefined
+        ? !times
+        : v.arrived !== undefined && v.left !== undefined;
+    if (!complete) {
+      // Placeholder copy, not yet worded by the designer.
+      ctx.addIssue({
+        code: "custom",
+        message: "Send a summary, or the times you arrived and left.",
+      });
+    }
+  });
+
+/**
+ * A member on an event's list says what they did, from the moment it ends
+ * until it's closed. Sending again replaces what they sent. It waits for the
+ * closer and gives no credit.
+ */
+export const submitAttendance = defineAction({
+  name: "events.submit-attendance",
+  input: attendanceFields,
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    // Locked, so an event can't close between the check and the save.
+    await tx
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.id, input.id))
+      .for("update");
+    const event = await getEvent(tx, input.id);
+    if (!event) throw new NotFound("That event");
+    // Its own key, so the form knows to stop offering to send.
+    if (event.closedAt) {
+      throw new InvalidInput(
+        "closed",
+        "This event was closed, so attendance can't be sent. Ask the organiser.",
+      );
+    }
+    if (!event.signedUpIds.includes(actor.memberId)) throw new Forbidden();
+    if (now() < event.ends) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "Send attendance once the event has ended.");
+    }
+    // Earlier on the clock is only right on an event that runs past midnight.
+    const { arrived, left } = input;
+    if (arrived !== undefined && left !== undefined && left <= arrived) {
+      const { timeZone } = await getChapterSettings(tx);
+      const day = (at: Date) => formatChapterTime(at, timeZone, "yyyy-MM-dd");
+      // An event ending at midnight ends on the day before, though someone
+      // may have left right at midnight.
+      const oneDay =
+        day(event.starts) === day(new Date(event.ends.getTime() - 1));
+      const atMidnight = left === "00:00" && arrived !== "00:00";
+      if (oneDay && !atMidnight) {
+        throw new InvalidInput(
+          "left",
+          "Enter a time you left after the time you arrived.",
+        );
+      }
+    }
+    const values = {
+      summary: input.summary ?? null,
+      arrived: input.arrived ?? null,
+      left: input.left ?? null,
+      updatedAt: now(),
+    };
+    await tx
+      .insert(eventAttendance)
+      .values({ eventId: event.id, memberId: actor.memberId, ...values })
+      .onConflictDoUpdate({
+        target: [eventAttendance.eventId, eventAttendance.memberId],
+        set: values,
+      });
+    return { id: event.id, title: event.title };
+  },
+  audit: (_input, event) => ({
+    summary: "Sent attendance for an event",
+    recordType: "event",
+    recordId: event.id,
+    recordName: event.title,
+  }),
 });
 
 /** Changes the member's own note on an event they're signed up for; empty removes it. */

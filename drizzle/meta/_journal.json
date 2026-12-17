@@ -323,6 +323,13 @@
       "when": 1797482826888,
       "tag": "0045_repeating_events",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797482976572,
+      "tag": "0046_event_attendance",
+      "breakpoints": true
     }
   ]
 }

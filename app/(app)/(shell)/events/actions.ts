@@ -6,6 +6,7 @@ import {
   createEvent,
   saveSignUpNote,
   signUpForEvent,
+  submitAttendance,
   updateEvent,
   volunteerToChair,
 } from "@/server/actions/events";
@@ -65,6 +66,19 @@ export async function cancelSignUp(input: unknown) {
 export async function saveNote(input: unknown) {
   const result = await saveSignUpNote(getDb(), await getRequestActor(), input);
   // The page's sign-up list and status come back with the answer.
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Sends what the member did at an event, for the closer. */
+export async function sendAttendance(input: unknown) {
+  const result = await submitAttendance(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  // The page's status comes back with the answer. A refusal leaves the page
+  // as it is, so the sheet keeps what was typed and says why.
   if (result.ok) refresh();
   return result;
 }
