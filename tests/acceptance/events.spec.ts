@@ -142,8 +142,12 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   expect(endTime).not.toBe(startTime);
   await expect(page.getByLabel("Title")).toHaveValue("");
   await expect(page.getByLabel("Repeat")).toContainText("Does not repeat");
-  await expect(MAIN(page).getByText("Everyone in the chapter")).toBeVisible();
-  await expect(MAIN(page).getByText("Everyone who can see it")).toBeVisible();
+  await expect(audienceSelect(page, "Who can see it")).toContainText(
+    "Everyone in the chapter",
+  );
+  await expect(audienceSelect(page, "Who can sign up")).toContainText(
+    "Everyone who can see it",
+  );
   await expect(
     MAIN(page).getByText("Every member can see it and its details."),
   ).toBeVisible();
