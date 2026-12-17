@@ -576,6 +576,7 @@ describe("finishing", () => {
     expect((await w.role("Treasurer")).permissions).toEqual([
       "manage-dues-and-fees",
       "manage-the-ledger",
+      "manage-the-store",
     ]);
     // These three and no others: no grant for admins, who have everything,
     // and none for any chair position.
@@ -617,6 +618,7 @@ describe("finishing", () => {
     }
     for (const permission of [
       "manage-dues-and-fees",
+      "manage-the-store",
       "share-calendars",
       "change-the-menu",
       "publish-blog-posts",
@@ -627,6 +629,7 @@ describe("finishing", () => {
     // The Treasurer sits on the board here, so they have the board's too.
     expect(await w.has(treasurer.id, "manage-dues-and-fees")).toBe(true);
     expect(await w.has(treasurer.id, "manage-the-ledger")).toBe(true);
+    expect(await w.has(treasurer.id, "manage-the-store")).toBe(true);
     for (const holder of [serviceChair, notTreasurer]) {
       for (const permission of [
         "post-announcements",
@@ -634,6 +637,7 @@ describe("finishing", () => {
         "create-events",
         "manage-dues-and-fees",
         "manage-the-ledger",
+        "manage-the-store",
       ]) {
         expect(await w.has(holder.id, permission), permission).toBe(false);
       }

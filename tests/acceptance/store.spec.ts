@@ -1,15 +1,20 @@
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
-import { makeMember, makeTreasurer, tag } from "./dues-helpers";
+import {
+  createStoreItem,
+  markOrderPaid,
+  placeOrder,
+} from "../../server/actions/store.ts";
+import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
+import { THIS_TERM, makeMember, makeTreasurer, tag } from "./dues-helpers";
 import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
 
 // The chapter store, in the browser at phone and desktop width. What each
 // action does is in store.test.ts.
 //
-// Names the screens must carry (the Treasurer is anyone who can manage dues and
-// fees): "Store" in the menu, leading to /store. The store page has the item
+// Names the screens must carry (the Treasurer here is anyone who can manage the
+// store, a permission that is separate from managing dues and fees): "Store" in the menu, leading to /store. The store page has the item
 // tiles (each a link named for the item) and, for the Treasurer, "New item" and
 // the tabs "Items" and "Orders". An item page has "Size" (choices named by size,
 // as radios or buttons), a "Quantity" field and an "Order" button. Placing an
@@ -19,11 +24,30 @@ import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
 // rows holding the member's name, the item and size, the status and a "Mark
 // paid" or "Mark picked up" button. The item form has "Name", "Description",
 // "Size" and "Price" fields per size, "Add size", "One size only" and
-// "Create item".
+// "Create item". The order page of an unpaid order
+// has a "Cancel order" button (assumed copy, matched loosely) that opens a confirm
+// dialog with its own "Cancel order" button; a paid order's page has none.
 //
 // Manual check: the photo field on the item form (needs a real upload).
 
 needsDatabase();
+
+/** A member with a sign-in whose only grant is "Manage the store", this term. */
+async function makeStoreManager(lastName: string) {
+  const db = getDb();
+  const manager = await makeMember({ lastName, signIn: true });
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Store ${tag()}` })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "manage-the-store" });
+  await db
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: manager.id });
+  return manager;
+}
 
 /** Picks the "Show" option whose text starts with `start`, since its count changes. */
 async function show(page: import("@playwright/test").Page, start: string) {
@@ -55,7 +79,7 @@ test("Confirm the Treasurer adds an item with sizes and prices and a member then
   page,
 }, testInfo) => {
   const t = tag();
-  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
   const member = await makeMember({ lastName: `Shopper${t}`, signIn: true });
   const name = `Zebra scarf ${t}`;
 
@@ -92,7 +116,7 @@ test("Confirm a member orders an item in a size, the order is unpaid, and the or
   page,
 }, testInfo) => {
   const t = tag();
-  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
   const member = await makeMember({ lastName: `Buyer${t}`, signIn: true });
   const name = `Hoodie ${t}`;
   await seedItem(treasurer.id, name);
@@ -128,7 +152,7 @@ test("Confirm ordering without choosing a size asks for one and saves nothing", 
   page,
 }) => {
   const t = tag();
-  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
   const member = await makeMember({ lastName: `Undecided${t}`, signIn: true });
   const name = `Cap ${t}`;
   await seedItem(treasurer.id, name);
@@ -146,7 +170,7 @@ test("Confirm the Treasurer marks an order paid, the member is notified and sees
   page,
 }, testInfo) => {
   const t = tag();
-  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
   const member = await makeMember({
     firstName: "Jordan",
     lastName: `Payer${t}`,
@@ -203,6 +227,64 @@ test("Confirm a member sees the Store in the menu and a plain member has no orde
   await expect(
     menu.getByRole("link", { name: "Store", exact: true }),
   ).toBeVisible();
+  await page.goto("/store");
+  await expect(page.getByRole("tab", { name: /^Orders/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New item" })).toHaveCount(0);
+});
+
+test("Confirm a member cancels their own unpaid order from the order page and it leaves Your orders, and a paid order has no cancel button", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Changer${t}`, signIn: true });
+  const name = `Beanie ${t}`;
+  const itemId = await seedItem(treasurer.id, name);
+  const mk = async () => {
+    const r = await placeOrder(
+      getDb(),
+      { memberId: member.id },
+      { itemId, size: "M", quantity: 1 },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.data.id as string;
+  };
+  const doomed = await mk();
+  const paid = await mk();
+  await markOrderPaid(getDb(), { memberId: treasurer.id }, { orderId: paid });
+
+  await signIn(context, member.email);
+  await page.goto("/store");
+  const rows = page.getByRole("listitem").filter({ hasText: name });
+  await expect(rows).toHaveCount(2);
+
+  await page.goto(`/store/orders/${paid}`);
+  await expect(page.getByRole("button", { name: /Cancel order/ })).toHaveCount(
+    0,
+  );
+
+  await page.goto(`/store/orders/${doomed}`);
+  await click(page.getByRole("button", { name: /Cancel order/ }));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await shot(page, testInfo, "store-cancel-order");
+  await click(dialog.getByRole("button", { name: /Cancel order/ }));
+
+  await page.goto("/store");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Paid");
+  await page.goto(`/store/orders/${doomed}`);
+  await expect(page.getByRole("heading", { name: /not found/i })).toBeVisible();
+});
+
+test("Confirm someone with Manage dues and fees but not Manage the store has no Orders tab or New item and can't open the orders list", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const duesOnly = await makeTreasurer(`DuesOnly${t}`);
+  await signIn(context, duesOnly.email);
   await page.goto("/store");
   await expect(page.getByRole("tab", { name: /^Orders/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "New item" })).toHaveCount(0);

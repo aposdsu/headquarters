@@ -5,8 +5,8 @@
 // The interface these tests build to (written before any code):
 //   server/features/list.ts   a "store" entry; featureForPath says "store" for /store, /store/{id}
 //                             and /store/orders/{id}
-//   server/actions/store.ts   (permission "manage-dues-and-fees", the permission that makes someone a
-//                             Treasurer; feature switch "store"). Money is text ("35", "35.00") read as
+//   server/actions/store.ts   (permission "manage-the-store", its own permission, never part of
+//                             "manage-dues-and-fees"; feature switch "store"). Money is text ("35", "35.00") read as
 //                             dollars and cents, kept as whole cents.
 //     createStoreItem(db, actor, { name, description?, hidden?, sizes: [{ size, price }] }) -> data { id }
 //         a one-size item is a single entry with size "". Needs a name and at least one price.
@@ -16,7 +16,13 @@
 //         for a size the item doesn't have (under "size") and for a quantity below 1 (under "quantity").
 //         Ordering a hidden item answers not-found.
 //     markOrderPaid(db, actor, { orderId }), markOrderPickedUp(db, actor, { orderId })
-//         Treasurer only. Paid only from unpaid, picked up only from paid.
+//         store managers only. Paid only from unpaid, picked up only from paid.
+//     cancelOrder(db, actor, { id })   named "store.cancel-order"
+//         any signed-in member for their own order, or a store manager for anyone's, only while the order
+//         is "not-paid"; it deletes the order row. Someone else's order without the permission answers
+//         not-found; a paid or picked-up order answers { ok: false, error: "invalid-input" } with the
+//         message under fieldErrors[""] (the whole-input key).
+//     Items are always open and unlimited: no stock count, no closing date, any quantity up to 20.
 //   server/store.ts           reads, amounts in whole cents
 //     listStoreItems(db, actor) -> [{ id, name, hidden, sizes: [{ size, priceCents }] }], hidden items
 //         only for the Treasurer
@@ -100,7 +106,7 @@ async function world() {
 
   const actions = await load("@root/server/actions/store.ts");
   const reads = await load("@root/server/store.ts");
-  const treasurer = await grantedOnly("manage-dues-and-fees");
+  const treasurer = await grantedOnly("manage-the-store");
   const actor = { memberId: treasurer.id };
   const hoodie = async (extra: Record<string, unknown> = {}) => {
     const r = await actions.createStoreItem(db, actor, {
@@ -215,7 +221,12 @@ describe("Adding items", () => {
     const o = await w.order(m.id, id);
     const plain = await w.member();
     const ledgerOnly = await w.grantedOnly("manage-the-ledger");
-    for (const who of [{ memberId: plain.id }, { memberId: m.id }]) {
+    const duesOnly = await w.grantedOnly("manage-dues-and-fees");
+    for (const who of [
+      { memberId: plain.id },
+      { memberId: m.id },
+      { memberId: duesOnly.id },
+    ]) {
       expect(
         await w.actions.createStoreItem(w.db, who, {
           name: "Sneaky",
@@ -232,7 +243,10 @@ describe("Adding items", () => {
     expect(await w.reads.listOrders(w.db, { memberId: plain.id }, {})).toEqual(
       [],
     );
-    // a ledger officer is not the Treasurer for the store
+    expect(
+      await w.reads.listOrders(w.db, { memberId: duesOnly.id }, {}),
+    ).toEqual([]);
+    // a ledger officer is not a store manager
     expect(
       (
         await w.actions.markOrderPaid(
@@ -244,6 +258,107 @@ describe("Adding items", () => {
     ).toBe("forbidden");
     const [still] = await w.reads.listOrders(w.db, w.actor, {});
     expect(still.status).toBe("not-paid");
+  });
+});
+
+describe("Manage the store and Manage dues and fees are separate", () => {
+  it("Confirm someone with Manage the store but not Manage dues and fees runs the store and sees no member's dues", async () => {
+    const w = await world();
+    const storeOnly = await w.grantedOnly("manage-the-store");
+    const who = { memberId: storeOnly.id };
+    const made = await w.actions.createStoreItem(w.db, who, {
+      name: "Mug",
+      sizes: [{ size: "", price: "9" }],
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const m = await w.member();
+    const o = await w.order(m.id, made.data.id, "");
+    expect(
+      (await w.actions.markOrderPaid(w.db, who, { orderId: o.id })).ok,
+    ).toBe(true);
+    const rows = await w.reads.listOrders(w.db, who, {});
+    expect(rows).toHaveLength(1);
+    expect(Object.keys(rows[0]).filter((k) => /dues|owe/i.test(k))).toEqual([]);
+    // dues actions stay closed to them
+    const { setDues } = await load("@root/server/actions/dues.ts");
+    expect(
+      await setDues(w.db, who, {
+        termId: w.term.id,
+        dueOn: "2027-02-20",
+        amounts: [],
+      }),
+    ).toEqual({ ok: false, error: "forbidden" });
+  });
+});
+
+describe("Cancelling an order", () => {
+  const rowCount = async (w: Awaited<ReturnType<typeof world>>) =>
+    (await w.db.select().from(w.s.storeOrders)).length;
+
+  it("Confirm a member cancels their own unpaid order and it is deleted", async () => {
+    const w = await world();
+    const id = await w.hoodie();
+    const m = await w.member();
+    const keep = await w.order(m.id, id);
+    const o = await w.order(m.id, id, "XL");
+    const r = await w.actions.cancelOrder(
+      w.db,
+      { memberId: m.id },
+      { id: o.id },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const mine = await w.reads.listMyOrders(w.db, { memberId: m.id });
+    expect(mine.map((x: { id: string }) => x.id)).toEqual([keep.id]);
+    expect(await rowCount(w)).toBe(1);
+  });
+
+  it("Confirm someone with Manage the store cancels anyone's unpaid order", async () => {
+    const w = await world();
+    const id = await w.hoodie();
+    const m = await w.member();
+    const o = await w.order(m.id, id);
+    const r = await w.actions.cancelOrder(w.db, w.actor, { id: o.id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await rowCount(w)).toBe(0);
+  });
+
+  it("Confirm someone else's order can't be cancelled without Manage the store, even with Manage dues and fees", async () => {
+    const w = await world();
+    const id = await w.hoodie();
+    const m = await w.member();
+    const o = await w.order(m.id, id);
+    const other = await w.member();
+    const duesOnly = await w.grantedOnly("manage-dues-and-fees");
+    for (const who of [{ memberId: other.id }, { memberId: duesOnly.id }]) {
+      const r = await w.actions.cancelOrder(w.db, who, { id: o.id });
+      expect(r.error).toBe("not-found");
+    }
+    expect((await w.actions.cancelOrder(w.db, null, { id: o.id })).error).toBe(
+      "not-signed-in",
+    );
+    expect(await rowCount(w)).toBe(1);
+  });
+
+  it("Confirm a paid or picked-up order can't be cancelled by the member or a store manager, and stays", async () => {
+    const w = await world();
+    const id = await w.hoodie();
+    const m = await w.member();
+    const o = await w.order(m.id, id);
+    await w.actions.markOrderPaid(w.db, w.actor, { orderId: o.id });
+    for (const stage of ["paid", "picked-up"]) {
+      if (stage === "picked-up")
+        await w.actions.markOrderPickedUp(w.db, w.actor, { orderId: o.id });
+      for (const who of [{ memberId: m.id }, w.actor]) {
+        const r = await w.actions.cancelOrder(w.db, who, { id: o.id });
+        expect(r.ok).toBe(false);
+        expect(r.error).toBe("invalid-input");
+        expect(r.fieldErrors?.[""], stage).toBeDefined();
+        expect(r.fieldErrors[""].length).toBeGreaterThan(0);
+      }
+      const [row] = await w.reads.listMyOrders(w.db, { memberId: m.id });
+      expect(row.status).toBe(stage);
+    }
+    expect(await rowCount(w)).toBe(1);
   });
 });
 
@@ -268,6 +383,22 @@ describe("Ordering", () => {
     ]);
     const second = await w.order(m.id, id, "M");
     expect(second.number).not.toBe(o.number);
+  });
+
+  it("Confirm items are always open and unlimited: any quantity up to 20 can be ordered, with no stock or closing date", async () => {
+    const w = await world();
+    const id = await w.hoodie();
+    const m = await w.member();
+    const o = await w.order(m.id, id, "M", 20);
+    const [mine] = await w.reads.listMyOrders(w.db, { memberId: m.id });
+    expect(mine).toEqual(
+      expect.objectContaining({ id: o.id, quantity: 20, totalCents: 70000 }),
+    );
+    await w.order(m.id, id, "M", 20);
+    const [item] = await w.reads.listStoreItems(w.db, { memberId: m.id });
+    expect(
+      Object.keys(item).filter((k) => /stock|limit|close/i.test(k)),
+    ).toEqual([]);
   });
 
   it("Confirm no payment is recorded by ordering: it records no dues payment and adds no fee", async () => {
@@ -397,6 +528,8 @@ describe("The store switch", () => {
         ),
         await w.actions.markOrderPaid(w.db, who, { orderId: o.id }),
         await w.actions.markOrderPickedUp(w.db, who, { orderId: o.id }),
+        await w.actions.cancelOrder(w.db, who, { id: o.id }),
+        await w.actions.cancelOrder(w.db, { memberId: m.id }, { id: o.id }),
       ]) {
         expect(r.error).toBe("not-found");
       }
