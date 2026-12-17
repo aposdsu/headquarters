@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, KeyRound, Mail, UserMinus } from "lucide-react";
+import { Ellipsis, KeyRound, Mail, Trash2, UserMinus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,13 +20,15 @@ import {
   ChangeSignInEmailDialog,
   type SignInEmail,
 } from "./change-sign-in-email";
+import { DeleteDialog, type DeleteOffer } from "./delete-account";
 import { RemoveDialog, type RemoveOffer } from "./remove-member";
 
 // The "…" menu on a member's profile, with the items the officer may use.
 // Forcing a password reset: the reset and its confirmation, and changing the
 // sign-in email. Without a password (Google only) there's nothing to reset,
 // so that item is disabled. Someone who doesn't sign in yet has no sign-in
-// email to change. Then Remove from chapter, with its confirmation.
+// email to change. Then Remove from chapter and Delete account, each with its
+// confirmation.
 
 export type ForceResetOffer = {
   googleOnly: boolean;
@@ -39,17 +41,20 @@ export function MemberMenu({
   firstName,
   forceReset,
   remove,
+  deleteAccount,
 }: {
   memberId: string;
   name: string;
   firstName: string;
   forceReset?: ForceResetOffer;
   remove?: RemoveOffer;
+  deleteAccount?: DeleteOffer;
 }) {
   const googleOnly = forceReset?.googleOnly ?? false;
   const signIn = forceReset?.signIn ?? null;
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   // The last-admin refusal, shown above the buttons.
@@ -112,7 +117,7 @@ export function MemberMenu({
               Change sign-in email…
             </DropdownMenuItem>
           )}
-          {forceReset && remove && <DropdownMenuSeparator />}
+          {forceReset && (remove || deleteAccount) && <DropdownMenuSeparator />}
           {remove && (
             <DropdownMenuItem
               onSelect={() => setRemoving(true)}
@@ -120,6 +125,15 @@ export function MemberMenu({
             >
               <UserMinus aria-hidden />
               Remove from chapter…
+            </DropdownMenuItem>
+          )}
+          {deleteAccount && (
+            <DropdownMenuItem
+              onSelect={() => setDeleting(true)}
+              className="text-danger-fg [&_svg]:text-danger-fg"
+            >
+              <Trash2 aria-hidden />
+              Delete account…
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -131,6 +145,15 @@ export function MemberMenu({
           memberId={memberId}
           name={name}
           offer={remove}
+        />
+      )}
+      {deleteAccount && (
+        <DeleteDialog
+          open={deleting}
+          onOpenChange={setDeleting}
+          memberId={memberId}
+          name={name}
+          offer={deleteAccount}
         />
       )}
       {signIn && (

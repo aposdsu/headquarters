@@ -299,8 +299,15 @@
     {
       "idx": 42,
       "version": "7",
-      "when": 1797466968484,
-      "tag": "0042_event_check_ins",
+      "when": 1797465220142,
+      "tag": "0042_accounts_deleted",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797473947430,
+      "tag": "0043_event_check_ins",
       "breakpoints": true
     }
   ]
