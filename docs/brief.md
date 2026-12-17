@@ -148,6 +148,10 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-09: Kingsley's decisions on calendars: (1) People with "Manage calendars" (the exec board by default) can make calendars that aren't tied to a requirement and choose who can see each one: everyone in the chapter, or any mix of groups, account types, positions and single people. Examples: an Exec calendar; a Potential New Member calendar for PNMs and the officers who teach them; a committee calendar for one committee plus the President, or plus the advisors. A calendar only some people can see is private in Google, and only people who can see it see its events. An event on such a calendar doesn't need a requirement. (2) The same people can add a subscribed calendar: a Google calendar from outside HQ, such as another chapter sharing its whole calendar, shown read-only on the Events page under a name chosen in HQ, without changing its name in Google. Reading one needs a new read-only permission on HQ's own calendar account, which Kingsley decides (Decisions needed; `docs/adr/0016-reading-calendars-shared-with-the-chapter.md`). Both are managed in a new Settings › Chapter › Calendars group, built in milestone 2.
 - 2026-12-10: Client decision, from a real APOonline export: HQ keeps APOonline's member fields that it didn't have yet, as built-in profile fields the import fills: nickname, maiden name, suffix, chapter ID number, the APOonline ID (hidden, so importing again never duplicates anyone), and the dates a member registered on and last signed in to APOonline. Campus addresses are left out. The export writes "Hidden" for any field a member chose to hide, and it hides the login email for 59 of the 69 current members, so invitations can't come from this export alone (see Assumptions).
 - 2026-12-17: Kingsley confirmed that an account type that builds on another works like standard inheritance and overriding: it gets everything the type it builds on gets (roles, required amounts, dues amounts, and every "Who it's for" or "Who can see it" that picks that type), can override any amount with another value, 0 included, and never drops anything it inherits. Picking a type always includes the types that build on it; to reach only the parent type, an officer picks groups or members. Roles stay additive.
+- 2026-12-17: Client decision (Decisions needed 39): running the chapter store is its own permission, "Manage the store", which the Treasurer position has by default. The chapter can give it to anyone, such as a merchandise chair, without showing them members' dues. It no longer comes with "Manage dues and fees".
+- 2026-12-17: Client decision (Decisions needed 40): who gets the "Close this event" task is a chapter setting, starting as the event's organiser and chairs, with everyone who can close events as the other choice. Closing can also need a second approval, a chapter setting that starts off. When it's on, the organiser or anyone who can close events, other than whoever closed it, approves the close, and members' hours and credit count from the approval.
+- 2026-12-17: Client decision (Decisions needed 41): an event's reminder is set per event, on the event form, replacing one timing for every event. The choices are none, 6 PM the evening before (2 hours before instead when the event was made less than a day ahead), exactly 24 hours before, and 2 hours before. The evening before is the starting choice, which is the agency's pick and can be changed.
+- 2026-12-17: Client decision (Decisions needed 42): each payment is for one charge, a term's dues or one fee ("One transaction per due… A member pays per due, not a grouping of dues or by amount"), replacing payments that went toward the oldest charge first. A payment never covers several charges, so there is no payment order, and several payments toward one charge are allowed.
 
 ## Assumptions
 
@@ -183,7 +187,7 @@ Each of these is easy to get wrong in a rebuild:
 
 - **Credit comes only from an event, or from an officer who has permission for that requirement.** Members report attendance; they never write their own credit.
 - **Each event has one list of people.** Each person is signed up, then marked present or absent. Nobody is deleted from it.
-- **Closing an event gives credit once,** even if two officers press close at the same moment. Reopening removes exactly the credit that closing gave.
+- **Closing an event gives credit once,** even if two officers press close at the same moment. Reopening removes exactly the credit that closing gave. When the chapter has turned on the second approval, the credit comes when someone other than the closer approves the close.
 - **A member's account type and every officer position are recorded per term,** so any past term can still be reported on.
 - **A position's permissions run from the start of its term, or from its transition if that comes first, until the next transition or the term's last day, whichever comes first.** The server-side permission check uses these dates, so nobody keeps an officer's access after their time is over.
 - **A member's progress is added up from their credits when the page loads.** It's never stored as a running total.
@@ -303,7 +307,7 @@ Everything below is in the Launch release unless it's marked otherwise.
     - **When the task closes.**
     - A file that's sent back is deleted when the member uploads a replacement, or when the task closes. Changing the setting never brings back deleted files.
     - The record of who submitted, who approved and when, and the file's name, stays for reports without the file.
-  - HQ also adds a few tasks on its own for things it knows are waiting: submit attendance for an event you went to, close an event. They tick themselves off when done.
+  - HQ also adds a few tasks on its own for things it knows are waiting: submit attendance for an event you went to, close an event. They tick themselves off when done. Who gets "Close this event" is a chapter setting (client decision, 2026-12-17): the event's organiser and chairs to start, or everyone who can close events.
   - Reminders before a task is due and when it's overdue are notifications (section 8).
   - Built in milestone 3, alongside dues. Tasks completed by a form or upload come with the form builder in milestone 4.
 
@@ -315,6 +319,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Signing up and cancelling, with sign-ups that open, lock and close, and a note on a sign-up.
 - Repeating events, with the same options as Google Calendar. Every series ends. One date can be changed on its own (its requirements, who can see it, its credit or anything else); saving a change asks whether it applies to this event, this and following events, or all of them (client decision, 2026-12-08).
 - The event form follows Google Calendar's: all-day events, and a "Find a time" tab with the free-time heat map. Its "Location" field suggests addresses and recognises meeting links; an event can have several locations, each with a note. The description is rich text with images and tables (client decision, 2026-12-08).
+- Each event sets its own reminder, on the event form (client decision, 2026-12-17). The choices are none, 6 PM the evening before (2 hours before instead when the event was made less than a day ahead), exactly 24 hours before, and 2 hours before, and the Designer Agent may offer more. A new event starts on the evening before, which is the agency's pick and the client can change it. Members signed up are the ones reminded. On a repeating event the choice is one more thing each date can change on its own.
 - An organiser and event chairs. An event can let any member volunteer to be a chair (client decision, 2026-12-06).
 - Extra credit for the organiser and chairs, and for members who drive in a carpool, set per event on top of its other credit (client decision, 2026-12-06).
 - Attendance limits and a waiting list:
@@ -338,6 +343,8 @@ Everything below is in the Launch release unless it's marked otherwise.
   - The closer can change any one person's credit amount.
   - Closing gives the credit, and reopening undoes it.
   - Events waiting to be closed sit in a queue.
+  - Who gets the "Close this event" task is a chapter setting (client decision, 2026-12-17). It starts as the event's organiser and chairs; the other choice is everyone who can close events, which means the organiser, the chairs and anyone with "Close events". Either way, anyone with "Close events" can still close any event from the Closing queue.
+  - A second approval is another chapter setting, off to start (client decision, 2026-12-17). When it's on, closing leaves the event "Closed, waiting for approval", and the organiser, or anyone with "Close events", other than whoever closed it, approves the close. A chair without "Close events" can close the event but can't approve it. Members' hours and credit count from the approval, never from the closing. Events waiting for approval sit in the Closing queue, and reopening one sends it back with nothing to take away.
 - Linked events, where credit counts only once a member has attended all of them. Each part can carry a fraction of the credit.
 - Carpools: who's driving and how many seats they have.
 - Files attached to events, shown under the description: uploaded, or attached as a link HQ checks anyone can open (client decision, 2026-12-08).
@@ -379,11 +386,12 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 ### 7. Money
 - Dues per account type, a due date, payments recorded by hand, one-off fees, and who owes what.
-- Automatic late fees, off by default.
+- **Each payment is for one charge** (client decision, 2026-12-17: "One transaction per due… A member pays per due, not a grouping of dues or by amount"). A charge is a term's dues, one one-off fee or a late fee. The Treasurer picks the charge when recording a payment. A payment never covers several charges, so there's no order that payments are applied in, and a member can pay one charge in parts, with several payments. A payment can't be more than what's left on its charge. A payment toward a fee never counts toward the dues.
+- Automatic late fees, off by default. A late fee is added when a member still owes that term's dues after the grace period, and is a charge of its own that a payment is recorded against.
 - A ledger of money in and out, with export, and budgets. Each budget belongs to one group (such as a committee) or one position, and the Treasurer records spending against it (question 13).
 - Each budget has a "Who can see this" setting: the committee's chair (or the position's holders), the executive board, named people, a group, or a mix. The Treasurer and the President always see every budget and can change the setting at any time.
 - Changing one member's dues. There's no waiver request in HQ: a member asks outside HQ (a form), and the Treasurer lowers that member's dues, with a note only money officers can see. No approval step and nothing pending. It's part of the "Manage dues and fees" permission, given to the Treasurer by default. Lowering the dues to what's already paid ticks off the dues task.
-- The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and the Treasurer marks the order paid. Pickup only.
+- The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and whoever runs the store marks the order paid and picked up. Running the store is its own permission, "Manage the store", given to the Treasurer position by default (client decision, 2026-12-17), so the chapter can also give it to someone such as a merchandise chair without showing them anyone's dues. Pickup only.
 
 ### 8. Telling people things, and documents
 - A home page built from blocks each member can reorder and hide (client decision, 2026-12-06): my progress (every requirement, with the credit the member is signed up for shown next to what they've earned, sorted the way they choose), announcements, my tasks, what I owe, my upcoming events, events I can sign up for, and recently shared files, in that order to start.
@@ -404,6 +412,7 @@ Everything below is in the Launch release unless it's marked otherwise.
     | A file is added to the shared file list | Every member |
     | A shared file is no longer available | The person who added it |
     | An event is waiting to be closed | Whoever can close it |
+    | An event is closed and waits for the second approval, when the chapter requires one | Whoever can approve it |
     | A suggested event is approved or declined | The person who suggested it |
     | Dues are coming due, or a late fee is added | That member |
     | A store order is marked paid | That member |
@@ -418,7 +427,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
 - Email from the app, sent from HQ's address on `app.aposdsu.org`:
   - Emails to a chosen group, with names filled in. The message is written in the same rich-text editor as event descriptions and announcements (Kingsley's decision, 2026-12-09).
-  - Reminders before events, and before tasks are due.
+  - Reminders before events (each event sets its own, see section 5), and before tasks are due.
   - A weekly email each Sunday evening with the coming week's events the member can sign up for. Members can turn it off (client decision, 2026-12-06).
   - "You're behind" notices near the end of term.
 - Filtering members by any column in Membership's table (for example, every Potential New Member in one PNM class), saving the filter, and copying the emails or phone numbers. Who's behind on a requirement is in Reports, which offers Copy emails and Copy phones for the members it lists (decisions of 2026-12-09). The Members page every member sees is a directory: it filters only by PNM class, position and family (client decision, 2026-12-08).
@@ -552,6 +561,7 @@ No third-party skills are needed. There's no stack pack for Next.js, so the tech
 - The first admins are the client plus two students, named later.
 - Deleting an account is a permission, given to the exec board by default. Personal details are removed and the name stays for history.
 - Members must sign up to add an event to their own calendar.
+- Running the store is a permission, "Manage the store", given to the Treasurer position by default (client decision, 2026-12-17).
 - Creating events is a permission, given by default to the exec board, the "Event organiser" role and the starter "Chair" role, which the admin grants to chair positions (Kingsley's decision, 2026-12-09). Members can be granted "Suggest events"; suggested events wait for approval in the Closing queue.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
