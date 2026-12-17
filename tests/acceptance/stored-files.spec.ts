@@ -339,7 +339,7 @@ test("Confirm a search with no results says No files match these filters, and Cl
   }
 });
 
-test("Confirm Rows per page offers All on desktop and All shows every file", async ({
+test("Confirm Rows per page offers 25, 50 and 100 and no All, and 25 shows 25 of 30 files while 50 and 100 show all 30", async ({
   page,
 }) => {
   test.skip(isPhone(page), "Phones show more instead of paging.");
@@ -351,18 +351,89 @@ test("Confirm Rows per page offers All on desktop and All shows every file", asy
         t,
         eventId,
         `Page${String(i).padStart(2, "0")} ${t}.pdf`,
-        {
-          object: false,
-        },
+        { object: false },
       );
     await asSystemAdmin(page, async () => {
       await openFiles(page, t);
       const field = page.getByRole("combobox", { name: "Rows per page" });
       await expect(field).toBeVisible();
+      const offered = (await field.locator("option").allInnerTexts()).map((o) =>
+        o.trim(),
+      );
+      expect(offered).toEqual(["25", "50", "100"]);
       await pick(page, "Rows per page", "25");
       await expect(entries(page, t)).toHaveCount(25);
-      await pick(page, "Rows per page", "All");
+      await pick(page, "Rows per page", "50");
       await expect(entries(page, t)).toHaveCount(30);
+      await pick(page, "Rows per page", "100");
+      await expect(entries(page, t)).toHaveCount(30);
+    });
+  } finally {
+    await tidy(t);
+  }
+});
+
+test("Confirm on a phone the list shows 50 rows, then Show 50 more and Show the last rows add the rest with the count under the box, ending at That's all", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones show more instead of paging.");
+  test.setTimeout(240_000);
+  const t = tag();
+  const total = 120;
+  const eventId = await seedEvent(`More ${t}`);
+  try {
+    for (let i = 0; i < total; i++)
+      await seedEventFile(
+        t,
+        eventId,
+        `More${String(i).padStart(3, "0")} ${t}.pdf`,
+        { object: false },
+      );
+    await asSystemAdmin(page, async () => {
+      await openFiles(page, t);
+      await expect(entries(page, t)).toHaveCount(50);
+      await expect(
+        page.getByText(`50 of ${total}`, { exact: true }),
+      ).toBeVisible();
+      // The desktop controls stay in the page, hidden.
+      await expect(page.getByText("Rows per page")).toBeHidden();
+      await shot(page, testInfo, "stored-files-show-more");
+
+      await click(page.getByRole("button", { name: "Show 50 more" }));
+      await expect(entries(page, t)).toHaveCount(100);
+      await expect(
+        page.getByText(`Showing 100 of ${total}.`, { exact: true }),
+      ).toBeAttached();
+      await expect(
+        page.getByText(`100 of ${total}`, { exact: true }),
+      ).toBeVisible();
+      // Focus moves to the first new row.
+      await expect(entries(page, t).nth(50)).toContainText("More050");
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document.activeElement?.closest("tr, li, [role=row]")
+                ?.textContent ?? "",
+          ),
+        )
+        .toContain("More050");
+
+      await click(page.getByRole("button", { name: "Show the last 20" }));
+      await expect(entries(page, t)).toHaveCount(total);
+      await expect(
+        page.getByText(`That's all ${total}.`, { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
+
+      // A list of 50 rows or fewer has nothing under the box.
+      await search(page).fill(`More000 ${t}`);
+      await expect(entries(page, t)).toHaveCount(1);
+      // The desktop pagination stays in the page, hidden, so only visible text counts.
+      await expect(
+        page.getByText(/That's all|\d+ of \d+$/).filter({ visible: true }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
     });
   } finally {
     await tidy(t);

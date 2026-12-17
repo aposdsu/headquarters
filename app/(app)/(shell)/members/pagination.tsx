@@ -5,8 +5,12 @@ import { cn } from "@/lib/utils";
 export const PAGE_SIZES = ["25", "50", "100", "All"] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
 
-/** Rows per page (25, 50, 100 or All) with Previous and Next. */
+/**
+ * Rows per page (25, 50, 100 or All) with Previous and Next. A list that
+ * grows every year leaves out All (`all={false}`).
+ */
 export function Pagination({
+  all = true,
   size,
   onSize,
   from,
@@ -15,6 +19,7 @@ export function Pagination({
   onPrevious,
   onNext,
 }: {
+  all?: boolean;
   size: PageSize;
   onSize: (size: PageSize) => void;
   from: number;
@@ -34,7 +39,7 @@ export function Pagination({
           onChange={(e) => onSize(e.target.value as PageSize)}
           className="h-10 rounded-md border border-border-field bg-canvas px-2 text-fg-default lg:h-8"
         >
-          {PAGE_SIZES.map((s) => (
+          {PAGE_SIZES.filter((s) => all || s !== "All").map((s) => (
             <option key={s} value={s}>
               {s}
             </option>
