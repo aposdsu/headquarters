@@ -1,5 +1,5 @@
 {
-  "id": "69ced58e-d21e-4aaf-880c-007df63e3051",
+  "id": "1e8c1cf9-d61c-49d5-aa86-bfa94bbaba39",
   "prevId": "cd5a31c0-533c-4aa9-a9b8-5fe5cc9b690b",
   "version": "7",
   "dialect": "postgresql",
@@ -421,6 +421,78 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.calendars": {
+      "name": "calendars",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "requirement_id": {
+          "name": "requirement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "google_calendar_id": {
+          "name": "google_calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "calendars_requirement_id_requirements_id_fk": {
+          "name": "calendars_requirement_id_requirements_id_fk",
+          "tableFrom": "calendars",
+          "tableTo": "requirements",
+          "columnsFrom": ["requirement_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "calendars_requirement_id_unique": {
+          "name": "calendars_requirement_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["requirement_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "calendars_color": {
+          "name": "calendars_color",
+          "value": "\"calendars\".\"color\" in ('blue', 'green', 'purple', 'orange', 'pink', 'yellow', 'red', 'gray')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.chapter_settings": {
       "name": "chapter_settings",
       "schema": "",
@@ -838,39 +910,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.event_series": {
-      "name": "event_series",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "repeat": {
-          "name": "repeat",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.event_sign_ups": {
       "name": "event_sign_ups",
       "schema": "",
@@ -1042,24 +1081,17 @@
           "primaryKey": false,
           "notNull": false
         },
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by_member_id": {
           "name": "created_by_member_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "series_id": {
-          "name": "series_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_alone": {
-          "name": "changed_alone",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -1091,21 +1123,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "events_series_idx": {
-          "name": "events_series_idx",
-          "columns": [
-            {
-              "expression": "series_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1118,20 +1135,20 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
+        "events_calendar_id_calendars_id_fk": {
+          "name": "events_calendar_id_calendars_id_fk",
+          "tableFrom": "events",
+          "tableTo": "calendars",
+          "columnsFrom": ["calendar_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "events_created_by_member_id_members_id_fk": {
           "name": "events_created_by_member_id_members_id_fk",
           "tableFrom": "events",
           "tableTo": "members",
           "columnsFrom": ["created_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "events_series_id_event_series_id_fk": {
-          "name": "events_series_id_event_series_id_fk",
-          "tableFrom": "events",
-          "tableTo": "event_series",
-          "columnsFrom": ["series_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -1533,6 +1550,31 @@
           "value": "\"google_connections\".\"account\" in ('sending', 'calendar')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.google_event_copies": {
+      "name": "google_event_copies",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "google_calendar_id": {
+          "name": "google_calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.grants": {

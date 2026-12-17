@@ -97,7 +97,13 @@ it("counts every credit and the members who have them before deleting, then dele
   await credit(id, b);
   expect(await describeRequirementDelete(t.db, actor, { id })).toEqual({
     ok: true,
-    data: { credits: 3, members: 2, events: 0, upcomingMainEvents: 0 },
+    data: {
+      credits: 3,
+      members: 2,
+      events: 0,
+      upcomingMainEvents: 0,
+      calendar: { name: expect.any(String), whoLosesIt: "everyone" },
+    },
   });
   expect((await deleteRequirement(t.db, actor, { id })).ok).toBe(true);
   expect(await t.db.select().from(credits)).toEqual([]);
