@@ -4,9 +4,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   CHECK,
+  FOREIGN_KEY,
   NOT_NULL,
   UNIQUE,
   code,
+  count,
   expectOnDelete,
   freshDb,
   insert,
@@ -40,6 +42,168 @@ describe("Dues amounts", () => {
 
   it("Confirm dues can't be negative", async () => {
     expect(await tryInsert(c, "dues_amounts", await amount(-1))).toBe(CHECK);
+  });
+});
+
+describe("Payments for one charge", () => {
+  // A member who owes a term's dues, a fee and a late fee.
+  async function owing() {
+    const term = await make.term(c);
+    await insert(c, "dues_terms", { term_id: term, due_on: "2100-02-01" });
+    const member = await make.member(c);
+    const fee = await insert(c, "fees", {
+      id: raw("gen_random_uuid()"),
+      term_id: term,
+      name: unique("Fee"),
+    });
+    await insert(c, "member_fees", {
+      fee_id: fee.id,
+      member_id: member,
+      cents: 500,
+    });
+    await insert(c, "late_fees", {
+      member_id: member,
+      term_id: term,
+      cents: 300,
+      due_on: "2100-03-01",
+      unpaid_by: "2100-02-15",
+    });
+    return { term, member, fee: fee.id as string };
+  }
+  function payment(memberId: string, extra: Record<string, unknown> = {}) {
+    return {
+      id: raw("gen_random_uuid()"),
+      member_id: memberId,
+      cents: 1000,
+      paid_on: "2100-02-02",
+      ...extra,
+    };
+  }
+  const paymentRow = (id: unknown) => ({
+    table: "dues_payments",
+    where: "id = $1",
+    params: [id],
+  });
+
+  it("Confirm a payment with no charge is still accepted", async () => {
+    const { member } = await owing();
+    const row = await insert(c, "dues_payments", payment(member));
+    expect(row.dues_term_id).toBeNull();
+    expect(row.fee_id).toBeNull();
+    expect(row.late_fee_term_id).toBeNull();
+  });
+
+  it("Confirm a payment can be for a term's dues, a fee or a late fee the member has", async () => {
+    const { term, member, fee } = await owing();
+    for (const charge of [
+      { dues_term_id: term },
+      { fee_id: fee },
+      { late_fee_term_id: term },
+    ]) {
+      expect(
+        await tryInsert(c, "dues_payments", payment(member, charge)),
+      ).toBeNull();
+    }
+  });
+
+  it("Confirm a payment can't be for a term that has no dues", async () => {
+    const { member } = await owing();
+    expect(
+      await tryInsert(
+        c,
+        "dues_payments",
+        payment(member, { dues_term_id: await make.term(c) }),
+      ),
+    ).toBe(FOREIGN_KEY);
+  });
+
+  it("Confirm a payment can't be for a fee the member doesn't owe, even if another member does", async () => {
+    const { fee } = await owing();
+    const other = await make.member(c);
+    expect(
+      await tryInsert(c, "dues_payments", payment(other, { fee_id: fee })),
+    ).toBe(FOREIGN_KEY);
+  });
+
+  it("Confirm a payment can't be for a late fee the member doesn't have", async () => {
+    const { term } = await owing();
+    const other = await make.member(c);
+    expect(
+      await tryInsert(
+        c,
+        "dues_payments",
+        payment(other, { late_fee_term_id: term }),
+      ),
+    ).toBe(FOREIGN_KEY);
+  });
+
+  it("Confirm a payment can't be for two charges at once", async () => {
+    const { term, member, fee } = await owing();
+    for (const charges of [
+      { dues_term_id: term, fee_id: fee },
+      { dues_term_id: term, late_fee_term_id: term },
+      { fee_id: fee, late_fee_term_id: term },
+      { dues_term_id: term, fee_id: fee, late_fee_term_id: term },
+    ]) {
+      expect(
+        await tryInsert(c, "dues_payments", payment(member, charges)),
+      ).toBe(CHECK);
+    }
+  });
+
+  it("Confirm a charge can be paid in several parts", async () => {
+    const { term, member } = await owing();
+    for (let part = 0; part < 3; part++) {
+      expect(
+        await tryInsert(
+          c,
+          "dues_payments",
+          payment(member, { dues_term_id: term, cents: 100 }),
+        ),
+      ).toBeNull();
+    }
+  });
+
+  it("Confirm a fee, late fee or term's dues can't be removed while a payment is for it", async () => {
+    const { term, member, fee } = await owing();
+    const cases: [string, string, unknown[], Record<string, unknown>][] = [
+      [
+        "member_fees",
+        "fee_id = $1 and member_id = $2",
+        [fee, member],
+        { fee_id: fee },
+      ],
+      [
+        "late_fees",
+        "member_id = $1 and term_id = $2",
+        [member, term],
+        { late_fee_term_id: term },
+      ],
+      ["dues_terms", "term_id = $1", [term], { dues_term_id: term }],
+    ];
+    for (const [table, where, params, charge] of cases) {
+      const row = await insert(c, "dues_payments", payment(member, charge));
+      await expectOnDelete(c, "restrict", {
+        parent: { table, where, params },
+        child: paymentRow(row.id),
+      });
+    }
+  });
+
+  it("Confirm deleting a member removes their payments, fees and late fees together", async () => {
+    const { term, member, fee } = await owing();
+    await insert(c, "dues_payments", payment(member, { fee_id: fee }));
+    await insert(
+      c,
+      "dues_payments",
+      payment(member, { late_fee_term_id: term }),
+    );
+    expect(
+      await code(c, "delete from members where id = $1", [member]),
+    ).toBeNull();
+    for (const table of ["dues_payments", "member_fees", "late_fees"]) {
+      expect(await count(c, table, "member_id = $1", [member])).toBe(0);
+    }
   });
 });
 
