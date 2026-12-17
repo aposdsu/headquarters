@@ -289,8 +289,10 @@ export function AddFileDialog({
   const busy = uploads.some((u) => u.state === "uploading");
   const passed =
     link.state === "checked" && link.result.opens === "public" ? link : null;
-  const count = side === "upload" ? ready.length : passed ? 1 : 0;
-  const canAdd = side === "upload" ? count > 0 && !busy : !!passed;
+  // The button counts every file on its way in, and waits for all of them.
+  const coming = uploads.filter((u) => u.state !== "failed").length;
+  const count = side === "upload" ? coming : passed ? 1 : 0;
+  const canAdd = side === "upload" ? ready.length > 0 && !busy : !!passed;
 
   async function add() {
     if (!canAdd || adding) return;
