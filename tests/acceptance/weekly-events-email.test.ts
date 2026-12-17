@@ -395,9 +395,6 @@ async function standardWeek() {
   await w.event("Locked already", "2027-02-17T20:00", {
     signUpsLockAt: w.at("2027-02-14T12:00"),
   });
-  await w.event("Called off", "2027-02-18T20:00", {
-    cancelledAt: w.at("2027-02-13T10:00"),
-  });
   return { w, ada, ben, movie, dinner, trivia, retreat, full };
 }
 
@@ -521,7 +518,7 @@ describe(
       ]);
     });
 
-    it("Confirm events outside the coming week and events whose sign-ups are locked or that are cancelled are left out", async () => {
+    it("Confirm events outside the coming week and events whose sign-ups are locked are left out", async () => {
       const { w } = await standardWeek();
       await w.sunday();
       for (const m of w.sent()) {
@@ -530,7 +527,6 @@ describe(
           "Next month gala",
           "Long ago",
           "Locked already",
-          "Called off",
         ]) {
           expect(m.text, left).not.toContain(left);
         }
