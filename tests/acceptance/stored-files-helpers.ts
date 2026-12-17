@@ -24,6 +24,10 @@ export const KB = 1024;
 export const EVENT_START = new Date("2030-03-02T20:00:00Z");
 export const eventLabel = (title: string) => `${title}, Sat, Mar 2`;
 
+/** Text safe to put inside a regular expression. */
+export const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 export const main = (page: Page) => page.getByRole("main");
 
 /** A file's row: a table row on desktop, a list row on phones. */

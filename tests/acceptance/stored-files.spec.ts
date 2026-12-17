@@ -23,6 +23,7 @@ import {
 import {
   KB,
   entries,
+  escapeRegExp,
   entry,
   eventLabel,
   main,
@@ -453,7 +454,7 @@ test("Confirm deleting one file from its menu asks where it disappears from, the
       await expect(
         page.getByText(
           new RegExp(
-            `Deleted ${name.replace(/\./g, "\\.")}\\. [\\d.]+ (KB|MB) freed\\.`,
+            `Deleted ${escapeRegExp(name)}\\. [\\d.]+ (KB|MB) freed\\.`,
           ),
         ),
       ).toBeVisible();
