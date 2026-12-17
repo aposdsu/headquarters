@@ -26,6 +26,11 @@ export type EventFile = {
   href: string;
   /** An image's own picture, or a link's preview image; null for an icon. */
   thumbnail: string | null;
+  /**
+   * When the system admin deleted the upload to save space: the row says so
+   * in place of the file. Null while the file is there.
+   */
+  removedOn: Date | null;
 };
 
 /** One file being added: an upload the member just made, or a link. */
@@ -60,6 +65,7 @@ export async function listEventFiles(
       photo: eventFiles.photo,
       contentType: storedFiles.contentType,
       size: storedFiles.size,
+      deletedAt: storedFiles.deletedAt,
       preview: linkPreviews.preview,
     })
     .from(eventFiles)
@@ -78,6 +84,19 @@ export async function listEventFiles(
         detail: linkDetail(r.site ?? new URL(r.url).hostname),
         href: r.url,
         thumbnail: r.preview?.imageUrl ? previewImageSrc(r.url, "image") : null,
+        removedOn: null,
+      });
+      continue;
+    }
+    if (r.deletedAt) {
+      files.push({
+        id: r.id,
+        type: "upload",
+        name: r.name,
+        detail: "",
+        href: "",
+        thumbnail: null,
+        removedOn: r.deletedAt,
       });
       continue;
     }
@@ -89,6 +108,7 @@ export async function listEventFiles(
       detail: uploadDetail(r.contentType!, r.size!),
       href,
       thumbnail: isImageType(r.contentType!) ? href : null,
+      removedOn: null,
     };
     (r.photo ? photos : files).push(file);
   }
