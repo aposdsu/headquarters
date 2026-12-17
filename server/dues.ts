@@ -1,4 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
@@ -83,10 +85,6 @@ function applyPayments(charges: Charge[], paidCents: number): Charge[] {
   });
 }
 
-/** "YYYY-MM-DD" from a timestamp, read in the database's own date. */
-const day = (column: Parameters<typeof sql>[1]) =>
-  sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
-
 /**
  * The accounts of these members (every member who isn't removed, when left
  * out), each with its charges in the order payments go toward them.
@@ -100,7 +98,8 @@ export async function loadAccounts(
     ? inArray(members.id, [...memberIds])
     : isNull(members.removedAt);
 
-  const [dues, feeRows, payments] = await Promise.all([
+  const [settings, dues, feeRows, payments] = await Promise.all([
+    getChapterSettings(db),
     db
       .select({
         memberId: memberAccountTypes.memberId,
@@ -108,7 +107,7 @@ export async function loadAccounts(
         termName: terms.name,
         cents: duesAmounts.cents,
         dueOn: duesTerms.dueOn,
-        addedOn: day(duesTerms.setAt),
+        setAt: duesTerms.setAt,
         accountType: accountTypes.pluralName,
         accountTypeName: accountTypes.name,
       })
@@ -132,7 +131,7 @@ export async function loadAccounts(
         name: fees.name,
         cents: memberFees.cents,
         dueOn: fees.dueOn,
-        addedOn: day(fees.createdAt),
+        createdAt: fees.createdAt,
         termId: fees.termId,
       })
       .from(memberFees)
@@ -166,6 +165,9 @@ export async function loadAccounts(
     return a;
   };
   for (const memberId of memberIds ?? []) of(memberId);
+  // The day it was charged, in the chapter's time zone.
+  const day = (at: Date) =>
+    formatChapterTime(at, settings.timeZone, "yyyy-MM-dd");
   for (const d of dues) {
     of(d.memberId).charges.push({
       kind: "dues",
@@ -173,7 +175,7 @@ export async function loadAccounts(
       name: `${d.termName} dues`,
       amountCents: d.cents,
       dueOn: d.dueOn,
-      addedOn: d.addedOn,
+      addedOn: day(d.setAt),
       termId: d.termId,
       accountType: d.accountType || d.accountTypeName,
       paidCents: 0,
@@ -186,7 +188,7 @@ export async function loadAccounts(
       name: f.name,
       amountCents: f.cents,
       dueOn: f.dueOn,
-      addedOn: f.addedOn,
+      addedOn: day(f.createdAt),
       termId: f.termId,
       accountType: null,
       paidCents: 0,
