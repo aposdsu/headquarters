@@ -5,7 +5,7 @@ import { accounts } from "../../server/db/schema.ts";
 import { recoverSystemAdmin } from "../../server/recovery.ts";
 import { signIn } from "../support/auth";
 import { expect } from "../support/test";
-import { signInMember, test } from "./system-page-helpers";
+import { signInMember, takeLock, test } from "./system-page-helpers";
 
 const SYSTEM_ADMIN_LOCK = 40_000_038;
 
@@ -50,10 +50,9 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
   page,
 }) => {
   const db = getDb();
-  const lock = await db.$client.connect();
+  const lock = await takeLock(SYSTEM_ADMIN_LOCK);
   let before: boolean | undefined;
   try {
-    await lock.query("select pg_advisory_lock($1)", [SYSTEM_ADMIN_LOCK]);
     const [existing] = await db
       .select({
         email: accounts.email,
@@ -90,7 +89,6 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
         .update(accounts)
         .set({ twoFactorEnabled: before })
         .where(eq(accounts.isSystemAdmin, true));
-    await lock.query("select pg_advisory_unlock($1)", [SYSTEM_ADMIN_LOCK]);
-    lock.release();
+    await lock.release();
   }
 });
