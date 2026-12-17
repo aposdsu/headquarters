@@ -9,6 +9,7 @@ import {
 import {
   addMember,
   changeMemberEmail,
+  deleteAccount,
   forcePasswordReset,
   removeMember,
   removeMemberPhoto,
@@ -93,7 +94,7 @@ export async function cancelSignInEmail(input: unknown) {
   return result;
 }
 
-// These two answer before the page re-renders, so the toast doesn't wait for
+// These answer before the page re-renders, so the toast doesn't wait for
 // it; the dialog refreshes the page itself once the toast is up.
 export async function removeFromChapter(input: unknown) {
   return removeMember(getDb(), await getRequestActor(), input);
@@ -101,4 +102,8 @@ export async function removeFromChapter(input: unknown) {
 
 export async function restore(input: unknown) {
   return restoreMember(getDb(), await getRequestActor(), input);
+}
+
+export async function deleteMemberAccount(input: unknown) {
+  return deleteAccount(getDb(), await getRequestActor(), input);
 }

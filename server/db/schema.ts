@@ -73,6 +73,14 @@ export const members = pgTable(
       (): AnyPgColumn => members.id,
       { onDelete: "set null" },
     ),
+    // When an officer deleted the account, and who: their personal details
+    // are gone and only the name stays, for the chapter's history. A deleted
+    // account is always removed from the chapter too, and is never restored.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedByMemberId: uuid("deleted_by_member_id").references(
+      (): AnyPgColumn => members.id,
+      { onDelete: "set null" },
+    ),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
