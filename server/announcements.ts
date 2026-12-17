@@ -31,7 +31,7 @@ import { loadAccess } from "./permissions/check.ts";
 import { signDownload } from "./storage/client.ts";
 
 /** Where an announcement's image is read from, checked for each reader. */
-export const imagePath = (id: string) => `/announcements/image/${id}`;
+const imagePath = (id: string) => `/announcements/image/${id}`;
 
 // Reading announcements: who each one is for, and which ones a member may
 // read. The audience is checked when it's read, never stored as a list of

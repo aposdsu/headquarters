@@ -14,7 +14,7 @@ import type { AnnouncementView } from "@/server/announcements";
 import { whenText } from "../notifications/notification-row";
 
 /** "Fri, Mar 19, 9:00 AM" in the chapter's time zone. */
-export const postTimeText = (iso: string, timeZone: string) =>
+const postTimeText = (iso: string, timeZone: string) =>
   format(new TZDate(iso, timeZone), "EEE, MMM d, h:mm a");
 
 /**

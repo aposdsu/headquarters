@@ -34,7 +34,7 @@ export const TYPES: readonly { type: SearchType; label: string }[] = [
 const ALL_TYPES = TYPES.map((t) => t.type);
 
 /** On to start: announcements only when asked. */
-export const STARTING_TYPES: readonly SearchType[] = [
+const STARTING_TYPES: readonly SearchType[] = [
   "members",
   "groups",
   "events",
@@ -121,8 +121,9 @@ export function useMedia(query: string): boolean {
 /**
  * Fetches results as the text changes, after a pause. The last results stay
  * up while the next ones load; `current` is only the results for what's typed.
+ * `asked` is the types to fetch, comma-separated.
  */
-function useResults(text: string, pause: number, asked: readonly SearchType[]) {
+function useResults(text: string, pause: number, asked: string) {
   const q = text.trim();
   const [result, setResult] = useState<{
     q: string;
@@ -140,7 +141,7 @@ function useResults(text: string, pause: number, asked: readonly SearchType[]) {
       setFailed(null);
       try {
         const response = await fetch(
-          `/api/search?q=${encodeURIComponent(q)}&types=${asked.join(",")}`,
+          `/api/search?q=${encodeURIComponent(q)}&types=${asked}`,
           // engineering-principles.md › Failure in the UI: 15 seconds at most.
           {
             signal: AbortSignal.any([
@@ -162,8 +163,7 @@ function useResults(text: string, pause: number, asked: readonly SearchType[]) {
       clearTimeout(late);
       abort.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fixed for the dialog's life
-  }, [q, pause, attempt]);
+  }, [q, pause, attempt, asked]);
   return {
     shown: result?.groups ?? null,
     current: result?.q === q ? result.groups : null,
@@ -252,7 +252,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
   const { shown, current, failed, slow, retry } = useResults(
     text,
     150,
-    offered.map((t) => t.type),
+    offered.map((t) => t.type).join(","),
   );
   // The first result is selected as results arrive.
   const [selected, setSelected] = useState({ of: shown, index: 0 });
