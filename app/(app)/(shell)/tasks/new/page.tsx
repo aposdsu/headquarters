@@ -6,17 +6,24 @@ import { currentTerm } from "@/server/requirements";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
 import { taskToday } from "@/server/tasks";
 import { Page } from "../../../_shell/page-frame";
+import { NoPermission } from "../../settings/frame";
 import { formChoices, formTerms } from "../form-data";
 import { TaskForm } from "../task-form";
 
 // A new task, from "New task" on Manage requirements. Only people with
-// "Create tasks" reach it; to anyone else it isn't there.
+// "Create tasks" use it; anyone else is told they don't have permission.
 export const instant = false;
 
 export default async function NewTaskPage() {
   await requireFeature("tasks");
   const access = await getRequestAccess();
-  if (!access || !can(access, "create-tasks")) notFound();
+  if (!access || !can(access, "create-tasks")) {
+    return (
+      <Page title="New task" width="form">
+        <NoPermission />
+      </Page>
+    );
+  }
   const viewer = await getRequestViewer();
   if (!viewer) notFound();
   const db = getDb();

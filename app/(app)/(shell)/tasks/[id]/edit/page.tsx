@@ -10,11 +10,11 @@ import {
   taskToday,
 } from "@/server/tasks";
 import { Page } from "../../../../_shell/page-frame";
+import { NoPermission } from "../../../settings/frame";
 import { chosenIds, formChoices, formTerms } from "../../form-data";
 import { TaskForm } from "../../task-form";
 
-// Changing a task, for people with "Create tasks"; to anyone else it isn't
-// there.
+// Changing a task, for people with "Create tasks".
 export const instant = false;
 
 export default async function EditTaskPage({
@@ -23,7 +23,13 @@ export default async function EditTaskPage({
   await requireFeature("tasks");
   const { id } = await params;
   const access = await getRequestAccess();
-  if (!access || !can(access, "create-tasks")) notFound();
+  if (!access || !can(access, "create-tasks")) {
+    return (
+      <Page title="Edit task" width="form">
+        <NoPermission />
+      </Page>
+    );
+  }
   const viewer = await getRequestViewer();
   if (!viewer || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();

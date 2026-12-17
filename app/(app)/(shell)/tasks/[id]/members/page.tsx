@@ -18,6 +18,7 @@ import {
   whosDone,
 } from "@/server/tasks";
 import { Page } from "../../../../_shell/page-frame";
+import { NoPermission } from "../../../settings/frame";
 import { plural } from "../../../groups/parts";
 import { taskDay } from "../../state-label";
 import { WhosDone } from "./whos-done";
@@ -32,7 +33,13 @@ export default async function WhosDonePage({
   await requireFeature("tasks");
   const { id } = await params;
   const access = await getRequestAccess();
-  if (!access || !can(access, "create-tasks")) notFound();
+  if (!access || !can(access, "create-tasks")) {
+    return (
+      <Page title="Who's done">
+        <NoPermission />
+      </Page>
+    );
+  }
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const task = await getTask(db, id);
