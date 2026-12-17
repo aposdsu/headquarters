@@ -421,7 +421,7 @@
     var rs = !pct && !fresh ? td('req.stats', null) : null, f = function (n) { return Number(n).toLocaleString('en-US'); };
     if (rs) return [U.box({ title: 'Spring 2027', body: row('Members', f(rs.members)) + row('Behind', f(rs.behind), 'danger-text strong') + row('On pace', f(rs.members - rs.behind - rs.met)) + row('Met', f(rs.met)) + csv }),
       U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '7 of 16') + row('Credit this week', rs.week) })];
-    return [U.box({ title: 'Spring 2027', body: row('Members', fresh || pct ? '70' : '52') +row('Behind', fresh ? '70' : pct ? '4' : '6', 'danger-text strong') + row('On pace', fresh ? '0' : pct ? '65' : '43') + row('Met', fresh ? '0' : pct ? '0' : '3') + csv }),
+    return [U.box({ title: 'Spring 2027', body: row('Members', fresh || pct ? '70' : st.zero ? '55' : '52') +row('Behind', fresh ? '70' : pct ? '4' : '6', 'danger-text strong') + row('On pace', fresh ? '0' : pct ? '65' : '43') + row('Met', fresh ? '0' : pct ? '0' : st.zero ? '6' : '3') + csv }),
       U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '7 of 16') + (pct ? row('Events so far', '4 of 12') : row('Credit this week', fresh ? '0h' : '38h 30m')) })];
   }
 
