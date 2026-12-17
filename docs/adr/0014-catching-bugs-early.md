@@ -6,7 +6,7 @@
 
 ## In plain English
 
-Everything is due January 1 and there is no test phase at the end, so bugs are caught on every change instead. Every pull request runs every test written so far, not only its own, so a change that breaks something already built can't merge. Screens are checked at phone size, in light and dark mode, for accessibility and against the design. Each feature is tried by officers, with its switch on just for them, before anyone else sees it. A bug in a feature that's switched on is fixed before new work starts.
+Everything is due January 1 and there is no test phase at the end, so bugs are caught on every change instead. Every pull request runs every test written so far before it can merge, not only its own, so a change that breaks something already built can't merge. The pull request itself runs the fast checks and its own acceptance tests; the merge queue runs every test on the combined change before it lands (changed 2026-12-17, because the full suite on every push left jobs waiting for GitHub's 20 free runners). Screens are checked at phone size, in light and dark mode, for accessibility and against the design. Each feature is tried by officers, with its switch on just for them, before anyone else sees it. A bug in a feature that's switched on is fixed before new work starts.
 
 ## Context
 

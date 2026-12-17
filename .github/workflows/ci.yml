@@ -113,6 +113,46 @@ jobs:
             echo "::endgroup::"
           done
 
+  # A pull request runs only the acceptance specs it adds or changes, at both
+  # widths, on one runner. The merge queue runs every spec (the e2e job below)
+  # before anything lands. GitHub's free plan runs 20 jobs at once across the
+  # whole account, and the full suite on every push left jobs waiting up to 20
+  # minutes for a runner.
+  e2e-changed:
+    name: e2e (changed specs)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+          next-cache: true
+      - name: Run agency.json commands
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          for key in install build e2e; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            if [ "$key" = e2e ]; then cmd="$cmd --only-changed=$BASE --pass-with-no-tests"; fi
+            echo "::group::$key: $cmd"
+            bash -c "$cmd"
+            echo "::endgroup::"
+          done
+      - name: Keep the e2e traces when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-e2e-changed
+          path: test-results/
+
   # The Playwright acceptance tests, split across six runners. Each width is
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
@@ -122,7 +162,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -201,18 +241,29 @@ jobs:
   # only when `changes` found docs and design files alone.
   ci:
     if: always()
-    needs: [changes, quick, e2e, screenshots]
+    needs: [changes, quick, e2e-changed, e2e, screenshots]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # A job may be skipped only when the change is docs alone, or when it's
+      # the e2e job meant for the other event (pull request or merge queue).
       - name: Every job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          EVENT: ${{ github.event_name }}
+          RESULTS: >-
+            changes=${{ needs.changes.result }}
+            quick=${{ needs.quick.result }}
+            e2e-changed=${{ needs.e2e-changed.result }}
+            e2e=${{ needs.e2e.result }}
+            screenshots=${{ needs.screenshots.result }}
         run: |
-          for result in $RESULTS; do
+          for pair in $RESULTS; do
+            job="${pair%%=*}"; result="${pair#*=}"
             if [ "$result" = success ]; then continue; fi
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
-            echo "::error::A job didn't pass ($result). Open it above to see why."
+            if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && [ "$EVENT" = merge_group ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "$EVENT" = pull_request ]; then continue; fi
+            echo "::error::$job didn't pass ($result). Open it above to see why."
             exit 1
           done
