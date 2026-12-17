@@ -1657,6 +1657,36 @@ export const calendarAudiences = pgTable(
 );
 
 /**
+ * Who can edit a calendar: create, change, cancel and delete every event on
+ * it, and give others edit access, like sharing a Google calendar. Positions
+ * are the usual choice, so access follows an officer handover. "Edit all
+ * calendars" covers every calendar without a row.
+ */
+export const calendarEditors = pgTable(
+  "calendar_editors",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+    // Roles are deleted for good, so their rows go with them.
+    roleId: uuid("role_id").references(() => roles.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+  },
+  (t) => [
+    check(
+      "calendar_editors_one",
+      sql`num_nonnulls(${t.roleId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = 1`,
+    ),
+    index("calendar_editors_calendar_idx").on(t.calendarId),
+  ],
+);
+
+/**
  * HQ's read-only copy of a subscribed calendar's events, from 30 days back to
  * 6 months ahead, replaced as Google's copy changes.
  */
