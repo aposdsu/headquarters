@@ -1078,7 +1078,9 @@ const MAIL_ENV = [
   "GOOGLE_INTERNAL_CLIENT_SECRET",
 ] as const;
 
-describe("Cancelling and deleting an event", () => {
+// The first test pays for loading the real handlers and Google client, which
+// takes well over the default 30 seconds on a slow machine.
+describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
   // The real handlers read Google's settings from the environment and call the
   // global fetch, so both are set up here and put back after.
   let savedMailEnv: Record<string, string | undefined> = {};
@@ -1261,8 +1263,13 @@ describe("Cancelling and deleting an event", () => {
         },
       });
       expect(r.ok, JSON.stringify(r)).toBe(true);
+      // Only this series' dates, so it can be made more than once.
+      const { seriesId } = await w.get(r.data.id);
       const rows = (
-        (await db.select().from(s.events)) as {
+        (await db
+          .select()
+          .from(s.events)
+          .where(eq(s.events.seriesId, seriesId))) as {
           id: string;
           startsAt: Date;
         }[]

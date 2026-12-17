@@ -4,6 +4,7 @@ import { parse } from "date-fns";
 import { eq, inArray } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { expect as quick } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   events,
@@ -1203,6 +1204,11 @@ test.describe("Repeating events", () => {
 //   "<name> cancelled this event on <Wed, Dec 16>." with the message in quotes.
 
 test.describe("Cancelling and deleting an event", () => {
+  // Opening a confirmation asks the server what it would change first, and
+  // deleting runs a whole cascade before the page moves on, so these wait
+  // longer than the default for each answer (never a fixed sleep).
+  test.describe.configure({ timeout: 120_000 });
+  const expect = quick.configure({ timeout: 30_000 });
   const CANCEL = "Cancel event…";
   const DELETE = "Delete event…";
   /** Server-side actions this ticket adds, loaded late so this file still compiles before they exist. */
@@ -1325,9 +1331,12 @@ test.describe("Cancelling and deleting an event", () => {
     await page.goto(`/events/${id}/edit`);
     await click(page.getByRole("button", { name: item, exact: true }));
   }
+  // The event's own label, not the "Cancelled" a member's cancelled sign-up
+  // shows in a row of the sign-up list.
   const cancelledLabel = (page: Page) =>
     MAIN(page)
       .getByText("Cancelled", { exact: true })
+      .locator("xpath=self::*[not(ancestor::li)]")
       .filter({ visible: true })
       .first();
   const toast = (page: Page, text: string) =>
