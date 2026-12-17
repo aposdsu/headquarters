@@ -185,6 +185,16 @@ export const FEATURES = [
     paths: ["/events/*"],
   },
   {
+    name: "google-calendars",
+    label: "Google calendars",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "A public Google calendar for each requirement and chapter calendar, kept in step with HQ's events",
+    // It changes Google and has no pages. It's chapter-wide: only "Everyone"
+    // turns it on.
+    paths: [],
+  },
+  {
     name: "reports",
     label: "Reports",
     // Placeholder copy, not yet worded by the designer.

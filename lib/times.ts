@@ -38,18 +38,30 @@ export function lengthWords(minutes: number): string {
   return hours === 1 ? "1 hr" : `${hours} hrs`;
 }
 
-const ORDINALS = ["first", "second", "third", "fourth", "last"];
+const ORDINALS = ["first", "second", "third", "fourth", "last"] as const;
 
-/** The Repeat select's choices, worded from the start date ("yyyy-mm-dd"). */
-export function repeatChoices(date: string): string[] {
+/**
+ * A date's weekday and its place in the month: "Tuesday" and "third". The
+ * fifth of a weekday is always that month's last, and so is a fourth with no
+ * fifth after it.
+ */
+export function weekdayOfMonth(date: string): {
+  day: string;
+  nth: (typeof ORDINALS)[number];
+} {
   const [y, m, d] = date.split("-").map(Number);
   const day = new Date(y!, m! - 1, d!).toLocaleDateString("en-US", {
     weekday: "long",
   });
   const daysInMonth = new Date(y!, m!, 0).getDate();
-  // The fifth of a weekday is always that month's last.
   const nth =
-    d! + 7 > daysInMonth ? "last" : ORDINALS[Math.floor((d! - 1) / 7)];
+    d! + 7 > daysInMonth ? "last" : ORDINALS[Math.floor((d! - 1) / 7)]!;
+  return { day, nth };
+}
+
+/** The Repeat select's choices, worded from the start date ("yyyy-mm-dd"). */
+export function repeatChoices(date: string): string[] {
+  const { day, nth } = weekdayOfMonth(date);
   return [
     "Does not repeat",
     "Every day",

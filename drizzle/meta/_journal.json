@@ -313,8 +313,29 @@
     {
       "idx": 44,
       "version": "7",
-      "when": 1797479740854,
-      "tag": "0044_money",
+      "when": 1797480285878,
+      "tag": "0044_google_calendars",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797482826888,
+      "tag": "0045_repeating_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797482976572,
+      "tag": "0046_event_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797485243559,
+      "tag": "0047_money",
       "breakpoints": true
     }
   ]

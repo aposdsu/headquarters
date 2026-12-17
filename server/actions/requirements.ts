@@ -17,6 +17,7 @@ import {
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
+  calendars,
   credits,
   eventCredits,
   events,
@@ -40,6 +41,11 @@ import {
 } from "../requirements.ts";
 import { readAmount, resolveTargets } from "../../lib/targets.ts";
 import { now } from "../clock.ts";
+import {
+  otherCalendarColors,
+  queueRequirementCalendarDelete,
+  saveRequirementCalendar,
+} from "../calendars.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Manage requirements. A requirement is made for the current term, and only
@@ -250,9 +256,10 @@ export const createRequirement = defineAction({
     }
     const color =
       input.color ??
-      nextRequirementColor(
-        (await listRequirements(tx, termId)).map((r) => r.color),
-      );
+      nextRequirementColor([
+        ...(await listRequirements(tx, termId)).map((r) => r.color),
+        ...(await otherCalendarColors(tx)),
+      ]);
     const [saved] = await tx
       .insert(requirements)
       .values({
@@ -281,6 +288,7 @@ export const createRequirement = defineAction({
       const own = await readTargets(tx, input.kind, input.targets);
       await saveTargets(tx, saved.id, termId, own);
     }
+    await saveRequirementCalendar(tx, saved.id);
     return saved;
   },
   audit: audit("Created a requirement"),
@@ -346,6 +354,7 @@ export const updateRequirement = defineAction({
       const own = await readTargets(tx, input.kind, input.targets ?? []);
       await saveTargets(tx, input.id, termId, own);
     }
+    await saveRequirementCalendar(tx, input.id);
     return saved;
   },
   audit: audit("Changed a requirement"),
@@ -423,6 +432,7 @@ export const deleteRequirement = defineAction({
         "Upcoming events have it as their main requirement. Give them another main requirement first.",
       );
     }
+    await queueRequirementCalendarDelete(tx, input.id);
     const [deleted] = await tx
       .delete(requirements)
       .where(eq(requirements.id, input.id))
@@ -478,7 +488,20 @@ export const describeRequirementDelete = defineRead({
       .select({ n: count(), members: countDistinct(credits.memberId) })
       .from(credits)
       .where(eq(credits.requirementId, input.id));
-    return { credits: n, members, ...(await eventCounts(db, input.id)) };
+    // Its calendar goes too: every calendar of a requirement is for
+    // everyone in the chapter, so everyone loses it.
+    const [calendar] = await db
+      .select({ name: calendars.name })
+      .from(calendars)
+      .where(eq(calendars.requirementId, input.id));
+    return {
+      credits: n,
+      members,
+      ...(await eventCounts(db, input.id)),
+      calendar: calendar
+        ? { name: calendar.name, whoLosesIt: "everyone" as const }
+        : null,
+    };
   },
 });
 
