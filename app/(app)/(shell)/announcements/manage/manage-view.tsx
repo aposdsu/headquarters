@@ -2,6 +2,7 @@
 
 import { Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export function ManageView({
   nowIso: string;
   timeZone: string;
 }) {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>(startTab);
   const [deleting, setDeleting] = useState<AnnouncementView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -94,12 +96,12 @@ export function ManageView({
 
   const scheduledButtons = (v: AnnouncementView) => (
     <>
-      <Link
-        href={`/announcements/manage/${v.id}`}
-        className={buttonClass("default", "small")}
+      <Button
+        size="small"
+        onClick={() => router.push(`/announcements/manage/${v.id}`)}
       >
         Edit
-      </Link>
+      </Button>
       <Button
         size="small"
         busy={busy === v.id}

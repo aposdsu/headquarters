@@ -291,12 +291,17 @@ async function toViews(db: Database, rows: Row[]): Promise<AnnouncementView[]> {
 
 /**
  * The posted announcements this member may read, newest first, narrowed by
- * a search of their text, poster and audience. `limit` keeps only the newest.
+ * a search of their text, poster and audience. `limit` keeps only the newest;
+ * `withOwn` adds the member's own, for Manage announcements.
  */
 export async function listAnnouncements(
   db: Database,
   viewerMemberId: string,
-  { search = "", limit }: { search?: string; limit?: number },
+  {
+    search = "",
+    limit,
+    withOwn = false,
+  }: { search?: string; limit?: number; withOwn?: boolean },
 ): Promise<AnnouncementView[]> {
   const [reader, rows] = await Promise.all([
     readerOf(db, viewerMemberId),
@@ -308,7 +313,10 @@ export async function listAnnouncements(
       .where(isNotNull(announcements.postedAt))
       .orderBy(desc(announcements.postedAt), desc(announcements.id)),
   ]);
-  const readable = rows.filter((r) => mayRead(reader, r.audience));
+  const readable = rows.filter(
+    (r) =>
+      (withOwn && r.postedBy === viewerMemberId) || mayRead(reader, r.audience),
+  );
   // Searching needs the names, so only the newest are turned into rows when
   // there's no search.
   const views = await toViews(

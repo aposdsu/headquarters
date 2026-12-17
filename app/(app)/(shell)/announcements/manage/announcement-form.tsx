@@ -2,7 +2,7 @@
 
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ClipboardEvent, type FormEvent } from "react";
@@ -19,8 +19,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
@@ -483,7 +482,7 @@ export function AnnouncementForm({
                   clearAudienceError();
                 }}
                 label="Choose who it's for"
-                title="Who it's for"
+                title="Choose who it's for"
                 placeholder="Search people, groups and positions"
                 chosenDetail
               />
@@ -549,23 +548,17 @@ export function AnnouncementForm({
                     <ChevronDown aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
+                {/* Plain items with a check on the chosen way: "Schedule…"
+                    opens a dialog each time, even when already chosen. */}
                 <DropdownMenuContent align="end">
-                  <DropdownMenuRadioGroup
-                    value={postAt ? "schedule" : "now"}
-                    onValueChange={(v) =>
-                      v === "now" ? setPostAt(null) : setScheduling(true)
-                    }
-                  >
-                    <DropdownMenuRadioItem value="now">
-                      Post now
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem
-                      value="schedule"
-                      onSelect={() => setScheduling(true)}
-                    >
-                      Schedule…
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
+                  <DropdownMenuItem onSelect={() => setPostAt(null)}>
+                    <Check aria-hidden className={cn(postAt && "invisible")} />
+                    Post now
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setScheduling(true)}>
+                    <Check aria-hidden className={cn(!postAt && "invisible")} />
+                    Schedule…
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
