@@ -1,5 +1,5 @@
 {
-  "id": "88034d14-41a8-4de1-a154-7ebb4e1687e6",
+  "id": "69ced58e-d21e-4aaf-880c-007df63e3051",
   "prevId": "cd5a31c0-533c-4aa9-a9b8-5fe5cc9b690b",
   "version": "7",
   "dialect": "postgresql",
@@ -674,101 +674,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.event_attendance": {
-      "name": "event_attendance",
-      "schema": "",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "summary": {
-          "name": "summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "arrived": {
-          "name": "arrived",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "left_at": {
-          "name": "left_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "event_attendance_member_idx": {
-          "name": "event_attendance_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_attendance_event_id_events_id_fk": {
-          "name": "event_attendance_event_id_events_id_fk",
-          "tableFrom": "event_attendance",
-          "tableTo": "events",
-          "columnsFrom": ["event_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_attendance_member_id_members_id_fk": {
-          "name": "event_attendance_member_id_members_id_fk",
-          "tableFrom": "event_attendance",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_attendance_event_id_member_id_pk": {
-          "name": "event_attendance_event_id_member_id_pk",
-          "columns": ["event_id", "member_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "event_attendance_one_kind": {
-          "name": "event_attendance_one_kind",
-          "value": "(\"event_attendance\".\"summary\" is not null and \"event_attendance\".\"arrived\" is null and \"event_attendance\".\"left_at\" is null) or (\"event_attendance\".\"summary\" is null and \"event_attendance\".\"arrived\" is not null and \"event_attendance\".\"left_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.event_chairs": {
       "name": "event_chairs",
       "schema": "",
@@ -931,6 +836,39 @@
           "value": "\"event_credits\".\"amount\" >= 0"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.event_series": {
+      "name": "event_series",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "repeat": {
+          "name": "repeat",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.event_sign_ups": {
@@ -1104,17 +1042,24 @@
           "primaryKey": false,
           "notNull": false
         },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by_member_id": {
           "name": "created_by_member_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "series_id": {
+          "name": "series_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_alone": {
+          "name": "changed_alone",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -1146,6 +1091,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "events_series_idx": {
+          "name": "events_series_idx",
+          "columns": [
+            {
+              "expression": "series_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1163,6 +1123,15 @@
           "tableFrom": "events",
           "tableTo": "members",
           "columnsFrom": ["created_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "events_series_id_event_series_id_fk": {
+          "name": "events_series_id_event_series_id_fk",
+          "tableFrom": "events",
+          "tableTo": "event_series",
+          "columnsFrom": ["series_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
