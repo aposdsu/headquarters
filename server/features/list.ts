@@ -226,6 +226,13 @@ export const FEATURES = [
     paths: ["/reports"],
   },
   {
+    name: "leaderboards",
+    label: "Leaderboards",
+    covers:
+      "The Leaderboards page: each requirement's members ranked by credit",
+    paths: ["/leaderboards"],
+  },
+  {
     name: "dues",
     label: "Dues",
     // Placeholder copy, not yet worded by the designer.
