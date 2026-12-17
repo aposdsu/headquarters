@@ -48,6 +48,8 @@ import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
 
+// A minimal valid page, so the accessibility check on the new tab passes.
+const GOOGLE_PAGE = `<!doctype html><html lang="en"><head><title>Google Calendar</title></head><body><main>Google</main></body></html>`;
 const SETTINGS = "/settings/google-calendar";
 const MAIN = (page: Page) => page.getByRole("main");
 const tag = () => randomUUID().slice(0, 6);
@@ -417,7 +419,7 @@ test("Confirm Google Calendar in the Add to calendar menu opens Google's new-eve
   await signIn(context, m.email);
   // Nothing in a test ever reaches the real Google.
   await context.route("https://calendar.google.com/**", (route) =>
-    route.fulfill({ status: 200, contentType: "text/html", body: "Google" }),
+    route.fulfill({ status: 200, contentType: "text/html", body: GOOGLE_PAGE }),
   );
   await page.goto(`/events/${ev.id}`);
   await click(
