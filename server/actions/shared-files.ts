@@ -2,7 +2,7 @@ import { eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { members, sharedFiles } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { sendNotification } from "../notifications/send.ts";
+import { sendNotificationToMembers } from "../notifications/send.ts";
 import { checkLink, type LinkCheck } from "../shared-files/check.ts";
 import { shareWithAnyone } from "../shared-files/drive.ts";
 import { defineAction, defineRead, InvalidInput } from "./define.ts";
@@ -128,10 +128,11 @@ export const addSharedFile = defineAction({
       .select({ id: members.id })
       .from(members)
       .where(isNull(members.removedAt));
-    for (const { id } of everyone) {
-      await sendNotification(tx, {
-        key: `file-added:${added.id}:${id}`,
-        memberId: id,
+    await sendNotificationToMembers(
+      tx,
+      everyone.map((m) => m.id),
+      {
+        key: `file-added:${added.id}`,
         category: "announcements",
         kind: "file-added",
         icon: "folder",
@@ -143,8 +144,8 @@ export const addSharedFile = defineAction({
         ],
         href: "/files",
         email: { subject: `${added.name} was added to shared files` },
-      });
-    }
+      },
+    );
     return { id: added.id, name: added.name, created: true };
   },
   audit: (_input, file) =>
