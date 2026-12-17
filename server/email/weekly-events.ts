@@ -73,6 +73,7 @@ export function weeklyEventsHandlers({
           gte(events.startsAt, sendAt),
           lt(events.startsAt, until),
           isNull(events.closedAt),
+          isNull(events.cancelledAt),
         ),
       )
       .orderBy(asc(events.startsAt));
