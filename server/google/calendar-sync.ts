@@ -228,7 +228,7 @@ type EventRow = typeof events.$inferSelect;
 type Body = ReturnType<typeof googleBody>;
 
 /** HQ's event as Google's copy should be. */
-function googleBody(event: EventRow, timeZone: string) {
+export function googleBody(event: EventRow, timeZone: string) {
   // An all-day event's dates are the chapter's; Google's end date is the day
   // after its last, as HQ's end is midnight after it.
   const day = (d: Date) => {

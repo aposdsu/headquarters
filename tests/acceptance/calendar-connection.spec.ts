@@ -3,6 +3,7 @@ import { signIn } from "../support/auth";
 import { GOOGLE_PORT } from "../support/ports";
 import { expect, test } from "../support/test";
 import {
+  ADDING_SCOPE,
   connect,
   connectionRows,
   everythingKept,
@@ -52,7 +53,7 @@ const calendarBox = (page: Page, name: string) =>
     .getByRole("checkbox", { name })
     .or(page.getByRole("menuitemcheckbox", { name }));
 
-test("Confirm HQ asks Google only for the member's list of calendars and their events, read-only", async ({
+test("Confirm HQ asks Google for the member's list of calendars and their events read-only, and for nothing more than adding events they own", async ({
   page,
   context,
 }, info) => {
@@ -86,7 +87,9 @@ test("Confirm HQ asks Google only for the member's list of calendars and their e
   const scopes = (new URLSearchParams(asked).get("scope") ?? "")
     .split(" ")
     .filter(Boolean);
-  expect(scopes.sort()).toEqual([...SCOPES].sort());
+  // The server's switches are all on, so the one extra permission is the one
+  // for adding events to calendars they own; never calendars they don't own.
+  expect(scopes.sort()).toEqual([...SCOPES, ADDING_SCOPE].sort());
 });
 
 test("Confirm cancelling on Google's screen leaves Google Calendar not connected, with a flash saying so", async ({

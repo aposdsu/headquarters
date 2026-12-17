@@ -3,12 +3,15 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
+  addSignedUpEvents,
   disconnectGoogleCalendar,
+  setAddSignedUpEvents,
   setGoogleCalendarShown,
 } from "@/server/actions/google-calendar";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { CALENDAR_PROVIDER } from "@/server/google/member-calendar";
+import { ADDING_SCOPE, addingSwitchedOn } from "@/server/google/member-copies";
 import { getRequestActor } from "@/server/request";
 
 const PAGE = "/settings/google-calendar";
@@ -30,6 +33,11 @@ export async function connectGoogleCalendar(): Promise<void> {
           provider: CALENDAR_PROVIDER,
           callbackURL: `${PAGE}?connected=1`,
           errorCallbackURL: PAGE,
+          // Adding events needs one more permission, asked for only once
+          // HQ adds events at all.
+          ...((await addingSwitchedOn(getDb()))
+            ? { scopes: [ADDING_SCOPE] }
+            : {}),
         },
       });
       url = answer.url;
@@ -45,4 +53,12 @@ export async function showGoogleCalendar(input: unknown) {
 
 export async function disconnect() {
   return disconnectGoogleCalendar(getDb(), await getRequestActor(), {});
+}
+
+export async function setAdding(input: unknown) {
+  return setAddSignedUpEvents(getDb(), await getRequestActor(), input);
+}
+
+export async function addAll() {
+  return addSignedUpEvents(getDb(), await getRequestActor(), {});
 }
