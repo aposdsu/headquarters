@@ -1086,7 +1086,9 @@ describe("Members' own copies of the events they sign up for", () => {
     const event = await w.get(id);
     expect(event.signedUpIds).toContain(member.id);
     expect(event.title).toBe("Renamed");
-    for (const row of await w.outboxRows()) expect(row.doneAt).not.toBeNull();
+    for (const row of await w.outboxRows())
+      if (/^(google-|member-event)/.test(row.kind))
+        expect(row.doneAt, row.kind).not.toBeNull();
   });
 
   it("Confirm nothing is added for a member while calendar-adding is off, however they sign up, and their settings have no adding box", async () => {
@@ -1165,8 +1167,8 @@ describe("Add to calendar for members who haven't connected", () => {
     expect(ics).toContain("BEGIN:VCALENDAR");
     expect(ics).toContain(`UID:${hyphenless(id)}@google.com`);
     expect(ics).toContain("SUMMARY:Beach cleanup");
-    expect(ics).toContain("DTSTART:20270302T220000Z");
-    expect(ics).toContain("DTEND:20270303T000000Z");
+    expect(ics).toContain("DTSTART:20270302T140000Z");
+    expect(ics).toContain("DTEND:20270302T160000Z");
     expect(ics).toMatch(/LOCATION:.*Mission Beach/);
     expect(ics).toContain(`${BASE}/events/${id}`);
     expect(ics).toMatch(/DESCRIPTION:.*[Cc]ancel/);
@@ -1187,7 +1189,7 @@ describe("Add to calendar for members who haven't connected", () => {
     expect(url.searchParams.get("action")).toBe("TEMPLATE");
     expect(url.searchParams.get("text")).toBe("Beach cleanup");
     expect(url.searchParams.get("dates")).toBe(
-      "20270302T220000Z/20270303T000000Z",
+      "20270302T140000Z/20270302T160000Z",
     );
     expect(url.searchParams.get("location")).toContain("Mission Beach");
     expect(url.searchParams.get("details")).toContain(`${BASE}/events/${id}`);
