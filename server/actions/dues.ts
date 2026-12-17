@@ -1,0 +1,463 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import { money, readMoney } from "../../lib/money.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { chapterToday } from "../chapter-time.ts";
+import type { Database } from "../db/index.ts";
+import {
+  accountTypes,
+  duesAmounts,
+  duesPayments,
+  duesTerms,
+  fees,
+  memberAccountTypes,
+  memberFees,
+  members,
+  terms,
+} from "../db/schema.ts";
+import { loadAccounts } from "../dues.ts";
+import { loadMemberNames, type MemberName } from "../members/name.ts";
+import { termForToday } from "../terms.ts";
+import { defineAction, InvalidInput, NotFound } from "./define.ts";
+
+// Dues, recorded payments and one-off fees. The Treasurer (anyone with
+// "Manage dues and fees") sets dues per account type for a term, records
+// payments made outside HQ, and adds fees. HQ never records more paid than a
+// member owes: anything that would leave a member with credit is refused.
+
+const PERMISSION = "manage-dues-and-fees";
+const FEATURE = "dues";
+
+const DUE_DATE_ERROR = "Enter a due date.";
+const FUTURE_ERROR = "Enter today or an earlier date.";
+// Placeholder copy, not yet worded by the designer.
+const NAME_ERROR = "Say what it's for.";
+// Placeholder copy, not yet worded by the designer.
+const MEMBERS_ERROR = "Choose at least one member.";
+// Placeholder copy, not yet worded by the designer.
+const NO_TERM_ERROR = "Add a term first, in Settings › Terms.";
+
+/** The text typed in a money field, read as whole cents. */
+const amount = z
+  .string()
+  .max(30)
+  .transform((typed, ctx) => {
+    const cents = readMoney(typed);
+    if (typeof cents === "number") return cents;
+    ctx.addIssue({ code: "custom", message: cents.error });
+    return z.NEVER;
+  });
+
+/** A money field that may be left empty: null. */
+const amountOrNone = z
+  .string()
+  .max(30)
+  .transform((typed, ctx) => {
+    if (!typed.trim()) return null;
+    const cents = readMoney(typed);
+    if (typeof cents === "number") return cents;
+    ctx.addIssue({ code: "custom", message: cents.error });
+    return z.NEVER;
+  });
+
+const date = (message: string) => z.iso.date(message);
+const note = z.string().trim().max(200).optional();
+
+/** Holds the member's row until the change commits, so two at once can't both pass the checks. */
+async function lockMember(tx: Database, memberId: string): Promise<MemberName> {
+  const [row] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.id, memberId))
+    .for("update");
+  const name = row && (await loadMemberNames(tx, [memberId])).get(memberId);
+  if (!name) throw new NotFound("That member");
+  return name;
+}
+
+/** Refuses a change that leaves any of these members paid past what they owe. */
+async function refuseCredit(tx: Database, memberIds: readonly string[]) {
+  const accounts = await loadAccounts(tx, memberIds);
+  const over = [...accounts.values()].find((a) => a.owedCents < 0);
+  if (!over) return;
+  const name = (await loadMemberNames(tx, [over.memberId])).get(
+    over.memberId,
+  )!;
+  const paid = over.payments.reduce((s, p) => s + p.amountCents, 0);
+  throw new InvalidInput(
+    "",
+    `${name.name} has paid ${money(paid)} toward these. Remove a payment first.`,
+  );
+}
+
+/** Refuses a payment bigger than what the member owes now. */
+async function refuseOverpaying(
+  tx: Database,
+  who: MemberName,
+  cents: number,
+  ignoring?: string,
+) {
+  const account = (await loadAccounts(tx, [who.id])).get(who.id)!;
+  const back = account.payments.find((p) => p.id === ignoring);
+  const owed = account.owedCents + (back?.amountCents ?? 0);
+  if (cents > owed) {
+    throw new InvalidInput(
+      "amount",
+      `${who.firstName} owes ${money(owed)}. Enter ${money(owed)} or less.`,
+    );
+  }
+}
+
+async function refuseFutureDate(tx: Database, paidOn: string) {
+  const today = chapterToday((await getChapterSettings(tx)).timeZone);
+  if (paidOn > today) throw new InvalidInput("paidOn", FUTURE_ERROR);
+}
+
+/**
+ * Dues per account type for a term, with the term's due date. Only the types
+ * listed change; an empty amount means that type pays no dues.
+ */
+export const setDues = defineAction({
+  name: "dues.set",
+  input: z.object({
+    termId: z.uuid(),
+    dueOn: date(DUE_DATE_ERROR),
+    amounts: z
+      .array(z.object({ accountTypeId: z.uuid(), amount: amountOrNone }))
+      .max(100),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [term] = await tx
+      .select({ id: terms.id, name: terms.name })
+      .from(terms)
+      .where(eq(terms.id, input.termId));
+    if (!term) throw new NotFound("That term");
+    const typeIds = input.amounts.map((a) => a.accountTypeId);
+    if (typeIds.length) {
+      const found = await tx
+        .select({ id: accountTypes.id })
+        .from(accountTypes)
+        .where(inArray(accountTypes.id, typeIds));
+      if (found.length !== new Set(typeIds).size) {
+        throw new NotFound("That account type");
+      }
+    }
+    await tx
+      .insert(duesTerms)
+      .values({ termId: term.id, dueOn: input.dueOn })
+      .onConflictDoUpdate({
+        target: duesTerms.termId,
+        set: { dueOn: input.dueOn },
+      });
+    for (const { accountTypeId, amount: cents } of input.amounts) {
+      const row = and(
+        eq(duesAmounts.termId, term.id),
+        eq(duesAmounts.accountTypeId, accountTypeId),
+      );
+      if (cents === null) {
+        await tx.delete(duesAmounts).where(row);
+      } else {
+        await tx
+          .insert(duesAmounts)
+          .values({ termId: term.id, accountTypeId, cents })
+          .onConflictDoUpdate({
+            target: [duesAmounts.termId, duesAmounts.accountTypeId],
+            set: { cents },
+          });
+      }
+    }
+    // Lowering dues can't leave anyone who already paid with credit.
+    if (typeIds.length) {
+      const affected = await tx
+        .select({ id: memberAccountTypes.memberId })
+        .from(memberAccountTypes)
+        .where(
+          and(
+            eq(memberAccountTypes.termId, term.id),
+            inArray(memberAccountTypes.accountTypeId, typeIds),
+          ),
+        );
+      await refuseCredit(
+        tx,
+        affected.map((m) => m.id),
+      );
+    }
+    return term;
+  },
+  audit: (_input, term) => ({
+    summary: "Set dues",
+    recordType: "dues",
+    recordId: term.id,
+    recordName: `${term.name} dues`,
+  }),
+});
+
+/** A payment made outside HQ, toward the member's dues and fees. */
+export const recordPayment = defineAction({
+  name: "dues.record-payment",
+  input: z.object({
+    // The form's idempotency key, so a double submit records one payment.
+    id: z.uuid().optional(),
+    memberId: z.uuid(),
+    amount,
+    paidOn: date(FUTURE_ERROR),
+    note,
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const who = await lockMember(tx, input.memberId);
+    const id = input.id ?? crypto.randomUUID();
+    const [done] = await tx
+      .select({ id: duesPayments.id })
+      .from(duesPayments)
+      .where(eq(duesPayments.id, id));
+    if (done) return { id, name: who.name, created: false };
+    await refuseFutureDate(tx, input.paidOn);
+    await refuseOverpaying(tx, who, input.amount);
+    await tx.insert(duesPayments).values({
+      id,
+      memberId: who.id,
+      cents: input.amount,
+      paidOn: input.paidOn,
+      note: input.note || null,
+      recordedByMemberId: actor.memberId,
+    });
+    return { id, name: who.name, created: true };
+  },
+  audit: (_input, r) =>
+    r.created
+      ? {
+          summary: "Recorded a payment",
+          recordType: "payment",
+          recordId: r.id,
+          recordName: r.name,
+        }
+      : null,
+});
+
+/** Changes a recorded payment's amount, date or note. */
+export const editPayment = defineAction({
+  name: "dues.edit-payment",
+  input: z.object({
+    paymentId: z.uuid(),
+    amount,
+    paidOn: date(FUTURE_ERROR),
+    note,
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [payment] = await tx
+      .select({ memberId: duesPayments.memberId })
+      .from(duesPayments)
+      .where(eq(duesPayments.id, input.paymentId));
+    if (!payment) throw new NotFound("That payment");
+    const who = await lockMember(tx, payment.memberId);
+    await refuseFutureDate(tx, input.paidOn);
+    await refuseOverpaying(tx, who, input.amount, input.paymentId);
+    await tx
+      .update(duesPayments)
+      .set({
+        cents: input.amount,
+        paidOn: input.paidOn,
+        note: input.note || null,
+      })
+      .where(eq(duesPayments.id, input.paymentId));
+    return { id: input.paymentId, name: who.name };
+  },
+  audit: (_input, r) => ({
+    summary: "Changed a payment",
+    recordType: "payment",
+    recordId: r.id,
+    recordName: r.name,
+  }),
+});
+
+/** Takes a recorded payment off; the member owes that much more. */
+export const removePayment = defineAction({
+  name: "dues.remove-payment",
+  input: z.object({ paymentId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [payment] = await tx
+      .delete(duesPayments)
+      .where(eq(duesPayments.id, input.paymentId))
+      .returning({ memberId: duesPayments.memberId });
+    if (!payment) throw new NotFound("That payment");
+    const who = (await loadMemberNames(tx, [payment.memberId])).get(
+      payment.memberId,
+    );
+    return { id: input.paymentId, name: who?.name ?? "" };
+  },
+  audit: (_input, r) => ({
+    summary: "Removed a payment",
+    recordType: "payment",
+    recordId: r.id,
+    recordName: r.name,
+  }),
+});
+
+/** A one-off fee for one or more members, in the term it's added in. */
+export const addFee = defineAction({
+  name: "dues.add-fee",
+  input: z.object({
+    // The form's idempotency key, so a double submit adds one fee.
+    id: z.uuid().optional(),
+    name: z.string().trim().min(1, NAME_ERROR).max(80),
+    amount,
+    dueOn: date(DUE_DATE_ERROR).optional(),
+    memberIds: z.array(z.uuid()).min(1, MEMBERS_ERROR).max(1000),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const id = input.id ?? crypto.randomUUID();
+    const [done] = await tx
+      .select({ id: fees.id })
+      .from(fees)
+      .where(eq(fees.id, id));
+    if (done) return { id, name: input.name, created: false };
+    const term = await termForToday(tx);
+    if (!term) throw new InvalidInput("", NO_TERM_ERROR);
+    const memberIds = [...new Set(input.memberIds)];
+    const found = await tx
+      .select({ id: members.id })
+      .from(members)
+      .where(inArray(members.id, memberIds));
+    if (found.length !== memberIds.length) throw new NotFound("That member");
+    await tx.insert(fees).values({
+      id,
+      termId: term.id,
+      name: input.name,
+      dueOn: input.dueOn ?? null,
+    });
+    await tx
+      .insert(memberFees)
+      .values(memberIds.map((memberId) => ({
+        feeId: id,
+        memberId,
+        cents: input.amount,
+      })));
+    return { id, name: input.name, created: true };
+  },
+  audit: (_input, r) =>
+    r.created
+      ? {
+          summary: "Added a fee",
+          recordType: "fee",
+          recordId: r.id,
+          recordName: r.name,
+        }
+      : null,
+});
+
+/**
+ * Changes a fee: for one member, only what they owe; for everyone who has it,
+ * its name, amount and due date.
+ */
+export const editFee = defineAction({
+  name: "dues.edit-fee",
+  input: z.object({
+    feeId: z.uuid(),
+    memberId: z.uuid().optional(),
+    name: z.string().trim().min(1, NAME_ERROR).max(80),
+    amount,
+    dueOn: date(DUE_DATE_ERROR).optional(),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [fee] = await tx
+      .select({ id: fees.id, name: fees.name })
+      .from(fees)
+      .where(eq(fees.id, input.feeId))
+      .for("update");
+    if (!fee) throw new NotFound("That fee");
+    const cents = input.amount;
+    if (input.memberId) {
+      await lockMember(tx, input.memberId);
+      const [row] = await tx
+        .update(memberFees)
+        .set({ cents })
+        .where(
+          and(
+            eq(memberFees.feeId, fee.id),
+            eq(memberFees.memberId, input.memberId),
+          ),
+        )
+        .returning({ memberId: memberFees.memberId });
+      if (!row) throw new NotFound("That fee");
+      await refuseCredit(tx, [input.memberId]);
+      return fee;
+    }
+    await tx
+      .update(fees)
+      .set({ name: input.name, dueOn: input.dueOn ?? null })
+      .where(eq(fees.id, fee.id));
+    const owing = await tx
+      .update(memberFees)
+      .set({ cents })
+      .where(eq(memberFees.feeId, fee.id))
+      .returning({ memberId: memberFees.memberId });
+    await refuseCredit(
+      tx,
+      owing.map((m) => m.memberId),
+    );
+    return { id: fee.id, name: input.name };
+  },
+  audit: (_input, fee) => ({
+    summary: "Changed a fee",
+    recordType: "fee",
+    recordId: fee.id,
+    recordName: fee.name,
+  }),
+});
+
+/** Takes a fee off one member, or off everyone who has it. */
+export const removeFee = defineAction({
+  name: "dues.remove-fee",
+  input: z.object({ feeId: z.uuid(), memberId: z.uuid().optional() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [fee] = await tx
+      .select({ id: fees.id, name: fees.name })
+      .from(fees)
+      .where(eq(fees.id, input.feeId))
+      .for("update");
+    if (!fee) throw new NotFound("That fee");
+    if (input.memberId) await lockMember(tx, input.memberId);
+    const removed = await tx
+      .delete(memberFees)
+      .where(
+        and(
+          eq(memberFees.feeId, fee.id),
+          input.memberId ? eq(memberFees.memberId, input.memberId) : undefined,
+        ),
+      )
+      .returning({ memberId: memberFees.memberId });
+    if (input.memberId && !removed.length) throw new NotFound("That fee");
+    await refuseCredit(
+      tx,
+      removed.map((m) => m.memberId),
+    );
+    // A fee nobody owes any more is gone from the Dues and fees tab too.
+    const [left] = await tx
+      .select({ memberId: memberFees.memberId })
+      .from(memberFees)
+      .where(eq(memberFees.feeId, fee.id))
+      .limit(1);
+    if (!left) await tx.delete(fees).where(eq(fees.id, fee.id));
+    return fee;
+  },
+  audit: (_input, fee) => ({
+    summary: "Removed a fee",
+    recordType: "fee",
+    recordId: fee.id,
+    recordName: fee.name,
+  }),
+});
