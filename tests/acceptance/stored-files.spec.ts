@@ -395,7 +395,8 @@ test("Confirm on a phone the list shows 50 rows, then Show 50 more and Show the 
       await expect(
         page.getByText(`50 of ${total}`, { exact: true }),
       ).toBeVisible();
-      await expect(page.getByText("Rows per page")).toHaveCount(0);
+      // The desktop controls stay in the page, hidden.
+      await expect(page.getByText("Rows per page")).toBeHidden();
       await shot(page, testInfo, "stored-files-show-more");
 
       await click(page.getByRole("button", { name: "Show 50 more" }));
