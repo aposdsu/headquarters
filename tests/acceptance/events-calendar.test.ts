@@ -164,6 +164,11 @@ async function world() {
     await insert(s.featureSwitches, { name, state: "everyone" });
   }
   (await load("@root/server/features/check.ts")).clearSwitchCache();
+  // Times in these tests are Pacific, as the chapter's own.
+  await insert(s.chapterSettings, {
+    name: "timeZone",
+    value: "America/Los_Angeles",
+  });
 
   const reqActions = await load("@root/server/actions/requirements.ts");
   const calActions = await load("@root/server/actions/calendars.ts");
