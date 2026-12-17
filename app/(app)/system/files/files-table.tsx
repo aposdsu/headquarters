@@ -253,9 +253,7 @@ export function FilesTable({
           type="button"
           onClick={() =>
             setSort(
-              on
-                ? { by: c.key, down: !sort.down }
-                : { by: c.key, down: c.key === "size" || c.key === "uploaded" },
+              on ? { by: c.key, down: !sort.down } : { by: c.key, down: false },
             )
           }
           className="inline-flex items-center gap-1 hover:text-fg-default"
