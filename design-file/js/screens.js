@@ -1339,8 +1339,10 @@ window.SCR = (function () {
       // The intro stays in the 640px column with the step indicator; the tabs and table take the page's full width.
       body = '<p class="measure">Nothing is saved until you import, and HQ doesn’t keep the file.</p><p style="margin-top:12px" class="tnum"><b>197</b> ready · <span class="danger-text strong">3 won’t import</span></p></div><div class="im-wide">' +
         '<div class="bleed">' + U.tabs([{ t: 'All', n: 200, cur: tab === 'all', act: 'itab:all' }, { t: 'Ready', n: 197, cur: tab === 'ready', act: 'itab:ready' }, { t: 'Won’t import', n: 3, cur: tab === 'bad', act: 'itab:bad' }]) + '</div><div style="height:16px"></div>' +
-        U.box({ body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Name</th><th>Result</th><th>Email</th><th>PNM class</th></tr></thead><tbody>' + rows.map(function (r) {
-          return '<tr><td class="sticky-col strong nw">' + esc(r[0]) + '</td><td>' + U.lbl(r[1][0], r[1][1]) + '</td><td>' + (r[2] ? esc(r[2]) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(r[3]) + '</td></tr>';
+        U.box({ body: ctx.size === 'phone' ? '<ul class="im-list" aria-label="People in the file">' + rows.map(function (r) {
+          return '<li class="row" style="display:block"><div class="im-top"><span class="row-title">' + esc(r[0]) + '</span>' + U.lbl(r[1][0], r[1][1]) + '</div><div class="row-meta im-vals">' + esc([r[2], r[3] && r[3] + ' PNM class'].filter(Boolean).join(' · ')) + '</div>' + (r[4] ? '<div class="row-meta im-warn">' + esc(r[4]) + '</div>' : '') + '</li>';
+        }).join('') + '</ul>' : '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Name</th><th>Result</th><th>Email</th><th>PNM class</th></tr></thead><tbody>' + rows.map(function (r) {
+          return '<tr><td class="sticky-col strong nw">' + esc(r[0]) + '</td><td class="im-res">' + U.lbl(r[1][0], r[1][1]) + (r[4] ? '<div class="row-meta im-warn">' + esc(r[4]) + '</div>' : '') + '</td><td>' + (r[2] ? esc(r[2]) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(r[3]) + '</td></tr>';
         }).join('') + '</tbody></table>' + (isD(ctx) ? '' : '<span class="fade-edge"></span>') + '</div>' });
       next = U.btn('Import 197 people', { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', act: 'import-next' });
     } else {

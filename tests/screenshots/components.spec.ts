@@ -15,6 +15,7 @@ for (const id of [
   "color-field",
   "duration-field",
   "adjusted-marker",
+  "progress-rows",
 ]) {
   test(`requirements: ${id}`, async ({ page }) => {
     await page.goto("/test/components");
