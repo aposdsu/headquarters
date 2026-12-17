@@ -74,7 +74,7 @@ Only `server/features/`: `isOn` and `featureGate` (`check.ts`, `gate.ts`), `requ
 
 | Book | What it answers | Tables | Read through |
 |---|---|---|---|
-| **Member balance** | What one member owes the chapter | `dues_terms`, `dues_amounts`, `member_dues`, `fees`, `member_fees`, `late_fees` (landing), less `dues_payments` | `loadAccounts` in `server/dues.ts` (payments go toward the oldest charge first) |
+| **Member balance** | What one member owes the chapter | `dues_terms`, `dues_amounts`, `member_dues`, `fees`, `member_fees`, `late_fees` (landing), less `dues_payments` | `loadAccounts` in `server/dues.ts` (each payment is for one charge) |
 | **Ledger** | Cash the chapter took in or paid out | `ledger_entries` | `server/ledger.ts` |
 | **Budgets** | What a group or position may spend in a term, and what's left | `budgets` (planned, #129), spending = its `ledger_entries` | planned `server/budgets.ts` |
 
@@ -82,13 +82,14 @@ Only `server/features/`: `isOn` and `featureGate` (`check.ts`, `gate.ts`), `requ
 - Budget spending is a ledger entry with a `budget_id` (#129), not a second spending table.
 - Dues payments and store orders are not copied into the ledger by themselves; #128 decided this for dues, and the store follows it.
 - HQ never records more paid than owed, so a balance is never a credit.
+- **Each payment is for one charge**: a term's dues, one fee or one late fee, never several at once and never an amount spread over a balance (Kingsley, 2026-12-17: "One transaction per due… A member pays per due, not a grouping of dues or by amount"). Several payments on one charge, paying it in parts, are fine. Payments recorded before this have no charge: `loadAccounts` spreads them oldest-first over what's left, as today, until the contract migration in [#439](#439-record-a-payment-against-one-charge-switch-dues) splits them.
 
 ### D. Credit from events
 
 `credits` is the only place progress comes from; progress is added up when read, never stored. Closing (#97) and linked events (#111) write credit rows, so `credits` gains:
 
 - `event_id` (uuid, references `events`, `on delete cascade`): the event the credit came from; null for credit added by hand.
-- `source` (`'hand' | 'event' | 'linked'`, default `'hand'`): reopening an event deletes exactly `source = 'event' and event_id = <it>`; reopening a part of a linked set deletes exactly its `'linked'` rows. Hand credit is never touched.
+- `source` (`'hand' | 'event' | 'linked'`, default `'hand'`): reopening an event deletes exactly `source = 'event' and event_id = <it>`; any change to a linked set deletes the set's `'linked'` rows and works them out again. Hand credit is never touched.
 
 Who attended is decided in one table, `event_attendance_decisions` (#97), that reports (#152), percentage progress (#98), "Attended / Didn't attend" (#398) and HQ's own tasks (#102) all read.
 
@@ -168,7 +169,7 @@ erDiagram
 
 ### Tables
 
-**`members`**: a person on the chapter's records, signed in or not. Owner: `server/actions/members.ts`. Key columns: names (`first_name`, `last_name`, `middle_name`, `preferred_first_name`; read through `server/members/name.ts`), `pronouns`, `email` (unique, case-insensitive), `email_bounced_at`, `phone`, `birthday_month`/`birthday_day`, `apoonline_id` (unique, for the import), `imported_pnm_class`, `onboarding_step` (1 to 3, or null), `account_id` (unique), `progress_sort`. Relations: one optional account; nearly every other table points here. Delete: never deleted. `removed_at`/`removed_by_member_id` take them off the roster and out of sign-in (restorable); `deleted_at`/`deleted_by_member_id` erase their personal details, keep the name and also remove them. `audit_log.actor_member_id` is `on delete restrict`, so a member who made changes can't be hard-deleted.
+**`members`**: a person on the chapter's records, signed in or not. Owner: `server/actions/members.ts`. Key columns: names (`first_name`, `last_name`, `middle_name`, `preferred_first_name`; read through `server/members/name.ts`), `pronouns`, `email` (unique, case-insensitive; null until an admin or exec member adds one, and a member with none can't sign in), `email_bounced_at`, `phone`, `birthday_month`/`birthday_day`, `apoonline_id` (unique, for the import), `imported_pnm_class`, `onboarding_step` (1 to 3, or null), `account_id` (unique), `progress_sort`. Relations: one optional account; nearly every other table points here. Delete: never deleted. `removed_at`/`removed_by_member_id` take them off the roster and out of sign-in (restorable); `deleted_at`/`deleted_by_member_id` erase their personal details, keep the name and also remove them. `audit_log.actor_member_id` is `on delete restrict`, so a member who made changes can't be hard-deleted.
 
 **`user`** (code: `accounts`): Better Auth's sign-in. Key columns: `email` (unique, case-insensitive), `email_verified`, `two_factor_enabled`, `is_system_admin` (at most one), `record_visits`, `password_reset_forced_at`, `last_signed_in_at`. Relations: `members.account_id` → it; sessions, sign-in methods and two-step cascade from it. Delete: hard-deleted with the member's account (`members.delete-account`).
 
@@ -319,9 +320,11 @@ erDiagram
 
 **`event_series`**: how a repeating event repeats (`repeat` jsonb, `lib/repeat.ts`). Every date is its own `events` row, made with the series, because every series ends.
 
-**`events`**: a chapter event. Owner: `server/actions/events.ts`. Key: `title`, `starts_at`/`ends_at` (UTC; `all_day` runs midnight to midnight in the chapter's time zone), `locations` (jsonb list), `description` (sanitised HTML), `who_can_see`/`who_can_sign_up` (jsonb audiences, null for everyone), `organiser_member_id`, `volunteer_chairs`, `attendance_limit`, `sign_ups_open_at`/`sign_ups_lock_at`, `closed_at`, check-in settings (`check_in_opens`, `check_in_closes`, secret `check_in_key` never sent to a browser, `check_in_latitude`/`longitude`), `calendar_id` (null: its main requirement's), `series_id`, `changed_alone`, `created_by_member_id`, `updated_at`. Landing: `cancelled_at`, `cancelled_by_member_id`, `cancel_message`. Delete: hard (#108, landing), cascading every `event_*` table; Google copies are removed through the outbox from `google_event_copies`, which outlives the row.
+**`events`**: a chapter event. Owner: `server/actions/events.ts`. Key: `title`, `starts_at`/`ends_at` (UTC; `all_day` runs midnight to midnight in the chapter's time zone), `locations` (jsonb list), `description` (sanitised HTML), `who_can_see`/`who_can_sign_up` (jsonb audiences, null for everyone), `organiser_member_id`, `volunteer_chairs`, `attendance_limit`, `sign_ups_open_at`/`sign_ups_lock_at`, `reminder` (when its reminder goes out, #135), `closed_at` and `closed_by_member_id`, `close_approved_at` and `close_approved_by_member_id` (the second approval, #97), check-in settings (`check_in_opens`, `check_in_closes`, secret `check_in_key` never sent to a browser, `check_in_latitude`/`longitude`), `calendar_id` (null: its main requirement's), `series_id`, `changed_alone`, `created_by_member_id`, `updated_at`. Landing: `cancelled_at`, `cancelled_by_member_id`, `cancel_message`. Delete: hard (#108, landing), cascading every `event_*` table; Google copies are removed through the outbox from `google_event_copies`, which outlives the row.
 
-**`event_credits`**: what the event gives, per requirement: for attending (position 0 is the **Main requirement**), for running it (organiser and chairs) and for driving. Primary key (`event_id`, `kind`, `position`), `amount` ≥ 0.
+**`event_credits`**: what the event gives, per requirement: for attending (position 0 is the **Main requirement**), for running it (organiser and chairs) and for driving. Primary key (`event_id`, `kind`, `position`), `amount` ≥ 0. 'running' gives no credit any more: chairs' extra credit is chosen per chair in `event_chair_credits`, and [Extra credit for chairs](#extra-credit-for-chairs-switch-events) removes 'running'.
+
+**`event_chair_credits`**: extra credit the organiser gives chosen chairs, when the chapter setting `chairCredit` is on. Primary key (`event_id`, `member_id`, `requirement_id`); (`event_id`, `member_id`) → `event_chairs` cascade, so removing a chair removes theirs; `requirement_id` → requirements cascade; `amount` > 0 in the requirement's unit. Written to `credits` when the event closes, never automatically.
 
 **`event_chairs`**: the event's chairs, named or volunteered. Primary key (`event_id`, `member_id`), `volunteered`.
 
@@ -335,7 +338,7 @@ erDiagram
 
 ### Actions
 
-- **events** (`events.ts`, feature `events`): `events.create` (createEvent) · create-events; `events.update` · in run (organiser, chairs, create-events), with a scope for series dates; `events.sign-up`, `events.cancel-sign-up`, `events.save-sign-up-note`, `events.volunteer-to-chair`, `events.submit-attendance` · any-member, checked against `canSeeEvent`/`mayJoinEvent`. Landing (#108): `events.cancel`, `events.delete` · in run, with reads `describeEventCancel`, `describeEventDelete`.
+- **events** (`events.ts`, feature `events`): `events.create` (createEvent) · create-events; `events.update` · in run (organiser, chairs, create-events), with a scope for series dates; `events.sign-up`, `events.cancel-sign-up`, `events.save-sign-up-note`, `events.volunteer-to-chair`, `events.submit-attendance` · any-member, checked against `canSeeEvent`/`mayJoinEvent`. Landing (#108): `events.cancel`, `events.delete` · in run, with reads `describeEventCancel`, `describeEventDelete`. [Edit access per calendar](#edit-access-per-calendar-switch-events) moves create, update, cancel and delete onto who can edit the event's calendar.
 - **event files** (`event-files.ts`): `events.add-files`, `events.remove-file` · in run.
 - **check-in** (`check-in.ts`, feature `check-in`): `check-in.open` · in run (organiser, chairs, close-events); `check-in.scan` · any-member; `check-in.by-hand` · in run; `check-in.settings` · change-chapter-settings; read `checkInScreen`.
 
@@ -358,6 +361,8 @@ erDiagram
 ### Tables
 
 **`calendars`**: a chapter **Calendar**, published as a public Google calendar owned by HQ's calendar account. Owner: `server/actions/calendars.ts`. Key: `requirement_id` (unique, set for a requirement's calendar, cascade), `name`, `color` (HQ's own, never sent to Google), `google_calendar_id` (once the outbox made it). Delete: hard; its events move back to their main requirement's calendar.
+
+**`calendar_editors`**: who can edit a calendar, like sharing a Google calendar: creating, changing, cancelling and deleting every event on it, and giving others edit access. Shaped as `calendar_audiences`: `calendar_id` → calendars cascade; one of `role_id` (→ roles cascade, since roles are deleted for good), `position_id`, `group_id` or `member_id` (cascade). Positions are the usual choice, so access follows an officer handover. "Edit all calendars" covers every calendar without rows.
 
 **`google_event_copies`**: which Google calendar holds an event's copy. Primary key `event_id`, with no foreign key, so a copy can still be deleted after the event is gone.
 
@@ -408,7 +413,7 @@ erDiagram
 
 **`member_fees`**: a member who owes a fee, and how much. Primary key (`fee_id`, `member_id`), `cents` > 0.
 
-**`dues_payments`**: a payment the Treasurer recorded, made outside HQ. Id is the form's key; `member_id`, `cents` > 0, `paid_on`, `note` (the member sees it), `recorded_by_member_id`. It pays the oldest charge first. Delete: hard (`dues.remove-payment`).
+**`dues_payments`**: a payment the Treasurer recorded, made outside HQ. Id is the form's key; `member_id`, `cents` > 0, `paid_on`, `note` (the member sees it), `recorded_by_member_id`; the one charge it's for: `dues_term_id` (that term's dues, → `dues_terms`), `fee_id` (a fee the member owes, (`fee_id`, `member_id`) → `member_fees`) or `late_fee_term_id` (their late fee, (`member_id`, `late_fee_term_id`) → `late_fees`). At most one is set until the contract migration in [#439](#439-record-a-payment-against-one-charge-switch-dues) splits the older payments, then exactly one. The charge can't be removed while a payment is for it. Delete: hard (`dues.remove-payment`).
 
 **`ledger_entries`**: the chapter's own money in and out, apart from what members owe. `direction` ('in' | 'out'), `cents` > 0, `entered_on`, `category` (free text; HQ starts with a list in `server/ledger.ts`), `note`, `recorded_by_member_id` (set null), `recorded_at`; index on `entered_on`. Delete: hard.
 
@@ -538,7 +543,7 @@ Each is a place where two tickets, or a ticket and the code, imply different mod
 2. **Five audience resolvers, three storage shapes.** See [Audiences](#a-audiences-who-something-is-for). Announcements (#136) brought a third shape (a tagged union with members) while tasks (#91) used rows. Proposed: new audiences are row tables; one resolver; #129 and #142 are the first to use it. #136/#193 could keep their jsonb but resolve through it.
 3. **Who drove (#97 vs #112).** #97, due in milestone 2, gives driving credit and shows "Drove · +1h", but carpools (#112) that would say who drove are in milestone 4. Proposed: #97 records `drove` on the closing decision, ticked by the closer; #112 only pre-fills it. Neither keeps a second "drove" record.
 4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/events.ts`, which check-in uses too.
-5. **"The exec member responsible for a task" (#147, #149, glossary "Task") isn't modelled.** `DESIGN.md`'s task form answers it: "Who approves" picks one person among those with "Approve form answers", starting on the task's maker. The Data and API sections add `tasks.approver_member_id`.
+5. **"The exec member responsible for a task" (#147, #149, glossary "Task") isn't modelled.** `DESIGN.md`'s task form answers it: "Who approves" picks one person among those with "Approve form answers", starting on the task's maker. Kingsley confirmed on 2026-12-17 that anyone with "Approve form answers" can approve, while only the named person is told of new answers. The Data and API sections add `tasks.approver_member_id`.
 6. **Guests and the glossary.** The glossary says a guest is added "by email or through a shared link"; #121 drops sign-up by link ("a guest form or 'ask to join' dropped") and adds name-only guests. The glossary needs updating with #121.
 7. **Calendars' "Who can see it", subscribed calendars, and shared-file folders and stars have no open ticket.** The roadmap puts them in launch, so they're [tickets to write](#tickets-to-write), designed in full.
 8. **Saved filters (#141) vs announcements' picker (#136).** #136's audience picker offers saved filters, but saved filters live in one officer's `officer_table_views` jsonb and #141 hasn't moved them. Proposed: `saved_filters` table in #141; pickers expand a filter to members when chosen; group email (#142) reads it at send time.
@@ -547,6 +552,12 @@ Each is a place where two tickets, or a ticket and the code, imply different mod
 11. **Action area names drift.** `calendar.*` (#404) beside `calendars.*`; `account.*` beside `accounts.*`. Proposed: plural area names for new actions; existing ones stay, since the audit log stores them.
 12. **Dues task (#126) needs a dues task to exist.** The brief treats the dues task as HQ's own ("lowering the dues to what's already paid ticks off the dues task"), so `dues.set` creates it.
 13. **Per-member preference tables keep multiplying** (`officer_table_views`, `member_calendar_views`, `hidden_chapter_calendars`, `members.progress_sort`, and #137, #139 next). Proposed: `member_preferences` (shared piece G) from #137 on.
+14. **A payment for one charge vs the payments already recorded.** The client's answer (each payment is for one charge) needs a charge on every payment, but `dues.record-payment` records none today and production already holds payments without one. Proposed: expand, migrate, contract. The schema pull request adds the charge columns with at most one set, [#439](#439-record-a-payment-against-one-charge-switch-dues) records new payments per charge, and its contract migration splits the older ones along today's oldest-first order and requires exactly one.
+15. **Closing with approval off.** Credit counts from approval, so `events.close` with `closeNeedsApproval` off sets `close_approved_at` with the close and leaves `close_approved_by_member_id` empty. Every closed, unapproved event is then waiting for approval, whatever the setting is now, and turning the setting on or off never changes an event already closed.
+16. **Filling `calendar_editors` without anyone losing access.** Create events is held through roles, and a role reaches people through grants to positions, groups, account types or members. One row per role holding it, on every calendar, reaches exactly the people who can create and edit events today; position rows alone would miss the other grants. Admins keep everything, since they hold every permission. The starter Chair role is left out: chairs edit only their own events, and only with `chairsCanEditEvents` on, so it gets no calendar access (#442) and Create events leaves it (#417). An earlier migration made it in every database under the name "Chair", and nothing else marks it until #417's `chairRoleId`, so the backfill leaves out the role with that name.
+17. **Taking back a cancelled event's credit needs no new column.** Every credit an event gives (closing's, linked, chairs') has `credits.event_id`, so `events.cancel` deletes by it.
+18. **The organiser and editing.** The answer names chairs only. Proposed: the organiser edits their event as a chair does, with `chairsCanEditEvents` on, and otherwise through calendar access like anyone else.
+19. **Keeping linked credit right as a set changes.** A set needs every part that still exists, and parts can be added, taken out, cancelled, deleted, closed and reopened in any order. Proposed: one `recomputeLinkedCredit(tx, linkId)` that every one of those actions calls, which deletes the set's `'linked'` rows and writes them again from the parts as they are, instead of each action adjusting rows. An excused part keeps a member in the set but gives no credit of its own, as an excused member gets none from a single event.
 
 ## Build plan
 
@@ -558,16 +569,17 @@ One pull request, in milestone 1 under the Foundation epic, builds every table, 
 
 | Area | Adds |
 |---|---|
-| Events and calendars | `event_attendance_decisions`; `events.closed_by_member_id`, `events.guest_answers_read_at`, `events.link_id`; the waiting-to-close index; `credits.event_id` and `credits.source`; `event_check_ins` photo and typed methods; `event_guests`, `event_waitlist`, `event_links`, `event_cars`, `event_car_riders`, `event_minutes`; `calendar_audiences`, the unique calendar name index, `calendars` subscribed columns, `subscribed_calendar_events` |
+| Events and calendars | `event_attendance_decisions`; `events.closed_by_member_id`, `events.guest_answers_read_at`, `events.link_id`, `events.reminder`, `events.close_approved_by_member_id`, `events.close_approved_at` and `events.offers_typed_code`; the waiting-to-close index; `event_chair_credits`; `calendar_editors`, filled so every calendar's editors are the roles holding Create events today, except the starter Chair role; `credits.event_id` and `credits.source`; `event_check_ins` photo and typed methods; `event_guests`, `event_waitlist`, `event_links`, `event_cars`, `event_car_riders`, `event_minutes`; `calendar_audiences`, `calendars` subscribed columns, `subscribed_calendar_events` |
 | Tasks, members and reports | `tasks.how` values 'transition', 'dues' and 'form'; `tasks.dues_term_id`, `tasks.delete_uploads`, `tasks.approver_member_id`; `task_form_sections`, `task_questions`, `task_submissions`; `position_transitions`; `member_preferences`; `saved_filters`; `saved_reports` |
-| Money and store | the `dues_amounts` check relaxed to `cents` >= 0; `budgets` (with its two visibility flags), `budget_audiences`, `ledger_entries.budget_id`; `store_items`, `store_item_sizes`, `store_orders` |
+| Money and store | the `dues_amounts` check relaxed to `cents` >= 0; `dues_payments.dues_term_id`, `fee_id` and `late_fee_term_id` (the charge a payment is for, at most one); `budgets` (with its two visibility flags), `budget_audiences`, `ledger_entries.budget_id`; `store_items`, `store_item_sizes`, `store_orders` |
 | Notifications and files | `announcements` banner and pop-up columns, `announcement_dismissals`; `group_emails`, `group_email_audiences`; `push_subscriptions`; `shared_files.thumbnail_file_id`, `unavailable_at`, `checked_at`, `uploaded`, `slug`, `folder_id` and the starred-for-everyone columns; `shared_file_folders`, `shared_file_stars`; `google_connections.account` 'files' |
 
 - **Before it starts:** the open pull requests with tables (#395, #402, #404, #407) land first with their own migrations; the schema pull request treats their tables as existing.
 - **Reviewed area by area:** its commits follow the areas above, one commit each, so a reviewer can read one area at a time. It splits into separate pull requests only if review truly can't cope, at the same lines, landed back to back.
 - **The paused branches' tables** (`store_*` from `feat/131-chapter-store`, `event_cars` and `event_car_riders` from `feat/112-carpools`) are copied in as those branches built them. Those slices then drop their own migration and reuse the rest of their branch.
-- **Chapter setting keys** (`progressSoFar`, `venmoAccount`, the waiting-list keys, `sharedFileUploadFolderId`) are code, not schema: each comes with its slice.
-- **Client answers:** none of the [questions](#questions-for-the-client-tickets-too-vague-to-design) changes a table, so the schema doesn't wait for them.
+- **Chapter setting keys** (`progressSoFar`, `venmoAccount`, the waiting-list keys, `sharedFileUploadFolderId`, `closeTaskTo`, `closeNeedsApproval`) are code, not schema: each comes with its slice.
+- **Client answers:** seven of the answers of 2026-12-17 change tables, and each is its own commit here: each payment is for one charge (`dues_payments`), each event sets its reminder (`events.reminder`), closing can need a second approval (`events.close_approved_*`), edit access is per calendar (`calendar_editors`), chairs' extra credit is chosen per event (`event_chair_credits`), each event chooses whether to offer the typed check-in code (`events.offers_typed_code`), and whoever saves a report chooses whether it's shared (`saved_reports.shared`).
+- **Hand-written SQL at the end of the migration:** an event already closed is approved at its close time, and each calendar that isn't subscribed gets a `calendar_editors` row for every role whose `role_permissions` include 'create-events', except the role named "Chair" (conflict 16).
 
 ### Stage 2: enabler tickets
 
@@ -578,13 +590,13 @@ The [shared pieces](#shared-pieces-build-each-once) not built yet, each a small 
 | One audience resolver | `server/audience.ts` (shared piece A), answering who an audience reaches in a term and whether it reaches a member. An account type reaches the types that build on it. Moves events, free time, tasks and announcements onto it: tasks behave as today, and events, announcements and free time start including the types that build on the one picked. Permissions keep their own chain for roles. | #98, counting the events a member could sign up for |
 | Member preferences | `server/preferences.ts` (names and their schemas) and `preferences.save` (shared piece G) | #137, the home page's block order |
 | One link check | The check in `server/links/` (shared piece F) taking a shared file, an event file or a minutes Doc, so the daily check (#144) runs over all three | #145, linking minutes |
-| Closing rules | `canCloseEvent` in `server/closing.ts`, which check-in's `canRunCheckIn` then calls (conflict 4) | #97, closing an event |
+| Closing rules (#423) | `canCloseEvent` in `server/closing.ts`, which check-in's `canRunCheckIn` then calls (conflict 4), and `canApproveClose` beside it | #97, closing an event |
 
 The rest are built already: feature gating (B), the member balance (C), task completion (E), chapter settings (H), side effects (I) and CSV downloads (J).
 
 ### Stage 3: each ticket as one slice
 
-Each remaining ticket is one pull request holding its server functions, queries, pages and tests, built to its Data and API section below and behind its feature switch. It adds no migration. A slice that finds a missing or wrong column updates this doc and adds a small migration in the same pull request, under [the rule](#the-rule). The one planned exception is #141, which moves saved filters out of `officer_table_views.filters` and then drops that column.
+Each remaining ticket is one pull request holding its server functions, queries, pages and tests, built to its Data and API section below and behind its feature switch. It adds no migration. A slice that finds a missing or wrong column updates this doc and adds a small migration in the same pull request, under [the rule](#the-rule). The planned exceptions are #141, which moves saved filters out of `officer_table_views.filters` and then drops that column, the Calendars settings ticket's unique calendar name index (see its section), the contract migration that gives every older payment one charge (see [#439](#439-record-a-payment-against-one-charge-switch-dues)), Edit access per calendar deleting the 'create-events' rows from `role_permissions`, and Extra credit for chairs removing 'running' from `event_credits` (see their sections).
 
 A ticket is ready to build only when its issue has a **Data and API** section matching its section here. Each section below is written to paste into its issue as it stands:
 
@@ -600,7 +612,7 @@ Work order is the roadmap's (milestone 1 first, then the earliest milestone), wi
 - #97 closing, before #101, #102, #111, #133's attendance notifications and #398.
 - #121 before #122; #137 before #140; #139 before #144 and #190; #141 before #142; #147 before #148, #149 and #150; #154 and #155 are one slice; #133 before #146.
 - #129 waits on #417 (setup makes the starter Chair role and writes `chairRoleId`).
-- #120 waits on the Calendars settings ticket, whose calendar page holds its share screen. The five [tickets to write](#tickets-to-write) wait as their table says.
+- #120 waits on the Calendars settings ticket, whose calendar page holds its share screen. The seven [tickets to write](#tickets-to-write) wait as their table says.
 
 Slices in different areas can run side by side, since none of them adds a migration.
 
@@ -624,6 +636,8 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 | Ticket | Milestone | Epic | Waits on |
 |---|---|---|---|
 | Calendars settings page and who can see each calendar | 2 | #17 Calendar | #404 (#119's views), the audience resolver enabler |
+| Edit access per calendar | 2 | #17 Calendar | The Calendars settings ticket, whose calendar page holds the editors list |
+| Extra credit for chairs | 2 | #16 Events and attendance | #97, whose closing writes the credit |
 | Subscribed calendars | 2 | #17 Calendar | The Calendars settings ticket. The read-only Google permission was chosen on 2026-12-10 (Decisions needed, question 35); its switch goes on once an admin reconnects HQ's calendar account to grant it. |
 | Folders in shared files | 3 | #19 Telling people things and documents | #139 |
 | Stars in shared files | 3 | #19 Telling people things and documents | Folders in shared files |
@@ -634,14 +648,41 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 - **Tables read:** `calendars`, `requirements`, `events`, the audience tables.
 - **Tables added:**
   - `calendar_audiences`: as `task_audiences` (`calendar_id` → calendars cascade; one of `account_type_id`, `group_id`, `position_id`, `member_id`). No rows means everyone in the chapter. "Executive board" is one row for the group with `is_executive_board`. A requirement's calendar never has rows.
-  - A unique index on `lower(calendars.name)`, so requirement, chapter and subscribed calendars never share a name.
+  - A unique index on `lower(calendars.name)`, so requirement, chapter and subscribed calendars never share a name. This slice adds it as its own small migration, not the schema pull request: `requirements.create` and `.update` don't refuse a name another calendar has today, and a requirement's calendar takes its requirement's name, so the index arrives with their friendly refusal ("There's already a calendar called ..."). Before adding it, the slice checks production and the development database for calendars that already share a name.
 - **Server functions** (`calendars.ts`, permission manage-calendars, feature `month-calendar`):
   - `calendars.create` gains `audience`; it inserts the rows and queues the Google calendar as public (everyone) or private (anything else).
   - `calendars.update({ calendarId, name, color, audience })` → renames and recolors in HQ and Google, replaces the audience rows, and when it goes from everyone to some people queues making the Google calendar and its events private.
   - `calendars.delete` gains `moveTo` (a chapter calendar, or null for each event's main requirement's calendar).
   - Reads `describeCalendarAudienceChange` (who loses it, and who of them is signed up for an upcoming event on it) and `describeCalendarDelete` (exists).
+  - `requirements.create` and `requirements.update` (`requirements.ts`, permission set-requirements) refuse a name another calendar has, requirement, chapter or subscribed, with the message `calendars.create` gives ("There's already a calendar called ..."), since a requirement's calendar takes the requirement's name.
 - **Queries:** `listCalendars(db)` in `server/calendars.ts`: the three boxes with upcoming event counts and who can see each. `canSeeCalendar(access, calendar)` through `server/audience.ts`; people with manage-calendars see every calendar. `canSeeEvent` checks the calendar first, so an event's own "Who can see it" only narrows it.
 - **Routes:** `/settings/chapter/calendars`, `/settings/chapter/calendars/new`, `/settings/chapter/calendars/[id]`; #120's share dialog sits on the calendar's page.
+
+#### Edit access per calendar (switch `events`)
+
+Like sharing a Google calendar (Kingsley, 2026-12-17): editing a calendar covers creating, changing, cancelling and deleting every event on it, and replaces the chapter-wide "Create events" for events. An editor can give others edit access.
+
+- **Tables read:** `calendars`, `calendar_editors`, `events`, `event_chairs`, `event_credits` (an event with no `calendar_id` is on its main requirement's calendar), `roles`, `role_permissions`, `grants`, `credits`, `chapter_settings`.
+- **Tables added:** none. The schema pull request adds `calendar_editors` and gives each calendar a row for every role holding Create events except the starter Chair role, so nobody loses access and chairs get none. Permission `edit-all-calendars` ("Edit all calendars", Events, default holder the executive board) in `server/permissions/list.ts`. Chapter setting keys `chairsCanEditEvents` (false) and `cancelAfterStart` (false).
+- **Server functions:**
+  - `calendars.set-editors({ calendarId, editors: ({ roleId } | { positionId } | { groupId } | { memberId })[] })` · in run `canEditCalendar` → replaces the rows; refused for a subscribed calendar. Every calendar starts with an editor, as in Google Calendar: `calendars.create` adds a member row for whoever makes it, and `requirements.create` does the same for the requirement's calendar (`saveRequirementCalendar`, when it first makes the row). Whoever has Edit all calendars can add more.
+  - `events.create` · in run `canEditCalendar` on the calendar it goes on. `events.update`, `events.cancel` and `events.delete` · in run `canEditEvent`; moving an event to another calendar needs `canEditCalendar` on both.
+  - `events.cancel` refuses once the event has started, unless `cancelAfterStart` is on; then it also deletes the event's credit (`credits` where `event_id` is the event: closing's, linked and chair credit). No new column: `credits.event_id` already links each row back.
+  - `chapter-settings.change` accepts both keys · change-chapter-settings.
+  - 'create-events' leaves `server/permissions/list.ts`. The ticket's small migration first runs the schema pull request's editors insert again, adding only rows that don't exist yet, so a role given Create events or a requirement's calendar made since then isn't left out; it skips the starter Chair role (`chairRoleId`, or the role named "Chair" while that's unset). Then it deletes the 'create-events' `role_permissions` rows.
+- **Queries:** `canEditCalendar(access, calendar)`: an editor row reaches the member through `server/audience.ts` (a role row reaches whoever holds the role this term, through any grant), or they have edit-all-calendars. `canEditEvent(access, event)`: `canEditCalendar` on the event's calendar, or, with `chairsCanEditEvents` on, its organiser or a chair. The event form offers only calendars the member can edit, and `listCalendars` shows each calendar's editors.
+- **Routes:** an editors list on `/settings/chapter/calendars/[id]`; the two settings on `/settings/chapter/general`.
+
+#### Extra credit for chairs (switch `events`)
+
+With the chapter setting `chairCredit` on, the organiser gives chosen chairs extra credit on the event form, picking the requirement and amount for each (Kingsley, 2026-12-17). It's never automatic, and it replaces the "running it" credit in `event_credits`.
+
+- **Tables read:** `events`, `event_chairs`, `event_chair_credits`, `requirements`, `requirement_terms`, `chapter_settings`.
+- **Tables added:** none. The schema pull request adds `event_chair_credits`. Chapter setting key `chairCredit` (false).
+- **Server functions:** `events.create` and `events.update` accept `chairCredits: { memberId, requirementId, amount }[]` with `chairCredit` on → replace the event's rows; refused for a member who isn't a chair, a percentage requirement, or a requirement not set for the event's term. `chapter-settings.change` accepts `chairCredit` · change-chapter-settings. The form's "For running it" list goes; once that has deployed, a small migration deletes `event_credits` rows of kind 'running' and narrows `event_credits_kind` to ('attending', 'driving').
+- **Closing (#97):** with `chairCredit` on, `events.close` writes one `credits` row per `event_chair_credits` row, `source = 'event'`, at the close itself, even when the close waits for approval.
+- **Queries:** the event form and `getClosingList`'s "Chair · +1h" extras read the rows.
+- **Routes:** `/events/new`, `/events/[id]/edit`; the setting on `/settings/chapter/general`.
 
 #### Subscribed calendars (switch `subscribed-calendars`)
 
@@ -691,18 +732,18 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 - **Account type form, "Builds on":** its hint says the type gets roles only ("Members of this type also get every role given to the type it builds on."). It now inherits everything: roles, required amounts, dues amounts and every "Who it's for" or "Who can see it" that picks its parent. Roles can't be taken away from a child. Needed by the dues inheritance ticket above.
 - **Dues amounts:** a hint like the required amounts' ("Leave one empty to use the account type it builds on"), the inherited amount as each empty field's placeholder, and how "0.00" reads (dues of $0). Needed by the dues inheritance ticket.
 - **A requirement inherited at 0:** how a member whose type is set to 0 sees it on their progress and on the requirement ("0 required", Met), and how the required-amount form reads a 0 that overrides the parent. Needed by #98 (which opens percentages to 0) and already true for hours and counts.
+- **Record payment:** a "For" choice listing the member's charges with what's left on each (dues per term, each fee, each late fee), and each payment's charge in the member's history (#438). Needed by #439.
+- **Event reminders:** the event form's reminder choice (none; the evening before at 6 PM, or 2 hours before for an event made less than a day ahead; 24 hours before; 2 hours before), defaulting to the evening before (#436). Needed by #135.
+- **Closing approval:** how a closed event waiting for approval reads on the event, the closing page and the Closing queue; the Approve button; the two chapter settings (who gets "Close this event", and whether closing needs a second approval) (#437). Needed by #97, #101 and #102.
 - **Audience pickers:** picking an account type shows that the types that build on it are included (the counts beside each type include them). Needed by the audience resolver enabler's first users: #98, the Calendars settings ticket, #142 and #136's announcements.
 
 ### Questions for the client: tickets too vague to design
 
-Product choices the brief, `DESIGN.md` and the Decisions needed issue (#4) leave open, checked against all three on 2026-12-17. Each has the answer I'd recommend, and the Data and API sections below assume it until told otherwise. None of them changes a table.
+Product choices the brief, `DESIGN.md` and the Decisions needed issue (#4) leave open, checked against all three on 2026-12-17. None is open now, and the Data and API sections below follow the answers.
 
-1. **#131 Who runs the store.** The brief gives the store to the Treasurer, and HQ's list of permissions has no store permission. Should running the store come with "Manage dues and fees", or be a new permission the chapter can give to someone else, such as a merchandise chair? *Recommended: "Manage dues and fees", as the paused store work already does, so the permission list stays as designed.*
-2. **#102 Who gets "Close this event".** HQ adds a "Close this event" task once an event ends. Everyone who can close events (the executive board, to start) would get one for every event. Should it go only to the event's organiser and chairs, with everyone else using the Closing queue? *Recommended: organiser and chairs only.*
-3. **#135 Event reminders.** The brief has reminders before events, and `DESIGN.md` gives the timing for tasks and dues but not events. How long before an event does its reminder go? *Recommended: the evening before at 6 PM, or 2 hours before for an event created less than a day ahead.*
-4. **#127 Which charge a payment pays first.** A payment goes toward whatever is due soonest (`DESIGN.md`, recording a payment). So a member who paid exactly their dues can still get a late fee: if a one-off fee due earlier is added after they paid, their payment covers that fee first and leaves the dues short. Should a payment go to the term's dues first, then to everything else soonest due first? *Recommended: dues first. A member who paid their dues amount meant to pay their dues, and only dues get late fees, so they shouldn't get one for a fee added later.* Neither answer changes a table: HQ works out which charge a payment covers each time it adds up a balance (`loadAccounts`), and stores only the payment.
+Answered on 2026-12-17 (Kingsley): edit access is per calendar ([Edit access per calendar](#edit-access-per-calendar-switch-events)); chairs' extra credit is chosen per event when the chapter turns it on ([Extra credit for chairs](#extra-credit-for-chairs-switch-events)); each event chooses whether to offer the typed check-in code (#107); the waiting list moves the next person in at once and runs until sign-ups close, with "Ask me first" only when the chapter turns it on (#110); the "You're behind" email goes a chapter-set number of days before term ends, and falling behind is a weekly summary (#135); the store gets its own permission, "Manage the store", which the setup checklist gives the Treasurer (Decisions needed, question 39; see #131); who gets "Close this event" and whether closing needs a second approval are chapter settings (`closeTaskTo`, starting at the event's organiser and chairs, and `closeNeedsApproval`, starting off; see #97 and #102); an event's reminder is set on each event, starting at the evening before (#135); each payment is for one charge ("One transaction per due"; see [#439](#439-record-a-payment-against-one-charge-switch-dues)); whoever saves a report chooses whether it's private or shared with everyone who can view reports (#154); a linked set needs every part that still exists, with an excused part counting as attended (#111); anyone with "Approve form answers" can approve a form, while only the named approver is told (#147); the attendance report leaves a member blank for an event they never signed up for, absent meaning signed up and didn't come (#152); and a member without an email can't sign in until an admin or exec member adds one.
 
-Answered already, so not asked: whether choosing an account type includes the types that build on it (yes: standard inheritance and overriding, which Kingsley confirmed on 2026-12-17, with roles staying additive and no leaving a type out); who a group budget's "committee's chair" is (the brief, section 5: chair positions are the ones an admin grants the starter Chair role, since HQ never decides from a position's name); who creates the dues task (the brief's "ticks off the dues task" makes it HQ's own); who approves form answers (`DESIGN.md`'s task form names one approver from the people with "Approve form answers"); "behind" on a percentage target (the brief: needing more than half of the meetings left); the waiting list's cut-off and holds (the brief: automatic moves stop shortly before the event, so the cut-off is a chapter setting starting at 2 hours and a hold never runs past it).
+Answered already, so not asked: whether choosing an account type includes the types that build on it (yes: standard inheritance and overriding, which Kingsley confirmed on 2026-12-17, with roles staying additive and no leaving a type out); who a group budget's "committee's chair" is (the brief, section 5: chair positions are the ones an admin grants the starter Chair role, since HQ never decides from a position's name); who creates the dues task (the brief's "ticks off the dues task" makes it HQ's own); "behind" on a percentage target (the brief: needing more than half of the meetings left).
 
 ### Tickets that need no Data and API section
 
@@ -723,6 +764,14 @@ Answered already, so not asked: whether choosing an account type includes the ty
 - **Queries:** `chairRoleId(db)` in `server/setup.ts`, returning the id or null (unset, or the role deleted).
 - **Routes:** none.
 
+#### #423 One rule for who can close an event (no switch)
+
+- **Tables read:** `events` (`organiser_member_id`, `closed_by_member_id`), `event_chairs`.
+- **Tables added:** none.
+- **Server functions:** none.
+- **Queries** (`server/closing.ts`): `canCloseEvent(access, event)`: the organiser, a chair, or anyone with close-events; check-in's `canRunCheckIn` calls it. `canApproveClose(access, event)`: the organiser or anyone with close-events, and never the person in `closed_by_member_id`. It's a separate rule, so a chair without close-events can close an event but can't approve it.
+- **Routes:** none.
+
 ### Data and API: milestone 2
 
 #### #97 Closing and reopening an event (switch `events`)
@@ -732,12 +781,16 @@ Answered already, so not asked: whether choosing an account type includes the ty
   - `event_attendance_decisions`: primary key (`event_id` → events cascade, `member_id` → members cascade); `decision` text check in ('approved', 'rejected', 'excused'); `amounts` jsonb null (null: the event's amounts; otherwise `{ "<kind>:<position>": amount }` per `event_credits` row); `drove` boolean not null default false; `decided_by_member_id` → members set null; `decided_at` timestamptz not null. Index on `member_id`.
   - `events.closed_by_member_id` → members set null.
   - `credits.event_id` → events cascade, null; `credits.source` text not null default 'hand', check in ('hand', 'event', 'linked'); check `(source = 'hand') = (event_id is null)`. Index on `event_id`.
+  - `events.close_approved_at` timestamptz null and `events.close_approved_by_member_id` → members set null, for the second approval (Kingsley, 2026-12-17). Checks: approved only once closed (`close_approved_at is null or closed_at is not null`), an approver only with a time, and the approver is never the closer. The schema migration sets `close_approved_at = closed_at` on any event already closed, so none waits for approval.
+  - Chapter setting key `closeNeedsApproval` (boolean, default false).
 - **Server functions** (`server/actions/closing.ts`):
   - `events.save-decisions({ eventId, decisions: { memberId, decision, amounts?, drove }[] })` · in run `canCloseEvent` → upserts decisions (the closer's work saved as they go).
-  - `events.close({ eventId })` · in run `canCloseEvent` → locks the event row `for update`, refuses if `closed_at` is set, writes one `credits` row per approved member per `event_credits` row (attending for everyone approved; running for the organiser and chairs; driving where `drove`), `source = 'event'`; sets `closed_at`, `closed_by_member_id`; deletes check-in photos (#107); queues credit and attendance notifications (#133).
-  - `events.reopen({ eventId })` · in run `canCloseEvent` → deletes `credits` where `event_id` and `source = 'event'`, and linked credit (#111); clears `closed_at`. Decisions stay, so closing again starts from them.
-- **Reads** (`server/closing.ts`): `canCloseEvent(access, event)` (organiser, chairs or close-events; check-in's `canRunCheckIn` calls it); `getClosingList(db, access, eventId)`: everyone signed up (not cancelled) or checked in, with check-in method and time, submitted attendance, saved decision, the event's amounts and "Chair · +1h" / "Drove · +1h" extras. Guests (#121) show without decisions.
-- **Routes:** `/events/[id]/close`.
+  - `events.close({ eventId })` · in run `canCloseEvent` → locks the event row `for update`, refuses if `closed_at` is set, writes one `credits` row per approved member per `event_credits` row (attending for everyone approved; driving where `drove`), `source = 'event'`, and, with `chairCredit` on, one per `event_chair_credits` row at the close itself, whatever the approval setting; sets `closed_at`, `closed_by_member_id`; deletes check-in photos (#107). With `closeNeedsApproval` off it also sets `close_approved_at` to the same time and queues credit and attendance notifications (#133). With it on, the credit waits: no `credits` rows yet, and HQ tells whoever can approve.
+  - `events.approve-close({ eventId })` · in run `canApproveClose` → locks the event row `for update`, refuses unless it's closed and not approved, writes the credit rows `events.close` would have, sets `close_approved_at` and `close_approved_by_member_id`, and queues the credit and attendance notifications. Members' hours and credit count from here.
+  - `chapter-settings.change` accepts `closeNeedsApproval` · change-chapter-settings. Turning it off approves nothing that's waiting; those events still need their approval.
+  - `events.reopen({ eventId })` · in run `canCloseEvent` → deletes `credits` where `event_id` and `source = 'event'`, and linked credit (#111); clears `closed_at`, `closed_by_member_id` and both approval columns. Decisions stay, so closing again starts from them. Reopening is also how a close waiting for approval goes back, with no credit to take away; there's no separate decline.
+- **Reads** (`server/closing.ts`): `canCloseEvent` and `canApproveClose` (#423); `getClosingList(db, access, eventId)`: everyone signed up (not cancelled) or checked in, with check-in method and time, submitted attendance, saved decision, the event's amounts and "Chair · +1h" (from `event_chair_credits`) / "Drove · +1h" extras. Guests (#121) show without decisions.
+- **Routes:** `/events/[id]/close`, which shows a closed event waiting for approval and its Approve button to whoever `canApproveClose`.
 
 #### #98 Percentage targets and the "so far" view (switch `requirements`)
 
@@ -752,17 +805,18 @@ Answered already, so not asked: whether choosing an account type includes the ty
 - **Tables read:** `events`, `event_chairs`.
 - **Tables added:** partial index `events_waiting_to_close_idx` on `events (ends_at) where closed_at is null and cancelled_at is null`.
 - **Server functions:** none.
-- **Queries:** `listEventsToClose(db, access)` in `server/closing.ts`: ended, not closed, not cancelled, where `canCloseEvent`, oldest first, with how long each has waited.
+- **Queries:** `listEventsToClose(db, access)` in `server/closing.ts`: ended, not closed, not cancelled, where `canCloseEvent`, oldest first, with how long each has waited; then closed events waiting for approval (`closed_at` set, `close_approved_at` null) where `canApproveClose`, with who closed them.
 - **Routes:** `/closing-queue` (already in the menu).
 
 #### #107 Check-in by photo, and the code at online events (switch `check-in`)
 
 - **Tables read:** `events`, `event_sign_ups`, `chapter_settings` (check-in settings), `stored_files`.
-- **Tables added:** `event_check_ins.method` check adds 'photo' and 'typed'; `event_check_ins.photo_file_id` → stored_files, null; check `(method = 'photo') = (photo_file_id is not null)`.
+- **Tables added:** `event_check_ins.method` check adds 'photo' and 'typed'; `event_check_ins.photo_file_id` → stored_files, null; check `(method = 'photo') = (photo_file_id is not null)`; `events.offers_typed_code` boolean not null default false (Kingsley, 2026-12-17: the organiser chooses).
 - **Server functions** (`check-in.ts`):
   - `check-in.photo({ eventId, fileId })` · any-member, in run: on the list or may join, check-in open, photo allowed in check-in settings, file confirmed with kind check-in-photo → inserts the check-in, puts them on the sign-up list.
-  - `check-in.typed({ eventId, code })` · any-member, in run: the event is online (every location is a call link, `lib/locations.ts`), the code is current → inserts the check-in, no location check.
-- **Queries:** `checkInScreen` (existing) shows the typed code for online events.
+  - `check-in.typed({ eventId, code })` · any-member, in run: the event offers the typed code, the code is current → inserts the check-in, no location check.
+  - `events.create` and `events.update` accept `offersTypedCode`. The form starts it on for an online-only event (every location is a call link, `lib/locations.ts`) and off otherwise, and a hybrid event can turn it on.
+- **Queries:** `checkInScreen` (existing) shows the typed code when the event offers it.
 - **Routes:** existing `/events/[id]/check-in` and `/check-in/[code]`; the photo is uploaded with `files.request-upload`/`files.confirm-upload` first. Closing (#97) deletes the event's check-in photos with reason "event closed".
 
 #### #118 Find a time (switch `calendar-reading`)
@@ -844,17 +898,17 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 #### #102 Tasks HQ adds on its own (switch `tasks`)
 
-- **Tables read:** `events` (`closed_at`, `closed_by_member_id`), `event_check_ins`, `event_attendance` (`updated_at`), `event_attendance_decisions` (`decided_at`, `decided_by_member_id`), `event_chairs`, `tasks`.
-- **Tables added:** none: worked out when read, from columns that already exist or are planned.
-- **Server functions:** none.
-- **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member checked in, the event ended, no attendance submitted, not closed) and "Close {event}" (the event is waiting to close and the member is its organiser or a chair; question 2). Each ticks itself off and shows under Done with when and who: Submit attendance once the member's `event_attendance` row exists (its `updated_at`, by them), Close once `events.closed_at` is set (by `closed_by_member_id`). A Submit attendance task whose attendance was decided first ticks itself off the same way, from the member's `event_attendance_decisions` row ("Done ..., when Priya Raman decided it": its `decided_at`, by `decided_by_member_id`).
+- **Tables read:** `events` (`closed_at`, `closed_by_member_id`), `chapter_settings`, `event_check_ins`, `event_attendance` (`updated_at`), `event_attendance_decisions` (`decided_at`, `decided_by_member_id`), `event_chairs`, `tasks`.
+- **Tables added:** chapter setting key `closeTaskTo` ('organiser-and-chairs', the default, or 'everyone-who-can-close'). The tasks are worked out when read, from columns the schema pull request adds.
+- **Server functions:** `chapter-settings.change` accepts `closeTaskTo` · change-chapter-settings.
+- **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member checked in, the event ended, no attendance submitted, not closed) and "Close {event}" (the event is waiting to close and the member is its organiser or a chair, or anyone who `canCloseEvent` when `closeTaskTo` is 'everyone-who-can-close'). Each ticks itself off and shows under Done with when and who: Submit attendance once the member's `event_attendance` row exists (its `updated_at`, by them), Close once `events.closed_at` is set (by `closed_by_member_id`). There's no approve task: the Closing queue (#101) and the `event-to-approve` notification (#133) reach whoever can approve. A Submit attendance task whose attendance was decided first ticks itself off the same way, from the member's `event_attendance_decisions` row ("Done ..., when Priya Raman decided it": its `decided_at`, by `decided_by_member_id`).
 - **Routes:** `/tasks`, home's My tasks.
 
 #### #126 The dues task ticks itself off (switch `dues`)
 
 - **Tables read:** `dues_terms`, `dues_amounts`, `member_dues`, `fees`, `member_fees`, `late_fees`, `dues_payments`, `tasks`, `task_completions`.
 - **Tables added:** `tasks.how` check adds 'dues'; `tasks.dues_term_id` → terms, null, unique (one dues task per term).
-- **Server functions:** `dues.set` creates or updates the term's dues task (audience: the account types with a `dues_amounts` row; due on `dues_terms.due_on`). A helper `syncDuesTask(tx, memberId, termId)` in `server/tasks.ts` writes or deletes the member's `task_completions` row from `loadAccounts` while the task is open. Every action that changes what a member owes or has paid calls it for the members it touches, since a payment covers the soonest-due charge first: `dues.set`, `.record-payment`, `.edit-payment`, `.remove-payment`, `.add-fee`, `.edit-fee`, `.remove-fee`, `.change`, `.put-back`, and the late-fee job (#127).
+- **Server functions:** `dues.set` creates or updates the term's dues task (audience: the account types with a `dues_amounts` row; due on `dues_terms.due_on`). A helper `syncDuesTask(tx, memberId, termId)` in `server/tasks.ts` writes or deletes the member's `task_completions` row from `loadAccounts` while the task is open. Every action that changes what a member owes or has paid calls it for the members it touches, since payments recorded before [#439](#439-record-a-payment-against-one-charge-switch-dues) still spread over the soonest-due charges until its contract migration: `dues.set`, `.record-payment`, `.edit-payment`, `.remove-payment`, `.add-fee`, `.edit-fee`, `.remove-fee`, `.change`, `.put-back`, and the late-fee job (#127).
 - **Queries:** none new.
 - **Routes:** none new.
 
@@ -862,7 +916,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 - **Tables read:** `ledger_entries`, `groups`, `positions`, `position_holders`, `grants`, `chapter_settings` (`chairRoleId`).
 - **Tables added:**
-  - `budgets`: `id`; `term_id` → terms; `group_id` → groups, `position_id` → positions, check `num_nonnulls(group_id, position_id) = 1`; unique (`term_id`, `group_id`) and (`term_id`, `position_id`); `name` text not null; `cents` integer check > 0; `holders_can_see` boolean default true ("The committee's chair" for a group's budget, "Whoever holds" the position for a position's); `exec_board_can_see` boolean default false; `created_by_member_id` → members set null; `created_at`. Index on `term_id`.
+  - `budgets`: `id`; `term_id` → terms; `group_id` → groups, `position_id` → positions, check `num_nonnulls(group_id, position_id) = 1`; unique (`term_id`, `group_id`) and (`term_id`, `position_id`); `name` text not null; `cents` integer check > 0; `holders_can_see` boolean default true ("The committee's chair" for a group's budget, "Whoever holds" the position for a position's); `exec_board_can_see` boolean default false; `created_by_member_id` → members set null; `created_at`. The unique (`term_id`, `group_id`) also serves reads by term, so there's no separate index on `term_id`.
   - `budget_audiences`: "People and groups" (`budget_id` → budgets cascade; one of `group_id`, `member_id`).
   - `ledger_entries.budget_id` → budgets, `on delete restrict`, null; index on `budget_id`.
 - **Server functions** (`budgets.ts`):
@@ -878,7 +932,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 - **Tables read:** `events`, `event_sign_ups`, `event_chairs`, `credits`, `notification_choices`.
 - **Tables added:** none.
-- **Server functions:** none new: `events.update` (moved, changed), `events.cancel`, `events.delete` (#108), `events.sign-up`, `events.close`/`events.reopen` and `credit.add`/`credit.delete` call `sendNotification` with kinds event-moved, event-cancelled, event-deleted, sign-up-confirmed, attendance-approved, attendance-rejected, attendance-excused, credit-added, credit-removed. One outbox job per event change notifies everyone signed up, recording each recipient.
+- **Server functions:** none new: `events.update` (moved, changed), `events.cancel`, `events.delete` (#108), `events.sign-up`, `events.close`/`events.approve-close`/`events.reopen` and `credit.add`/`credit.delete` call `sendNotification` with kinds event-moved, event-cancelled, event-deleted, sign-up-confirmed, attendance-approved, attendance-rejected, attendance-excused, credit-added, credit-removed and event-to-approve. Attendance and credit notifications go out when the close is approved: at `events.close` with `closeNeedsApproval` off, at `events.approve-close` with it on. event-to-approve goes to whoever `canApproveClose` (never the closer) when a close needs approval. One outbox job per event change notifies everyone signed up, recording each recipient.
 - **Jobs:** "waiting to close" (kind event-to-close) is a `scheduled_job` at each event's end, keyed by event, re-timed when the event moves, sent to whoever `canCloseEvent`.
 - **Routes:** none.
 
@@ -893,8 +947,9 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 #### #135 Reminders and "you're behind" notices (switch `notifications`)
 
 - **Tables read:** `events`, `event_sign_ups`, `tasks`, `task_completions`, `credits`, `requirement_targets`, `notifications`.
-- **Tables added:** none: each reminder's `scheduled_job` key (`event-reminder:<eventId>`, `task-due:<taskId>`, `task-overdue:<taskId>`) and `notifications.key` (with the member id) make retries send once.
-- **Jobs:** event reminders before the event (question 3), under a new kind `event-reminder` in `server/notifications/kinds.ts` (its label and wording come from the Designer Agent: `DESIGN.md` has none yet); tasks 3 days before the due date and the day after it, to members not done; the daily sweep sends falling-behind (once when a requirement turns behind, then at most every 7 days, never in the first 3 weeks of term) and the end-of-term "You're behind" email once per member per term (`notifications.key = behind-email:<termId>:<memberId>`).
+- **Tables added:** chapter setting key `behindEmailDays` (14). The schema pull request adds `events.reminder` (Kingsley, 2026-12-17): text not null default 'evening-before', check in ('none', 'evening-before', '24-hours-before', '2-hours-before'). Each reminder's `scheduled_job` key (`event-reminder:<eventId>`, `task-due:<taskId>`, `task-overdue:<taskId>`) and `notifications.key` (with the member id) make retries send once.
+- **Server functions:** `chapter-settings.change` accepts `behindEmailDays` · change-chapter-settings. `events.create` and `events.update` accept `reminder` · as today; each makes, re-times or deletes the event's reminder job when `starts_at` or `reminder` changes. 'none' has no job, and a reminder whose time has passed when it's set isn't sent.
+- **Jobs:** event reminders at the time `events.reminder` gives: 'evening-before' is 6 PM in the chapter's time zone the day before, or 2 hours before for an event that starts less than 24 hours after its `created_at`; '24-hours-before' and '2-hours-before' are exact. They go to the members signed up, under a new kind `event-reminder` in `server/notifications/kinds.ts` (its label and wording come from the Designer Agent: `DESIGN.md` has none yet); tasks 3 days before the due date and the day after it, to members not done; the daily sweep sends falling-behind as one weekly summary per member listing every requirement they're behind on (never in the first 3 weeks of term; `notifications.key = behind-week:<termId>:<memberId>:<week start>`), and the "You're behind" email `behindEmailDays` days before the term ends, once per member per term (`notifications.key = behind-email:<termId>:<memberId>`).
 - **Routes:** none.
 
 #### #137 Home page built from blocks (switch `home-page`)
@@ -960,10 +1015,10 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 #### #152 Report: attendance across events (switch `reports`)
 
-- **Tables read:** `events`, `event_attendance_decisions`, `requirements`, `members`.
+- **Tables read:** `events`, `event_sign_ups`, `event_attendance_decisions`, `requirements`, `members`.
 - **Tables added:** none.
 - **Server functions:** `reports.download-attendance({ from, to, requirementId? })` · download-csvs, view-reports in run.
-- **Queries:** `attendanceReport(db, access, { from, to, requirementId? })` in `server/reports.ts`: members against closed events in the range, each present (approved), absent or excused.
+- **Queries:** `attendanceReport(db, access, { from, to, requirementId? })` in `server/reports.ts`: members against closed events in the range, each present (decision approved), excused (decision excused), absent (signed up, not cancelled, and neither) or blank (never signed up, or cancelled their sign-up).
 - **Routes:** `/reports/attendance`.
 
 #### #153 Reports: progress and who owes what (switch `reports`)
@@ -977,9 +1032,9 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 #### #154 Report builder and #155 Charts (switch `report-builder`)
 
 - **Tables read:** each subject's tables: `members` and `profile_answers`, `credits`, `events`, `event_attendance_decisions`, the member balance tables.
-- **Tables added:** `saved_reports`: `id`; `member_id` → members cascade (owner); `name` text not null; `subject` text check in ('members', 'credit', 'events', 'attendance', 'money'); `term` text not null default 'current' ('current', 'all', or a term id); `columns` jsonb not null; `filters` jsonb not null; `view` text not null default 'table' check in ('table', 'bar', 'line'); `chart` jsonb (the "shows" and "for each" columns); `created_at`, `updated_at`. Saved reports are their owner's.
-- **Server functions:** `reports.save({ id?, name, subject, term, columns, filters, view, chart? })`, `reports.delete({ reportId })` · view-reports; `reports.download-custom({ reportId? , definition })` · download-csvs.
-- **Queries:** `REPORT_COLUMNS` in `server/report-builder.ts`: per subject, each column's label, type, SQL and the permission it needs (private profile fields, dues-change notes only for money officers); `runReport(db, access, definition)` refuses a column the officer can't see. `listSavedReports(db, access)`.
+- **Tables added:** `saved_reports`: `id`; `member_id` → members cascade (owner); `name` text not null; `subject` text check in ('members', 'credit', 'events', 'attendance', 'money'); `term` text not null default 'current' ('current', 'all', or a term id); `columns` jsonb not null; `filters` jsonb not null; `view` text not null default 'table' check in ('table', 'bar', 'line'); `chart` jsonb (the "shows" and "for each" columns); `shared` boolean not null default false; `created_at`, `updated_at`. A report is its saver's until they share it; a shared one shows to everyone with view-reports.
+- **Server functions:** `reports.save({ id?, name, subject, term, columns, filters, view, chart?, shared })`, `reports.delete({ reportId })` · view-reports, and in run changing, renaming or deleting a saved report needs its saver or an admin (anyone else saves a copy); `reports.download-custom({ reportId? , definition })` · download-csvs.
+- **Queries:** `REPORT_COLUMNS` in `server/report-builder.ts`: per subject, each column's label, type, SQL and the permission it needs (private profile fields, dues-change notes only for money officers); `runReport(db, access, definition)` refuses a column the officer can't see, and leaves those columns out of a report someone else shared; the attendance subject marks each member as #152 does. `listSavedReports(db, access)`: the officer's own and every shared one.
 - **Routes:** `/reports/custom`, `/reports/new`, `/reports/[id]`.
 
 #### #185 Weekly email of the coming week's events (switch `notifications`)
@@ -1002,6 +1057,20 @@ Built on the paused branch `feat/185-weekly-events-email`; the slice reuses it.
 - **Queries:** `liveBanners(db, access)` and `unseenPopups(db, access)`: in the member's audience (the executive board kind: the board and admins), window includes now, not dismissed. Read by the shell layout; no job runs on the windows.
 - **Routes:** the shell layout (banner area, pop-up window); the form on `/announcements/manage`.
 
+#### #439 Record a payment against one charge (switch `dues`)
+
+Each payment is for one charge: a term's dues, one fee or one late fee (Kingsley, 2026-12-17). Several payments on one charge are fine. Payments recorded before this have no charge. Two pull requests: recording with a charge, then the contract migration.
+
+- **Tables read:** `dues_terms`, `dues_amounts`, `member_dues`, `fees`, `member_fees`, `late_fees`, `dues_payments`.
+- **Tables added:** none. The schema pull request adds `dues_payments.dues_term_id`, `fee_id` and `late_fee_term_id`, at most one set, with no charge on the payments already recorded.
+- **Server functions** (`dues.ts`, permission manage-dues-and-fees):
+  - `dues.record-payment({ id?, memberId, charge: { kind: 'dues', termId } | { kind: 'fee', feeId } | { kind: 'late-fee', termId }, amount, paidOn, note })` → sets the charge's column; refuses more than is left on that charge.
+  - `dues.edit-payment` keeps the payment's charge and refuses more than is left on it.
+  - `dues.remove-fee`, `dues.change` and removing a late fee refuse a charge that payments are for, with the message `refuseCredit` gives today ("... has paid ... toward these. Remove a payment first."), so the foreign key never throws.
+- **Queries:** `loadAccounts` (`server/dues.ts`) counts each payment toward its own charge, then spreads payments without a charge oldest-first over what's left, as today. `Payment` gains its charge's kind, id and name, so the member's history says what each payment was for. The dues task (#126) and late fees (#127) read the term's dues through it, so a payment for a fee never leaves dues short.
+- **Contract migration**, the ticket's second pull request: once the first has deployed, and before the Stage 4 squash, one migration splits each payment without a charge along the same oldest-first order into one row per charge it covers (the first keeps the payment's id; each copies `paid_on`, `note`, `recorded_by_member_id` and `recorded_at`), then changes the check to `num_nonnulls(dues_term_id, fee_id, late_fee_term_id) = 1`; `loadAccounts` drops the spreading in the same pull request. Every cent finds a charge, since `refuseCredit` keeps what's paid at or under what's owed. Splitting along today's order keeps every balance and every charge's paid amount as members see them now. Its test records payments without a charge, migrates, and checks each charge's paid amount matches what `loadAccounts` showed before.
+- **Routes:** `/money/members/[id]` and the Record payment dialog (`app/(app)/(shell)/money/dialogs.tsx`), which asks what the payment is for.
+
 ### Data and API: milestone 4
 
 #### #103 Leaderboards (switch `leaderboards`)
@@ -1017,11 +1086,11 @@ Built on the paused branch `feat/103-leaderboards`; the slice reuses it.
 #### #110 Waiting list (switch `waiting-list`)
 
 - **Tables read:** `events`, `event_sign_ups`, `chapter_settings`.
-- **Tables added:** `event_waitlist`: primary key (`event_id` → events cascade, `member_id` → members cascade); `joined_at` not null (the order); `ask_first` boolean not null default false; `offered_at`, `hold_until` timestamptz. Index on (`event_id`, `joined_at`). Chapter setting keys `waitlistHoldHours` (3), `wakingHoursStart` ('08:00'), `wakingHoursEnd` ('22:00'), `waitlistCutoffHours` (2; a hold never runs past it).
+- **Tables added:** `event_waitlist`: primary key (`event_id` → events cascade, `member_id` → members cascade); `joined_at` not null (the order); `ask_first` boolean not null default false; `offered_at`, `hold_until` timestamptz. Index on (`event_id`, `joined_at`). Chapter setting keys `waitlistAskFirst` (false), `waitlistHoldHours` (3), `wakingHoursStart` ('08:00'), `wakingHoursEnd` ('22:00').
 - **Server functions** (`events.ts`):
-  - `events.join-waitlist({ eventId, askFirst })`, `events.leave-waitlist({ eventId })` · in run `mayJoinEvent`, event full.
+  - `events.join-waitlist({ eventId, askFirst })`, `events.leave-waitlist({ eventId })` · in run `mayJoinEvent`, event full, sign-ups not closed. `askFirst` is kept only while `waitlistAskFirst` is on.
   - `events.accept-spot({ eventId })`, `events.decline-spot({ eventId })` · the member holding the spot (also the notification's buttons).
-  - A spot opening (`events.cancel-sign-up`, an organiser removing someone, the limit raised) runs `fillSpot(tx, eventId)`: outside the cut-off, the next member moves onto the sign-up list (or, with `ask_first`, gets `hold_until` counted in waking hours and a `scheduled_job` at that slot, kind spot-opened); guests have no waiting list.
+  - A spot opening (`events.cancel-sign-up`, an organiser removing someone, the limit raised) runs `fillSpot(tx, eventId)` until sign-ups close (`sign_ups_lock_at`, or the event's start): the next member moves onto the sign-up list at once and is told (Kingsley, 2026-12-17). With `waitlistAskFirst` on, a member who chose ask-me-first instead gets `hold_until` counted in waking hours, never past sign-ups closing, and a `scheduled_job` at that slot (kind spot-opened); inside the last 3 hours before sign-ups close everyone is moved at once. With nobody waiting, the spot is open to anyone allowed to sign up. Guests have no waiting list.
 - **Jobs:** `waitlist-hold:<eventId>:<memberId>` at `hold_until`: unanswered, passes the spot to the next.
 - **Queries:** the event page shows the member's place and any held spot.
 - **Routes:** `/events/[id]`; the settings on `/settings/chapter/general` (admins).
@@ -1031,8 +1100,8 @@ Built on the paused branch `feat/103-leaderboards`; the slice reuses it.
 - **Tables read:** `events`, `event_credits`, `event_attendance_decisions`.
 - **Tables added:** `event_links`: `id`; `name` text; `created_by_member_id` → members set null; `created_at`. `events.link_id` → event_links set null; index on `link_id`.
 - **Server functions:**
-  - `events.link({ eventIds, name })`, `events.unlink({ eventId })` · in run `canEditEvent` on every part; refused once a part is closed.
-  - `events.close` (#97): when every part is closed, gives each member who attended all parts one `credits` row per part's `event_credits` row with `source = 'linked'`, under a lock on the `event_links` row; members missing a part get none from any part. Parts' own credit isn't given separately. `events.reopen` on any part deletes every `source = 'linked'` row of the set.
+  - `events.link({ eventIds, name, linkId? })` makes a set or adds parts to one; `events.unlink({ eventId })` takes a part out · in run `canEditEvent` on every part.
+  - `recomputeLinkedCredit(tx, linkId)` in `server/closing.ts`, under a lock on the `event_links` row: deletes the set's `source = 'linked'` rows; then, when every part that isn't cancelled is closed and approved (`close_approved_at` set), gives each member who attended every such part (decision approved, or excused, which counts as attended) one `credits` row per `event_credits` row of each part they were approved for, `source = 'linked'`. Members missing a part get none from any part, and parts' own credit isn't given separately. `events.link`, `events.unlink`, and `events.close`, `events.approve-close`, `events.reopen`, `events.cancel` and `events.delete` on a part all call it, so cancelling or deleting a part shrinks the set and adding one grows it.
 - **Queries:** the event page lists the other parts and the member's standing.
 - **Routes:** a "Linked events" section on `/events/[id]/edit`.
 
@@ -1058,8 +1127,8 @@ Built on the paused branch `feat/131-chapter-store` (commit 35d93233 and after);
   - `store_item_sizes`: `id`; `item_id` → store_items cascade; `size` text ('' for a one-size item); `price_cents` > 0; `position` smallint; unique (`item_id`, `size`).
   - `store_orders`: `id` (the form's key); `number` integer identity from 1001, unique (what the member writes in their payment's note); `member_id` → members cascade; `item_id` → store_items; `item_name`, `size`, `quantity` > 0 and `total_cents` > 0, copied when ordered so a later item change never changes an order; `status` 'not-paid', 'paid' or 'picked-up'; `ordered_at`, `paid_at`, `picked_up_at`. Indexes on `member_id` and `item_id`.
   - Chapter setting key `venmoAccount`.
-- **Server functions** (`store.ts`, permission manage-dues-and-fees unless marked; question 1): `store.create-item({ id, name, description?, photoFileId?, sizes })`, `store.update-item`, `store.delete-item` (refused once it has orders), `store.place-order({ id, itemId, size, quantity })` · any-member (at most 20), `store.mark-paid` (tells the member, kind `store-order` with the happening `store-order-paid`), `store.mark-not-paid`, `store.mark-picked-up`, `store.mark-not-picked-up` (one order or several), `store.set-venmo-account`.
-- **Queries** (`server/store.ts`): the items a member sees (hidden ones only for store managers), one item, one order (its member or store managers), the orders list filtered by status, the member's own orders. `/owe` lists unpaid orders apart from dues.
+- **Server functions** (`store.ts`, permission manage-the-store unless marked: a new `p("manage-the-store", "Manage the store", "Money", ["treasurer"])` in `server/permissions/list.ts`, no schema; Decisions needed, question 39): `store.create-item({ id, name, description?, photoFileId?, sizes })`, `store.update-item`, `store.delete-item` (refused once it has orders), `store.place-order({ id, itemId, size, quantity })` · any-member (at most 20), `store.mark-paid` (tells the member, kind `store-order` with the happening `store-order-paid`), `store.mark-not-paid`, `store.mark-picked-up`, `store.mark-not-picked-up` (one order or several), `store.set-venmo-account`.
+- **Queries** (`server/store.ts`): the items a member sees (hidden ones only for manage-the-store), one item, one order (its member or manage-the-store), the orders list filtered by status, the member's own orders. `/owe` lists unpaid orders apart from dues.
 - **Routes:** `/store`, `/store/new`, `/store/[id]`, `/store/[id]/edit`, `/store/orders/[id]`; the Venmo account on `/settings/chapter/money`.
 
 #### #146 Push notifications (switch `push-notifications`)
@@ -1074,7 +1143,7 @@ Built on the paused branch `feat/131-chapter-store` (commit 35d93233 and after);
 
 - **Tables read:** `tasks`, `task_audiences`, `position_holders`, `stored_files`.
 - **Tables added:**
-  - `tasks.how` check adds 'form'; `tasks.delete_uploads` text not null default 'after-approval' check in ('after-approval', 'when-task-closes'); `tasks.approver_member_id` → members set null (the one person who approves, chosen among those with approve-form-answers).
+  - `tasks.how` check adds 'form'; `tasks.delete_uploads` text not null default 'after-approval' check in ('after-approval', 'when-task-closes'); `tasks.approver_member_id` → members set null (the one person told of new answers, chosen among those with approve-form-answers).
   - `task_form_sections` (#148): `id`; `task_id` → tasks cascade; `position` smallint; `title` text; `next_section_id` → task_form_sections set null (null: submit).
   - `task_questions`: `id`; `task_id` → tasks cascade; `section_id` → task_form_sections cascade, null; `position` smallint; `kind` check in ('short', 'paragraph', 'choice', 'checkboxes', 'dropdown', 'date', 'file'); `label` text not null; `required` boolean; `options` jsonb (choices, and per choice its "go to section" for #148).
   - `task_submissions`: primary key (`task_id` → tasks cascade, `member_id` → members cascade); `answers` jsonb not null (by question id; a file answer keeps its stored file id and name, so the name stays after the file is deleted); `state` check in ('submitted', 'approved', 'sent-back'); `submitted_at`; `decided_by_member_id` → members set null; `decided_at`; `note` text.
@@ -1082,7 +1151,7 @@ Built on the paused branch `feat/131-chapter-store` (commit 35d93233 and after);
 - **Server functions** (`tasks.ts`):
   - `tasks.save-form({ taskId, sections, questions })` · create-tasks → replaces the form while nobody has submitted; refuses a branch to an earlier section.
   - `tasks.submit-form({ taskId, answers })` · any-member, the task is for them, not approved, not closed → validates required questions on the path taken, upserts the one submission, deletes a replaced file, notifies the approver (kind form-to-approve).
-  - `tasks.approve-submission({ taskId, memberId })` → `task_completions` row, state approved, deletes the member's uploads when `delete_uploads` is after-approval, notifies (kind form-approved). `tasks.send-back-submission({ taskId, memberId, note })` → state sent-back, notifies (kind form-sent-back). Both · approve-form-answers, and in run the task's approver.
+  - `tasks.approve-submission({ taskId, memberId })` → `task_completions` row, state approved, deletes the member's uploads when `delete_uploads` is after-approval, notifies (kind form-approved). `tasks.send-back-submission({ taskId, memberId, note })` → state sent-back, notifies (kind form-sent-back). Both · approve-form-answers, whoever the named approver is; `decided_by_member_id` and `decided_at` record who decided.
   - `tasks.download-submissions({ taskId })` · download-csvs.
 - **Jobs:** the daily sweep deletes task uploads of closed tasks set to 'when-task-closes'.
 - **Queries:** `getTaskForm(db, access, taskId)`, `getOwnSubmission`, `listSubmissions(db, access, taskId)`; upload download links through `getDownloadLink` for the member and the approvers only.
