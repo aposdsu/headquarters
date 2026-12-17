@@ -2,7 +2,7 @@
 
 import { BookOpen, Download, SlidersHorizontal } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -58,14 +58,21 @@ export function Ledger({
   const [filtering, setFiltering] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
+  // Filters changed in quick succession (From, then To) each build on the
+  // last one sent, not on an address that hasn't caught up yet.
+  const sent = useRef<URLSearchParams | null>(null);
+  useEffect(() => {
+    if (sent.current?.toString() === params.toString()) sent.current = null;
+  }, [params]);
   const go = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(sent.current ?? params);
     next.set("tab", "ledger");
     next.delete("page");
     for (const [k, val] of Object.entries(patch)) {
       if (val) next.set(k, val);
       else next.delete(k);
     }
+    sent.current = next;
     router.replace(`${path}?${next}`, { scroll: false });
   };
   const changed =
@@ -105,19 +112,17 @@ export function Ledger({
     <>
       <label className="flex flex-col gap-1">
         <span className="font-semibold">From</span>
-        <input
-          type="date"
+        <DateFilter
           value={v.from}
-          onChange={(e) => go({ from: e.target.value || null })}
+          onChange={(from) => go({ from })}
           className={cn(fieldClass(), !native && "md:w-[140px] lg:w-[160px]")}
         />
       </label>
       <label className="flex flex-col gap-1">
         <span className="font-semibold">To</span>
-        <input
-          type="date"
+        <DateFilter
           value={v.to}
-          onChange={(e) => go({ to: e.target.value || null })}
+          onChange={(to) => go({ to })}
           className={cn(fieldClass(), !native && "md:w-[140px] lg:w-[160px]")}
         />
       </label>
@@ -355,6 +360,35 @@ export function Ledger({
     next.set("page", String(page));
     router.replace(`${path}?${next}`, { scroll: false });
   }
+}
+
+/** A date field that shows what was picked while the page catches up. */
+function DateFilter({
+  value,
+  onChange,
+  className,
+}: {
+  value: string;
+  onChange: (value: string | null) => void;
+  className: string;
+}) {
+  const [shown, setShown] = useState(value);
+  const [from, setFrom] = useState(value);
+  if (from !== value) {
+    setFrom(value);
+    setShown(value);
+  }
+  return (
+    <input
+      type="date"
+      value={shown}
+      onChange={(e) => {
+        setShown(e.target.value);
+        onChange(e.target.value || null);
+      }}
+      className={className}
+    />
+  );
 }
 
 function Th({
