@@ -879,6 +879,9 @@ test("Confirm the description editor's link popover adds a typed link with nothi
 const AUDIENCE_PICKER = "Search account types, groups and positions";
 
 async function pickAudience(page: Page, nth: number, name: string) {
+  // A sheet that is still closing (the previous pick's, or a select's) blocks
+  // pointer events on the page and swallows the click that opens this one.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const picker = page.getByPlaceholder(AUDIENCE_PICKER).nth(nth);
   await click(picker);
   // On a phone the sheet opens with focus on its Close button, so type into
@@ -889,8 +892,10 @@ async function pickAudience(page: Page, nth: number, name: string) {
   else await page.keyboard.type(name);
   await click(page.getByRole("option", { name: new RegExp(name) }).first());
   const done = page.getByRole("button", { name: "Done" });
-  if (isPhone(page) && (await done.isVisible())) await click(done);
-  else await page.keyboard.press("Escape");
+  if (isPhone(page) && (await done.isVisible())) {
+    await click(done);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } else await page.keyboard.press("Escape");
 }
 
 const audienceSelect = (page: Page, label: string) =>
