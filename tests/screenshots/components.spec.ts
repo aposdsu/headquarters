@@ -382,3 +382,10 @@ for (const id of [
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
   });
 }
+
+for (const id of ["file-rows", "file-upload-rows", "add-file-switch"]) {
+  test(`files: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/files");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
