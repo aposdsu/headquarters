@@ -1,13 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { accounts } from "../../server/db/schema.ts";
-import { recoverSystemAdmin } from "../../server/recovery.ts";
-import { signIn } from "../support/auth";
 import { expect } from "../support/test";
-import { signInMember, takeLock, test } from "./system-page-helpers";
-
-const SYSTEM_ADMIN_LOCK = 40_000_038;
+import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
 // A chapter member with no grant who fetches a /system page's server component
 // directly (what a client-side navigation does, with the RSC header) is told
@@ -44,51 +39,56 @@ test("Confirm a member without a grant gets not found from every system page's s
 
 // The proxy lets the system admin's own session through whatever its two-step
 // state, so a request from one who hasn't finished setting up reaches the
-// render. Fetched as a server component alone, without the layout, the page's
-// own check is all that stands between it and the data.
+// render. The request is the one a real client-side navigation sends (its
+// router state says the layouts are already on screen, so they don't run), as
+// captured from a click, so the page's own check is all that stands between it
+// and the data.
 test("Confirm a system admin who hasn't finished two-step setup gets not found from every system page's server component", async ({
   page,
 }) => {
-  const db = getDb();
-  const lock = await takeLock(SYSTEM_ADMIN_LOCK);
-  let before: boolean | undefined;
-  try {
-    const [existing] = await db
-      .select({
-        email: accounts.email,
-        twoFactorEnabled: accounts.twoFactorEnabled,
-      })
-      .from(accounts)
-      .where(eq(accounts.isSystemAdmin, true));
-    const email =
-      existing?.email ??
+  await asSystemAdmin(page, async () => {
+    const sent: Record<string, string>[] = [];
+    page.on("request", (r) => {
+      const h = r.headers();
+      if (h["rsc"] && new URL(r.url()).pathname === "/system/admins")
+        sent.push({ ...h, "x-search": new URL(r.url()).search });
+    });
+    await page.evaluate(() =>
       (
-        await recoverSystemAdmin(db, {
-          email: `system-${randomUUID().slice(0, 8)}@example.test`,
-        })
-      ).email;
-    before = existing?.twoFactorEnabled ?? false;
-    await db
+        document.querySelector('a[href="/system/admins"]') as HTMLElement
+      ).click(),
+    );
+    await expect(page).toHaveURL(/\/system\/admins$/);
+    expect(sent.length, "the click sent a server component request").toBe(1);
+    const { "x-search": search, ...all } = sent[0];
+    const headers = Object.fromEntries(
+      Object.entries(all).filter(([k]) => k === "rsc" || k.startsWith("next-")),
+    );
+    const get = (path: string) =>
+      page.request.get(path + search, { headers, maxRedirects: 0 });
+
+    // Signed in with two-step done, the same request is answered.
+    const open = await get("/system/settings/uploads");
+    expect(open.status()).toBe(200);
+    expect(await open.text()).not.toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+
+    await getDb()
       .update(accounts)
       .set({ twoFactorEnabled: false })
-      .where(eq(accounts.email, email));
-    await signIn(page.context(), email);
-    for (const path of PATHS) {
-      const res = await page.request.get(path, {
-        headers: { RSC: "1" },
-        maxRedirects: 0,
-      });
-      expect(res.status(), path).toBe(404);
-      expect(await res.text(), path).not.toMatch(
-        /Compute hours|Data transfer|Backups/,
-      );
-    }
-  } finally {
-    if (before !== undefined)
-      await db
+      .where(eq(accounts.isSystemAdmin, true));
+    try {
+      for (const path of PATHS) {
+        // The page's own not-found arrives inside a streamed 200, as the
+        // not-found error, with none of the page's data.
+        const body = await (await get(path)).text();
+        expect(body, path).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+        expect(body, path).not.toMatch(/Compute hours|Data transfer|Backups/);
+      }
+    } finally {
+      await getDb()
         .update(accounts)
-        .set({ twoFactorEnabled: before })
+        .set({ twoFactorEnabled: true })
         .where(eq(accounts.isSystemAdmin, true));
-    await lock.release();
-  }
+    }
+  });
 });
