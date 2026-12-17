@@ -1436,6 +1436,45 @@ export const calendars = pgTable(
   ],
 );
 
+/** The calendar view a member used last, for each kind of screen. */
+export const memberCalendarViews = pgTable(
+  "member_calendar_views",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // "phone", or "large" for tablets and desktops.
+    screen: text("screen").notNull(),
+    // "list", "day", "week" (large screens only) or "month".
+    view: text("view").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.screen] }),
+    check(
+      "member_calendar_views_screen",
+      sql`${t.screen} in ('phone', 'large')`,
+    ),
+    check(
+      "member_calendar_views_view",
+      sql`${t.view} in ('list', 'day', 'week', 'month')`,
+    ),
+  ],
+);
+
+/** A chapter calendar a member hid from their own views. Nothing changes in Google. */
+export const hiddenChapterCalendars = pgTable(
+  "hidden_chapter_calendars",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
+);
+
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };
 
