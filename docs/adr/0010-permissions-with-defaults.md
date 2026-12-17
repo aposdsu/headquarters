@@ -28,6 +28,7 @@ A few rules in the brief were written as facts about who can do something, such 
   | Set requirements (create, change and delete requirements and their targets) | The executive board group |
   | Create events | The executive board group, and the starter "Event organiser" role |
   | Manage dues and fees, which includes lowering one member's dues with a note only money officers see. This replaced "Waive dues" (question 14, 2026-12-03) on 2026-12-04, when the client dropped dues waivers | The Treasurer position |
+  | Manage the ledger (money in and out, and its CSV). Added on 2026-12-17 from the brief's roles table, where the Treasurer tracks the ledger, and its money section, where the Treasurer records spending | The Treasurer position |
 
 - HQ creates these default grants when a chapter finishes the setup checklist, once it has said which group is its executive board.
 - Admins can change them on the permissions screens like any other grant. Grants "with approval" and proposals moved to the brief's Later list on 2026-12-04.
