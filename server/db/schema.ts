@@ -1957,8 +1957,8 @@ export const memberDues = pgTable(
 
 /**
  * The chapter's late fee settings: one row, or none while late fees have
- * never been set (off). Turned off, the amount and grace period are kept for
- * turning them on again.
+ * never been set (off). Turned off, the row stays with its last amount and
+ * grace period, and the settings page starts afresh.
  */
 export const lateFeeSettings = pgTable(
   "late_fee_settings",

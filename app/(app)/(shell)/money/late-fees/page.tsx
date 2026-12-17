@@ -69,11 +69,16 @@ export default async function LateFeesPage() {
     <Page title="Late fees" width="form" sub={SUB}>
       <NeedsJavaScript />
       <LateFeesForm
-        saved={{
-          enabled: settings.enabled,
-          cents: settings.saved ? settings.cents : null,
-          graceDays: settings.graceDays,
-        }}
+        // Turned off, the form starts afresh: no amount, and a 7-day grace.
+        saved={
+          settings.enabled
+            ? {
+                enabled: true,
+                cents: settings.cents,
+                graceDays: settings.graceDays,
+              }
+            : { enabled: false, cents: null, graceDays: 7 }
+        }
         dues={dues}
         today={chapterToday(chapter.timeZone)}
         back={`/money?tab=dues-and-fees${moneyTerm ? `&term=${moneyTerm.slug}` : ""}`}
