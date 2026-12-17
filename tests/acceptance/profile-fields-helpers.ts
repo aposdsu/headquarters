@@ -14,7 +14,7 @@ const load = (path: string): Promise<any> => import(/* @vite-ignore */ path);
 const fieldActions = () => load("../../server/actions/profile-fields.ts");
 const memberActions = () => load("../../server/actions/members.ts");
 import { expect } from "../support/test";
-import { THIS_TERM, makeMember, tag } from "./roster-helpers";
+import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 
 export const LIST = "/settings/chapter/profile-fields";
 
@@ -117,3 +117,11 @@ export async function profileBody(page: Page, path: string) {
   expect(res?.status(), path).toBe(200);
   return res!.text();
 }
+
+/** A field's row on the list (a list item on phones, a table row on desktop), by its name. */
+export const fieldRow = (page: Page, name: string) =>
+  main(page)
+    .getByRole("listitem")
+    .or(main(page).getByRole("row"))
+    .filter({ hasText: name })
+    .first();

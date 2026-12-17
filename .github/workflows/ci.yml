@@ -113,10 +113,12 @@ jobs:
             echo "::endgroup::"
           done
 
-  # The Playwright acceptance tests, split across five runners. Each width is
+  # The Playwright acceptance tests, split across six runners. Each width is
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
-  # last, which then runs out of time.
+  # last, which then runs out of time. The specs that change something the whole
+  # chapter shares (the -alone projects) have a runner, and so a database, per
+  # width, where they run one at a time beside nothing else.
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: changes
@@ -127,11 +129,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { project: desktop, shard: 1, shards: 3 }
-          - { project: desktop, shard: 2, shards: 3 }
-          - { project: desktop, shard: 3, shards: 3 }
+          - { project: desktop, shard: 1, shards: 2 }
+          - { project: desktop, shard: 2, shards: 2 }
           - { project: phone, shard: 1, shards: 2 }
           - { project: phone, shard: 2, shards: 2 }
+          - { project: desktop-alone, shard: 1, shards: 1 }
+          - { project: phone-alone, shard: 1, shards: 1 }
     services: *postgres
     steps:
       - uses: actions/checkout@v5
@@ -146,7 +149,9 @@ jobs:
           for key in install build e2e; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
-            if [ "$key" = e2e ]; then cmd="$cmd --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }}"; fi
+            # --no-deps: an -alone project would otherwise run the whole suite
+            # first, which the other runners already do.
+            if [ "$key" = e2e ]; then cmd="$cmd --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }} --no-deps"; fi
             echo "::group::$key: $cmd"
             bash -c "$cmd"
             echo "::endgroup::"

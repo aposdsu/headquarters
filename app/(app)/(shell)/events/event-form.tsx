@@ -45,7 +45,13 @@ import {
 } from "@/lib/check-in-times";
 import { cn, within15s } from "@/lib/utils";
 import { Page } from "../../_shell/page-frame";
-import { create, finishImageUpload, startImageUpload, update } from "./actions";
+import {
+  create,
+  finishImageUpload,
+  linkPreview,
+  startImageUpload,
+  update,
+} from "./actions";
 import { CheckInFields, type WallTimes } from "./check-in-fields";
 import { NeedsJavaScript } from "./needs-javascript";
 
@@ -681,6 +687,7 @@ function FormBody({
                   onChange={edit(setDescription)}
                   placeholder="What to bring, where to meet, who to ask."
                   uploadImage={uploadImage}
+                  readPreview={linkPreview}
                 />
               </div>
             </div>

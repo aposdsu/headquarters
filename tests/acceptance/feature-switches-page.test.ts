@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The server side of the Feature switches page. Vitest + PGlite. The pages are
-// in feature-switches-page.spec.ts (Playwright).
+// in feature-switches-page.alone.spec.ts (Playwright).
 //
 // The interface these tests build to, in server/actions/feature-switches.ts:
 //
