@@ -20,7 +20,9 @@ import { cancelSignUp, saveNote, signUp } from "../actions";
 export type SignUpState =
   | { window: "open"; signedUp: boolean }
   | { window: "locked"; signedUp: boolean }
-  | { window: "not-open"; opens: string };
+  | { window: "not-open"; opens: string }
+  /** They can see the event, but it's for others to sign up for. */
+  | { window: "not-allowed" };
 
 type Note = { text: string; forEveryone: boolean };
 
@@ -50,7 +52,7 @@ export function SignUpActions({
   // with the action's answer and says the same. Kept beside the saved state
   // rather than remounting, so the buttons stay the same elements.
   const [justDid, setJustDid] = useState<boolean | null>(null);
-  const signedUp = justDid ?? (state.window !== "not-open" && state.signedUp);
+  const signedUp = justDid ?? ("signedUp" in state && state.signedUp);
   const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
 
@@ -107,7 +109,14 @@ export function SignUpActions({
   let status: ReactNode = null;
   let main: ReactNode = null;
   let noteButton = false;
-  if (state.window === "not-open") {
+  if (state.window === "not-allowed") {
+    status = (
+      <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
+        {/* Placeholder copy, not yet worded by the designer. */}
+        Only some people can sign up
+      </Status>
+    );
+  } else if (state.window === "not-open") {
     status = (
       <Status icon={<Clock aria-hidden className="text-fg-muted" />}>
         {state.opens}

@@ -1,5 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { type Reach } from "../lib/audience.ts";
 import { linkKind, type LinkKind } from "../lib/locations.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
@@ -222,16 +223,10 @@ export function mayJoinEvent(
 }
 
 /**
- * Who each account type, group and position reaches today, by
- * "account-type:id", "group:id" and "position:id": a member's own account
- * type this term, and the positions (and their groups) they hold this term.
- * `groupOf` gives each position's group.
+ * Who each account type, group and position reaches today: a member's own
+ * account type this term, and the positions (and their groups) they hold
+ * this term.
  */
-export type Reach = {
-  members: Map<string, Set<string>>;
-  groupOf: Map<string, string>;
-};
-
 export async function audienceReach(
   db: Database,
   termId: string | null,
@@ -277,46 +272,6 @@ export async function audienceReach(
     add(`group:${group}`, h.memberId);
   }
   return reach;
-}
-
-/** The audience's choices as reach keys. */
-export const audienceKeys = (a: EventAudience) => [
-  ...a.accountTypeIds.map((id) => `account-type:${id}`),
-  ...a.groupIds.map((id) => `group:${id}`),
-  ...a.positionIds.map((id) => `position:${id}`),
-];
-
-/** Everyone an audience reaches today. */
-export function reached(reach: Reach, audience: EventAudience): Set<string> {
-  return new Set(
-    audienceKeys(audience).flatMap((k) => [...(reach.members.get(k) ?? [])]),
-  );
-}
-
-/**
- * The sign-up choices that reach people who can't see the event, as reach
- * keys. A choice is inside when it's chosen for who can see it too, when it's
- * a position in a group chosen there, or when everyone it reaches today can
- * see it. One that reaches nobody yet is outside unless it's chosen there.
- */
-export function outsideWhoCanSee(
-  reach: Reach,
-  whoCanSee: "everyone" | EventAudience,
-  whoCanSignUp: "everyone-who-can-see" | EventAudience,
-): string[] {
-  if (whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see") {
-    return [];
-  }
-  const seeKeys = new Set(audienceKeys(whoCanSee));
-  const seers = reached(reach, whoCanSee);
-  return audienceKeys(whoCanSignUp).filter((k) => {
-    if (seeKeys.has(k)) return false;
-    const [kind, id] = k.split(":") as [string, string];
-    const group = kind === "position" ? reach.groupOf.get(id) : undefined;
-    if (group && seeKeys.has(`group:${group}`)) return false;
-    const people = [...(reach.members.get(k) ?? [])];
-    return people.length === 0 || people.some((m) => !seers.has(m));
-  });
 }
 
 /** Whether there's room for one more volunteer chair. */

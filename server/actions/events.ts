@@ -19,13 +19,12 @@ import {
   requirements,
   type EventAudience,
 } from "../db/schema.ts";
+import { audienceKeys, outsideWhoCanSee } from "../../lib/audience.ts";
 import {
-  audienceKeys,
   audienceReach,
   canEditEvent,
   canSeeEvent,
   mayJoinEvent,
-  outsideWhoCanSee,
   fromWallClock,
   getEvent,
   hasRoomToVolunteer,

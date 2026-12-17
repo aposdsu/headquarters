@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -28,12 +29,20 @@ import {
 } from "@/components/rich-text-editor";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
+import { MemberAvatar } from "@/components/ui/avatar";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TimePicker, type TimeOption } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
+import {
+  audienceKeys,
+  outsideWhoCanSee,
+  reached,
+  type Audience,
+  type Reach,
+} from "@/lib/audience";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
 import type { UploadSettings } from "@/lib/uploads";
@@ -68,8 +77,30 @@ export type EventValues = {
   attendanceLimit: number | null;
   signUpsOpen: When | null;
   signUpsLock: When | null;
+  whoCanSee: "everyone" | Audience;
+  whoCanSignUp: "everyone-who-can-see" | Audience;
 };
 type CreditValue = { requirementId: string; credit: string };
+
+/** An account type, group or position "Only some people" can choose. */
+export type AudienceChoice = PickableMember & {
+  kind: "account-type" | "group" | "position";
+};
+
+/** Someone on the list now, with the reach keys that include them. */
+type SignedUp = {
+  id: string;
+  name: string;
+  initials: string;
+  accountType: string;
+  keys: string[];
+};
+
+const KEY_OF = {
+  "account-type": "accountTypeIds",
+  group: "groupIds",
+  position: "positionIds",
+} as const;
 
 const LISTS = [
   {
@@ -145,9 +176,17 @@ function check(v: {
   volunteerChairs: string;
   attendanceLimit: string;
   typos: Set<string>;
+  seeEmpty: boolean;
+  signEmpty: boolean;
+  /** The first sign-up choice outside who can see it, saying why. */
+  outside: string | undefined;
 }): Errors {
   const errors: Errors = {};
   if (!v.title.trim()) errors.title = "Add a title.";
+  // Placeholder copy, not yet worded by the designer.
+  if (v.seeEmpty) errors.whoCanSee = "Choose who can see it.";
+  if (v.signEmpty) errors.whoCanSignUp = "Choose who can sign up.";
+  else if (v.outside) errors.whoCanSignUp = v.outside;
   if (v.typos.size) errors.times = TIME_TYPO;
   else if (v.end.date < v.start.date) errors.ends = END_DATE_BEFORE;
   else if (!v.allDay && between(v.start, v.end) <= 0) {
@@ -189,6 +228,11 @@ type FormProps = {
   people: PickableMember[];
   /** How many members "Everyone in the chapter" is. */
   covers: number;
+  audienceChoices: AudienceChoice[];
+  /** Who each choice reaches today, and each position's group. */
+  reach: { members: Record<string, string[]>; groupOf: Record<string, string> };
+  /** Everyone signed up now, when editing. */
+  signedUp: SignedUp[];
   /** The chapter's today, "yyyy-mm-dd". */
   today: string;
   timeZone: string;
@@ -214,6 +258,9 @@ function FormBody({
   requirements,
   people,
   covers,
+  audienceChoices,
+  reach: reachData,
+  signedUp,
   today,
   timeZone,
   timeZoneLabel,
@@ -259,6 +306,17 @@ function FormBody({
   const [signUpsLock, setSignUpsLock] = useState<When>(
     initial.signUpsLock ?? { date: "", time: null },
   );
+  const idsOf = (a: Audience | string) =>
+    typeof a === "string"
+      ? []
+      : [...a.accountTypeIds, ...a.groupIds, ...a.positionIds];
+  const [seeSome, setSeeSome] = useState(initial.whoCanSee !== "everyone");
+  const [seeIds, setSeeIds] = useState(() => idsOf(initial.whoCanSee));
+  const [signSome, setSignSome] = useState(
+    initial.whoCanSignUp !== "everyone-who-can-see",
+  );
+  const [signIds, setSignIds] = useState(() => idsOf(initial.whoCanSignUp));
+  const [confirming, setConfirming] = useState<SignedUp[] | null>(null);
   const [typos, setTypos] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
@@ -295,6 +353,43 @@ function FormBody({
     toFocus.current = null;
   }, [lists]);
 
+  // Who can see it and who can sign up, as the form has them now.
+  const reach: Reach = useMemo(
+    () => ({
+      members: new Map(
+        Object.entries(reachData.members).map(([k, ids]) => [k, new Set(ids)]),
+      ),
+      groupOf: new Map(Object.entries(reachData.groupOf)),
+    }),
+    [reachData],
+  );
+  const choiceById = new Map(audienceChoices.map((c) => [c.id, c]));
+  const toAudience = (ids: string[]): Audience => {
+    const a: Audience = { accountTypeIds: [], groupIds: [], positionIds: [] };
+    for (const id of ids) {
+      const c = choiceById.get(id);
+      if (c) a[KEY_OF[c.kind]].push(id);
+    }
+    return a;
+  };
+  const whoCanSee = seeSome ? toAudience(seeIds) : ("everyone" as const);
+  const whoCanSignUp = signSome
+    ? toAudience(signIds)
+    : ("everyone-who-can-see" as const);
+  const plural = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
+  const seeCovers =
+    whoCanSee === "everyone" ? covers : reached(reach, whoCanSee).size;
+  // The sign-up choices outside who can see it, each with why.
+  const outside = Object.fromEntries(
+    outsideWhoCanSee(reach, whoCanSee, whoCanSignUp).map((key) => {
+      const id = key.slice(key.indexOf(":") + 1);
+      return [
+        id,
+        `${choiceById.get(id)?.name ?? "They"} can't see this event. Add them to who can see it first.`,
+      ];
+    }),
+  );
+
   const values = {
     title,
     start,
@@ -305,6 +400,9 @@ function FormBody({
     volunteerChairs,
     attendanceLimit,
     typos,
+    seeEmpty: seeSome && seeIds.length === 0,
+    signEmpty: signSome && signIds.length === 0,
+    outside: Object.values(outside)[0],
   };
   // Checked on save, then on each change once shown.
   const errors: Errors = checked ? { ...check(values), ...refused } : refused;
@@ -384,6 +482,31 @@ function FormBody({
       document.getElementById(fieldFor(first))?.focus();
       return;
     }
+    // Narrowing who can sign up asks first, naming who's left out; they
+    // keep their spot.
+    const leftOut = saved ? newlyLeftOut() : [];
+    if (leftOut.length) {
+      setConfirming(leftOut);
+      return;
+    }
+    await send();
+  }
+
+  /** People on the list the new audience leaves out who the saved one let in. */
+  function newlyLeftOut(): SignedUp[] {
+    const who = (see: typeof whoCanSee, sign: typeof whoCanSignUp) => {
+      const audience = sign !== "everyone-who-can-see" ? sign : see;
+      if (audience === "everyone") return () => true;
+      const keys = new Set(audienceKeys(audience));
+      return (p: SignedUp) => p.keys.some((k) => keys.has(k));
+    };
+    const before = who(initial.whoCanSee, initial.whoCanSignUp);
+    const after = who(whoCanSee, whoCanSignUp);
+    return signedUp.filter((p) => before(p) && !after(p));
+  }
+
+  async function send() {
+    setConfirming(null);
     setSaving(true);
     const credit = (rows: Row[]) =>
       rows.map((r) => ({
@@ -411,6 +534,8 @@ function FormBody({
       attendanceLimit: attendanceLimit.trim() ? Number(attendanceLimit) : null,
       signUpsOpen: signUpsOpen.date ? wall(signUpsOpen) : null,
       signUpsLock: signUpsLock.date ? wall(signUpsLock) : null,
+      whoCanSee,
+      whoCanSignUp,
     };
     try {
       const result = await within15s(
@@ -672,18 +797,101 @@ function FormBody({
           <div className="flex min-w-0 flex-col gap-8">
             <section className="flex flex-col gap-4">
               <h2 className={TYPE.sectionTitle}>Who can see and sign up</h2>
-              {/* Every event is for everyone until audiences can be chosen,
-                  so these show the one choice there is. */}
-              <Choice
+              <Field
+                id="event-whoCanSee"
                 label="Who can see it"
-                value="Everyone in the chapter"
-                below="Every member can see it and its details."
-              />
-              <Choice
+                below={
+                  seeSome
+                    ? "Only the account types, groups and positions you choose."
+                    : "Every member can see it and its details."
+                }
+                error={errors.whoCanSee}
+              >
+                {(props) => (
+                  <Select
+                    {...props}
+                    value={seeSome ? "some" : "everyone"}
+                    onChange={(v) => {
+                      setSeeSome(v === "some");
+                      setChanged(true);
+                    }}
+                    options={[
+                      { value: "everyone", label: "Everyone in the chapter" },
+                      { value: "some", label: "Only some people" },
+                    ]}
+                    error={errors.whoCanSee}
+                  />
+                )}
+              </Field>
+              {seeSome && (
+                <div>
+                  <MemberPicker
+                    members={audienceChoices}
+                    chosen={seeIds}
+                    onChange={edit(setSeeIds)}
+                    label="Who can see it: account types, groups and positions"
+                    title="Who can see it"
+                    placeholder="Search account types, groups and positions"
+                    chosenDetail
+                  />
+                  <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                    Covers {plural(seeCovers)}
+                  </p>
+                </div>
+              )}
+              <Field
+                id="event-whoCanSignUp"
                 label="Who can sign up"
-                value="Everyone who can see it"
-                below={`Anyone who can see it can sign up. Covers ${covers} ${covers === 1 ? "member" : "members"}.`}
-              />
+                below={
+                  signSome
+                    ? "Others can see the event but can't sign up."
+                    : seeSome
+                      ? "Anyone who can see it can sign up."
+                      : `Anyone who can see it can sign up. Covers ${plural(seeCovers)}.`
+                }
+                error={
+                  signSome && signIds.length ? undefined : errors.whoCanSignUp
+                }
+              >
+                {(props) => (
+                  <Select
+                    {...props}
+                    value={signSome ? "some" : "everyone"}
+                    onChange={(v) => {
+                      setSignSome(v === "some");
+                      setChanged(true);
+                    }}
+                    options={[
+                      { value: "everyone", label: "Everyone who can see it" },
+                      { value: "some", label: "Only some people" },
+                    ]}
+                    error={
+                      signSome && signIds.length
+                        ? undefined
+                        : errors.whoCanSignUp
+                    }
+                  />
+                )}
+              </Field>
+              {signSome && (
+                <div>
+                  <MemberPicker
+                    members={audienceChoices}
+                    chosen={signIds}
+                    onChange={edit(setSignIds)}
+                    label="Who can sign up: account types, groups and positions"
+                    title="Who can sign up"
+                    placeholder="Search account types, groups and positions"
+                    chosenDetail
+                    errors={outside}
+                  />
+                  {signIds.length > 0 && (
+                    <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                      Covers {plural(reached(reach, toAudience(signIds)).size)}
+                    </p>
+                  )}
+                </div>
+              )}
             </section>
 
             <section className="flex flex-col gap-4">
@@ -840,6 +1048,51 @@ function FormBody({
           {buttons(true)}
         </div>
 
+        <Dialog
+          open={confirming !== null}
+          onOpenChange={(open) => !open && setConfirming(null)}
+        >
+          <DialogContent
+            title="Save these changes?"
+            description={
+              confirming &&
+              (confirming.length === 1
+                ? "1 person on the list isn't in the new audience. They keep their spot unless you take them off the list."
+                : `${confirming.length} people on the list aren't in the new audience. They keep their spot unless you take them off the list.`)
+            }
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button variant="primary" busy={saving} onClick={send}>
+                  {saving ? "Saving…" : "Save changes"}
+                </Button>
+              </>
+            }
+          >
+            <ul className="overflow-hidden rounded-md border border-border-default">
+              {confirming?.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex items-center gap-3 border-border-muted px-4 py-3 not-first:border-t"
+                >
+                  <MemberAvatar initials={p.initials} size={32} />
+                  <span className="min-w-0">
+                    <span className={cn(TYPE.itemTitle, "block truncate")}>
+                      {p.name}
+                    </span>
+                    {p.accountType && (
+                      <span className={cn("block text-fg-muted", TYPE.small)}>
+                        {p.accountType}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </DialogContent>
+        </Dialog>
         <Dialog open={leaving} onOpenChange={setLeaving}>
           <DialogContent
             title="Leave without saving?"
@@ -858,38 +1111,6 @@ function FormBody({
         </Dialog>
       </form>
     </Page>
-  );
-}
-
-/** A select with one choice, shown as the chosen option and its description. */
-function Choice({
-  label,
-  value,
-  below,
-}: {
-  label: string;
-  value: string;
-  below: string;
-}) {
-  const id = useId();
-  return (
-    <div>
-      <p id={`${id}-label`} className="font-semibold">
-        {label}
-      </p>
-      <div
-        role="textbox"
-        aria-readonly
-        aria-labelledby={`${id}-label`}
-        aria-describedby={`${id}-below`}
-        className={cn(fieldClass(), "mt-2 flex items-center")}
-      >
-        {value}
-      </div>
-      <p id={`${id}-below`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
-        {below}
-      </p>
-    </div>
   );
 }
 
