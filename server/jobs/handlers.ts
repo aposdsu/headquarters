@@ -29,6 +29,10 @@ import {
 } from "../email-change.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
+import {
+  checkGoogleCalendarsDaily,
+  googleCalendarHandlers,
+} from "../google/calendar-sync.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
@@ -69,6 +73,8 @@ export const handlers: Handlers = {
   ...meterAlertHandlers(),
   // The email when the nightly backup is overdue.
   ...backupOverdueHandlers(),
+  // The chapter's Google calendars and their events, kept in line with HQ.
+  ...googleCalendarHandlers(),
 };
 
 export type DailyTask = (ctx: {
@@ -90,6 +96,8 @@ export const dailyTasks: DailyTask[] = [
   checkBackupAge(createErrorClient(process.env)),
   // Members' busy times for the free-time heat map, read again.
   async ({ db }) => void (await refreshAllBusyTimes(db)),
+  // Anything changed in the chapter's Google calendars, put back.
+  checkGoogleCalendarsDaily(),
 
   // Failure notices that arrived since the last check.
   createBounceCheckTask(),
