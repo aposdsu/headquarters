@@ -285,10 +285,10 @@ export function Ledger({
                       <td className="px-3 py-2 whitespace-nowrap lg:px-4">
                         {e.category}
                       </td>
-                      <td className="px-4 py-2 text-right tabular-nums max-lg:hidden">
+                      <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
                         {out ? "–" : money(e.amountCents)}
                       </td>
-                      <td className="px-4 py-2 text-right tabular-nums max-lg:hidden">
+                      <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
                         {out ? money(e.amountCents) : "–"}
                       </td>
                       <td className="px-4 py-2 max-lg:hidden">
@@ -305,14 +305,14 @@ export function Ledger({
                     Total
                   </th>
                   <td className="px-3 py-2 lg:px-4" />
-                  <td className="px-3 py-2 text-right tabular-nums lg:hidden">
+                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums lg:hidden">
                     {money(v.netCents)}
                   </td>
                   <td className="px-3 py-2 lg:px-4" />
-                  <td className="px-4 py-2 text-right tabular-nums max-lg:hidden">
+                  <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
                     {money(v.inCents)}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums max-lg:hidden">
+                  <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
                     {money(v.outCents)}
                   </td>
                   <td className="max-lg:hidden" />
