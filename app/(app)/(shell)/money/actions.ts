@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import * as dues from "@/server/actions/dues";
+import * as ledger from "@/server/actions/ledger";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -48,4 +49,29 @@ export async function editFee(input: unknown) {
 
 export async function removeFee(input: unknown) {
   return run(dues.removeFee, input);
+}
+
+export async function changeDues(input: unknown) {
+  return run(dues.changeDues, input);
+}
+
+export async function putBackDues(input: unknown) {
+  return run(dues.putBackDues, input);
+}
+
+export async function addEntry(input: unknown) {
+  return run(ledger.addEntry, input);
+}
+
+export async function editEntry(input: unknown) {
+  return run(ledger.editEntry, input);
+}
+
+export async function deleteEntry(input: unknown) {
+  return run(ledger.deleteEntry, input);
+}
+
+/** The file to save; nothing on the page changes, so nothing refreshes. */
+export async function downloadLedger(input: unknown) {
+  return ledger.downloadLedger(getDb(), await getRequestActor(), input);
 }

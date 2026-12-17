@@ -39,11 +39,11 @@ import {
 // only what they can before sending, and show the action's refusals under
 // the fields. Every money dialog with fields is the 640px form dialog.
 
-const WIDE = "md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]";
+export const WIDE = "md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]";
 // Placeholder copy, not yet worded by the designer.
 const MEMBER_ERROR = "Choose a member.";
 // Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't save. Try again.";
+export const FAILED = "Couldn't save. Try again.";
 
 /** A member the dialogs can pick, with what they owe in dues and fees. */
 export type PayableMember = PickableMember & {
@@ -54,7 +54,7 @@ export type PayableMember = PickableMember & {
 type Result = ActionResult<unknown>;
 
 /** The refusal's words for each field, or throws for anything that isn't one. */
-function refusals(result: Result): Record<string, string | undefined> {
+export function refusals(result: Result): Record<string, string | undefined> {
   if (result.ok) return {};
   if (result.error !== "invalid-input") {
     throw new Error(result.error);
@@ -74,7 +74,7 @@ function ChosenMember({ member }: { member: PickableMember }) {
   );
 }
 
-function DateInput({
+export function DateInput({
   id,
   value,
   onChange,

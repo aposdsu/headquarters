@@ -5,7 +5,12 @@ import { eq, inArray } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { events, eventSignUps, members } from "../../server/db/schema.ts";
+import {
+  events,
+  eventSignUps,
+  groups,
+  members,
+} from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import {
   createEvent,
@@ -874,13 +879,23 @@ test("Confirm the description editor's link popover adds a typed link with nothi
 const AUDIENCE_PICKER = "Search account types, groups and positions";
 
 async function pickAudience(page: Page, nth: number, name: string) {
+  // A sheet that is still closing (the previous pick's, or a select's) blocks
+  // pointer events on the page and swallows the click that opens this one.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const picker = page.getByPlaceholder(AUDIENCE_PICKER).nth(nth);
   await click(picker);
-  await page.keyboard.type(name);
+  // On a phone the sheet opens with focus on its Close button, so type into
+  // the sheet's own search field when there is one.
+  const sheetSearch = page.getByRole("dialog").getByRole("combobox");
+  if (isPhone(page)) await expect(sheetSearch.last()).toBeVisible();
+  if (await sheetSearch.count()) await sheetSearch.last().fill(name);
+  else await page.keyboard.type(name);
   await click(page.getByRole("option", { name: new RegExp(name) }).first());
   const done = page.getByRole("button", { name: "Done" });
-  if (isPhone(page) && (await done.isVisible())) await click(done);
-  else await page.keyboard.press("Escape");
+  if (isPhone(page) && (await done.isVisible())) {
+    await click(done);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } else await page.keyboard.press("Escape");
 }
 
 const audienceSelect = (page: Page, label: string) =>
@@ -1153,6 +1168,37 @@ test("Confirm saving an audience change nobody on the list is affected by opens 
   ).toHaveCount(0);
 });
 
+test("Confirm saving an audience that holds a group removed after the form opened shows an error on who can see it and saves nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const name = `Doomed group ${t}`;
+  const [group] = await getDb().insert(groups).values({ name }).returning();
+  const id = await makeAudienceEvent({ title: `Removed group ${t}` });
+
+  await openEdit(page, id);
+  await choose(audienceSelect(page, "Who can see it"), "Only some people");
+  await pickAudience(page, 0, name);
+  await expect(page.getByText(name).first()).toBeVisible();
+
+  // Removed by someone else while this form is open.
+  await getDb()
+    .update(groups)
+    .set({ deletedAt: new Date() })
+    .where(eq(groups.id, group!.id));
+  await click(page.getByRole("button", { name: "Save changes" }));
+
+  await expect(audienceSelect(page, "Who can see it")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await shot(page, testInfo, "audience-removed-group");
+  await expect(page).toHaveURL(/\/edit$/);
+  expect((await getEvent(getDb(), id))!.whoCanSee).toBe("everyone");
+});
+
 // ---- submitting attendance ------------------------------------------------------
 //
 // What these tests expect on the event page once the event has ended:
@@ -1386,6 +1432,157 @@ test("Confirm a closed event shows Closed and no way to send or edit attendance"
     await shot(page, testInfo, "closed-event");
   } finally {
     await context.close();
+  }
+});
+
+// ---- attendance limits --------------------------------------------------------
+//
+// An event's attendance limit caps its list. The page says how many spots are
+// taken, turns "Sign up" into a full state when none are left, and a sign-up
+// that loses the race for the last spot is refused in words that say the event
+// is full. The waiting list is a later feature, so these tests don't look for
+// it. The server rules (numbers, notes, raising the limit) are in
+// events.test.ts.
+
+const FULL = /\bfull\b/i;
+const visible = (l: Locator) => l.filter({ visible: true }).first();
+
+/** Puts members straight on an event's list, as the sign-up action does. */
+async function signUpAll(eventId: string, memberIds: string[]) {
+  for (const memberId of memberIds) {
+    const r = await signUpForEvent(getDb(), { memberId }, { id: eventId });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+  }
+}
+
+const newPeople = (t: string, count: number) =>
+  Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      makeMember({ lastName: `Limit${t}${i}` }),
+    ),
+  );
+
+test("Confirm an event with spots left shows how many are taken and lets a member sign up, and once it is full the page says so and offers no Sign up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent({ attendanceLimit: 2 });
+  const [early] = await newPeople(ev.t, 1);
+  await signUpAll(ev.id, [early!.id]);
+  const { context, page } = await asNewMember(browser, {
+    lastName: `Joiner${ev.t}`,
+  });
+  try {
+    await page.goto(`/events/${ev.id}`);
+    await expect(visible(page.getByText("1 of 2 signed up"))).toBeVisible();
+    await expect(visible(control(page, "Sign up"))).toBeVisible();
+    await expect(visible(page.getByText(FULL))).toHaveCount(0);
+    await shot(page, testInfo, "spots-left");
+
+    const [last] = await newPeople(`${ev.t}z`, 1);
+    await signUpAll(ev.id, [last!.id]);
+    await page.reload();
+    await expect(visible(page.getByText("2 of 2 signed up"))).toBeVisible();
+    await expect(visible(page.getByText(FULL))).toBeVisible();
+    await expect(
+      control(page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "event-full");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a member whose page was open when the last spot went is refused with a message that the event is full, and is not on the list", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent({ attendanceLimit: 2 });
+  const [early, taker] = await newPeople(ev.t, 2);
+  await signUpAll(ev.id, [early!.id]);
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Slow${ev.t}`,
+  });
+  try {
+    await page.goto(`/events/${ev.id}`);
+    await expect(visible(control(page, "Sign up"))).toBeVisible();
+    // Someone else takes the last spot while this page still shows one.
+    await signUpAll(ev.id, [taker!.id]);
+    await click(control(page, "Sign up").first());
+    await expect(visible(page.getByText(FULL))).toBeVisible();
+    await expect(page.getByText("You're signed up")).toHaveCount(0);
+    const rows = await getDb()
+      .select()
+      .from(eventSignUps)
+      .where(eq(eventSignUps.eventId, ev.id));
+    expect(rows.map((r) => r.memberId)).not.toContain(member.id);
+    expect(rows).toHaveLength(2);
+    await shot(page, testInfo, "refused-event-full");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a member who cancels from a full event frees a spot, and the next member signs up from the page", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent({ attendanceLimit: 2 });
+  const [other] = await newPeople(ev.t, 1);
+  const leaver = await asNewMember(browser, { lastName: `Leaver${ev.t}` });
+  const next = await asNewMember(browser, { lastName: `Next${ev.t}` });
+  try {
+    await leaver.page.goto(`/events/${ev.id}`);
+    await click(control(leaver.page, "Sign up").first());
+    await expect(
+      leaver.page.getByText("You're signed up").first(),
+    ).toBeVisible();
+    await signUpAll(ev.id, [other!.id]);
+
+    await next.page.goto(`/events/${ev.id}`);
+    await expect(visible(next.page.getByText(FULL))).toBeVisible();
+    await expect(
+      control(next.page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+
+    await click(control(leaver.page, "Cancel sign-up").first());
+    await expect(visible(control(leaver.page, "Sign up"))).toBeVisible();
+
+    await next.page.reload();
+    await expect(
+      visible(next.page.getByText("1 of 2 signed up")),
+    ).toBeVisible();
+    await click(control(next.page, "Sign up").first());
+    await expect(next.page.getByText("You're signed up").first()).toBeVisible();
+    await expect(
+      visible(next.page.getByText("2 of 2 signed up")),
+    ).toBeVisible();
+    await shot(next.page, testInfo, "spot-freed-and-taken");
+  } finally {
+    await leaver.context.close();
+    await next.context.close();
+  }
+});
+
+test("Confirm two members racing for the last spot at the same moment on the real database get exactly one, every time", async () => {
+  // Several rounds: a check made before the event is locked would let both in
+  // on some of them.
+  for (let round = 0; round < 6; round++) {
+    const ev = await makeSignUpEvent({ attendanceLimit: 1 });
+    const [a, b] = await newPeople(`${ev.t}r${round}`, 2);
+    const results = await Promise.all(
+      [a!, b!].map((m) =>
+        signUpForEvent(getDb(), { memberId: m.id }, { id: ev.id }),
+      ),
+    );
+    expect(
+      results.filter((r) => r.ok),
+      `round ${round}: ${JSON.stringify(results)}`,
+    ).toHaveLength(1);
+    const refused = results.find((r) => !r.ok);
+    expect(JSON.stringify(refused)).toMatch(FULL);
+    const rows = await getDb()
+      .select()
+      .from(eventSignUps)
+      .where(eq(eventSignUps.eventId, ev.id));
+    expect(rows.filter((r) => r.cancelledAt === null)).toHaveLength(1);
   }
 });
 
@@ -1738,5 +1935,207 @@ test.describe("Repeating events", () => {
       await heading("Edit event");
       await expect(label()).toHaveCount(0);
     }
+  });
+
+  // ---- narrowing who can sign up on a date of a series ----------------------------
+
+  /**
+   * A series of three dates with sign-ups on chosen dates (by index), each by a
+   * member of the type that leaves or the one that stays. Returns the series,
+   * the names of who is on the list, and a way to narrow who can sign up from
+   * the second date's form up to the point the scope question is on screen.
+   */
+  async function narrowingWorld(
+    signed: Record<string, { on: number[]; stays?: boolean }>,
+  ) {
+    const t = tag();
+    const series = await makeSeries();
+    const stays = await makeAccountType(`Stays ${t}`);
+    const leaves = await makeAccountType(`Leaves ${t}`);
+    const names: Record<string, string> = {};
+    for (const [key, who] of Object.entries(signed)) {
+      names[key] = `${key}${t}`;
+      const member = await makeMember({
+        lastName: names[key],
+        typeId: who.stays ? stays.id : leaves.id,
+      });
+      for (const date of who.on) {
+        const r = await signUpForEvent(
+          getDb(),
+          { memberId: member.id },
+          { id: series.ids[date]! },
+        );
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+      }
+    }
+    const scopeQuestion = (page: Page) =>
+      page.getByRole("dialog", { name: "Change which events?" });
+    const confirmation = (page: Page) =>
+      page.getByRole("dialog", { name: "Save these changes?" });
+    /** Narrows who can sign up on the second date and presses Save changes. */
+    async function narrow(page: Page) {
+      await openEdit(page, series.ids[1]!);
+      await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+      await pickAudience(page, 0, stays.name);
+      await click(page.getByRole("button", { name: "Save changes" }));
+      // A date of a series asks which events first, and nothing else yet.
+      await expect(scopeQuestion(page)).toBeVisible();
+      await expect(confirmation(page)).toHaveCount(0);
+    }
+    /** Chooses a scope in the question and presses its Save changes. */
+    async function chooseScope(page: Page, scope: RegExp) {
+      const question = scopeQuestion(page);
+      await click(question.getByRole("radio", { name: scope }));
+      await click(question.getByRole("button", { name: "Save changes" }));
+    }
+    const signUpAudiences = async () =>
+      Promise.all(
+        series.ids.map(
+          async (id) => (await getEvent(getDb(), id))!.whoCanSignUp,
+        ),
+      );
+    const activeSignUps = async () =>
+      (await getDb().select().from(eventSignUps)).filter(
+        (r) => series.ids.includes(r.eventId) && r.cancelledAt === null,
+      ).length;
+    return {
+      ...series,
+      names,
+      narrow,
+      chooseScope,
+      confirmation,
+      signUpAudiences,
+      activeSignUps,
+    };
+  }
+
+  /** How many times a name is written in the dialog. */
+  async function timesListed(dialog: Locator, name: string) {
+    return ((await dialog.textContent()) ?? "").split(name).length - 1;
+  }
+
+  test("Confirm narrowing who can sign up for one date of a series with This event chosen lists only the people signed up on that date", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const w = await narrowingWorld({
+      Inside: { on: [0, 1, 2], stays: true },
+      Earlier: { on: [0] },
+      Edited: { on: [1] },
+      Later: { on: [2] },
+    });
+    await w.narrow(page);
+    await w.chooseScope(page, /^This event/);
+
+    const dialog = w.confirmation(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      /1 person on the list isn't in the new audience\./,
+    );
+    await expect(dialog).toContainText(w.names.Edited!);
+    for (const other of ["Inside", "Earlier", "Later"]) {
+      await expect(dialog).not.toContainText(w.names[other]!);
+    }
+    await shot(page, testInfo, "series-this-event-confirmation");
+
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toHaveCount(0);
+    expect(await w.signUpAudiences()).toEqual(
+      Array(3).fill("everyone-who-can-see"),
+    );
+  });
+
+  test("Confirm narrowing who can sign up with All events chosen lists everyone signed up on any date once each, and Cancel saves nothing", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const w = await narrowingWorld({
+      Inside: { on: [0, 1, 2], stays: true },
+      Earlier: { on: [0] },
+      Both: { on: [1, 2] },
+      Later: { on: [2] },
+    });
+    await w.narrow(page);
+    await w.chooseScope(page, /^All events/);
+
+    const dialog = w.confirmation(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      /3 people on the list aren't in the new audience\./,
+    );
+    for (const name of ["Earlier", "Both", "Later"]) {
+      expect(await timesListed(dialog, w.names[name]!)).toBe(1);
+    }
+    await expect(dialog).not.toContainText(w.names.Inside!);
+    await shot(page, testInfo, "series-all-events-confirmation");
+
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toHaveCount(0);
+    expect(await w.signUpAudiences()).toEqual(
+      Array(3).fill("everyone-who-can-see"),
+    );
+    expect(await w.activeSignUps()).toBe(7);
+  });
+
+  test("Confirm narrowing who can sign up with This and following events chosen lists the edited date's and later dates' sign-ups and leaves out earlier dates", async ({
+    context,
+    page,
+  }) => {
+    await signIn(context, SEEDED.exec);
+    const w = await narrowingWorld({
+      Inside: { on: [0, 1, 2], stays: true },
+      Earlier: { on: [0] },
+      Edited: { on: [1] },
+      Both: { on: [1, 2] },
+    });
+    await w.narrow(page);
+    await w.chooseScope(page, /^This and following events/);
+
+    const dialog = w.confirmation(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      /2 people on the list aren't in the new audience\./,
+    );
+    expect(await timesListed(dialog, w.names.Edited!)).toBe(1);
+    expect(await timesListed(dialog, w.names.Both!)).toBe(1);
+    await expect(dialog).not.toContainText(w.names.Earlier!);
+    await expect(dialog).not.toContainText(w.names.Inside!);
+
+    // Saving keeps everyone's spot and changes the edited date and the later one.
+    await click(dialog.getByRole("button", { name: "Save changes" }));
+    await expect(
+      page.getByText("Saved.").filter({ visible: true }),
+    ).toBeVisible();
+    const [first, second, third] = await w.signUpAudiences();
+    expect(first).toBe("everyone-who-can-see");
+    expect(second).not.toBe("everyone-who-can-see");
+    expect(third).not.toBe("everyone-who-can-see");
+    expect(await w.activeSignUps()).toBe(7);
+  });
+
+  test("Confirm narrowing who can sign up for a date of a series opens no confirmation when nobody the change reaches is left out", async ({
+    context,
+    page,
+  }) => {
+    await signIn(context, SEEDED.exec);
+    // The one person left out is on an earlier date, which This event doesn't reach.
+    const w = await narrowingWorld({
+      Inside: { on: [0, 1], stays: true },
+      Earlier: { on: [0] },
+    });
+    await w.narrow(page);
+    await w.chooseScope(page, /^This event/);
+
+    await expect(
+      page.getByText("Saved.").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(w.confirmation(page)).toHaveCount(0);
+    const [first, second, third] = await w.signUpAudiences();
+    expect(first).toBe("everyone-who-can-see");
+    expect(second).not.toBe("everyone-who-can-see");
+    expect(third).toBe("everyone-who-can-see");
+    expect(await w.activeSignUps()).toBe(3);
   });
 });

@@ -1,5 +1,5 @@
 {
-  "id": "0acc7f6d-ad0d-42c5-b93b-dd6d895094ce",
+  "id": "8631e3eb-5812-4060-99dc-daa07f0cc1cf",
   "prevId": "1db1640c-66fd-42e4-a30b-b59f6f610e6d",
   "version": "7",
   "dialect": "postgresql",
@@ -2555,55 +2555,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.hidden_chapter_calendars": {
-      "name": "hidden_chapter_calendars",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "calendar_id": {
-          "name": "calendar_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "hidden_chapter_calendars_member_id_members_id_fk": {
-          "name": "hidden_chapter_calendars_member_id_members_id_fk",
-          "tableFrom": "hidden_chapter_calendars",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "hidden_chapter_calendars_calendar_id_calendars_id_fk": {
-          "name": "hidden_chapter_calendars_calendar_id_calendars_id_fk",
-          "tableFrom": "hidden_chapter_calendars",
-          "tableTo": "calendars",
-          "columnsFrom": ["calendar_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "hidden_chapter_calendars_member_id_calendar_id_pk": {
-          "name": "hidden_chapter_calendars_member_id_calendar_id_pk",
-          "columns": ["member_id", "calendar_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.hidden_calendars": {
       "name": "hidden_calendars",
       "schema": "",
@@ -3212,8 +3163,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.member_calendar_views": {
-      "name": "member_calendar_views",
+    "public.member_dues": {
+      "name": "member_dues",
       "schema": "",
       "columns": {
         "member_id": {
@@ -3222,47 +3173,80 @@
           "primaryKey": false,
           "notNull": true
         },
-        "screen": {
-          "name": "screen",
+        "term_id": {
+          "name": "term_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "view": {
-          "name": "view",
-          "type": "text",
+        "changed_by_member_id": {
+          "name": "changed_by_member_id",
+          "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},
       "foreignKeys": {
-        "member_calendar_views_member_id_members_id_fk": {
-          "name": "member_calendar_views_member_id_members_id_fk",
-          "tableFrom": "member_calendar_views",
+        "member_dues_member_id_members_id_fk": {
+          "name": "member_dues_member_id_members_id_fk",
+          "tableFrom": "member_dues",
           "tableTo": "members",
           "columnsFrom": ["member_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "member_dues_term_id_terms_id_fk": {
+          "name": "member_dues_term_id_terms_id_fk",
+          "tableFrom": "member_dues",
+          "tableTo": "terms",
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "member_dues_changed_by_member_id_members_id_fk": {
+          "name": "member_dues_changed_by_member_id_members_id_fk",
+          "tableFrom": "member_dues",
+          "tableTo": "members",
+          "columnsFrom": ["changed_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
-        "member_calendar_views_member_id_screen_pk": {
-          "name": "member_calendar_views_member_id_screen_pk",
-          "columns": ["member_id", "screen"]
+        "member_dues_member_id_term_id_pk": {
+          "name": "member_dues_member_id_term_id_pk",
+          "columns": ["member_id", "term_id"]
         }
       },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "member_calendar_views_screen": {
-          "name": "member_calendar_views_screen",
-          "value": "\"member_calendar_views\".\"screen\" in ('phone', 'large')"
-        },
-        "member_calendar_views_view": {
-          "name": "member_calendar_views_view",
-          "value": "\"member_calendar_views\".\"view\" in ('list', 'day', 'week', 'month')"
+        "member_dues_cents": {
+          "name": "member_dues_cents",
+          "value": "\"member_dues\".\"cents\" >= 0"
         }
       },
       "isRLSEnabled": false

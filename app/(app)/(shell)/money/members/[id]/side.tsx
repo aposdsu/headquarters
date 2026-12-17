@@ -1,12 +1,13 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { actionBar, actionBarButton, sideButton } from "../../../groups/parts";
+import { ChangeDuesDialog, type ChangeableDues } from "../../change-dues";
 import { FeeDialog, PaymentDialog, type PayableMember } from "../../dialogs";
 
 // A member's account's right column: Record payment (in the sticky action
@@ -17,6 +18,7 @@ export function AccountSide({
   status,
   profile,
   today,
+  changeable,
 }: {
   member: PayableMember;
   email: string | null;
@@ -24,9 +26,12 @@ export function AccountSide({
   /** The profile's address, while profiles are switched on. */
   profile: string | null;
   today: string;
+  /** Dues not paid in full, which "Change dues…" can lower. */
+  changeable: ChangeableDues[];
 }) {
   const [paying, setPaying] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState(false);
   return (
     <>
       <div className={actionBar}>
@@ -70,6 +75,12 @@ export function AccountSide({
           <Plus aria-hidden />
           Add fee
         </Button>
+        {changeable.length > 0 && (
+          <Button className={cn(sideButton)} onClick={() => setChanging(true)}>
+            <Pencil aria-hidden />
+            Change dues…
+          </Button>
+        )}
         {profile && (
           <Link href={profile} className="px-3 py-2 text-link">
             View profile
@@ -83,6 +94,14 @@ export function AccountSide({
         today={today}
       />
       <FeeDialog open={adding} onOpenChange={setAdding} member={member} />
+      {changeable.length > 0 && (
+        <ChangeDuesDialog
+          open={changing}
+          onOpenChange={setChanging}
+          member={member}
+          dues={changeable}
+        />
+      )}
     </>
   );
 }

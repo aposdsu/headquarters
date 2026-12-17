@@ -20,6 +20,7 @@ import { getDb } from "@/server/db";
 import { mayManageGoogle } from "@/server/google/guard";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
+import { getUnrecordedFiles } from "@/server/storage/check";
 import { gigabytes } from "@/server/meter-alerts";
 import {
   startSystemPage,
@@ -138,9 +139,27 @@ async function Boxes() {
             <Jobs readings={readings} />
           </Reading>
         </Box>
-        <Box id="storage" title="File storage" aside="Cloudflare R2 free plan">
+        <Box
+          id="storage"
+          title="File storage"
+          aside={
+            viewer === "system-admin" ? (
+              <span className="flex items-center gap-2">
+                Cloudflare R2 free plan
+                <Link href="/system/files" className="text-link underline">
+                  Stored files
+                </Link>
+              </span>
+            ) : (
+              "Cloudflare R2 free plan"
+            )
+          }
+        >
           <Reading>
-            <Storage readings={readings} />
+            <Storage
+              readings={readings}
+              linksFiles={viewer === "system-admin"}
+            />
           </Reading>
         </Box>
         <Box
@@ -449,30 +468,59 @@ async function Jobs({ readings }: { readings: Readings }) {
 const percent = (s: { usedBytes: number; limitBytes: number }) =>
   Math.floor((s.usedBytes / s.limitBytes) * 100);
 
-async function Storage({ readings }: { readings: Readings }) {
-  const storage = await readings.storage;
+async function Storage({
+  readings,
+  linksFiles,
+}: {
+  readings: Readings;
+  /** The system admin can open Stored files; others see the count only. */
+  linksFiles: boolean;
+}) {
+  const [storage, unrecorded] = await Promise.all([
+    readings.storage,
+    getUnrecordedFiles(getDb()),
+  ]);
   if (!storage.read) {
     return <Unreadable name="Files stored" service="Cloudflare" />;
   }
   const over = storage.status === "over-limit";
   const near = storage.status === "near-limit";
   const figures = storageFigures(storage.usedBytes);
+  const missing = `${count(unrecorded.length)} ${unrecorded.length === 1 ? "file" : "files"} in R2 that HQ has no record of`;
   return (
-    <Meter
-      name="Files stored"
-      figures={figures}
-      spoken={figures}
-      used={storage.usedBytes}
-      limit={storage.limitBytes}
-      nearLimit={near}
-      overLimit={over}
-      note={near || over ? `${percent(storage)}% used` : "No monthly reset"}
-      extra={
-        near || over
-          ? "Past 10 GB, R2 charges about $0.015 per GB a month."
-          : undefined
-      }
-    />
+    <>
+      <Meter
+        name="Files stored"
+        figures={figures}
+        spoken={figures}
+        used={storage.usedBytes}
+        limit={storage.limitBytes}
+        nearLimit={near}
+        overLimit={over}
+        note={near || over ? `${percent(storage)}% used` : "No monthly reset"}
+        extra={
+          near || over
+            ? "Past 10 GB, R2 charges about $0.015 per GB a month."
+            : undefined
+        }
+      />
+      {unrecorded.length > 0 && (
+        <p
+          className={cn(
+            "border-t border-border-muted px-4 py-3 text-attention-fg",
+            TYPE.small,
+          )}
+        >
+          {linksFiles ? (
+            <Link href="/system/files?status=no-record" className="underline">
+              {missing}
+            </Link>
+          ) : (
+            missing
+          )}
+        </p>
+      )}
+    </>
   );
 }
 
