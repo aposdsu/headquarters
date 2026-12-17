@@ -537,6 +537,8 @@ export function FilesTable({
         {shown.length > 0 && (
           <div className="hidden lg:block">
             <Pagination
+              // Stored files grows every year, so it stops at 100 a page.
+              all={false}
               size={size}
               onSize={(s) => {
                 setSize(s);
