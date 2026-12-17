@@ -27,6 +27,7 @@ import {
   sendConfirmEmail,
   sendNoticeEmail,
 } from "../email-change.ts";
+import { POST_KIND, postScheduled } from "../actions/announcements.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import {
@@ -78,6 +79,8 @@ export const handlers: Handlers = {
   ...googleCalendarHandlers(),
   // A deleted file's object in R2, once the deletion has committed.
   [DELETE_OBJECT_KIND]: deleteStoredObject,
+  // A scheduled announcement, at its time.
+  [POST_KIND]: postScheduled,
 };
 
 export type DailyTask = (ctx: {

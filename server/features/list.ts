@@ -201,6 +201,14 @@ export const FEATURES = [
     covers: "Reports, starting with the Member details report and its CSV",
     paths: ["/reports"],
   },
+  {
+    name: "announcements",
+    label: "Announcements",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Announcements, Manage announcements, and announcements on home and in Search",
+    paths: ["/announcements"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];
