@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  CalendarOff,
   CalendarX,
   Ellipsis,
   Paperclip,
@@ -36,7 +37,13 @@ type CancelInfo = {
   events: number;
   people: { id: string; name: string; initials: string }[];
 };
-type DeleteInfo = { events: number; members: number; files: number };
+type DeleteInfo = {
+  events: number;
+  members: number;
+  files: number;
+  /** The Google calendars holding a copy of the events. */
+  googleCalendars: string[];
+};
 
 export type LifecycleEvent = {
   id: string;
@@ -46,6 +53,9 @@ export type LifecycleEvent = {
   inSeries: boolean;
   cancelled: boolean;
 };
+
+const list = (words: string[]) =>
+  new Intl.ListFormat("en", { type: "conjunction" }).format(words);
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
@@ -316,7 +326,7 @@ function DeleteChanges({ info }: { info: DeleteInfo }) {
     ...(info.events > 1
       ? [
           {
-            icon: <CalendarX aria-hidden />,
+            icon: <CalendarOff aria-hidden />,
             text: `${info.events} events are deleted`,
           },
         ]
@@ -331,6 +341,15 @@ function DeleteChanges({ info }: { info: DeleteInfo }) {
             icon: <Bell aria-hidden />,
             text: `${plural(info.members, "member gets", "members get")} a notification in HQ`,
             under: "And by email or push, if they turned it on.",
+          },
+        ]
+      : []),
+    ...(info.googleCalendars.length > 0
+      ? [
+          {
+            icon: <CalendarX aria-hidden />,
+            text: `It comes off the ${list(info.googleCalendars)} ${info.googleCalendars.length === 1 ? "calendar" : "calendars"} in Google`,
+            under: "Guests get Google's cancellation.",
           },
         ]
       : []),

@@ -193,8 +193,8 @@ export const scanCheckIn = defineAction({
       return result("expired");
     }
     const window = windowOf(row, at);
-    // A pass from just before closing finds it closed.
-    if (window.state !== "open") {
+    // A pass from just before closing finds it closed, and so does a cancelled event's.
+    if (row.cancelledAt || window.state !== "open") {
       return result("closed", { at: window.closesAt });
     }
 

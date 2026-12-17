@@ -34,6 +34,7 @@ import {
   events,
   eventSeries,
   eventSignUps,
+  googleEventCopies,
   groups,
   members,
   positions,
@@ -1347,9 +1348,9 @@ export const describeEventCancel = defineRead({
   },
 });
 
-/** The members signed up (a cancelled sign-up doesn't count) and the stored files of these events. */
+/** The members signed up (a cancelled sign-up doesn't count), the stored files and the Google calendars holding a copy of these events. */
 async function whatDeletingTakes(tx: Database, eventIds: string[]) {
-  if (!eventIds.length) return { signUps: [], files: [] };
+  if (!eventIds.length) return { signUps: [], files: [], googleCalendars: [] };
   const signUps = await tx
     .select({ eventId: eventSignUps.eventId, memberId: eventSignUps.memberId })
     .from(eventSignUps)
@@ -1369,7 +1370,18 @@ async function whatDeletingTakes(tx: Database, eventIds: string[]) {
         isNull(storedFiles.deletedAt),
       ),
     );
-  return { signUps, files };
+  const googleCalendars = (
+    await tx
+      .selectDistinct({ name: calendars.name })
+      .from(googleEventCopies)
+      .innerJoin(
+        calendars,
+        eq(calendars.googleCalendarId, googleEventCopies.googleCalendarId),
+      )
+      .where(inArray(googleEventCopies.eventId, eventIds))
+      .orderBy(asc(calendars.name))
+  ).map((c) => c.name);
+  return { signUps, files, googleCalendars };
 }
 
 /** What deleting would take, for the "Delete this event?" confirmation. */
@@ -1379,7 +1391,7 @@ export const describeEventDelete = defineRead({
   feature: FEATURE,
   run: async ({ db, actor, input }) => {
     const { dates } = await datesInScope(db, actor, input.id, input.applyTo);
-    const { signUps, files } = await whatDeletingTakes(
+    const { signUps, files, googleCalendars } = await whatDeletingTakes(
       db,
       dates.map((d) => d.id),
     );
@@ -1387,6 +1399,7 @@ export const describeEventDelete = defineRead({
       events: dates.length,
       members: new Set(signUps.map((s) => s.memberId)).size,
       files: files.length,
+      googleCalendars,
     };
   },
 });
@@ -1425,6 +1438,8 @@ export const deleteEvent = defineAction({
             },
           ],
           href: null,
+          // Placeholder copy, not yet worded by the designer.
+          email: { subject: `${date.title} on ${day} was deleted` },
         });
       }
     }
