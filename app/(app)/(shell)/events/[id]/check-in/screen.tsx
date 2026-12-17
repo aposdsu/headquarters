@@ -52,8 +52,9 @@ export function CheckInScreen({
   others: Person[];
 }) {
   const [screen, setScreen] = useState(initial);
-  const [receivedAt, setReceivedAt] = useState(() => Date.now());
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // Elapsed time on this device's monotonic clock, for the countdown.
+  const [receivedAt, setReceivedAt] = useState(() => performance.now());
+  const [nowMs, setNowMs] = useState(() => performance.now());
   const [place, setPlace] = useState<Place>("asking");
   const [full, setFull] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -75,7 +76,7 @@ export function CheckInScreen({
             })),
           };
         });
-        setReceivedAt(Date.now());
+        setReceivedAt(performance.now());
       }
     } catch {
       // A dropped request: the next refresh tries again.
@@ -118,7 +119,7 @@ export function CheckInScreen({
     return () => clearTimeout(next);
   }, [screen.code, refresh]);
   useEffect(() => {
-    const tick = setInterval(() => setNowMs(Date.now()), 1_000);
+    const tick = setInterval(() => setNowMs(performance.now()), 1_000);
     return () => clearInterval(tick);
   }, []);
 
