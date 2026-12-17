@@ -77,7 +77,8 @@ export function EventFilesField({
   return (
     <div>
       <p className="font-semibold">
-        Files <span className="font-normal text-fg-muted">(Optional)</span>
+        <span>Files</span>{" "}
+        <span className="font-normal text-fg-muted">(Optional)</span>
       </p>
       <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
         Flyers, documents, photos or links. Members who can see the event can

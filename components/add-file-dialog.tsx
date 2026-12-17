@@ -9,7 +9,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileRow, FileRows, type FileKind } from "@/components/file-row";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -17,7 +17,12 @@ import { fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
-import { fileSize, linkDetail, uploadDetail } from "@/lib/file-detail";
+import {
+  fileKind,
+  fileSize,
+  linkDetail,
+  uploadDetail,
+} from "@/lib/file-detail";
 import { prepareUpload } from "@/lib/prepare-upload";
 import type { Level, UploadSettings } from "@/lib/uploads";
 import { cn, within15s } from "@/lib/utils";
@@ -505,13 +510,13 @@ export function UploadRow({
       <FileRow
         kind={kind}
         name={row.name}
-        detail={`${fileSize(row.loaded)} of ${fileSize(row.total)}`}
+        detail={`${fileKind(row.contentType)} · ${fileSize(row.loaded)} of ${fileSize(row.total)}`}
         thumbnail={row.thumbnail}
         actions={
           <Button
             variant="invisible"
             size="icon"
-            aria-label={`Cancel ${row.name}`}
+            aria-label={`Stop uploading ${row.name}`}
             onClick={onRemove}
           >
             <X aria-hidden className="text-fg-muted" />
@@ -565,6 +570,13 @@ function LinkSide({
   onType: (value: string) => void;
   onCheck: (value: string) => void;
 }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Runs `then` once typing has paused for a second; null just cancels. */
+  const later = (then: (() => unknown) | null) => {
+    clearTimeout(timer.current);
+    if (then) timer.current = setTimeout(then, 1_000);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <div>
       <label htmlFor="add-file-link" className="block font-semibold">
@@ -585,22 +597,21 @@ function LinkSide({
           onChange={(e) => {
             const value = e.target.value;
             onType(value);
-            // A whole address arriving at once (dropped, autofilled) is
-            // checked as a paste is; typed ones wait for the field to blur.
-            if (
-              value.length - address.length > 1 &&
-              /^\S+\.\S+$/.test(value.trim())
-            ) {
-              onCheck(value);
-            }
+            // A pause after typing (or an address dropped or filled in) is
+            // checked too, not only a paste or leaving the field.
+            later(() => value.trim() && onCheck(value));
           }}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData("text/plain");
             e.preventDefault();
+            later(null);
             onType(pasted);
             onCheck(pasted);
           }}
-          onBlur={() => link.state === "typed" && onCheck(address)}
+          onBlur={() => {
+            later(null);
+            if (link.state === "typed") onCheck(address);
+          }}
           className={cn(fieldClass(), "pl-9")}
         />
       </div>

@@ -65,9 +65,11 @@ export function FilesBox({
   return (
     <>
       {(editable || files.length > 0) && (
-        <section className={BOX}>
+        <section className={BOX} aria-labelledby="event-files-heading">
           <div className={HEADER}>
-            <h2 className={TYPE.sectionTitle}>Files</h2>
+            <h2 id="event-files-heading" className={TYPE.sectionTitle}>
+              Files
+            </h2>
             <Counter>{files.length}</Counter>
             {editable && (
               <span className="ml-auto hidden md:block">
@@ -118,9 +120,11 @@ export function FilesBox({
         </section>
       )}
       {photos.length > 0 && (
-        <section className={BOX}>
+        <section className={BOX} aria-labelledby="event-photos-heading">
           <div className={HEADER}>
-            <h2 className={TYPE.sectionTitle}>Photos</h2>
+            <h2 id="event-photos-heading" className={TYPE.sectionTitle}>
+              Photos
+            </h2>
             <Counter>{photos.length}</Counter>
           </div>
           <ul className="grid grid-cols-2 gap-2 p-4 md:grid-cols-4">
