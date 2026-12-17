@@ -1397,6 +1397,8 @@ export const events = pgTable(
     attendanceLimit: integer("attendance_limit"),
     signUpsOpenAt: timestamp("sign_ups_open_at", { withTimezone: true }),
     signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
+    // Null until the event is closed. A closed event takes no more attendance.
+    closedAt: timestamp("closed_at", { withTimezone: true }),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -1498,5 +1500,38 @@ export const eventSignUps = pgTable(
   (t) => [
     primaryKey({ columns: [t.eventId, t.memberId] }),
     index("event_sign_ups_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * What a member on an event's list says they did, waiting for the closer: a
+ * short summary, or the times they arrived and left ("14:15", on the clock in
+ * the chapter's time zone). One row per member, holding only the latest
+ * version. It never gives credit by itself.
+ */
+export const eventAttendance = pgTable(
+  "event_attendance",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    summary: text("summary"),
+    arrived: text("arrived"),
+    left: text("left_at"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_attendance_member_idx").on(t.memberId),
+    check(
+      "event_attendance_one_kind",
+      sql`(${t.summary} is not null and ${t.arrived} is null and ${t.left} is null) or (${t.summary} is null and ${t.arrived} is not null and ${t.left} is not null)`,
+    ),
   ],
 );

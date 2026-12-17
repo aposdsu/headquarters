@@ -295,6 +295,13 @@
       "when": 1797458923287,
       "tag": "0041_event_sign_up_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797467111028,
+      "tag": "0042_event_attendance",
+      "breakpoints": true
     }
   ]
 }
