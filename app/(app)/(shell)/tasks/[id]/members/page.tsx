@@ -1,0 +1,89 @@
+import { Pencil } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { buttonClass } from "@/components/ui/button";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
+import { getDb } from "@/server/db";
+import { requireFeature } from "@/server/features/page";
+import { can } from "@/server/permissions/check";
+import { getRequestAccess } from "@/server/request";
+import {
+  audienceWords,
+  getTask,
+  loadAudience,
+  taskToday,
+  whosDone,
+} from "@/server/tasks";
+import { Page } from "../../../../_shell/page-frame";
+import { NoPermission } from "../../../settings/frame";
+import { plural } from "../../../groups/parts";
+import { NeedsJavaScript } from "../../needs-javascript";
+import { taskDay } from "../../state-label";
+import { WhosDone } from "./whos-done";
+
+// Who's done: the officers' table of everyone a task is for, for people with
+// "Create tasks".
+export const instant = false;
+
+export default async function WhosDonePage({
+  params,
+}: PageProps<"/tasks/[id]/members">) {
+  await requireFeature("tasks");
+  const { id } = await params;
+  const access = await getRequestAccess();
+  if (!access || !can(access, "create-tasks")) {
+    return (
+      <Page title="Who's done" width="list">
+        <NoPermission />
+      </Page>
+    );
+  }
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const db = getDb();
+  const task = await getTask(db, id);
+  if (!task) notFound();
+  const [rows, words, today, { timeZone }] = await Promise.all([
+    whosDone(db, task),
+    loadAudience(db, task.id).then((a) => audienceWords(db, a)),
+    taskToday(db),
+    getChapterSettings(db),
+  ]);
+  return (
+    <Page
+      title={task.title}
+      width="list"
+      phoneActionsRow
+      sub={
+        <p className={cn("text-fg-muted", TYPE.small)}>
+          Due {taskDay(task.dueOn)} · For {words} ·{" "}
+          {plural(rows.length, "member")}
+        </p>
+      }
+      actions={
+        <Link
+          href={`/tasks/${task.id}/edit`}
+          className={buttonClass("default", "control", "md:h-10")}
+        >
+          <Pencil aria-hidden />
+          Edit task
+        </Link>
+      }
+    >
+      <NeedsJavaScript />
+      <WhosDone
+        overdue={today > task.dueOn}
+        rows={rows.map((r) => ({
+          id: r.member.id,
+          name: r.member.name,
+          memberStatus: r.status,
+          doneOn: r.doneAt
+            ? formatChapterTime(r.doneAt, timeZone, "MMM d")
+            : null,
+        }))}
+      />
+    </Page>
+  );
+}

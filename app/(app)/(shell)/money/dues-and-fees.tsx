@@ -1,4 +1,4 @@
-import { Banknote } from "lucide-react";
+import { Banknote, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
@@ -6,7 +6,7 @@ import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
-import { loadDuesAndFees, type MoneyTerm } from "@/server/dues";
+import { getLateFees, loadDuesAndFees, type MoneyTerm } from "@/server/dues";
 import { FeeMenu } from "./dialogs";
 import { MoneyBox, MoneyRow, MutedRow } from "./parts";
 
@@ -15,7 +15,11 @@ const plural = (n: number, one: string, many = `${one}s`) =>
 
 /** The Dues and fees tab: the term's dues per account type, and its one-off fees. */
 export async function DuesAndFees({ term }: { term: MoneyTerm }) {
-  const { dueOn, types, fees } = await loadDuesAndFees(getDb(), term.id);
+  const db = getDb();
+  const [{ dueOn, types, fees }, late] = await Promise.all([
+    loadDuesAndFees(db, term.id),
+    getLateFees(db),
+  ]);
   const setHref = `/money/dues/${term.slug}`;
   const anySet = dueOn !== null && types.some((t) => t.cents !== null);
   return (
@@ -43,6 +47,7 @@ export async function DuesAndFees({ term }: { term: MoneyTerm }) {
               meta={[
                 plural(t.members, "member"),
                 t.cents !== null && `${t.paidInFull} paid in full`,
+                t.changed > 0 && `${t.changed} with changed dues`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -67,6 +72,24 @@ export async function DuesAndFees({ term }: { term: MoneyTerm }) {
           </li>
         )}
       </MoneyBox>
+      <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+        <Link
+          href="/money/late-fees"
+          className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+        >
+          <span className="min-w-0 flex-1">
+            <span className={cn("block", TYPE.itemTitle)}>Late fees</span>
+            <span
+              className={cn("block text-fg-muted tabular-nums", TYPE.small)}
+            >
+              {late.enabled && late.amountCents !== null
+                ? `${money(late.amountCents)}, added ${late.graceDays} ${late.graceDays === 1 ? "day" : "days"} after dues are due`
+                : "Off"}
+            </span>
+          </span>
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
+        </Link>
+      </section>
       <MoneyBox title="One-off fees" count={fees.length}>
         {fees.length === 0 && <MutedRow>No one-off fees this term.</MutedRow>}
         {fees.map((f) => (

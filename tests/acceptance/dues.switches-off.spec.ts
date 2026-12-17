@@ -20,6 +20,7 @@ test("Confirm the Money pages and What I owe answer not found while the dues swi
     "/money",
     `/money/members/${ID}`,
     "/money/dues/fall-2026",
+    "/money/late-fees",
     "/owe",
   ]) {
     const response = await context.request.get(path);

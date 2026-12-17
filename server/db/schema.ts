@@ -19,6 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AnnouncementAudience } from "../../lib/announcements.ts";
 import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
@@ -83,6 +84,9 @@ export const members = pgTable(
       (): AnyPgColumn => members.id,
       { onDelete: "set null" },
     ),
+    // How their own progress rows are sorted on Home and Requirements; null
+    // is the starting order, most behind first.
+    progressSort: text("progress_sort"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -92,6 +96,10 @@ export const members = pgTable(
   (t) => [
     uniqueIndex("members_email_unique").on(sql`lower(${t.email})`),
     check("members_onboarding_step", sql`${t.onboardingStep} between 1 and 3`),
+    check(
+      "members_progress_sort",
+      sql`${t.progressSort} is null or ${t.progressSort} in ('behind', 'needed', 'name')`,
+    ),
     // A month and day that exist in some year (February 29 included), or neither.
     check(
       "members_birthday",
@@ -1917,5 +1925,249 @@ export const eventFiles = pgTable(
       sql`(${t.storedFileId} is null) <> (${t.url} is null)`,
     ),
     index("event_files_event_idx").on(t.eventId),
+  ],
+);
+
+/**
+ * A member's own dues for a term, set by a money officer in place of what
+ * their account type pays (the chapter agreed to lower them), and why. It
+ * stays when the account type's dues change later; putting them back removes
+ * it. Changing them again replaces it, and the audit log keeps each change.
+ */
+export const memberDues = pgTable(
+  "member_dues",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    // Zero: they owe no dues that term.
+    cents: integer("cents").notNull(),
+    // Why, for money officers only: nothing sent to anyone else, the member
+    // included, carries it.
+    note: text("note").notNull(),
+    changedByMemberId: uuid("changed_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    changedAt: timestamp("changed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.termId] }),
+    check("member_dues_cents", sql`${t.cents} >= 0`),
+  ],
+);
+
+/**
+ * Something officers ask members to do in a term, such as signing a waiver.
+ * Whether it's closed is worked out from its dates when it's read: it closes
+ * on the later of its due date and its term's last day.
+ */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    instructions: text("instructions").notNull().default(""),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    // How it's done: "tick", each member marks it done. Forms and dues come
+    // later.
+    how: text("how").notNull().default("tick"),
+    createdByMemberId: uuid("created_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check("tasks_how", sql`${t.how} in ('tick')`),
+    index("tasks_term_idx").on(t.termId),
+  ],
+);
+
+/**
+ * Who a task is for: one account type, group, position or member per row,
+ * each read as of the task's term whenever the task is read, so someone who
+ * joins a group later gets the task too.
+ */
+export const taskAudiences = pgTable(
+  "task_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+  },
+  (t) => [
+    check(
+      "task_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = 1`,
+    ),
+    index("task_audiences_task_idx").on(t.taskId),
+  ],
+);
+
+/** A member marked a task done. Unticking it deletes the row. */
+export const taskCompletions = pgTable(
+  "task_completions",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    doneAt: timestamp("done_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.memberId] }),
+    index("task_completions_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * The ledger: money the chapter took in or paid out, recorded by hand by
+ * whoever manages the ledger. Dues payments aren't added here by themselves.
+ * The category is its name: HQ starts with a set of them, and one used here
+ * that isn't among them is a category from then on.
+ */
+export const ledgerEntries = pgTable(
+  "ledger_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    direction: text("direction").notNull(),
+    cents: integer("cents").notNull(),
+    enteredOn: date("entered_on", { mode: "string" }).notNull(),
+    category: text("category").notNull(),
+    note: text("note").notNull(),
+    recordedByMemberId: uuid("recorded_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("ledger_entries_entered_on_idx").on(t.enteredOn),
+    check("ledger_entries_cents", sql`${t.cents} > 0`),
+    check("ledger_entries_direction", sql`${t.direction} in ('in', 'out')`),
+  ],
+);
+
+/**
+ * What a member with "Post announcements" posted, or scheduled to post. Who
+ * may read it is worked out from its audience when it's read, so a member who
+ * joins an account type later sees what was posted to it.
+ */
+export const announcements = pgTable(
+  "announcements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postedBy: uuid("posted_by")
+      .notNull()
+      .references(() => members.id),
+    text: text("text").notNull(),
+    // A confirmed upload of kind "announcement-image", and its alt text.
+    imageFileId: uuid("image_file_id").references(() => storedFiles.id),
+    imageDescription: text("image_description"),
+    audience: jsonb("audience").$type<AnnouncementAudience>().notNull(),
+    priority: text("priority").notNull().default("standard"),
+    // The links shown as preview cards: lines of the text holding only a link.
+    cardLinks: text("card_links")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    // When it's due to post, for a scheduled one; null when posted at once.
+    postAt: timestamp("post_at", { withTimezone: true }),
+    // Null while it waits for its time.
+    postedAt: timestamp("posted_at", { withTimezone: true }),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "announcements_priority",
+      sql`${t.priority} in ('standard', 'important')`,
+    ),
+    index("announcements_posted_idx").on(t.postedAt),
+  ],
+);
+
+/**
+ * The chapter's late fee settings: one row, or none while late fees have
+ * never been set (off). Turned off, the row stays with its last amount and
+ * grace period, and the settings page starts afresh.
+ */
+export const lateFeeSettings = pgTable(
+  "late_fee_settings",
+  {
+    // Always true: the table holds one row.
+    id: boolean("id").primaryKey().default(true),
+    enabled: boolean("enabled").notNull().default(false),
+    cents: integer("cents").notNull(),
+    // Days after dues are due before the fee is added.
+    graceDays: integer("grace_days").notNull(),
+    // Dues due on or after this day get late fees. Set when they're turned
+    // on (that day less the grace period then), so dues whose grace period
+    // had already ended get none, and changing the grace later never brings
+    // them back: late fees never apply back in time.
+    firstDueOn: date("first_due_on", { mode: "string" }),
+  },
+  (t) => [
+    check("late_fee_settings_one_row", sql`${t.id}`),
+    check("late_fee_settings_cents", sql`${t.cents} > 0`),
+    check("late_fee_settings_grace", sql`${t.graceDays} between 0 and 365`),
+  ],
+);
+
+/** A late fee added to a member for a term's dues: at most one each. */
+export const lateFees = pgTable(
+  "late_fees",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    cents: integer("cents").notNull(),
+    // The day it was added, when it's due.
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    // The grace period's last day, which the member is told the dues
+    // weren't paid by.
+    unpaidBy: date("unpaid_by", { mode: "string" }).notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.termId] }),
+    check("late_fees_cents", sql`${t.cents} > 0`),
   ],
 );

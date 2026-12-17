@@ -24,7 +24,10 @@ type Errors = Record<string, string | undefined>;
 type Saved =
   | { ok: true; data: { next: number | null } }
   | { ok: false; error: "invalid-input"; fieldErrors: Record<string, string[]> }
-  | { ok: false; error: "not-signed-in" | "forbidden" | "not-found" };
+  | {
+      ok: false;
+      error: "not-signed-in" | "forbidden" | "not-found" | "closed";
+    };
 
 /** A step's saving: its errors, and on to `nextPath` or HQ once it's saved. */
 function useStep(nextPath: string) {
