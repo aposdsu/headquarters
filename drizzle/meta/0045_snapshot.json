@@ -1,5 +1,5 @@
 {
-  "id": "b667bc3d-5e85-4760-86d5-d136f98f7bb9",
+  "id": "f7ef1654-528d-40b2-aed3-f2840399af13",
   "prevId": "1e8c1cf9-d61c-49d5-aa86-bfa94bbaba39",
   "version": "7",
   "dialect": "postgresql",
@@ -910,6 +910,39 @@
       },
       "isRLSEnabled": false
     },
+    "public.event_series": {
+      "name": "event_series",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "repeat": {
+          "name": "repeat",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.event_sign_ups": {
       "name": "event_sign_ups",
       "schema": "",
@@ -1093,6 +1126,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "series_id": {
+          "name": "series_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_alone": {
+          "name": "changed_alone",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1114,6 +1160,21 @@
           "columns": [
             {
               "expression": "starts_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "events_series_idx": {
+          "name": "events_series_idx",
+          "columns": [
+            {
+              "expression": "series_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1149,6 +1210,15 @@
           "tableFrom": "events",
           "tableTo": "members",
           "columnsFrom": ["created_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "events_series_id_event_series_id_fk": {
+          "name": "events_series_id_event_series_id_fk",
+          "tableFrom": "events",
+          "tableTo": "event_series",
+          "columnsFrom": ["series_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -2680,63 +2750,6 @@
         "members_birthday": {
           "name": "members_birthday",
           "value": "(\"members\".\"birthday_month\" is null and \"members\".\"birthday_day\" is null) or (\"members\".\"birthday_month\" between 1 and 12 and \"members\".\"birthday_day\" between 1 and 31 and make_date(2000, \"members\".\"birthday_month\", \"members\".\"birthday_day\") is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.notification_choices": {
-      "name": "notification_choices",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "notification_choices_member_id_members_id_fk": {
-          "name": "notification_choices_member_id_members_id_fk",
-          "tableFrom": "notification_choices",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "notification_choices_member_id_kind_channel_pk": {
-          "name": "notification_choices_member_id_kind_channel_pk",
-          "columns": ["member_id", "kind", "channel"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "notification_choices_channel": {
-          "name": "notification_choices_channel",
-          "value": "\"notification_choices\".\"channel\" in ('push', 'email')"
         }
       },
       "isRLSEnabled": false

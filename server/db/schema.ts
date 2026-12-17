@@ -18,6 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
 import type { LinkPreview } from "../links/preview.ts";
@@ -1432,6 +1433,19 @@ export const calendars = pgTable(
 export type EventLocation = { text: string; note: string | null };
 
 /**
+ * How a repeating event repeats. Every date of the series is an event of its
+ * own (events.seriesId), made when the series is, because every series ends.
+ */
+export const eventSeries = pgTable("event_series", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  repeat: jsonb("repeat").$type<Repeat>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
  * A chapter event. Times are stored in UTC; an all-day event runs from the
  * chapter's midnight on its first date to midnight after its last. Its
  * credit, chairs and sign-ups are in the tables below.
@@ -1461,6 +1475,8 @@ export const events = pgTable(
     attendanceLimit: integer("attendance_limit"),
     signUpsOpenAt: timestamp("sign_ups_open_at", { withTimezone: true }),
     signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
+    // Null until the event is closed. A closed event takes no more attendance.
+    closedAt: timestamp("closed_at", { withTimezone: true }),
     // The calendar its organiser put it on; null for its main requirement's.
     // Deleting that calendar moves it back to the main requirement's.
     calendarId: uuid("calendar_id").references(() => calendars.id, {
@@ -1470,6 +1486,12 @@ export const events = pgTable(
       () => members.id,
       { onDelete: "set null" },
     ),
+    // The series this date belongs to; null for an event that doesn't repeat.
+    seriesId: uuid("series_id").references(() => eventSeries.id, {
+      onDelete: "set null",
+    }),
+    // A date of a series that was changed on its own.
+    changedAlone: boolean("changed_alone").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -1490,6 +1512,7 @@ export const events = pgTable(
       sql`${t.attendanceLimit} is null or ${t.attendanceLimit} > 0`,
     ),
     index("events_starts_at_idx").on(t.startsAt),
+    index("events_series_idx").on(t.seriesId),
   ],
 );
 
@@ -1581,6 +1604,39 @@ export const eventSignUps = pgTable(
 );
 
 /**
+ * What a member on an event's list says they did, waiting for the closer: a
+ * short summary, or the times they arrived and left ("14:15", on the clock in
+ * the chapter's time zone). One row per member, holding only the latest
+ * version. It never gives credit by itself.
+ */
+export const eventAttendance = pgTable(
+  "event_attendance",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    summary: text("summary"),
+    arrived: text("arrived"),
+    left: text("left_at"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_attendance_member_idx").on(t.memberId),
+    check(
+      "event_attendance_one_kind",
+      sql`(${t.summary} is not null and ${t.arrived} is null and ${t.left} is null) or (${t.summary} is null and ${t.arrived} is not null and ${t.left} is not null)`,
+    ),
+  ],
+);
+
+/**
  * What HQ read from a pasted link, kept so the same link isn't read again
  * for a while. Only the preview's few fields, never the page; a null
  * preview means the link has nothing to show.
@@ -1612,4 +1668,113 @@ export const linkReads = pgTable(
       .$defaultFn(now),
   },
   (t) => [index("link_reads_member_idx").on(t.memberId, t.readAt)],
+);
+
+// Money. Every amount is US dollars in whole cents, so nothing is lost to
+// rounding. HQ never records more paid than a member owes, so there's no
+// credit: the actions refuse anything that would leave one.
+
+/** A term's dues: when they're due. Their amounts are in dues_amounts. */
+export const duesTerms = pgTable("dues_terms", {
+  termId: uuid("term_id")
+    .primaryKey()
+    .references(() => terms.id),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  // When they were first set: the date a member's history shows the charge.
+  setAt: timestamp("set_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
+ * What each member of an account type owes for a term's dues. An account type
+ * without a row doesn't pay dues that term.
+ */
+export const duesAmounts = pgTable(
+  "dues_amounts",
+  {
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => duesTerms.termId, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id")
+      .notNull()
+      .references(() => accountTypes.id),
+    cents: integer("cents").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.termId, t.accountTypeId] }),
+    check("dues_amounts_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/** A one-off fee, added to one or more members (member_fees). */
+export const fees = pgTable(
+  "fees",
+  {
+    // The form's idempotency key, so a double submit adds one fee.
+    id: uuid("id").primaryKey(),
+    // The term it was added in, for the Dues and fees tab.
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    name: text("name").notNull(),
+    // Null: due as soon as it's added.
+    dueOn: date("due_on", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("fees_term_idx").on(t.termId)],
+);
+
+/** A member who owes a fee, and how much: it can differ from member to member. */
+export const memberFees = pgTable(
+  "member_fees",
+  {
+    feeId: uuid("fee_id")
+      .notNull()
+      .references(() => fees.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    cents: integer("cents").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.feeId, t.memberId] }),
+    index("member_fees_member_idx").on(t.memberId),
+    check("member_fees_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/**
+ * A payment the Treasurer recorded, made outside HQ (cash, Venmo, a check).
+ * It goes toward the member's dues and fees, oldest due first.
+ */
+export const duesPayments = pgTable(
+  "dues_payments",
+  {
+    // The form's idempotency key, so a double submit records one payment.
+    id: uuid("id").primaryKey(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    cents: integer("cents").notNull(),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    // Seen by the member too.
+    note: text("note"),
+    recordedByMemberId: uuid("recorded_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("dues_payments_member_idx").on(t.memberId),
+    check("dues_payments_cents", sql`${t.cents} > 0`),
+  ],
 );

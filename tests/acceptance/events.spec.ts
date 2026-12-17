@@ -1,14 +1,20 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { parse } from "date-fns";
+import { eq, inArray } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { eventSignUps, members } from "../../server/db/schema.ts";
+import { events, eventSignUps, members } from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
-import { createEvent } from "../../server/actions/events.ts";
+import {
+  createEvent,
+  submitAttendance,
+  updateEvent,
+} from "../../server/actions/events.ts";
+import { getEvent } from "../../server/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
-import { formatChapterTime } from "../../server/chapter-time.ts";
+import { chapterToday, formatChapterTime } from "../../server/chapter-time.ts";
 import { now } from "../../server/clock.ts";
 import {
   SEEDED,
@@ -41,7 +47,14 @@ import { makeAccountType, makeMany, makeMember } from "./roster-helpers";
 //   "Credit";
 // - the organiser and chairs pickers are comboboxes named "Organiser" and
 //   "Event chairs", and typing a name lists it as an option;
-// - the rich-text editor's text area is a textbox named "Description".
+// - the rich-text editor's text area is a textbox named "Description";
+// - under Repeat, "Ends" is a group (or radio group) named "Ends" holding two
+//   radios named exactly "On" and "After", a date field labelled "Ends on" (so
+//   its name starts "Ends on date", as the other date fields' do) and a number
+//   field labelled "Number of events";
+// - "Custom repeat" is a dialog with a field labelled "Repeat every", a select
+//   beside it (day, week, month), day buttons named by the day, its own "Ends",
+//   and "Done" and "Cancel".
 
 needsDatabase();
 
@@ -812,4 +825,592 @@ test("Confirm the description editor's link popover adds a typed link with nothi
   const words = description.getByRole("link", { name: "read the guide" });
   await expect(words).toBeVisible();
   await expect(words).toHaveAttribute("href", "https://example.com/guide");
+});
+
+// ---- submitting attendance ------------------------------------------------------
+//
+// What these tests expect on the event page once the event has ended:
+// - "Submit attendance" opens a dialog (a sheet on phones) with a radio group
+//   "Summary" / "Times"; Summary has a textbox "What you did", Times has the
+//   fields "Arrived" and "Left", which read "2:00 PM" as the event form's do;
+// - an event is closed once events.closedAt is set.
+
+/** An event long over, so the real clock is past its end at any time the suite runs. */
+const makeEndedEvent = () =>
+  makeSignUpEvent({
+    starts: "2020-03-02T14:00",
+    ends: "2020-03-02T16:00",
+  });
+
+/** Signing up locks when an event ends, so the list is filled directly. */
+const putOnList = (eventId: string, memberId: string) =>
+  getDb().insert(eventSignUps).values({ eventId, memberId });
+
+const attendance = async (eventId: string) =>
+  (await getEvent(getDb(), eventId))!.attendance;
+
+const close = (eventId: string) =>
+  getDb().update(events).set({ closedAt: now() }).where(eq(events.id, eventId));
+
+test("Confirm a member on an ended event's list submits a short summary, sees it waiting for approval, and can edit it", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Summary${ev.t}`,
+  });
+  try {
+    await putOnList(ev.id, member.id);
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Submit attendance").first());
+    const sheet = page.getByRole("dialog", { name: "Submit attendance" });
+    await expect(
+      sheet.getByText(
+        "The closer approves it when they close the event. It doesn't give credit by itself.",
+      ),
+    ).toBeVisible();
+    await click(sheet.getByRole("radio", { name: "Summary" }));
+    const what = sheet.getByRole("textbox", { name: "What you did" });
+    await expect(what).toHaveAttribute(
+      "placeholder",
+      "For example, came at 10 and sorted cans until noon.",
+    );
+    await what.fill("Came at 2 and sorted cans");
+    await expect(sheet.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await click(sheet.getByRole("button", { name: "Submit attendance" }));
+
+    await expect(
+      page.getByText("Attendance sent.").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await expect(
+      page.getByText("Waiting for approval").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(control(page, "Submit attendance")).toHaveCount(0);
+    await shot(page, testInfo, "attendance-waiting-for-approval");
+
+    // Still there after a reload, and the same sheet opens filled in.
+    await page.reload();
+    await click(control(page, "Edit attendance").first());
+    const again = page.getByRole("dialog");
+    await expect(
+      again.getByRole("textbox", { name: "What you did" }),
+    ).toHaveValue("Came at 2 and sorted cans");
+    await again
+      .getByRole("textbox", { name: "What you did" })
+      .fill("Came at 2 and drove the cans over");
+    await click(again.getByRole("button", { name: "Save changes" }));
+    await expect(again).toBeHidden();
+    expect(await attendance(ev.id)).toEqual([
+      {
+        memberId: member.id,
+        summary: "Came at 2 and drove the cans over",
+        arrived: null,
+        left: null,
+      },
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a member sends the times they arrived and left, starting on the event's own, and a leaving time before the arrival is refused with what was typed kept", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Times${ev.t}`,
+  });
+  try {
+    await putOnList(ev.id, member.id);
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Submit attendance").first());
+    const sheet = page.getByRole("dialog", { name: "Submit attendance" });
+    await click(sheet.getByRole("radio", { name: "Times" }));
+    const arrived = sheet.getByLabel("Arrived", { exact: true });
+    const left = sheet.getByLabel("Left", { exact: true });
+    await expect(arrived).toHaveValue("2:00 PM");
+    await expect(left).toHaveValue("4:00 PM");
+
+    await left.fill("1pm");
+    await left.press("Enter");
+    await click(sheet.getByRole("button", { name: "Submit attendance" }));
+    await expect(
+      sheet.getByText("Enter a time you left after the time you arrived."),
+    ).toBeVisible();
+    await expect(left).toHaveValue("1:00 PM");
+    expect(await attendance(ev.id)).toEqual([]);
+    await shot(page, testInfo, "left-before-arrived");
+
+    await arrived.fill("2:15pm");
+    await arrived.press("Enter");
+    await left.fill("3:45pm");
+    await left.press("Enter");
+    await click(sheet.getByRole("button", { name: "Submit attendance" }));
+    await expect(
+      page.getByText("Waiting for approval").filter({ visible: true }),
+    ).toBeVisible();
+    expect(await attendance(ev.id)).toEqual([
+      { memberId: member.id, summary: null, arrived: "14:15", left: "15:45" },
+    ]);
+
+    await click(control(page, "Edit attendance").first());
+    const again = page.getByRole("dialog");
+    await expect(again.getByLabel("Arrived", { exact: true })).toHaveValue(
+      "2:15 PM",
+    );
+    await expect(again.getByLabel("Left", { exact: true })).toHaveValue(
+      "3:45 PM",
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm Submit attendance shows to a member on an ended event's list, and not before the end or to a member who isn't on it", async ({
+  browser,
+}, testInfo) => {
+  const over = await makeEndedEvent();
+  const upcoming = await makeSignUpEvent();
+  const notMine = await makeEndedEvent();
+  const cancelled = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Shown${over.t}`,
+  });
+  try {
+    await putOnList(over.id, member.id);
+    await putOnList(upcoming.id, member.id);
+    await getDb().insert(eventSignUps).values({
+      eventId: cancelled.id,
+      memberId: member.id,
+      cancelledAt: now(),
+    });
+
+    await page.goto(`/events/${over.id}`);
+    await expect(control(page, "Submit attendance").first()).toBeVisible();
+    await shot(page, testInfo, "submit-attendance-after-the-end");
+
+    for (const ev of [upcoming, notMine, cancelled]) {
+      await page.goto(`/events/${ev.id}`);
+      await expect(
+        MAIN(page).getByRole("heading", { name: ev.title, level: 1 }),
+      ).toBeVisible();
+      await expect(control(page, "Submit attendance")).toHaveCount(0);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm sending attendance after the event closed says it was closed in the sheet, disables the button and saves nothing", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `TooLate${ev.t}`,
+  });
+  try {
+    await putOnList(ev.id, member.id);
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Submit attendance").first());
+    const sheet = page.getByRole("dialog", { name: "Submit attendance" });
+    await click(sheet.getByRole("radio", { name: "Summary" }));
+    await sheet
+      .getByRole("textbox", { name: "What you did" })
+      .fill("Sorted cans");
+    // The closer closes it while the sheet is open.
+    await close(ev.id);
+    const send = sheet.getByRole("button", { name: "Submit attendance" });
+    await click(send);
+    await expect(
+      sheet.getByText(
+        "This event was closed, so attendance can't be sent. Ask the organiser.",
+      ),
+    ).toBeVisible();
+    await expect(send).toBeDisabled();
+    expect(await attendance(ev.id)).toEqual([]);
+    await shot(page, testInfo, "closed-while-sending");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a closed event shows Closed and no way to send or edit attendance", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Shut${ev.t}`,
+  });
+  try {
+    await putOnList(ev.id, member.id);
+    const sent = await submitAttendance(
+      getDb(),
+      { memberId: member.id },
+      { id: ev.id, summary: "Sorted cans" },
+    );
+    expect(sent.ok, JSON.stringify(sent)).toBe(true);
+    await close(ev.id);
+    await page.goto(`/events/${ev.id}`);
+    await expect(
+      MAIN(page).getByText("Closed", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(control(page, "Submit attendance")).toHaveCount(0);
+    await expect(control(page, "Edit attendance")).toHaveCount(0);
+    await shot(page, testInfo, "closed-event");
+  } finally {
+    await context.close();
+  }
+});
+
+// ---- repeating events -----------------------------------------------------------
+
+test.describe("Repeating events", () => {
+  const DAY = 86_400_000;
+  const plusDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY);
+  /** Dates here are noon UTC, so the words come out the same in any zone. */
+  const short = (d: Date) => formatChapterTime(d, "UTC", "EEE, MMM d");
+
+  /** A start date no run has to guess at: next month's first Tuesday. */
+  async function nextTuesday() {
+    const { timeZone } = await getChapterSettings(getDb());
+    const [y, m] = chapterToday(timeZone).split("-").map(Number);
+    const d = new Date(Date.UTC(y!, m!, 1, 12));
+    while (d.getUTCDay() !== 2) d.setUTCDate(d.getUTCDate() + 1);
+    return d;
+  }
+
+  /** Opens a date field's calendar, turns to the month and picks the day. */
+  async function pickDate(page: Page, field: Locator, date: Date) {
+    await click(field);
+    const grid = page.getByRole("group", { name: /^[A-Z][a-z]+ \d{4}$/ });
+    const month = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+    for (let turns = 0; turns < 36; turns++) {
+      const shown = parse(
+        (await grid.getAttribute("aria-label"))!,
+        "MMMM yyyy",
+        new Date(0),
+      );
+      const away = month(date) - (shown.getFullYear() * 12 + shown.getMonth());
+      if (away === 0) break;
+      await click(
+        page.getByRole("button", {
+          name: away > 0 ? "Next month" : "Previous month",
+        }),
+      );
+    }
+    await click(page.getByRole("button", { name: short(date), exact: true }));
+  }
+
+  const repeatField = (page: Page) =>
+    page.getByLabel("Repeat", { exact: true });
+  async function chooseRepeat(page: Page, option: string) {
+    await click(repeatField(page));
+    await click(page.getByRole("option", { name: option, exact: true }));
+  }
+  const endsGroup = (scope: Page | Locator) =>
+    scope
+      .getByRole("radiogroup", { name: "Ends" })
+      .or(scope.getByRole("group", { name: "Ends" }))
+      .first();
+  const radio = (scope: Locator, name: string) =>
+    scope.getByRole("radio", { name, exact: true });
+
+  /** The New event form with a title, a main requirement and a Tuesday start. */
+  async function openRepeatForm(page: Page) {
+    const t = tag();
+    const service = `Service ${t}`;
+    await makeRequirementNamed(service);
+    await openNew(page);
+    const title = `Weekly meeting ${t}`;
+    await page.getByLabel("Title").fill(title);
+    await fillRow(page, "Credit for attending", 0, service, "1h");
+    const start = await nextTuesday();
+    await pickDate(page, page.getByLabel("Start date"), start);
+    return { title, start };
+  }
+
+  const titled = async (title: string) =>
+    (await getDb().select().from(events).where(eq(events.title, title))).sort(
+      (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+    );
+
+  async function localDates(rows: { startsAt: Date }[]) {
+    const { timeZone } = await getChapterSettings(getDb());
+    return rows.map((r) =>
+      formatChapterTime(r.startsAt, timeZone, "EEE, MMM d"),
+    );
+  }
+
+  test("Confirm an organiser makes an event repeat weekly on Tuesdays until a date and HQ creates the series, ending on that date", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const { title, start } = await openRepeatForm(page);
+    const last = plusDays(start, 28);
+
+    await chooseRepeat(page, "Every week on Tuesday");
+    const ends = endsGroup(page);
+    await click(radio(ends, "On"));
+    await pickDate(page, page.getByLabel("Ends on date"), last);
+    await click(page.getByRole("button", { name: "Create event" }));
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+
+    const rows = await titled(title);
+    expect(await localDates(rows)).toEqual(
+      [0, 7, 14, 21, 28].map((n) => short(plusDays(start, n))),
+    );
+    await expect(
+      MAIN(page).getByText("Repeats every Tuesday").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+      MAIN(page)
+        .getByText(`Until ${short(last)} · 5 events`)
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "weekly-series-created");
+  });
+
+  test("Confirm choosing a repeat shows Ends, on a date or after a number of events and never Never, with the series in words under it", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const { start } = await openRepeatForm(page);
+    await expect(endsGroup(page)).toHaveCount(0);
+
+    await chooseRepeat(page, "Every week on Tuesday");
+    const ends = endsGroup(page);
+    await expect(ends).toBeVisible();
+    await expect(ends.getByRole("radio")).toHaveCount(2);
+    await expect(radio(ends, "On")).toBeVisible();
+    await expect(radio(ends, "After")).toBeVisible();
+    await expect(page.getByText("Never", { exact: true })).toHaveCount(0);
+
+    await click(radio(ends, "After"));
+    await page.getByLabel("Number of events").fill("8");
+    await expect(
+      page.getByText(
+        `Every Tuesday, 8 events, until ${short(plusDays(start, 49))}.`,
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "repeat-ends");
+  });
+
+  test("Confirm Custom… opens the Custom repeat dialog, and Done repeats the event every 2 weeks on Tuesday and Thursday", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const { title, start } = await openRepeatForm(page);
+
+    await chooseRepeat(page, "Custom…");
+    const dialog = page.getByRole("dialog", { name: "Custom repeat" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await dialog.getByLabel("Repeat every", { exact: true }).fill("2");
+    await click(
+      dialog
+        .getByRole("combobox")
+        .filter({ hasText: /^(days?|weeks?|months?)$/ }),
+    );
+    for (const unit of [/^days?$/, /^weeks?$/, /^months?$/]) {
+      await expect(page.getByRole("option", { name: unit })).toBeVisible();
+    }
+    await click(page.getByRole("option", { name: /^weeks?$/ }));
+
+    // The event's own day starts on.
+    const day = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    await expect(day("Tuesday")).toHaveAttribute("aria-pressed", "true");
+    await expect(day("Thursday")).toHaveAttribute("aria-pressed", "false");
+    await click(day("Thursday"));
+    await click(radio(endsGroup(dialog), "After"));
+    await dialog.getByLabel("Number of events").fill("6");
+    await shot(page, testInfo, "custom-repeat-dialog");
+    await click(dialog.getByRole("button", { name: "Done" }));
+
+    await expect(repeatField(page)).toContainText(
+      "Every 2 weeks on Tuesday and Thursday",
+    );
+    await expect(
+      page.getByText(
+        `Every 2 weeks on Tuesday and Thursday, 6 events, until ${short(plusDays(start, 30))}.`,
+      ),
+    ).toBeVisible();
+    await click(page.getByRole("button", { name: "Create event" }));
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+    expect(await localDates(await titled(title))).toEqual(
+      [0, 2, 14, 16, 28, 30].map((n) => short(plusDays(start, n))),
+    );
+  });
+
+  test("Confirm a repeat with no end can't be saved, and the form says what the series needs", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const { title } = await openRepeatForm(page);
+    await chooseRepeat(page, "Every week on Tuesday");
+    await click(radio(endsGroup(page), "After"));
+    await page.getByLabel("Number of events").fill("");
+    await click(page.getByRole("button", { name: "Create event" }));
+    await expect(
+      page.getByText("A series needs at least 2 events.").first(),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/events\/new$/);
+    expect(await titled(title)).toHaveLength(0);
+    await shot(page, testInfo, "series-with-no-end");
+  });
+
+  // Three Tuesdays in March 2030: the 5th, 12th and 19th.
+  async function makeSeries() {
+    const t = tag();
+    const service = await makeRequirementNamed(`Service ${t}`);
+    const title = `Series ${t}`;
+    const fields = {
+      title,
+      starts: "2030-03-05T18:00",
+      ends: "2030-03-05T20:00",
+      attendCredit: [{ requirementId: service, credit: "1h" }],
+    };
+    const actor = { memberId: await execId() };
+    const made = await createEvent(getDb(), actor, {
+      ...fields,
+      repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made));
+    const ids = (await titled(title)).map((r) => r.id);
+    expect(ids).toHaveLength(3);
+    return { ids, title, fields, actor };
+  }
+
+  /** The dates' titles, in the series' order. */
+  async function titlesOf(ids: string[]) {
+    const rows = await getDb()
+      .select()
+      .from(events)
+      .where(inArray(events.id, ids));
+    return ids.map((id) => rows.find((r) => r.id === id)!.title);
+  }
+
+  /** Renames a date on its edit form and presses Save changes. */
+  async function rename(page: Page, id: string, title: string) {
+    await page.goto(`/events/${id}/edit`);
+    await page.getByLabel("Title").filter({ visible: true }).fill(title);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    const dialog = page.getByRole("dialog", { name: "Change which events?" });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  async function saveFor(page: Page, dialog: Locator, choice: RegExp) {
+    await click(dialog.getByRole("radio", { name: choice }));
+    await click(dialog.getByRole("button", { name: "Save changes" }));
+    await expect(
+      page.getByText("Saved.").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+  }
+
+  test("Confirm saving a change to one date of a series asks which events, with This event chosen, and This event changes only that date", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const { ids, title } = await makeSeries();
+    const dialog = await rename(page, ids[1]!, `${title} moved`);
+
+    await expect(dialog.getByRole("radio")).toHaveCount(3);
+    await expect(
+      dialog.getByRole("radio", { name: /^This event/ }),
+    ).toBeChecked();
+    await expect(
+      dialog.getByRole("radio", { name: /^This and following events/ }),
+    ).not.toBeChecked();
+    await expect(
+      dialog.getByRole("radio", { name: /^All events/ }),
+    ).not.toBeChecked();
+    for (const words of [
+      "Only Tue, Mar 12 changes.",
+      "Tue, Mar 12 and every date after it.",
+      "Every date in the series.",
+    ]) {
+      await expect(dialog.getByText(words)).toBeVisible();
+    }
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+    // Nothing is saved until the question is answered.
+    expect(await titlesOf(ids)).toEqual([title, title, title]);
+    await shot(page, testInfo, "change-which-events");
+
+    await saveFor(page, dialog, /^This event/);
+    expect(await titlesOf(ids)).toEqual([title, `${title} moved`, title]);
+  });
+
+  test("Confirm This and following events changes that date and the later ones, and All events changes every date", async ({
+    context,
+    page,
+  }) => {
+    await signIn(context, SEEDED.exec);
+    const { ids, title } = await makeSeries();
+
+    const later = `${title} later`;
+    await saveFor(
+      page,
+      await rename(page, ids[1]!, later),
+      /^This and following events/,
+    );
+    expect(await titlesOf(ids)).toEqual([title, later, later]);
+
+    const every = `${title} every`;
+    await saveFor(page, await rename(page, ids[1]!, every), /^All events/);
+    expect(await titlesOf(ids)).toEqual([every, every, every]);
+  });
+
+  test("Confirm a date changed on its own says Changed for this date only on its event page and edit form, and other dates don't", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const mine = await makeSeries();
+    const together = await makeSeries();
+    for (const [series, applyTo] of [
+      [mine, "this"],
+      [together, "all"],
+    ] as const) {
+      const r = await updateEvent(getDb(), series.actor, {
+        ...series.fields,
+        starts: "2030-03-12T18:00",
+        ends: "2030-03-12T20:00",
+        locations: [{ text: "Room 204" }],
+        id: series.ids[1]!,
+        applyTo,
+      });
+      if (!r.ok) throw new Error(JSON.stringify(r));
+    }
+    const label = () =>
+      page
+        .getByText("Changed for this date only", { exact: true })
+        .filter({ visible: true });
+    const heading = (name: string) =>
+      expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+
+    await page.goto(`/events/${mine.ids[1]}`);
+    await expect(label()).toBeVisible();
+    await shot(page, testInfo, "changed-date-event-page");
+    await page.goto(`/events/${mine.ids[1]}/edit`);
+    await expect(label()).toBeVisible();
+    await shot(page, testInfo, "changed-date-edit-form");
+
+    // Another date of that series, and a series changed all at once.
+    for (const id of [mine.ids[0]!, together.ids[1]!]) {
+      await page.goto(`/events/${id}`);
+      await heading(id === mine.ids[0] ? mine.title : together.title);
+      await expect(label()).toHaveCount(0);
+      await page.goto(`/events/${id}/edit`);
+      await heading("Edit event");
+      await expect(label()).toHaveCount(0);
+    }
+  });
 });
