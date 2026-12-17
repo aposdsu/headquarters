@@ -876,7 +876,12 @@ const AUDIENCE_PICKER = "Search account types, groups and positions";
 async function pickAudience(page: Page, nth: number, name: string) {
   const picker = page.getByPlaceholder(AUDIENCE_PICKER).nth(nth);
   await click(picker);
-  await page.keyboard.type(name);
+  // On a phone the sheet opens with focus on its Close button, so type into
+  // the sheet's own search field when there is one.
+  const sheetSearch = page.getByRole("dialog").getByRole("combobox");
+  if (isPhone(page)) await expect(sheetSearch.last()).toBeVisible();
+  if (await sheetSearch.count()) await sheetSearch.last().fill(name);
+  else await page.keyboard.type(name);
   await click(page.getByRole("option", { name: new RegExp(name) }).first());
   const done = page.getByRole("button", { name: "Done" });
   if (isPhone(page) && (await done.isVisible())) await click(done);
