@@ -91,7 +91,9 @@ window.U = (function () {
     var top = '<div class="prog-top"><span class="row-title">' + esc(p.name) + '</span>' + (st ? lbl(st[0], st[1], p.status === 'met' ? 'check' : null) : '') + '</div>';
     // This calendar year and all time: plain totals, since a required amount is set for a term. Spelled as whole
     // phrases so a line too long for the row breaks between them.
-    var past = p.year != null ? '<div class="prog-past"><span>This year ' + esc(p.year) + '</span><span>All time ' + esc(p.all) + '</span></div>' : '';
+    // The sample term is the year's first, so "This year" is the term's figure. A row with no all-time sample has only ever had this term.
+    var year = /attended|so far/.test(p.done) ? p.done.replace(/ so far.*| attended/, '') + ' attended' : p.done.split(/ of | this term/)[0];
+    var past = '<div class="prog-past"><span>This year ' + esc(year) + '</span><span>All time ' + esc(p.all || year) + '</span></div>';
     if (p.status === 'count') return '<div class="row" style="display:block">' + top + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(p.done) + '</span></div>' + past + '</div>';
     var bad = p.status === 'behind' || p.status === 'cant';
     // The member's own progress also shows what they've signed up for (Kingsley, 2026-12-08): a hatched segment after the
