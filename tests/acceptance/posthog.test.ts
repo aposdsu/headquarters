@@ -399,6 +399,13 @@ describe("Content security policy", () => {
   }
   const R2 = "https://*.r2.cloudflarestorage.com";
   const GOOGLE = "https://accounts.google.com";
+  // Google's file picker: its scripts, and the frame it opens.
+  const GOOGLE_SCRIPTS = [
+    "https://apis.google.com",
+    GOOGLE,
+    "https://www.gstatic.com",
+  ];
+  const GOOGLE_FRAMES = ["https://docs.google.com", GOOGLE];
   const ALLOWED = new Set([
     "'self'",
     "'none'",
@@ -412,9 +419,11 @@ describe("Content security policy", () => {
     R2,
     // Google's consent screen: connecting posts a form that redirects there.
     GOOGLE,
+    ...GOOGLE_SCRIPTS,
+    ...GOOGLE_FRAMES,
   ]);
 
-  it("Confirm the policy allows HQ's own addresses and PostHog's, and nothing else", async () => {
+  it("Confirm the policy allows HQ's own addresses, PostHog's and Google's file picker, and nothing else", async () => {
     const { contentSecurityPolicy } = await load("@root/server/csp.ts");
     const directives = parse(contentSecurityPolicy({ nonce: "abc123" }));
     expect(directives["default-src"]).toBeDefined();
@@ -440,11 +449,28 @@ describe("Content security policy", () => {
         expect(sources, `${name} allows R2`).not.toContain(R2);
     }
     expect(directives["script-src"].join(" ")).not.toContain("unsafe-eval");
-    // Google's address is for the connect form's redirect only.
+    // Google's addresses are allowed only where listed: the connect form's
+    // redirect, the picker's scripts and the picker's frame.
+    const googleAllowed: Record<string, string[]> = {
+      "form-action": [GOOGLE],
+      "script-src": GOOGLE_SCRIPTS,
+      "frame-src": GOOGLE_FRAMES,
+    };
     expect(directives["form-action"]).toContain(GOOGLE);
+    expect(directives["script-src"]).toEqual(
+      expect.arrayContaining(GOOGLE_SCRIPTS),
+    );
+    expect(directives["frame-src"]).toEqual(
+      expect.arrayContaining(GOOGLE_FRAMES),
+    );
     for (const [name, sources] of Object.entries(directives)) {
-      if (name !== "form-action")
-        expect(sources, `${name} allows Google`).not.toContain(GOOGLE);
+      for (const source of sources) {
+        if (!/google|gstatic/.test(source)) continue;
+        expect(
+          googleAllowed[name] ?? [],
+          `${name} allows Google's ${source}`,
+        ).toContain(source);
+      }
     }
   });
 
