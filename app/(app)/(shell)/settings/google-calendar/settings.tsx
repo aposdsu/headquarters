@@ -253,7 +253,12 @@ function Connected({
       </div>
 
       {adding && (
-        <SignedUpEvents adding={adding} calendars={list} offer={offer} />
+        <SignedUpEvents
+          adding={adding}
+          calendars={list}
+          mainId={connection.email}
+          offer={offer}
+        />
       )}
 
       <DisconnectButton />
@@ -270,15 +275,18 @@ const events = (n: number) => `${n} ${n === 1 ? "event" : "events"}`;
 function SignedUpEvents({
   adding,
   calendars,
+  mainId,
   offer,
 }: {
   adding: AddingSettings;
+  mainId: string;
   calendars: GoogleCalendar[];
   offer: Offer;
 }) {
   const router = useRouter();
   const [on, setOn] = useOptimistic(adding.on);
-  const main = calendars.find((c) => c.primary) ?? calendars[0];
+  // A member's main calendar's id is their Google address.
+  const main = calendars.find((c) => c.id === mainId) ?? calendars[0];
   const [chosen, setChosen] = useOptimistic(
     adding.calendarId ?? main?.id ?? "",
   );

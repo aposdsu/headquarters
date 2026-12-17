@@ -38,13 +38,7 @@ export type MemberGoogleDeps = {
   timeoutMs?: number;
 };
 
-export type GoogleCalendar = {
-  id: string;
-  name: string;
-  shown: boolean;
-  /** The member's main calendar. */
-  primary: boolean;
-};
+export type GoogleCalendar = { id: string; name: string; shown: boolean };
 
 export type GoogleEvent = {
   calendarId: string;
@@ -166,7 +160,6 @@ export async function loadOwnEvents(
       id: c.id,
       name: c.summaryOverride ?? c.summary ?? c.id,
       shown: !hidden.has(c.id),
-      primary: Boolean(c.primary),
     }));
     if (!range) return { status: "ok", calendars, events: [] };
     const query = new URLSearchParams({
