@@ -326,7 +326,7 @@ export function EventsCalendar(props: Props) {
       (e) => e.eventId === open.id,
     );
   const fill = !phone || view === "day" || view === "month";
-  const bodyRef = useFillHeight(fill);
+  const bodyRef = useFillHeight(fill && !chooseView);
   const column = months && !phone && !summaryHidden;
   const toggleSummary = () => {
     const next = !summaryHidden;
@@ -334,89 +334,98 @@ export function EventsCalendar(props: Props) {
     setSummaryHidden(next);
   };
 
+  // Until the browser has opened the member's last view, nothing to read.
+  if (chooseView) return <div aria-busy className="min-h-40" />;
+
+  // The toolbar and the view are one region; desktop's column sits beside
+  // them, level with the toolbar.
   return (
-    <div className="flex flex-col gap-2">
-      {/* Phones: one header row. */}
-      <div className="flex min-h-11 items-center gap-1 md:hidden">
-        <IconNav label="Previous" onClick={() => go(period.previous)}>
-          <ChevronLeft aria-hidden />
-        </IconNav>
-        <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
-          {period.title}
-        </h2>
-        <IconNav label="Next" onClick={() => go(period.next)}>
-          <ChevronRight aria-hidden />
-        </IconNav>
-        <Button size="small" onClick={() => go(today)}>
-          Today
-        </Button>
-        <FilterSheet count={filters}>{panel(true)}</FilterSheet>
-      </div>
-
-      {/* Tablet and desktop: the toolbar, one row. */}
-      <div className="hidden items-center gap-2 md:flex">
-        <Button className="lg:h-8" onClick={() => go(today)}>
-          Today
-        </Button>
-        <IconNav label="Previous" onClick={() => go(period.previous)}>
-          <ChevronLeft aria-hidden />
-        </IconNav>
-        <IconNav label="Next" onClick={() => go(period.next)}>
-          <ChevronRight aria-hidden />
-        </IconNav>
-        <h2 className={cn(SECTION_TITLE, "truncate")}>{period.title}</h2>
-        <span className="flex-1" />
-        {months && <ViewSwitch views={views} view={view} onChange={pick} />}
-        <FilterPopover count={filters}>{panel(false)}</FilterPopover>
-        {months && (
-          <Button
-            className="hidden lg:inline-flex lg:h-8"
-            onClick={toggleSummary}
-          >
-            {summaryHidden ? (
-              <PanelRightOpen aria-hidden />
-            ) : (
-              <PanelRightClose aria-hidden />
-            )}
-            {summaryHidden
-              ? "Show sign-ups and free time"
-              : "Hide sign-ups and free time"}
+    <div ref={bodyRef} className="flex min-h-0 gap-4">
+      <div
+        role="region"
+        aria-label="Calendar"
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-2"
+      >
+        {/* Phones: one header row. */}
+        <div className="flex min-h-11 items-center gap-1 md:hidden">
+          <IconNav label="Previous" onClick={() => go(period.previous)}>
+            <ChevronLeft aria-hidden />
+          </IconNav>
+          <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
+            {period.title}
+          </h2>
+          <IconNav label="Next" onClick={() => go(period.next)}>
+            <ChevronRight aria-hidden />
+          </IconNav>
+          <Button size="small" onClick={() => go(today)}>
+            Today
           </Button>
-        )}
-      </div>
-
-      {show !== "all" && (
-        <div>
-          <button
-            type="button"
-            aria-label={`Remove filter: ${SHOW_LABELS[show]}`}
-            onClick={() => choose("all")}
-            className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] font-semibold hover:bg-control-hover"
-          >
-            {SHOW_LABELS[show]}
-            <X aria-hidden className="size-3.5" />
-          </button>
+          <FilterSheet count={filters}>{panel(true)}</FilterSheet>
         </div>
-      )}
-      {hiddenCount > 0 && (
-        <p className={cn(SMALL, "text-fg-muted")}>
-          Showing {shownCalendars.length - hiddenCount} of{" "}
-          {shownCalendars.length} calendars.{" "}
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              showAll();
-            }}
-            className="text-link"
-          >
-            Show all
-          </a>
-        </p>
-      )}
-      <GoogleFlash google={google} />
 
-      <div ref={bodyRef} className="flex min-h-0 gap-4">
+        {/* Tablet and desktop: the toolbar, one row. */}
+        <div className="hidden items-center gap-2 md:flex">
+          <Button className="lg:h-8" onClick={() => go(today)}>
+            Today
+          </Button>
+          <IconNav label="Previous" onClick={() => go(period.previous)}>
+            <ChevronLeft aria-hidden />
+          </IconNav>
+          <IconNav label="Next" onClick={() => go(period.next)}>
+            <ChevronRight aria-hidden />
+          </IconNav>
+          <h2 className={cn(SECTION_TITLE, "truncate")}>{period.title}</h2>
+          <span className="flex-1" />
+          {months && <ViewSwitch views={views} view={view} onChange={pick} />}
+          <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+          {months && (
+            <Button
+              className="hidden lg:inline-flex lg:h-8"
+              onClick={toggleSummary}
+            >
+              {summaryHidden ? (
+                <PanelRightOpen aria-hidden />
+              ) : (
+                <PanelRightClose aria-hidden />
+              )}
+              {summaryHidden
+                ? "Show sign-ups and free time"
+                : "Hide sign-ups and free time"}
+            </Button>
+          )}
+        </div>
+
+        {show !== "all" && (
+          <div>
+            <button
+              type="button"
+              aria-label={`Remove filter: ${SHOW_LABELS[show]}`}
+              onClick={() => choose("all")}
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] font-semibold hover:bg-control-hover"
+            >
+              {SHOW_LABELS[show]}
+              <X aria-hidden className="size-3.5" />
+            </button>
+          </div>
+        )}
+        {hiddenCount > 0 && (
+          <p className={cn(SMALL, "text-fg-muted")}>
+            Showing {shownCalendars.length - hiddenCount} of{" "}
+            {shownCalendars.length} calendars.{" "}
+            <a
+              href="#"
+              onClick={(e) => {
+                e.preventDefault();
+                showAll();
+              }}
+              className="text-link"
+            >
+              Show all
+            </a>
+          </p>
+        )}
+        <GoogleFlash google={google} />
+
         <div
           className={cn(
             "flex min-h-0 min-w-0 flex-1 flex-col",
@@ -474,16 +483,16 @@ export function EventsCalendar(props: Props) {
             </p>
           )}
         </div>
-        {column && (
-          <SummaryColumn
-            lists={lists}
-            counts={counts}
-            show={show}
-            reading={reading}
-            onShow={choose}
-          />
-        )}
       </div>
+      {column && (
+        <SummaryColumn
+          lists={lists}
+          counts={counts}
+          show={show}
+          reading={reading}
+          onShow={choose}
+        />
+      )}
 
       {opened && open && !phone && (
         <EventPopover
@@ -571,7 +580,10 @@ function FilterPopover({
 }) {
   return (
     <Popover.Root>
-      <Popover.Trigger className={buttonClass("default", "control", "lg:h-8")}>
+      <Popover.Trigger
+        aria-label={count ? `Filter ${count}` : "Filter"}
+        className={buttonClass("default", "control", "lg:h-8")}
+      >
         <SlidersHorizontal aria-hidden />
         Filter
         {count > 0 && <span className="tabular-nums">{count}</span>}
