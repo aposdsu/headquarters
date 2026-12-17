@@ -677,7 +677,7 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 Product choices the brief, `DESIGN.md` and the Decisions needed issue (#4) leave open, checked against all three on 2026-12-17. Each has the answer I'd recommend, and the Data and API sections below assume it until told otherwise. None of them changes a table.
 
 1. **Does choosing an account type include the types that build on it?** Account types can build on another: Associates on Actives, say. `DESIGN.md` says a type that builds on another gets every role given to that type, and its required amounts default to that type's. It says nothing about "Who can see it" and "Who it's for", and HQ already answers both ways: tasks and permissions include the types that build on the one chosen, while events and announcements don't. So when an officer chooses "Actives" for an event, a calendar or an announcement, should Associates be included? *Recommended: yes, everywhere, the same as roles. Building on Actives then means "treated as an Active, plus more", and the counts beside each type include them.*
-2. **#129 A group's budget.** A new group budget's "Who can see this" starts with "The committee's chair" ticked, but HQ never decides who chairs a group from a position's name. Who is that? *Recommended: everyone holding a position in that group this term; the Treasurer narrows it with the other options.*
+2. **#129 A group's budget.** A new group budget's "Who can see this" starts with "The committee's chair" ticked, but HQ never decides who chairs a group from a position's name. Who is that? *Recommended: whoever holds, this term, a position in that group that has the starter Chair role. Admins already mark chair positions by giving them that role (2026-12-09), so it's stored as role grants and no table changes.*
 3. **#131 Who runs the store.** The brief gives the store to the Treasurer, and HQ's list of permissions has no store permission. Should running the store come with "Manage dues and fees", or be a new permission the chapter can give to someone else, such as a merchandise chair? *Recommended: "Manage dues and fees", as the paused store work already does, so the permission list stays as designed.*
 4. **#102 Who gets "Close this event".** HQ adds a "Close this event" task once an event ends. Everyone who can close events (the executive board, to start) would get one for every event. Should it go only to the event's organiser and chairs, with everyone else using the Closing queue? *Recommended: organiser and chairs only.*
 5. **#135 Event reminders.** The brief has reminders before events, and `DESIGN.md` gives the timing for tasks and dues but not events. How long before an event does its reminder go? *Recommended: the evening before at 6 PM, or 2 hours before for an event created less than a day ahead.*
@@ -830,9 +830,9 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 #### #129 Budgets for groups and positions (switch `ledger`)
 
-- **Tables read:** `ledger_entries`, `groups`, `positions`, `position_holders`.
+- **Tables read:** `ledger_entries`, `groups`, `positions`, `position_holders`, `grants`, `chapter_settings` (`chairRoleId`).
 - **Tables added:**
-  - `budgets`: `id`; `term_id` → terms; `group_id` → groups, `position_id` → positions, check `num_nonnulls(group_id, position_id) = 1`; unique (`term_id`, `group_id`) and (`term_id`, `position_id`); `name` text not null; `cents` integer check > 0; `holders_can_see` boolean default true (the committee's chair, or whoever holds the position; question 2); `exec_board_can_see` boolean default false; `created_by_member_id` → members set null; `created_at`. Index on `term_id`.
+  - `budgets`: `id`; `term_id` → terms; `group_id` → groups, `position_id` → positions, check `num_nonnulls(group_id, position_id) = 1`; unique (`term_id`, `group_id`) and (`term_id`, `position_id`); `name` text not null; `cents` integer check > 0; `holders_can_see` boolean default true ("The committee's chair" for a group's budget, "Whoever holds" the position for a position's; question 2); `exec_board_can_see` boolean default false; `created_by_member_id` → members set null; `created_at`. Index on `term_id`.
   - `budget_audiences`: "People and groups" (`budget_id` → budgets cascade; one of `group_id`, `member_id`).
   - `ledger_entries.budget_id` → budgets, `on delete restrict`, null; index on `budget_id`.
 - **Server functions** (`budgets.ts`):
@@ -840,7 +840,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
   - `budgets.update({ budgetId, name, cents })`, `budgets.delete({ budgetId })` (refused while it has entries) · manage-the-ledger.
   - `budgets.set-audience({ budgetId, holdersCanSee, execBoardCanSee, people })` · manage-the-ledger, or the President in run.
   - `ledger.add-entry` and `ledger.edit-entry` accept `budgetId` (direction 'out' only).
-- **Queries:** `listBudgets(db, access, termId)` with spent, left and over; budgets the member isn't reached by aren't returned unless they're the Treasurer, the President or manage-the-ledger.
+- **Queries:** `listBudgets(db, access, termId)` with spent, left and over; budgets the member isn't reached by aren't returned unless they're the Treasurer, the President or manage-the-ledger. A group budget's chair is whoever holds, in the budget's term, a position in that group with a `grants` row that term for the Chair role (`grants.position_id`, `grants.role_id`, `grants.term_id`). The Chair role is found by the chapter setting key `chairRoleId`, which setup writes when it makes the role, since admins can rename or delete roles; with no Chair role, a group budget has no chair.
 - **Routes:** `/money/budgets`, `/money/budgets/[id]`.
 
 #### #133 Notifications about events, sign-ups, attendance and credit (switch `notifications`)
