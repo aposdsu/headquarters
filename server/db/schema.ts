@@ -1374,6 +1374,39 @@ export const memberNotes = pgTable(
   (t) => [index("member_notes_member_idx").on(t.memberId)],
 );
 
+/**
+ * A chapter calendar: a requirement's, or another kind such as a meetings
+ * calendar. Each is a public Google calendar owned by HQ's calendar account.
+ * Its color is HQ's own and never sent to Google, where each person picks
+ * their own.
+ */
+export const calendars = pgTable(
+  "calendars",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Set for a requirement's calendar, which takes the requirement's name
+    // and color and goes when the requirement does.
+    requirementId: uuid("requirement_id")
+      .unique()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // One of lib/requirement-colors.ts's eight.
+    color: text("color").notNull(),
+    // Google's id for it, once the outbox has made it there.
+    googleCalendarId: text("google_calendar_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "calendars_color",
+      sql`${t.color} in ('blue', 'green', 'purple', 'orange', 'pink', 'yellow', 'red', 'gray')`,
+    ),
+  ],
+);
+
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };
 
@@ -1421,6 +1454,11 @@ export const events = pgTable(
     // members must be near to check in with the code.
     checkInLatitude: doublePrecision("check_in_latitude"),
     checkInLongitude: doublePrecision("check_in_longitude"),
+    // The calendar its organiser put it on; null for its main requirement's.
+    // Deleting that calendar moves it back to the main requirement's.
+    calendarId: uuid("calendar_id").references(() => calendars.id, {
+      onDelete: "set null",
+    }),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -1455,6 +1493,16 @@ export const events = pgTable(
     index("events_starts_at_idx").on(t.startsAt),
   ],
 );
+
+/**
+ * Which Google calendar holds an event's copy, once the outbox has sent it.
+ * Kept apart from the event, so a copy can still be deleted once the event
+ * is gone from HQ.
+ */
+export const googleEventCopies = pgTable("google_event_copies", {
+  eventId: uuid("event_id").primaryKey(),
+  googleCalendarId: text("google_calendar_id").notNull(),
+});
 
 /**
  * What an event gives: for attending, extra for running it (the organiser
