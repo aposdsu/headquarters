@@ -100,7 +100,7 @@ export async function setBackups(hoursAgo: number[]) {
  * An advisory lock on a connection of its own: the app's pool has two
  * connections, and a test holding two locks would leave it none to query with.
  */
-export async function takeLock(key: number) {
+async function takeLock(key: number) {
   const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
   await client.query("select pg_advisory_lock($1)", [key]);
