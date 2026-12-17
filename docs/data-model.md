@@ -60,9 +60,10 @@ Grants, feature switches, tasks, events, profile fields and announcements all sa
 
 The plan from here:
 
-- **Storing.** A new audience is a child table `<thing>_audiences` with one row per target and the same `num_nonnulls` check as `task_audiences`. No rows means "everyone" only where the thing says so; otherwise at least one row is required. Rows can be joined, indexed and checked by foreign keys, and "which tasks reach this member" is one query. Existing jsonb columns stay as they are until a ticket has another reason to touch them; there's no migration for its own sake before launch.
+- **Storing.** A new audience is a child table `<thing>_audiences` with one row per target, the same `num_nonnulls` check as `task_audiences`, and `excluded` boolean not null default false with a check `not excluded or account_type_id is not null`. No rows means "everyone" only where the thing says so; otherwise at least one row is required. Rows can be joined, indexed and checked by foreign keys, and "which tasks reach this member" is one query. Existing jsonb columns stay as they are until a ticket has another reason to touch them; there's no migration for its own sake before launch.
 - **Working out.** One module, `server/audience.ts`, answers both questions every feature asks: *who does this audience reach in term T* (a set of member ids) and *does it reach this member* (from their `Access`). Everything above moves onto it as it's next touched, and every new ticket uses it from the start. `lib/audience.ts` stays the browser-safe half (reach keys, the event form's checks).
-- **What a target means.** A group reaches the holders of its live positions that term; a position reaches its holders that term; a member reaches themself; the executive board is the group with `is_executive_board`. An account type reaches members of exactly that type, never the types that build on it (conflict 1 below; question 1 recommends this). "Builds on" applies only to roles (permissions) and required amounts, as `DESIGN.md` says. Tasks follow the chain today and stop when they move onto the module.
+- **What a target means.** A group reaches the holders of its live positions that term; a position reaches its holders that term; a member reaches themself; the executive board is the group with `is_executive_board`. An account type reaches its own members and the members of every type that builds on it, however far down (Kingsley's decision, 2026-12-17: "builds on" works like inheritance, so a type gets everything the type it builds on gets, and can override it). Tasks and permissions already follow the chain; events, announcements and free time change to follow it when they move onto the module.
+- **Leaving out an inheriting type** (question 1). A row with `excluded` true names an account type to leave out: it removes that type and the types that build on it, unless one of those is picked itself. It's only allowed on an account-type row, and only for a type that builds on one that's picked. The jsonb shapes (`events.audience`, `profile_fields.audience`, `announcements.audience`) carry the same thing as `excludedAccountTypeIds`. Roles never take exclusions: a type can't drop a role it inherits, since a deny rule makes access hard to reason about.
 - **Removed members** (`members.removed_at`) are never reached.
 - **Saved filters** (#141) aren't a kind of target. Choosing one in a picker adds the members it matches at that moment as member targets; a group email (#142) reads the filter when it sends.
 
@@ -275,13 +276,13 @@ erDiagram
 
 **`credits`**: progress towards a requirement in a term, added up when read. Key: `requirement_id`/`term_id` (to `requirement_terms`, cascade), `member_id`, `part_id`, `amount` (≥ 0), `added_by_member_id`, `note`. Planned: `event_id` and `source` ([Credit from events](#d-credit-from-events)). Delete: hard (`credit.delete`).
 
-**`requirement_targets`**: what members of an account type owe in a term ("required amount"). Primary key (`requirement_id`, `term_id`, `account_type_id`). A type with no row takes the type it builds on.
+**`requirement_targets`**: what members of an account type owe in a term ("required amount"). Primary key (`requirement_id`, `term_id`, `account_type_id`). A type with no row takes the type it builds on. A row of 0 should mean the type doesn't owe it, so a child can override its parent; today 0 saves as owing nothing (the member shows as Met) and a percentage refuses 0, which the [inheritance ticket](#tickets-to-write) fixes.
 
 **`requirement_overrides`**: one member's lowered amount for a requirement in a term, with the reason only officers see ("adjusted"). Primary key (`requirement_id`, `term_id`, `member_id`).
 
 **`tasks`**: admin work members must get done by a date in a term. Owner: `server/actions/tasks.ts`. Key: `title`, `instructions`, `term_id`, `due_on`, `how` ('tick' now; 'form', 'dues', 'transition' planned), `created_by_member_id`. Closed is worked out when read: the later of `due_on` and the term's last day. Delete: hard, cascading.
 
-**`task_audiences`**: who a task is for, one target per row, read as of the task's term (see [Audiences](#a-audiences-who-something-is-for)). Today an account type also reaches the types that build on it; once tasks move onto the audience resolver, it reaches exactly the types picked (question 1).
+**`task_audiences`**: who a task is for, one target per row, read as of the task's term (see [Audiences](#a-audiences-who-something-is-for)). An account type also reaches the types that build on it, less any row with `excluded` true (added by the schema pull request; question 1).
 
 **`task_completions`**: a member's task is done. Primary key (`task_id`, `member_id`), `done_at`. Unticking deletes it. See [Is a task done](#e-is-a-task-done).
 
@@ -400,7 +401,7 @@ erDiagram
 
 **`dues_terms`**: a term's dues: `due_on`, and `set_at` (the date a member's history shows the charge). Primary key `term_id`.
 
-**`dues_amounts`**: what each member of an account type owes for a term's dues. Primary key (`term_id`, `account_type_id`), `cents` > 0. A type with no row pays no dues that term.
+**`dues_amounts`**: what each member of an account type owes for a term's dues. Primary key (`term_id`, `account_type_id`), `cents` >= 0 (the schema pull request relaxes today's > 0). A type with no row takes the amount of the type it builds on, like required amounts; a row of 0 means it pays no dues; a type with no row and nothing to build on pays none.
 
 **`member_dues`**: a **Dues change**: one member's own dues for a term, with a `note` only money officers see. Primary key (`member_id`, `term_id`), `cents` ≥ 0, `changed_by_member_id`, `changed_at`. Putting them back deletes it; the audit log keeps each change.
 
@@ -534,7 +535,7 @@ Read from each pull request's diff on 2026-12-17. #400 (ledger), #396 (announcem
 
 Each is a place where two tickets, or a ticket and the code, imply different models. The Data and API sections take the proposed answer; each call is recorded on the tickets it affects. One turned out to be a product choice and moved to the [questions for the client](#questions-for-the-client-tickets-too-vague-to-design).
 
-1. **Does an account type reach the types that build on it?** Permissions (`server/permissions/check.ts`) and tasks (`server/tasks.ts`) say yes; event audiences (`server/events.ts`, `lib/audience.ts`), free time (`server/free-time.ts`) and announcements (#136) say no. `GLOSSARY.md`, the brief and the decision records don't answer it for audiences (`DESIGN.md` only says a type gets the roles and required amounts of the type it builds on), so it's [question 1](#questions-for-the-client-tickets-too-vague-to-design). The design assumes its recommendation: exact types for every audience, so events, free time and announcements stay as they are, and tasks change. The audience resolver enabler builds it once and moves tasks onto it; permissions keep the chain, since a type gets the roles of the type it builds on.
+1. **Does an account type reach the types that build on it?** Permissions (`server/permissions/check.ts`) and tasks (`server/tasks.ts`) said yes; event audiences (`server/events.ts`, `lib/audience.ts`), free time (`server/free-time.ts`) and announcements (#136) said no. **Answered** (Kingsley, 2026-12-17): "builds on" works like inheritance. Every audience includes the types that build on the one picked; dues amounts inherit like required amounts; roles stay additive, so a type can't drop an inherited role. The audience resolver enabler builds the chain once and moves events, announcements and free time onto it; whether an officer can leave out an inheriting type for one item is [question 1](#questions-for-the-client-tickets-too-vague-to-design).
 2. **Five audience resolvers, three storage shapes.** See [Audiences](#a-audiences-who-something-is-for). Announcements (#136) brought a third shape (a tagged union with members) while tasks (#91) used rows. Proposed: new audiences are row tables; one resolver; #129 and #142 are the first to use it. #136/#193 could keep their jsonb but resolve through it.
 3. **Who drove (#97 vs #112).** #97, due in milestone 2, gives driving credit and shows "Drove · +1h", but carpools (#112) that would say who drove are in milestone 4. Proposed: #97 records `drove` on the closing decision, ticked by the closer; #112 only pre-fills it. Neither keeps a second "drove" record.
 4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/events.ts`, which check-in uses too.
@@ -558,16 +559,16 @@ One pull request, in milestone 1 under the Foundation epic, builds every table, 
 
 | Area | Adds |
 |---|---|
-| Events and calendars | `event_attendance_decisions`; `events.closed_by_member_id`, `events.guest_answers_read_at`, `events.link_id`; the waiting-to-close index; `credits.event_id` and `credits.source`; `event_check_ins` photo and typed methods; `event_guests`, `event_waitlist`, `event_links`, `event_cars`, `event_car_riders`, `event_minutes`; `calendar_audiences`, the unique calendar name index, `calendars` subscribed columns, `subscribed_calendar_events` |
-| Tasks, members and reports | `tasks.how` values 'transition', 'dues' and 'form'; `tasks.dues_term_id`, `tasks.delete_uploads`, `tasks.approver_member_id`; `task_form_sections`, `task_questions`, `task_submissions`; `position_transitions`; `member_preferences`; `saved_filters`; `saved_reports` |
-| Money and store | `budgets` (with its two visibility flags), `budget_audiences`, `ledger_entries.budget_id`; `store_items`, `store_item_sizes`, `store_orders` |
-| Notifications and files | `announcements` banner and pop-up columns, `announcement_dismissals`; `group_emails`, `group_email_audiences`; `push_subscriptions`; `shared_files.thumbnail_file_id`, `unavailable_at`, `checked_at`, `uploaded`, `slug`, `folder_id` and the starred-for-everyone columns; `shared_file_folders`, `shared_file_stars`; `google_connections.account` 'files' |
+| Events and calendars | `event_attendance_decisions`; `events.closed_by_member_id`, `events.guest_answers_read_at`, `events.link_id`; the waiting-to-close index; `credits.event_id` and `credits.source`; `event_check_ins` photo and typed methods; `event_guests`, `event_waitlist`, `event_links`, `event_cars`, `event_car_riders`, `event_minutes`; `calendar_audiences` (with `excluded`), the unique calendar name index, `calendars` subscribed columns, `subscribed_calendar_events` |
+| Tasks, members and reports | `task_audiences.excluded`; `tasks.how` values 'transition', 'dues' and 'form'; `tasks.dues_term_id`, `tasks.delete_uploads`, `tasks.approver_member_id`; `task_form_sections`, `task_questions`, `task_submissions`; `position_transitions`; `member_preferences`; `saved_filters`; `saved_reports` |
+| Money and store | the `dues_amounts` check relaxed to `cents` >= 0; `budgets` (with its two visibility flags), `budget_audiences`, `ledger_entries.budget_id`; `store_items`, `store_item_sizes`, `store_orders` |
+| Notifications and files | `announcements` banner and pop-up columns, `announcement_dismissals`; `group_emails`, `group_email_audiences` (with `excluded`); `push_subscriptions`; `shared_files.thumbnail_file_id`, `unavailable_at`, `checked_at`, `uploaded`, `slug`, `folder_id` and the starred-for-everyone columns; `shared_file_folders`, `shared_file_stars`; `google_connections.account` 'files' |
 
 - **Before it starts:** the open pull requests with tables (#395, #402, #404, #407) land first with their own migrations; the schema pull request treats their tables as existing.
 - **Reviewed area by area:** its commits follow the areas above, one commit each, so a reviewer can read one area at a time. It splits into separate pull requests only if review truly can't cope, at the same lines, landed back to back.
 - **The paused branches' tables** (`store_*` from `feat/131-chapter-store`, `event_cars` and `event_car_riders` from `feat/112-carpools`) are copied in as those branches built them. Those slices then drop their own migration and reuse the rest of their branch.
 - **Chapter setting keys** (`progressSoFar`, `venmoAccount`, the waiting-list keys, `sharedFileUploadFolderId`) are code, not schema: each comes with its slice.
-- **Client answers:** none of the [questions](#questions-for-the-client-tickets-too-vague-to-design) changes a table, so the schema doesn't wait for them.
+- **Client answers:** it waits for [question 1](#questions-for-the-client-tickets-too-vague-to-design) (leaving out an inheriting type), which decides the `excluded` columns: designed in above, dropped if the answer is no. None of the other questions changes a table.
 
 ### Stage 2: enabler tickets
 
@@ -575,7 +576,7 @@ The [shared pieces](#shared-pieces-build-each-once) not built yet, each a small 
 
 | Enabler | What it builds | First real use |
 |---|---|---|
-| One audience resolver | `server/audience.ts` (shared piece A), answering who an audience reaches in a term and whether it reaches a member, reaching exactly the account types picked, with no builds-on chain (question 1). Moves events, free time, tasks and announcements onto it; tasks stop following the chain, so a task for PNMs no longer reaches Actives. Permissions keep the chain for roles. It starts once question 1 is answered, since the tasks change is a product answer. | #98, counting the events a member could sign up for |
+| One audience resolver | `server/audience.ts` (shared piece A), answering who an audience reaches in a term and whether it reaches a member. An account type reaches the types that build on it, less excluded types (question 1). Moves events, free time, tasks and announcements onto it: tasks behave as today, and events, announcements and free time start including the types that build on the one picked. Permissions keep their own chain for roles. It waits on question 1, which decides whether it reads exclusions. | #98, counting the events a member could sign up for |
 | Member preferences | `server/preferences.ts` (names and their schemas) and `preferences.save` (shared piece G) | #137, the home page's block order |
 | One link check | The check in `server/links/` (shared piece F) taking a shared file, an event file or a minutes Doc, so the daily check (#144) runs over all three | #145, linking minutes |
 | Closing rules | `canCloseEvent` in `server/closing.ts`, which check-in's `canRunCheckIn` then calls (conflict 4) | #97, closing an event |
@@ -600,7 +601,7 @@ Work order is the roadmap's (milestone 1 first, then the earliest milestone), wi
 - #97 closing, before #101, #102, #111, #133's attendance notifications and #398.
 - #121 before #122; #137 before #140; #139 before #144 and #190; #141 before #142; #147 before #148, #149 and #150; #154 and #155 are one slice; #133 before #146.
 - #129 waits on #417 (setup makes the starter Chair role and writes `chairRoleId`).
-- #120 waits on the Calendars settings ticket, whose calendar page holds its share screen. The four [tickets to write](#tickets-to-write) wait as their table says.
+- #120 waits on the Calendars settings ticket, whose calendar page holds its share screen. The five [tickets to write](#tickets-to-write) wait as their table says.
 
 Slices in different areas can run side by side, since none of them adds a migration.
 
@@ -627,6 +628,7 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 | Subscribed calendars | 2 | #17 Calendar | The Calendars settings ticket. The read-only Google permission was chosen on 2026-12-10 (Decisions needed, question 35); its switch goes on once an admin reconnects HQ's calendar account to grant it. |
 | Folders in shared files | 3 | #19 Telling people things and documents | #139 |
 | Stars in shared files | 3 | #19 Telling people things and documents | Folders in shared files |
+| Dues and required amounts inherit through "Builds on" | 2 | #13 Chapter setup and members | The schema pull request (the `dues_amounts` check); the Designer Agent's hints below |
 
 #### Calendars settings page and who can see each calendar (switch `month-calendar`)
 
@@ -673,17 +675,42 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 - **Queries:** `listSharedFiles` marks the member's own and everyone's stars; `starredBox(db, access)`: starred for everyone first, then the member's own, each with its folder's name.
 - **Routes:** the Starred box on `/files`.
 
+#### Dues and required amounts inherit through "Builds on" (no switch: it changes how amounts already built are read)
+
+Kingsley's decision of 2026-12-17: a type that builds on another inherits everything from it and can override any of it. Required amounts already inherit; dues amounts don't, and neither lets a child say "none".
+
+- **Tables read:** `dues_amounts`, `requirement_targets`, `requirement_overrides`, `account_types` (`builds_on_id`), `member_account_types`.
+- **Tables added:** none. The schema pull request relaxes `dues_amounts.cents` to >= 0.
+- **Server functions:**
+  - `dues.set` keeps its input. An empty amount deletes the row, so the type takes the amount of the type it builds on; "0.00" saves a row of 0, so it pays none (`readMoney` with zero allowed).
+  - `requirements.set-targets`: "0" (or "0h") saves a row of 0, meaning the type doesn't owe it; `readAmount` accepts 0 for a percentage.
+  - #126's dues task reaches the types whose resolved amount is over 0.
+- **Queries:**
+  - `loadAccounts` (`server/dues.ts`) resolves each member's usual dues through the "builds on" chain with `resolveTargets` (`lib/targets.ts`), which required amounts already use, instead of joining their own type's row.
+  - The effective targets in `server/requirements.ts` read a resolved amount of 0 as "doesn't owe it" (`source: "none"`), not as owing nothing.
+  - The dues and required-amount forms show each empty field's inherited amount, as the required-amount form already does.
+- **Routes:** `/settings/chapter/money` (dues amounts), the requirement form. No new routes.
+
+### Design work for the Designer Agent
+
+`DESIGN.md` changes before the tickets that show them are built:
+
+- **Account type form, "Builds on":** its hint says the type gets roles only ("Members of this type also get every role given to the type it builds on."). It now inherits everything: roles, required amounts, dues amounts and every "Who it's for" or "Who can see it" that picks its parent. Roles can't be taken away from a child. Needed by the inheritance ticket above.
+- **Dues amounts:** a hint like the required amounts' ("Leave one empty to use the account type it builds on"), the inherited amount as each empty field's placeholder, and how "0.00" reads (pays no dues). Needed by the inheritance ticket.
+- **Required amounts:** how "0" reads for a type that builds on another ("Doesn't owe it", overriding its parent). Needed by the inheritance ticket.
+- **Audience pickers:** picking an account type shows that the types that build on it are included (the counts beside each type include them), and, if question 1 is yes, how to leave one out. Needed by the audience resolver enabler's first users: #98, the Calendars settings ticket, #142 and #136's announcements.
+
 ### Questions for the client: tickets too vague to design
 
-Product choices the brief, `DESIGN.md` and the Decisions needed issue (#4) leave open, checked against all three on 2026-12-17. Each has the answer I'd recommend, and the Data and API sections below assume it until told otherwise. None of them changes a table.
+Product choices the brief, `DESIGN.md` and the Decisions needed issue (#4) leave open, checked against all three on 2026-12-17. Each has the answer I'd recommend, and the Data and API sections below assume it until told otherwise. Only question 1 changes a table.
 
-1. **Does choosing an account type include the types that build on it?** Account types can build on another: Associates on Actives, say. `DESIGN.md` says a type that builds on another gets every role given to that type, and its required amounts default to that type's. It says nothing about "Who can see it" and "Who it's for", and HQ already answers both ways: tasks and permissions include the types that build on the one chosen, while events and announcements don't. So when an officer chooses "Actives" for an event, a task, a calendar or an announcement, should Associates be included? *Recommended: no, a picker means exactly the types picked. In HQ's examples Active builds on Potential New Member, so "yes" would send every event or task meant only for PNMs to every Active too. "Builds on" keeps applying to roles and required amounts only, and a task for PNMs stops reaching Actives.* Neither answer changes a table.
+1. **Can an officer leave out an inheriting type for one thing?** Choosing an account type now includes the types that build on it (Kingsley, 2026-12-17). So when an officer picks Potential New Members for an event, every Active comes too, since Active builds on Potential New Member. Should the picker let them leave Actives out for that one event, task, calendar, announcement or group email? *Recommended: yes. Without it, an event just for new members has to list everyone some other way.* Yes adds an `excluded` flag to each audience row (and `excludedAccountTypeIds` to the jsonb audiences); no leaves them out. The schema pull request waits for this answer.
 2. **#131 Who runs the store.** The brief gives the store to the Treasurer, and HQ's list of permissions has no store permission. Should running the store come with "Manage dues and fees", or be a new permission the chapter can give to someone else, such as a merchandise chair? *Recommended: "Manage dues and fees", as the paused store work already does, so the permission list stays as designed.*
 3. **#102 Who gets "Close this event".** HQ adds a "Close this event" task once an event ends. Everyone who can close events (the executive board, to start) would get one for every event. Should it go only to the event's organiser and chairs, with everyone else using the Closing queue? *Recommended: organiser and chairs only.*
 4. **#135 Event reminders.** The brief has reminders before events, and `DESIGN.md` gives the timing for tasks and dues but not events. How long before an event does its reminder go? *Recommended: the evening before at 6 PM, or 2 hours before for an event created less than a day ahead.*
 5. **#127 Which charge a payment pays first.** A payment goes toward whatever is due soonest (`DESIGN.md`, recording a payment). So a member who paid exactly their dues can still get a late fee: if a one-off fee due earlier is added after they paid, their payment covers that fee first and leaves the dues short. Should a payment go to the term's dues first, then to everything else soonest due first? *Recommended: dues first. A member who paid their dues amount meant to pay their dues, and only dues get late fees, so they shouldn't get one for a fee added later.* Neither answer changes a table: HQ works out which charge a payment covers each time it adds up a balance (`loadAccounts`), and stores only the payment.
 
-Answered already, so not asked: who a group budget's "committee's chair" is (the brief, section 5: chair positions are the ones an admin grants the starter Chair role, since HQ never decides from a position's name); who creates the dues task (the brief's "ticks off the dues task" makes it HQ's own); who approves form answers (`DESIGN.md`'s task form names one approver from the people with "Approve form answers"); "behind" on a percentage target (the brief: needing more than half of the meetings left); the waiting list's cut-off and holds (the brief: automatic moves stop shortly before the event, so the cut-off is a chapter setting starting at 2 hours and a hold never runs past it).
+Answered already, so not asked: whether choosing an account type includes the types that build on it (Kingsley, 2026-12-17: yes, like inheritance, with roles staying additive); who a group budget's "committee's chair" is (the brief, section 5: chair positions are the ones an admin grants the starter Chair role, since HQ never decides from a position's name); who creates the dues task (the brief's "ticks off the dues task" makes it HQ's own); who approves form answers (`DESIGN.md`'s task form names one approver from the people with "Approve form answers"); "behind" on a percentage target (the brief: needing more than half of the meetings left); the waiting list's cut-off and holds (the brief: automatic moves stop shortly before the event, so the cut-off is a chapter setting starting at 2 hours and a hold never runs past it).
 
 ### Tickets that need no Data and API section
 
