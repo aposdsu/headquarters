@@ -69,7 +69,8 @@ function decode(s: string): string {
 /** Text fit to show: entities decoded, no tags or control characters, one line. */
 function clean(raw: string | undefined, max: number): string | null {
   if (!raw) return null;
-  const text = decode(raw)
+  // Only the start can be shown, so only the start is worked on.
+  const text = decode(raw.slice(0, max * 4))
     .replace(/<[^>]*>/g, " ")
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
     .replace(/\s+/g, " ")
@@ -78,8 +79,40 @@ function clean(raw: string | undefined, max: number): string | null {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-const TAG = (name: string) =>
-  new RegExp(`<${name}\\b((?:[^>"']|"[^"]*"|'[^']*')*)>`, "gi");
+type Tag = { name: string; attributes: string; end: number };
+
+/**
+ * The page's tags, in order, found in one pass: every character is looked at
+ * once, so a page built to make a pattern backtrack can't hold the server.
+ * A tag that never closes runs to the end of the page, as in a browser.
+ */
+function* tags(html: string): Generator<Tag> {
+  let at = html.indexOf("<");
+  while (at >= 0) {
+    const name = /^[a-zA-Z][a-zA-Z0-9]*/.exec(html.slice(at + 1, at + 33))?.[0];
+    if (!name) {
+      at = html.indexOf("<", at + 1);
+      continue;
+    }
+    let i = at + 1 + name.length;
+    let quote = "";
+    for (; i < html.length; i++) {
+      const c = html[i];
+      if (quote) {
+        if (c === quote) quote = "";
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === ">") break;
+    }
+    if (i >= html.length) return;
+    yield {
+      name: name.toLowerCase(),
+      attributes: html.slice(at + 1 + name.length, i),
+      end: i + 1,
+    };
+    at = html.indexOf("<", i + 1);
+  }
+}
+
 const ATTRIBUTE =
   /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
@@ -113,8 +146,13 @@ function siteName(url: URL): string {
 
 /** The charset a page declares in its first bytes, for pages that don't say in the header. */
 function declaredCharset(bytes: Buffer): string | undefined {
-  const start = bytes.subarray(0, 4096).toString("latin1");
-  return /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(start)?.[1];
+  for (const tag of tags(bytes.subarray(0, 4096).toString("latin1"))) {
+    if (tag.name !== "meta") continue;
+    const a = attributes(tag.attributes);
+    const named = a.charset ?? /charset=([\w-]+)/i.exec(a.content ?? "")?.[1];
+    if (named) return named.trim();
+  }
+  return undefined;
 }
 
 function text(bytes: Buffer, charset: string | undefined): string {
@@ -140,21 +178,30 @@ export function previewFromHtml(
   const head = end > 0 ? html.slice(0, end) : html;
 
   const meta: Record<string, string> = {};
-  for (const m of head.matchAll(TAG("meta"))) {
-    const a = attributes(m[1]!);
-    const key = (a.property ?? a.name ?? "").toLowerCase();
-    // The first of each counts, as the share-preview conventions say.
-    if (key && a.content !== undefined && !(key in meta)) meta[key] = a.content;
-  }
   let icon: string | undefined;
   let touchIcon: string | undefined;
-  for (const m of head.matchAll(TAG("link"))) {
-    const a = attributes(m[1]!);
-    const rel = ` ${(a.rel ?? "").toLowerCase()} `;
-    if (/ icon /.test(rel) && !icon) icon = a.href;
-    else if (/ apple-touch-icon /.test(rel) && !touchIcon) touchIcon = a.href;
+  let titleTag: string | undefined;
+  for (const tag of tags(head)) {
+    if (tag.name === "meta") {
+      const a = attributes(tag.attributes);
+      const key = (a.property ?? a.name ?? "").toLowerCase();
+      // The first of each counts, as the share-preview conventions say.
+      if (key && a.content !== undefined && !(key in meta)) {
+        meta[key] = a.content;
+      }
+    } else if (tag.name === "link") {
+      const a = attributes(tag.attributes);
+      const rel = ` ${(a.rel ?? "").toLowerCase()} `;
+      if (/ icon /.test(rel) && !icon) icon = a.href;
+      else if (/ apple-touch-icon /.test(rel) && !touchIcon) touchIcon = a.href;
+    } else if (tag.name === "title" && titleTag === undefined) {
+      // A title is text up to its closing tag; one search, from here on.
+      const close = /<\/title\s*>/gi;
+      close.lastIndex = tag.end;
+      const found = close.exec(head);
+      titleTag = found ? head.slice(tag.end, found.index) : "";
+    }
   }
-  const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(head)?.[1];
 
   const title = clean(
     meta["og:title"] ?? meta["twitter:title"] ?? titleTag,

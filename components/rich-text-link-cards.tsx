@@ -42,6 +42,35 @@ type Card = {
 
 const LONE_LINK = /^https?:\/\/\S+$/i;
 const MODIFIERS = new Set(["Shift", "Control", "Meta", "Alt"]);
+// HQ stops reading a page after 5 seconds; past this the request itself is
+// lost, and the link stays plain rather than loading for ever.
+const PREVIEW_WAIT_MS = 7_000;
+
+function withinWait(
+  request: Promise<LinkPreview | null>,
+): Promise<LinkPreview | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), PREVIEW_WAIT_MS);
+  });
+  return Promise.race([request.catch(() => null), late]).finally(() =>
+    clearTimeout(timer),
+  );
+}
+
+/** Puts the caret in an empty paragraph under the card, so writing carries on below it. */
+function caretUnder(host: HTMLElement) {
+  let line = host.nextElementSibling;
+  if (line?.tagName !== "P" || line.textContent) {
+    line = Object.assign(document.createElement("p"), { innerHTML: "<br>" });
+    host.after(line);
+  }
+  const caret = document.createRange();
+  caret.setStart(line, 0);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(caret);
+}
 
 /** The element directly inside the editor that holds `node`, or null. */
 function topBlock(area: HTMLElement, node: Node | null): HTMLElement | null {
@@ -181,18 +210,14 @@ export function useLinkCards(
       place();
       if (emit) changed();
       if (!known) {
-        void readPreview(anchor.href)
-          .catch(() => null)
-          .then((preview) => {
-            if (!cardsRef.current.some((c) => c.id === id)) return;
-            // Nothing to show: the bare link stays, with no message.
-            if (!preview) return drop(id);
-            update(
-              cardsRef.current.map((c) =>
-                c.id === id ? { ...c, preview } : c,
-              ),
-            );
-          });
+        void withinWait(readPreview(anchor.href)).then((preview) => {
+          if (!cardsRef.current.some((c) => c.id === id)) return;
+          // Nothing to show: the bare link stays, with no message.
+          if (!preview) return drop(id);
+          update(
+            cardsRef.current.map((c) => (c.id === id ? { ...c, preview } : c)),
+          );
+        });
       }
       return id;
     },
@@ -269,6 +294,8 @@ export function useLinkCards(
         if (cardsRef.current.length >= MAX_LINK_CARDS) setOverLimit(true);
         else {
           const id = attach(anchor, null);
+          const card = cardsRef.current.find((c) => c.id === id);
+          if (card) caretUnder(card.host);
           removed.current = null;
           fresh.current = id;
           return true;
