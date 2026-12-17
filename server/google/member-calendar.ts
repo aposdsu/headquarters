@@ -68,7 +68,8 @@ export type OwnEvents =
 
 export type CalendarConnection = { email: string; connectedAt: Date };
 
-async function connectionRow(db: Database, memberId: string) {
+/** The member's calendar connection with its tokens (encrypted), or null. */
+export async function connectionRow(db: Database, memberId: string) {
   const [row] = await db
     .select({
       id: signInMethods.id,
@@ -78,6 +79,7 @@ async function connectionRow(db: Database, memberId: string) {
       expiresAt: signInMethods.accessTokenExpiresAt,
       scope: signInMethods.scope,
       createdAt: signInMethods.createdAt,
+      updatedAt: signInMethods.updatedAt,
     })
     .from(signInMethods)
     .innerJoin(members, eq(members.accountId, signInMethods.userId))
@@ -104,8 +106,8 @@ export function decryptToken(stored: string, env: Env = process.env) {
   return symmetricDecrypt({ key: env.BETTER_AUTH_SECRET ?? "", data: stored });
 }
 
-/** Thrown inside loadOwnEvents; never leaves it. */
-class AccessEnded extends Error {}
+/** Google revoked HQ's access to the member's calendar, or it expired. */
+export class AccessEnded extends Error {}
 
 /**
  * The member's Google calendars and, from the ones they show, their events
@@ -194,7 +196,7 @@ export async function loadOwnEvents(
 }
 
 /** A current access token, refreshed with the refresh token when it's about to expire. */
-async function accessToken(
+export async function accessToken(
   db: Database,
   row: NonNullable<Awaited<ReturnType<typeof connectionRow>>>,
   {
@@ -246,7 +248,7 @@ const TokenAnswer = z.object({
 });
 const TokenError = z.object({ error: z.literal("invalid_grant") });
 
-const CalendarList = z.object({
+export const CalendarList = z.object({
   items: z
     .array(
       z.object({

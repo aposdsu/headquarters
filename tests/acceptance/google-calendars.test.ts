@@ -42,6 +42,38 @@
 //   server/jobs/handlers.ts  `handlers` carries out the Google work, and one of
 //                      `dailyTasks` is the sweep, both calling Google with the global fetch
 //
+// Members' own copies of the events they sign up for (the "Members' own copies"
+// tests at the end; the screens are in member-calendar-copies.spec.ts):
+//   server/features/list.ts   a "calendar-adding" entry (no pages), on top of "google-calendars"
+//   server/google/member-copies.ts
+//     ADDING_SCOPE = "https://www.googleapis.com/auth/calendar.events.owned"
+//     memberEventId(eventId, memberId) -> the Google event id of that member's copy:
+//       base32hex (a-v and 0-9, 5 to 1024 characters), the same for the same pair,
+//       different for any other pair
+//     addingSettings(db, memberId) -> null while "calendar-adding" is off (or the member
+//       isn't connected), else { on: boolean, calendarId: string | null, stopped: boolean }
+//       on is true from the moment they connect with ADDING_SCOPE granted; calendarId
+//       null means their main calendar; stopped is true once HQ found their access ended
+//     catchUpOffer(db, memberId) -> { count, calendarName } | null: the events they are
+//       signed up for (not cancelled) that start in the current term and aren't in their
+//       Google Calendar yet; null with nothing to add, or while adding is off
+//     eventInGoogleCalendar(db, memberId, eventId) -> { calendarName } | null: reads the
+//       member's Google calendars; the event is there when a copy HQ added is (by its id), or
+//       an event's iCalUID is "<chapter Google event id>@google.com", or an event's
+//       description holds HQ's link to the event
+//   server/actions/google-calendar.ts   (permission any-member; behind "google-calendars"
+//     and "calendar-adding", so not found while either is off)
+//     setAddSignedUpEvents(db, actor, { on: boolean, calendarId?: string })
+//       turning it on for a calendar picks where copies go; changing nothing else
+//     addSignedUpEvents(db, actor, {}) -> data { added: number }: queues each event of the
+//       catch-up offer once
+//   server/calendars.ts   queueEventSync(tx, eventId) also queues bringing every copy in line
+//                      (updated, or deleted once the event is gone); signing up and
+//                      cancelling a sign-up queue the member's copy, in the action's transaction
+//   server/add-to-calendar.ts   for members who haven't connected
+//     eventIcs(db, eventId) -> { filename, text }   a one-event iCalendar file
+//     googleTemplateUrl(db, eventId) -> string      Google's new-event page, filled in
+//
 // What Google gets (checked on the fake):
 //   - every call is made as the "calendar" account
 //   - a calendar: created with its name, then an ACL rule { role: "reader",
@@ -91,13 +123,23 @@ afterEach(async () => {
 const PINNED = new Date("2027-02-10T20:00:00Z");
 const CALENDAR_REFRESH = "calendar-refresh-token";
 const hyphenless = (id: string) => id.replaceAll("-", "");
+const BETTER_AUTH_SECRET = "test-secret-for-copies-0123456789abcdef0123456789";
+const READ_SCOPES = [
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+  "https://www.googleapis.com/auth/calendar.events.readonly",
+];
+const ADDING = "https://www.googleapis.com/auth/calendar.events.owned";
 
-async function world({ switchOn = true } = {}) {
+async function world({ switchOn = true, adding = true } = {}) {
   (await load("@root/server/clock.ts")).pinClock(PINNED);
   const env = {
     GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
+    GOOGLE_MEMBERS_CLIENT_ID: "members-client-id",
+    GOOGLE_MEMBERS_CLIENT_SECRET: "members-client-secret",
+    BETTER_AUTH_SECRET: BETTER_AUTH_SECRET,
+    BETTER_AUTH_URL: "https://hq.example.test",
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
@@ -142,6 +184,10 @@ async function world({ switchOn = true } = {}) {
   await insert(s.featureSwitches, {
     name: "google-calendars",
     state: switchOn ? "everyone" : "off",
+  });
+  await insert(s.featureSwitches, {
+    name: "calendar-adding",
+    state: adding ? "everyone" : "off",
   });
   (await load("@root/server/features/check.ts")).clearSwitchCache();
 
@@ -216,6 +262,89 @@ async function world({ switchOn = true } = {}) {
       await queueEventSync(tx, id);
     });
   };
+  // A member with a Google Calendar connected through Better Auth: tokens encrypted
+  // as it does, their own calendars on the fake (their main one is "Personal").
+  let people = 0;
+  const memberCopies = async () => load("@root/server/google/member-copies.ts");
+  const connectedMember = async ({
+    scopes = [...READ_SCOPES, ADDING],
+    connected = true,
+  }: { scopes?: string[]; connected?: boolean } = {}) => {
+    const { symmetricEncrypt } = await import("better-auth/crypto");
+    const n = ++people;
+    const userId = `member-user-${n}`;
+    await insert(s.accounts, {
+      id: userId,
+      name: `Casey ${n}`,
+      email: `casey${n}@example.test`,
+    });
+    const m = await insert(s.members, {
+      firstName: "Casey",
+      lastName: `Member${n}`,
+      email: `casey${n}@example.test`,
+      accountId: userId,
+    });
+    const refresh = `member-refresh-${n}`;
+    const address = `casey${n}@example.com`;
+    const personal = address;
+    const classes = `classes${n}@group.calendar.google.com`;
+    api.memberCalendars(refresh, [
+      { id: personal, name: "Personal" },
+      { id: classes, name: "CS classes" },
+    ]);
+    const connect = async () =>
+      insert(s.signInMethods, {
+        id: `account-${userId}`,
+        accountId: address,
+        providerId: "google-calendar",
+        userId,
+        accessToken: await symmetricEncrypt({
+          key: BETTER_AUTH_SECRET,
+          data: "stale",
+        }),
+        refreshToken: await symmetricEncrypt({
+          key: BETTER_AUTH_SECRET,
+          data: refresh,
+        }),
+        accessTokenExpiresAt: new Date("2020-01-01T00:00:00Z"),
+        scope: scopes.join(","),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    if (connected) await connect();
+    const as = { memberId: m.id };
+    return {
+      id: m.id,
+      connect,
+      refresh,
+      personal,
+      classes,
+      /** Their calendar's events in Google, by Google event id. */
+      copies: (calendarId = personal) =>
+        Object.fromEntries(
+          api.calendars().find((c) => c.id === calendarId)?.events ?? [],
+        ) as Record<string, any>, // eslint-disable-line @typescript-eslint/no-explicit-any
+      /** Every call made with their access token. */
+      calls: () =>
+        api.calls.filter((c) => c.authorization === `Bearer access-${refresh}`),
+      signUp: (eventId: string) =>
+        evActions.signUpForEvent(db, as, { id: eventId }),
+      cancelSignUp: (eventId: string) =>
+        evActions.cancelEventSignUp(db, as, { id: eventId }),
+      settings: async () => (await memberCopies()).addingSettings(db, m.id),
+      offer: async () => (await memberCopies()).catchUpOffer(db, m.id),
+      inGoogle: async (eventId: string) =>
+        (await memberCopies()).eventInGoogleCalendar(db, m.id, eventId),
+      setAdding: async (input: Record<string, unknown>) =>
+        (
+          await load("@root/server/actions/google-calendar.ts")
+        ).setAddSignedUpEvents(db, as, input),
+      addAll: async () =>
+        (
+          await load("@root/server/actions/google-calendar.ts")
+        ).addSignedUpEvents(db, as, {}),
+    };
+  };
   const calendars = async () => listCalendars(db) as Promise<any[]>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const calendarNamed = async (name: string) =>
     (await calendars()).find((c) => c.name === name);
@@ -247,6 +376,8 @@ async function world({ switchOn = true } = {}) {
     calendars,
     calendarNamed,
     outboxRows,
+    connectedMember,
+    memberCopies,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     get: async (id: string) => (await getEvent(db, id)) as any,
   };
@@ -613,5 +744,455 @@ describe("The google-calendars feature switch", () => {
     expect(await w.outboxRows()).toHaveLength(0);
     await w.deliver();
     expect(w.api.calls).toHaveLength(0);
+  });
+});
+
+describe("Members' own copies of the events they sign up for", () => {
+  const BASE32HEX = /^[a-v0-9]{5,1024}$/;
+  const linkTo = (eventId: string) =>
+    `https://hq.example.test/events/${eventId}`;
+
+  async function signedUp(extra = {}) {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember();
+    const id = await w.createEvent(service, {
+      locations: [{ text: "Mission Beach" }],
+      ...extra,
+    });
+    return { w, service, member, id };
+  }
+
+  it("Confirm a connected member with adding on who signs up gets, once the outbox delivers, one copy in their main Google calendar under an id made from the event's id and theirs", async () => {
+    const { w, member, id } = await signedUp();
+    const other = await w.connectedMember();
+    expect(await member.settings()).toMatchObject({
+      on: true,
+      calendarId: null,
+    });
+
+    expect((await member.signUp(id)).ok).toBe(true);
+    expect(member.copies()).toEqual({}); // it waits for the outbox
+    await w.deliver();
+
+    const { memberEventId } = await w.memberCopies();
+    const key = memberEventId(id, member.id);
+    expect(key).toMatch(BASE32HEX);
+    expect(memberEventId(id, member.id)).toBe(key);
+    expect(memberEventId(id, other.id)).not.toBe(key);
+    expect(Object.keys(member.copies())).toEqual([key]);
+    expect(member.copies(member.classes)).toEqual({});
+    // Made as the member, never as the calendar account.
+    for (const c of member.calls().filter((c) => c.method !== "GET"))
+      expect(c.authorization).toBe(`Bearer access-${member.refresh}`);
+    expect(w.api.find(key)?.calendar).toBe("Personal");
+    // The chapter's own copy is still there, and it is a different event.
+    expect(w.api.find(hyphenless(id))?.calendar).toBe("Service");
+    expect(key).not.toBe(hyphenless(id));
+  });
+
+  it("Confirm a retry never adds a second copy, even when Google already has the one a lost delivery added", async () => {
+    const { w, member, id } = await signedUp();
+    const { memberEventId } = await w.memberCopies();
+    const key = memberEventId(id, member.id);
+    // An earlier delivery added it, then died before the outbox row was marked done.
+    w.api.put(member.personal, {
+      id: key,
+      summary: "Beach cleanup",
+      start: { dateTime: "2027-03-02T14:00:00-08:00" },
+      end: { dateTime: "2027-03-02T16:00:00-08:00" },
+    });
+
+    await member.signUp(id);
+    await member.signUp(id); // signing up again changes nothing
+    await w.deliver();
+    await w.deliver();
+
+    expect(Object.keys(member.copies())).toEqual([key]);
+    for (const row of await w.outboxRows()) expect(row.doneAt).not.toBeNull();
+  });
+
+  it("Confirm the member can pick which of their calendars gets the copies, and the next sign-ups go there", async () => {
+    const { w, member, id } = await signedUp();
+    const set = await member.setAdding({
+      on: true,
+      calendarId: member.classes,
+    });
+    expect(set.ok).toBe(true);
+    expect(await member.settings()).toMatchObject({
+      on: true,
+      calendarId: member.classes,
+    });
+
+    await member.signUp(id);
+    await w.deliver();
+
+    expect(Object.keys(member.copies(member.classes))).toHaveLength(1);
+    expect(member.copies()).toEqual({});
+  });
+
+  it("Confirm the copy has the event's title, time and place, no guests, and a description that says to cancel in HQ with a link to the event", async () => {
+    const { w, member, id } = await signedUp();
+    await member.signUp(id);
+    await w.deliver();
+
+    const { memberEventId } = await w.memberCopies();
+    const copy = member.copies()[memberEventId(id, member.id)];
+    const chapter = w.api.find(hyphenless(id))!.event;
+    expect(copy.summary).toBe("Beach cleanup");
+    expect(copy.start).toEqual(chapter.start);
+    expect(copy.end).toEqual(chapter.end);
+    expect(copy.location).toContain("Mission Beach");
+    expect(copy.attendees ?? []).toEqual([]);
+    expect(copy.description).toMatch(/cancel/i);
+    expect(copy.description).toContain(linkTo(id));
+  });
+
+  it("Confirm changing the event updates every signed-up member's copy, deleting it deletes them, and a member who cancels loses only their own", async () => {
+    const { w, member, id, service } = await signedUp();
+    const other = await w.connectedMember();
+    await member.signUp(id);
+    await other.signUp(id);
+    await w.deliver();
+    const { memberEventId } = await w.memberCopies();
+    const mine = memberEventId(id, member.id);
+    const theirs = memberEventId(id, other.id);
+    expect(Object.keys(member.copies())).toEqual([mine]);
+    expect(Object.keys(other.copies())).toEqual([theirs]);
+
+    await w.evActions.updateEvent(w.db, w.actor, {
+      ...w.eventInput(service, {
+        title: "Beach cleanup, moved",
+        starts: "2027-03-03T10:00",
+        ends: "2027-03-03T12:00",
+      }),
+      id,
+    });
+    await w.deliver();
+    for (const [m, key] of [
+      [member, mine],
+      [other, theirs],
+    ] as const) {
+      expect(m.copies()[key].summary).toBe("Beach cleanup, moved");
+      expect(m.copies()[key].start.dateTime).toContain("2027-03-03T10:00");
+    }
+
+    await other.cancelSignUp(id);
+    await w.deliver();
+    expect(other.copies()).toEqual({});
+    expect(Object.keys(member.copies())).toEqual([mine]);
+
+    await w.cancel(id);
+    await w.deliver();
+    expect(member.copies()).toEqual({});
+  });
+
+  it("Confirm signing up again after cancelling puts the copy back", async () => {
+    const { w, member, id } = await signedUp();
+    await member.signUp(id);
+    await w.deliver();
+    await member.cancelSignUp(id);
+    await w.deliver();
+    expect(member.copies()).toEqual({});
+
+    await member.signUp(id);
+    await w.deliver();
+    expect(Object.keys(member.copies())).toHaveLength(1);
+  });
+
+  it("Confirm a member who signed up before connecting is offered this term's events that aren't in their calendar, 'Add 3 events' adds each once, and the offer then goes", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember({ connected: false });
+    const ids: string[] = [];
+    for (const day of ["02", "03", "04"])
+      ids.push(
+        await w.createEvent(service, {
+          title: `Cleanup ${day}`,
+          starts: `2027-03-${day}T14:00`,
+          ends: `2027-03-${day}T16:00`,
+        }),
+      );
+    const outside = await w.createEvent(service, {
+      title: "After the term",
+      starts: "2027-08-02T14:00",
+      ends: "2027-08-02T16:00",
+    });
+    const cancelled = await w.createEvent(service, {
+      title: "Changed my mind",
+    });
+    for (const id of [...ids, outside, cancelled]) await member.signUp(id);
+    await member.cancelSignUp(cancelled);
+    await w.deliver();
+    expect(member.calls()).toHaveLength(0); // not connected: nothing added
+
+    await member.connect();
+    expect(await member.offer()).toEqual({
+      count: 3,
+      calendarName: "Personal",
+    });
+    const added = await member.addAll();
+    expect(added).toMatchObject({ ok: true, data: { added: 3 } });
+    await member.addAll(); // a double press adds nothing more
+    await w.deliver();
+
+    const { memberEventId } = await w.memberCopies();
+    expect(Object.keys(member.copies()).sort()).toEqual(
+      ids.map((id) => memberEventId(id, member.id)).sort(),
+    );
+    expect(await member.offer()).toBeNull();
+  });
+
+  it("Confirm turning adding off stops copies, signing up while it's off adds nothing, and turning it back on offers those events", async () => {
+    const { w, member, id, service } = await signedUp();
+    const second = await w.createEvent(service, { title: "Second" });
+    await member.signUp(id);
+    await w.deliver();
+    expect(Object.keys(member.copies())).toHaveLength(1);
+
+    await member.setAdding({ on: false });
+    expect(await member.settings()).toMatchObject({ on: false });
+    await member.signUp(second);
+    await w.deliver();
+    expect(Object.keys(member.copies())).toHaveLength(1);
+
+    await member.setAdding({ on: true });
+    expect(await member.offer()).toEqual({
+      count: 1,
+      calendarName: "Personal",
+    });
+    await member.addAll();
+    await w.deliver();
+    expect(Object.keys(member.copies())).toHaveLength(2);
+  });
+
+  it("Confirm events already in the member's Google Calendar, added by them in any of the three ways, aren't offered or added again", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember({ connected: false });
+    const byLink = await w.createEvent(service, { title: "By link" });
+    const byUid = await w.createEvent(service, { title: "By public copy" });
+    const byHq = await w.createEvent(service, { title: "Added by HQ" });
+    const missing = await w.createEvent(service, { title: "Not there" });
+    for (const id of [byLink, byUid, byHq, missing]) await member.signUp(id);
+    await w.deliver(); // makes the chapter's own copies
+    const { memberEventId } = await w.memberCopies();
+    const when = {
+      start: { dateTime: "2027-03-02T14:00:00-08:00" },
+      end: { dateTime: "2027-03-02T16:00:00-08:00" },
+    };
+    // Added through Google's link: HQ's link is in the description.
+    w.api.put(member.personal, {
+      id: "linkcopy1",
+      summary: "By link",
+      description: `Cancel in HQ: ${linkTo(byLink)}`,
+      ...when,
+    });
+    // Saved from the public calendar or the file: the chapter event's iCalendar UID.
+    w.api.put(member.classes, {
+      id: "uidcopy1",
+      summary: "By public copy",
+      iCalUID: `${hyphenless(byUid)}@google.com`,
+      ...when,
+    });
+    // One HQ added earlier, under its own id.
+    w.api.put(member.personal, {
+      id: memberEventId(byHq, member.id),
+      summary: "Added by HQ",
+      ...when,
+    });
+    await member.connect();
+
+    expect(await member.inGoogle(byLink)).toEqual({ calendarName: "Personal" });
+    expect(await member.inGoogle(byUid)).toEqual({
+      calendarName: "CS classes",
+    });
+    expect(await member.inGoogle(byHq)).toEqual({ calendarName: "Personal" });
+    expect(await member.inGoogle(missing)).toBeNull();
+    expect(await member.offer()).toEqual({
+      count: 1,
+      calendarName: "Personal",
+    });
+    await member.addAll();
+    await w.deliver();
+    expect(Object.keys(member.copies(member.personal)).sort()).toEqual(
+      [
+        "linkcopy1",
+        memberEventId(byHq, member.id),
+        memberEventId(missing, member.id),
+      ].sort(),
+    );
+    expect(Object.keys(member.copies(member.classes))).toEqual(["uidcopy1"]);
+  });
+
+  it("Confirm a copy HQ added is reported as in the member's Google Calendar once it's there", async () => {
+    const { w, member, id } = await signedUp();
+    await member.signUp(id);
+    expect(await member.inGoogle(id)).toBeNull();
+    await w.deliver();
+    expect(await member.inGoogle(id)).toEqual({ calendarName: "Personal" });
+  });
+
+  it("Confirm that once a member's access has ended HQ stops trying their copies, says so in their settings, and their sign-ups and everyone else's copies are unaffected", async () => {
+    const { w, member, id, service } = await signedUp();
+    const other = await w.connectedMember();
+    await member.signUp(id);
+    await other.signUp(id);
+    await w.deliver();
+    expect(await member.settings()).toMatchObject({ stopped: false });
+
+    w.api.revoke(member.refresh);
+    const change = (title: string) =>
+      w.evActions.updateEvent(w.db, w.actor, {
+        ...w.eventInput(service, { title }),
+        id,
+      });
+    await change("Renamed once");
+    await w.deliver();
+    expect(await member.settings()).toMatchObject({ stopped: true });
+    for (const row of await w.outboxRows()) expect(row.doneAt).not.toBeNull();
+
+    const before = w.api.calls.length;
+    await change("Renamed twice");
+    await w.deliver();
+    const after = w.api.calls.slice(before);
+    // Nothing more is asked of Google for the member whose access ended.
+    for (const c of after) {
+      expect(c.authorization).not.toBe(`Bearer access-${member.refresh}`);
+      expect(c.raw).not.toContain(member.refresh);
+    }
+    const { memberEventId } = await w.memberCopies();
+    expect(other.copies()[memberEventId(id, other.id)].summary).toBe(
+      "Renamed twice",
+    );
+    expect((await w.get(id)).signedUpIds).toContain(member.id);
+  });
+
+  it("Confirm a copy deleted or edited in Google changes nothing in HQ, whatever happens afterwards", async () => {
+    const { w, member, id, service } = await signedUp();
+    await member.signUp(id);
+    await w.deliver();
+    const { memberEventId } = await w.memberCopies();
+    const key = memberEventId(id, member.id);
+    w.api.remove(key);
+
+    await w.evActions.updateEvent(w.db, w.actor, {
+      ...w.eventInput(service, { title: "Renamed" }),
+      id,
+    });
+    await w.deliver();
+    await w.sweep();
+
+    const event = await w.get(id);
+    expect(event.signedUpIds).toContain(member.id);
+    expect(event.title).toBe("Renamed");
+    for (const row of await w.outboxRows())
+      if (/^(google-|member-event)/.test(row.kind))
+        expect(row.doneAt, row.kind).not.toBeNull();
+  });
+
+  it("Confirm nothing is added for a member while calendar-adding is off, however they sign up, and their settings have no adding box", async () => {
+    const w = await world({ adding: false });
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember();
+    const id = await w.createEvent(service);
+
+    expect((await member.signUp(id)).ok).toBe(true);
+    await w.deliver();
+    expect(member.copies()).toEqual({});
+    expect(member.calls()).toHaveLength(0);
+    expect(await member.settings()).toBeNull();
+    expect(await member.offer()).toBeNull();
+    expect(await member.setAdding({ on: true })).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    expect(await member.addAll()).toEqual({ ok: false, error: "not-found" });
+    expect((await w.get(id)).signedUpIds).toContain(member.id);
+  });
+
+  it("Confirm a member who hasn't connected gets no invitation and nothing added, while the chapter's own event has no guests", async () => {
+    const { w, id } = await signedUp();
+    const stranger = await w.connectedMember({ connected: false });
+    await stranger.signUp(id);
+    await w.deliver();
+
+    expect(stranger.calls()).toHaveLength(0);
+    for (const c of w.api.calls.filter((c) => c.path !== "/token"))
+      expect(c.authorization).toBe(`Bearer access-${CALENDAR_REFRESH}`);
+    expect(w.api.find(hyphenless(id))?.event.attendees ?? []).toEqual([]);
+  });
+
+  it("Confirm a member connected with only the read-only permissions gets nothing added, and the outbox doesn't get stuck", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember({ scopes: READ_SCOPES });
+    const id = await w.createEvent(service);
+    await member.signUp(id);
+    await w.deliver();
+    expect(member.copies()).toEqual({});
+    for (const row of await w.outboxRows()) expect(row.doneAt).not.toBeNull();
+  });
+
+  it("Confirm the adding permission is Google's owned-calendars events permission, and the switch exists", async () => {
+    const { ADDING_SCOPE } = await load("@root/server/google/member-copies.ts");
+    expect(ADDING_SCOPE).toBe(ADDING);
+    const { FEATURES } = await load("@root/server/features/list.ts");
+    expect(FEATURES.map((f: { name: string }) => f.name)).toContain(
+      "calendar-adding",
+    );
+  });
+});
+
+describe("Add to calendar for members who haven't connected", () => {
+  const BASE = "https://hq.example.test";
+  async function chapterEvent() {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const id = await w.createEvent(service, {
+      locations: [{ text: "Mission Beach" }],
+    });
+    return { w, id };
+  }
+  const unfold = (text: string) => text.replace(/\r?\n[ \t]/g, "");
+
+  it("Confirm the file has one event with the chapter event's iCalendar UID, its title, time and place, HQ's link in the description, and no guests", async () => {
+    const { w, id } = await chapterEvent();
+    const { eventIcs } = await load("@root/server/add-to-calendar.ts");
+    const { filename, text } = await eventIcs(w.db, id);
+    const ics = unfold(text);
+
+    expect(filename).toMatch(/\.ics$/);
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(ics).toContain("BEGIN:VCALENDAR");
+    expect(ics).toContain(`UID:${hyphenless(id)}@google.com`);
+    expect(ics).toContain("SUMMARY:Beach cleanup");
+    expect(ics).toContain("DTSTART:20270302T140000Z");
+    expect(ics).toContain("DTEND:20270302T160000Z");
+    expect(ics).toMatch(/LOCATION:.*Mission Beach/);
+    expect(ics).toContain(`${BASE}/events/${id}`);
+    expect(ics).toMatch(/DESCRIPTION:.*[Cc]ancel/);
+    expect(ics).not.toMatch(/ATTENDEE|ORGANIZER|METHOD:/);
+    // The chapter's own Google event has that same id, so the UID matches the public copy.
+    await w.deliver();
+    expect(w.api.find(hyphenless(id))).not.toBeNull();
+  });
+
+  it("Confirm the Google link is Google's new-event page with the event's title, time, place and HQ's link filled in", async () => {
+    const { w, id } = await chapterEvent();
+    const { googleTemplateUrl } = await load("@root/server/add-to-calendar.ts");
+    const url = new URL(await googleTemplateUrl(w.db, id));
+
+    expect(url.origin + url.pathname).toBe(
+      "https://calendar.google.com/calendar/render",
+    );
+    expect(url.searchParams.get("action")).toBe("TEMPLATE");
+    expect(url.searchParams.get("text")).toBe("Beach cleanup");
+    expect(url.searchParams.get("dates")).toBe(
+      "20270302T140000Z/20270302T160000Z",
+    );
+    expect(url.searchParams.get("location")).toContain("Mission Beach");
+    expect(url.searchParams.get("details")).toContain(`${BASE}/events/${id}`);
+    expect(url.searchParams.get("details")).toMatch(/cancel/i);
   });
 });

@@ -11,6 +11,12 @@
 //                                                         when the id isn't base32hex
 //   - GET, PUT, PATCH, DELETE .../events/{eventId}        (PUT replaces, PATCH merges)
 //   - POST   .../events/{eventId}/move?destination={id}
+//   - GET    /calendar/v3/users/me/calendarList           the caller's own calendars (see
+//                                                         `memberCalendars`), the first primary
+// A member's calendars are owned by their refresh token (`memberCalendars`): a
+// call on one with anyone else's access token is a 403, and once `revoke` has
+// been called for their refresh token, refreshing answers 400 invalid_grant and
+// calls with their access token are 401.
 // Every call is recorded in `calls`. An event is kept as the body HQ sent.
 export type GoogleBody = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type FakeCall = {
@@ -28,6 +34,8 @@ type Calendar = {
   summary: string;
   acl: GoogleBody[];
   events: Map<string, GoogleBody>;
+  /** The access token of the member who owns it; chapter calendars have none. */
+  owner?: string;
 };
 
 const json = (status: number, body: unknown) =>
@@ -40,6 +48,7 @@ export function createFakeCalendarApi() {
   const calls: FakeCall[] = [];
   const calendars = new Map<string, Calendar>();
   let made = 0;
+  const revoked = new Set<string>();
 
   const fakeFetch = (async (
     input: RequestInfo | URL,
@@ -51,6 +60,8 @@ export function createFakeCalendarApi() {
 
     if (url.origin + url.pathname === "https://oauth2.googleapis.com/token") {
       const form = Object.fromEntries(new URLSearchParams(raw));
+      if (revoked.has(form.refresh_token))
+        return json(400, { error: "invalid_grant" });
       calls.push({
         method,
         path: "/token",
@@ -83,6 +94,22 @@ export function createFakeCalendarApi() {
     });
     if (url.hostname !== "www.googleapis.com" || path === url.pathname)
       return json(404, { error: "not in the fake" });
+    const bearer = (
+      new Headers(init?.headers).get("authorization") ?? ""
+    ).replace(/^Bearer /, "");
+    if (revoked.has(bearer.replace(/^access-/, "")))
+      return json(401, { error: "invalid credentials" });
+
+    if (method === "GET" && path === "/users/me/calendarList") {
+      const own = [...calendars.values()].filter((c) => c.owner === bearer);
+      return json(200, {
+        items: own.map((c, i) => ({
+          id: c.id,
+          summary: c.summary,
+          ...(i === 0 ? { primary: true } : {}),
+        })),
+      });
+    }
 
     if (method === "POST" && path === "/calendars") {
       const id = `cal${++made}@group.calendar.google.com`;
@@ -101,6 +128,8 @@ export function createFakeCalendarApi() {
     const calendar = calendars.get(decodeURIComponent(m[1]));
     if (!calendar) return json(404, { error: "calendar not found" });
     const [, , part, eventId, move] = m;
+    if (calendar.owner && calendar.owner !== bearer)
+      return json(403, { error: "not yours" });
 
     if (!part) {
       if (method === "DELETE") {
@@ -167,6 +196,31 @@ export function createFakeCalendarApi() {
         if (event) return { calendar: c.summary, event };
       }
       return null;
+    },
+    /**
+     * Gives a member (by refresh token) calendars of their own, the first
+     * being their main one. Their access token is `access-<refresh token>`.
+     */
+    memberCalendars(
+      refreshToken: string,
+      list: { id: string; name: string }[],
+    ) {
+      for (const c of list)
+        calendars.set(c.id, {
+          id: c.id,
+          summary: c.name,
+          acl: [],
+          events: new Map(),
+          owner: `access-${refreshToken}`,
+        });
+    },
+    /** Puts an event in a calendar as someone saving or adding it themselves. */
+    put(calendarId: string, event: GoogleBody) {
+      calendars.get(calendarId)?.events.set(String(event.id), event);
+    },
+    /** The member's access ends: Google revokes this refresh token. */
+    revoke(refreshToken: string) {
+      revoked.add(refreshToken);
     },
     /** Someone edits the event in Google itself. */
     edit(eventId: string, patch: GoogleBody) {

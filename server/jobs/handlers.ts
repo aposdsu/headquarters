@@ -33,6 +33,7 @@ import {
   checkGoogleCalendarsDaily,
   googleCalendarHandlers,
 } from "../google/calendar-sync.ts";
+import { memberCopyHandlers } from "../google/member-copies.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
@@ -77,6 +78,8 @@ export const handlers: Handlers = {
   ...backupOverdueHandlers(),
   // The chapter's Google calendars and their events, kept in line with HQ.
   ...googleCalendarHandlers(),
+  // Members' own copies of the events they sign up for.
+  ...memberCopyHandlers(),
   // A deleted file's object in R2, once the deletion has committed.
   [DELETE_OBJECT_KIND]: deleteStoredObject,
 };
