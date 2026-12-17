@@ -1,0 +1,453 @@
+"use client";
+
+import {
+  Bell,
+  CalendarOff,
+  CalendarX,
+  Ellipsis,
+  Paperclip,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { MemberAvatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Field, fieldClass } from "@/components/ui/field";
+import { RadioGroup } from "@/components/ui/radio-group";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import { cancel, describeCancel, describeDelete, remove } from "./actions";
+
+// Cancelling and deleting an event: each asks first what it changes, and a
+// date of a series asks which dates.
+
+type Scope = "this" | "following" | "all";
+type Mode = "cancel" | "delete";
+
+type CancelInfo = {
+  events: number;
+  people: { id: string; name: string; initials: string }[];
+};
+type DeleteInfo = {
+  events: number;
+  members: number;
+  files: number;
+  /** The Google calendars holding a copy of the events. */
+  googleCalendars: string[];
+};
+
+export type LifecycleEvent = {
+  id: string;
+  /** The date as "Thu, Mar 5", for the series choices. */
+  day: string;
+  /** The event belongs to a series, so the dialogs ask which dates. */
+  inSeries: boolean;
+  cancelled: boolean;
+};
+
+const list = (words: string[]) =>
+  new Intl.ListFormat("en", { type: "conjunction" }).format(words);
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The two confirmations and how to open them. `ask` reads what the change
+ * would do, then opens the dialog; `busy` is the one being read. After a
+ * cancellation the page goes to `afterCancel` when given, and refreshes
+ * otherwise.
+ */
+export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [busy, setBusy] = useState<Mode | null>(null);
+  const [scope, setScope] = useState<Scope>("this");
+  const [cancelInfo, setCancelInfo] = useState<CancelInfo | null>(null);
+  const [deleteInfo, setDeleteInfo] = useState<DeleteInfo | null>(null);
+  const [message, setMessage] = useState("");
+  const [working, setWorking] = useState(false);
+  // Only the latest question's answer is shown when the scope changes fast.
+  const latest = useRef(0);
+
+  async function read(which: Mode, chosen: Scope): Promise<boolean> {
+    const asked = ++latest.current;
+    try {
+      const input = { id: event.id, applyTo: chosen };
+      if (which === "cancel") {
+        const result = await within15s(describeCancel(input));
+        if (!result.ok) throw new Error(result.error);
+        if (asked === latest.current) setCancelInfo(result.data);
+      } else {
+        const result = await within15s(describeDelete(input));
+        if (!result.ok) throw new Error(result.error);
+        if (asked === latest.current) setDeleteInfo(result.data);
+      }
+      return true;
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't load that. Try again.");
+      return false;
+    }
+  }
+
+  async function ask(which: Mode, chosen: Scope = "this") {
+    if (busy) return;
+    setBusy(which);
+    if (await read(which, chosen)) {
+      setScope(chosen);
+      setMode(which);
+    }
+    setBusy(null);
+  }
+
+  async function chooseScope(chosen: Scope) {
+    setScope(chosen);
+    if (mode) await read(mode, chosen);
+  }
+
+  async function confirmCancel() {
+    if (working) return;
+    setWorking(true);
+    try {
+      const result = await within15s(
+        cancel({
+          id: event.id,
+          applyTo: scope,
+          ...(message.trim() && { message }),
+        }),
+      );
+      if (!result.ok) {
+        if (result.error === "forbidden") {
+          toast.error("You can't change this event.");
+        } else {
+          // Placeholder copy, not yet worded by the designer.
+          toast.error("Couldn't cancel the event. Try again.");
+        }
+        setWorking(false);
+        return;
+      }
+      toast.success("Cancelled. Emails are on their way.");
+      setMode(null);
+      setMessage("");
+      if (afterCancel) router.push(afterCancel);
+    } catch {
+      toast.error("Couldn't cancel the event. Try again.");
+    }
+    setWorking(false);
+  }
+
+  async function confirmDelete() {
+    if (working) return;
+    setWorking(true);
+    try {
+      const result = await within15s(remove({ id: event.id, applyTo: scope }));
+      if (!result.ok) {
+        if (result.error === "forbidden") {
+          toast.error("You can't change this event.");
+        } else {
+          toast.error("Couldn't delete the event. Try again.");
+        }
+        setWorking(false);
+        return;
+      }
+      toast.success(
+        (deleteInfo?.members ?? 0) > 0
+          ? "Deleted. Everyone signed up was notified."
+          : "Deleted.",
+      );
+      router.push("/events");
+    } catch {
+      toast.error("Couldn't delete the event. Try again.");
+      setWorking(false);
+    }
+  }
+
+  const choices = event.inSeries && (
+    <div className="mt-4">
+      <RadioGroup
+        hideLabel
+        label="Which events?"
+        value={scope}
+        onChange={(v) => void chooseScope(v)}
+        options={[
+          { value: "this", label: "This event", hint: `Only ${event.day}.` },
+          {
+            value: "following",
+            label: "This and following events",
+            hint: `${event.day} and every date after it.`,
+          },
+          {
+            value: "all",
+            label: "All events",
+            hint: "Every date in the series.",
+          },
+        ]}
+      />
+    </div>
+  );
+
+  const dialog = (
+    <Dialog
+      open={mode !== null}
+      onOpenChange={(open) => !open && !working && setMode(null)}
+    >
+      {mode === "cancel" && cancelInfo && (
+        <DialogContent
+          title="Cancel this event?"
+          description="It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up gets an email."
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={working}>Keep event</Button>
+              </DialogClose>
+              <Button variant="danger" busy={working} onClick={confirmCancel}>
+                {working ? "Cancelling…" : "Cancel event"}
+              </Button>
+            </>
+          }
+        >
+          <Field
+            id="cancel-message"
+            label="Message"
+            optional
+            hint="Added to the email."
+          >
+            {(props) => (
+              <textarea
+                {...props}
+                value={message}
+                maxLength={1000}
+                onChange={(e) => setMessage(e.target.value)}
+                className={cn(
+                  fieldClass(),
+                  "field-sizing-content h-auto max-h-[calc(8lh+18px)] min-h-[calc(3lh+18px)] py-2",
+                )}
+              />
+            )}
+          </Field>
+          <PeopleTold people={cancelInfo.people} />
+          {choices}
+        </DialogContent>
+      )}
+      {mode === "delete" && deleteInfo && (
+        <DialogContent
+          title="Delete this event?"
+          description="This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification."
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={working}>Cancel</Button>
+              </DialogClose>
+              <Button variant="danger" busy={working} onClick={confirmDelete}>
+                {working ? "Deleting…" : "Delete event"}
+              </Button>
+            </>
+          }
+        >
+          <DeleteChanges info={deleteInfo} />
+          {!event.cancelled && (
+            <div className="mt-4">
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                To keep it in HQ and email everyone signed up, cancel it
+                instead.
+              </p>
+              <button
+                type="button"
+                className="mt-1 text-link underline"
+                onClick={() => {
+                  setMode(null);
+                  void ask("cancel", scope);
+                }}
+              >
+                Cancel it instead
+              </button>
+            </div>
+          )}
+          {choices}
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+
+  return { ask, busy, dialog };
+}
+
+/** Who a cancellation tells: the count, and the first few names. */
+function PeopleTold({ people }: { people: CancelInfo["people"] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? people : people.slice(0, 4);
+  return (
+    <div className="mt-4 overflow-hidden rounded-md border border-border-default">
+      <p className="border-b border-border-muted bg-canvas-subtle px-4 py-2 font-semibold">
+        {people.length === 0
+          ? "Nobody is told"
+          : people.length === 1
+            ? "1 person is told"
+            : `${people.length} people are told`}
+      </p>
+      {shown.length > 0 && (
+        <ul>
+          {shown.map((p) => (
+            <li
+              key={p.id}
+              className="flex items-center gap-3 border-t border-border-muted px-4 py-2 first:border-0"
+            >
+              <MemberAvatar initials={p.initials} size={24} />
+              {p.name}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!all && people.length > shown.length && (
+        <button
+          type="button"
+          className="w-full border-t border-border-muted px-4 py-2 text-left text-link"
+          onClick={() => setAll(true)}
+        >
+          Show {people.length - shown.length} more
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What deleting changes, one row each, leaving out any that don't apply. */
+function DeleteChanges({ info }: { info: DeleteInfo }) {
+  const rows: { icon: ReactNode; text: string; under?: string }[] = [
+    ...(info.events > 1
+      ? [
+          {
+            icon: <CalendarOff aria-hidden />,
+            text: `${info.events} events are deleted`,
+          },
+        ]
+      : []),
+    ...(info.members > 0
+      ? [
+          {
+            icon: <Users aria-hidden />,
+            text: `${plural(info.members, "member", "members")} ${info.members === 1 ? "loses" : "lose"} their spot`,
+          },
+          {
+            icon: <Bell aria-hidden />,
+            text: `${plural(info.members, "member gets", "members get")} a notification in HQ`,
+            under: "And by email or push, if they turned it on.",
+          },
+        ]
+      : []),
+    ...(info.googleCalendars.length > 0
+      ? [
+          {
+            icon: <CalendarX aria-hidden />,
+            text: `It comes off the ${list(info.googleCalendars)} ${info.googleCalendars.length === 1 ? "calendar" : "calendars"} in Google`,
+            under: "Guests get Google's cancellation.",
+          },
+        ]
+      : []),
+    ...(info.files > 0
+      ? [
+          {
+            icon: <Paperclip aria-hidden />,
+            text: `${plural(info.files, "file is", "files are")} deleted`,
+          },
+        ]
+      : []),
+  ];
+  if (rows.length === 0) return null;
+  return (
+    <ul className="overflow-hidden rounded-md border border-border-default">
+      {rows.map((row) => (
+        <li
+          key={row.text}
+          className="flex items-start gap-3 border-t border-border-muted px-4 py-2 first:border-0"
+        >
+          <span className="mt-0.5 text-fg-muted [&_svg]:size-4">
+            {row.icon}
+          </span>
+          <span>
+            <span className="block">{row.text}</span>
+            {row.under && (
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {row.under}
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The event page's More actions menu: Cancel event… and Delete event…. */
+export function MoreActions({ event }: { event: LifecycleEvent }) {
+  const { ask, busy, dialog } = useEventLifecycle(event);
+  return (
+    <>
+      {/* Not modal: a modal menu hides the rest of the page from screen readers. */}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button className="w-full" busy={busy !== null}>
+            <Ellipsis aria-hidden />
+            More actions
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {!event.cancelled && (
+            <DropdownMenuItem
+              className="text-danger-fg [&_svg]:text-danger-fg"
+              onSelect={() => void ask("cancel")}
+            >
+              <CalendarX aria-hidden />
+              Cancel event…
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            className="text-danger-fg [&_svg]:text-danger-fg"
+            onSelect={() => void ask("delete")}
+          >
+            <Trash2 aria-hidden />
+            Delete event…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialog}
+    </>
+  );
+}
+
+/** The edit form's danger buttons: Cancel event… and Delete event…. */
+export function LifecycleButtons({ event }: { event: LifecycleEvent }) {
+  const { ask, busy, dialog } = useEventLifecycle(event, `/events/${event.id}`);
+  return (
+    <>
+      {!event.cancelled && (
+        <Button
+          variant="danger-outline"
+          busy={busy === "cancel"}
+          onClick={() => void ask("cancel")}
+        >
+          <CalendarX aria-hidden />
+          Cancel event…
+        </Button>
+      )}
+      <Button
+        variant="danger-outline"
+        busy={busy === "delete"}
+        onClick={() => void ask("delete")}
+      >
+        <Trash2 aria-hidden />
+        Delete event…
+      </Button>
+      {dialog}
+    </>
+  );
+}

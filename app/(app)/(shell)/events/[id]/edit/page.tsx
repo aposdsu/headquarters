@@ -35,7 +35,11 @@ export default async function EditEventPage({
   return (
     <EventForm
       {...data}
-      saved={{ id: event.id, title: event.title }}
+      saved={{
+        id: event.id,
+        title: event.title,
+        cancelled: event.cancelled !== null,
+      }}
       files={[...files, ...photos]}
     />
   );

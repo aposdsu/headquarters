@@ -1,7 +1,7 @@
 "use client";
 
 import { addDays, format, parse as parseDate } from "date-fns";
-import { CalendarX, Plus, Trash2, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -63,6 +63,7 @@ import {
   startImageUpload,
   update,
 } from "./actions";
+import { LifecycleButtons } from "./event-lifecycle";
 import type { EventFile, NewEventFile } from "@/server/event-files";
 import { EventFilesField } from "./event-files-field";
 import { CheckInFields, type WallTimes } from "./check-in-fields";
@@ -270,7 +271,7 @@ const fieldFor = (key: string) =>
 
 type FormProps = {
   /** The event being edited; none for a new one. */
-  saved?: { id: string; title: string };
+  saved?: { id: string; title: string; cancelled: boolean };
   /** The event's files and photos, when editing. */
   files?: EventFile[];
   initial: EventValues;
@@ -1180,16 +1181,14 @@ function FormBody({
 
           {saved && (
             <div className="flex flex-wrap gap-2 border-t border-border-muted pt-6 lg:col-start-1">
-              {/* Cancelling and deleting an event come with their own
-                  confirmations; until then the buttons show where they go. */}
-              <Button variant="danger-outline" disabled>
-                <CalendarX aria-hidden />
-                Cancel event…
-              </Button>
-              <Button variant="danger-outline" disabled>
-                <Trash2 aria-hidden />
-                Delete event…
-              </Button>
+              <LifecycleButtons
+                event={{
+                  id: saved.id,
+                  day: format(day(initial.start.date), "EEE, MMM d"),
+                  inSeries: series !== null,
+                  cancelled: saved.cancelled,
+                }}
+              />
             </div>
           )}
         </div>
