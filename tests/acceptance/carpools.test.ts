@@ -15,6 +15,8 @@
 //     leaveCar(db, actor, { eventId })
 //     stopDriving(db, actor, { eventId })          the riders get one notification each
 //         (a row in `notifications` whose href is /events/{id}/carpools) and are in no car
+//   server/actions/events.ts     cancelEventSignUp(db, actor, { id }) also stops driving
+//                                (riders told, as stopDriving does) or leaves the car
 //   server/carpools.ts           listCars(db, eventId) -> [{ driverId, seats, seatsLeft,
 //                                  leavingFrom: string | null, riderIds: string[] }]
 // Every action answers { ok: true, data } or { ok: false, error }, with
@@ -316,6 +318,118 @@ describe("A driver stopping", () => {
     expect(await w.lib.listCars(w.db, w.eventId)).toEqual([
       expect.objectContaining({ seats: 3, seatsLeft: 1 }),
     ]);
+  });
+});
+
+// Closing an event starts "Drove" ticked for everyone who is a driver in
+// listCars, so a driver is listed for as long as their car exists, with or
+// without riders, and not once they stop driving or leave the event's list.
+describe("A driver or rider cancelling their sign-up", () => {
+  it("Confirm when a driver cancels their sign-up their riders are each told and are in no car, and the driver is no longer listed", async () => {
+    const w = await world();
+    const events = await load("@root/server/actions/events.ts");
+    const d = await w.rider();
+    const a = await w.rider();
+    const b = await w.rider();
+    await w.actions.offerToDrive(w.db, d.actor, {
+      eventId: w.eventId,
+      seats: 3,
+    });
+    for (const who of [a, b]) {
+      await w.actions.takeSeat(w.db, who.actor, {
+        eventId: w.eventId,
+        driverId: d.id,
+      });
+    }
+    const r = await events.cancelEventSignUp(w.db, d.actor, { id: w.eventId });
+    expect(r.ok, messages(r)).toBe(true);
+    expect(await w.lib.listCars(w.db, w.eventId)).toEqual([]);
+    for (const who of [a, b]) {
+      const told = await w.db
+        .select()
+        .from(w.s.notifications)
+        .where(eq(w.s.notifications.memberId, who.id));
+      expect(told, who.id).toHaveLength(1);
+      expect(told[0].href).toBe(`/events/${w.eventId}/carpools`);
+    }
+    const driverTold = await w.db
+      .select()
+      .from(w.s.notifications)
+      .where(eq(w.s.notifications.memberId, d.id));
+    expect(driverTold).toEqual([]);
+    // Unassigned, they can take a seat in another car.
+    const other = await w.rider();
+    await w.actions.offerToDrive(w.db, other.actor, {
+      eventId: w.eventId,
+      seats: 2,
+    });
+    const again = await w.actions.takeSeat(w.db, a.actor, {
+      eventId: w.eventId,
+      driverId: other.id,
+    });
+    expect(again.ok, messages(again)).toBe(true);
+  });
+
+  it("Confirm a driver with no riders who cancels their sign-up, or who stops driving, is no longer listed as a driver", async () => {
+    const w = await world();
+    const events = await load("@root/server/actions/events.ts");
+    const cancelling = await w.rider();
+    const stopping = await w.rider();
+    const staying = await w.rider();
+    for (const who of [cancelling, stopping, staying]) {
+      await w.actions.offerToDrive(w.db, who.actor, {
+        eventId: w.eventId,
+        seats: 2,
+      });
+    }
+    // A car with no riders still counts as offered.
+    const before = await w.lib.listCars(w.db, w.eventId);
+    expect(before.map((c: { driverId: string }) => c.driverId).sort()).toEqual(
+      [cancelling.id, stopping.id, staying.id].sort(),
+    );
+    const cancelled = await events.cancelEventSignUp(w.db, cancelling.actor, {
+      id: w.eventId,
+    });
+    expect(cancelled.ok, messages(cancelled)).toBe(true);
+    const stopped = await w.actions.stopDriving(w.db, stopping.actor, {
+      eventId: w.eventId,
+    });
+    expect(stopped.ok, messages(stopped)).toBe(true);
+    const after = await w.lib.listCars(w.db, w.eventId);
+    expect(after.map((c: { driverId: string }) => c.driverId)).toEqual([
+      staying.id,
+    ]);
+  });
+
+  it("Confirm a rider who cancels their sign-up leaves the car, the seat is free again, and the driver is not told", async () => {
+    const w = await world();
+    const events = await load("@root/server/actions/events.ts");
+    const d = await w.rider();
+    const a = await w.rider();
+    const b = await w.rider();
+    await w.actions.offerToDrive(w.db, d.actor, {
+      eventId: w.eventId,
+      seats: 1,
+    });
+    await w.actions.takeSeat(w.db, a.actor, {
+      eventId: w.eventId,
+      driverId: d.id,
+    });
+    const r = await events.cancelEventSignUp(w.db, a.actor, { id: w.eventId });
+    expect(r.ok, messages(r)).toBe(true);
+    expect(await w.lib.listCars(w.db, w.eventId)).toEqual([
+      expect.objectContaining({ driverId: d.id, seatsLeft: 1, riderIds: [] }),
+    ]);
+    const driverTold = await w.db
+      .select()
+      .from(w.s.notifications)
+      .where(eq(w.s.notifications.memberId, d.id));
+    expect(driverTold).toEqual([]);
+    const taken = await w.actions.takeSeat(w.db, b.actor, {
+      eventId: w.eventId,
+      driverId: d.id,
+    });
+    expect(taken.ok, messages(taken)).toBe(true);
   });
 });
 
