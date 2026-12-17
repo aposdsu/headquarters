@@ -1,0 +1,760 @@
+import { eq } from "drizzle-orm";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { getDb } from "../../server/db/index.ts";
+import {
+  calendars,
+  eventCheckIns,
+  eventSignUps,
+  members,
+  requirements,
+} from "../../server/db/schema.ts";
+import { signUpForEvent } from "../../server/actions/events.ts";
+import { fromWallClock } from "../../server/events.ts";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  connect,
+  makeMember as makeGoogleMember,
+  setGoogle,
+} from "./calendar-helpers";
+import { execMemberId } from "./events-helpers";
+import { makeAccountType } from "./roster-helpers";
+import {
+  MONTH,
+  asNewMember,
+  chooseShow,
+  chooseView,
+  closeFilter,
+  currentView,
+  filterButton,
+  main,
+  makeCalendar,
+  makeCalendarEvent,
+  open,
+  openFilter,
+  showChip,
+} from "./events-calendar-helpers";
+
+// The Events page's calendar views, screens (Playwright, phone and desktop).
+// The server rules (what each view and Show returns, the remembered view,
+// hidden calendars, the color action and who may use it) are in
+// events-calendar.test.ts; with the switch off: events-calendar.switches-off.spec.ts.
+//
+// SHARED STATE: every test makes its own member, requirement (so calendar) and
+// events with a title only it uses, in March 2030, and opens the page with its
+// view and date in the address: /events?view=list|day|week|month&date=yyyy-mm-dd
+// and, for a Show, &show=signed-up|fits. Google events come from the fake
+// Google (calendar-helpers.ts), each test with its own Google address.
+//
+// What the tests expect on screen (assumed where the design gives no exact
+// accessible name):
+// - tablet and desktop: the toolbar is one row holding the buttons "Today",
+//   "Previous" and "Next", the period as a level 2 heading, a radio group named
+//   "View" with the radios "List", "Day", "Week" and "Month", and a button
+//   "Filter" (named "Filter 2" with two filters on);
+// - phones: one header row with "Previous", "Next", "Today" and a button
+//   "View and filter" (named "View and filter, 2 on" with two on) that opens a
+//   dialog of the same name holding menu radio items "List", "Day" and
+//   "Month", then the Show items; there is no Week and no "3 days";
+// - the Filter panel is a dialog named "Filter" (a popover) or "View and
+//   filter" (a sheet). Show is three menu radio items, "All events", "Your
+//   sign-ups" and "Fits your free time", the last two with their counters in
+//   their names. Each calendar is a checkbox named for it; the calendars'
+//   color buttons are named "Color for <calendar>" and open a dialog holding a
+//   radio group of the eight colors, each named for its color ("Blue"). Under
+//   "Your Google calendars" each Google calendar is a checkbox too;
+// - while a Show other than All events is on, a button "Remove filter: <Show>"
+//   sits under the toolbar; while a calendar is hidden the text "Showing 1 of
+//   3 calendars." and a "Show all" link do;
+// - List rows are list items, each a link named by its title (the accessible
+//   name starts "Cancelled: " when cancelled); a day's box has its date as a
+//   heading; "Attended", "Didn't attend", "Cancelled", "In Google Calendar"
+//   and "Clash" are text in the row; List's "Show earlier days" is a button;
+// - the month grid is a grid; every cell's accessible name starts with the
+//   day ("Tue, Mar 12") and on phones ends ", open in Day view";
+// - desktop's column is a complementary landmark ("Your sign-ups" and "Fits
+//   your free time" are headings in it, each box's "Show on calendar" a link,
+//   "Show all events" while its own Show is chosen), hidden and shown by the
+//   page header's button "Hide sign-ups and free time" / "Show sign-ups and
+//   free time";
+// - the event popover (tablet and desktop) is a dialog named for the event,
+//   with the title as a link, "Open event" and the event's action, "Sign up".
+
+needsDatabase();
+
+const onPhone = () => test.info().project.name.startsWith("phone");
+
+test("Confirm the page opens on List on a phone and Month on a larger screen the first time", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await asNewMember(browser, "First");
+  try {
+    await page.goto("/events");
+    expect(await currentView(page)).toBe(isPhone(page) ? "List" : "Month");
+    await shot(page, testInfo, "first-view");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm the view switch offers List, Day, Week and Month (List, Day and Month on a phone) and the picked view is remembered, also by /calendar", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await asNewMember(browser, "Switch");
+  try {
+    await page.goto("/events");
+    if (isPhone(page)) {
+      const panel = await openFilter(page);
+      await expect(panel.getByRole("menuitemradio")).toContainText([
+        "List",
+        "Day",
+        "Month",
+      ]);
+      await expect(
+        panel.getByRole("menuitemradio", { name: /Week|3 days/ }),
+      ).toHaveCount(0);
+      await closeFilter(page);
+    } else {
+      await expect(
+        page.getByRole("radiogroup", { name: "View" }).getByRole("radio"),
+      ).toHaveText(["List", "Day", "Week", "Month"]);
+    }
+    const picked = isPhone(page) ? "Day" : "Week";
+    await chooseView(page, picked);
+    expect(await currentView(page)).toBe(picked);
+    await shot(page, testInfo, "picked-view");
+    await page.goto("/events");
+    expect(await currentView(page)).toBe(picked);
+    await page.goto("/calendar");
+    await expect(page).toHaveURL(/\/events(\?|$)/);
+    expect(await currentView(page)).toBe(picked);
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm the toolbar is one aligned row of equal-height controls on a large screen, and one header row on a phone", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await asNewMember(browser, "Toolbar");
+  try {
+    await open(page, "month");
+    const names = isPhone(page)
+      ? ["Previous", "Next", "Today", "View and filter"]
+      : ["Today", "Previous", "Next", "Filter"];
+    const boxes = [];
+    for (const name of names) {
+      const control = page
+        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .or(page.getByRole("link", { name: new RegExp(`^${name}`) }))
+        .first();
+      await expect(control, name).toBeVisible();
+      boxes.push((await control.boundingBox())!);
+    }
+    const period = (await page
+      .getByRole("heading", { level: 2 })
+      .first()
+      .boundingBox())!;
+    const middles = [...boxes, period].map((b) => b.y + b.height / 2);
+    expect(
+      Math.max(...middles) - Math.min(...middles),
+      "one line",
+    ).toBeLessThan(3);
+    if (!isPhone(page)) {
+      for (const box of boxes) expect(box.height).toBe(32);
+      const view = page.getByRole("radiogroup", { name: "View" });
+      expect((await view.boundingBox())!.height).toBe(32);
+      await expect(page.getByRole("button", { name: "Calendars" })).toHaveCount(
+        0,
+      );
+      await expect(
+        page.getByRole("button", { name: /^Remove filter/ }),
+      ).toHaveCount(0);
+    }
+    await shot(page, testInfo, "toolbar");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm the Filter panel holds Show with counters, then HQ calendars and Your Google calendars, and Filter counts what is on", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const mine = await makeCalendarEvent({ calendar });
+  const g = await makeGoogleMember();
+  const context = await browser.newContext();
+  await signIn(context, g.email);
+  const page = await context.newPage();
+  try {
+    await setGoogle(g.address, [
+      { id: g.address, name: "Personal", events: [] },
+      {
+        id: "cs-classes@group.calendar.google.com",
+        name: "CS classes",
+        events: [],
+      },
+    ]);
+    await connect(g.userId, g.address);
+    const [me] = await getDb()
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.email, g.email));
+    await signUpForEvent(getDb(), { memberId: me!.id }, { id: mine.id });
+    await open(page, "list");
+    const panel = await openFilter(page);
+    await expect(panel.getByRole("menuitemradio")).toContainText([
+      "All events",
+      /Your sign-ups\s*1/,
+      "Fits your free time",
+    ]);
+    await expect(
+      panel.getByRole("menuitemradio", { name: "All events" }),
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(
+      panel.getByRole("checkbox", { name: new RegExp(`^${calendar.name}`) }),
+    ).toBeChecked();
+    await expect(
+      panel.getByRole("checkbox", { name: "Personal" }),
+    ).toBeChecked();
+    await expect(
+      panel.getByRole("checkbox", { name: "CS classes" }),
+    ).toBeChecked();
+    await shot(page, testInfo, "filter-panel");
+    await click(
+      panel.getByRole("checkbox", { name: new RegExp(`^${calendar.name}`) }),
+    );
+    await click(panel.getByRole("menuitemradio", { name: /^Your sign-ups/ }));
+    await closeFilter(page);
+    await expect(filterButton(page)).toHaveAccessibleName(
+      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm unticking a calendar drops its events from the view, ticking brings them back, and the choice stays", async ({
+  browser,
+}) => {
+  const [hidden, kept] = [
+    await makeCalendar("red"),
+    await makeCalendar("green"),
+  ];
+  const gone = await makeCalendarEvent({ calendar: hidden });
+  const stays = await makeCalendarEvent({ calendar: kept });
+  const { context, page } = await asNewMember(browser, "Hide");
+  try {
+    await open(page, "list");
+    await expect(main(page).getByText(gone.title)).toBeVisible();
+    await expect(main(page).getByText(stays.title)).toBeVisible();
+    const panel = await openFilter(page);
+    await click(
+      panel.getByRole("checkbox", { name: new RegExp(`^${hidden.name}`) }),
+    );
+    await closeFilter(page);
+    await expect(main(page).getByText(gone.title)).toHaveCount(0);
+    await expect(main(page).getByText(stays.title)).toBeVisible();
+    await expect(
+      main(page).getByText(/^Showing \d+ of \d+ calendars\.$/),
+    ).toBeVisible();
+    await page.reload();
+    await expect(main(page).getByText(gone.title)).toHaveCount(0);
+    await click(main(page).getByRole("link", { name: "Show all" }));
+    await expect(main(page).getByText(gone.title)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm Your sign-ups shows only the member's sign-ups and their own Google events, stays as the view changes, and its chip removes it", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const mine = await makeCalendarEvent({ calendar });
+  const other = await makeCalendarEvent({ calendar });
+  const g = await makeGoogleMember();
+  const context = await browser.newContext();
+  await signIn(context, g.email);
+  const page = await context.newPage();
+  try {
+    await setGoogle(g.address, [
+      {
+        id: g.address,
+        name: "Personal",
+        events: [
+          {
+            title: `Dentist ${mine.id.slice(0, 6)}`,
+            start: fromWallClock(
+              `${MONTH}-13T10:00`,
+              "America/Los_Angeles",
+            ).toISOString(),
+            end: fromWallClock(
+              `${MONTH}-13T11:00`,
+              "America/Los_Angeles",
+            ).toISOString(),
+          },
+        ],
+      },
+    ]);
+    await connect(g.userId, g.address);
+    const [me] = await getDb()
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.email, g.email));
+    await signUpForEvent(getDb(), { memberId: me!.id }, { id: mine.id });
+    await open(page, "list");
+    await chooseShow(page, "Your sign-ups");
+    await expect(page).toHaveURL(/show=signed-up/);
+    await expect(main(page).getByText(mine.title)).toBeVisible();
+    await expect(
+      main(page).getByText(`Dentist ${mine.id.slice(0, 6)}`),
+    ).toBeVisible();
+    await expect(main(page).getByText(other.title)).toHaveCount(0);
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await shot(page, testInfo, "show-signed-up");
+    await chooseView(page, "Day");
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await expect(page).toHaveURL(/show=signed-up/);
+    await open(page, "list");
+    await click(showChip(page, "Your sign-ups"));
+    await expect(showChip(page, "Your sign-ups")).toHaveCount(0);
+    await expect(main(page).getByText(other.title)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm List shows the month by day with Show earlier days and Previous in the current month, and a past sign-up says Attended or Didn't attend", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const went = await makeCalendarEvent({
+    calendar,
+    starts: "2020-03-03T14:00",
+    ends: "2020-03-03T16:00",
+  });
+  const skipped = await makeCalendarEvent({
+    calendar,
+    starts: "2020-03-04T14:00",
+    ends: "2020-03-04T16:00",
+  });
+  const { member, context, page } = await asNewMember(browser, "Past");
+  try {
+    for (const e of [went, skipped])
+      await getDb()
+        .insert(eventSignUps)
+        .values({ eventId: e.id, memberId: member.id });
+    await getDb()
+      .insert(eventCheckIns)
+      .values({ eventId: went.id, memberId: member.id, method: "hand" });
+    await open(page, "list", "2020-03-01");
+    const row = (title: string) =>
+      main(page).getByRole("listitem").filter({ hasText: title });
+    await expect(row(went.title)).toContainText("Attended");
+    await expect(row(skipped.title)).toContainText("Didn't attend");
+    await expect(
+      main(page).getByRole("heading", { name: /Tue, Mar 3/ }),
+    ).toBeVisible();
+    await shot(page, testInfo, "list-past");
+    await page.goto("/events?view=list");
+    await expect(
+      page.getByRole("button", { name: "Show earlier days" }),
+    ).toBeVisible();
+    const period = await page
+      .getByRole("heading", { level: 2 })
+      .first()
+      .textContent();
+    await click(
+      page
+        .getByRole("button", { name: /^Previous/ })
+        .or(page.getByRole("link", { name: /^Previous/ }))
+        .first(),
+    );
+    await expect(
+      page.getByRole("heading", { level: 2 }).first(),
+    ).not.toHaveText(period!);
+    await expect(
+      page.getByRole("button", { name: "Show earlier days" }),
+    ).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a large screen has a column of Your sign-ups and Fits your free time that fills the height, lists every sign-up, and picks the Show", async ({
+  browser,
+}, testInfo) => {
+  test.skip(
+    onPhone(),
+    "The column is for tablet and desktop; phones carry the same counters in the sheet",
+  );
+  const calendar = await makeCalendar();
+  const made = [];
+  for (let day = 20; day < 26; day++)
+    made.push(
+      await makeCalendarEvent({
+        calendar,
+        starts: `${MONTH}-${day}T14:00`,
+        ends: `${MONTH}-${day}T16:00`,
+      }),
+    );
+  const g = await makeGoogleMember();
+  const context = await browser.newContext();
+  await signIn(context, g.email);
+  const page = await context.newPage();
+  try {
+    await setGoogle(g.address, [
+      { id: g.address, name: "Personal", events: [] },
+    ]);
+    await connect(g.userId, g.address);
+    const [me] = await getDb()
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.email, g.email));
+    for (const e of made)
+      await signUpForEvent(getDb(), { memberId: me!.id }, { id: e.id });
+    await open(page, "month");
+    const column = page.getByRole("complementary");
+    await expect(
+      column.getByRole("heading", { name: /^Your sign-ups/ }),
+    ).toContainText("6");
+    await expect(
+      column.getByRole("heading", { name: /^Fits your free time/ }),
+    ).toBeVisible();
+    for (const e of made)
+      await expect(column.getByText(e.title)).toHaveCount(1);
+    const box = (await column.boundingBox())!;
+    const height = page.viewportSize()!.height;
+    expect(
+      box.y + box.height,
+      "the column reaches the bottom of the screen",
+    ).toBeGreaterThan(height - 48);
+    await shot(page, testInfo, "summary-column");
+    await click(column.getByRole("link", { name: "Show on calendar" }).first());
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await expect(
+      column.getByRole("link", { name: "Show all events" }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm the labelled Hide sign-ups and free time button hides the column, becomes Show, and is remembered", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Phones have no column and no button");
+  const { context, page } = await asNewMember(browser, "Hide column");
+  try {
+    await open(page, "month");
+    await expect(page.getByRole("complementary")).toBeVisible();
+    await click(
+      page.getByRole("button", { name: "Hide sign-ups and free time" }),
+    );
+    await expect(page.getByRole("complementary")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Show sign-ups and free time" }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("complementary")).toHaveCount(0);
+    await click(
+      page.getByRole("button", { name: "Show sign-ups and free time" }),
+    );
+    await expect(page.getByRole("complementary")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm Month fills the height left under the header on a large screen", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Phones are checked by the Day header test");
+  const { context, page } = await asNewMember(browser, "Fills");
+  try {
+    await open(page, "month");
+    const grid = page.getByRole("grid");
+    await expect(grid).toBeVisible();
+    const box = (await grid.boundingBox())!;
+    expect(box.y + box.height).toBeGreaterThan(
+      page.viewportSize()!.height - 40,
+    );
+    expect(
+      await page.evaluate(
+        () => document.scrollingElement!.scrollHeight <= window.innerHeight + 1,
+      ),
+      "the page itself doesn't scroll",
+    ).toBe(true);
+    await shot(page, testInfo, "month-fills");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm on a phone the header stays in place while the hours of Day scroll", async ({
+  browser,
+}, testInfo) => {
+  test.skip(!onPhone(), "Phone only");
+  const { context, page } = await asNewMember(browser, "Hours");
+  try {
+    await open(page, "day", `${MONTH}-12`);
+    const header = [
+      page.getByRole("button", { name: /^Next/ }).first(),
+      page.getByRole("button", { name: "Today" }),
+      filterButton(page),
+    ];
+    const before = await Promise.all(
+      header.map(async (h) => (await h.boundingBox())!.y),
+    );
+    const hour = page.getByText("12 PM", { exact: true }).first();
+    const hourBefore = (await hour.boundingBox())!.y;
+    await page.mouse.move(200, 500);
+    await page.mouse.wheel(0, 300);
+    await expect
+      .poll(async () => (await hour.boundingBox())!.y, "the hours moved")
+      .not.toBe(hourBefore);
+    const after = await Promise.all(
+      header.map(async (h) => (await h.boundingBox())!.y),
+    );
+    expect(after).toEqual(before);
+    await shot(page, testInfo, "day-scrolled");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm tapping a chapter event opens its page on a phone and a popover with Sign up on a larger screen, under the sign-up rules", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const open1 = await makeCalendarEvent({
+    calendar,
+    starts: `${MONTH}-14T14:00`,
+    ends: `${MONTH}-14T16:00`,
+  });
+  const closed = await makeCalendarEvent({
+    calendar,
+    starts: `${MONTH}-15T14:00`,
+    ends: `${MONTH}-15T16:00`,
+    whoCanSignUp: { accountTypeIds: [(await makeAccountType("Other")).id] },
+  });
+  const { context, page } = await asNewMember(browser, "Popover");
+  try {
+    if (isPhone(page)) {
+      await open(page, "day", `${MONTH}-14`);
+      await click(
+        page
+          .getByRole("link", { name: new RegExp(open1.title) })
+          .or(page.getByRole("button", { name: new RegExp(open1.title) }))
+          .first(),
+      );
+      await expect(page).toHaveURL(new RegExp(`/events/${open1.id}`));
+      return;
+    }
+    await open(page, "month");
+    await click(
+      page.getByRole("button", { name: new RegExp(open1.title) }).first(),
+    );
+    const popover = page.getByRole("dialog", { name: new RegExp(open1.title) });
+    await expect(
+      popover.getByRole("link", { name: open1.title }),
+    ).toBeVisible();
+    await expect(
+      popover.getByRole("link", { name: "Open event" }),
+    ).toBeVisible();
+    await shot(page, testInfo, "popover");
+    await click(popover.getByRole("button", { name: "Sign up" }));
+    await expect(popover.getByText("You're signed up.")).toBeVisible();
+    await expect(
+      popover.getByRole("button", { name: "Cancel sign-up" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await click(
+      page.getByRole("button", { name: new RegExp(closed.title) }).first(),
+    );
+    const refused = page.getByRole("dialog", {
+      name: new RegExp(closed.title),
+    });
+    await expect(
+      refused.getByRole("link", { name: "Open event" }),
+    ).toBeVisible();
+    await expect(refused.getByRole("button", { name: "Sign up" })).toHaveCount(
+      0,
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm on a phone the month lists each day's events by title and tapping a day opens it in Day view", async ({
+  browser,
+}) => {
+  const calendar = await makeCalendar();
+  const e = await makeCalendarEvent({
+    calendar,
+    starts: `${MONTH}-16T14:00`,
+    ends: `${MONTH}-16T16:00`,
+  });
+  test.skip(!onPhone(), "Phone only");
+  const { context, page } = await asNewMember(browser, "Phone month");
+  try {
+    await open(page, "month");
+    await expect(
+      page.getByRole("grid").getByText(e.title.slice(0, 6)).first(),
+    ).toBeVisible();
+    await click(
+      page.getByRole("button", {
+        name: /^Sat, Mar 16, \d+ events?, open in Day view$/,
+      }),
+    );
+    await expect(page).toHaveURL(/view=day/);
+    await expect(page).toHaveURL(/date=2030-03-16/);
+    await expect(page.getByText(e.title).first()).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a cancelled event is marked cancelled", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const e = await makeCalendarEvent({ calendar });
+  // Cancelling is built by the ticket that adds it, so it's reached by name.
+  const events =
+    (await import("../../server/actions/events.ts")) as unknown as Record<
+      string,
+      (...args: unknown[]) => Promise<{ ok: boolean }>
+    >;
+  const done = await events.cancelEvent(
+    getDb(),
+    { memberId: await execMemberId() },
+    { id: e.id },
+  );
+  expect(done.ok, JSON.stringify(done)).toBe(true);
+  const { context, page } = await asNewMember(browser, "Cancelled");
+  try {
+    await open(page, "list");
+    const row = main(page).getByRole("listitem").filter({ hasText: e.title });
+    await expect(row).toContainText("Cancelled");
+    await expect(row.getByRole("link", { name: /^Cancelled: / })).toBeVisible();
+    await shot(page, testInfo, "cancelled");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a Google copy of a chapter event shows once, as the chapter event marked In Google Calendar, and a different overlapping event is a clash", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const copied = await makeCalendarEvent({
+    calendar,
+    starts: `${MONTH}-18T14:00`,
+    ends: `${MONTH}-18T16:00`,
+  });
+  const clashing = await makeCalendarEvent({
+    calendar,
+    starts: `${MONTH}-19T14:00`,
+    ends: `${MONTH}-19T16:00`,
+  });
+  const g = await makeGoogleMember();
+  const context = await browser.newContext();
+  await signIn(context, g.email);
+  const page = await context.newPage();
+  try {
+    const at = (day: number, hour: number) =>
+      fromWallClock(
+        `${MONTH}-${day}T${hour}:00`,
+        "America/Los_Angeles",
+      ).toISOString();
+    await setGoogle(g.address, [
+      {
+        id: g.address,
+        name: "Personal",
+        events: [
+          {
+            title: `${copied.title} (saved)`,
+            start: at(18, 14),
+            end: at(18, 16),
+            iCalUID: `${copied.id.replace(/-/g, "")}@google.com`,
+          },
+          { title: "Lab", start: at(19, 15), end: at(19, 17) },
+        ],
+      },
+    ]);
+    await connect(g.userId, g.address);
+    await open(page, "list");
+    await expect(main(page).getByText(copied.title)).toHaveCount(1);
+    await expect(main(page).getByText(`${copied.title} (saved)`)).toHaveCount(
+      0,
+    );
+    const row = (t: string) =>
+      main(page).getByRole("listitem").filter({ hasText: t });
+    await expect(row(copied.title)).toContainText("In Google Calendar");
+    await expect(row(copied.title)).not.toContainText("Clash");
+    await expect(row(clashing.title)).toContainText("Clash");
+    await expect(row(clashing.title)).not.toContainText("In Google Calendar");
+    await shot(page, testInfo, "google-copy");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm someone who can set requirements changes a calendar's color from the Filter panel, saved at once for everyone and the requirement too, and other members have no color button", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar("blue");
+  await makeCalendarEvent({ calendar });
+  const { context: execContext, page: execPage } = await (async () => {
+    const context = await browser.newContext();
+    await signIn(context, SEEDED.exec);
+    return { context, page: await context.newPage() };
+  })();
+  const { context, page } = await asNewMember(browser, "Colors");
+  try {
+    await open(page, "list");
+    const plain = await openFilter(page);
+    await expect(
+      plain.getByRole("checkbox", { name: new RegExp(`^${calendar.name}`) }),
+    ).toBeVisible();
+    await expect(
+      plain.getByRole("button", { name: /^Color for / }),
+    ).toHaveCount(0);
+    await closeFilter(page);
+
+    await open(execPage, "list");
+    const panel = await openFilter(execPage);
+    await click(
+      panel.getByRole("button", { name: `Color for ${calendar.name}` }),
+    );
+    const menu = execPage.getByRole("dialog", {
+      name: new RegExp(`Color for ${calendar.name}`),
+    });
+    await expect(menu.getByRole("radio")).toHaveCount(8);
+    await expect(menu.getByRole("radio", { name: "Blue" })).toBeChecked();
+    await click(menu.getByRole("radio", { name: "Red" }));
+    await expect(execPage.getByText("Saved.")).toBeVisible();
+    await shot(execPage, testInfo, "color-menu");
+    await expect
+      .poll(
+        async () =>
+          (
+            await getDb()
+              .select()
+              .from(calendars)
+              .where(eq(calendars.id, calendar.id))
+          )[0]!.color,
+      )
+      .toBe("red");
+    const [requirement] = await getDb()
+      .select()
+      .from(requirements)
+      .where(eq(requirements.id, calendar.requirementId));
+    expect(requirement!.color).toBe("red");
+  } finally {
+    await context.close();
+    await execContext.close();
+  }
+});

@@ -17,7 +17,14 @@ export const SCOPES = [
 export type FakeCalendar = {
   id: string;
   name: string;
-  events: { title: string; start: string; end: string }[];
+  events: {
+    title: string;
+    start: string;
+    end: string;
+    id?: string;
+    iCalUID?: string;
+    description?: string;
+  }[];
 };
 
 /** A member with a sign-in, unique to the test. `address` is their Google account. */

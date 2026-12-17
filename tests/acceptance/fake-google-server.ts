@@ -30,7 +30,14 @@ import {
 } from "node:http";
 import { randomUUID } from "node:crypto";
 
-type Event = { title: string; start: string; end: string };
+type Event = {
+  title: string;
+  start: string;
+  end: string;
+  id?: string;
+  iCalUID?: string;
+  description?: string;
+};
 type Calendar = { id: string; name: string; events: Event[] };
 type Account = {
   calendars: Calendar[] | null;
@@ -271,7 +278,9 @@ createServer(async (req, res) => {
           items: calendar.events
             .filter((e) => Date.parse(e.start) < max && Date.parse(e.end) > min)
             .map((e, i) => ({
-              id: `${calendar.id}-${i}`,
+              id: e.id ?? `${calendar.id}-${i}`,
+              ...(e.iCalUID ? { iCalUID: e.iCalUID } : {}),
+              ...(e.description ? { description: e.description } : {}),
               summary: e.title,
               start: field(e.start),
               end: field(e.end),
