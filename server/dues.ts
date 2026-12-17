@@ -24,7 +24,7 @@ import {
   shownFirstName,
 } from "./members/name.ts";
 import { TREASURER_ROW } from "./setup.ts";
-import { addDays, dayDate } from "../lib/term-dates.ts";
+import { dayDate } from "../lib/term-dates.ts";
 
 export { addLateFees, getLateFees } from "./late-fees.ts";
 
@@ -217,6 +217,7 @@ export async function loadAccounts(
         termName: terms.name,
         cents: lateFees.cents,
         dueOn: lateFees.dueOn,
+        unpaidBy: lateFees.unpaidBy,
         addedAt: lateFees.addedAt,
       })
       .from(lateFees)
@@ -294,7 +295,7 @@ export async function loadAccounts(
       addedOn: day(l.addedAt),
       termId: l.termId,
       accountType: null,
-      detail: `${l.termName} dues not paid by ${dayDate(addDays(l.dueOn, -1))}`,
+      detail: `${l.termName} dues not paid by ${dayDate(l.unpaidBy)}`,
       usualCents: null,
       paidCents: 0,
     });

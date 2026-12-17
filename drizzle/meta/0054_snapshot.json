@@ -1,5 +1,5 @@
 {
-  "id": "a2025beb-effa-4810-900b-17551ae60f1e",
+  "id": "4841b14b-d777-48d9-8da5-35205bc8686e",
   "prevId": "8631e3eb-5812-4060-99dc-daa07f0cc1cf",
   "version": "7",
   "dialect": "postgresql",
@@ -2795,6 +2795,12 @@
         },
         "due_on": {
           "name": "due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unpaid_by": {
+          "name": "unpaid_by",
           "type": "date",
           "primaryKey": false,
           "notNull": true

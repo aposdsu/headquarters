@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { money } from "../lib/money.ts";
-import { addDays, dayDate } from "../lib/term-dates.ts";
+import { addDays } from "../lib/term-dates.ts";
 import { recordAudit } from "./audit-record.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
@@ -10,6 +10,7 @@ import {
   lateFees,
   lateFeeSettings,
   memberAccountTypes,
+  members,
   terms,
 } from "./db/schema.ts";
 import { loadAccounts } from "./dues.ts";
@@ -94,10 +95,18 @@ export async function addLateFees(db: Database): Promise<number> {
     const { graceEnds, feeOn } = lateFeeDays(term.dueOn, settings.graceDays);
     if (feeOn > today || term.dueOn < firstDueOn) continue;
     added += await db.transaction(async (tx) => {
+      // Members removed from the chapter keep their account types for
+      // reports, but get no late fees.
       const holders = await tx
         .select({ memberId: memberAccountTypes.memberId })
         .from(memberAccountTypes)
-        .where(eq(memberAccountTypes.termId, term.termId));
+        .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+        .where(
+          and(
+            eq(memberAccountTypes.termId, term.termId),
+            isNull(members.removedAt),
+          ),
+        );
       const accounts = await loadAccounts(
         tx,
         holders.map((h) => h.memberId),
@@ -118,7 +127,10 @@ export async function addLateFees(db: Database): Promise<number> {
             memberId: a.memberId,
             termId: term.termId,
             cents: settings.cents,
-            dueOn: feeOn,
+            // Due the day it's added: never already overdue, even when the
+            // grace period was shortened after it ended.
+            dueOn: today,
+            unpaidBy: graceEnds,
           })),
         )
         .onConflictDoNothing()
@@ -141,17 +153,13 @@ export async function addLateFees(db: Database): Promise<number> {
           category: "money",
           kind: "late-fee",
           icon: "wallet",
-          // Placeholder copy, not yet worded by the designer.
           text: [
             { text: "A " },
             { text: `${money(settings.cents)} late fee`, bold: true },
-            {
-              text: ` was added: ${term.name} dues weren't paid by ${dayDate(graceEnds)}.`,
-            },
+            { text: ` was added to ${term.name} dues.` },
           ],
           href: "/owe",
-          // Placeholder copy, not yet worded by the designer.
-          email: { subject: `A late fee was added for ${term.name} dues` },
+          email: { subject: "A late fee was added" },
         });
       }
       queued ||= queuedWorkIn(tx);

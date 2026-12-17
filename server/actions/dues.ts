@@ -532,15 +532,19 @@ export const changeDues = defineAction({
     // The account type's own amount is no change: it puts the dues back,
     // rather than keeping a change that would never show.
     if (input.amount === dues.usualCents) {
-      await tx
+      const removed = await tx
         .delete(memberDues)
         .where(
           and(
             eq(memberDues.memberId, who.id),
             eq(memberDues.termId, input.termId),
           ),
-        );
-      return who;
+        )
+        .returning({ cents: memberDues.cents });
+      return {
+        who,
+        result: removed.length ? "put-back" : "unchanged",
+      } as const;
     }
     const change = {
       cents: input.amount,
@@ -556,14 +560,20 @@ export const changeDues = defineAction({
         set: change,
       });
     await refuseCredit(tx, [who.id]);
-    return who;
+    return { who, result: "changed" } as const;
   },
-  audit: (_input, who) => ({
-    summary: "Changed a member's dues",
-    recordType: "member",
-    recordId: who.id,
-    recordName: who.name,
-  }),
+  audit: (_input, { who, result }) =>
+    result === "unchanged"
+      ? null
+      : {
+          summary:
+            result === "put-back"
+              ? "Put a member's dues back"
+              : "Changed a member's dues",
+          recordType: "member",
+          recordId: who.id,
+          recordName: who.name,
+        },
 });
 
 /** Puts a member's changed dues back to what their account type pays. */

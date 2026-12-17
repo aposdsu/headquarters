@@ -14,6 +14,7 @@ CREATE TABLE "late_fees" (
 	"term_id" uuid NOT NULL,
 	"cents" integer NOT NULL,
 	"due_on" date NOT NULL,
+	"unpaid_by" date NOT NULL,
 	"added_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "late_fees_member_id_term_id_pk" PRIMARY KEY("member_id","term_id"),
 	CONSTRAINT "late_fees_cents" CHECK ("late_fees"."cents" > 0)

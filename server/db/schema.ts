@@ -1993,8 +1993,11 @@ export const lateFees = pgTable(
       .notNull()
       .references(() => terms.id),
     cents: integer("cents").notNull(),
-    // The day after the grace period ended: when it's due.
+    // The day it was added, when it's due.
     dueOn: date("due_on", { mode: "string" }).notNull(),
+    // The grace period's last day, which the member is told the dues
+    // weren't paid by.
+    unpaidBy: date("unpaid_by", { mode: "string" }).notNull(),
     addedAt: timestamp("added_at", { withTimezone: true })
       .notNull()
       .defaultNow()
