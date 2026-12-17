@@ -121,6 +121,8 @@ type SignedUp = {
   initials: string;
   accountType: string;
   keys: string[];
+  /** The dates of the event or its series they're on, as epoch milliseconds. */
+  dates: number[];
 };
 
 const KEY_OF = {
@@ -292,7 +294,7 @@ type FormProps = {
   /** The date a new series ends on to start with: the last day of the term. */
   defaultEnds: string;
   /** For a saved date of a series: how it repeats and whether it was changed on its own. */
-  series: { words: string; changedAlone: boolean } | null;
+  series: { words: string; changedAlone: boolean; startsAt: number } | null;
 };
 
 /**
@@ -555,8 +557,9 @@ function FormBody({
       return;
     }
     // Narrowing who can sign up asks first, naming who's left out; they
-    // keep their spot.
-    const leftOut = saved ? newlyLeftOut() : [];
+    // keep their spot. A date of a series asks which dates change first, and
+    // then names who those dates leave out.
+    const leftOut = saved && !series ? newlyLeftOut("this") : [];
     if (leftOut.length) {
       setConfirming(leftOut);
       return;
@@ -564,8 +567,31 @@ function FormBody({
     await carryOn();
   }
 
-  /** People on the list the new audience leaves out who the saved one let in. */
-  function newlyLeftOut(): SignedUp[] {
+  const reachedAt = (scope: "this" | "following" | "all", at: number) =>
+    scope === "all" ||
+    !series ||
+    (scope === "this" ? at === series.startsAt : at >= series.startsAt);
+
+  /** The dates of a person's sign-ups the chosen change reaches, as words. */
+  function reachedDates(p: SignedUp) {
+    const day = new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      timeZone,
+    });
+    return p.dates
+      .filter((at) => reachedAt(applyTo, at))
+      .sort((a, b) => a - b)
+      .map((at) => day.format(at))
+      .join(" · ");
+  }
+
+  /**
+   * People on the list of a date the change reaches whom the new audience
+   * leaves out and the saved one let in.
+   */
+  function newlyLeftOut(scope: "this" | "following" | "all"): SignedUp[] {
     const who = (see: typeof whoCanSee, sign: typeof whoCanSignUp) => {
       const audience = sign !== "everyone-who-can-see" ? sign : see;
       if (audience === "everyone") return () => true;
@@ -574,7 +600,12 @@ function FormBody({
     };
     const before = who(initial.whoCanSee, initial.whoCanSignUp);
     const after = who(whoCanSee, whoCanSignUp);
-    return signedUp.filter((p) => before(p) && !after(p));
+    return signedUp.filter(
+      (p) =>
+        (!series || p.dates.some((at) => reachedAt(scope, at))) &&
+        before(p) &&
+        !after(p),
+    );
   }
 
   async function carryOn() {
@@ -585,6 +616,12 @@ function FormBody({
       return;
     }
     await send(undefined);
+  }
+
+  /** Saves after the list of people the change leaves out was read. */
+  async function confirmed() {
+    setConfirming(null);
+    await send(series ? applyTo : undefined);
   }
 
   async function send(scope: "this" | "following" | "all" | undefined) {
@@ -1179,7 +1216,7 @@ function FormBody({
                 <DialogClose asChild>
                   <Button>Cancel</Button>
                 </DialogClose>
-                <Button variant="primary" onClick={() => void carryOn()}>
+                <Button variant="primary" onClick={() => void confirmed()}>
                   Save changes
                 </Button>
               </>
@@ -1201,6 +1238,11 @@ function FormBody({
                         {p.accountType}
                       </span>
                     )}
+                    {series && applyTo !== "this" && (
+                      <span className={cn("block text-fg-muted", TYPE.small)}>
+                        {reachedDates(p)}
+                      </span>
+                    )}
                   </span>
                 </li>
               ))}
@@ -1220,7 +1262,9 @@ function FormBody({
                   variant="primary"
                   onClick={() => {
                     setAsking(false);
-                    void send(applyTo);
+                    const leftOut = newlyLeftOut(applyTo);
+                    if (leftOut.length) setConfirming(leftOut);
+                    else void send(applyTo);
                   }}
                 >
                   Save changes
