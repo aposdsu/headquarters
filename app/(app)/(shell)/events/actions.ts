@@ -16,6 +16,7 @@ import {
   setGoogleCalendarShown,
 } from "@/server/actions/google-calendar";
 import { getDb } from "@/server/db";
+import { getFreeTime } from "@/server/free-time";
 import { previewLink } from "@/server/links/previews";
 import { getRequestActor } from "@/server/request";
 
@@ -28,6 +29,11 @@ export async function showGoogleCalendar(input: unknown) {
 export async function linkPreview(url: string) {
   const result = await previewLink(getDb(), await getRequestActor(), { url });
   return result.ok ? result.data : null;
+}
+
+/** How many of the chosen people are free in each half hour of a week, for the event form's map. */
+export async function freeTime(input: unknown) {
+  return getFreeTime(getDb(), await getRequestActor(), input);
 }
 
 /** Creates an event from the event form. */

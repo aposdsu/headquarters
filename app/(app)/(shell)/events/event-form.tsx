@@ -35,6 +35,7 @@ import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Select } from "@/components/ui/select";
+import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TimePicker, type TimeOption } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
@@ -65,6 +66,7 @@ import {
 } from "./actions";
 import type { EventFile, NewEventFile } from "@/server/event-files";
 import { EventFilesField } from "./event-files-field";
+import { FindATime } from "./find-a-time";
 import { CheckInFields, type WallTimes } from "./check-in-fields";
 import { NeedsJavaScript } from "./needs-javascript";
 import {
@@ -292,6 +294,8 @@ type FormProps = {
   checkIn: boolean;
   /** The date a new series ends on to start with: the last day of the term. */
   defaultEnds: string;
+  /** The weeks the Find a time tab can show; none when the tab isn't offered. */
+  findTime: { firstWeek: string; lastWeek: string } | null;
   /** For a saved date of a series: how it repeats and whether it was changed on its own. */
   series: { words: string; changedAlone: boolean; startsAt: number } | null;
 };
@@ -324,6 +328,7 @@ function FormBody({
   uploadSettings,
   checkIn,
   defaultEnds,
+  findTime,
   series,
   onSaved,
 }: FormProps & { onSaved: () => void }) {
@@ -390,6 +395,7 @@ function FormBody({
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [changed, setChanged] = useState(false);
+  const [tab, setTab] = useState<"details" | "find">("details");
   const toFocus = useRef<string | null>(null);
 
   // Any edit counts as a change to ask about before leaving.
@@ -457,6 +463,25 @@ function FormBody({
     }),
   );
 
+  // Who the Find a time map counts: those who can sign up, or everyone who can
+  // see it when that's left open, which is everyone with an account type.
+  const names = (ids: string[]) =>
+    ids.map((id) => choiceById.get(id)?.name ?? "").join(", ");
+  const mapped = signSome
+    ? { who: names(signIds), ids: toAudience(signIds), empty: !signIds.length }
+    : {
+        who: "Everyone who can see it",
+        ids: seeSome
+          ? toAudience(seeIds)
+          : toAudience(
+              audienceChoices
+                .filter((c) => c.kind === "account-type")
+                .map((c) => c.id),
+            ),
+        empty: seeSome && !seeIds.length,
+      };
+  const mappedCovers = signSome ? reached(reach, mapped.ids).size : seeCovers;
+
   const times = wallTimes(start, end, allDay);
   // Until the organiser picks one, closing follows the event's times.
   const checkInCloses = chosenCloses ?? defaultCloses(times, checkInOpens);
@@ -495,6 +520,14 @@ function FormBody({
     const days = Math.floor(minutes / 1440);
     setStart(next);
     setEnd({ date: shiftDate(next.date, days), time: minutes - days * 1440 });
+    setChanged(true);
+  };
+
+  // A click or a drag on the Find a time map sets the event's date and times.
+  const pickTime = (from: When, to: When) => {
+    setStart(from);
+    setEnd(to);
+    setAllDay(false);
     setChanged(true);
   };
 
@@ -552,7 +585,11 @@ function FormBody({
     if (keys.length) {
       const first =
         ORDER.find((k) => found[k]) ?? keys.find((k) => k !== "") ?? keys[0]!;
-      document.getElementById(fieldFor(first))?.focus();
+      // Every field with an error is on Event details.
+      setTab("details");
+      requestAnimationFrame(() =>
+        document.getElementById(fieldFor(first))?.focus(),
+      );
       return;
     }
     // Narrowing who can sign up asks first, naming who's left out; they
@@ -876,73 +913,100 @@ function FormBody({
         </div>
 
         <div className="mt-6 grid max-w-[640px] grid-cols-1 gap-8 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px]">
-          {/* The main column: Event details. */}
-          <div className="flex min-w-0 flex-col gap-6">
-            <Field id="event-location" label="Location" optional>
-              {(props) => (
-                <LocationField
-                  id={props.id}
-                  value={locations}
-                  onChange={edit(setLocations)}
-                />
-              )}
-            </Field>
-
-            <div>
-              <p className="font-semibold">
-                Description{" "}
-                <span className="font-normal text-fg-muted">(Optional)</span>
-              </p>
-              <div className="mt-2">
-                <RichTextEditor
-                  id="event-description"
-                  label="Description"
-                  initialHtml={initial.description}
-                  onChange={edit(setDescription)}
-                  placeholder="What to bring, where to meet, who to ask."
-                  uploadImage={uploadImage}
-                  readPreview={linkPreview}
-                />
-              </div>
-            </div>
-
-            <EventFilesField
-              eventId={eventId}
-              saved={files}
-              uploadSettings={uploadSettings}
-              onChange={edit(setNewFiles)}
-            />
-
-            <section className="flex flex-col gap-6">
-              <h2 className={TYPE.sectionTitle}>Credit</h2>
-              {LISTS.map((list) => (
-                <CreditList
-                  key={list.key}
-                  list={list}
-                  rows={lists[list.key]}
-                  onChange={(rows) => setRows(list.key, rows)}
-                  onAdd={(field) => (toFocus.current = field)}
-                  requirements={requirements}
-                  errors={errors}
-                />
-              ))}
-              {errors.attendCredit && (
-                <FieldError id="attendCredit-error">
-                  {errors.attendCredit}
-                </FieldError>
-              )}
-            </section>
-
-            {checkIn && (
-              <CheckInFields
-                times={times}
-                opens={checkInOpens}
-                closes={checkInCloses}
-                onOpens={edit(setCheckInOpens)}
-                onCloses={edit(setChosenCloses)}
-                errors={errors}
+          {/* The main column: Event details, and Find a time beside it. */}
+          <div className="flex min-w-0 flex-col gap-4">
+            {findTime && (
+              <UnderlineTabs
+                label="Event form"
+                tabs={[
+                  { value: "details", label: "Event details" },
+                  { value: "find", label: "Find a time" },
+                ]}
+                value={tab}
+                onChange={setTab}
               />
             )}
+            {findTime && tab === "find" && (
+              <FindATime
+                audience={mapped.empty ? null : mapped.ids}
+                who={mapped.who}
+                covers={mappedCovers}
+                start={start}
+                end={end}
+                allDay={allDay}
+                firstWeek={findTime.firstWeek}
+                lastWeek={findTime.lastWeek}
+                timeZone={timeZone}
+                onPick={pickTime}
+              />
+            )}
+            <div hidden={tab !== "details"} className="flex flex-col gap-6">
+              <Field id="event-location" label="Location" optional>
+                {(props) => (
+                  <LocationField
+                    id={props.id}
+                    value={locations}
+                    onChange={edit(setLocations)}
+                  />
+                )}
+              </Field>
+
+              <div>
+                <p className="font-semibold">
+                  Description{" "}
+                  <span className="font-normal text-fg-muted">(Optional)</span>
+                </p>
+                <div className="mt-2">
+                  <RichTextEditor
+                    id="event-description"
+                    label="Description"
+                    initialHtml={initial.description}
+                    onChange={edit(setDescription)}
+                    placeholder="What to bring, where to meet, who to ask."
+                    uploadImage={uploadImage}
+                    readPreview={linkPreview}
+                  />
+                </div>
+              </div>
+
+              <EventFilesField
+                eventId={eventId}
+                saved={files}
+                uploadSettings={uploadSettings}
+                onChange={edit(setNewFiles)}
+              />
+
+              <section className="flex flex-col gap-6">
+                <h2 className={TYPE.sectionTitle}>Credit</h2>
+                {LISTS.map((list) => (
+                  <CreditList
+                    key={list.key}
+                    list={list}
+                    rows={lists[list.key]}
+                    onChange={(rows) => setRows(list.key, rows)}
+                    onAdd={(field) => (toFocus.current = field)}
+                    requirements={requirements}
+                    errors={errors}
+                  />
+                ))}
+                {errors.attendCredit && (
+                  <FieldError id="attendCredit-error">
+                    {errors.attendCredit}
+                  </FieldError>
+                )}
+              </section>
+
+              {checkIn && (
+                <CheckInFields
+                  times={times}
+                  opens={checkInOpens}
+                  closes={checkInCloses}
+                  onOpens={edit(setCheckInOpens)}
+                  onCloses={edit(setChosenCloses)}
+                  errors={errors}
+                />
+              )}
+            </div>
           </div>
 
           {/* The right column (desktop); after the details elsewhere. */}
