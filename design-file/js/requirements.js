@@ -43,7 +43,7 @@
   // Hours are one duration field (DESIGN.md › Components › Duration field, Kingsley 2026-12-08), never an h box and an m box.
   function amountFields(ctx, value, o) {
     o = o || {};
-    return '<div class="rq-amt">' + U.duration({ value: value, w: 120, ph: o.ph, aria: o.aria, err: o.err, emptyNote: o.emptyNote }) + '</div>';
+    return '<div class="rq-amt">' + U.duration({ value: value, w: 120, ph: o.ph, aria: o.aria, err: o.err, emptyNote: o.emptyNote, zeroNote: o.zeroNote }) + '</div>';
   }
   // The duration field reads what's typed as it's typed (the demo's one live field).
   if (!window.__durLive) {
@@ -54,7 +54,7 @@
       box.classList.toggle('error', !!r.bad);
       var n = document.createElement('div');
       if (r.bad) { n.className = 'f-err dur-msg'; n.setAttribute('role', 'alert'); n.innerHTML = I('circle-alert', 16) + '<span>Enter a length of time, like 1:30 or 1h 30m.</span>'; }
-      else { n.className = 'dur-read dur-msg'; n.textContent = r.empty ? '' : r.words; }
+      else { n.className = 'dur-read dur-msg'; n.textContent = r.empty ? '' : r.mins === 0 && wrap.getAttribute('data-zero') ? wrap.getAttribute('data-zero') : r.words; }
       msg.replaceWith(n);
     });
   }
@@ -187,9 +187,16 @@
     var ph = type === 'Associate' ? (kind === 'hours' ? (o.changed ? '18h' : '15h 30m') : kind === 'count' ? '6' : '75%') : '';
     var badM = o.errM && type === 'Active'; // o.errM: Active's amount is "15 hrs and a half", which the field can't read
     // o.typed: what's in each field as typed (test data: every format the duration field reads, and "1:75", which it can't)
+    // o.zero: this type overrides what it builds on with 0 (DESIGN.md › The requirement form › A 0 typed)
+    if (o.zero) {
+      if (kind === 'hours') return amountFields(ctx, '0', { aria: 'Required for ' + type, zeroNote: '0 required' });
+      return '<span class="dur-wrap rq-narrow">' + U.input({ value: '0', suffix: kind === 'pct' ? '%' : null, style: 'width:72px' }) + '<div class="dur-read">0 required</div></span>';
+    }
     if (kind === 'hours' && o.typed && type in o.typed) { var tv = o.typed[type], rb = U.readDuration(tv); return amountFields(ctx, tv, { ph: ph || ' ', aria: 'Required for ' + type, err: rb.bad ? 'Enter a length of time, like 1:30 or 1h 30m.' : null, emptyNote: type === 'Associate' ? 'Same as Active' : '' }); }
-    if (kind === 'hours') return amountFields(ctx, badM ? '15 hrs and a half' : v ? v[0] : '', { ph: ph || ' ', aria: 'Required for ' + type, err: badM ? 'Enter a length of time, like 1:30 or 1h 30m.' : null, emptyNote: type === 'Associate' ? 'Same as Active' : '' });
-    return U.input({ value: v ? v[0] : '', ph: v ? '' : ph.replace('%', ''), suffix: kind === 'pct' ? '%' : null, style: 'width:72px', state: o.err && type === 'Active' ? 'error' : '' });
+    if (kind === 'hours') return amountFields(ctx, badM ? '15 hrs and a half' : v ? v[0] : '', { ph: ph || ' ', aria: 'Required for ' + type, err: badM ? 'Enter a length of time, like 1:30 or 1h 30m.' : null, emptyNote: type === 'Associate' ? 'Same as Active' : '', zeroNote: '0 required' });
+    var cf = U.input({ value: v ? v[0] : '', ph: v ? '' : ph.replace('%', ''), suffix: kind === 'pct' ? '%' : null, style: 'width:72px', state: o.err && type === 'Active' ? 'error' : '' });
+    // A count or percentage that follows the type it builds on says so under its field, as an hours field does; the 72px field's reading ends at its right edge.
+    return type === 'Associate' ? '<span class="dur-wrap rq-narrow">' + cf + '<div class="dur-read">Same as Active</div></span>' : cf;
   }
   S.reqForm = function (ctx, st) {
     st = st || {};
@@ -213,8 +220,8 @@
     var kindF = U.descSelect({ label: 'How it’s counted', options: KINDS, cur: kind, open: !!st.kindOpen, act: 'rs:' + R + ':kindOpen:' + !st.kindOpen, pick: 'rsm:' + R + ':kindOpen=false|kind=', w: isP(ctx) ? 0 : 320 });
     var targets = '';
     if (kind !== 'none') {
-      targets = '<div class="field"><div class="f-label">Required amount by account type</div><div class="f-hint">Leave one empty to use the account type it builds on. An account type with nothing required doesn’t owe this requirement.</div>' +
-        U.box({ body: TYPES.map(function (t) { return '<div class="row rq-trow"><div class="row-main"><div class="row-title">' + t[0] + '</div>' + (t[1] ? '<div class="row-meta">Builds on ' + t[1] + '</div>' : t[0] === 'Alumni' ? '<div class="row-meta">Doesn’t owe it</div>' : '') + '</div>' + targetCell(ctx, kind, t[0], { changed: st.changed, err: errs && kind === 'count', errM: hoursErr, typed: typed }) + '</div>'; }).join('') }) +
+      targets = '<div class="field"><div class="f-label">Required amount by account type</div><div class="f-hint">Leave one empty to use the account type it builds on. Enter 0 to ask nothing of a type, even when the type it builds on asks for something. A type with nothing required and nothing to build on doesn’t owe this requirement.</div>' +
+        U.box({ body: TYPES.map(function (t) { return '<div class="row rq-trow"><div class="row-main"><div class="row-title">' + t[0] + '</div>' + (t[1] ? '<div class="row-meta">Builds on ' + t[1] + (st.zero && t[0] === 'Associate' ? ' · overrides its ' + ({ hours: st.changed ? '18h' : '15h 30m', count: '6', pct: '75%' }[kind]) : '') + '</div>' : t[0] === 'Alumni' ? '<div class="row-meta">Doesn’t owe it</div>' : '') + '</div>' + targetCell(ctx, kind, t[0], { changed: st.changed, err: errs && kind === 'count', errM: hoursErr, typed: typed, zero: st.zero && t[0] === 'Associate' }) + '</div>'; }).join('') }) +
         (errs && kind === 'count' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter a whole number, like 6.</span></div>' : '') +
         '<p class="t-small muted" style="margin-top:8px">Required amounts come only from account types and adjustments for one member. Groups and positions don’t add requirements.</p></div>';
     }
@@ -233,10 +240,10 @@
     var overlay = '';
     if (st.overlay === 'targets') {
       var names = D.members.filter(function (m) { return m.type === 'Active'; }).slice(0, 6);
-      overlay = confirmBox(ctx, { title: 'Save new required amounts?', text: 'This changes what 34 members owe for Service this term.',
-        affected: U.box({ body: '<div class="row"><div class="row-main"><div class="row-title">Active <span class="tnum" style="font-weight:400">15h → 18h</span></div></div><span class="t-small muted">34 members</span></div>' +
-          (st.who ? '<div class="rq-names">' + names.map(function (m) { return '<div class="rq-name">' + U.av(m, 24) + '<span>' + esc(U.name(m)) + '</span></div>'; }).join('') + '<div class="rq-name muted t-small">and 28 more</div></div>' : '<div class="row"><a href="#" data-act="rs:' + R + ':who:true">Show the 34 members</a></div>') +
-          '<div class="row"><div class="row-main"><div class="row-title">Associate <span class="tnum" style="font-weight:400">15h → 18h, from Active</span></div></div><span class="t-small muted">0 members</span></div>' }),
+      overlay = confirmBox(ctx, { title: 'Save new required amounts?', text: st.zero ? 'This changes what 3 members owe for Service this term.' : 'This changes what 34 members owe for Service this term.',
+        affected: U.box({ body: (st.zero ? '' : '<div class="row"><div class="row-main"><div class="row-title">Active <span class="tnum" style="font-weight:400">15h → 18h</span></div></div><span class="t-small muted">34 members</span></div>') +
+          (st.zero ? '' : st.who ? '<div class="rq-names">' + names.map(function (m) { return '<div class="rq-name">' + U.av(m, 24) + '<span>' + esc(U.name(m)) + '</span></div>'; }).join('') + '<div class="rq-name muted t-small">and 28 more</div></div>' : '<div class="row"><a href="#" data-act="rs:' + R + ':who:true">Show the 34 members</a></div>') +
+          (st.zero ? '<div class="row"><div class="row-main"><div class="row-title">Associate <span class="tnum" style="font-weight:400">15h 30m → 0, Met</span></div></div><span class="t-small muted">3 members</span></div>' : '<div class="row"><div class="row-main"><div class="row-title">Associate <span class="tnum" style="font-weight:400">15h → 18h, from Active</span></div></div><span class="t-small muted">0 members</span></div>') }),
         go: function (size) { return U.btn('Save new amounts', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
     }
     if (st.overlay === 'delete' || st.overlay === 'deleteblocked') {
@@ -271,7 +278,7 @@
     var jlOff = st.adjusted && st.adjusted.indexOf('jl') < 0;
     var rs = !pct && !st.name ? td('req.stats', null) : null; // a test data set's figures and rows (js/testdata.js)
     if (rs && !rs.members) st = merged(st, { empty: true });
-    var summary = '<p class="t-small muted rq-sum">' + (rs ? U.esc(rs.members.toLocaleString('en-US')) + ' members · <span class="danger-text strong">' + rs.behind.toLocaleString('en-US') + ' behind</span> · ' + rs.met.toLocaleString('en-US') + ' met' : pct ?'70 members · <span class="danger-text strong">4 behind</span> · 1 can’t meet' : st.name ? '70 members · <span class="danger-text strong">70 behind</span> · 0 met' : '52 members · <span class="danger-text strong">' + (jlOff ? 7 : 6) + ' behind</span> · 3 met') + '</p>';
+    var summary = '<p class="t-small muted rq-sum">' + (rs ? U.esc(rs.members.toLocaleString('en-US')) + ' members · <span class="danger-text strong">' + rs.behind.toLocaleString('en-US') + ' behind</span> · ' + rs.met.toLocaleString('en-US') + ' met' : pct ?'70 members · <span class="danger-text strong">4 behind</span> · 1 can’t meet' : st.name ? '70 members · <span class="danger-text strong">70 behind</span> · 0 met' : (st.zero ? '55' : '52') + ' members · <span class="danger-text strong">' + (jlOff ? 7 : 6) + ' behind</span> · ' + (st.zero ? 6 : 3) + ' met') + '</p>';
     // Tablet: the desktop's order, with the account type under the name in place of its own column, so the table fits 648px.
     var headCells = d ? [sortTh('Member', false, null, 'sticky-col'), '<th>Status</th>', sortTh('Progress', true, 'arrow-up'), '<th class="r">Required</th>', '<th class="r">Needed by now</th>', sortTh('Pace', false)]
       : t ? [sortTh('Member', false, null, 'sticky-col'), sortTh('Progress', true, 'arrow-up'), '<th class="r">Required</th>', '<th class="r">Needed by now</th>', sortTh('Pace', false)]
@@ -283,6 +290,8 @@
     if (jlOff) prog = PROG.map(function (r) { return r[0] === 'jl' ? ['jl', '4h 30m', 30, '15h', '6h 34m', 'behind'] : r; }).sort(function (a, b) { return a[2] - b[2]; });
     // A new requirement: everyone who owes it starts at 0h, behind from day one of its term
     if (st.name) prog = PROG.map(function (r) { var pl = D.member(r[0]).type === 'Potential New Member'; return [r[0], '0h', 0, pl ? '10h' : '15h', pl ? '4h 23m' : '6h 34m', 'behind']; });
+    // Members of an account type set to 0 owe the requirement at 0, so they're Met from the start (DESIGN.md › One requirement › Progress tab)
+    if (st.zero && !pct && !st.name) prog = prog.concat([['sr', '0h', 100, '0h', null, 'met'], ['ah', '2h', 100, '0h', null, 'met'], ['bw', '0h', 100, '0h', null, 'met']]);
     var rows = pct ? PCT : (st.filtered ? prog.filter(function (r) { return r[5] === 'behind'; }) : prog);
     var memCell = function (m) { return '<td class="sticky-col' + (d ? ' nw' : '') + '">' + who(m) + (t ? '<div class="t-small muted rq-ty">' + esc(m.type) + '</div>' : '') + '</td>'; };
     var tr = rows.map(function (r) {
@@ -331,7 +340,7 @@
   }
   function targetsTab(ctx, st) {
     var pct = st.kind === 'pct';
-    var by = U.box({ title: 'By account type', aside: '<a href="#" data-go="req-form-edit">Edit amounts</a>', body: [['Potential New Member', pct ? '75%' : '10h'], ['Active', pct ? '75%' : '15h'], ['Associate', pct ? '75%, from Active' : '15h, from Active'], ['Alumni', null]].map(function (t) {
+    var by = U.box({ title: 'By account type', aside: '<a href="#" data-go="req-form-edit">Edit amounts</a>', body: [['Potential New Member', pct ? '75%' : '10h'], ['Active', pct ? '75%' : '15h'], ['Associate', st.zero ? (pct ? '0%' : '0h') : pct ? '75%, from Active' : '15h, from Active'], ['Alumni', null]].map(function (t) {
       return '<div class="row"><div class="row-main"><div class="row-title">' + t[0] + '</div></div><span class="tnum' + (t[1] ? '' : ' muted') + '">' + (t[1] || 'Doesn’t owe it') + '</span></div>'; }).join('') });
     // st.adjusted: only these member ids are adjusted (['zm'] once Jordan's adjustment is removed)
     var adj = [['jl', '8h', 'Studying abroad until April.', 'Mar 2'], ['zm', '6h', 'Joined three weeks into the term.', 'Feb 9']].filter(function (o) { return !st.adjusted || st.adjusted.indexOf(o[0]) >= 0; });
@@ -342,7 +351,7 @@
     // Phones: the header holds only the title, and "Adjust a member" is the box's last row. Desktop: the two boxes side by side.
     var adjBtn = isP(ctx) ? '<div class="rq-adjrow">' + U.btn('Adjust a member', { icon: 'plus', size: 'lg', full: true, act: 'rs:req:overlay:addoverride' }) + '</div>' : '';
     var adjBox = U.box({ title: 'Adjusted for one member', counter: st.noOverrides ? 0 : adj.length, aside: isP(ctx) ? null : U.btn('Adjust a member', { size: 'sm', act: 'rs:req:overlay:addoverride' }), body: ov + adjBtn });
-    return '<div class="' + (isD(ctx) ? 'rq-tg' : 'stack') + '">' + by + adjBox + '</div>';
+    return '<div class="' + (isD(ctx) ? 'rq-tg' : 'stack') + '">' + (st.zero ? '<div>' + by + '<p class="t-small muted" style="margin-top:8px">A type set to 0 still has this requirement. Its members show as Met.</p></div>' : by) + adjBox + '</div>';
   }
   function addCreditModal(ctx, st, route, fixed) {
     var cap = st.overlay === 'addcap' || (route === 'req-member' && st.overlay === 'addcap');
@@ -421,11 +430,12 @@
     st = st || {};
     var m = D.member('jl'), ov = !st.noOverride;
     var prog = ov ? { name: 'Service', status: 'pace', pct: 56, done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace' } : { name: 'Service', status: 'behind', pct: 30, done: '4h 30m of 15h', need: 'Needs 2h 4m to be on pace', aria: '30%, behind' };
+    if (st.zero) { m = D.member('sr'); ov = false; prog = D.progressZero.credit; }
     var title = head(ctx, U.name(m), '<a href="#" data-go="req">Service</a> · Spring 2027');
     var progBox = U.box({ title: 'Progress', body: U.progRow(prog) });
-    var credits = [{ amt: '2h 30m', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' }, CREDIT[0]];
-    var creditBox = U.box({ title: 'Credit', counter: 2, body: credits.map(function (c) { return creditRow(ctx, c, { noWho: true, route: 'req-member' }); }).join('') }) + '<p class="t-small muted" style="margin-top:8px">Up to 5h of hand credit counts. Jordan has 2h of it.</p>';
-    var facts = U.box({ body: ov ? U.fact('target', 'Adjusted to <b class="tnum">8h</b>', 'Set by Priya Raman · Mar 2', { second2: 'Studying abroad until April.' }) : U.fact('target', 'Required <b class="tnum">15h</b>', 'From Active') });
+    var credits = st.zero ? [{ amt: '3h', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' }] : [{ amt: '2h 30m', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' }, CREDIT[0]];
+    var creditBox = U.box({ title: 'Credit', counter: credits.length, body: credits.map(function (c) { return creditRow(ctx, c, { noWho: true, route: 'req-member' }); }).join('') }) + '<p class="t-small muted" style="margin-top:8px">Up to 5h of hand credit counts.' + (st.zero ? '' : ' Jordan has 2h of it.') + '</p>';
+    var facts = U.box({ body: ov ? U.fact('target', 'Adjusted to <b class="tnum">8h</b>', 'Set by Priya Raman · Mar 2', { second2: 'Studying abroad until April.' }) : st.zero ? U.fact('target', 'Required <b class="tnum">0h</b>', 'Set for Associate') : U.fact('target', 'Required <b class="tnum">15h</b>', 'From Active') });
     // Phones: a default button at its natural width under the facts. Tablet and desktop: an invisible full-width button in the right column.
     var setOv = U.btn(ov ? 'Change adjustment' : 'Adjust for this member', { v: isP(ctx) ? 'default' : 'invisible', icon: 'pencil', size: bsz(ctx), act: 'rs:req-member:overlay:override', full: !isP(ctx), cls: isP(ctx) ? '' : 'side-act' });
     var green = function (size, cls) { return U.btn('Add credit', { v: 'primary', size: size, cls: cls, icon: 'plus', full: isD(ctx), act: 'rs:req-member:overlay:add' }); };
@@ -500,7 +510,10 @@
     body = SCR.panelRows(ctx, body, 'task', 'tasks', st.panel);
     var list = (TASKS[tab] || []).filter(function (t) { return !t.go; }).map(function (t) { return t.id; });
     var tov = st.panel && ctx.size !== 'phone' ? SCR.pagePanel(ctx, 'task:' + st.panel, { title: ((TASKS[tab] || []).filter(function (t) { return t.id === st.panel; })[0] || {}).title || 'Task', list: list, key: st.panel, at: 'tasks' }) : '';
-    var mine = (D.progressBy || {})[D.me] || D.progress, behind = mine.filter(function (p) { return p.status === 'behind' || p.status === 'cant'; }).length;
+    var mine = (D.progressBy || {})[D.me] || D.progress;
+    // st.zero: the member's account type is set to 0 for Leadership, so it's a Met row in its usual place (DESIGN.md › Progress row › A requirement set to 0)
+    if (st.zero) mine = mine.map(function (p) { return p.name === 'Leadership' ? D.progressZero.none : p; });
+    var behind = mine.filter(function (p) { return p.status === 'behind' || p.status === 'cant'; }).length;
     var rows = SCR.sortProg(mine, st.psort).map(function (p) { var q = {}; for (var k in p) q[k] = p[k]; q.counts = COUNTS[p.name] || ''; return U.progRow(q); }).join('');
     // Owes nothing (DESIGN.md › Requirements): one muted row, and no summary or menu.
     var reqBox = U.box({ cls: 'tr-req', body: st.loading ? U.skelRows(3) : mine.length ? rows : U.emptyRow('You don’t owe any requirements this term.') });

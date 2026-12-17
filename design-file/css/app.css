@@ -3313,3 +3313,18 @@
 
 /* Feature switches (2026-12-09): who sees it, indented under "Some people" */
 .ad-fsw-who { margin: 4px 0 12px 32px; }
+
+/* Account types include the types that build on them (Picker): a locked check row or picker row is ticked and disabled.
+   Its box and name sit at 50%; the line that says why stays at full strength, so the reason stays readable. */
+.app-ui .check-row.locked, .app-ui .pick-row.locked { cursor: not-allowed; }
+.app-ui .check-row.locked .cb, .app-ui .check-row.locked .ck-name, .app-ui .pick-row.locked .cb, .app-ui .pick-row.locked .nm { opacity: .5; }
+.app-ui .pick-row.locked:hover { background: transparent; }
+.app-ui .chosen .row-meta + .row-meta { margin-top: 0; }
+
+/* A reading under a 72px count or percentage field is wider than the field: it ends at the field's right edge (DESIGN.md › The requirement form › A 0 typed) */
+.app-ui .rq-trow .dur-wrap.rq-narrow { align-items: flex-end; }
+.app-ui .rq-narrow .dur-read { text-align: right; }
+
+/* A dues amount's field with its reading under it (DESIGN.md › Setting dues › Amounts) */
+.app-ui .mn-amtcell { flex: none; display: flex; flex-direction: column; align-items: flex-start; }
+.app-ui .mn-read { margin-top: 4px; white-space: nowrap; }
