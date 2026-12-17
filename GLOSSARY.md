@@ -148,7 +148,7 @@ A member proving they're at an **Event**, by QR scan near the event or by photo.
 A member's report that they attended, waiting for the closer to approve.
 
 **Closing**:
-The step where an **Event**'s approved **Attendance** becomes **Credit**, exactly once.
+The step where an **Event**'s approved **Attendance** becomes **Credit**, exactly once. When the chapter requires a second approval, the credit comes when someone other than the closer approves the close, and until then the event is "Closed, waiting for approval".
 
 **Organiser**:
 The person who created an **Event**.
@@ -180,6 +180,9 @@ _Avoid_: Chat, thread, DM
 
 **Dues**:
 What each **Account type** owes the chapter for a **Term**.
+
+**Charge**:
+What a **Member** owes the chapter for one reason: a **Term**'s **Dues**, one one-off fee, or a late fee. Each payment the Treasurer records is for one charge, never several (client decision, 2026-12-17).
 
 **Dues change**:
 The Treasurer lowering one **Member**'s **Dues** for a **Term**, with a note only money officers see. The member asks outside HQ first. There's no approval step. Replaced dues waivers on 2026-12-04.
