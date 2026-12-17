@@ -170,11 +170,15 @@ async function rankOf(entry: Locator) {
 /** The order the entries holding these texts come in, top to bottom. */
 async function orderOf(page: Page, texts: string[]) {
   const all = await entries(page).allInnerTexts();
-  const at = texts.map((text) => all.findIndex((entry) => entry.includes(text)));
+  const at = texts.map((text) =>
+    all.findIndex((entry) => entry.includes(text)),
+  );
   for (const [i, index] of at.entries()) {
     expect(index, `a row for ${texts[i]}`).toBeGreaterThanOrEqual(0);
   }
-  return [...texts].sort((a, b) => at[texts.indexOf(a)]! - at[texts.indexOf(b)]!);
+  return [...texts].sort(
+    (a, b) => at[texts.indexOf(a)]! - at[texts.indexOf(b)]!,
+  );
 }
 
 const filterButton = (page: Page) =>
@@ -234,9 +238,10 @@ test("Confirm a leaderboard ranks members by this term's credit and shows each b
   await expect(two).not.toContainText("11h");
   expect(await rankOf(one)).toBe(1);
   expect(await rankOf(two)).toBe(2);
-  expect(
-    await orderOf(page, [s.last("Ranktwo"), s.last("Rankone")]),
-  ).toEqual([s.last("Rankone"), s.last("Ranktwo")]);
+  expect(await orderOf(page, [s.last("Ranktwo"), s.last("Rankone")])).toEqual([
+    s.last("Rankone"),
+    s.last("Ranktwo"),
+  ]);
   await shot(page, testInfo, "leaderboard-ranked-by-this-terms-credit");
 });
 
