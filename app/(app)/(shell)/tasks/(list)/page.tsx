@@ -7,18 +7,18 @@ import { viewOwnTasks } from "@/server/actions/tasks";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
-import { Page } from "../../_shell/page-frame";
-import { MutedRow } from "../groups/parts";
-import { ownProgress } from "../requirements/own-progress";
+import { Page } from "../../../_shell/page-frame";
+import { MutedRow } from "../../groups/parts";
+import { ownProgress } from "../../requirements/own-progress";
 import {
   OWES_NOTHING,
   ProgressRows,
   ProgressSummary,
-} from "../requirements/progress-rows";
-import { ProgressSortMenu } from "../requirements/progress-sort";
-import { TryAgain } from "../requirements/try-again";
-import { TaskTabs, type TaskRowView } from "./task-list";
-import { taskMeta } from "./words";
+} from "../../requirements/progress-rows";
+import { ProgressSortMenu } from "../../requirements/progress-sort";
+import { TryAgain } from "../../requirements/try-again";
+import { TaskTabs, type TaskRowView } from "../task-list";
+import { taskMeta } from "../words";
 
 // Requirements: everything a member owes the chapter this term. Progress, a
 // row for each requirement, and Tasks, beside it on desktop. Each section is

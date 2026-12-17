@@ -1,6 +1,6 @@
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
-import { Page } from "../../_shell/page-frame";
+import { Page } from "../../../_shell/page-frame";
 
 // Requirements while it loads: each section's title and a box of 3 skeleton
 // rows.

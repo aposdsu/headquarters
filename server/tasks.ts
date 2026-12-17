@@ -1,5 +1,14 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
@@ -60,50 +69,77 @@ export async function taskToday(db: Database): Promise<string> {
   return chapterToday((await getChapterSettings(db)).timeZone);
 }
 
+/** Tasks' chosen audiences, read back from their rows in one query. */
+async function loadAudiences(
+  db: Database,
+  taskIds: string[],
+): Promise<Map<string, TaskAudience>> {
+  const found = new Map<string, TaskAudience>(
+    taskIds.map((id) => [
+      id,
+      { accountTypeIds: [], groupIds: [], positionIds: [], memberIds: [] },
+    ]),
+  );
+  if (taskIds.length === 0) return found;
+  const rows = await db
+    .select()
+    .from(taskAudiences)
+    .where(inArray(taskAudiences.taskId, taskIds));
+  for (const r of rows) {
+    const a = found.get(r.taskId)!;
+    if (r.accountTypeId) a.accountTypeIds.push(r.accountTypeId);
+    if (r.groupId) a.groupIds.push(r.groupId);
+    if (r.positionId) a.positionIds.push(r.positionId);
+    if (r.memberId) a.memberIds.push(r.memberId);
+  }
+  return found;
+}
+
 /** A task's chosen audience, read back from its rows. */
 export async function loadAudience(
   db: Database,
   taskId: string,
 ): Promise<TaskAudience> {
-  const rows = await db
-    .select()
-    .from(taskAudiences)
-    .where(eq(taskAudiences.taskId, taskId));
-  const ids = (k: "accountTypeId" | "groupId" | "positionId" | "memberId") =>
-    rows.flatMap((r) => (r[k] ? [r[k]] : []));
-  return {
-    accountTypeIds: ids("accountTypeId"),
-    groupIds: ids("groupId"),
-    positionIds: ids("positionId"),
-    memberIds: ids("memberId"),
-  };
+  return (await loadAudiences(db, [taskId])).get(taskId)!;
 }
 
 /**
- * The members an audience reaches in a term, still in the chapter, each
- * once: those with a chosen account type (or one that builds on it), those
+ * Who audiences reach in a term, read once for any number of audiences:
+ * those with a chosen account type (or one that builds on it), those
  * holding any position in a chosen group or a chosen position, and the
- * members chosen by name.
+ * members chosen by name, each once and only while still in the chapter.
  */
+async function coverage(
+  db: Database,
+  termId: string,
+): Promise<(audience: TaskAudience) => string[]> {
+  const [reach, removed] = await Promise.all([
+    audiences(db, termId),
+    db
+      .select({ id: members.id })
+      .from(members)
+      .where(isNotNull(members.removedAt)),
+  ]);
+  const gone = new Set(removed.map((m) => m.id));
+  return (audience) => {
+    const found = new Set(audience.memberIds);
+    const add = (key: string) => {
+      for (const id of reach.get(key) ?? []) found.add(id);
+    };
+    for (const id of audience.accountTypeIds) add(`account-type:${id}`);
+    for (const id of audience.groupIds) add(`group:${id}`);
+    for (const id of audience.positionIds) add(`position:${id}`);
+    return [...found].filter((id) => !gone.has(id));
+  };
+}
+
+/** The members an audience reaches in a term (see `coverage`). */
 export async function coveredMembers(
   db: Database,
   termId: string,
   audience: TaskAudience,
 ): Promise<string[]> {
-  const reach = await audiences(db, termId);
-  const found = new Set(audience.memberIds);
-  const add = (key: string) => {
-    for (const id of reach.get(key) ?? []) found.add(id);
-  };
-  for (const id of audience.accountTypeIds) add(`account-type:${id}`);
-  for (const id of audience.groupIds) add(`group:${id}`);
-  for (const id of audience.positionIds) add(`position:${id}`);
-  if (found.size === 0) return [];
-  const still = await db
-    .select({ id: members.id })
-    .from(members)
-    .where(and(inArray(members.id, [...found]), isNull(members.removedAt)));
-  return still.map((m) => m.id);
+  return (await coverage(db, termId))(audience);
 }
 
 /** The member ids a task is for, as of now. */
@@ -355,46 +391,71 @@ export async function taskFrom(
 }
 
 /**
- * "Actives, PNMs": the account types' plural names, then the groups,
- * positions and members chosen, for an officer's line about a task.
+ * Words for audiences, "Actives, PNMs": the account types' plural names,
+ * then the groups, positions and members chosen, with every name read once.
  */
+async function audienceNamer(
+  db: Database,
+  list: TaskAudience[],
+): Promise<(audience: TaskAudience) => string> {
+  const all = (k: keyof TaskAudience) => [
+    ...new Set(list.flatMap((a) => a[k])),
+  ];
+  const [typeIds, groupIds, positionIds, memberIds] = [
+    all("accountTypeIds"),
+    all("groupIds"),
+    all("positionIds"),
+    all("memberIds"),
+  ];
+  const [types, chosenGroups, chosenPositions, names] = await Promise.all([
+    typeIds.length
+      ? db
+          .select({
+            id: accountTypes.id,
+            name: accountTypes.name,
+            plural: accountTypes.pluralName,
+          })
+          .from(accountTypes)
+          .where(inArray(accountTypes.id, typeIds))
+          .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
+      : [],
+    groupIds.length
+      ? db
+          .select({ id: groups.id, name: groups.name })
+          .from(groups)
+          .where(inArray(groups.id, groupIds))
+          .orderBy(asc(groups.name))
+      : [],
+    positionIds.length
+      ? db
+          .select({ id: positions.id, name: positions.name })
+          .from(positions)
+          .where(inArray(positions.id, positionIds))
+          .orderBy(asc(positions.name))
+      : [],
+    loadMemberNames(db, memberIds),
+  ]);
+  return (a) =>
+    [
+      ...types
+        .filter((t) => a.accountTypeIds.includes(t.id))
+        .map((t) => t.plural || t.name),
+      ...chosenGroups
+        .filter((g) => a.groupIds.includes(g.id))
+        .map((g) => g.name),
+      ...chosenPositions
+        .filter((p) => a.positionIds.includes(p.id))
+        .map((p) => p.name),
+      ...a.memberIds.flatMap((id) => names.get(id)?.name ?? []),
+    ].join(", ");
+}
+
+/** "Actives, PNMs", for an officer's line about a task. */
 export async function audienceWords(
   db: Database,
   audience: TaskAudience,
 ): Promise<string> {
-  const [types, chosenGroups, chosenPositions, names] = await Promise.all([
-    audience.accountTypeIds.length
-      ? db
-          .select({ name: accountTypes.name, plural: accountTypes.pluralName })
-          .from(accountTypes)
-          .where(inArray(accountTypes.id, audience.accountTypeIds))
-          .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
-      : [],
-    audience.groupIds.length
-      ? db
-          .select({ name: groups.name })
-          .from(groups)
-          .where(inArray(groups.id, audience.groupIds))
-          .orderBy(asc(groups.name))
-      : [],
-    audience.positionIds.length
-      ? db
-          .select({ name: positions.name })
-          .from(positions)
-          .where(inArray(positions.id, audience.positionIds))
-          .orderBy(asc(positions.name))
-      : [],
-    loadMemberNames(db, audience.memberIds),
-  ]);
-  return [
-    ...types.map((t) => t.plural || t.name),
-    ...chosenGroups.map((g) => g.name),
-    ...chosenPositions.map((p) => p.name),
-    ...audience.memberIds.flatMap((id) => {
-      const n = names.get(id);
-      return n ? [n.name] : [];
-    }),
-  ].join(", ");
+  return (await audienceNamer(db, [audience]))(audience);
 }
 
 export type ManagedTask = {
@@ -432,36 +493,39 @@ export async function listManagedTasks(
       ),
     taskToday(db),
   ]);
-  const listed = await Promise.all(
-    rows.map(async (r): Promise<ManagedTask> => {
-      const audience = await loadAudience(db, r.id);
-      const [who, words] = await Promise.all([
-        coveredMembers(db, termId, audience),
-        audienceWords(db, audience),
-      ]);
-      const done = who.length
-        ? await db
-            .select({ memberId: taskCompletions.memberId })
-            .from(taskCompletions)
-            .where(
-              and(
-                eq(taskCompletions.taskId, r.id),
-                inArray(taskCompletions.memberId, who),
-              ),
-            )
-        : [];
-      return {
-        id: r.id,
-        title: r.title,
-        dueOn: r.dueOn,
-        closesOn: closesOn(r.dueOn, r.endsOn),
-        audience: words,
-        done: done.length,
-        total: who.length,
-        overdue: today > r.dueOn && done.length < who.length,
-      };
-    }),
-  );
+  // A few queries for the whole list, however many tasks it has.
+  const ids = rows.map((r) => r.id);
+  const [byTask, cover, done] = await Promise.all([
+    loadAudiences(db, ids),
+    coverage(db, termId),
+    ids.length
+      ? db
+          .select({
+            taskId: taskCompletions.taskId,
+            memberId: taskCompletions.memberId,
+          })
+          .from(taskCompletions)
+          .where(inArray(taskCompletions.taskId, ids))
+      : [],
+  ]);
+  const words = await audienceNamer(db, [...byTask.values()]);
+  const listed = rows.map((r): ManagedTask => {
+    const audience = byTask.get(r.id)!;
+    const who = new Set(cover(audience));
+    const doneBy = done.filter(
+      (d) => d.taskId === r.id && who.has(d.memberId),
+    ).length;
+    return {
+      id: r.id,
+      title: r.title,
+      dueOn: r.dueOn,
+      closesOn: closesOn(r.dueOn, r.endsOn),
+      audience: words(audience),
+      done: doneBy,
+      total: who.size,
+      overdue: today > r.dueOn && doneBy < who.size,
+    };
+  });
   return listed.sort(
     (a, b) =>
       Number(b.overdue) - Number(a.overdue) ||
