@@ -553,6 +553,29 @@ describe("Deleting stored files", () => {
     expect((await w.record(other.id)).deletedAt).toBeNull();
   });
 
+  it("Confirm a request with stored files and a key that has no unrecorded_files row is refused with invalid-input, and the stored files' records stay undeleted and their objects stay in R2", async () => {
+    const w = await world();
+    const a = await w.stored("task-upload");
+    const b = await w.stored("task-upload");
+    const r = await w.remove([a.id, b.id], ["stray/already-deleted.png"]);
+    expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+    for (const f of [a, b]) {
+      expect(w.fake.has(f.key)).toBe(true);
+      expect((await w.record(f.id)).deletedAt).toBeNull();
+    }
+    expect(await w.audits()).toHaveLength(0);
+  });
+
+  it("Confirm a request for more than 200 files, ids and keys together, is refused with invalid-input and deletes nothing", async () => {
+    const w = await world();
+    const keep = await w.stored("task-upload");
+    const keys = Array.from({ length: 200 }, (_, i) => `stray/many-${i}.png`);
+    const r = await w.remove([keep.id], keys);
+    expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(w.fake.has(keep.key)).toBe(true);
+    expect((await w.record(keep.id)).deletedAt).toBeNull();
+  });
+
   it("Confirm a profile photo that was replaced (no longer in use) can be deleted", async () => {
     const w = await world();
     const m = await w.member();
