@@ -267,7 +267,7 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
     await expect(
       page.getByText(
         /Check-in has to (stay|be) open for at least 30 minutes\./,
-      ),
+      ).first(),
     ).toBeVisible();
   }
 });
