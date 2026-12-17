@@ -44,6 +44,30 @@ export async function scheduleJob(
   await handOver(db, qstash, { id: saved.id, key: job.key, runAt });
 }
 
+/**
+ * Move a waiting job to a new slot, on the same row, and hand it over again
+ * when that's within 7 days. QStash may still call at the old time; the job
+ * isn't due then, so that call does nothing. Answers false when the job has
+ * already moved to the outbox.
+ */
+export async function rescheduleJob(
+  db: Database,
+  qstash: QStashClient | null,
+  job: { key: string; timing: Timing; due: Date },
+): Promise<boolean> {
+  const runAt = slotFor(job.timing, job.due);
+  const [saved] = await db
+    .update(scheduledJob)
+    .set({ runAt, handedOverAt: null })
+    .where(and(eq(scheduledJob.key, job.key), isNull(scheduledJob.queuedAt)))
+    .returning({ id: scheduledJob.id });
+  if (!saved) return false;
+  if (runAt.getTime() - now().getTime() <= QSTASH_MAX_DELAY_MS) {
+    await handOver(db, qstash, { id: saved.id, key: job.key, runAt });
+  }
+  return true;
+}
+
 /** The sweep's part: hand QStash every waiting job due before the next sweep. */
 export async function handOverJobs(
   db: Database,
@@ -79,7 +103,8 @@ async function handOver(
       url: appUrl(DELIVER_PATH),
       body: { job: job.key },
       delaySeconds: (job.runAt.getTime() - now().getTime()) / 1000,
-      deduplicationId: `job-${job.key}`,
+      // A rescheduled job is handed over again for its new time.
+      deduplicationId: `job-${job.key}-${job.runAt.getTime()}`,
     });
   } catch (error) {
     // The job stays waiting: the sweep before its slot hands it over, and

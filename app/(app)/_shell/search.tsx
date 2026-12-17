@@ -16,7 +16,7 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchRow, SearchType } from "@/server/search";
-import { ICONS } from "./nav";
+import { ICONS, useShell } from "./nav";
 
 // HQ's Search: a dialog on tablets and
 // desktops, the whole screen on phones, opened from the Search buttons or
@@ -29,8 +29,23 @@ export const TYPES: readonly { type: SearchType; label: string }[] = [
   { type: "groups", label: "Groups and positions" },
   { type: "events", label: "Events" },
   { type: "pages", label: "Pages" },
+  { type: "announcements", label: "Announcements" },
 ];
 const ALL_TYPES = TYPES.map((t) => t.type);
+
+/** On to start: announcements only when asked. */
+const STARTING_TYPES: readonly SearchType[] = [
+  "members",
+  "groups",
+  "events",
+  "pages",
+];
+
+/** The choices this member has: announcements only while they're switched on. */
+export function useSearchTypes() {
+  const { announcements } = useShell();
+  return TYPES.filter((t) => t.type !== "announcements" || announcements);
+}
 
 export const typeLabel = (type: SearchType) =>
   TYPES.find((t) => t.type === type)!.label;
@@ -106,8 +121,9 @@ export function useMedia(query: string): boolean {
 /**
  * Fetches results as the text changes, after a pause. The last results stay
  * up while the next ones load; `current` is only the results for what's typed.
+ * `asked` is the types to fetch, comma-separated.
  */
-function useResults(text: string, pause: number) {
+function useResults(text: string, pause: number, asked: string) {
   const q = text.trim();
   const [result, setResult] = useState<{
     q: string;
@@ -125,7 +141,7 @@ function useResults(text: string, pause: number) {
       setFailed(null);
       try {
         const response = await fetch(
-          `/api/search?q=${encodeURIComponent(q)}&types=${ALL_TYPES.join(",")}`,
+          `/api/search?q=${encodeURIComponent(q)}&types=${asked}`,
           // engineering-principles.md › Failure in the UI: 15 seconds at most.
           {
             signal: AbortSignal.any([
@@ -147,7 +163,7 @@ function useResults(text: string, pause: number) {
       clearTimeout(late);
       abort.abort();
     };
-  }, [q, pause, attempt]);
+  }, [q, pause, attempt, asked]);
   return {
     shown: result?.groups ?? null,
     current: result?.q === q ? result.groups : null,
@@ -230,8 +246,14 @@ function SearchBox({ onDone }: { onDone: () => void }) {
   const listId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
-  const [types, setTypes] = useState<SearchType[]>(ALL_TYPES);
-  const { shown, current, failed, slow, retry } = useResults(text, 150);
+  const offered = useSearchTypes();
+  const [types, setTypes] = useState<SearchType[]>([...STARTING_TYPES]);
+  // Every type offered, so an off one can say it would match.
+  const { shown, current, failed, slow, retry } = useResults(
+    text,
+    150,
+    offered.map((t) => t.type).join(","),
+  );
   // The first result is selected as results arrive.
   const [selected, setSelected] = useState({ of: shown, index: 0 });
   const active = selected.of === shown ? selected.index : 0;
@@ -311,7 +333,31 @@ function SearchBox({ onDone }: { onDone: () => void }) {
       </div>
     );
   } else if (current && !options.length) {
-    body = <Note>Nothing matches &quot;{cut(q)}&quot;.</Note>;
+    const wouldMatch = current.filter(
+      (g) => g.type === "announcements" && !types.includes(g.type) && g.total,
+    );
+    body = (
+      <>
+        <Note>Nothing matches &quot;{cut(q)}&quot;.</Note>
+        {wouldMatch.map((g) => (
+          <p
+            key={g.type}
+            className={cn("-mt-6 px-4 pb-6 text-center text-fg-muted", SMALL)}
+          >
+            {g.total === 1
+              ? "1 announcement matches."
+              : `${g.total} announcements match.`}{" "}
+            <button
+              type="button"
+              onClick={() => toggle(g.type)}
+              className="text-link hover:underline"
+            >
+              Include announcements
+            </button>
+          </p>
+        ))}
+      </>
+    );
   } else if (!options.length) {
     body = slow ? <Skeleton /> : <div className="h-8" />;
   } else {
@@ -422,7 +468,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
         aria-label="What to search"
         className="flex shrink-0 gap-2 overflow-x-auto px-4 py-3 md:flex-wrap md:py-2"
       >
-        {TYPES.map(({ type, label }) => (
+        {offered.map(({ type, label }) => (
           <TypeChip
             key={type}
             label={label}
