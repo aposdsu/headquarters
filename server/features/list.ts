@@ -176,6 +176,16 @@ export const FEATURES = [
     paths: ["/requirements"],
   },
   {
+    name: "tasks",
+    label: "Tasks",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Tasks officers set for members, ticked off on Requirements and followed on Manage requirements",
+    // Requirements (/tasks) itself is always there; the task pages under it
+    // are this feature's.
+    paths: ["/tasks/*"],
+  },
+  {
     name: "events",
     label: "Events",
     // Placeholder copy, not yet worded by the designer.
@@ -239,6 +249,14 @@ export const FEATURES = [
     // Placeholder copy, not yet worded by the designer.
     covers: "What I owe, and the Money page's dues, fees and recorded payments",
     paths: ["/owe", "/money"],
+  },
+  {
+    name: "ledger",
+    label: "Ledger",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "The Money page's ledger: money in and out, and its CSV",
+    // Its tab is on the Money page, which the dues switch covers.
+    paths: [],
   },
 ] as const satisfies readonly Entry[];
 

@@ -1,4 +1,4 @@
-import { Wallet } from "lucide-react";
+import { Lock, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -11,6 +11,7 @@ import {
   unpaid,
   type Account,
   type Charge,
+  type DuesChange,
   type Payment,
 } from "@/server/dues";
 
@@ -179,23 +180,29 @@ export function ToPayBox({
 
 type Entry =
   | { at: string; order: number; charge: Charge }
-  | { at: string; order: number; payment: Payment };
+  | { at: string; order: number; payment: Payment }
+  | { at: string; order: number; change: DuesChange };
 
 /**
- * Dues, fees and payments from `from` on, newest first. Payments carry the
- * officer's "…" when `paymentMenu` is given.
+ * Dues, fees, payments and changes to dues from `from` on, newest first.
+ * Officers (`officer`) also see who changed dues and the private note; the
+ * `…Menu`s give them each row's "…".
  */
 export function HistoryBox({
   account,
   from,
+  officer = false,
   feeMenu,
   paymentMenu,
+  changeMenu,
 }: {
   account: Account;
   /** The first day shown: the start of last term. */
   from: string;
+  officer?: boolean;
   feeMenu?: (c: Charge) => ReactNode;
   paymentMenu?: (p: Payment) => ReactNode;
+  changeMenu?: (c: DuesChange) => ReactNode;
 }) {
   const entries: Entry[] = [
     ...account.charges.map((charge) => ({
@@ -208,6 +215,11 @@ export function HistoryBox({
       order: 1,
       payment,
     })),
+    ...account.changes.map((change) => ({
+      at: change.changedOn,
+      order: 2,
+      change,
+    })),
   ]
     .filter((e) => e.at >= from)
     .sort((a, b) => b.at.localeCompare(a.at) || b.order - a.order);
@@ -217,14 +229,40 @@ export function HistoryBox({
         <MutedRow>Nothing yet this term or last.</MutedRow>
       )}
       {entries.map((e) =>
-        "charge" in e ? (
+        "change" in e ? (
+          <MoneyRow
+            key={`change-${e.change.termId}`}
+            title={`${e.change.name} changed`}
+            meta={[
+              dayDate(e.change.changedOn),
+              officer && e.change.by && `By ${e.change.by}`,
+              `${money(e.change.fromCents)} to ${money(e.change.toCents)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            amount={money(e.change.toCents - e.change.fromCents)}
+            below={
+              e.change.note && (
+                <span className={cn("mt-1 flex items-start gap-1", TYPE.small)}>
+                  <Lock
+                    role="img"
+                    aria-label="Note, seen only by money officers"
+                    className="mt-0.5 size-3.5 shrink-0 text-fg-muted"
+                  />
+                  {e.change.note}
+                </span>
+              )
+            }
+            menu={changeMenu?.(e.change)}
+          />
+        ) : "charge" in e ? (
           <MoneyRow
             key={`${e.charge.kind}-${e.charge.id}`}
             title={e.charge.name}
             meta={[dayDate(e.charge.addedOn), e.charge.accountType]
               .filter(Boolean)
               .join(" · ")}
-            amount={money(e.charge.amountCents)}
+            amount={money(e.charge.usualCents ?? e.charge.amountCents)}
             menu={e.charge.kind === "fee" ? feeMenu?.(e.charge) : undefined}
           />
         ) : (

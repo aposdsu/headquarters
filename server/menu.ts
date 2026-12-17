@@ -103,6 +103,8 @@ export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
 type Entry = MenuItem & {
   /** Shown when the member has any of these. None: everyone. */
   anyOf?: readonly Permission[];
+  /** Also shown for any of these permissions while this other feature is on. */
+  orWith?: { anyOf: readonly Permission[]; feature: Feature };
   adminOnly?: boolean;
   /** Shown to an admin the system admin gave "see the System page". */
   systemPage?: true;
@@ -158,19 +160,18 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Manage requirements",
         href: "/requirements",
         icon: "clipboard-list",
-        // "create-tasks" and "approve-form-answers" join for the Tasks tab
-        // when tasks are built, so nobody is shown a page they can't use
-        // until then.
+        // "approve-form-answers" joins for the Tasks tab when form tasks are
+        // built, so nobody is shown a page they can't use until then.
         anyOf: ["set-requirements", "add-credit-by-hand"],
+        orWith: { anyOf: ["create-tasks"], feature: "tasks" },
         feature: "requirements",
       },
       {
         label: "Money",
         href: "/money",
         icon: "banknote",
-        // "manage-the-ledger" joins with the Ledger and Budgets tabs, so
-        // nobody is shown a page they can't use until then.
         anyOf: ["manage-dues-and-fees"],
+        orWith: { anyOf: ["manage-the-ledger"], feature: "ledger" },
         feature: "dues",
       },
       {
@@ -315,7 +316,11 @@ export function buildMenu(
           (!e.adminOnly || access.isAdmin) &&
           (!e.systemPage || access.canSeeSystemPage) &&
           (!e.switches || access.canChangeSwitches) &&
-          (!e.anyOf || e.anyOf.some(access.can)),
+          (!e.anyOf ||
+            e.anyOf.some(access.can) ||
+            (!!e.orWith &&
+              access.isOn(e.orWith.feature) &&
+              e.orWith.anyOf.some(access.can))),
       )
       .map(({ label, href, icon }) => ({ label, href, icon })),
   }));
@@ -462,10 +467,16 @@ const SETTINGS_FORMS: readonly Page[] = [
  * Pages whose way back isn't the top-level page their address sits under:
  * importing people goes back to Membership.
  */
-const WAY_BACK: readonly { from: string; to: Page }[] = [
+const WAY_BACK: readonly { from: string | RegExp; to: Page }[] = [
   {
     from: "/members/import",
     to: { label: "Membership", href: "/members/manage" },
+  },
+  // Officers make and follow tasks from Manage requirements, not from the
+  // member's Requirements page the addresses sit under.
+  {
+    from: /^\/tasks\/(new|[^/]+\/(edit|members))$/,
+    to: { label: "Manage requirements", href: "/requirements?tab=tasks" },
   },
 ];
 
@@ -499,10 +510,16 @@ export function parentOf(
   if (pages.some((p) => p.href === pathname)) return null;
   const form = SETTINGS_FORMS.find((p) => pathname.startsWith(`${p.href}/`));
   if (form) return form;
-  const back = WAY_BACK.find((w) => pathname === w.from);
-  // The menu's entry of that name first: which tab it opens follows the
-  // features that are on.
-  if (back) return pages.find((p) => p.label === back.to.label) ?? back.to;
+  const back = WAY_BACK.find((w) =>
+    typeof w.from === "string" ? pathname === w.from : w.from.test(pathname),
+  );
+  // The menu's entry of that name first, so which tab it opens follows the
+  // features that are on, unless the way back names its tab itself.
+  if (back) {
+    return back.to.href.includes("?")
+      ? back.to
+      : (pages.find((p) => p.label === back.to.label) ?? back.to);
+  }
   // Someone without Groups and positions in their menu reaches a position's
   // page from their own profile.
   if (
