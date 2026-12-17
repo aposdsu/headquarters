@@ -137,7 +137,7 @@ export function ProgressRows({
             <span className="pr-4 whitespace-nowrap">
               This year {fig(r.year)}
             </span>
-            <span className="-ml-4 whitespace-nowrap">
+            <span className="spoken-pause -ml-4 whitespace-nowrap">
               <span aria-hidden className="inline-block w-4 text-center">
                 {" · "}
               </span>
