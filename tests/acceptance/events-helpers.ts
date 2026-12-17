@@ -28,6 +28,7 @@ export async function makeAudienceEvent(input: {
   title: string;
   starts?: string;
   ends?: string;
+  calendarId?: string;
   whoCanSee?: "everyone" | Audience;
   whoCanSignUp?: "everyone-who-can-see" | Audience;
 }) {

@@ -279,14 +279,14 @@ export function SearchResults({
               <button
                 key={f.key}
                 type="button"
-                aria-label={`Remove filter: ${f.label} ${value}`}
+                aria-label={`${f.label} ${value}, remove`}
                 onClick={() => go({ [f.key]: "" })}
                 className={cn(
                   "relative flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2.5 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5 lg:before:hidden",
                   SMALL,
                 )}
               >
-                <span className="text-fg-muted">{f.label}</span>
+                <span className="text-fg-muted">{f.label}</span>{" "}
                 <b className="font-semibold text-fg-default">{value}</b>
                 <X aria-hidden className="ml-1 size-4 text-fg-muted" />
               </button>
