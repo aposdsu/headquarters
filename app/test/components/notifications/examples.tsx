@@ -3,6 +3,12 @@
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { FilterPanel } from "@/app/(app)/(shell)/notifications/filter-panel";
 import { NotificationRow } from "@/app/(app)/(shell)/notifications/notification-row";
+import { NotificationChoices } from "@/app/(app)/(shell)/settings/notifications/choices";
+import {
+  SETTING_IDS,
+  SETTING_KINDS,
+  type Choices,
+} from "@/server/notifications/kinds";
 import {
   NOTIFICATION_CATEGORIES,
   NO_FILTERS,
@@ -145,6 +151,11 @@ const ROWS: NotificationItem[] = [
   }),
 ];
 
+// Every row of the settings table, at its starting values.
+const CHOICES = Object.fromEntries(
+  SETTING_KINDS.map((k) => [k.id, { push: k.push, email: k.email }]),
+) as Choices;
+
 export function NotificationExamples() {
   const now = new Date(NOW);
   return (
@@ -190,6 +201,9 @@ export function NotificationExamples() {
           />
         ))}
       </ul>
+      <div data-testid="notification-choices" className="mt-4 max-w-[640px]">
+        <NotificationChoices choices={CHOICES} kinds={SETTING_IDS} />
+      </div>
     </Page>
   );
 }

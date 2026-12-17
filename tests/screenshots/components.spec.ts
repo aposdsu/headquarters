@@ -117,6 +117,15 @@ test("notifications: rows in every state", async ({ page }) => {
   );
 });
 
+test("notifications: the settings table at its starting values", async ({
+  page,
+}) => {
+  await page.goto("/test/components/notifications");
+  await expect(page.getByTestId("notification-choices")).toHaveScreenshot(
+    "notification-choices.png",
+  );
+});
+
 test("notifications: the bell with a badge in the app bar", async ({
   page,
 }) => {
