@@ -1,11 +1,18 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import { countCredits } from "./credit.ts";
 import type { Database } from "./db/index.ts";
-import { credits, terms } from "./db/schema.ts";
+import {
+  credits,
+  eventCredits,
+  members,
+  events,
+  eventSignUps,
+  terms,
+} from "./db/schema.ts";
 import {
   effectiveTarget,
   type Kind,
@@ -33,8 +40,20 @@ export type ProgressRow = {
   allTime: number;
   /** Where they'd be if the term's amount were spread evenly over the term. */
   neededByNow: number | null;
+  /**
+   * What events they're signed up for this term would give, for events not
+   * over yet: coming, not counted.
+   */
+  signedUp: number;
+  /** What counts toward it besides events: nothing, or hand credit up to a cap. */
+  blockHandCredit: boolean;
+  cap: number | null;
   status: ProgressStatus;
 };
+
+/** The orders a member can sort their own rows in. */
+export const PROGRESS_SORTS = ["behind", "needed", "name"] as const;
+export type ProgressSort = (typeof PROGRESS_SORTS)[number];
 
 const ORDER: Record<ProgressStatus, number> = {
   behind: 0,
@@ -72,7 +91,11 @@ export async function memberProgress(
       .map((t) => t.id),
   );
 
-  const [targets, given] = await Promise.all([
+  // Midnight at each end of the term, in the chapter's time zone.
+  const start = chapterDayStart(term.startsOn, timeZone);
+  const end = chapterDayStart(term.endsOn, timeZone, 1);
+
+  const [targets, given, coming] = await Promise.all([
     Promise.all(
       shown.map((r) => effectiveTarget(db, r.id, where.termId, where.memberId)),
     ),
@@ -97,15 +120,38 @@ export async function memberProgress(
           ),
         ),
       ),
+    // Credit for attending the term's events they're signed up for that
+    // aren't over yet.
+    db
+      .select({
+        requirementId: eventCredits.requirementId,
+        amount: sql<number>`sum(${eventCredits.amount})::int`,
+      })
+      .from(eventSignUps)
+      .innerJoin(events, eq(events.id, eventSignUps.eventId))
+      .innerJoin(eventCredits, eq(eventCredits.eventId, events.id))
+      .where(
+        and(
+          eq(eventSignUps.memberId, where.memberId),
+          isNull(eventSignUps.cancelledAt),
+          eq(eventCredits.kind, "attending"),
+          gte(events.startsAt, start),
+          lt(events.startsAt, end),
+          gt(events.endsAt, now()),
+        ),
+      )
+      .groupBy(eventCredits.requirementId),
   ]);
+  const signedUp = new Map(coming.map((c) => [c.requirementId, c.amount]));
 
   // The share of the term gone by, from midnight on its first day to
-  // midnight after its last, in the chapter's time zone.
-  const start = chapterDayStart(term.startsOn, timeZone).getTime();
-  const end = chapterDayStart(term.endsOn, timeZone, 1).getTime();
+  // midnight after its last.
   const gone = Math.min(
     1,
-    Math.max(0, (now().getTime() - start) / (end - start)),
+    Math.max(
+      0,
+      (now().getTime() - start.getTime()) / (end.getTime() - start.getTime()),
+    ),
   );
 
   const rows = shown.flatMap((r, i): ProgressRow[] => {
@@ -151,12 +197,52 @@ export async function memberProgress(
         year: sum((id) => sameYear.has(id)),
         allTime,
         neededByNow,
+        signedUp: signedUp.get(r.id) ?? 0,
+        blockHandCredit: r.blockHandCredit,
+        cap: r.cap,
         status,
       },
     ];
   });
-  const share = (r: ProgressRow) => (r.target ? r.term / r.target : 1);
-  return rows.sort(
-    (a, b) => ORDER[a.status] - ORDER[b.status] || share(a) - share(b),
-  );
+  return sortProgress(rows, "behind");
+}
+
+/** The share of the required amount done; a counter counts as all done. */
+const share = (r: ProgressRow) => (r.target ? r.term / r.target : 1);
+
+/**
+ * Rows in a member's chosen order: most behind first (behind, then the
+ * least done), most still needed (the biggest share of the required amount
+ * left), or by name.
+ */
+export function sortProgress(
+  rows: ProgressRow[],
+  sort: ProgressSort,
+): ProgressRow[] {
+  const byName = (a: ProgressRow, b: ProgressRow) =>
+    a.name.localeCompare(b.name);
+  const order =
+    sort === "name"
+      ? byName
+      : sort === "needed"
+        ? (a: ProgressRow, b: ProgressRow) =>
+            share(a) - share(b) || byName(a, b)
+        : (a: ProgressRow, b: ProgressRow) =>
+            ORDER[a.status] - ORDER[b.status] ||
+            share(a) - share(b) ||
+            byName(a, b);
+  return [...rows].sort(order);
+}
+
+/** The order a member chose for their own rows. */
+export async function ownProgressSort(
+  db: Database,
+  memberId: string,
+): Promise<ProgressSort> {
+  const [me] = await db
+    .select({ sort: members.progressSort })
+    .from(members)
+    .where(eq(members.id, memberId));
+  const sort = me?.sort;
+  return PROGRESS_SORTS.find((s) => s === sort) ?? "behind";
 }

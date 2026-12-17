@@ -75,7 +75,7 @@ export function RequirementExamples() {
       >
         <TooltipProvider>
           <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-            <ProgressRows rows={PROGRESS} own />
+            <ProgressRows rows={PROGRESS} own counts />
           </ul>
         </TooltipProvider>
       </section>
@@ -107,12 +107,15 @@ const row = (over: Partial<ProgressRow>): ProgressRow => ({
   year: 0,
   allTime: 0,
   neededByNow: 450,
+  signedUp: 0,
+  blockHandCredit: false,
+  cap: null,
   status: "on-pace",
   ...over,
 });
 
 const PROGRESS: ProgressRow[] = [
-  row({ name: "Service", term: 240, status: "behind" }),
+  row({ name: "Service", term: 240, signedUp: 120, status: "behind" }),
   row({
     name: "Fellowship",
     kind: "count",
