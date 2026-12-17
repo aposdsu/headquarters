@@ -19,6 +19,11 @@ import {
   addEventToGoogleCalendar,
   setGoogleCalendarShown,
 } from "@/server/actions/google-calendar";
+import {
+  saveCalendarView,
+  setCalendarColor,
+  setCalendarHidden,
+} from "@/server/actions/calendar-view";
 import { getDb } from "@/server/db";
 import { previewLink } from "@/server/links/previews";
 import { getRequestActor } from "@/server/request";
@@ -121,6 +126,21 @@ export async function startImageUpload(input: unknown) {
 /** Marks a description image's upload as finished. */
 export async function finishImageUpload(input: unknown) {
   return confirmUpload(getDb(), await getRequestActor(), input);
+}
+
+/** Remembers the calendar view the member picked on this kind of screen. */
+export async function saveView(input: unknown) {
+  return saveCalendarView(getDb(), await getRequestActor(), input);
+}
+
+/** Hides or shows a chapter calendar on the member's calendar. */
+export async function setHidden(input: unknown) {
+  return setCalendarHidden(getDb(), await getRequestActor(), input);
+}
+
+/** Sets a calendar's color for everyone. */
+export async function setColor(input: unknown) {
+  return setCalendarColor(getDb(), await getRequestActor(), input);
 }
 
 /** Adds one event the member is signed up for to their Google Calendar. */

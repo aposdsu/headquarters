@@ -1,5 +1,5 @@
 {
-  "id": "a2f6f91e-0de6-4a22-82fa-6b7da2141968",
+  "id": "28afcefd-0554-4363-844f-3905a95419c4",
   "prevId": "1151f1c7-a60f-4b1d-937b-664bea14ba47",
   "version": "7",
   "dialect": "postgresql",
@@ -1829,24 +1829,6 @@
           "notNull": true,
           "default": false
         },
-        "cancelled_at": {
-          "name": "cancelled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancelled_by_member_id": {
-          "name": "cancelled_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancel_message": {
-          "name": "cancel_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1927,15 +1909,6 @@
           "tableFrom": "events",
           "tableTo": "event_series",
           "columnsFrom": ["series_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "events_cancelled_by_member_id_members_id_fk": {
-          "name": "events_cancelled_by_member_id_members_id_fk",
-          "tableFrom": "events",
-          "tableTo": "members",
-          "columnsFrom": ["cancelled_by_member_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -2867,6 +2840,143 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.late_fee_settings": {
+      "name": "late_fee_settings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grace_days": {
+          "name": "grace_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first_due_on": {
+          "name": "first_due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "late_fee_settings_one_row": {
+          "name": "late_fee_settings_one_row",
+          "value": "\"late_fee_settings\".\"id\""
+        },
+        "late_fee_settings_cents": {
+          "name": "late_fee_settings_cents",
+          "value": "\"late_fee_settings\".\"cents\" > 0"
+        },
+        "late_fee_settings_grace": {
+          "name": "late_fee_settings_grace",
+          "value": "\"late_fee_settings\".\"grace_days\" between 0 and 365"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.late_fees": {
+      "name": "late_fees",
+      "schema": "",
+      "columns": {
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "term_id": {
+          "name": "term_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_on": {
+          "name": "due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unpaid_by": {
+          "name": "unpaid_by",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_at": {
+          "name": "added_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "late_fees_member_id_members_id_fk": {
+          "name": "late_fees_member_id_members_id_fk",
+          "tableFrom": "late_fees",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "late_fees_term_id_terms_id_fk": {
+          "name": "late_fees_term_id_terms_id_fk",
+          "tableFrom": "late_fees",
+          "tableTo": "terms",
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "late_fees_member_id_term_id_pk": {
+          "name": "late_fees_member_id_term_id_pk",
+          "columns": ["member_id", "term_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "late_fees_cents": {
+          "name": "late_fees_cents",
+          "value": "\"late_fees\".\"cents\" > 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.ledger_entries": {
