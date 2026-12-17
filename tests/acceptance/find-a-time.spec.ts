@@ -526,6 +526,19 @@ test("Confirm changing who can sign up updates the heat map in place", async ({
   }
 
   await signIn(context, SEEDED.exec);
+  // HQ reads a member's busy times just after the request that made it
+  // (usesHq), and until it has, a connected member counts as free. Wait on the
+  // Free time page, which shows the same counts, until it has read them, so the
+  // form's map below is built from them from the start.
+  await expect(async () => {
+    await page.goto(`/free-time?accountTypes=${audience.typeId}&week=${WEEK}`);
+    await expect(
+      page.getByRole("cell", {
+        name: `${cellLabel(WEDNESDAY, "1:00 PM")}: 1 of 2 free`,
+      }),
+    ).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+
   await openFindATime(page);
   const cell = cellAt(page, WEDNESDAY, "1:00 PM");
   await expect(cell).toContainText(/\d+ of \d+ free/);
