@@ -69,6 +69,8 @@ test("Confirm the current logo can't be selected, says to change it in Chapter s
         "/settings/chapter/general",
       );
       await shot(page, testInfo, "stored-files-locked-logo");
+      await page.keyboard.press("Escape");
+      await expect(items).toHaveCount(0);
     });
   } finally {
     if (before)

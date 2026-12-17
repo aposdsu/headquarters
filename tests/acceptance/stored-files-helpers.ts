@@ -35,6 +35,8 @@ export const entry = (page: Page, text: string | RegExp): Locator =>
   main(page)
     .getByRole("row")
     .or(main(page).getByRole("listitem"))
+    // Every file's row has a checkbox (disabled when locked); the By kind box's rows don't.
+    .filter({ has: page.getByRole("checkbox") })
     .filter({ hasText: text })
     .first();
 
@@ -43,6 +45,7 @@ export const entries = (page: Page, text: string | RegExp): Locator =>
   main(page)
     .getByRole("row")
     .or(main(page).getByRole("listitem"))
+    .filter({ has: page.getByRole("checkbox") })
     .filter({ hasText: text });
 
 export const rowMenu = (row: Locator) =>
@@ -80,23 +83,32 @@ export async function closeFilter(page: Page) {
 }
 
 /**
- * Chooses an option of a native select by its label. Kind and Status are in the
- * Filter panel, which is opened and closed around the choice; "Rows per page"
- * stays on the page under the table.
+ * Chooses an option. Kind and Status are the app's Select (a combobox that
+ * opens a list of options) in the Filter panel, which is opened and closed
+ * around the choice; "Rows per page" is a native select on the page under the table.
  */
 export async function pick(page: Page, field: string, option: RegExp | string) {
-  const inPanel = field !== "Rows per page";
-  const scope = inPanel ? await openFilter(page) : page;
-  const control = scope.getByRole("combobox", { name: field });
-  const labels = (await control.locator("option").allInnerTexts()).map((o) =>
-    o.trim(),
+  if (field === "Rows per page") {
+    const control = page.getByRole("combobox", { name: field });
+    const labels = (await control.locator("option").allInnerTexts()).map((o) =>
+      o.trim(),
+    );
+    const label = labels.find((o) =>
+      typeof option === "string" ? o === option : option.test(o),
+    );
+    expect(label, `${field} offers ${String(option)}: ${labels}`).toBeDefined();
+    await control.selectOption({ label });
+    return;
+  }
+  const panel = await openFilter(page);
+  await click(panel.getByRole("combobox", { name: field }));
+  await click(
+    page.getByRole("option", {
+      name: option,
+      exact: typeof option === "string",
+    }),
   );
-  const label = labels.find((o) =>
-    typeof option === "string" ? o === option : option.test(o),
-  );
-  expect(label, `${field} offers ${String(option)}: ${labels}`).toBeDefined();
-  await control.selectOption({ label });
-  if (inPanel) await closeFilter(page);
+  await closeFilter(page);
 }
 
 /** Sets "Uploaded before" to the 15th of last month, through the date picker. */
@@ -120,6 +132,15 @@ export async function r2Keys(): Promise<string[]> {
 
 /** Puts an object in the fake R2 the way the app's own signed link allows. */
 export async function putObject(key: string, size: number, type: string) {
+  // The test workers don't get the app servers' R2 settings, so give them the
+  // same made-up ones the fake R2 checks signatures with.
+  Object.assign(process.env, {
+    R2_TEST_URL: r2URL,
+    R2_ACCOUNT_ID: "e2e-account",
+    R2_BUCKET: "hq-e2e-private",
+    R2_ACCESS_KEY_ID: "FAKEACCESSKEY",
+    R2_SECRET_ACCESS_KEY: "fake-secret-key",
+  });
   const { url } = await signUpload(key, size, type);
   const res = await fetch(url, {
     method: "PUT",

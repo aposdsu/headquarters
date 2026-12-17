@@ -400,6 +400,9 @@ test("Confirm a profile photo in use can't be selected here, says why, and its m
       await expect(items.first()).toHaveText("Open");
       await expect(items.first()).toHaveAttribute("href", `/members/${m.id}`);
       await shot(page, testInfo, "stored-files-locked-profile-photo");
+      // An open menu hides the rest of the page from the final accessibility scan.
+      await page.keyboard.press("Escape");
+      await expect(items).toHaveCount(0);
     });
   } finally {
     await tidy(t);
@@ -549,8 +552,11 @@ test("Confirm Show deleted lists deleted files with the day and who deleted them
       deleteReason: "Task closed",
     });
     await asSystemAdmin(page, async () => {
-      await openFiles(page, `Deleted ${t}`);
-      await expect(entries(page, t)).toHaveCount(0);
+      await openFiles(page);
+      await search(page).fill(`Deleted ${t}`);
+      await expect(
+        page.getByText("No files match these filters."),
+      ).toBeVisible();
       await click(page.getByRole("checkbox", { name: "Show deleted" }));
       await expect(entries(page, t)).toHaveCount(3);
       await expect(entry(page, `Admin ${t}.pdf`)).toContainText(
