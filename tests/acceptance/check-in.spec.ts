@@ -453,22 +453,21 @@ test("Confirm a code from an earlier window is refused once it is more than 30 s
   const m = await memberIn(browser, NEAR, `Stale${ev.t}`, ev);
   try {
     const old = await currentPath(org.page);
-    // Each code lasts 20 seconds and the one before stays good for 10 more.
+    const readAt = Date.now();
+    // Each code lasts 20 seconds and stays good for 10 more, so it is 30
+    // seconds at most from when it was read to when it stops working.
     await expect
       .poll(() => currentPath(org.page), { timeout: 30_000 })
       .not.toBe(old);
     await expect
-      .poll(
-        async () => {
-          await m.page.goto(old);
-          await click(m.page.getByRole("button", { name: "Share my location" }));
-          return m.page
-            .getByRole("heading", { name: /^(You're checked in|This code has expired)$/ })
-            .innerText();
-        },
-        { timeout: 60_000, intervals: [1_000] },
-      )
-      .toBe("This code has expired");
+      .poll(() => Date.now() - readAt, { timeout: 40_000, intervals: [500] })
+      .toBeGreaterThan(31_000);
+    await m.page.goto(old);
+    const share = m.page.getByRole("button", { name: "Share my location" });
+    if (await share.isVisible()) await click(share);
+    await expect(
+      m.page.getByRole("heading", { name: "This code has expired" }),
+    ).toBeVisible();
     await expect(
       m.page.getByText(
         "Scan the code on the organiser's phone again. It changes every 20 seconds.",
