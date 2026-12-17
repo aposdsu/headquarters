@@ -187,7 +187,6 @@ export function checkInWindow(
 ): CheckInWindow {
   const opensAt = checkInOpensAt(event, event.checkInOpens);
   const closesAt = checkInClosesAt(event, event.checkInCloses);
-  const state =
-    at < opensAt ? "not-open" : at >= closesAt ? "closed" : "open";
+  const state = at < opensAt ? "not-open" : at >= closesAt ? "closed" : "open";
   return { state, opensAt, closesAt };
 }

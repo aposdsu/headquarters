@@ -1,6 +1,7 @@
 import { getAccountSettings } from "@/server/account-settings";
 import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
+import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { getCalendarConnection } from "@/server/google/member-calendar";
@@ -27,6 +28,7 @@ export type SettingsGroup = {
     | "terms"
     | "account-types"
     | "profile-fields"
+    | "check-in"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -40,6 +42,7 @@ export type SettingsGroup = {
     | "calendar-range"
     | "users"
     | "id-card"
+    | "qr-code"
     | "link-2";
   summary: string;
   /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
@@ -150,6 +153,25 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       href: "/settings/chapter/profile-fields",
       icon: "id-card",
       summary: plural(fields.length, "field"),
+    });
+  }
+  if (on("check-in") && can(access, "change-chapter-settings")) {
+    const ways = await getCheckInSettings(db);
+    const named = [
+      ways.qr && "QR code",
+      ways.photo && "photo",
+      ways.typed && "typed code",
+    ].filter(Boolean) as string[];
+    groups.push({
+      slug: "check-in",
+      section: "Chapter",
+      label: "Check-in",
+      href: "/settings/chapter/check-in",
+      icon: "qr-code",
+      summary: named.length
+        ? named.join(", ").replace(/^./, (c) => c.toUpperCase())
+        : // Placeholder copy, not yet worded by the designer.
+          "Turned off",
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

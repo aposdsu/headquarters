@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   checkInWindow,
   type CheckInCloses,
@@ -6,12 +6,7 @@ import {
   type CheckInWindow,
 } from "../lib/check-in-times.ts";
 import { now } from "./clock.ts";
-import {
-  checkCode,
-  makeCode,
-  makePass,
-  readCode,
-} from "./check-in/codes.ts";
+import { checkCode, makeCode, makePass, readCode } from "./check-in/codes.ts";
 import type { Database } from "./db/index.ts";
 import { chapterSettings, eventCheckIns, events } from "./db/schema.ts";
 import { can, type Access } from "./permissions/check.ts";
@@ -112,6 +107,24 @@ export async function listCheckIns(
   return rows.map((r) => ({ ...r, method: r.method as CheckInMethod }));
 }
 
+/** When this member checked in to the event, or null. */
+export async function memberCheckIn(
+  db: Database,
+  eventId: string,
+  memberId: string,
+): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: eventCheckIns.at })
+    .from(eventCheckIns)
+    .where(
+      and(
+        eq(eventCheckIns.eventId, eventId),
+        eq(eventCheckIns.memberId, memberId),
+      ),
+    );
+  return row?.at ?? null;
+}
+
 /** The organiser, the event's chairs and anyone who can close events run its check-in. */
 export function canRunCheckIn(
   access: Access,
@@ -181,8 +194,8 @@ export async function currentCheckInPath(
 export type Scan =
   | { state: "ready"; eventId: string; title: string; pass: string }
   | { state: "expired" }
-  | { state: "closed"; closesAt: Date }
-  | { state: "not-open"; opensAt: Date }
+  | { state: "closed"; eventId: string; closesAt: Date }
+  | { state: "not-open"; eventId: string; opensAt: Date }
   | { state: "off" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -205,10 +218,10 @@ export async function readScan(
   const at = now();
   const window = windowOf(row, at);
   if (window.state === "closed") {
-    return { state: "closed", closesAt: window.closesAt };
+    return { state: "closed", eventId: row.id, closesAt: window.closesAt };
   }
   if (window.state === "not-open") {
-    return { state: "not-open", opensAt: window.opensAt };
+    return { state: "not-open", eventId: row.id, opensAt: window.opensAt };
   }
   if (checkCode(code, row.key, at) !== "valid") return { state: "expired" };
   return {

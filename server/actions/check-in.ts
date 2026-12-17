@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
   anyWayOn,
@@ -8,10 +8,14 @@ import {
   distanceMeters,
   getCheckInSettings,
   NEAR_METERS,
+  listCheckIns,
   windowOf,
+  type CheckInMethod,
   type CheckInSettings,
 } from "../check-in.ts";
-import { checkPass } from "../check-in/codes.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { formatChapterTime } from "../chapter-time.ts";
+import { checkPass, makeCode, nextCodeAt } from "../check-in/codes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -22,8 +26,16 @@ import {
   eventSignUps,
   members,
 } from "../db/schema.ts";
+import { loadMemberNames } from "../members/name.ts";
+import { loadPhotoUrls } from "../members/photos.ts";
 import { loadAccess } from "../permissions/check.ts";
-import { defineAction, Forbidden, NotFound, type Actor } from "./define.ts";
+import {
+  defineAction,
+  defineRead,
+  Forbidden,
+  NotFound,
+  type Actor,
+} from "./define.ts";
 
 // Checking in to events: the organiser opening check-in, members scanning
 // the code, checking people in by hand, and the chapter's check-in settings.
@@ -175,7 +187,11 @@ export const scanCheckIn = defineAction({
     ) {
       return result("expired");
     }
-    if (windowOf(row, at).state !== "open") return result("closed");
+    const window = windowOf(row, at);
+    // A pass from just before closing finds it closed.
+    if (window.state !== "open") {
+      return result("closed", { at: window.closesAt });
+    }
 
     const [done] = await tx
       .select({ at: eventCheckIns.at })
@@ -280,7 +296,9 @@ export const saveCheckInSettings = defineAction({
   permission: "change-chapter-settings",
   feature: FEATURE,
   run: async ({ tx, input }) => {
-    for (const key of Object.keys(CHECK_IN_SETTING_ROWS) as (keyof CheckInSettings)[]) {
+    for (const key of Object.keys(
+      CHECK_IN_SETTING_ROWS,
+    ) as (keyof CheckInSettings)[]) {
       const name = CHECK_IN_SETTING_ROWS[key];
       const value = String(input[key]);
       await tx
@@ -298,4 +316,79 @@ export const saveCheckInSettings = defineAction({
     recordId: "check-in",
     recordName: "Check-in",
   }),
+});
+
+export type ScreenRow = {
+  memberId: string;
+  name: string;
+  initials: string;
+  photoUrl: string | null;
+  method: CheckInMethod;
+  /** "9:02 AM" in the chapter's time zone. */
+  time: string;
+};
+
+/**
+ * What the organiser's check-in screen shows now: the code while check-in
+ * is open, who has checked in, newest first, and how many signed up. The
+ * screen asks again every few seconds.
+ */
+export const checkInScreen = defineRead({
+  input: z.object({ eventId: z.uuid() }),
+  // The organiser, the event's chairs and anyone who can close events;
+  // checked against the event in `run`.
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ db, actor, input }) => {
+    await forRunning(db, actor, input.eventId);
+    const row = await checkInRow(db, input.eventId);
+    if (!row) throw new NotFound("That event");
+    const at = now();
+    const [{ timeZone }, settings, checkIns, signUps] = await Promise.all([
+      getChapterSettings(db),
+      getCheckInSettings(db),
+      listCheckIns(db, row.id),
+      db
+        .select({ memberId: eventSignUps.memberId })
+        .from(eventSignUps)
+        .where(
+          and(
+            eq(eventSignUps.eventId, row.id),
+            isNull(eventSignUps.cancelledAt),
+          ),
+        ),
+    ]);
+    const ids = checkIns.map((c) => c.memberId);
+    const [names, photos] = await Promise.all([
+      loadMemberNames(db, ids),
+      loadPhotoUrls(db, ids, "small"),
+    ]);
+    const window = windowOf(row, at);
+    const clock = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
+    const showCode = window.state === "open" && settings.qr;
+    return {
+      title: row.title,
+      state: window.state,
+      opens: clock(window.opensAt),
+      closes: clock(window.closesAt),
+      code: showCode
+        ? {
+            path: `/check-in/${makeCode(row.id, row.key, at)}`,
+            msLeft: nextCodeAt(at).getTime() - at.getTime(),
+          }
+        : null,
+      rows: checkIns.map((c): ScreenRow => {
+        const name = names.get(c.memberId);
+        return {
+          memberId: c.memberId,
+          name: name?.name ?? "",
+          initials: name?.initials ?? "",
+          photoUrl: photos.get(c.memberId) ?? null,
+          method: c.method,
+          time: clock(c.at),
+        };
+      }),
+      signedUp: signUps.length,
+    };
+  },
 });
