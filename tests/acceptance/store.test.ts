@@ -47,10 +47,18 @@ const open: Opened[] = [];
 afterEach(async () => {
   if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
   else process.env.APP_SWITCHES = savedSwitches;
+  try {
+    (await load("@root/server/clock.ts")).unpinClock();
+  } catch {
+    /* the test itself reports the missing module */
+  }
   while (open.length) await open.pop()!.close();
 });
 
+const PINNED = new Date("2027-02-10T20:00:00Z");
+
 async function world() {
+  (await load("@root/server/clock.ts")).pinClock(PINNED);
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const { eq } = await load("drizzle-orm");
