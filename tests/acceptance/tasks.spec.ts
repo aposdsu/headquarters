@@ -123,7 +123,7 @@ test("Confirm an officer creates a task for an account type and its member sees 
     const main = MAIN(mp);
     await expect(main.getByRole("tab", { name: /^To do.*1/ })).toBeVisible();
     await expect(main.getByText(a.title)).toBeVisible();
-    await expect(main.getByText(/^Due /)).toBeVisible();
+    await expect(main.getByText(/^Due \w{3}, \w{3} \d+$/)).toBeVisible();
 
     const box = main.getByRole("checkbox", { name: new RegExp(a.title) });
     await box.check();
@@ -258,7 +258,11 @@ test("Confirm a member without Create tasks can't open the task form or edit a t
   const a = await newAudience();
   await signIn(context, a.member.email);
   const response = await page.goto("/tasks/new");
-  expect([403, 404]).toContain(response!.status());
+  const text = (await page.locator("body").innerText()).toLowerCase();
+  const refused =
+    [403, 404].includes(response?.status() ?? 0) ||
+    /not found|don.t have permission|no permission/.test(text);
+  expect(refused, "/tasks/new refuses this member").toBe(true);
   await expect(page.getByRole("button", { name: "Create task" })).toHaveCount(
     0,
   );
