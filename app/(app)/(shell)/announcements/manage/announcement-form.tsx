@@ -89,9 +89,9 @@ const whenLabel = ({ date, time }: When) => {
   );
 };
 
-/** The chapter's date and minutes after midnight right now. */
-function chapterNow(timeZone: string): When {
-  const at = new TZDate(new Date(), timeZone);
+/** The chapter's date and minutes after midnight at `iso`. */
+function chapterWhen(iso: string, timeZone: string): When {
+  const at = new TZDate(new Date(iso), timeZone);
   return {
     date: format(at, "yyyy-MM-dd"),
     time: at.getHours() * 60 + at.getMinutes(),
@@ -574,7 +574,7 @@ export function AnnouncementForm({
       {scheduling && (
         <ScheduleDialog
           start={postAt}
-          today={data.today}
+          nowIso={data.nowIso}
           timeZone={data.timeZone}
           onDone={(when) => {
             if (when) setPostAt(when);
@@ -589,18 +589,19 @@ export function AnnouncementForm({
 /** "Schedule the announcement": a date and a quarter hour that hasn't passed. */
 function ScheduleDialog({
   start,
-  today,
+  nowIso,
   timeZone,
   onDone,
 }: {
   start: When | null;
-  today: string;
+  /** When the form loaded; the server refuses a time that has passed since. */
+  nowIso: string;
   timeZone: string;
   onDone: (when: When | null) => void;
 }) {
-  const [date, setDate] = useState(start?.date ?? today);
+  const now = chapterWhen(nowIso, timeZone);
+  const [date, setDate] = useState(start?.date ?? now.date);
   const [time, setTime] = useState<number | null>(start?.time ?? null);
-  const now = chapterNow(timeZone);
   const options =
     date === now.date
       ? QUARTER_HOURS.filter((o) => o.minutes > now.time)
@@ -639,7 +640,7 @@ function ScheduleDialog({
               label="Date"
               value={date}
               onChange={setDate}
-              today={today}
+              today={now.date}
               className="flex-1"
             />
             <TimePicker

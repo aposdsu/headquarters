@@ -2,7 +2,7 @@ import { asc, isNull } from "drizzle-orm";
 import type { PickableMember } from "@/components/member-picker";
 import { audienceMembers } from "@/server/announcements";
 import { getChapterSettings } from "@/server/chapter-settings";
-import { chapterToday } from "@/server/chapter-time";
+import { now } from "@/server/clock";
 import type { Database } from "@/server/db";
 import { accountTypes } from "@/server/db/schema";
 import { audienceReach } from "@/server/events";
@@ -69,7 +69,7 @@ export async function loadFormData(db: Database, access: Access) {
   ];
   return {
     timeZone: settings.timeZone,
-    today: chapterToday(settings.timeZone),
+    nowIso: now().toISOString(),
     everyoneCount: everyone.length,
     boardCount: board.length,
     accountTypes: types.map((t) => ({
