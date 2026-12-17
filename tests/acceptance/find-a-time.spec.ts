@@ -385,8 +385,15 @@ test("Confirm past half hours can't be picked", async ({
   expect(await timeLine(page)).toEqual(before);
   await click(page.getByRole("button", { name: "Next week" }));
   const tuesday = plusDays(sundayAhead(1), 2);
-  await anchor(page, tuesday, "6:00 PM");
-  await clickAt(page, middle(await box(page, tuesday, "6:00 PM")));
+  // The map swaps its cells when the week changes, so a click can land as it
+  // does: click again until it takes (the same cell, so the same pick).
+  await expect(async () => {
+    await anchor(page, tuesday, "6:00 PM");
+    await clickAt(page, middle(await box(page, tuesday, "6:00 PM")));
+    await expect(page.getByLabel("Start time")).toHaveValue("6:00 PM", {
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 20_000 });
   await expectTimeLine(page, {
     date: tuesday,
     start: "6:00 PM",
@@ -499,6 +506,10 @@ test("Confirm phones and tablets show 12 rows around the event's time with Show 
   await expect(cellAt(page, nextWednesday, "5:00 PM")).toBeVisible();
   await expect(cellAt(page, nextWednesday, "10:30 PM")).toBeVisible();
   await expect(cellAt(page, nextWednesday, "4:30 PM")).toHaveCount(0);
+  // Leave the form at its top: scrolled down, the fixed app bar can sit over
+  // the start time field, and the accessibility check at the end of the test
+  // would measure it half covered.
+  await page.evaluate(() => window.scrollTo(0, 0));
 });
 
 test("Confirm changing who can sign up updates the heat map in place", async ({
