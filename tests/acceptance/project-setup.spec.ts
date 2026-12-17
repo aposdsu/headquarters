@@ -229,8 +229,12 @@ test.describe("Project setup: test tools, commands and CI", () => {
     };
     json.suites.forEach(walk);
     expect(seen.size).toBeGreaterThan(0);
+    // Specs that run apart have their own project at each width.
     for (const [title, projects] of seen) {
-      expect([...projects].sort(), title).toEqual(["desktop", "phone"]);
+      const alone = /\.alone(\.switches-off)?\.spec\.ts: /.test(title);
+      expect([...projects].sort(), title).toEqual(
+        alone ? ["desktop-alone", "phone-alone"] : ["desktop", "phone"],
+      );
     }
   });
 
