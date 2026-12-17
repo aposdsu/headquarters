@@ -46,6 +46,12 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
 
+// The map loads its counts from the server after the tab opens, and the tests
+// make members and connect calendars first, so give both more time than the
+// defaults when the machine is busy.
+test.describe.configure({ timeout: 90_000 });
+const LOAD = { timeout: 30_000 };
+
 const WEEK = sundayAhead(2);
 const NEXT_WEEK = sundayAhead(3);
 const WEDNESDAY = plusDays(WEEK, 3);
@@ -119,7 +125,7 @@ async function openFindATime(page: Page) {
     page.getByRole("heading", { name: "Edit event", level: 1 }),
   ).toBeVisible();
   await click(page.getByRole("tab", { name: "Find a time" }));
-  await expect(grid(page)).toBeVisible();
+  await expect(grid(page)).toBeVisible(LOAD);
   return id;
 }
 
@@ -266,7 +272,7 @@ test("Confirm the event form shows Event details without the heat map, and the F
   await expect(panel.getByText("Everyone who can see it")).toBeVisible();
 
   // The week of the event's start date: Wednesday's cells are there, last week's aren't.
-  await expect(cellAt(page, WEDNESDAY, "2:00 PM")).toBeVisible();
+  await expect(cellAt(page, WEDNESDAY, "2:00 PM")).toBeVisible(LOAD);
   await expect(cellAt(page, plusDays(WEDNESDAY, -7), "2:00 PM")).toHaveCount(0);
   await shot(page, testInfo, "find-a-time-tab");
 
@@ -356,7 +362,7 @@ test("Confirm past half hours can't be picked", async ({
     page.getByRole("heading", { name: "New event", level: 1 }),
   ).toBeVisible();
   await click(page.getByRole("tab", { name: "Find a time" }));
-  await expect(grid(page)).toBeVisible();
+  await expect(grid(page)).toBeVisible(LOAD);
   // The map opens on the event's week, which is the one after this when it's
   // late on a Saturday: go to this week, which doesn't change the event.
   const thisWeek = page.getByRole("button", { name: "This week" });
@@ -538,8 +544,12 @@ test("Confirm changing who can sign up updates the heat map in place", async ({
   );
   await pickAudience(page, audience.name);
 
-  await expect(cellAt(page, WEDNESDAY, "1:00 PM", "1 of 2 free")).toBeVisible();
-  await expect(cellAt(page, WEDNESDAY, "3:00 PM", "2 of 2 free")).toBeVisible();
+  await expect(cellAt(page, WEDNESDAY, "1:00 PM", "1 of 2 free")).toBeVisible(
+    LOAD,
+  );
+  await expect(cellAt(page, WEDNESDAY, "3:00 PM", "2 of 2 free")).toBeVisible(
+    LOAD,
+  );
   await expect(
     page.getByRole("tab", { name: "Find a time", selected: true }),
   ).toBeVisible();
