@@ -276,7 +276,7 @@ erDiagram
 
 **`credits`**: progress towards a requirement in a term, added up when read. Key: `requirement_id`/`term_id` (to `requirement_terms`, cascade), `member_id`, `part_id`, `amount` (≥ 0), `added_by_member_id`, `note`. Planned: `event_id` and `source` ([Credit from events](#d-credit-from-events)). Delete: hard (`credit.delete`).
 
-**`requirement_targets`**: what members of an account type owe in a term ("required amount"). Primary key (`requirement_id`, `term_id`, `account_type_id`). A type with no row takes the type it builds on. A row of 0 should mean the type doesn't owe it, so a child can override its parent; today 0 saves as owing nothing (the member shows as Met) and a percentage refuses 0, which the [inheritance ticket](#tickets-to-write) fixes.
+**`requirement_targets`**: what members of an account type owe in a term ("required amount"). Primary key (`requirement_id`, `term_id`, `account_type_id`). A type with no row takes the type it builds on. A child overrides with a value, never by dropping the requirement (Kingsley, 2026-12-17): a row of 0 means the type still has it and owes 0, so its members show as Met. Hours and counts accept 0 today; a percentage accepts only 1 to 100, which #98 opens to 0.
 
 **`requirement_overrides`**: one member's lowered amount for a requirement in a term, with the reason only officers see ("adjusted"). Primary key (`requirement_id`, `term_id`, `member_id`).
 
@@ -401,7 +401,7 @@ erDiagram
 
 **`dues_terms`**: a term's dues: `due_on`, and `set_at` (the date a member's history shows the charge). Primary key `term_id`.
 
-**`dues_amounts`**: what each member of an account type owes for a term's dues. Primary key (`term_id`, `account_type_id`), `cents` >= 0 (the schema pull request relaxes today's > 0). A type with no row takes the amount of the type it builds on, like required amounts; a row of 0 means it pays no dues; a type with no row and nothing to build on pays none.
+**`dues_amounts`**: what each member of an account type owes for a term's dues. Primary key (`term_id`, `account_type_id`), `cents` >= 0 (the schema pull request relaxes today's > 0). A type with no row takes the amount of the type it builds on, like required amounts; a row of 0 means it still has dues, at $0; a type with no row and nothing to build on has no dues.
 
 **`member_dues`**: a **Dues change**: one member's own dues for a term, with a `note` only money officers see. Primary key (`member_id`, `term_id`), `cents` ≥ 0, `changed_by_member_id`, `changed_at`. Putting them back deletes it; the audit log keeps each change.
 
@@ -535,7 +535,7 @@ Read from each pull request's diff on 2026-12-17. #400 (ledger), #396 (announcem
 
 Each is a place where two tickets, or a ticket and the code, imply different models. The Data and API sections take the proposed answer; each call is recorded on the tickets it affects. One turned out to be a product choice and moved to the [questions for the client](#questions-for-the-client-tickets-too-vague-to-design).
 
-1. **Does an account type reach the types that build on it?** Permissions (`server/permissions/check.ts`) and tasks (`server/tasks.ts`) said yes; event audiences (`server/events.ts`, `lib/audience.ts`), free time (`server/free-time.ts`) and announcements (#136) said no. **Answered** (Kingsley, 2026-12-17): "builds on" works like inheritance. Every audience includes the types that build on the one picked; dues amounts inherit like required amounts; roles stay additive, so a type can't drop an inherited role. The audience resolver enabler builds the chain once and moves events, announcements and free time onto it; whether an officer can leave out an inheriting type for one item is [question 1](#questions-for-the-client-tickets-too-vague-to-design).
+1. **Does an account type reach the types that build on it?** Permissions (`server/permissions/check.ts`) and tasks (`server/tasks.ts`) said yes; event audiences (`server/events.ts`, `lib/audience.ts`), free time (`server/free-time.ts`) and announcements (#136) said no. **Answered** (Kingsley, 2026-12-17): "builds on" works like inheritance. Every audience includes the types that build on the one picked; dues amounts inherit like required amounts; a type can override any inherited value, 0 included, but never drop what it inherits, so roles stay additive and a requirement set to 0 still applies, owing 0. The audience resolver enabler builds the chain once and moves events, announcements and free time onto it; whether an officer can leave out an inheriting type for one item is [question 1](#questions-for-the-client-tickets-too-vague-to-design).
 2. **Five audience resolvers, three storage shapes.** See [Audiences](#a-audiences-who-something-is-for). Announcements (#136) brought a third shape (a tagged union with members) while tasks (#91) used rows. Proposed: new audiences are row tables; one resolver; #129 and #142 are the first to use it. #136/#193 could keep their jsonb but resolve through it.
 3. **Who drove (#97 vs #112).** #97, due in milestone 2, gives driving credit and shows "Drove · +1h", but carpools (#112) that would say who drove are in milestone 4. Proposed: #97 records `drove` on the closing decision, ticked by the closer; #112 only pre-fills it. Neither keeps a second "drove" record.
 4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/events.ts`, which check-in uses too.
@@ -628,7 +628,7 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 | Subscribed calendars | 2 | #17 Calendar | The Calendars settings ticket. The read-only Google permission was chosen on 2026-12-10 (Decisions needed, question 35); its switch goes on once an admin reconnects HQ's calendar account to grant it. |
 | Folders in shared files | 3 | #19 Telling people things and documents | #139 |
 | Stars in shared files | 3 | #19 Telling people things and documents | Folders in shared files |
-| Dues and required amounts inherit through "Builds on" | 2 | #13 Chapter setup and members | The schema pull request (the `dues_amounts` check); the Designer Agent's hints below |
+| Dues amounts inherit through "Builds on" | 3 | #18 Money | The schema pull request (the `dues_amounts` check); the Designer Agent's dues hint below |
 
 #### Calendars settings page and who can see each calendar (switch `month-calendar`)
 
@@ -675,29 +675,23 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 - **Queries:** `listSharedFiles` marks the member's own and everyone's stars; `starredBox(db, access)`: starred for everyone first, then the member's own, each with its folder's name.
 - **Routes:** the Starred box on `/files`.
 
-#### Dues and required amounts inherit through "Builds on" (no switch: it changes how amounts already built are read)
+#### Dues amounts inherit through "Builds on" (switch `dues`)
 
-Kingsley's decision of 2026-12-17: a type that builds on another inherits everything from it and can override any of it. Required amounts already inherit; dues amounts don't, and neither lets a child say "none".
+Kingsley's decision of 2026-12-17: a type that builds on another inherits everything from it and can override any value, 0 included, but never drops what it inherits. Required amounts already work this way; dues amounts don't (an empty amount means no dues today), and the table refuses 0.
 
-- **Tables read:** `dues_amounts`, `requirement_targets`, `requirement_overrides`, `account_types` (`builds_on_id`), `member_account_types`.
+- **Tables read:** `dues_amounts`, `account_types` (`builds_on_id`), `member_account_types`.
 - **Tables added:** none. The schema pull request relaxes `dues_amounts.cents` to >= 0.
-- **Server functions:**
-  - `dues.set` keeps its input. An empty amount deletes the row, so the type takes the amount of the type it builds on; "0.00" saves a row of 0, so it pays none (`readMoney` with zero allowed).
-  - `requirements.set-targets`: "0" (or "0h") saves a row of 0, meaning the type doesn't owe it; `readAmount` accepts 0 for a percentage.
-  - #126's dues task reaches the types whose resolved amount is over 0.
-- **Queries:**
-  - `loadAccounts` (`server/dues.ts`) resolves each member's usual dues through the "builds on" chain with `resolveTargets` (`lib/targets.ts`), which required amounts already use, instead of joining their own type's row.
-  - The effective targets in `server/requirements.ts` read a resolved amount of 0 as "doesn't owe it" (`source: "none"`), not as owing nothing.
-  - The dues and required-amount forms show each empty field's inherited amount, as the required-amount form already does.
-- **Routes:** `/settings/chapter/money` (dues amounts), the requirement form. No new routes.
+- **Server functions:** `dues.set` keeps its input. An empty amount deletes the row, so the type takes the amount of the type it builds on; "0.00" saves a row of 0 (`readMoney` with zero allowed), so the type still has dues, at $0. A type with no row anywhere up its chain has no dues, as today.
+- **Queries:** `loadAccounts` (`server/dues.ts`) resolves each member's usual dues through the "builds on" chain with `resolveTargets` (`lib/targets.ts`), which required amounts already use, instead of joining their own type's row. The dues task (#126) reaches every type with a resolved amount; a member at $0 is paid in full, so `syncDuesTask` ticks theirs off at once. The dues form shows each empty field's inherited amount as its placeholder.
+- **Routes:** `/settings/chapter/money`. No new routes.
 
 ### Design work for the Designer Agent
 
 `DESIGN.md` changes before the tickets that show them are built:
 
-- **Account type form, "Builds on":** its hint says the type gets roles only ("Members of this type also get every role given to the type it builds on."). It now inherits everything: roles, required amounts, dues amounts and every "Who it's for" or "Who can see it" that picks its parent. Roles can't be taken away from a child. Needed by the inheritance ticket above.
-- **Dues amounts:** a hint like the required amounts' ("Leave one empty to use the account type it builds on"), the inherited amount as each empty field's placeholder, and how "0.00" reads (pays no dues). Needed by the inheritance ticket.
-- **Required amounts:** how "0" reads for a type that builds on another ("Doesn't owe it", overriding its parent). Needed by the inheritance ticket.
+- **Account type form, "Builds on":** its hint says the type gets roles only ("Members of this type also get every role given to the type it builds on."). It now inherits everything: roles, required amounts, dues amounts and every "Who it's for" or "Who can see it" that picks its parent. Roles can't be taken away from a child. Needed by the dues inheritance ticket above.
+- **Dues amounts:** a hint like the required amounts' ("Leave one empty to use the account type it builds on"), the inherited amount as each empty field's placeholder, and how "0.00" reads (dues of $0). Needed by the dues inheritance ticket.
+- **A requirement inherited at 0:** how a member whose type is set to 0 sees it on their progress and on the requirement ("0 required", Met), and how the required-amount form reads a 0 that overrides the parent. Needed by #98 (which opens percentages to 0) and already true for hours and counts.
 - **Audience pickers:** picking an account type shows that the types that build on it are included (the counts beside each type include them), and, if question 1 is yes, how to leave one out. Needed by the audience resolver enabler's first users: #98, the Calendars settings ticket, #142 and #136's announcements.
 
 ### Questions for the client: tickets too vague to design
@@ -751,7 +745,7 @@ Answered already, so not asked: whether choosing an account type includes the ty
 
 - **Tables read:** `requirements`, `requirement_terms`, `requirement_targets`, `requirement_overrides`, `events`, `event_attendance_decisions`, `chapter_settings`.
 - **Tables added:** chapter setting key `progressSoFar` (boolean, default false).
-- **Server functions:** `chapter-settings.change` accepts `progressSoFar` · change-chapter-settings.
+- **Server functions:** `chapter-settings.change` accepts `progressSoFar` · change-chapter-settings. `requirements.set-targets` accepts 0%: `readAmount` (`lib/targets.ts`) takes 0 to 100 for a percentage, so a type that builds on another can override its parent with 0 and still have the requirement, owing 0 (Kingsley, 2026-12-17: a type overrides values but never drops them).
 - **Queries:** in `server/progress.ts`, `percentageProgress(db, memberId, requirementId, termId)`: counted events are this term's events whose main requirement is the requirement, not cancelled, that the member could sign up for (`server/audience.ts`), minus those where their decision is 'excused'; attended are approved decisions. Returns attended, total, left, needed, `behind` (needs more than half of the events left, as the brief says) and `cantMeet`. `memberProgress` uses it for percentage requirements.
 - **Routes:** existing `/requirements`, `/requirements/[id]`, home's My progress; `/settings/chapter/general` gets the setting.
 
