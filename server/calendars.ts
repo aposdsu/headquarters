@@ -151,18 +151,6 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
   ];
 }
 
-/** One calendar, or null. */
-export async function getCalendar(
-  db: Database,
-  id: string,
-): Promise<CalendarSummary | null> {
-  const [found] = await db
-    .select(summary)
-    .from(calendars)
-    .where(eq(calendars.id, id));
-  return found ?? null;
-}
-
 /** The colors of the calendars that aren't a requirement's. */
 export async function otherCalendarColors(db: Database): Promise<string[]> {
   return (
@@ -203,7 +191,8 @@ export async function saveRequirementCalendar(
 
 /**
  * Queues deleting the requirement's calendar from Google, before the
- * requirement and its calendar are deleted in HQ.
+ * requirement and its calendar are deleted in HQ. Events other requirements
+ * put on it move back to their own main requirement's calendar first.
  */
 export async function queueRequirementCalendarDelete(
   tx: Database,
@@ -214,5 +203,14 @@ export async function queueRequirementCalendarDelete(
     .select({ id: calendars.id, googleCalendarId: calendars.googleCalendarId })
     .from(calendars)
     .where(eq(calendars.requirementId, requirementId));
-  if (calendar) await queueCalendarDelete(tx, calendar, []);
+  if (!calendar) return;
+  const moved = await tx
+    .select({ id: events.id })
+    .from(events)
+    .where(eq(events.calendarId, calendar.id));
+  await queueCalendarDelete(
+    tx,
+    calendar,
+    moved.map((e) => e.id),
+  );
 }
