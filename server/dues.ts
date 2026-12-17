@@ -223,7 +223,9 @@ export async function loadAccounts(
       kind: "dues",
       id: d.termId,
       name: `${d.termName} dues`,
-      amountCents: d.ownCents ?? d.usualCents,
+      // Changed dues never cost more than the account type pays, even when
+      // the member moves to a cheaper type after they were changed.
+      amountCents: Math.min(d.ownCents ?? d.usualCents, d.usualCents),
       dueOn: d.dueOn,
       addedOn: day(d.setAt),
       termId: d.termId,
@@ -231,7 +233,7 @@ export async function loadAccounts(
       usualCents: d.usualCents,
       paidCents: 0,
     });
-    if (d.ownCents !== null && d.changedAt) {
+    if (d.ownCents !== null && d.ownCents < d.usualCents && d.changedAt) {
       of(d.memberId).changes.push({
         termId: d.termId,
         termName: d.termName,
@@ -467,15 +469,16 @@ export async function loadDuesAndFees(db: Database, termId: string) {
     .where(eq(memberAccountTypes.termId, termId));
   const changed = new Map<string, number>();
   for (const t of typeOf) {
-    const own = accounts
-      .get(t.memberId)
-      ?.charges.find((c) => c.kind === "dues" && c.termId === termId);
-    if (own && own.usualCents !== null && own.amountCents !== own.usualCents) {
-      changed.set(t.accountTypeId, (changed.get(t.accountTypeId) ?? 0) + 1);
-    }
     const dues = accounts
       .get(t.memberId)
       ?.charges.find((c) => c.kind === "dues" && c.termId === termId);
+    if (
+      dues &&
+      dues.usualCents !== null &&
+      dues.amountCents < dues.usualCents
+    ) {
+      changed.set(t.accountTypeId, (changed.get(t.accountTypeId) ?? 0) + 1);
+    }
     if (dues && dues.paidCents >= dues.amountCents) {
       paidInFull.set(
         t.accountTypeId,
