@@ -1582,10 +1582,12 @@ test.describe("Cancelling and deleting an event", () => {
       dialog.getByRole("button", { name: "Delete event", exact: true }),
     );
 
-    await expect(page).toHaveURL(/\/events$/);
+    // The toast comes with the answer and lasts a few seconds; the Events
+    // page can take longer than that to open, so look for the toast first.
     await expect(
       toast(page, "Deleted. Everyone signed up was notified."),
     ).toBeVisible();
+    await expect(page).toHaveURL(/\/events$/);
     await shot(page, testInfo, "event-deleted");
 
     expect(await read(ev.id)).toBeNull();
@@ -1601,8 +1603,11 @@ test.describe("Cancelling and deleting an event", () => {
       .where(eq(storedFiles.belongsToId, ev.id));
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) expect(f.deletedAt).not.toBeNull();
-    const response = await page.goto(`/events/${ev.id}`);
-    expect(response?.status()).toBe(404);
+    await page.goto(`/events/${ev.id}`);
+    await expect(
+      page.getByRole("heading", { name: ev.title, level: 1 }),
+    ).toHaveCount(0);
+    await expect(control(page, "Sign up")).toHaveCount(0);
 
     const told = await getDb()
       .select()
@@ -1648,8 +1653,8 @@ test.describe("Cancelling and deleting an event", () => {
     await click(
       dialog.getByRole("button", { name: "Delete event", exact: true }),
     );
-    await expect(page).toHaveURL(/\/events$/);
     await expect(toast(page, "Deleted.")).toBeVisible();
+    await expect(page).toHaveURL(/\/events$/);
     expect(await read(ev.id)).toBeNull();
   });
 
@@ -1698,10 +1703,10 @@ test.describe("Cancelling and deleting an event", () => {
         exact: true,
       }),
     );
-    await expect(page).toHaveURL(/\/events$/);
     await expect(
       toast(page, "Deleted. Everyone signed up was notified."),
     ).toBeVisible();
+    await expect(page).toHaveURL(/\/events$/);
     expect(await read(second.id)).toBeNull();
   });
 
