@@ -8,7 +8,7 @@ import {
   requirementTerms,
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { test, expect, checkAccessibility } from "../support/test";
 import { grantOnly } from "./invitations-helpers";
 import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -324,4 +324,44 @@ test("Confirm someone who can add credit by hand sees the table, and a member wi
   await expect(MAIN(page).getByRole("table")).toHaveCount(0);
   await expect(page.getByText(s.name)).toHaveCount(0);
   await expect(page.getByText(m.lastName)).toHaveCount(0);
+});
+
+test("Confirm each filter chip on a phone is named by its visible text followed by ', remove', the page passes axe with the chips showing, and pressing a chip removes its filter", async ({
+  context,
+  page,
+}) => {
+  test.skip(
+    !isPhone(page),
+    "Chips show only on phones; wider screens show the filters in the toolbar.",
+  );
+  const s = await setUp([
+    { minutes: 60, type: "b" },
+    { minutes: 6000, type: "b" },
+  ]);
+  const [behind, met] = s.members as [Person, Person];
+  await signIn(context, SEEDED.exec);
+  await openProgress(page, s.id);
+
+  await filterBy(page, "Pace", "Behind");
+  await filterBy(page, "Account type", s.typeB.name);
+  const pace = MAIN(page).getByRole("button", {
+    name: "Pace Behind, remove",
+    exact: true,
+  });
+  const type = MAIN(page).getByRole("button", {
+    name: `Account type ${s.typeB.name}, remove`,
+    exact: true,
+  });
+  await expect(pace).toBeVisible();
+  await expect(type).toBeVisible();
+  await expect(pace).toContainText("Pace Behind");
+  await expect(type).toContainText(`Account type ${s.typeB.name}`);
+  await checkAccessibility(page);
+
+  await expect(rowOf(page, behind)).toBeVisible();
+  await expect(rowOf(page, met)).toHaveCount(0);
+  await click(pace);
+  await expect(pace).toHaveCount(0);
+  await expect(type).toBeVisible();
+  await expect(rowOf(page, met)).toBeVisible();
 });
