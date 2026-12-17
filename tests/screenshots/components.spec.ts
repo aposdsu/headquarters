@@ -383,6 +383,13 @@ for (const id of [
   });
 }
 
+for (const id of ["file-rows", "file-upload-rows", "add-file-switch"]) {
+  test(`files: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/files");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
 for (const id of ["files-list", "files-empty", "files-empty-manage"]) {
   test(`shared files: ${id}`, async ({ page }) => {
     await page.goto("/test/components/shared-files");

@@ -865,6 +865,43 @@ export const hiddenGoogleCalendars = pgTable(
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
 
+/**
+ * A member's choices for adding the events they sign up for to their own
+ * Google Calendar. No row means the defaults: adding on, to their main
+ * calendar.
+ */
+export const memberCalendarAdding = pgTable("member_calendar_adding", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  on: boolean("on").notNull().default(true),
+  // Google's id for the calendar copies go to; null for their main one.
+  googleCalendarId: text("google_calendar_id"),
+  // When HQ found their access had ended. A connection made after it
+  // starts adding again.
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+});
+
+/**
+ * Each copy of an event HQ added to a member's own Google Calendar: where it
+ * is, under the id made from the event's and the member's. Kept apart from
+ * the event, so the copy can still be deleted once the event is gone.
+ */
+export const memberEventCopies = pgTable(
+  "member_event_copies",
+  {
+    eventId: uuid("event_id").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    googleCalendarId: text("google_calendar_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("member_event_copies_member_idx").on(t.memberId),
+  ],
+);
+
 // Notifications. One row per notification per member,
 // made by sendNotification (server/notifications/send.ts). Rows older than 12
 // months are deleted by the daily sweep.
@@ -1397,6 +1434,12 @@ export const memberNotes = pgTable(
   (t) => [index("member_notes_member_idx").on(t.memberId)],
 );
 
+/** Some of the chapter: account types, groups and positions, any mix. */
+export type EventAudience = {
+  accountTypeIds: string[];
+  groupIds: string[];
+  positionIds: string[];
+};
 /**
  * A chapter calendar: a requirement's, or another kind such as a meetings
  * calendar. Each is a public Google calendar owned by HQ's calendar account.
@@ -1466,6 +1509,11 @@ export const events = pgTable(
       .default([]),
     // Sanitised HTML (lib/rich-text.ts); images are stored files by id.
     description: text("description").notNull().default(""),
+    // Who can see it and who can sign up: the account types, groups and
+    // positions chosen, any mix. Null is everyone in the chapter, and
+    // everyone who can see it.
+    whoCanSee: jsonb("who_can_see").$type<EventAudience>(),
+    whoCanSignUp: jsonb("who_can_sign_up").$type<EventAudience>(),
     organiserMemberId: uuid("organiser_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -1702,6 +1750,8 @@ export const linkPreviews = pgTable("link_previews", {
     .notNull()
     .defaultNow()
     .$defaultFn(now),
+  // When HQ last found the link opens for anyone, signed in to nothing.
+  opensCheckedAt: timestamp("opens_checked_at", { withTimezone: true }),
 });
 
 /**
@@ -1868,5 +1918,42 @@ export const duesPayments = pgTable(
   (t) => [
     index("dues_payments_member_idx").on(t.memberId),
     check("dues_payments_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/**
+ * Files on an event: flyers, documents and photos uploaded to HQ's storage,
+ * or links HQ checked anyone can open. A link keeps only its address and what
+ * HQ read about it.
+ */
+export const eventFiles = pgTable(
+  "event_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    storedFileId: uuid("stored_file_id").references(() => storedFiles.id),
+    url: text("url"),
+    // The upload's file name, or the title HQ read from the link.
+    name: text("name").notNull(),
+    // A link's site, as HQ read it.
+    site: text("site"),
+    // An image added from the event page once the event started.
+    photo: boolean("photo").notNull().default(false),
+    addedBy: uuid("added_by").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "event_files_upload_or_link",
+      sql`(${t.storedFileId} is null) <> (${t.url} is null)`,
+    ),
+    index("event_files_event_idx").on(t.eventId),
   ],
 );
