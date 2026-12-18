@@ -19,6 +19,14 @@
 // call on one with anyone else's access token is a 403, and once `revoke` has
 // been called for their refresh token, refreshing answers 400 invalid_grant and
 // calls with their access token are 401.
+// Calendars someone else owns, which HQ only reads (`shared`), answer
+// GET .../events as Google does: `summary`, `timeZone`, pages (`pageSize`),
+// `nextSyncToken` on the last page, and with `syncToken` only what changed
+// since, deletions as {status: "cancelled"}. An expired token is a 410, and a
+// sync token sent with timeMin, timeMax or orderBy is a 400. A repeating event
+// shows each date only with singleEvents=true. Writing to one is a 403, and
+// `fail` makes reads answer 404 or 403 or time out. A calendar nobody shared
+// is a 404.
 // Every call is recorded in `calls`. An event is kept as the body HQ sent.
 export type GoogleBody = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type FakeCall = {
@@ -40,6 +48,92 @@ type Calendar = {
   owner?: string;
 };
 
+export type SharedEvent = {
+  id: string;
+  summary?: string;
+  /** An ISO date-time, or yyyy-mm-dd for all-day (the end date excluded). */
+  start: string;
+  end: string;
+  location?: string;
+  description?: string;
+  /** The dates of a repeating event, as [start, end]. */
+  recurring?: [string, string][];
+};
+
+type Shared = {
+  name: string;
+  version: number;
+  /** Sync tokens older than this answer 410. */
+  oldest: number;
+  pageSize: number;
+  failure: 404 | 403 | "timeout" | null;
+  events: Map<string, SharedEvent & { version: number; deleted?: boolean }>;
+};
+
+const when = (v: string) => (v.length === 10 ? { date: v } : { dateTime: v });
+const instant = (w: { date?: string; dateTime?: string }) =>
+  Date.parse(w.dateTime ?? w.date ?? "");
+
+function sharedItems(event: SharedEvent, single: boolean) {
+  const one = (id: string, start: string, end: string) => ({
+    id,
+    status: "confirmed",
+    summary: event.summary,
+    location: event.location,
+    description: event.description,
+    htmlLink: `https://www.google.com/calendar/event?eid=${id}`,
+    iCalUID: `${event.id}@google.com`,
+    start: when(start),
+    end: when(end),
+  });
+  return event.recurring && single
+    ? event.recurring.map(([start, end], i) => ({
+        ...one(`${event.id}_${i}`, start, end),
+        recurringEventId: event.id,
+      }))
+    : [one(event.id, event.start, event.end)];
+}
+
+function listShared(calendar: Shared, query: URLSearchParams) {
+  const token = query.get("syncToken");
+  const min = query.get("timeMin");
+  const max = query.get("timeMax");
+  if (token && (min || max || query.get("orderBy")))
+    return json(400, { error: { code: 400, message: "Bad Request" } });
+  const single = query.get("singleEvents") === "true";
+  const since = token ? Number(token.split(":")[1]) : 0;
+  if (token && since < calendar.oldest)
+    return json(410, {
+      error: { code: 410, errors: [{ reason: "fullSyncRequired" }] },
+    });
+  const all = [...calendar.events.values()]
+    .filter((e) => (token ? e.version > since : !e.deleted))
+    .flatMap((e) =>
+      e.deleted
+        ? [{ id: e.id, status: "cancelled" }]
+        : sharedItems(e, single).filter(
+            (i) =>
+              (!min || instant(i.end) > Date.parse(min)) &&
+              (!max || instant(i.start) < Date.parse(max)),
+          ),
+    );
+  const from = Number(query.get("pageToken") ?? 0);
+  const size = Math.min(
+    calendar.pageSize,
+    Number(query.get("maxResults") ?? 250),
+  );
+  const more = from + size < all.length;
+  return json(200, {
+    summary: calendar.name,
+    timeZone: "America/Los_Angeles",
+    accessRole: "reader",
+    items: all.slice(from, from + size),
+    ...(more
+      ? { nextPageToken: String(from + size) }
+      : { nextSyncToken: `sync:${calendar.version}` }),
+  });
+}
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
@@ -52,6 +146,12 @@ export function createFakeCalendarApi() {
   let made = 0;
   let rules = 0;
   const revoked = new Set<string>();
+  const others = new Map<string, Shared>();
+  const otherCalendar = (id: string) => {
+    const found = others.get(id);
+    if (!found) throw new Error(`Nobody shared ${id}.`);
+    return found;
+  };
 
   const fakeFetch = (async (
     input: RequestInfo | URL,
@@ -124,6 +224,17 @@ export function createFakeCalendarApi() {
       });
       return json(200, { id, summary: body?.summary });
     }
+    const other = path.match(/^\/calendars\/([^/]+)(\/.*)?$/);
+    const theirs = other && others.get(decodeURIComponent(other[1]!));
+    if (theirs) {
+      if (method !== "GET") return json(403, { error: "read only" });
+      if (theirs.failure === "timeout")
+        throw new DOMException("The operation timed out.", "TimeoutError");
+      if (theirs.failure)
+        return json(theirs.failure, { error: { code: theirs.failure } });
+      if (other[2] !== "/events") return json(403, { error: "events only" });
+      return listShared(theirs, url.searchParams);
+    }
     const m = path.match(
       /^\/calendars\/([^/]+)(?:\/(acl|events)(?:\/([^/]+)(\/move)?)?)?$/,
     );
@@ -192,6 +303,53 @@ export function createFakeCalendarApi() {
   return {
     fetch: fakeFetch,
     calls,
+    /** A calendar someone else shares with HQ (or made public). */
+    shared(
+      id: string,
+      name: string,
+      events: SharedEvent[] = [],
+      pageSize = 250,
+    ) {
+      others.set(id, {
+        name,
+        version: 1,
+        oldest: 0,
+        pageSize,
+        failure: null,
+        events: new Map(events.map((e) => [e.id, { ...e, version: 1 }])),
+      });
+    },
+    /** Its owner adds or changes an event. */
+    theirEvent(calendarId: string, event: SharedEvent) {
+      const c = otherCalendar(calendarId);
+      c.events.set(event.id, { ...event, version: ++c.version });
+    },
+    /** Its owner deletes an event. */
+    theirDelete(calendarId: string, eventId: string) {
+      const c = otherCalendar(calendarId);
+      const event = c.events.get(eventId)!;
+      c.events.set(eventId, {
+        ...event,
+        deleted: true,
+        version: ++c.version,
+      });
+    },
+    /** Google forgets every sync token it gave for the calendar. */
+    expireSyncTokens(calendarId: string) {
+      const c = otherCalendar(calendarId);
+      c.oldest = ++c.version;
+    },
+    /** Reads fail (or work again with null). */
+    fail(calendarId: string, failure: Shared["failure"]) {
+      otherCalendar(calendarId).failure = failure;
+    },
+    /** The reads of one shared calendar's events, in order. */
+    readsOf: (calendarId: string) =>
+      calls.filter(
+        (c) =>
+          c.method === "GET" &&
+          decodeURIComponent(c.path) === `/calendars/${calendarId}/events`,
+      ),
     /** Calls that changed something at Google, in order, token calls left out. */
     changes: () =>
       calls.filter((c) => c.path !== "/token" && c.method !== "GET"),
