@@ -10,6 +10,7 @@ import {
   taskToday,
 } from "@/server/tasks";
 import { Page } from "../../../../_shell/page-frame";
+import { NoPermission } from "../../../settings/frame";
 import { NeedsJavaScript } from "../../needs-javascript";
 import { AnswerForm } from "./answer-form";
 
@@ -29,7 +30,13 @@ export default async function AnswerPage({
   const task = await getTask(db, id);
   if (!task || task.how !== "form") notFound();
   // Only the members it's for fill it in.
-  if (!(await isTaskFor(db, task.id, access.memberId))) notFound();
+  if (!(await isTaskFor(db, task.id, access.memberId))) {
+    return (
+      <Page title="Form" width="form">
+        <NoPermission />
+      </Page>
+    );
+  }
   const [form, own, today] = await Promise.all([
     getTaskForm(db, access, id),
     getOwnSubmission(db, access, id),
@@ -43,6 +50,7 @@ export default async function AnswerPage({
     <Page title={task.title} width="form">
       <NeedsJavaScript />
       <AnswerForm
+        key={own?.submittedAt.getTime() ?? "new"}
         taskId={id}
         questions={form.questions}
         initial={own?.answers ?? {}}

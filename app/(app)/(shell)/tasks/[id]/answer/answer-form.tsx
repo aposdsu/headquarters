@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
@@ -25,6 +25,18 @@ import { sendAnswers } from "../../actions";
 const FAILED = "Couldn't send your answers. Try again.";
 const EMPTY = "Answer this question.";
 
+/** The answers a question holds before anything is typed, or from what was sent. */
+function valuesFor(questions: FormQuestion[], sent: Answers): Answers {
+  return Object.fromEntries(
+    questions.map((q): [string, Answer] => {
+      const answer = sent[q.id];
+      return q.kind === "checkboxes"
+        ? [q.id, Array.isArray(answer) ? answer : []]
+        : [q.id, typeof answer === "string" ? answer : ""];
+    }),
+  );
+}
+
 export function AnswerForm({
   taskId,
   questions,
@@ -37,17 +49,23 @@ export function AnswerForm({
 }) {
   const router = useRouter();
   const [values, setValues] = useState<Answers>(() =>
-    Object.fromEntries(
-      questions.map((q): [string, Answer] => {
-        const sent = initial[q.id];
-        return q.kind === "checkboxes"
-          ? [q.id, Array.isArray(sent) ? sent : []]
-          : [q.id, typeof sent === "string" ? sent : ""];
-      }),
-    ),
+    valuesFor(questions, initial),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
+
+  // Once sent, the page stays in the document, hidden, after the member leaves
+  // it, so clear what's typed there: the task page shows the answers, and the
+  // form shows them again from the saved copy when it's opened next.
+  const sentOk = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      if (!sentOk.current) return;
+      sentOk.current = false;
+      setValues(valuesFor(questions, {}));
+    },
+    [questions],
+  );
 
   const set = (id: string, value: Answer) => {
     setValues((v) => ({ ...v, [id]: value }));
@@ -85,6 +103,7 @@ export function AnswerForm({
       const result = await within15s(sendAnswers({ taskId, answers: values }));
       if (result.ok) {
         toast.success("Sent.");
+        sentOk.current = true;
         router.push(`/tasks/${taskId}`);
         return;
       }
