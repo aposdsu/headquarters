@@ -119,7 +119,7 @@
       return (isNext || waiting) ? '<div class="row su-row">' + inner + '</div>' : '<a class="row row-link su-row" href="#" data-go="' + STEP_GO[i] + '">' + inner + I('chevron-right', 16, 'chev') + '</a>';
     }).join('') });
   }
-  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, create events, manage shared files, download CSVs'], ['Event organiser', 'Starting role', 'Create events'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues), manage the ledger, manage the store'], ['Admins', 'Everyone with the admin role', 'Share calendars, add menu links']];
+  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, edit all calendars, manage shared files, download CSVs'], ['Event organiser', 'Starting role', 'Close events, and edits every calendar'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues), manage the ledger, manage the store'], ['Admins', 'Everyone with the admin role', 'Share calendars, add menu links']];
   var grantRows = function () { return GRANTS.map(function (g) { return '<div class="row"><div class="row-main"><div class="row-title">' + esc(g[0]) + ' <span class="t-small muted" style="font-weight:400">' + esc(g[1]) + '</span></div><div class="row-meta">' + esc(g[2]) + '</div></div></div>'; }).join(''); };
   function progress(n) { return '<p class="t-small muted su-prog"><b>' + n + ' of 5</b> required steps done</p><div class="pbar meter" role="progressbar" aria-label="' + n + ' of 5 required steps done"><i style="width:' + n * 20 + '%"></i></div>'; }
 

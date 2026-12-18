@@ -6,7 +6,12 @@
   var isD = function (ctx) { return ctx.size === 'desktop'; };
   var isP = function (ctx) { return ctx.size === 'phone'; };
   var bsz = function (ctx) { return isD(ctx) ? 'md' : 'lg'; };
-  var nm = function (id) { return U.name(D.member(id)); };
+  // A deleted account's posts and comments stay, shown as "Former member" (Kingsley, 2026-12-17): no name, no initials, no author page.
+  var FORMER = 'former';
+  var nm = function (id) { return id === FORMER ? 'Former member' : U.name(D.member(id)); };
+  function bav(id, size) { return id === FORMER ? '<span class="av s' + size + ' av-former" aria-hidden="true">' + I('user', size <= 24 ? 12 : 16) + '</span>' : U.av(id, size); }
+  // The author's name: a link to their author page, or plain text for a former member, whose page is gone.
+  function auName(id, cls, go) { return id === FORMER ? '<span class="' + cls + '">Former member</span>' : '<a href="#" class="' + cls + '" data-go="' + (go || 'blog-author:') + id + '">' + esc(nm(id)) + '</a>'; }
   var first = function (id) { return D.member(id).first; };
 
   // Lucide icons this file adds (ISC licence, copied from github.com/lucide-icons/lucide icons/*.svg, 2026-12-08).
@@ -47,10 +52,12 @@
   // A test data set's own (js/testdata.js): older posts, the archive's months, each post's comments, posts with comments off, the featured
   // post, and per (the endless feed's batch: the set's posts load that many at a time).
   function older() { return window.TD ? TD.get('blog.older', OLDER) : OLDER; }
+  var FORMER_POST = { id: 'bf', title: 'Three years of canyon cleanups', by: FORMER, date: 'Feb 6', full: 'Sat, Feb 6, 2027', min: 4, cats: ['service', 'recap'], pub: true, reads: 73, cover: 'c', in30: false, excerpt: 'Every second Saturday since Fall 2023, the same canyon, the same trail and a lot of the same people. What changed, and what didn’t.' };
+  var FORMER_CMTS = [{ id: 'cf', by: FORMER, when: 'Mar 13', text: 'Hauled the most bags of anyone that day and still came back for round two.', replies: [{ id: 'cfr', by: 'jl', when: 'Mar 13', text: 'Missing this energy already.' }] }];
   function months() { return window.TD ? TD.get('blog.months', MONTHS) : MONTHS; }
   // How many comments a post has, replies included (the Comment button and the Comments counter show the same number).
   function cmtCount(list) { return list.reduce(function (n, c) { return n + 1 + (c.replies || []).length; }, 0); }
-  function cmtsOf(p) { var C = window.TD ? TD.get('blog.comments', {}) : {}; return C[p.id] ? C[p.id].slice() : p.id === 'b1' ? COMMENTS.slice() : []; }
+  function cmtsOf(p) { var C = window.TD ? TD.get('blog.comments', {}) : {}; return C[p.id] ? C[p.id].slice() : p.id === 'b1' ? COMMENTS.slice() : p.id === 'bf' ? [COMMENTS[1]] : []; }
   function featDefault() { return window.TD ? TD.get('blog.featured', 'b1') : 'b1'; }
   function perBatch() { return window.TD ? TD.get('blog.per', 0) : 0; }
   function sched() { return window.TD ? TD.get('blog.sched', SCHED) : SCHED; }
@@ -67,7 +74,7 @@
   var MONTHS = [['2027-03', 'March 2027', 4], ['2027-02', 'February 2027', 3], ['2026-12', 'December 2026', 1], ['2026-11', 'November 2026', 2], ['2026-10', 'October 2026', 2]];
   function monthOf(p) { var m = /^(\w{3}) \d+(?:, (\d{4}))?/.exec(p.date) || []; var y = m[2] || '2027'; return y + '-' + { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' }[m[1]]; }
   function catName(k) { var c = (D.blogCats || []).filter(function (x) { return x[0] === k; })[0]; return c ? c[1] : k; }
-  function allPosts() { return DEMO.created.concat(D.blog || [], sched(), older()); }
+  function allPosts() { return DEMO.created.concat(D.blog || [], sched(), older(), [FORMER_POST]); }
   function find(id) { return allPosts().filter(function (p) { return p.id === id; })[0]; }
   function status(p, ctx) { var x = dm(ctx); if (x.del[p.id]) return 'deleted'; if (x.unpub[p.id]) return 'draft'; if (x.sent[p.id]) return 'sent'; if (x.approved[p.id]) return 'published'; return p.st || 'published'; }
   function canPublish(ctx) { return ctx.role !== 'member'; } // "Publish blog posts": the executive board, to start
@@ -89,6 +96,7 @@
     var x = dm(ctx), list = x.created.concat(D.blog || []).filter(function (p) { var s = status(p, ctx); return s === 'published'; });
     if (x.approved.b7 && !x.del.b7) list = [find('b7')].concat(list.filter(function (p) { return p.id !== 'b7'; }));
     if (+st.batch >= 2 || st.fmonth || st.ftag) list = list.concat(older());
+    if (st.former) list.splice(1, 0, FORMER_POST); // a former member's post in the feed
     var q = String(st.q || '').trim().toLowerCase();
     list = list.filter(function (p) {
       if (st.fcat && (p.cats || []).indexOf(st.fcat) < 0) return false;
@@ -109,7 +117,7 @@
   function nFilters(st) { return (st.fcat ? 1 : 0) + (st.fauth ? 1 : 0) + (st.fwho ? 1 : 0) + (st.fdate ? 1 : 0) + (st.fmonth ? 1 : 0) + (st.ftag ? 1 : 0); }
   // A post card (The Blog page › A post card): cover on the right on tablet and desktop, on top on phones.
   function card(ctx, p, featured) {
-    var by = '<div class="bl-by">' + U.av(p.by, 24) + '<a href="#" class="bl-au" data-go="blog-author:' + p.by + '">' + esc(nm(p.by)) + '</a><span class="bl-when tnum">· ' + esc(p.date.replace(/, 2026$/, '')) + ' · ' + p.min + ' min read</span><span class="bl-vis">' + vis(p) + '</span></div>';
+    var by = '<div class="bl-by">' + bav(p.by, 24) + auName(p.by, 'bl-au') + '<span class="bl-when tnum">· ' + esc(p.date.replace(/, 2026$/, '')) + ' · ' + p.min + ' min read</span><span class="bl-vis">' + vis(p) + '</span></div>';
     var feat = featured ? '<span class="lbl accent">' + I('pin', 16) + '<span class="lt">Featured</span></span>' : '';
     var text = '<div class="bl-txt">' + (feat || (p.cats && p.cats.length) ? '<div class="labels bl-cats">' + feat + catLinks(p) + '</div>' : '') +
       '<h2 class="t-section bl-title"><a href="#" class="bl-link" data-go="blog-post:' + p.id + '">' + esc(p.title) + '</a></h2><p class="bl-ex">' + esc(p.excerpt) + '</p>' + by + '</div>';
@@ -212,7 +220,7 @@
       'Thank you to the six members who drove. If you want to come next time, the spring date is already on Events:', { url: 'https://missionbayconservancy.org/volunteer' },
       'Photos from the day are in shared files.']
   };
-  function bodyOf(p) { return BODY[p.id] || [p.excerpt, 'The rest of this post is placeholder text. It shows in the Rich-text editor’s styles, with its links’ preview cards and its images as readers see them.', 'Questions? Ask ' + first(p.by) + ' at the next chapter meeting.']; }
+  function bodyOf(p) { return BODY[p.id] || [p.excerpt, 'The rest of this post is placeholder text. It shows in the Rich-text editor’s styles, with its links’ preview cards and its images as readers see them.', (p.by === FORMER ? 'Questions? Ask the Service chair at the next chapter meeting.' : 'Questions? Ask ' + first(p.by) + ' at the next chapter meeting.')]; }
   function confirmDlg(ctx, o) {
     var main = U.btn(o.btn, { v: o.green ? 'primary' : 'danger', size: bsz(ctx), act: o.act }), cancel = U.btn('Cancel', { size: bsz(ctx), act: o.cancel, attrs: { 'data-autofocus': '' } });
     var body = '<p>' + o.text + '</p>' + (o.extra || '');
@@ -238,10 +246,10 @@
       (st.menu ? '<div class="popover menu open-in bl-pmenu" role="menu" aria-label="More for this post">' +
         (pub ? '<a href="#" class="menu-item" role="menuitem" data-act="blog:feature:' + p.id + '">' + I('pin', 16) + (featured(ctx) === p.id ? 'Stop featuring' : 'Feature at the top') + '</a>' : '') +
         '<a href="#" class="menu-item" role="menuitem" data-act="rsm:blog-post:menu=|coff=' + (st.coff ? '' : 'true') + '|toast=' + (st.coff ? 'Comments are on.' : 'Comments are off.') + '">' + I('message-circle', 16) + (st.coff ? 'Turn on comments' : 'Turn off comments') + '</a><div class="menu-div"></div>' +
-        (pub ? '<a href="#" class="menu-item" role="menuitem" data-act="rsm:blog-post:menu=|overlay=unpub">Unpublish…</a><div class="menu-div"></div>' : '') + '<a href="#" class="menu-item danger" role="menuitem" data-act="rsm:blog-post:menu=|overlay=del">' + I('trash-2', 16) + 'Delete…</a></div>' : '') + '</span></div>' : '';
+        (pub && p.by !== FORMER ? '<a href="#" class="menu-item" role="menuitem" data-act="rsm:blog-post:menu=|overlay=unpub">Unpublish…</a><div class="menu-div"></div>' : '') + '<a href="#" class="menu-item danger" role="menuitem" data-act="rsm:blog-post:menu=|overlay=del">' + I('trash-2', 16) + 'Delete…</a></div>' : '') + '</span></div>' : '';
     // The byline: date, read time, "Edited Mar 15", and the view count for the author and publishers only.
     var x2 = ex(p), meta = esc(p.full || p.date) + ' · ' + p.min + ' min read' + (x2.edited ? ' · Edited ' + x2.edited : '') + ((pub || author) && x2.views ? ' · ' + x2.views + ' views' : '');
-    var byline = '<div class="bl-pby">' + U.av(p.by, 32) + '<div class="bl-pby-t"><a href="#" class="bl-pau" data-go="blog-author:' + p.by + '">' + esc(nm(p.by)) + '</a><div class="t-small muted tnum">' + meta + '</div></div>' + (isP(ctx) ? '' : '<span class="bl-vis">' + vis(p) + '</span>') + '</div>';
+    var byline = '<div class="bl-pby">' + bav(p.by, 32) + '<div class="bl-pby-t">' + auName(p.by, 'bl-pau') + '<div class="t-small muted tnum">' + meta + '</div></div>' + (isP(ctx) ? '' : '<span class="bl-vis">' + vis(p) + '</span>') + '</div>';
     var cats = '<div class="labels bl-pcats">' + catLinks(p) + (isP(ctx) ? vis(p) : '') + '</div>';
     var body = '<div class="bl-pbody">' + U.linkText(bodyOf(p)) + (p.id === 'b1' ? '<figure class="bl-fig"><div class="ann-img" style="height:' + (isP(ctx) ? 200 : 320) + 'px;margin:0" role="img" aria-label="Members holding full bags on the shore (placeholder image)">' + I('image', 24) + '<span class="t-small">Placeholder image</span></div><figcaption class="t-small muted">26 bags, 412 pounds, one confused crab. Photo by Jordan Lee.</figcaption></figure>' : '') + '</div>';
     var overlay = '';
@@ -277,11 +285,12 @@
     if (st.cgone === c.id) return '';
     var del = canDel || c.by === D.me ? '<span class="menu-anchor bl-anchor bl-cmore">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(c.by) + '’s comment', size: 'md', act: 'rsm:blog-post:cmenu=' + (st.cmenu === c.id ? '' : c.id) }) +
       (st.cmenu === c.id ? '<div class="popover menu open-in bl-pmenu" role="menu" aria-label="More for this comment"><a href="#" class="menu-item danger" role="menuitem" data-act="rsm:blog-post:cmenu=|overlay=cdel|cmt=' + c.id + '">' + I('trash-2', 16) + 'Delete comment…</a></div>' : '') + '</span>' : '';
-    return '<div class="bl-c' + (reply ? ' reply' : '') + '">' + U.av(c.by, 32) + '<div class="bl-cb"><div class="bl-ch"><a href="#" class="bl-cn" data-go="profile:' + c.by + '">' + esc(nm(c.by)) + '</a><span class="t-small muted"> · ' + esc(c.when) + '</span>' + del + '</div><p>' + esc(c.text) + '</p>' +
+    return '<div class="bl-c' + (reply ? ' reply' : '') + '">' + bav(c.by, 32) + '<div class="bl-cb"><div class="bl-ch">' + auName(c.by, 'bl-cn', 'profile:') + '<span class="t-small muted"> · ' + esc(c.when) + '</span>' + del + '</div><p>' + esc(c.text) + '</p>' +
       (reply ? '' : U.btn('Reply', { v: 'invisible', size: 'sm', act: 'blog:focuscomment' })) + '</div></div>' + (c.replies || []).map(function (r) { return cmt(r, true, canDel, st); }).join('');
   }
   function comments(ctx, st, p, canDel) {
     var list = cmtsOf(p);
+    if (st.fcmt) list = FORMER_CMTS.concat(list);
     if (st.posted) list.push({ id: 'cn', by: D.me, when: 'Just now', text: st.posted });
     var body = st.cfail ? U.flash('danger', 'Couldn’t load the comments.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:blog-post:cfail=' }) + '</div>' })
       : (list.length ? list.map(function (c) { return cmt(c, false, canDel, st); }).join('') : '<p class="t-small muted bl-cnone">No comments yet. Be the first.</p>') +
@@ -304,7 +313,10 @@
   /* ================= An author's page (What every blog has › Author pages) ================= */
   S['blog-author'] = function (ctx, st) {
     st = st || {};
-    var id = st.id || 'jl', mm = D.member(id); if (!mm) return { nav: 'blog', back: 'Blog', body: '<h1 class="t-page">Author not found</h1>' };
+    var id = st.id || 'jl', mm = D.member(id);
+    // An old link to a deleted member's author page: the not found state (Former members).
+    if (id === FORMER || st.gone) return { nav: 'blog', back: 'Blog', body: '<h1 class="t-page">Author not found</h1>' + U.box({ body: U.empty({ icon: 'user', title: 'This author’s page is gone', text: 'Their account was deleted. Their posts stay on the Blog as Former member.', btn: U.btn('Back to Blog', { size: bsz(ctx), go: 'blog' }) }) }) };
+    if (!mm) return { nav: 'blog', back: 'Blog', body: '<h1 class="t-page">Author not found</h1>' };
     var posts = readable(ctx).filter(function (p) { return p.by === id; });
     var head = '<div class="bl-ahead">' + U.av(id, 64) + '<div class="bl-aht"><h1 class="t-page">' + esc(nm(id)) + '</h1><p class="muted bl-bio">' + esc(BIOS[id] || 'A member of the chapter.') + '</p><div class="t-small muted tnum">' + posts.length + ' post' + (posts.length === 1 ? '' : 's') + ' · Member since ' + esc(mm.cls) + '</div>' +
       '<div style="margin-top:12px">' + U.btn('View profile', { size: bsz(ctx), go: 'profile:' + id }) + '</div></div></div>';

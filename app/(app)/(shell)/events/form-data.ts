@@ -9,8 +9,8 @@ import { now } from "@/server/clock";
 import type { Database } from "@/server/db";
 import { eventSignUps, events } from "@/server/db/schema";
 import { listAccountTypes } from "@/server/account-types";
+import { loadReach } from "@/server/audience";
 import {
-  audienceReach,
   descriptionForReading,
   requirementsById,
   type EventDetail,
@@ -81,7 +81,7 @@ export async function loadFormData(
     getUploadSettings(db),
     listAccountTypes(db),
     listGroups(db, null),
-    audienceReach(db, thisTerm?.id ?? null),
+    loadReach(db, thisTerm?.id ?? null),
     loadMemberNames(db, [...datesOf.keys()]),
     thisTerm ? getTerm(db, thisTerm.id) : undefined,
     isOn(db, "check-in", access),
@@ -285,6 +285,7 @@ export async function loadFormData(
         [...reach.members].map(([k, ids]) => [k, [...ids]]),
       ),
       groupOf: Object.fromEntries(reach.groupOf),
+      buildsOn: Object.fromEntries(reach.buildsOn),
     },
     signedUp,
     today,

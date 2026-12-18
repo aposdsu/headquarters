@@ -99,14 +99,94 @@
     // Tablet and desktop: default Import and green Invite someone on the title line, 8px apart, both 40px. Phone: a 40px default
     // icon button "Import", then the Invite someone icon button, at the header's top right (Kingsley, 2026-12-08: no Roster check).
     // Kingsley, 2026-12-09: "What PNMs see" (with Manage families) joins them, first.
-    var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('What PNMs see', { icon: 'eye', size: 'lg', act: 'rs:members:overlay:pnm' }) + U.btn('Import', { icon: 'upload', size: 'lg', go: 'import' }) + U.btn('Invite someone', { v: 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
-      : '<div class="btn-row" style="gap:8px">' + U.btn('', { icon: 'eye', aria: 'What PNMs see', size: 'lg', cls: 'sq', act: 'rs:members:overlay:pnm' }) + U.btn('', { icon: 'upload', aria: 'Import', size: 'lg', cls: 'sq', go: 'import' }) + U.btn('', { v: 'icon', icon: 'user-plus', aria: 'Invite someone', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>';
+    var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('What PNMs see', { icon: 'eye', size: 'lg', act: 'rs:members:overlay:pnm' }) + '<span class="menu-anchor r">' + U.btn('Import', { icon: 'upload', size: 'lg', act: 'rs:members:overlay:' + (st.overlay === 'importmenu' ? '' : 'importmenu'), attrs: { 'aria-expanded': st.overlay === 'importmenu' ? 'true' : 'false' } }) + (st.overlay === 'importmenu' ? importMenu() : '') + '</span>' + U.btn('Invite someone', { v: 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
+      : '<div class="btn-row" style="gap:8px">' + U.btn('', { icon: 'eye', aria: 'What PNMs see', size: 'lg', cls: 'sq', act: 'rs:members:overlay:pnm' }) + U.btn('', { icon: 'upload', aria: 'Import', size: 'lg', cls: 'sq', act: 'rs:members:overlay:importmenu' }) + U.btn('', { v: 'icon', icon: 'user-plus', aria: 'Invite someone', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>';
     var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: OT_TOTAL, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? INVITES_N() - 1 : st.sent && st.newPerson ? INVITES_N() + 1 : INVITES_N(), cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: st.empty && tab === 'removed' ? 0 : REMOVED.length + (st.deleted ? 1 : 0), cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
     var out = {};
     var body = tab === 'invitations' ? invitations(ctx, st) : tab === 'removed' ? removed(ctx, st) : membersTab(ctx, st, out);
     var ov = tab === 'members' ? otOverlay(ctx, st) : '';
     return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Membership', action) + tabs + body, actionBar: out.bar || null, overlay: ov || overlays(ctx, st), toast: st.toast ? U.toast(st.toast) : null };
   };
+  // Import is a menu (Kingsley, 2026-12-17): new people from a spreadsheet, or updating members from HQ's own list.
+  var IMPORT_ITEMS = [['New people from a spreadsheet', 'file-spreadsheet', 'import'], ['Update members from HQ’s list', 'refresh-cw', 'members-update']];
+  function importMenu() { return '<div class="popover menu open-in" role="menu" aria-label="Import">' + IMPORT_ITEMS.map(function (x) { return '<a href="#" class="menu-item" role="menuitem" data-go="' + x[2] + '">' + I(x[1], 16) + esc(x[0]) + '</a>'; }).join('') + '</div>'; }
+  /* ================= Update members from HQ's list (DESIGN.md › Update members from HQ's list) =================
+     Kingsley, 2026-12-17: an admin or exec member downloads HQ's member list, fixes emails or other details in a spreadsheet, and
+     imports it back. Rows are found by their HQ ID; nothing is saved until the confirmation. Every name and value is placeholder data.
+     st: step 1 | 2 | 3 ; file none | chosen | nohq ; tab changes | skipped ; overlay confirm ; same (the same file twice: nothing to change) ;
+     noStatus (the importer can't change statuses, so Status is a column left out) */
+  // [member id, [[detail, was, now, what it sets off: inv | reinv | flag]]]
+  var UP_CHANGES = [
+    ['bc', [['Email', '', 'ben.carter@gmail.com', 'inv']]],
+    ['jl', [['Email', 'jordan.lee@example.edu', 'jordan.lee@gmail.com', 'flag'], ['Phone', '(619) 555-0142', '(619) 555-0186']]],
+    ['lp', [['Email', 'liam.patel@example.edu', 'liam.patel@gmail.com', 'reinv']]],
+    ['en', [['Major', 'Undeclared', 'Economics'], ['Hometown', '', 'Chula Vista']]],
+    ['sg', [['Phone', '', '(858) 555-0173']]]
+  ];
+  // [name in the file, label, reason]
+  var UP_SKIPPED = [['Sam Ortiz', 'Unknown HQ ID', 'No member has HQ ID 3f9c27d1.'], ['Maya Chen', 'Bad email', '“maya.chen@gmail” isn’t an email address.'], ['Noah Williams', 'Email in use', 'Grace Liu already uses this address.']];
+  var UP_NOTE = { inv: 'Their invitation goes out.', reinv: 'A new invitation goes to this address.' };
+  function upNote(c, mm) {
+    if (c[3] === 'flag') return '<div class="up-flag">' + U.lbl('attention', 'Signs in with this') + '<div class="row-meta">' + esc(mm.first) + ' signs in with ' + esc(c[1]) + '. HQ emails a link to the new address, and the email changes once ' + esc(mm.first) + ' opens it.</div></div>';
+    return UP_NOTE[c[3]] ? '<div class="row-meta">' + UP_NOTE[c[3]] + '</div>' : '';
+  }
+  S['members-update'] = function (ctx, st) {
+    st = st || {};
+    var step = +st.step || 1, d = isD(ctx), p = isP(ctx), sz = d ? 'md' : 'bar', body = '', next = '', R2 = 'members-update';
+    var titles = { 1: 'Choose a file', 2: 'Check changes', 3: 'Done' };
+    var nDetails = UP_CHANGES.reduce(function (n, c) { return n + c[1].length; }, 0);
+    if (step === 1) {
+      var f = st.file || 'none';
+      var dl = '<p class="measure">Start from HQ’s member list: download it, change what needs fixing, then choose it here.</p><div style="margin:12px 0 24px">' + U.btn('Download member list', { icon: 'download', size: d ? 'md' : 'lg', act: 'toast:Downloaded members-2027-03-15.csv.' }) + '</div>';
+      var upload = !p ? '<div class="drop" data-act="rs:' + R2 + ':file:chosen">' + I('upload', 24) + '<div class="lead">Drag files here or <a href="#">choose files</a></div></div>'
+        : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'rs:' + R2 + ':file:chosen' });
+      var fileBox = f === 'chosen' ? U.box({ body: U.fileRow({ name: 'members-2027-03-15.csv', meta: 'CSV · 61 KB', icon: 'file-spreadsheet', one: true }) })
+        : f === 'nohq' ? U.box({ body: U.fileRow({ name: 'roster-fixed.csv', bad: 'This file has no HQ ID column. Download the member list and change that file.' }) }) : '';
+      body = dl + '<div class="field"><div class="f-label">Member list</div><div class="f-hint">HQ finds each member by the file’s HQ ID column, so leave that column as it is.</div>' + (f === 'chosen' ? '' : upload) + (fileBox ? '<div style="margin-top:8px">' + fileBox + '</div>' : '') + '</div>';
+      next = U.btn('Check changes', { v: 'primary', size: sz, cls: d ? '' : 'grow', disabled: f !== 'chosen', act: 'rs:' + R2 + ':step:2' });
+    } else if (step === 2) {
+      var tab = st.tab || 'changes', same = !!st.same;
+      var nC = same ? 0 : UP_CHANGES.length, nS = same ? 0 : UP_SKIPPED.length;
+      var intro = '<p class="measure">Nothing is saved until you update, and HQ doesn’t keep the file.</p>' + (same ? '<p style="margin-top:12px" class="tnum"><b>0</b> members change</p><p class="t-small muted" style="margin-top:4px">615 rows match what HQ has.</p>'
+        : '<p style="margin-top:12px" class="tnum"><b>' + nC + '</b> members change · <span class="danger-text strong">' + nS + ' rows skipped</span></p><p class="t-small muted" style="margin-top:4px">608 rows match what HQ has.</p>');
+      var tabs = '<div class="bleed">' + U.tabs([{ t: 'Changes', n: nC, cur: tab === 'changes', act: 'rs:' + R2 + ':tab:changes' }, { t: 'Skipped', n: nS, cur: tab === 'skipped', act: 'rs:' + R2 + ':tab:skipped' }]) + '</div><div style="height:16px"></div>';
+      var inner;
+      if (tab === 'skipped') {
+        var left = [['Name', 'Names are changed on each member’s profile.'], ['Last signed in, Two-step sign-in, Email bounces', 'HQ keeps these itself.']].concat(st.noStatus ? [['Status', 'Needs Change a member’s status.']] : [], [['Shoe size', 'Not one of HQ’s columns.']]);
+        inner = U.box({ body: nS ? '<ul class="im-list" aria-label="Rows skipped">' + UP_SKIPPED.map(function (r) {
+          return '<li class="row" style="display:block"><div class="im-top"><span class="row-title">' + esc(r[0]) + '</span>' + U.lbl('danger', r[1]) + '</div><div class="row-meta im-warn">' + esc(r[2]) + '</div></li>';
+        }).join('') + '</ul>' : U.emptyRow('Nothing was skipped.') }) + '<div style="height:16px"></div>' +
+          U.box({ title: 'Columns left out', counter: left.length, body: left.map(function (c) { return U.row({ title: esc(c[0]), meta: esc(c[1]) }); }).join('') });
+      } else if (same) {
+        inner = U.box({ body: U.empty({ icon: 'check', title: 'Nothing to change', text: 'Every row matches what HQ has.', btn: U.btn('Choose another file', { size: d ? 'md' : 'lg', act: 'rsm:' + R2 + ':step=1|same=|file=none' }) }) });
+      } else if (p) {
+        // Phones: a row per member, one line per detail with what it was under it.
+        inner = U.box({ body: '<ul class="im-list" aria-label="Changes">' + UP_CHANGES.map(function (c) {
+          var mm = M(c[0]);
+          return '<li class="row" style="display:block"><div class="row-title">' + esc(U.name(mm)) + '</div>' + c[1].map(function (x) {
+            return '<div class="up-line"><div class="t-small">' + esc(x[0]) + ': ' + esc(x[2]) + '</div><div class="row-meta">' + (x[1] ? 'Was ' + esc(x[1]) : 'Was none') + '</div>' + upNote(x, mm) + '</div>';
+          }).join('') + '</li>';
+        }).join('') + '</ul>' });
+      } else {
+        inner = U.box({ body: '<div class="tbl-wrap"><table class="tbl up-tbl"><thead><tr><th class="sticky-col">Member</th><th>Detail</th><th>Was</th><th>Now</th></tr></thead><tbody>' + UP_CHANGES.map(function (c) {
+          var mm = M(c[0]);
+          return c[1].map(function (x, i) {
+            return '<tr' + (i ? ' class="up-cont"' : '') + '><td class="sticky-col nw">' + (i ? '' : '<span class="who">' + U.av(mm, 24) + '<span class="strong">' + esc(U.name(mm)) + '</span></span>') + '</td><td class="nw">' + esc(x[0]) + '</td><td class="nw muted">' + (x[1] ? esc(x[1]) : 'None') + '</td><td class="up-now"><div class="nw">' + esc(x[2]) + '</div>' + upNote(x, mm) + '</td></tr>';
+          }).join('');
+        }).join('') + '</tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>' });
+      }
+      body = intro + '</div><div class="im-wide">' + tabs + inner;
+      next = same ? '' : U.btn('Update ' + nC + ' members', { v: 'primary', size: sz, cls: d ? '' : 'grow', act: 'rs:' + R2 + ':overlay:confirm' });
+    } else {
+      body = U.box({ body: U.empty({ icon: 'check', title: UP_CHANGES.length + ' members updated', text: 'Invitations go out over the next few minutes. Jordan Lee’s sign-in email changes once Jordan opens the link.', btn: U.btn('Back to Membership', { size: d ? 'md' : 'lg', go: 'members' }) }) });
+    }
+    var backBtn = step === 2 ? U.btn('Back', { size: sz, act: 'rsm:' + R2 + ':step=1|tab=' }) : step === 1 ? U.btn('Cancel', { v: 'invisible', size: sz, go: 'members' }) : '';
+    var overlay = st.overlay === 'confirm' ? modal(ctx, { title: 'Update ' + UP_CHANGES.length + ' members?', body: '<p>HQ changes ' + nDetails + ' details. 2 invitations go out, and 1 member gets a link to confirm a new sign-in email.</p>',
+      foot: foot(ctx, greenBtn('Update ' + UP_CHANGES.length + ' members', 'rsm:' + R2 + ':overlay=|step=3')) }) : '';
+    var page = U.steps(step, 3) + '<h1 class="t-page" style="margin-bottom:16px">' + titles[step] + '</h1>' + body + (d && step < 3 && (next || backBtn) ? '<div class="btn-row" style="margin-top:24px">' + next + backBtn + '</div>' : '');
+    return { nav: 'members', back: 'Membership', width: step === 2 ? '' : 'form', body: '<div class="form" style="max-width:640px">' + page + '</div>', actionBar: !d && step < 3 ? next + backBtn : null, overlay: overlay, toast: st.toast };
+  };
+
   // Missing fields are reported in Reports › Profiles now (Kingsley, 2026-12-09), so the old address opens that tab.
   S.rosterCheck = S['roster-check'] = function (ctx, st) {
     return S.reports ? S.reports(ctx, { tab: 'profiles' }) : S.members(ctx, st || {});
@@ -240,6 +320,7 @@
     var any = function (key, k) { var vs = st[key] ? String(st[key]).split('/') : []; if (vs.length) rows = rows.filter(function (r) { return vs.indexOf(String(val(r, k))) >= 0; }); };
     any('fStatus', 'status'); any('fPos', 'pos'); any('fCls', 'cls');
     if (st.fLast) rows = rows.filter(function (r) { var never = /^(Never|Not joined yet|No email)$/.test(r[3]), dn = dayN(r[3]); return st.fLast === 'Never' ? never : never ? st.fLast === 'Not in the last 30 days' : st.fLast === 'In the last 7 days' ? dn >= dayN('Mar 8') : st.fLast === 'In the last 30 days' ? dn >= dayN('Feb 13') : dn < dayN('Feb 13'); });
+    if (st.qNoEmail) rows = rows.filter(function (r) { return !val(r, 'email'); });
     if (st.qBounce) rows = rows.filter(function (r) { return OT_BOUNCE[r[0]]; });
     if (st.q2fa) rows = rows.filter(function (r) { return r[4] === 'Off'; });
     otRows(st).forEach(function (f) { rows = rows.filter(function (r) { return matches(r, f); }); });
@@ -251,8 +332,8 @@
       return s * (x < y ? -1 : x > y ? 1 : 0) || U.name(M(a[0])).localeCompare(U.name(M(b[0])));
     });
   }
-  var nOn = function (st) { return (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
-  var CLEAR = 'rsm:members:fStatus=|fPos=|fCls=|fLast=|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
+  var nOn = function (st) { return (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qNoEmail ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
+  var CLEAR = 'rsm:members:fStatus=|fPos=|fCls=|fLast=|qNoEmail=false|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
 
   // A cell's content. The table is read only until "Edit table" (Kingsley, 2026-12-09): values, not fields. While editing (st.edit,
   // tablet and desktop), every editable cell is an editable cell (Components › Table › Editable cells); Bigs and Littles are name
@@ -273,7 +354,7 @@
     if (k === 'last') h = /^(Never|Not joined yet|No email)$/.test(v) ? '<span class="muted">' + esc(v) + '</span>' : esc(v);
     else if (k === 'bounces') h = v === 'Yes' ? '<span class="danger-text">Yes</span>' : '<span class="muted">No</span>';
     else if (k === 'pos' && v && !isP(ctx)) h = U.posLbl(D.member(id), v);
-    else if (!v) h = '<span class="muted">—</span>';
+    else if (!v) h = '<span class="muted">' + (k === 'email' ? 'No email' : '—') + '</span>';
     else if (k === 'email' && OT_BOUNCE[id] && !changed) h = '<span class="danger-text">' + esc(v) + '</span>';
     else h = esc(v);
     return '<td class="nw' + right + '">' + h + '</td>';
@@ -353,8 +434,8 @@
     var allAct = pageSel ? 'rsm:members:sel=|selAll=false' : 'rsm:members:sel=' + pageIds.join(',') + '|selAll=false';
     var body;
     if (!rows.length) {
-      var only = !q && n === 1 && st.qBounce;
-      var title = q ? 'No members match “' + q + '”.' : only ? 'No emails are bouncing.' : 'No members match these filters.';
+      var only = !q && n === 1 && (st.qBounce || st.qNoEmail);
+      var title = q ? 'No members match “' + q + '”.' : only ? (st.qNoEmail ? 'Everyone has an email.' : 'No emails are bouncing.') : 'No members match these filters.';
       body = U.empty({ icon: only ? 'check' : 'search', title: title, btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'rs:members:q:' : CLEAR, size: d ? 'md' : 'lg' }) });
     } else {
       var trs = shownRows.map(function (r) {
@@ -389,12 +470,15 @@
       aside = U.btn('Done', { size: d ? 'sm' : 'md', act: discardAct });
     } else {
       headH = '<h2 class="t-section">' + (flagged ? rows.length + (rows.length === 1 ? ' member' : ' members') : OT_TOTAL + ' members') + '</h2>';
-      if (!p && rows.length) aside = U.btn('Edit table', { icon: 'pencil', size: d ? 'sm' : 'md', act: 'rsm:members:edit=1|sel=|selAll=false' });
+      if (!p && rows.length) aside = U.btn('Download CSV', { icon: 'download', size: d ? 'sm' : 'md', act: 'toast:Downloaded members-2027-03-15.csv.' }) + U.btn('Edit table', { icon: 'pencil', size: d ? 'sm' : 'md', act: 'rsm:members:edit=1|sel=|selAll=false' });
     }
     var box = '<section class="box ot-box' + (nSel ? ' ot-sel' : '') + '"><div class="box-h"' + (nSel ? ' style="padding:0"' : '') + '>' + headH + (aside ? '<div class="aside">' + aside + '</div>' : '') + '</div>' + body + '</section>';
     var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved. Your other changes are still here.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
     var pager = !rows.length ? '' : !p ? U.pager({ total: flagged ? rows.length : OT_TOTAL }) : flagged ? '' : U.showMore({ shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
-    return search + flash + box + pager;
+    // Members with no email can't sign in (Kingsley, 2026-12-17): a flash while any has none, linking to the No email filter.
+    var nNo = OT.filter(function (r) { return !val(r, 'email'); }).length, noFlash = '';
+    if (nNo && !ed && !st.noFlash) noFlash = U.flash('info', st.qNoEmail ? 'Add an email to send each one their invitation.' : nNo + (nNo === 1 ? ' member has' : ' members have') + ' no email, so they can’t sign in. <a href="#" data-act="rsm:members:qNoEmail=true">Show them</a>') + '<div style="height:16px"></div>';
+    return noFlash + search + flash + box + pager;
   }
 
   function chipsHtml(st) {
@@ -402,7 +486,7 @@
     var rows = otRows(st), out = '';
     [['fStatus', 'Status'], ['fPos', 'Position'], ['fCls', 'PNM class']].forEach(function (x) { if (st[x[0]]) out += chip(x[1], String(st[x[0]]).split('/').join(', '), 'rsm:members:' + x[0] + '=|saved=|emptyQuick=false'); });
     if (st.fLast) out += chip('Last signed in', st.fLast.charAt(0).toLowerCase() + st.fLast.slice(1), 'rsm:members:fLast=|saved=|emptyQuick=false');
-    [['qBounce', 'Email bounces'], ['q2fa', 'Two-step sign-in off']].forEach(function (x) { if (st[x[0]]) out += chip('', x[1], 'rsm:members:' + x[0] + '=false|emptyQuick=false'); });
+    [['qNoEmail', 'No email'], ['qBounce', 'Email bounces'], ['q2fa', 'Two-step sign-in off']].forEach(function (x) { if (st[x[0]]) out += chip('', x[1], 'rsm:members:' + x[0] + '=false|emptyQuick=false'); });
     rows.forEach(function (f, i) {
       var c = COLS[f.c], rest = rowsStr(rows.filter(function (x, j) { return j !== i; })), act = 'rsm:members:frows=' + rest + '|saved=|emptyQuick=false';
       if (!c) return;
@@ -427,7 +511,7 @@
     var rows = otRows(st), fo = st.fo || '', cols = COL_LIST.filter(function (k) { return ['status', 'pos', 'cls', 'last', 'bounces', 'tfa'].indexOf(k) < 0; });
     var set = function (next, extra) { return 'rsm:members:frows=' + rowsStr(next) + '|fo=|saved=|emptyQuick=false' + (extra || ''); };
     var saved = miniSelect({ aria: 'Saved filters', value: st.saved || '', ph: 'Choose a saved filter', isOpen: fo === 'saved', open: 'rs:members:fo:' + (fo === 'saved' ? '' : 'saved'), items: SAVED.map(function (s) {
-      return [s[0], 'rsm:members:frows=' + s[1] + '|fStatus=|fPos=|fCls=|fLast=|qBounce=false|q2fa=false|saved=' + s[0] + '|fo=' + (s[2] ? '|' + s[2] : ''), st.saved === s[0]];
+      return [s[0], 'rsm:members:frows=' + s[1] + '|fStatus=|fPos=|fCls=|fLast=|qNoEmail=false|qBounce=false|q2fa=false|saved=' + s[0] + '|fo=' + (s[2] ? '|' + s[2] : ''), st.saved === s[0]];
     }) });
     // The everyday filters (Kingsley, 2026-12-09): Status, Position and PNM class (comboboxes choosing several), Last signed in.
     var multi = function (key, label, ph, opts) {
@@ -440,7 +524,7 @@
     var LAST = ['Any time', 'In the last 7 days', 'In the last 30 days', 'Not in the last 30 days', 'Never'];
     var lastSel = U.field({ label: 'Last signed in', input: miniSelect({ aria: 'Last signed in', value: st.fLast || 'Any time', isOpen: fo === 'fLast', open: 'rs:members:fo:' + (fo === 'fLast' ? '' : 'fLast'), items: LAST.map(function (o) { return [o, 'rsm:members:fLast=' + (o === 'Any time' ? '' : o) + '|fo=|saved=|emptyQuick=false', (st.fLast || 'Any time') === o]; }) }) });
     var everyday = multi('fStatus', 'Status', 'Any status', TYPES) + multi('fPos', 'Position', 'Any position', COLS.pos.opts) + multi('fCls', 'PNM class', 'Any PNM class', COLS.cls.opts) + lastSel;
-    var quick = [['qBounce', 'Email bounces'], ['q2fa', 'Two-step sign-in off']].map(function (x) {
+    var quick = [['qNoEmail', 'No email'], ['qBounce', 'Email bounces'], ['q2fa', 'Two-step sign-in off']].map(function (x) {
       return U.check(!!st[x[0]], x[1], null, 'rsm:members:' + x[0] + '=' + !st[x[0]] + '|saved=|emptyQuick=false');
     }).join('');
     var rowH = rows.map(function (f, i) {
@@ -626,6 +710,7 @@
   function overlays(ctx, st) {
     var ov = st.overlay, d = isD(ctx);
     if (!ov) return '';
+    if (ov === 'importmenu') return isP(ctx) ? SCR.sheet(ctx, { title: 'Import', body: '<div class="more-list">' + IMPORT_ITEMS.map(function (x) { return '<a href="#" class="menu-item" data-go="' + x[2] + '">' + I(x[1], 16) + '<span>' + esc(x[0]) + '</span></a>'; }).join('') + '</div>' }) : '';
     if (ov === 'invite' || ov === 'invite-member' || ov === 'invite-waiting') {
       var err = ov === 'invite-member' ? 'This email belongs to Jordan Lee. <a href="#" data-go="profile:jl">View profile</a>' : ov === 'invite-waiting' ? 'This email already has an invitation. Resend it from <a href="#" data-act="rs:members:tab:invitations">the invitation list</a>.' : null;
       // st.newPerson: someone not on the roster yet (Olivia Wong); otherwise Liam Patel, as before
@@ -673,7 +758,8 @@
     var items = [];
     if (withProfile) items.push({ t: 'View profile', icon: 'user', go: 'profile:' + id }, '-');
     items.push(o.google ? { t: 'Force password reset…', icon: 'key-round', disabled: true, note: 'Signs in with Google only' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' });
-    items.push({ t: 'Change sign-in email…', icon: 'mail', act: 'rs:profile:overlay:' + (o.google ? 'email-google' : 'email') }, '-');
+    if (OT_EMAIL[id] === '') items.push({ t: 'Add email…', icon: 'mail', act: 'rsm:members:overlay=add|who=' }, '-'); // never signed in: the invitation's Add email
+    else items.push({ t: 'Change sign-in email…', icon: 'mail', act: 'rs:profile:overlay:' + (o.google ? 'email-google' : 'email') }, '-');
     items.push({ t: 'Remove from chapter…', icon: 'user-minus', danger: true, act: 'rs:profile:overlay:remove' }, { t: 'Delete account…', icon: 'trash-2', danger: true, act: 'rs:profile:overlay:delete' });
     return items;
   }
@@ -848,7 +934,8 @@
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }
     if (ov === 'delete') {
-      var drows = U.fact('user-minus', 'Removed from the chapter', 'Leaves 1 position, comes off 3 sign-ups') + U.fact('trash-2', 'Personal details deleted', 'Contact details, address, birthday, photo, profile fields and Google connection') + U.fact('archive', 'Name kept', 'On past events, credit and payments');
+      var drows = U.fact('user-minus', 'Removed from the chapter', 'Leaves 1 position, comes off 3 sign-ups') + U.fact('trash-2', 'Personal details deleted', 'Contact details, address, birthday, photo, profile fields and Google connection') + U.fact('archive', 'Name kept', 'On past events, credit and payments') +
+        (st.blog ? U.fact('newspaper', 'Blog posts and comments stay', 'Shown as Former member. 2 drafts are deleted.') : ''); // st.blog: they posted or commented
       var typed = !!st.typed;
       var confirmF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Type <b>' + esc(name) + '</b> to confirm</span></div><div data-act="rs:profile:typed:true">' + U.input({ value: typed ? name : '', state: 'focus' }) + '</div></div>';
       return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name in the chapter’s history.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,

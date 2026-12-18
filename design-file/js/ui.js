@@ -203,7 +203,7 @@ window.U = (function () {
     return '<button type="button" class="bell' + (n ? '' : ' none') + '" aria-label="Notifications' + (n ? ', ' + (n > 99 ? '99+' : n) + ' new' : '') + '" data-go="notifications">' + I('bell', 16) + (n ? '<span class="badge"><span class="lt">' + (n > 99 ? '99+' : n) + '</span></span>' : '') + '</button>';
   }
   function chosen(o) {
-    return '<div class="chosen">' + o.lead + '<div class="row-main"><div class="row-title">' + esc(o.name) + '</div><div class="row-meta">' + esc(o.meta) + '</div>' + (o.meta2 ? '<div class="row-meta">' + esc(o.meta2) + '</div>' : '') + (o.err ? '<div class="f-err" style="margin-top:0">' + esc(o.err) + '</div>' : '') + '</div>' + btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + o.name }) + '</div>';
+    return '<div class="chosen">' + o.lead + '<div class="row-main"><div class="row-title">' + esc(o.name) + '</div><div class="row-meta">' + esc(o.meta) + '</div>' + (o.meta2 ? '<div class="row-meta">' + esc(o.meta2) + '</div>' : '') + (o.err ? '<div class="f-err" style="margin-top:0">' + esc(o.err) + '</div>' : '') + '</div>' + btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + o.name, act: o.act }) + '</div>';
   }
   function fileRow(o) {
     var thumb = o.bad ? '<span class="thumb bad">' + I('circle-alert', 16) + '</span>' : '<span class="thumb">' + I(o.icon || 'file-text', 16) + '</span>';
