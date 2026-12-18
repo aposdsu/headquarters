@@ -758,6 +758,53 @@ describe(
       ).toEqual([]);
     });
 
+    it("Confirm closing the last part of a linked set tells a member given the set's linked credit once, with both parts added together, a new notice after a reopening, and a member rejected on both nothing", async () => {
+      const w = await world();
+      await w.insert(w.s.featureSwitches, {
+        name: "linked-events",
+        state: "everyone",
+      });
+      await w.clearSwitches();
+      const [kept, rejected] = [await w.member(), await w.member()];
+      const credit = (hours: string) => ({
+        attendCredit: [{ requirementId: w.service, credit: hours }],
+      });
+      const first = await w.create(credit("1h"));
+      const second = await w.create(credit("2h"));
+      const linked = await w.events.linkEvents(w.db, w.as(w.organiser), {
+        eventIds: [first, second],
+        name: "Beach weekend",
+      });
+      expect(linked.ok, JSON.stringify(linked)).toBe(true);
+      w.clock.pinClock(w.at("2027-03-02T20:00"));
+      for (const id of [first, second]) {
+        await w.signUp(id, kept, rejected);
+        await w.decide(w.organiser, id, [
+          [kept, "approved"],
+          [rejected, "rejected"],
+        ]);
+      }
+      const added = async (m: Person) =>
+        ofKind(await w.notificationsOf(m), "credit-added");
+
+      await w.close(w.organiser, first);
+      await w.deliver();
+      expect(await added(kept), "one part closed").toEqual([]);
+
+      await w.close(w.organiser, second);
+      await w.deliver();
+      const [notice, ...more] = await added(kept);
+      expect(more).toEqual([]);
+      expect(sentence(notice)).toContain("Service 3h");
+      expect(await added(rejected)).toEqual([]);
+
+      w.clock.pinClock(w.at("2027-03-03T09:00"));
+      await w.reopen(w.organiser, second);
+      await w.close(w.organiser, second);
+      await w.deliver();
+      expect(await added(kept)).toHaveLength(2);
+    });
+
     it("Confirm credit added or removed by hand tells the member who it is for, once", async () => {
       const w = await world();
       const officer = await w.granted("add-credit-by-hand", "Priya Raman");
