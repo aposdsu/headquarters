@@ -63,6 +63,13 @@ class Refused extends Error {
   }
 }
 
+/** Runs one step of a save, throwing its refusal to undo the whole save. */
+async function step<T>(result: Promise<ActionResult<T>>) {
+  const r = await result;
+  if (!r.ok) throw new Refused(r);
+  return r;
+}
+
 /**
  * Saves General: the chapter's settings fields, then the logo when it
  * changed (`logoFileId` is a new upload, or null to remove the logo). One
@@ -80,11 +87,6 @@ export async function saveGeneral(input: unknown) {
   ) {
     return { ok: false, error: "not-found" } as const;
   }
-  const step = async <T>(result: Promise<ActionResult<T>>) => {
-    const r = await result;
-    if (!r.ok) throw new Refused(r);
-    return r;
-  };
   let saved: ActionResult<unknown>;
   try {
     saved = await db.transaction(async (tx) => {
@@ -194,24 +196,54 @@ export const moveField = async (input: unknown) => run(moveProfileField, input);
 export const removeField = async (input: unknown) =>
   run(deleteProfileField, input);
 
-/** Saves the waiting list's rows on Chapter settings › Events. */
-export const saveEvents = async (input: unknown) =>
-  run(saveWaitlistSettings, input);
-
 /** Saves the chapter's check-in settings. */
 export async function saveCheckIn(input: unknown) {
   return saveCheckInSettings(getDb(), await getRequestActor(), input);
 }
 
-export const saveVenmo = async (input: unknown) => run(setVenmoAccount, input);
-
-/** Saves the chapter's rules for events: chairs editing, and late cancels. */
-export async function saveEventSettings(input: {
-  chairsCanEditEvents: boolean;
-  cancelAfterStart: boolean;
-}) {
-  return run(changeChapterSettings, {
-    chairsCanEditEvents: input.chairsCanEditEvents,
-    cancelAfterStart: input.cancelAfterStart,
-  });
+/**
+ * Saves Chapter settings › Events: the waiting list's settings when the page
+ * sends them (only while its switch is on), then the chapter's rules for
+ * editing, cancelling and closing events. One transaction, so a refused hold
+ * saves nothing. changeChapterSettings isn't behind the events switch, so
+ * this screen's save checks it itself, and passes on only this screen's
+ * settings.
+ */
+export async function saveEvents(input: unknown) {
+  const {
+    waitlist,
+    chairsCanEditEvents,
+    cancelAfterStart,
+    closeNeedsApproval,
+  } = (input ?? {}) as Record<string, unknown>;
+  const db = getDb();
+  const actor = await getRequestActor();
+  if (
+    actor &&
+    !(await isOn(db, "events", await loadAccess(db, actor.memberId)))
+  ) {
+    return { ok: false, error: "not-found" } as const;
+  }
+  let saved: ActionResult<unknown>;
+  try {
+    saved = await db.transaction(async (tx) => {
+      if (waitlist !== undefined) {
+        await step(saveWaitlistSettings(tx, actor, waitlist));
+      }
+      return step(
+        changeChapterSettings(tx, actor, {
+          chairsCanEditEvents,
+          cancelAfterStart,
+          closeNeedsApproval,
+        }),
+      );
+    });
+  } catch (error) {
+    if (error instanceof Refused) return error.result;
+    throw error;
+  }
+  refresh();
+  return saved;
 }
+
+export const saveVenmo = async (input: unknown) => run(setVenmoAccount, input);

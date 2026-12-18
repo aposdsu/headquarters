@@ -1231,8 +1231,15 @@ const putOnList = (eventId: string, memberId: string) =>
 const attendance = async (eventId: string) =>
   (await getEvent(getDb(), eventId))!.attendance;
 
-const close = (eventId: string) =>
-  getDb().update(events).set({ closedAt: now() }).where(eq(events.id, eventId));
+// Closing with the chapter's second approval off sets both at once; a close
+// with only closed_at set is still waiting for approval, not Closed.
+const close = (eventId: string) => {
+  const at = now();
+  return getDb()
+    .update(events)
+    .set({ closedAt: at, closeApprovedAt: at })
+    .where(eq(events.id, eventId));
+};
 
 test("Confirm a member on an ended event's list submits a short summary, sees it waiting for approval, and can edit it", async ({
   browser,
@@ -1434,8 +1441,15 @@ test("Confirm a closed event shows Closed and no way to send or edit attendance"
     expect(sent.ok, JSON.stringify(sent)).toBe(true);
     await close(ev.id);
     await page.goto(`/events/${ev.id}`);
+    // The done label shows under the title and again with the event details.
+    const labels = MAIN(page)
+      .getByText("Closed", { exact: true })
+      .filter({ visible: true });
+    await expect(labels).toHaveCount(2);
     await expect(
-      MAIN(page).getByText("Closed", { exact: true }).filter({ visible: true }),
+      page
+        .getByRole("complementary", { name: "Event details" })
+        .getByText("Closed", { exact: true }),
     ).toBeVisible();
     await expect(control(page, "Submit attendance")).toHaveCount(0);
     await expect(control(page, "Edit attendance")).toHaveCount(0);

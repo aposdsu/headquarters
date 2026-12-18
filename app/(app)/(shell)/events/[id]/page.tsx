@@ -38,6 +38,7 @@ import {
   standingOf,
 } from "@/server/carpools";
 import { getChapterSettings } from "@/server/chapter-settings";
+import { canCloseEvent, closeState, membersCredited } from "@/server/closing";
 import {
   anyWayOn,
   canRunCheckIn,
@@ -102,6 +103,7 @@ import {
   type SignUpState,
   type WaitlistView,
 } from "./sign-up-actions";
+import { ReopenEvent } from "./close/reopen-event";
 import { FilesSection } from "./files-section";
 import { VolunteerButton } from "./volunteer-button";
 
@@ -149,6 +151,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     loadMemberNames(db, [
       ...(event.organiserId ? [event.organiserId] : []),
       ...(event.cancelled?.byId ? [event.cancelled.byId] : []),
+      ...(event.closedById ? [event.closedById] : []),
       ...event.chairIds,
       ...listed,
     ]),
@@ -181,6 +184,12 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
   const loadedAt = now();
+  // Closing: those who can close it get Close event once it ends, then
+  // Reopen event… once it's closed.
+  const closing = closeState(event);
+  const closer = !event.cancelled && canCloseEvent(access, event);
+  const credited =
+    closer && closing !== "open" ? await membersCredited(db, event.id) : 0;
   const window = signUpWindow(event, loadedAt);
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
   const signedUp = event.signedUpIds.includes(access.memberId);
@@ -222,8 +231,18 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // Someone already on the list keeps their spot, and can still leave it,
   // after who can sign up changes.
   const mayJoin = mayJoinEvent(access, event);
+  const closedBy = event.closedById ? names.get(event.closedById) : null;
   const state: SignUpState = event.closedAt
-    ? { window: "closed" }
+    ? {
+        window: "closed",
+        waiting: closing === "waiting",
+        under:
+          closing === "closed"
+            ? `Closed ${time(event.closedAt, "EEE, MMM d")}${closedBy ? ` by ${closedBy.name}` : ""}`
+            : signedUp && !closer
+              ? "Your hours and credit count once the close is approved."
+              : null,
+      }
     : !mayJoin && !signedUp
       ? { window: "not-allowed" }
       : window.state === "not-open"
@@ -336,8 +355,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     ) : null,
   );
 
+  const reopen = closer && closing !== "open" && (
+    <ReopenEvent
+      eventId={event.id}
+      closed={closing === "closed"}
+      credited={credited}
+    />
+  );
   // Under the facts on desktop, as the page's other actions.
-  const actions = (canVolunteer || editable || addButton || addMenu) && (
+  const actions = (canVolunteer ||
+    editable ||
+    addButton ||
+    addMenu ||
+    reopen) && (
     <div className="flex flex-col gap-2 lg:order-3">
       {calendarActions}
       {canVolunteer && <VolunteerButton id={event.id} title={event.title} />}
@@ -361,6 +391,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           }}
         />
       )}
+      {/* Where Delete goes: last of the actions on desktop, under the
+          page's last box elsewhere. */}
+      {reopen && <div className="hidden lg:contents">{reopen}</div>}
     </div>
   );
 
@@ -380,10 +413,13 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       title={event.title}
       width="list"
       sub={
-        (event.cancelled || event.changedAlone) && (
+        (event.cancelled || event.changedAlone || closing === "closed") && (
           <>
             {event.cancelled && (
               <StatusLabel variant="danger">Cancelled</StatusLabel>
+            )}
+            {closing === "closed" && (
+              <StatusLabel variant="done">Closed</StatusLabel>
             )}
             {event.changedAlone && (
               <StatusLabel>Changed for this date only</StatusLabel>
@@ -481,6 +517,15 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
                 forEveryone: mine?.noteForEveryone ?? false,
               }}
               checkIn={checkIn}
+              closing={
+                !closer
+                  ? null
+                  : closing === "waiting"
+                    ? "open-closing"
+                    : closing === "open" && loadedAt >= event.ends
+                      ? "close"
+                      : null
+              }
               riders={carpools?.riders ?? 0}
             />
           )}
@@ -536,6 +581,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             editable={manages}
             started={now() >= event.starts}
           />
+          {reopen && <div className="lg:hidden">{reopen}</div>}
         </div>
       </div>
       {/* The sticky bar's room at the end of the page. */}

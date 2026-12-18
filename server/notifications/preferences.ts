@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { eventChairs, events, notificationChoices } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
@@ -98,30 +99,38 @@ export async function shownKinds(
     isOn(db, "requirements", access),
   ]);
   const featureOn = { events: eventsOn, requirements: requirementsOn };
-  const runsAnEvent = eventsOn && (await organisesOrChairs(db, access));
+  const runs = eventsOn ? await organisesOrChairs(db, access) : null;
+  // Closes wait for approval only while the chapter asks for a second one.
+  const approving = (await getChapterSettings(db)).closeNeedsApproval;
   return SETTING_KINDS.filter((k) => {
     if (k.feature && !featureOn[k.feature]) return false;
+    if (k.id === "event-to-approve" && !approving) return false;
     if (!k.permission || can(access, k.permission)) return true;
     // Whoever can close an event: also its organiser and chairs, and anyone
-    // who can edit a calendar, since they organise its events.
-    return k.id === "event-to-close" && (runsAnEvent || editsACalendar(access));
+    // who can edit a calendar, since they organise its events. An event's
+    // organiser approves its close too, but never a chair.
+    if (k.id === "event-to-close") {
+      return runs !== null || editsACalendar(access);
+    }
+    return k.id === "event-to-approve" && runs === "organiser";
   }).map((k) => k.id);
 }
 
+/** Whether the member organises an event, else chairs one, else neither. */
 async function organisesOrChairs(
   db: Database,
   { memberId }: Access,
-): Promise<boolean> {
+): Promise<"organiser" | "chair" | null> {
   const [organised] = await db
     .select({ id: events.id })
     .from(events)
     .where(eq(events.organiserMemberId, memberId))
     .limit(1);
-  if (organised) return true;
+  if (organised) return "organiser";
   const [chaired] = await db
     .select({ id: eventChairs.eventId })
     .from(eventChairs)
     .where(eq(eventChairs.memberId, memberId))
     .limit(1);
-  return Boolean(chaired);
+  return chaired ? "chair" : null;
 }

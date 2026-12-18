@@ -1,17 +1,18 @@
+import { formatDuration } from "@/lib/duration";
+import { minutesOf } from "@/lib/waking-hours";
 import { getChapterSettings } from "@/server/chapter-settings";
+import { waitingCloses } from "@/server/closing";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { getWaitlistSettings } from "@/server/waitlist";
-import { formatDuration } from "@/lib/duration";
-import { minutesOf } from "@/lib/waking-hours";
 import { NoPermission } from "../../frame";
 import { EventsForm } from "./events-form";
 
-// Settings › Chapter › Events: rules for every event in the chapter. Editing
-// and cancelling always; the waiting list's rows only while its switch is on.
+// Settings › Chapter › Events: rules for every event in the chapter. The
+// waiting list's section shows only while its own switch is on.
 export const instant = false;
 export default async function EventSettingsPage() {
   await requireFeature("events");
@@ -20,23 +21,26 @@ export default async function EventSettingsPage() {
     return <NoPermission />;
   }
   const db = getDb();
-  const [{ chairsCanEditEvents, cancelAfterStart }, waitlist, waitlistOn] =
+  const [waitingList, { askFirst, holdHours, waking }, settings, waiting] =
     await Promise.all([
-      getChapterSettings(db),
-      getWaitlistSettings(db),
       isOn(db, "waiting-list", access),
+      getWaitlistSettings(db),
+      getChapterSettings(db),
+      waitingCloses(db),
     ]);
   return (
     <EventsForm
-      waitlist={waitlistOn}
       saved={{
-        chairsCanEditEvents,
-        cancelAfterStart,
-        askFirst: waitlist.askFirst,
-        hold: formatDuration(Math.round(waitlist.holdHours * 60)),
-        start: minutesOf(waitlist.waking.start),
-        end: minutesOf(waitlist.waking.end),
+        askFirst,
+        hold: formatDuration(Math.round(holdHours * 60)),
+        start: minutesOf(waking.start),
+        end: minutesOf(waking.end),
+        chairsCanEditEvents: settings.chairsCanEditEvents,
+        cancelAfterStart: settings.cancelAfterStart,
+        closeNeedsApproval: settings.closeNeedsApproval,
       }}
+      waitingList={waitingList}
+      waiting={waiting}
     />
   );
 }

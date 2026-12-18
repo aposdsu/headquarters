@@ -51,6 +51,8 @@ const KEYS = [
   "senderName",
   "chairsCanEditEvents",
   "cancelAfterStart",
+  "closeNeedsApproval",
+  "chairCredit",
 ].sort();
 
 async function world() {

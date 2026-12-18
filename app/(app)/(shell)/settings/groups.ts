@@ -247,11 +247,13 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   if (on("events") && can(access, "change-chapter-settings")) {
-    const askFirst =
-      on("waiting-list") && (await getWaitlistSettings(db)).askFirst;
+    const { askFirst } = await getWaitlistSettings(db);
+    // The settings that are on, by short name, in the page's order, then
+    // late cancels.
     const turnedOn = [
       settings.chairsCanEditEvents && "Chairs can edit",
-      askFirst && "Ask me first",
+      on("waiting-list") && askFirst && "Ask me first",
+      settings.closeNeedsApproval && "Closing needs approval",
       settings.cancelAfterStart && "Late cancels",
     ].filter(Boolean);
     groups.push({
@@ -260,9 +262,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       label: "Events",
       href: "/settings/chapter/events",
       icon: "calendar-check",
-      summary: turnedOn.length
-        ? turnedOn.join(" · ")
-        : "Nothing extra turned on",
+      summary: turnedOn.join(" · ") || "Nothing extra turned on",
     });
   }
   if (can(access, "change-permissions")) {
