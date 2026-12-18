@@ -4,10 +4,15 @@ import { appName, getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { groupEmails, members } from "../db/schema.ts";
 import type { GoogleDeps } from "../google/client.ts";
-import { andList, audienceNames, groupEmailKey } from "../group-email.ts";
+import {
+  emailHtml,
+  FIRST_NAME,
+  groupEmailFooter,
+} from "../../lib/group-email.ts";
+import { audienceNames, groupEmailKey } from "../group-email.ts";
 import type { Handlers } from "../jobs/outbox.ts";
 import { memberName, shownFirstName } from "../members/name.ts";
-import { escapeHtml, sendEmails, type Email } from "./send.ts";
+import { sendEmails, type Email } from "./send.ts";
 
 // The copies of a group email: one per member, from HQ's sending account, with
 // their first name filled in and replies going to the officer who wrote it.
@@ -20,29 +25,6 @@ export const groupEmailPayload = z.object({
   id: z.uuid(),
   memberIds: z.array(z.uuid()),
 });
-
-const FIRST_NAME = /\{first name\}/g;
-
-// The editor's elements in the email's own styles, inline, as mail apps need.
-const STYLES: Record<string, string> = {
-  p: "margin:0 0 16px",
-  h3: "margin:0 0 16px;font-size:20px;line-height:28px;font-weight:600",
-  ul: "margin:0 0 16px;padding-left:24px",
-  ol: "margin:0 0 16px;padding-left:24px",
-  table: "margin:0 0 16px;border-collapse:collapse",
-  th: "border:1px solid #D1D9E0;padding:4px 8px;text-align:left",
-  td: "border:1px solid #D1D9E0;padding:4px 8px",
-  img: "max-width:100%;height:auto",
-  a: "color:#0969DA;text-decoration:underline",
-};
-
-/** The saved message's HTML with the email's styles on each element. */
-export function emailHtml(body: string): string {
-  return body.replace(
-    /<(p|h3|ul|ol|table|th|td|img|a)(?=[\s>])/g,
-    (tag, name: string) => `${tag} style="${STYLES[name]}"`,
-  );
-}
 
 const decode = (s: string) =>
   s
@@ -88,27 +70,17 @@ export function groupEmailCopy(input: {
   audience: string[];
   app: string;
 }): Email {
-  const { to, subject, body, sender, audience, app } = input;
-  const reach = sender ? `Reply to reach ${sender.firstName}.` : "";
-  const footer = [
-    `${sender?.name ?? "An officer"} sent this${
-      audience.length ? ` to ${andList(audience)}` : ""
-    } through ${app}.`,
-    reach,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const { to, subject, body, sender } = input;
   return {
     kind: GROUP_EMAIL_KIND,
     to: { name: to.name, address: to.address },
     subject,
-    // A function, so a "$" in a name is never read as a replacement pattern.
-    html: emailHtml(body).replace(FIRST_NAME, () => escapeHtml(to.firstName)),
-    text: emailText(body).replace(FIRST_NAME, () => to.firstName),
+    html: emailHtml(body, to.firstName),
+    text: emailText(body).replaceAll(FIRST_NAME, () => to.firstName),
     ...(sender?.email
       ? { replyTo: `"${sender.name.replace(/["\\]/g, "")}" <${sender.email}>` }
       : {}),
-    footer,
+    footer: groupEmailFooter(input),
   };
 }
 

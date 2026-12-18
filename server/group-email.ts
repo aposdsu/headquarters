@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 import { audienceReader } from "./audience.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -51,6 +52,7 @@ export type GroupAudience = z.input<typeof groupAudience>;
 export type Covered = {
   id: string;
   name: string;
+  initials: string;
   firstName: string;
   email: string;
   bounced: boolean;
@@ -112,6 +114,7 @@ export async function coveredMembers(
     .map((r) => ({
       id: r.id,
       name: memberName(r),
+      initials: memberInitials(r),
       firstName: shownFirstName(r),
       email: r.email!,
       bounced: r.bouncedAt !== null,
@@ -119,21 +122,64 @@ export async function coveredMembers(
     .sort((x, y) => x.name.localeCompare(y.name));
 }
 
-/** How many an audience covers now, and who in it won't get a copy because their email bounces. */
+export type Recipient = { name: string; firstName: string; email: string };
+
+/**
+ * How many an audience covers now, who in it won't get a copy because their
+ * email bounces, and the first few who will, for the preview.
+ */
 export async function groupEmailPreview(
   db: Database,
   access: Access,
   audience: GroupAudience,
-): Promise<{ count: number; bounced: { memberId: string; name: string }[] }> {
-  if (!(await allowed(db, access))) return { count: 0, bounced: [] };
+): Promise<{
+  count: number;
+  bounced: { memberId: string; name: string }[];
+  sample: Recipient[];
+}> {
+  if (!(await allowed(db, access)))
+    return { count: 0, bounced: [], sample: [] };
   const covered = await coveredMembers(db, access, audience);
   return {
     count: covered.length,
     bounced: covered
       .filter((m) => m.bounced)
       .map((m) => ({ memberId: m.id, name: m.name })),
+    // ponytail: the preview steps through these only; more never helps.
+    sample: covered
+      .filter((m) => !m.bounced)
+      .slice(0, 20)
+      .map(({ name, firstName, email }) => ({ name, firstName, email })),
   };
 }
+
+/** What New email needs: the picker's rows, and who it comes from and goes back to. */
+export async function groupEmailForm(db: Database, access: Access) {
+  const [choices, settings, [me]] = await Promise.all([
+    groupEmailChoices(db, access),
+    getChapterSettings(db),
+    db
+      .select({
+        firstName: members.firstName,
+        preferredFirstName: members.preferredFirstName,
+        lastName: members.lastName,
+        email: members.email,
+      })
+      .from(members)
+      .where(eq(members.id, access.memberId)),
+  ]);
+  return {
+    choices,
+    app: appName(settings),
+    sendingEmail: settings.sendingEmail,
+    sender: {
+      name: memberName(me!),
+      firstName: shownFirstName(me!),
+      email: me!.email ?? "",
+    },
+  };
+}
+export type GroupEmailFormData = Awaited<ReturnType<typeof groupEmailForm>>;
 
 /** One of the picker's rows: a saved filter, account type, group or position, with how many it covers now. */
 export type GroupChoice = {
@@ -212,12 +258,6 @@ export async function groupEmailChoices(
     })),
   ];
 }
-
-/** "A, B and C". */
-export const andList = (words: string[]) =>
-  words.length > 1
-    ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
-    : (words[0] ?? "");
 
 /** The names of who each email went to, in the picker's order, by email id. */
 export async function audienceNames(
@@ -347,7 +387,12 @@ export type GroupEmailPage = SentEmail & {
   heldUntil: Date | null;
   /** The sending account's Google connection is broken. */
   cantSend: boolean;
-  skipped: { memberId: string; name: string; email: string }[];
+  skipped: {
+    memberId: string;
+    name: string;
+    initials: string;
+    email: string;
+  }[];
 };
 
 /**
@@ -397,7 +442,12 @@ export async function getGroupEmail(
           })
         )
           .filter((m) => m.bounced)
-          .map((m) => ({ memberId: m.id, name: m.name, email: m.email }))
+          .map((m) => ({
+            memberId: m.id,
+            name: m.name,
+            initials: m.initials,
+            email: m.email,
+          }))
       : [];
   const [held] = await db
     .select({ until: emailSends.heldUntil })

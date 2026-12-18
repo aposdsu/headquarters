@@ -5,6 +5,7 @@ import {
   Check,
   CircleAlert,
   IdCard,
+  ListFilter,
   Search,
   Users,
   X,
@@ -30,15 +31,20 @@ export type PickableMember = {
   /** The second line: "Fall 2025 · Active". */
   detail: string;
   /** For a picker of more than members: what it is. Members when left out. */
-  kind?: PickableKind;
+  kind?: Kind;
   /** Shown but can't be chosen; `detail` says why. */
   disabled?: boolean;
+  /** A third line once chosen, such as the account types one includes. */
+  note?: string;
 };
 
 export type PickableKind = "account-type" | "group" | "position" | "member";
+/** What the picker can offer: those, and the officer's saved filters. */
+type Kind = PickableKind | "saved-filter";
 
 // The results' headings, in their order, when a picker offers more than members.
-const KINDS: { kind: PickableKind; heading: string }[] = [
+const KINDS: { kind: Kind; heading: string }[] = [
+  { kind: "saved-filter", heading: "Your saved filters" },
   { kind: "account-type", heading: "Account types" },
   { kind: "group", heading: "Groups" },
   { kind: "position", heading: "Positions" },
@@ -72,7 +78,9 @@ function PickAvatar({
           ? Briefcase
           : kind === "account-type"
             ? IdCard
-            : Users
+            : kind === "saved-filter"
+              ? ListFilter
+              : Users
       }
       size={small ? 24 : 32}
       className={small ? undefined : "lg:size-6"}
@@ -99,7 +107,11 @@ export function MemberSearch({
   single = false,
   placeholder = "Search members",
   noMatch = (search) => `No members match "${search}".`,
+  summary,
+  initialSearch = "",
 }: {
+  /** A line pinned to the bottom of the popover, such as what's chosen covers. */
+  summary?: string;
   members: PickableMember[];
   chosen: string[];
   onToggle: (id: string) => void;
@@ -115,12 +127,15 @@ export function MemberSearch({
   autoFocus?: boolean;
   /** Whether the results show (always, outside the popover). */
   open?: boolean;
-  onOpen?: () => void;
+  /** Asked for on typing and arrow keys, with what's typed. */
+  onOpen?: (search: string) => void;
+  /** What the search starts with, as when typing in the field opened a sheet. */
+  initialSearch?: string;
   onClose?: () => void;
   /** Results in a popover under the field rather than in the flow. */
   floating?: boolean;
 }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [active, setActive] = useState(0);
   const listId = useId();
   const needle = search.trim().toLocaleLowerCase();
@@ -162,7 +177,7 @@ export function MemberSearch({
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      onOpen?.();
+      onOpen?.(search);
       const step = e.key === "ArrowDown" ? 1 : -1;
       setActive((a) => Math.min(Math.max(a + step, 0), shown.length - 1));
     } else if (e.key === "Enter" && open && shown[active]) {
@@ -212,6 +227,13 @@ export function MemberSearch({
               role="option"
               aria-selected={picked}
               aria-disabled={m.disabled || undefined}
+              // A grouping is named by its name; its line is only its size.
+              aria-label={kindOf(m) === "member" ? undefined : m.name}
+              aria-describedby={
+                kindOf(m) === "member" || !m.detail
+                  ? undefined
+                  : `${optionId(i)}-detail`
+              }
               // Keeps focus in the field, so typing carries on after a click.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => !m.disabled && onToggle(m.id)}
@@ -243,6 +265,7 @@ export function MemberSearch({
                 </span>
                 {m.detail && (
                   <span
+                    id={`${optionId(i)}-detail`}
                     className={cn("block truncate text-fg-muted", TYPE.small)}
                   >
                     {m.detail}
@@ -267,6 +290,16 @@ export function MemberSearch({
             </p>
           )}
         </div>
+      )}
+      {floating && summary && (
+        <p
+          className={cn(
+            "sticky bottom-0 border-t border-border-muted bg-canvas-subtle px-4 py-2 text-fg-muted",
+            TYPE.small,
+          )}
+        >
+          {summary}
+        </p>
       )}
     </div>
   );
@@ -295,7 +328,7 @@ export function MemberSearch({
           onChange={(e) => {
             setSearch(e.target.value);
             setActive(0);
-            onOpen?.();
+            onOpen?.(e.target.value);
           }}
           onKeyDown={key}
           className={cn(fieldClass(), "pl-9")}
@@ -317,9 +350,12 @@ export function MemberPicker({
   chosenDetail = false,
   placeholder,
   errors,
+  summary,
 }: {
   /** A chosen one that's a problem, by id, shown on its row. */
   errors?: Record<string, string>;
+  /** In place of "3 chosen" under the results: "3 chosen · Covers 70 members". */
+  summary?: string;
   members: PickableMember[];
   chosen: string[];
   onChange: (ids: string[]) => void;
@@ -334,6 +370,7 @@ export function MemberPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [typed, setTyped] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const toggle = (id: string) =>
     onChange(
@@ -358,6 +395,7 @@ export function MemberPicker({
         onPointerDownCapture={(e) => {
           if (window.matchMedia(PHONE).matches) {
             e.preventDefault();
+            setTyped("");
             setSheet(true);
           }
         }}
@@ -370,9 +408,16 @@ export function MemberPicker({
           noMatchHint={noMatchHint}
           placeholder={placeholder}
           open={open}
-          onOpen={() => !window.matchMedia(PHONE).matches && setOpen(true)}
+          onOpen={(typed) => {
+            if (!window.matchMedia(PHONE).matches) return setOpen(true);
+            // Typing in the field (a keyboard on a phone) carries on in the sheet.
+            setTyped(typed);
+            setSheet(true);
+          }}
           onClose={() => setOpen(false)}
           floating
+          summary={summary}
+          key={sheet ? "away" : "here"}
         />
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>
@@ -380,7 +425,7 @@ export function MemberPicker({
           title={title}
           className="h-[90dvh] md:h-auto"
           footer={
-            <PickerFooter count={chosen.length}>
+            <PickerFooter count={chosen.length} summary={summary}>
               <Button variant="primary" onClick={() => setSheet(false)}>
                 Done
               </Button>
@@ -394,6 +439,7 @@ export function MemberPicker({
             label={label}
             noMatchHint={noMatchHint}
             placeholder={placeholder}
+            initialSearch={typed}
             autoFocus
           />
         </DialogContent>
@@ -411,9 +457,11 @@ export function MemberPicker({
 /** "1 chosen", then the picker's buttons. */
 export function PickerFooter({
   count,
+  summary,
   children,
 }: {
   count: number;
+  summary?: string;
   children: ReactNode;
 }) {
   return (
@@ -424,7 +472,7 @@ export function PickerFooter({
           TYPE.small,
         )}
       >
-        {count} chosen
+        {summary ?? `${count} chosen`}
       </span>
       {children}
     </div>
@@ -474,6 +522,11 @@ export function ChosenList({
             ) : (
               <span className={cn("block text-fg-muted", TYPE.small)}>
                 {detail || m.kind ? m.detail : "Member"}
+              </span>
+            )}
+            {m.note && (
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {m.note}
               </span>
             )}
           </span>

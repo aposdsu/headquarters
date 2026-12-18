@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { messageProblem } from "../../lib/group-email.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
 import { groupEmailAudiences, groupEmails } from "../db/schema.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
@@ -12,21 +13,6 @@ import { queueSideEffect } from "../jobs/outbox.ts";
 import { listSavedFilters } from "../members/saved-filters.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { defineAction, NotFound } from "./define.ts";
-
-/** The message's words, without its markup. */
-const wordsOf = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;| /g, " ")
-    .trim();
-
-/** The first word in braces HQ doesn't fill in, such as "{name}". */
-export function unknownBraces(html: string): string | null {
-  for (const m of wordsOf(html).matchAll(/\{[^{}]*\}/g)) {
-    if (m[0] !== "{first name}") return m[0];
-  }
-  return null;
-}
 
 const input = z
   .object({
@@ -60,19 +46,9 @@ const input = z
         message: "Add a subject.",
       });
     }
-    const unknown = unknownBraces(v.body);
-    if (!wordsOf(v.body)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["body"],
-        message: "Write a message.",
-      });
-    } else if (unknown) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["body"],
-        message: `HQ only fills in {first name}. Change or remove ${unknown}.`,
-      });
+    const problem = messageProblem(v.body);
+    if (problem) {
+      ctx.addIssue({ code: "custom", path: ["body"], message: problem });
     }
   });
 
