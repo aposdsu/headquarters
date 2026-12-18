@@ -1,4 +1,5 @@
 import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { reachesMember, type Reacher } from "./audience.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
@@ -80,16 +81,16 @@ export async function listOnboardingFields(
   return (await listProfileFields(db)).filter((f) => f.askDuringOnboarding);
 }
 
-/** Who is looking at a profile, as far as who-can-see is concerned. */
-export type ProfileViewer = {
-  memberId: string;
+/**
+ * Who is looking at a profile, as far as who-can-see is concerned: their
+ * access as audiences read it (their account type with every type it builds
+ * on, their groups and positions), and what the other choices need.
+ */
+export type ProfileViewer = Reacher & {
   /** Officers who manage the roster see every field and edit any profile. */
   managesRoster: boolean;
   /** Holds a position in the executive board today. */
   isOfficer: boolean;
-  accountTypeId: string | null;
-  groupIds: string[];
-  positionIds: string[];
 };
 
 export async function profileViewer(
@@ -109,9 +110,11 @@ export async function profileViewer(
     : [];
   return {
     memberId: access.memberId,
+    isAdmin: access.isAdmin,
+    onExecutiveBoard: access.onExecutiveBoard,
     managesRoster: can(access, "manage-the-roster"),
     isOfficer: board.length > 0,
-    accountTypeId: access.accountTypeId,
+    accountTypeIds: access.accountTypeIds,
     groupIds: access.groupIds,
     positionIds: access.positionIds,
   };
@@ -146,15 +149,8 @@ export function canSee(
       return viewer.isOfficer;
     case "private":
       return false;
-    case "some": {
-      const a = field.audience;
-      return (
-        (!!viewer.accountTypeId &&
-          a.accountTypeIds.includes(viewer.accountTypeId)) ||
-        viewer.groupIds.some((id) => a.groupIds.includes(id)) ||
-        viewer.positionIds.some((id) => a.positionIds.includes(id))
-      );
-    }
+    case "some":
+      return reachesMember(viewer, field.audience);
   }
 }
 
