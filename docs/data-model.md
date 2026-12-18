@@ -55,7 +55,7 @@ Grants, feature switches, tasks, events, profile fields and announcements all sa
 | Stored as | Tables | Worked out by |
 |---|---|---|
 | One row per target, `num_nonnulls(account_type_id, group_id, position_id, member_id) = 1` | `grants`, `feature_switch_audience`, `task_audiences` | Tasks: `server/audience.ts` (`reachedMembers`, `rowsReaching`). Grants: `server/permissions/check.ts` and `server/roles.ts` `audiences`. Switches: `server/features/store.ts` `loadAudience` |
-| jsonb `{ accountTypeIds, groupIds, positionIds }`, null for everyone | `events.who_can_see`, `events.who_can_sign_up`, `profile_fields.audience` | Events and free time: `server/audience.ts` (`reachesMember`, `reachedMembers`, `loadReach`) with `lib/audience.ts` for the event form. Profile fields: `server/profile-fields.ts` `canSee`, until it moves |
+| jsonb `{ accountTypeIds, groupIds, positionIds }`, null for everyone | `events.who_can_see`, `events.who_can_sign_up`, `profile_fields.audience` | Events and free time: `server/audience.ts` (`reachesMember`, `reachedMembers`, `loadReach`) with `lib/audience.ts` for the event form. Profile fields: `canSee` in `server/profile-fields.ts` decides "some people" with `reachesMember` |
 | jsonb tagged union with `kind` (everyone, executive board, account types, custom with members) | `announcements.audience` | `server/audience.ts` (`reachesMember`, `reachedMembers`) |
 
 The plan from here:
