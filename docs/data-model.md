@@ -884,7 +884,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 - **Tables read:** `events`, `event_sign_ups`, `event_attendance_decisions`.
 - **Tables added:** none.
 - **Server functions:** none.
-- **Queries:** the calendar views' event read (from #119) adds `cancelledAt`, and for the member's past sign-ups `attendance`: 'attended' (decision approved), 'didnt-attend' (closed without an approved decision) or null (not closed).
+- **Queries:** the calendar views' event read (from #119) adds `cancelledAt`, and for the member's past sign-ups `attendance`: 'attended' (decision approved), 'excused' (decision excused), 'didnt-attend' (closed without either) or null (not closed, a close still waiting for its second approval included).
 - **Routes:** `/events` views.
 
 ### Data and API: milestone 3
