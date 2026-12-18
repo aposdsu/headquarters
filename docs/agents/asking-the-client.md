@@ -4,8 +4,9 @@ Only the PM asks, and only when there is no standard answer and the trade-off is
 
 Engineering calls are never client questions, and asking them wastes the client's time. The client is the client, not a consultant on engineering. That includes:
 - build order and dependencies between tickets;
-- which tickets to build next, and swapping a blocked ticket for the one it waits on;
-- starting tickets as their blockers merge;
+- which tickets to build next, and which ticket builds on which open PR;
+- starting tickets on the branch of the open PR they rely on, without waiting for it to merge;
+- dismissing a scanner alert that the tech lead and the Reviewer Agent have each traced as a false positive, with the trace linked in the dismissal;
 - the model and effort each agent runs on;
 - the order PRs land in;
 - deleting or resetting anything that isn't live: test and development tables and databases, seed data, fixtures, previews, caches, branches and worktrees. The engineer or tech lead decides, takes a backup first when it's cheap, and mentions it in the PR.
