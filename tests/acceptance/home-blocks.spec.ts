@@ -267,6 +267,10 @@ async function moveWithMenu(
 
 /** Presses the handle with the mouse and drags it onto where `onto` is. */
 async function drag(page: Page, handle: Locator, onto: Locator) {
+  // On a phone the sheet is still sliding in when it first shows; hovering
+  // waits until the handle has stopped moving, so the boxes read next are the
+  // final ones.
+  await handle.hover();
   const from = (await handle.boundingBox())!;
   const to = (await onto.boundingBox())!;
   const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
@@ -920,8 +924,12 @@ async function eventsWorld() {
 
 const linkTo = (scope: Locator, title: string) =>
   scope.getByRole("link", { name: new RegExp(title) });
+// The link inside a row is looked for from the row, so it is built from the
+// page and not from the block the row is in.
 const rowOf = (scope: Locator, title: string) =>
-  scope.getByRole("listitem").filter({ has: linkTo(scope, title) });
+  scope.getByRole("listitem").filter({
+    has: scope.page().getByRole("link", { name: new RegExp(title) }),
+  });
 
 test("Confirm My upcoming events lists what the member is signed up for that hasn't ended, soonest first, each row a link to its event with a Signed up label, and leaves out the rest", async ({
   context,
