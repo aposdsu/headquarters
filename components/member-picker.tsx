@@ -351,7 +351,10 @@ export function MemberPicker({
   placeholder,
   errors,
   summary,
+  inDialog = false,
 }: {
+  /** In a dialog: no second sheet on phones, the results open under the field. */
+  inDialog?: boolean;
   /** A chosen one that's a problem, by id, shown on its row. */
   errors?: Record<string, string>;
   /** In place of "3 chosen" under the results: "3 chosen · Covers 70 members". */
@@ -393,7 +396,7 @@ export function MemberPicker({
         ref={box}
         // On phones the field opens the sheet instead of a popover.
         onPointerDownCapture={(e) => {
-          if (window.matchMedia(PHONE).matches) {
+          if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
             setTyped("");
             setSheet(true);
@@ -409,7 +412,8 @@ export function MemberPicker({
           placeholder={placeholder}
           open={open}
           onOpen={(typed) => {
-            if (!window.matchMedia(PHONE).matches) return setOpen(true);
+            if (inDialog || !window.matchMedia(PHONE).matches)
+              return setOpen(true);
             // Typing in the field (a keyboard on a phone) carries on in the sheet.
             setTyped(typed);
             setSheet(true);

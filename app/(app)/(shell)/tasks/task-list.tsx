@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleCheck, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,6 +23,8 @@ export type TaskRowView = {
   /** "Due Fri, Mar 19". */
   meta: string;
   state: TaskState;
+  /** Ticks itself off, so its row has no checkbox. */
+  auto?: boolean;
 };
 
 type TabValue = "todo" | "done" | "closed";
@@ -96,18 +98,35 @@ export function TaskTabs({
               key={t.id}
               task={t}
               lead={
-                <Checkbox
-                  label={t.title}
-                  checked={ticked[t.id] ?? t.state === "done"}
-                  onCheckedChange={(done) => void change(t, done)}
-                  disabled={t.state === "closed"}
-                />
+                t.auto ? (
+                  <AutoLead done={t.state === "done"} />
+                ) : (
+                  <Checkbox
+                    label={t.title}
+                    checked={ticked[t.id] ?? t.state === "done"}
+                    onCheckedChange={(done) => void change(t, done)}
+                    disabled={t.state === "closed"}
+                  />
+                )
               }
             />
           ))
         )}
       </ul>
     </>
+  );
+}
+
+/** A task done automatically: its mark, or a check once it's done. */
+function AutoLead({ done }: { done: boolean }) {
+  return done ? (
+    <CircleCheck role="img" aria-label="Done" className="size-4 text-done-fg" />
+  ) : (
+    <Zap
+      role="img"
+      aria-label="Done automatically"
+      className="size-4 text-fg-muted"
+    />
   );
 }
 
