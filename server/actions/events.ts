@@ -43,12 +43,12 @@ import {
   type EventAudience,
 } from "../db/schema.ts";
 import { audienceKeys, outsideWhoCanSee } from "../../lib/audience.ts";
+import { loadReach } from "../audience.ts";
 import {
   EVENT_CANCELLED_KIND,
   eventCancelledKey,
 } from "../email/event-cancelled.ts";
 import {
-  audienceReach,
   canEditEvent,
   canSeeEvent,
   mayJoinEvent,
@@ -322,7 +322,7 @@ async function audiences(
     whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
       ? []
       : outsideWhoCanSee(
-          await audienceReach(tx, (await termForToday(tx))?.id ?? null),
+          await loadReach(tx, (await termForToday(tx))?.id ?? null),
           whoCanSee,
           whoCanSignUp,
         );

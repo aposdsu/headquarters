@@ -21,11 +21,13 @@
   // The organiser's screen. st.mode: live | online | closed | full ; st.overlay: manual (check someone in by hand)
   S.checkinScreen = function (ctx, st) {
     st = st || {};
-    var mode = st.mode || 'live', online = mode === 'online', qs = ctx.size === 'phone' ? 288 : 320;
+    // The typed code shows only when the event offers it (Kingsley, 2026-12-17: the organiser chooses on the event form). st.typed
+    // false: an online event without it; st.typed true: an in-person event that offers it.
+    var mode = st.mode || 'live', online = mode === 'online', typed = st.typed != null ? st.typed === true || st.typed === 'true' : online, qs = ctx.size === 'phone' ? 288 : 320;
     // Full screen: the code as large as the screen allows, min(100vw - 64px, 100vh - 160px) (the frame's own width and height here).
-    if (mode === 'full') { var W = { phone: 390, tablet: 768, desktop: 1280 }[ctx.size], Hh = SCR.VH[ctx.size]; qs = Math.min(W - 64, Hh - 160 - (online ? 120 : 0)); }
+    if (mode === 'full') { var W = { phone: 390, tablet: 768, desktop: 1280 }[ctx.size], Hh = SCR.VH[ctx.size]; qs = Math.min(W - 64, Hh - 160 - (typed ? 120 : 0)); }
     var code = '<section class="box ci-code">' + bigQR(qs) + '<div class="ci-timer" style="width:' + qs + 'px" role="progressbar" aria-label="Time until the code changes" aria-valuenow="12" aria-valuemin="0" aria-valuemax="20"><i style="width:60%"></i></div><div class="t-small muted tnum">New code in 12s</div>' +
-      (online ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at app.aposdsu.org/check-in.</p>' : '') + '</section>';
+      (typed ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at app.aposdsu.org/check-in.</p>' : '') + '</section>';
     if (mode === 'full') return { bare: true, body: '<div class="ci-full">' + U.btn('Close', { size: 'md', cls: 'ci-close', act: 'rs:checkin-screen:mode:live' }) + code + '</div>' };
     var times = ['1:58 PM', '1:55 PM', '1:51 PM', '1:47 PM', '1:44 PM', '1:40 PM'];
     var rows = people(6).map(function (m, i) {
@@ -35,7 +37,8 @@
     }).join('');
     var byHand = U.btn('Check someone in', { icon: 'user-plus', size: bsz(ctx), act: 'rs:checkin-screen:overlay:manual' });
     var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at 5:00 PM. You can still check people in by hand.', btn: '<div style="margin-top:16px">' + byHand + '</div>' }) }) : code;
-    var codeCol = codeBox + (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + byHand + '</div>');
+    var noCall = online && !typed && mode !== 'closed' ? U.flash('attention', 'Nobody can scan this over a call. Turn on the typed code in Edit event, or check people in by hand.', null, { extra: '<div style="margin-top:8px">' + U.btn('Edit event', { size: 'sm', act: 'ev:edit' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
+    var codeCol = noCall + codeBox + (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + byHand + '</div>');
     var listBox = U.box({ title: 'Checked in', counter: 6, aside: '14 of 20 signed up', body: rows });
     // Desktop: two columns under the header, the code box at its own width and the checked-in list filling the rest.
     var body = head(ctx, online ? ONLINE : EVENT, (mode === 'closed' ? 'Check-in closed at 5:00 PM' : 'Check-in closes at 5:00 PM')) +
@@ -51,12 +54,22 @@
   };
 
   // The member's sheet from the event page's Check in. st.online
+  // st.online (its only location is a call link) ; st.typed (the event offers the typed code: at an online event unless false)
   function ciSheet(ctx, st) {
-    var body = st.online
-      ? '<p>Type the code from the organiser’s screen.</p><div style="margin-top:16px">' + U.field({ label: 'Code', inp: { mono: true, ph: '6 letters and numbers', state: 'focus' } }) + '</div>'
-      : '<p>Scan the code on the organiser’s phone with your camera.</p><div class="ci-scan">' + I('qr-code', 64) + '</div>';
-    if (!st.online) body += '<div class="set-div"></div><p class="t-small muted" style="margin-bottom:8px">Can’t scan it?</p>' + U.btn('Send a photo instead', { icon: 'camera', full: true, size: 'lg', go: 'checkin-photo' });
-    var foot = st.online ? (isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Check in', { v: 'primary', act: 'toast:Checked in.' }) : U.btn('Check in', { v: 'primary', size: 'lg', act: 'toast:Checked in.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' })) : null;
+    var typed = st.typed != null ? st.typed === true || st.typed === 'true' : !!st.online, field = U.field({ label: 'Code', inp: { mono: true, ph: '6 letters and numbers', state: st.online ? 'focus' : '' } });
+    var checkBtn = function (full) { return U.btn('Check in', { v: 'primary', size: isD(ctx) && !full ? 'md' : 'lg', full: full, act: 'toast:Checked in.' }); };
+    var close = function (v) { return U.btn(v, { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }); };
+    var body, foot = null;
+    if (st.online && !typed) {
+      body = '<p>The organiser checks people in by hand at this event.</p>'; foot = close('Close');
+    } else if (st.online) {
+      body = '<p>Type the code from the organiser’s screen.</p><div style="margin-top:16px">' + field + '</div>';
+      foot = isD(ctx) ? close('Cancel') + checkBtn() : checkBtn() + close('Cancel');
+    } else {
+      body = '<p>Scan the code on the organiser’s phone with your camera.</p><div class="ci-scan">' + I('qr-code', 64) + '</div>' +
+        (typed ? '<div class="set-div"></div><p class="t-item ci-typedh">Can’t scan it, or on the call?</p><p class="t-small muted" style="margin-bottom:8px">Type the code from the organiser’s screen.</p>' + field + '<div style="margin-top:12px">' + checkBtn(true) + '</div>' : '') +
+        '<div class="set-div"></div><p class="t-small muted" style="margin-bottom:8px">Can’t scan it?</p>' + U.btn('Send a photo instead', { icon: 'camera', full: true, size: 'lg', go: 'checkin-photo' });
+    }
     return SCR.modal(ctx, { title: 'Check in', body: body, foot: foot, stack: true });
   }
   window.CHECKIN = { sheet: ciSheet };
@@ -103,7 +116,7 @@
     if (g === 'Money') {
       form = U.field({ label: 'Venmo account', hint: 'Members pay store orders here. Start with @.', inp: { value: '@apo-sdsu' } });
     } else {
-      form = '<div class="field"><div class="f-label">Ways to check in</div>' + U.check(true, 'Scan a QR code (checks location)') + U.check(true, 'Send a photo') + U.check(true, 'Type the code at online events') + '</div>' +
+      form = '<div class="field"><div class="f-label">Ways to check in</div>' + U.check(true, 'Scan a QR code (checks location)') + U.check(true, 'Send a photo') + U.check(true, 'Type the code (each event chooses)', 'Off: the event form doesn’t offer it.') + '</div>' +
         U.field({ label: 'How near counts', hint: 'Phones indoors can be a few hundred meters off.', inp: { value: '250 m', select: true } }) +
         '<div style="margin-top:16px">' + U.switchRow('Let people check in without signing up', false) + '</div>';
     }
@@ -598,12 +611,48 @@
       body = '<div class="stack">' + U.box({ title: 'Missing fields', counter: pf.miss.length, aside: pf.miss.length ? (d ? showF + fix : fix) : '', body: missBody }) + U.box({ title: 'Email bounces', counter: pf.bounce.length, aside: pf.bounce.length ? fix : '', body: bBody }) + '</div>';
     } else {
       var ready = [['Attendance across events', 'Who came to each event this term'], ['Who owes what', 'Dues, fees and store orders not paid'], ['Member details', 'Contact details and profile fields you can see']].filter(function (r) { return !(lim && r[0] === 'Who owes what'); });
-      var saved = TDg('reports.saved', [['Hours by member', 'Credit · Saved by Priya Raman, Mar 12'], ['Chapter meetings by week', 'Attendance · Saved by you, Mar 8'], ['Spring dues paid', 'Money · Saved by Marcus Brown, Feb 27']]);
+      // Saved reports (Kingsley, 2026-12-17: whoever saves one chooses private or shared): [name, kind, saved by ('' = you), date, shared].
+      // st.admin: the viewer is an admin (they get the "…" on others' shared reports); st.menu: the row whose menu is open.
+      var saved = TDg('reports.saved', SAVED_REPORTS);
       body = '<div class="stack">' + U.box({ title: 'Ready-made', body: ready.map(function (r) { return U.row({ title: r[0], meta: r[1], link: true, go: 'report' }); }).join('') }) +
-        U.box({ title: 'Saved reports', counter: saved.length, body: saved.length ? saved.map(function (r) { return '<div class="row row-link" data-go="report"><div class="row-main"><div class="row-title">' + esc(r[0]) + '</div><div class="row-meta">' + esc(r[1]) + '</div></div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + r[0], size: sz }) + '</div>'; }).join('') : U.emptyRow('No saved reports yet.') }) + '</div>';
+        U.box({ title: 'Saved reports', counter: saved.length, cls: st.menu != null && st.menu !== '' ? 'ev-ovf' : '', body: saved.length ? saved.map(function (r, i) { return savedRow(ctx, st, r, i); }).join('') : U.emptyRow('No saved reports yet.') }) + '</div>';
     }
-    return { nav: 'reports', width: tab === 'custom' ? '' : 'full', body: hd + body, toast: st.toast };
+    return { nav: 'reports', width: tab === 'custom' ? '' : 'full', body: hd + body, overlay: tab === 'custom' ? savedOverlay(ctx, st) : '', toast: st.toast };
   };
+  var SAVED_REPORTS = [['Hours by member', 'Credit', 'Priya Raman', 'Mar 12', true], ['Chapter meetings by week', 'Attendance', '', 'Mar 8', true], ['My follow-ups', 'Members', '', 'Mar 6', false], ['Spring dues paid', 'Money', 'Marcus Brown', 'Feb 27', true]];
+  function savedRow(ctx, st, r, i) {
+    var mine = !r[2], who = r[4] ? 'Shared by ' + (mine ? 'you' : r[2]) : 'Only you';
+    var lead = '<span class="rp-who-ic" role="img" aria-label="' + (r[4] ? 'Shared' : 'Private') + '">' + I(r[4] ? 'users' : 'lock', 16) + '</span>';
+    var more = '';
+    // The "…" only where its viewer can change the report: their own, and every shared one for admins. Nothing is drawn disabled.
+    if (mine || (r[4] && st.admin)) {
+      var open = st.menu != null && st.menu !== '' && String(st.menu) === String(i);
+      var items = [{ t: 'Rename…', icon: 'pencil', act: 'rsm:reports:menu=|overlay=rename|which=' + i }];
+      if (mine) items.push(r[4] ? { t: 'Make private', icon: 'lock', act: 'rsm:reports:menu=|toast=Only you can see it now.' } : { t: 'Share with report viewers', icon: 'users', act: 'rsm:reports:menu=|toast=Shared. Everyone with View reports can see it.' });
+      items.push('-', { t: 'Delete…', icon: 'trash-2', danger: true, act: 'rsm:reports:menu=|overlay=delete|which=' + i });
+      var menuHtml = open ? '<div class="popover menu open-in" role="menu" aria-label="More for ' + esc(r[0]) + '">' + items.map(function (it) {
+        return it === '-' ? '<div class="menu-div" role="separator"></div>' : '<a href="#" class="menu-item' + (it.danger ? ' danger' : '') + '" role="menuitem" data-act="' + it.act + '">' + I(it.icon, 16) + esc(it.t) + '</a>';
+      }).join('') + '</div>' : '';
+      more = '<span class="menu-anchor r">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + r[0], size: bsz(ctx), act: 'rs:reports:menu:' + (open ? '' : i) }) + menuHtml + '</span>';
+    }
+    return '<div class="row row-link rp-saved" data-go="report">' + lead + '<div class="row-main"><div class="row-title">' + esc(r[0]) + '</div><div class="row-meta">' + esc(r[1] + ' · ' + who + ' · ' + r[3]) + '</div></div>' + more + '</div>';
+  }
+  function savedOverlay(ctx, st) {
+    var saved = TDg('reports.saved', SAVED_REPORTS), r = saved[+st.which || 0];
+    if (!r || !st.overlay) return '';
+    var d = isD(ctx);
+    if (st.overlay === 'rename') {
+      var empty = !!st.err;
+      return SCR.modal(ctx, { title: 'Rename report', body: U.field({ label: 'Name', inp: { value: empty ? '' : r[0], state: empty ? 'error' : 'focus' }, err: empty ? 'Enter a name for the report.' : '' }),
+        foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Rename', { v: 'primary', act: 'rsm:reports:overlay=|toast=Renamed.' }) : U.btn('Rename', { v: 'primary', size: 'lg', act: 'rsm:reports:overlay=|toast=Renamed.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
+    }
+    if (st.overlay === 'delete') {
+      var text = !r[4] ? 'This can’t be undone.' : r[2] ? esc(r[2]) + ' saved it, and everyone with View reports loses it. This can’t be undone.' : 'Everyone with View reports loses it. This can’t be undone.';
+      var del = U.btn('Delete report', { v: 'danger', size: d ? '' : 'lg', act: 'rsm:reports:overlay=|toast=Report deleted.' });
+      return SCR.modal(ctx, { title: 'Delete ' + r[0] + '?', body: '<p>' + text + '</p>', foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + del : del + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
+    }
+    return '';
+  }
   var HOURS = [41, 36.5, 31, 28, 25, 22, 18.5, 12];
   var WEEKS0 = [['Jan 25', 38], ['Feb 1', 41], ['Feb 8', 36], ['Feb 15', 44], ['Feb 22', 40], ['Mar 1', 47], ['Mar 8', 43], ['Mar 15', 45]];
   function fmtH(h) { var w = Math.floor(h), m = Math.round((h - w) * 60); return w + 'h' + (m ? ' ' + m + 'm' : ''); }
@@ -637,7 +686,11 @@
     var att = st.report === 'attendance' || view === 'line', d = isD(ctx);
     var name = st.fresh ? 'New report' : att ? 'Chapter meetings by week' : 'Hours by member';
     var hid = !!st.sumHidden;
-    var actions = d ? '<div class="btn-row">' + SCR.hideSummaryBtn(ctx, hid, 'rs:report:sumHidden:' + !hid) + U.btn(st.fresh ? 'Save' : 'Save changes', { v: 'primary', size: 'lg', act: 'rs:report:overlay:save' }) + '</div>' : '';
+    // A saved report: who it's for under the title. Someone else's shared report (st.other) is changed only by its saver and admins
+    // (st.admin), so anyone else gets "Save as a copy" (Kingsley, 2026-12-17).
+    var copy = st.other && !st.admin, saveLbl = st.fresh ? 'Save' : copy ? 'Save as a copy' : 'Save changes', saveOv = copy ? 'copy' : 'save';
+    var who = st.fresh ? null : '<span class="rp-who">' + I(st.other || st.shared ? 'users' : 'lock', 16) + '<span>' + (st.other ? 'Shared by Priya Raman · Mar 12' : st.shared ? 'Shared by you · Mar 8' : 'Only you') + '</span></span>';
+    var actions = d ? '<div class="btn-row">' + SCR.hideSummaryBtn(ctx, hid, 'rs:report:sumHidden:' + !hid) + U.btn(saveLbl, { v: 'primary', size: 'lg', act: 'rs:report:overlay:' + saveOv }) + '</div>' : '';
     var selects = '<div class="rp-sets">' + U.field({ label: 'Report on', inp: { value: att ? 'Attendance' : 'Credit', select: true } }) + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>';
     var viewSeg = U.segs([['Table', 'table'], ['Bar', 'chart-bar'], ['Line', 'chart-line']], views.indexOf(view), { act: 'rs:report:view', aria: 'View', alwaysIcon: true });
     var colsOpen = st.overlay === 'columns' && !isP(ctx);
@@ -651,6 +704,7 @@
     var nf = !!st.nofilter;
     var chips = nf ? '' : '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Requirement is ' + (att ? 'Chapter meetings' : 'Service') + '" data-act="rs:report:nofilter:true">Requirement <b>' + (att ? 'Chapter meetings' : 'Service') + '</b>' + I('x', 16) + '</button><a href="#" data-act="rs:report:nofilter:true">Clear filters</a></div>';
     var nonum = st.nonum ? '<p class="t-small muted" style="margin-top:8px">Add a number column, like Hours, to see a chart.</p>' : '';
+    if (st.leftOut) nonum += '<p class="t-small muted" style="margin-top:8px">1 column is left out because you can’t see it.</p>';
     var tools;
     if (isP(ctx)) {
       // Phones: the settings, Columns and Filter collapse into one summary row; Edit opens Report settings. The view switch stays pinned.
@@ -671,18 +725,25 @@
         ''; // 52 rows: all on one page (How a list loads more, rule A)
     }
     var overlay = '';
-    if (st.overlay === 'save') overlay = SCR.modal(ctx, { title: 'Save report', body: U.field({ label: 'Name', inp: { value: 'Credit, Mar 15', state: 'focus' } }), foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save report', { v: 'primary', act: 'toast:Saved.' }) : U.btn('Save report', { v: 'primary', size: 'lg', act: 'toast:Saved.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
+    if (st.overlay === 'save' || st.overlay === 'copy') {
+      // Who can see it: "Only me" to start, so a working view never lands in everyone's list by accident (st.share: shared chosen).
+      var sh = !!st.share, cp = st.overlay === 'copy', saved = sh ? 'Saved. Everyone with View reports can see it.' : 'Saved.';
+      var whoF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Who can see it</span></div><div class="f-hint">They see it under Saved reports. Only you and admins can change, rename or delete it.</div><div class="radios" role="radiogroup" aria-label="Who can see it">' +
+        U.radio(!sh, 'Only me', '', 'rs:report:share:false') + U.radio(sh, 'Everyone with View reports', '', 'rs:report:share:true') + '</div></div>';
+      overlay = SCR.modal(ctx, { title: cp ? 'Save a copy' : 'Save report', body: U.field({ label: 'Name', inp: { value: cp ? 'Hours by member (copy)' : 'Credit, Mar 15', state: 'focus' } }) + whoF,
+        foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save report', { v: 'primary', act: 'toast:' + saved }) : U.btn('Save report', { v: 'primary', size: 'lg', act: 'toast:' + saved }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
+    }
     if (isP(ctx) && (st.overlay === 'columns' || st.overlay === 'settings')) {
       var setBody = '<div class="rp-sets rp-sets-sheet">' + U.field({ label: 'Report on', inp: { value: att ? 'Attendance' : 'Credit', select: true } }) + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>' +
         '<div class="field"><div class="f-label">Columns</div>' + colList + '</div><div class="field">' + filterBtn.replace('class="btn lg"', 'class="btn lg full"') + '</div>';
       overlay = SCR.sheet(ctx, { title: 'Report settings', body: setBody, foot: U.btn('Done', { v: 'primary', size: 'lg', cls: 'grow', act: 'close-overlay', attrs: { style: 'flex:1' } }) });
     }
-    var bar = d ? null : U.btn(st.fresh ? 'Save' : 'Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:report:overlay:save' }) + U.btn('Download CSV', { size: 'bar', icon: 'download', act: 'toast:Downloaded.' });
+    var bar = d ? null : U.btn(saveLbl, { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:report:overlay:' + saveOv }) + U.btn('Download CSV', { size: 'bar', icon: 'download', act: 'toast:Downloaded.' });
     // Summary column (DESIGN.md › Page patterns › Summary column): the report's totals and Download CSV beside the results.
     var row = function (k, v) { return '<div class="sum-row"><span class="k">' + k + '</span><span class="tnum">' + v + '</span></div>'; };
     var sumBox = st.loading ? '' : U.box({ title: 'Totals', body: (st.empty ? row('Members', '0') : row('Members', '52') + row('Credit', '512h 30m') + row('Average', '9h 51m') + row('Highest', '41h')) +
       (d ? '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: 'md', full: true, act: 'toast:Downloaded hours-by-member-2027-03-15.csv.' }) + '</div>' : '') });
-    return { nav: 'reports', back: 'Reports', width: d ? 'full' : '', body: head(ctx, name, null, actions) + selects + (sumBox ? SCR.summaryCols(ctx, tools + box, [sumBox], hid) : tools + box), actionBar: bar, overlay: overlay, toast: st.toast };
+    return { nav: 'reports', back: 'Reports', width: d ? 'full' : '', body: head(ctx, name, who, actions) + selects + (sumBox ? SCR.summaryCols(ctx, tools + box, [sumBox], hid) : tools + box), actionBar: bar, overlay: overlay, toast: st.toast };
   };
 
   var NAMES = { 'checkin-screen': 'checkinScreen', 'checkin-page': 'checkinPage', 'checkin-photo': 'checkinPhoto', 'chapter-group': 'chapterGroup', 'form-editor': 'formEditor', 'form-answer': 'formAnswer', 'task-form': 'taskForm', submission: 'submission', store: 'store', 'store-item': 'storeItem', 'store-order': 'storeOrder', 'store-orders': 'storeOrders', 'store-item-form': 'storeItemForm', reports: 'reports', report: 'report' };

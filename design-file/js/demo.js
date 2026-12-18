@@ -616,7 +616,7 @@ window.DEMO = (function () {
       case 'waitsheet': S.overlay = 'waitsheet'; break;
       case 'wait-auto': S.waitAsk = false; break;
       case 'wait-ask': S.waitAsk = true; break;
-      case 'join-wait': S.my[id] = 'waiting'; S.overlay = null; toast('Joined the waiting list.'); break;
+      case 'join-wait': S.my[id] = 'waiting'; S.overlay = null; toast('You’re 4th in line.'); break;
       case 'leave-wait': S.my[id] = 'none'; toast('Left the waiting list.'); break;
       case 'accept-spot': S.my[id] = 'signed'; toast('Signed up.'); break;
       case 'decline-spot': S.my[id] = 'none'; toast('Declined. The spot goes to the next person.'); break;

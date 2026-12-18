@@ -1,5 +1,5 @@
 import { defaultPermissions, type Permission } from "../permissions/list.ts";
-import { FINISHED_ROW, TREASURER_ROW } from "../setup.ts";
+import { CHAIR_ROW, FINISHED_ROW, TREASURER_ROW } from "../setup.ts";
 import type { Database } from "./index.ts";
 import {
   accounts,
@@ -305,6 +305,7 @@ export async function seed(
       { name: FINISHED_ROW, value: SEEDED_AT.toISOString() },
       { name: TREASURER_ROW, value: seedPositions.treasurer.id },
       { name: "venmoAccount", value: "@chapter-store" },
+      { name: CHAIR_ROW, value: seedRoles.chair.id },
     ]);
     await tx.insert(terms).values(Object.values(seededTerms));
     await tx.insert(accountTypes).values(Object.values(seedAccountTypes));
