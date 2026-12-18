@@ -108,8 +108,11 @@ export const chooseLeaders = defineAction({
     );
     return { name: `${group.name} · ${chosen}` };
   },
-  audit: (_input, chosen) => ({
-    summary: "Chose the executive board and Treasurer",
+  audit: (input, chosen) => ({
+    summary:
+      input.presidentPositionId === undefined
+        ? "Chose the executive board and Treasurer"
+        : "Chose the executive board, Treasurer and President",
     recordType: "chapter-settings",
     recordId: "chapter",
     recordName: chosen.name,

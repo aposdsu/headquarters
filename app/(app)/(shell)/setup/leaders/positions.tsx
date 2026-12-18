@@ -114,7 +114,9 @@ export function useBudgetAccessConfirm(save: () => Promise<void>) {
       next.treasurer !== saved.treasurer && "Treasurer",
       next.president !== saved.president && "President",
     ].filter(Boolean);
-    setAsked({ title: `Change the ${changed.join(" and ")}?`, lose, gain });
+    // Neither differs when someone else changed them after this page loaded.
+    const what = changed.join(" and ") || "Treasurer and President";
+    setAsked({ title: `Change the ${what}?`, lose, gain });
   }
 
   async function confirm() {

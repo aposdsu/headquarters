@@ -233,7 +233,7 @@ export function SettingsList({
                           g.tone === "danger"
                             ? "font-semibold text-danger-fg"
                             : g.tone === "attention"
-                              ? "font-semibold text-attention-fg"
+                              ? "font-semibold text-attention-subtle-fg"
                               : "text-fg-muted",
                         )}
                       >
