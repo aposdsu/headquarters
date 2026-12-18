@@ -21,6 +21,16 @@ WHERE "role_permissions"."permission" = 'create-events'
       AND "had"."role_id" = "role_permissions"."role_id"
   );
 --> statement-breakpoint
+-- The starter Event organiser role and the Executive board role setup made
+-- hold Edit all calendars by default, so while they still hold Create events
+-- they keep reaching every calendar, including ones made later.
+INSERT INTO "role_permissions" ("role_id", "permission")
+SELECT "role_permissions"."role_id", 'edit-all-calendars'
+FROM "role_permissions" JOIN "roles" ON "roles"."id" = "role_permissions"."role_id"
+WHERE "role_permissions"."permission" = 'create-events'
+  AND "roles"."name" IN ('Event organiser', 'Executive board')
+ON CONFLICT DO NOTHING;
+--> statement-breakpoint
 -- Each calendar's editors replace the chapter-wide Create events.
 DELETE FROM "role_permissions" WHERE "permission" = 'create-events';
 --> statement-breakpoint
