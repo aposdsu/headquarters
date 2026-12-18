@@ -39,6 +39,8 @@ export default async function ShellExamplePage() {
         testing: [],
         collapsed: false,
         googleWarning: null,
+        banners: [],
+        popups: [],
       }}
     >
       <Page title="Home" width="full" />

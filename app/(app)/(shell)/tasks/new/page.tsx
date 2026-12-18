@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { currentTerm } from "@/server/requirements";
@@ -7,7 +8,7 @@ import { getRequestAccess, getRequestViewer } from "@/server/request";
 import { taskToday } from "@/server/tasks";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
-import { formChoices, formTerms } from "../form-data";
+import { formApprovers, formChoices, formTerms } from "../form-data";
 import { TaskForm } from "../task-form";
 import { NeedsJavaScript } from "../needs-javascript";
 
@@ -29,10 +30,12 @@ export default async function NewTaskPage() {
   if (!viewer) notFound();
   const db = getDb();
   const today = await taskToday(db);
-  const [terms, current, choices] = await Promise.all([
+  const [terms, current, choices, approvers, formBuilder] = await Promise.all([
     formTerms(db, today),
     currentTerm(db),
     formChoices(db, viewer),
+    formApprovers(db, viewer),
+    isOn(db, "form-builder", access),
   ]);
   const termId =
     terms.find((t) => t.id === current?.id)?.id ?? terms[0]?.id ?? "";
@@ -42,7 +45,20 @@ export default async function NewTaskPage() {
       <TaskForm
         terms={terms}
         choices={choices}
-        initial={{ title: "", instructions: "", termId, dueOn: "", chosen: [] }}
+        approvers={approvers}
+        formBuilder={formBuilder}
+        initial={{
+          title: "",
+          instructions: "",
+          termId,
+          dueOn: "",
+          chosen: [],
+          how: "tick",
+          // The person making the task, when they can approve.
+          approverId: approvers.some((a) => a.id === access.memberId)
+            ? access.memberId
+            : null,
+        }}
       />
     </Page>
   );

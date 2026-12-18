@@ -1,5 +1,10 @@
 // What an announcement is for, shared by the server and the announcement form.
 
+import {
+  BANNER_TONES,
+  type BannerTone,
+} from "../server/notifications/model.ts";
+
 /** Who an announcement is for, as the form's "Who it's for" chose it. */
 export type AnnouncementAudience =
   | { kind: "everyone" }
@@ -41,3 +46,36 @@ export function matches(
     s.toLocaleLowerCase().includes(words),
   );
 }
+
+// A banner across the top of every page and a pop-up when members open HQ:
+// each has its own window, checked when a page loads and never by a timer.
+
+export { BANNER_TONES, type BannerTone };
+
+/** A banner's text is one line. */
+export const BANNER_TEXT_MAX = 120;
+
+/** How far ahead a banner or pop-up may end, counted from when it starts showing. */
+export const WINDOW_DAYS = 30;
+
+/**
+ * What opens a banner and a pop-up's byline: the poster's name in bold, then
+ * "· Exec board" for one for the executive board only, so it never reads as
+ * news for everyone.
+ */
+export function bannerLead(
+  posterName: string,
+  execBoard: boolean,
+): { bold: string; rest: string } {
+  return execBoard
+    ? { bold: posterName, rest: " · Exec board:" }
+    : { bold: `${posterName}:`, rest: "" };
+}
+
+/**
+ * The tab's own mark that the first page of this visit has loaded, so the
+ * news window opens once per visit (a new tab or the installed app opening)
+ * and never on later page loads. Signing out, or opening the sign-in page,
+ * clears it: signing in is a new visit.
+ */
+export const POPUPS_SHOWN_KEY = "hq-news-window-shown";

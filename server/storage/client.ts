@@ -69,7 +69,11 @@ function objectUrl(s: Storage, bucket: string, key: string): URL {
 async function sign(
   s: Storage,
   url: URL,
-  init: { method: string; headers?: Record<string, string> },
+  init: {
+    method: string;
+    headers?: Record<string, string>;
+    body?: Uint8Array<ArrayBuffer>;
+  },
   query?: { expires: number },
 ): Promise<Request> {
   if (query) url.searchParams.set("X-Amz-Expires", String(query.expires));
@@ -171,6 +175,39 @@ export async function readObjectStart(
   if (!res.ok) throw new Error(`R2 GET failed with ${res.status}.`);
   // A store that ignores Range sends the whole object; keep the start.
   return new Uint8Array(await res.arrayBuffer()).slice(0, bytes);
+}
+
+/** Puts an object in the bucket, replacing any at that key. */
+export async function putObject(
+  key: string,
+  body: Uint8Array,
+  contentType: string,
+): Promise<{ bucket: string }> {
+  const s = getStorage();
+  const res = await s.fetch(
+    await sign(s, objectUrl(s, s.bucket, key), {
+      method: "PUT",
+      headers: {
+        "content-type": contentType,
+        "content-length": String(body.length),
+      },
+      body: new Uint8Array(body),
+    }),
+    timeout(),
+  );
+  if (!res.ok) throw new Error(`R2 PUT failed with ${res.status}.`);
+  return { bucket: s.bucket };
+}
+
+/** The object's bytes, or null when it isn't there. */
+export async function getObject(
+  bucket: string,
+  key: string,
+): Promise<Uint8Array | null> {
+  const res = await send(bucket, "GET", key);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`R2 GET failed with ${res.status}.`);
+  return new Uint8Array(await res.arrayBuffer());
 }
 
 /** Deletes the object. Deleting one that's already gone succeeds. */
