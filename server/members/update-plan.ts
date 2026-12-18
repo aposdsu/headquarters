@@ -1,0 +1,406 @@
+import { and, eq, gt, inArray, isNull, like, sql } from "drizzle-orm";
+import { checkAnswer } from "../actions/members.ts";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { accounts, invitations, members, verifications } from "../db/schema.ts";
+import { newEmailInput } from "../email-change.ts";
+import { isOn } from "../features/check.ts";
+import { can, loadAccess } from "../permissions/check.ts";
+import { listProfileFields, profileViewer } from "../profile-fields.ts";
+import {
+  cleanCell,
+  ID_HEADING,
+  readBirthday,
+  readDate,
+} from "./member-file.ts";
+import { memberName, memberNameColumns } from "./name.ts";
+import { loadOfficerTable } from "./table.ts";
+import { shownValue, type Column, type TableMember } from "./table-view.ts";
+
+// What importing HQ's member list back would change, worked out from what's
+// stored now. The preview shows it and the update applies it, so the two can't
+// disagree. Rows find their member by HQ ID alone, never by name. An empty
+// cell leaves what HQ has: a file can add and correct, not erase.
+// Placeholder copy where the design has none.
+
+export type SkipLabel =
+  | "Unknown HQ ID"
+  | "No HQ ID"
+  | "Duplicate"
+  | "Bad email"
+  | "Email in use"
+  | "Removed"
+  | "Can't change"
+  | "Bad value";
+
+export type SkippedRow = {
+  /** Which data row of the file, from 1. */
+  row: number;
+  name: string;
+  label: SkipLabel;
+  reason: string;
+};
+
+export type Detail = {
+  column: string;
+  was: string;
+  now: string;
+  effect?: "invitation" | "new-invitation";
+  /** The address they sign in with, when this changes it. */
+  signsInWith?: string;
+};
+
+/** One member's writes. */
+export type Write = {
+  memberId: string;
+  columns: {
+    phone?: string;
+    pronouns?: string;
+    birthdayMonth?: number;
+    birthdayDay?: number;
+    email?: string;
+  };
+  answers: { fieldId: string; value: string }[];
+  accountTypeId?: string;
+  /** A sign-in email to send a confirmation link to. */
+  linkEmail?: string;
+  /** The invitation to send, to a pending one or a new one. */
+  invite?: { invitationId: string | null };
+};
+
+export type Plan = {
+  members: {
+    memberId: string;
+    name: string;
+    initials: string;
+    photoUrl: string | null;
+    details: Detail[];
+  }[];
+  skipped: SkippedRow[];
+  leftOut: { column: string; reason: string }[];
+  /** Rows that already match what HQ has. */
+  unchanged: number;
+  writes: Write[];
+};
+
+const KEPT_BY_HQ = [
+  "pnm-class",
+  "full-first-name",
+  "last-signed-in",
+  "two-step",
+  "email-bounces",
+];
+
+function leftOutReason(column: Column | undefined, heading: string): string {
+  if (heading === "name") return "Names are changed on each member's profile.";
+  if (!column) return "Not one of HQ's columns.";
+  if (KEPT_BY_HQ.includes(column.id)) return "HQ keeps these itself.";
+  if (column.id === "status") return "Needs Change a member's status.";
+  if (column.id === "position") return "Positions are changed in Membership.";
+  return "Nobody can change this here.";
+}
+
+/** What a cell would store and how it reads, or why it can't be used. */
+type Read =
+  { value: string; shown: string } | { label: SkipLabel; reason: string };
+
+export class NoIdColumn extends Error {
+  constructor() {
+    super(
+      `This file has no ${ID_HEADING} column. Download the member list and change that file.`,
+    );
+  }
+}
+
+const squash = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+/** The member as if one cell held this value, to show it as the table would. */
+const asIf = (
+  member: TableMember,
+  column: Column,
+  value: string,
+): TableMember => ({
+  ...member,
+  values: { ...member.values, [column.id]: value },
+});
+
+export async function planMemberUpdate(
+  db: Database,
+  actorId: string,
+  headings: readonly string[],
+  rows: readonly string[][],
+): Promise<Plan> {
+  const idAt = headings.findIndex((h) => squash(h) === squash(ID_HEADING));
+  if (idAt < 0) throw new NoIdColumn();
+
+  const access = await loadAccess(db, actorId);
+  const viewer = await profileViewer(db, access);
+  const table = await loadOfficerTable(db, access, viewer);
+  const fields = new Map((await listProfileFields(db)).map((f) => [f.id, f]));
+  const resets =
+    can(access, "force-a-password-reset") &&
+    (await isOn(db, "force-password-reset", access));
+  const corrects = can(access, "edit-member-details");
+
+  // Which column of the file goes where.
+  const byLabel = new Map(table.columns.map((c) => [squash(c.label), c]));
+  const used: { at: number; column: Column }[] = [];
+  const leftOut: Plan["leftOut"] = [];
+  headings.forEach((heading, at) => {
+    if (at === idAt) return;
+    const column = byLabel.get(squash(heading));
+    if (
+      // Email is always read: who may change whose is decided row by row, so
+      // a refusal is reported with the member's name.
+      (column?.editable || column?.id === "email") &&
+      column.id !== "position" &&
+      !used.some((u) => u.column.id === column.id)
+    ) {
+      used.push({ at, column });
+    } else {
+      leftOut.push({
+        column: heading.trim(),
+        reason: leftOutReason(column, squash(heading)),
+      });
+    }
+  });
+
+  const idOf = (row: readonly string[]) =>
+    cleanCell(row[idAt] ?? "").toLowerCase();
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    counts.set(idOf(row), (counts.get(idOf(row)) ?? 0) + 1);
+  }
+
+  const records = await db
+    .select({
+      ...memberNameColumns,
+      id: members.id,
+      email: members.email,
+      accountId: members.accountId,
+      removedAt: members.removedAt,
+      deletedAt: members.deletedAt,
+    })
+    .from(members);
+  const accountRows = await db
+    .select({ id: accounts.id, email: accounts.email })
+    .from(accounts);
+  // The sign-in email changes still waiting on their link.
+  const pendingChanges = await db
+    .select({
+      identifier: verifications.identifier,
+      value: verifications.value,
+    })
+    .from(verifications)
+    .where(
+      and(
+        like(verifications.identifier, "email-change:%"),
+        gt(verifications.expiresAt, now()),
+      ),
+    );
+  const openInvitations = await db
+    .select({ id: invitations.id, memberId: invitations.memberId })
+    .from(invitations)
+    .where(isNull(invitations.acceptedAt));
+  const invitedBefore = await db
+    .select({ memberId: invitations.memberId })
+    .from(invitations)
+    .where(
+      inArray(
+        invitations.memberId,
+        db
+          .select({ id: members.id })
+          .from(members)
+          .where(sql`${members.email} is null`),
+      ),
+    );
+  const anyInvitation = new Set(invitedBefore.map((i) => i.memberId));
+  const record = new Map(records.map((r) => [r.id, r]));
+  const onTable = new Map(table.members.map((m) => [m.id, m]));
+  const accountEmail = new Map(accountRows.map((a) => [a.id, a.email]));
+  const waiting = new Map(
+    pendingChanges.map((p) => [
+      p.identifier.slice("email-change:".length),
+      String((JSON.parse(p.value) as { email: string }).email).toLowerCase(),
+    ]),
+  );
+  const invitationOf = new Map(openInvitations.map((i) => [i.memberId, i.id]));
+  // Who has each address now; an address given out by an earlier row counts.
+  const owner = new Map<string, string>();
+  for (const r of records) {
+    if (r.email) owner.set(r.email.toLowerCase(), r.id);
+    const signIn = r.accountId && accountEmail.get(r.accountId);
+    if (signIn) owner.set(signIn.toLowerCase(), r.id);
+  }
+  for (const [memberId, address] of waiting) owner.set(address, memberId);
+
+  const plan: Plan = {
+    members: [],
+    skipped: [],
+    leftOut,
+    unchanged: 0,
+    writes: [],
+  };
+
+  /** A cell of a column other than Email, checked and in its stored form. */
+  function read(column: Column, cell: string): Read {
+    const bad = (reason: string): Read => ({ label: "Bad value", reason });
+    if (column.id === "status") {
+      const option = column.options!.find(
+        (o) => squash(o.label) === squash(cell),
+      );
+      return option
+        ? { value: option.value, shown: option.label }
+        : bad(`“${cell}” isn't a status.`);
+    }
+    const field = column.fieldId ? fields.get(column.fieldId) : undefined;
+    if (!field) return bad(`“${cell}” can't be used.`);
+    let value: string | null = cell;
+    if (column.type === "birthday") value = readBirthday(cell);
+    else if (column.type === "date") value = readDate(cell);
+    else if (column.type === "choice") {
+      value = field.options.find((o) => squash(o) === squash(cell)) ?? null;
+    }
+    const problem =
+      value === null
+        ? `“${cell}” isn't a ${column.label.toLowerCase()} HQ can use.`
+        : checkAnswer(field, value);
+    if (problem) return bad(problem);
+    return { value: value!, shown: value! };
+  }
+
+  const nameAt = headings.findIndex((h) => squash(h) === "name");
+  rows.forEach((row, index) => {
+    const id = idOf(row);
+    const member = record.get(id);
+    const name = member ? memberName(member) : cleanCell(row[nameAt] ?? "");
+    const skip = (label: SkipLabel, reason: string) => {
+      plan.skipped.push({ row: index + 1, name, label, reason });
+    };
+    if (!id) return skip("No HQ ID", "This row's HQ ID is empty.");
+    if (counts.get(id)! > 1) {
+      return skip(
+        "Duplicate",
+        `This HQ ID is on ${counts.get(id)} rows. Neither is used.`,
+      );
+    }
+    if (!member || member.deletedAt) {
+      return skip("Unknown HQ ID", `No member has HQ ID ${id.slice(0, 8)}.`);
+    }
+    const current = onTable.get(id);
+    if (member.removedAt || !current) {
+      return skip(
+        "Removed",
+        `${name} was removed from the chapter. Restore them first.`,
+      );
+    }
+    const first = name.split(" ")[0]!;
+
+    const write: Write = { memberId: id, columns: {}, answers: [] };
+    const details: Detail[] = [];
+    // Changes this person may not make: reported, without losing the rest.
+    const refused: string[] = [];
+    let claimed: string | null = null;
+    for (const { at, column } of used) {
+      const cell = cleanCell(row[at] ?? "");
+      if (!cell) continue;
+      if (column.id === "email") {
+        const signIn = member.accountId
+          ? (accountEmail.get(member.accountId) ?? null)
+          : null;
+        const have = signIn ?? member.email;
+        const address = cell.toLowerCase();
+        if (address === have?.toLowerCase()) continue;
+        if (signIn && waiting.get(id) === address) continue;
+        if (!newEmailInput.safeParse(cell).success) {
+          return skip("Bad email", `“${cell}” isn't an email address.`);
+        }
+        const holder = owner.get(address);
+        if (holder && holder !== id) {
+          return skip(
+            "Email in use",
+            `${memberName(record.get(holder)!)} already uses this address.`,
+          );
+        }
+        const allowed = signIn ? resets && id !== actorId : corrects;
+        if (!allowed) {
+          refused.push(
+            !signIn
+              ? `Changing ${first}'s email needs Edit member details.`
+              : id === actorId
+                ? "Change your own sign-in email under Settings."
+                : `Changing ${first}'s sign-in email needs Force a password reset.`,
+          );
+          continue;
+        }
+        claimed = address;
+        const detail: Detail = {
+          column: column.label,
+          was: have ?? "",
+          now: cell,
+        };
+        if (signIn) {
+          write.linkEmail = cell;
+          detail.signsInWith = signIn;
+        } else {
+          write.columns.email = cell;
+          const invitationId = invitationOf.get(id);
+          if (invitationId) {
+            write.invite = { invitationId };
+            detail.effect = member.email ? "new-invitation" : "invitation";
+          } else if (!member.email && !anyInvitation.has(id)) {
+            write.invite = { invitationId: null };
+            detail.effect = "invitation";
+          }
+        }
+        details.push(detail);
+        continue;
+      }
+      // A cell that reads as HQ shows it changes nothing, even where the
+      // stored value wouldn't pass today's checks.
+      const was = shownValue(current, column);
+      if (cell === was) continue;
+      const result = read(column, cell);
+      if ("label" in result) return skip(result.label, result.reason);
+      if (result.value === (current.values[column.id] ?? "")) continue;
+      if (column.id === "status") {
+        write.accountTypeId = result.value;
+      } else {
+        const field = fields.get(column.fieldId!)!;
+        if (field.key === "phone") {
+          write.columns.phone = result.value;
+        } else if (field.key === "pronouns") {
+          write.columns.pronouns = result.value;
+        } else if (field.key === "birthday") {
+          write.columns.birthdayMonth = Number(result.value.slice(0, 2));
+          write.columns.birthdayDay = Number(result.value.slice(3));
+        } else {
+          write.answers.push({ fieldId: field.id, value: result.value });
+        }
+      }
+      details.push({
+        column: column.label,
+        was,
+        now:
+          column.type === "birthday"
+            ? shownValue(asIf(current, column, result.value), column)
+            : result.shown,
+      });
+    }
+    for (const reason of refused) skip("Can't change", reason);
+    if (details.length === 0) {
+      if (refused.length === 0) plan.unchanged++;
+      return;
+    }
+    if (claimed) owner.set(claimed, id);
+    plan.members.push({
+      memberId: id,
+      name,
+      initials: current.initials,
+      photoUrl: current.photoUrl,
+      details,
+    });
+    plan.writes.push(write);
+  });
+  return plan;
+}
