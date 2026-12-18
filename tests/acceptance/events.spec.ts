@@ -2336,7 +2336,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up gets an email.",
+        "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in HQ, and by email unless they've turned that email off.",
       ),
     ).toBeVisible();
     await expect(dialog.getByLabel("Message")).toBeVisible();
@@ -2364,7 +2364,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(cancelledLabel(page)).toHaveCount(0);
   });
 
-  test("Confirm cancelling an event keeps it, marks it Cancelled with who cancelled it, when and the message, says emails are on their way, and takes away signing up, notes and Cancel event…", async ({
+  test("Confirm cancelling an event keeps it, marks it Cancelled with who cancelled it, when and the message, says everyone signed up is being told, and takes away signing up, notes and Cancel event…", async ({
     context,
     page,
   }, testInfo) => {
@@ -2378,7 +2378,7 @@ test.describe("Cancelling and deleting an event", () => {
       dialog.getByRole("button", { name: "Cancel event", exact: true }),
     );
     await expect(
-      toast(page, "Cancelled. Emails are on their way."),
+      toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
 
     await expect(cancelledLabel(page)).toBeVisible();
@@ -2546,7 +2546,7 @@ test.describe("Cancelling and deleting an event", () => {
       dialog.getByRole("button", { name: "Cancel event", exact: true }),
     );
     await expect(
-      toast(page, "Cancelled. Emails are on their way."),
+      toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
     expect((await read(ev.id)).cancelled).not.toBeNull();
   });
@@ -2766,7 +2766,7 @@ test.describe("Cancelling and deleting an event", () => {
       cancel.getByRole("button", { name: "Cancel event", exact: true }),
     );
     await expect(
-      toast(page, "Cancelled. Emails are on their way."),
+      toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
     expect((await read(first.id)).cancelled).not.toBeNull();
 
@@ -2813,7 +2813,7 @@ test.describe("Cancelling and deleting an event", () => {
       dialog.getByRole("button", { name: "Cancel event", exact: true }),
     );
     await expect(
-      toast(page, "Cancelled. Emails are on their way."),
+      toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
     expect((await read(ids[0]!)).cancelled).toBeNull();
     expect((await read(ids[1]!)).cancelled).not.toBeNull();
