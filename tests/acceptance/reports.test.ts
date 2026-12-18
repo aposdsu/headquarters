@@ -22,7 +22,7 @@
 //   server/progress.ts
 //     progressReport(db, access, termId) -> { requirements, members }
 //         requirements: [{ requirementId, name, kind }], one for each requirement set
-//           for the term except percentage ones (not in progress yet), in the chapter's
+//           for the term, percentage ones included (kind "percentage"), in the chapter's
 //           requirement order (oldest first).
 //         members: one for each member not removed who owes a requirement that term
 //           (an account type's amount or an adjustment), or who has credit on a
@@ -30,11 +30,14 @@
 //           name. A member who owes nothing and has no credit is not in it.
 //           { memberId, name: "First Last", accountType: string | null (their account
 //             type's name that term), behindOn: number (how many requirements they are
-//             behind on),
+//             behind on: "behind" and "cant-meet" both count),
 //             progress: { [requirementId]: Standing } with a key only for a requirement
 //               they owe or have credit on, Standing being the figures memberProgress gives
 //               for the same member and requirement: { target, adjusted, term, year, allTime,
-//               neededByNow, status } with the same pace rule,
+//               neededByNow, status } with the same pace rule. On a percentage requirement
+//               target is the events needed over the term, term the events attended, status
+//               one of "behind", "on-pace", "met" or "cant-meet" (needs more than are left),
+//               and the standing also has `attendance` ({ percent, total, done, left, ... }),
 //             owedCents?: number }
 //         `access` is the viewer's (loadAccess). It decides one thing: `owedCents`, what the
 //         member still owes, is only there for a viewer with "manage-dues-and-fees"; for
@@ -67,8 +70,10 @@
 //         the member-progress filters above, so the file holds what the screen shows. Columns:
 //         "Member", "Behind on", one for each requirement named by it, "Owes" (only when the
 //         downloader may see it, as dollars and cents, "85.00"), "Account type". A cell
-//         holds the figure and the status ("9h of 20h", "Behind"; a counter is the count
-//         alone; one the member doesn't owe is empty). One audit entry that holds no member
+//         holds the figure and the status ("9h of 20h", "Behind"; a percentage requirement
+//         says what was attended, "2 of 12 attended, Behind", "No events yet, On pace",
+//         "1 of 12 attended, Can't meet"; a counter is the count alone; one the member
+//         doesn't owe is empty). One audit entry that holds no member
 //         data (not the search words either); none for a refusal.
 //     copyMemberContacts(db, actor, { list, termId, field, filters? })   a read. Needs "view-reports"
 //         for "member-progress" and "whos-behind" (switch "reports") and "manage-dues-and-fees"
@@ -924,7 +929,7 @@ const PHONES: Record<string, string> = {
  *   Ben  Active, Service 10h of 20h (on pace), Interviews 6 of 6 (met)
  *   Cy   Active, everything met, and 4 on Visits, which has no target (no phone)
  *   Dee  Active, no credit: behind on Service and on Interviews
- *   Pia  PNM, no credit: behind on Service (10h)
+ *   Pia  PNM, no credit: behind on Service (10h), and owes Attendance (80%) with no events yet
  *   Eve  no account type, owes nothing; Fay removed from the chapter
  * The term is halfway through, so each figure is exact.
  */
@@ -938,7 +943,7 @@ async function scene(w: ProgressWorld) {
   ]);
   const visits = await w.requirement("Visits", "counter");
   const attendance = await w.requirement("Attendance", "percentage", [
-    [w.active.id, 80],
+    [w.pnm.id, 80],
   ]);
   const ava = await w.member("Ava", "Alpha", w.active.id, {
     phone: PHONES.ava,
@@ -980,7 +985,7 @@ async function scene(w: ProgressWorld) {
 }
 
 describe("The member progress report", () => {
-  it("Confirm the report has a row for every member who owes a requirement this term, with progress, target and status on each requirement they owe, and none for removed members, members who owe nothing or percentage requirements", async () => {
+  it("Confirm the report has a row for every member who owes a requirement this term, with progress, target and status on each requirement they owe, and none for removed members or members who owe nothing", async () => {
     const w = await progressWorld();
     const x = await scene(w);
     const reader = await w.officer("Rae", "Reader", "view-reports");
@@ -1002,6 +1007,11 @@ describe("The member progress report", () => {
         requirementId: x.visits.id,
         name: "Visits",
         kind: "counter",
+      }),
+      expect.objectContaining({
+        requirementId: x.attendance.id,
+        name: "Attendance",
+        kind: "percentage",
       }),
     ]);
     expect(report.members.map((m) => m.memberId).sort()).toEqual(
@@ -1055,11 +1065,19 @@ describe("The member progress report", () => {
     });
     expect(by(x.pia.id).progress[x.interviews.id]).toBeUndefined();
 
-    for (const m of report.members) {
-      expect(Object.keys(m.progress)).not.toContain(x.attendance.id);
+    // A percentage requirement is a row for each member who owes it. With no
+    // events in the term yet nobody has missed one: nothing needed, on pace.
+    expect(by(x.pia.id).progress[x.attendance.id]).toMatchObject({
+      target: 0,
+      term: 0,
+      status: "on-pace",
+      attendance: { percent: 80, total: 0 },
+    });
+    for (const m of [x.ava, x.ben, x.cy, x.dee]) {
+      expect(by(m.id).progress[x.attendance.id]).toBeUndefined();
     }
+
     const text = JSON.stringify(report);
-    expect(text).not.toContain("Attendance");
     expect(text).not.toContain("Foxtrot");
     expect(text).not.toContain("Echo");
   });
@@ -1119,6 +1137,92 @@ describe("The member progress report", () => {
       "Ben Bravo",
       "Cy Charlie",
     ]);
+  });
+
+  it("Confirm a member whose percentage requirement can no longer be met has the status cant-meet, counts as behind on it, and shows as Can't meet in the file and in the Behind filter", async () => {
+    const w = await progressWorld();
+    const attendance = await w.requirement("Attendance", "percentage", [
+      [w.active.id, 80],
+    ]);
+    const cam = await w.member("Cam", "Cantmeet", w.active.id);
+    const ona = await w.member("Ona", "Onpace", w.active.id);
+    // Twelve meetings this term: nine over and closed, three still to come.
+    // Ona went to all nine, Cam to the first only. 80% of 12 is 10 meetings:
+    // Cam would need 9 more but only 3 are left, Ona needs 1 of the 3.
+    for (let i = 0; i < 12; i++) {
+      const done = i < 9;
+      const startsAt = new Date(
+        done
+          ? `2027-02-0${i + 1}T18:00:00Z`
+          : `2027-04-${String(i - 3).padStart(2, "0")}T18:00:00Z`,
+      );
+      const meeting = await w.insert(w.s.events, {
+        title: `Meeting ${i + 1}`,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: done ? startsAt : null,
+        closeApprovedAt: done ? startsAt : null,
+      });
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: meeting.id,
+        kind: "attending",
+        position: 0,
+        requirementId: attendance.id,
+        amount: 1,
+      });
+      if (!done) continue;
+      for (const who of i === 0 ? [cam, ona] : [ona]) {
+        await w.db.insert(w.s.eventAttendanceDecisions).values({
+          eventId: meeting.id,
+          memberId: who.id,
+          decision: "approved",
+        });
+      }
+    }
+    const reader = await w.officer(
+      "Rae",
+      "Reader",
+      "view-reports",
+      "download-csvs",
+    );
+
+    const report = await w.report(reader.id);
+
+    const by = (id: string) => report.members.find((m) => m.memberId === id)!;
+    expect(by(cam.id).progress[attendance.id]).toMatchObject({
+      target: 10,
+      term: 1,
+      status: "cant-meet",
+      attendance: { percent: 80, total: 12, left: 3 },
+    });
+    expect(by(ona.id).progress[attendance.id]).toMatchObject({
+      term: 9,
+      status: "on-pace",
+    });
+    // Can't meet is behind, and worse.
+    expect(by(cam.id).behindOn).toBe(1);
+    expect(by(ona.id).behindOn).toBe(0);
+    expect(report.members.map((m) => m.name)).toEqual([
+      "Cam Cantmeet",
+      "Ona Onpace",
+    ]);
+
+    const all = await w.file(reader);
+    expect(all.row("Cam Cantmeet")).toMatchObject({
+      "Behind on": "1",
+      Attendance: "1 of 12 attended, Can't meet",
+    });
+    expect(all.row("Ona Onpace").Attendance).toBe("9 of 12 attended, On pace");
+    const behind = await w.file(reader, { filters: { show: "behind" } });
+    expect(behind.names).toEqual(["Cam Cantmeet"]);
+    const emails = ["cam.cantmeet@example.test"];
+    expect(
+      await w.copy(reader.id, {
+        list: "member-progress",
+        filters: { show: "behind" },
+      }),
+    ).toEqual(emails);
+    expect(await w.copy(reader.id, { list: "whos-behind" })).toEqual(emails);
   });
 
   it("Confirm a chapter with no requirements this term has an empty report", async () => {
@@ -1222,11 +1326,18 @@ describe("Who may read the member progress report", () => {
 });
 
 describe("The member progress file", () => {
-  const HEADER = ["Member", "Behind on", "Service", "Interviews", "Visits"];
+  const HEADER = [
+    "Member",
+    "Behind on",
+    "Service",
+    "Interviews",
+    "Visits",
+    "Attendance",
+  ];
 
   it("Confirm downloading gives a file named for the term with a row for every member the report lists, and each figure with its status in the requirement's column", async () => {
     const w = await progressWorld();
-    const x = await scene(w);
+    await scene(w);
     const downloader = await w.officer(
       "Dan",
       "Downer",
@@ -1260,10 +1371,11 @@ describe("The member progress file", () => {
     expect(f.row("Cy Charlie").Visits).toBe("4");
     expect(f.row("Pia Pnm").Service).toContain("0h of 10h");
     expect(f.row("Pia Pnm").Interviews).toBe("");
+    // A percentage requirement says what was attended, then the status.
+    expect(f.row("Pia Pnm").Attendance).toBe("No events yet, On pace");
+    expect(ava.Attendance).toBe("");
     expect(f.csv).not.toContain("Foxtrot");
     expect(f.csv).not.toContain("Echo");
-    expect(f.csv).not.toContain(x.attendance.id);
-    expect(f.csv).not.toContain("Attendance");
   });
 
   it("Confirm Owes is a column only for a downloader who handles money", async () => {
