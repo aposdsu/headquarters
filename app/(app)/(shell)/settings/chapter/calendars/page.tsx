@@ -315,7 +315,7 @@ export default async function CalendarsPage() {
                               ` · Updated ${timeAgo(c.readAt, now())}`
                             )
                           ) : c.readFailedAt ? (
-                            <span className="text-attention-fg">
+                            <span className="text-attention-subtle-fg">
                               {" · Never read"}
                             </span>
                           ) : (
