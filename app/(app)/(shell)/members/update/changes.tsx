@@ -123,6 +123,11 @@ export function Changes({ members }: { members: ChangedMember[] }) {
   );
 }
 
+/** The skipped rows, each with every reason it was skipped for. */
+export const byRow = (skipped: Plan["skipped"]) => [
+  ...Map.groupBy(skipped, (s) => s.row).values(),
+];
+
 /** Rows HQ won't use and columns it won't change, each with its reason. */
 export function Skipped({
   skipped,
@@ -140,18 +145,20 @@ export function Skipped({
         {skipped.length === 0 && (
           <li className="px-4 py-3 text-fg-muted">Nothing was skipped.</li>
         )}
-        {skipped.map((s, i) => (
+        {byRow(skipped).map((problems) => (
           <li
-            key={i}
+            key={problems[0]!.row}
             className="border-border-muted px-4 py-3 not-first:border-t"
           >
-            <div className="flex items-start justify-between gap-2">
-              <p className={cn("min-w-0 break-words", TYPE.itemTitle)}>
-                {s.name || <span className="text-fg-muted">—</span>}
-              </p>
-              <StatusLabel variant="danger">{s.label}</StatusLabel>
-            </div>
-            <p className={cn("break-words", note)}>{s.reason}</p>
+            <p className={cn("break-words", TYPE.itemTitle)}>
+              {problems[0]!.name || <span className="text-fg-muted">—</span>}
+            </p>
+            {problems.map((s, i) => (
+              <div key={i} className="mt-1">
+                <StatusLabel variant="danger">{s.label}</StatusLabel>
+                <p className={cn("break-words", note)}>{s.reason}</p>
+              </div>
+            ))}
           </li>
         ))}
       </ul>

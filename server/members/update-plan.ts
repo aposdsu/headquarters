@@ -28,6 +28,10 @@ export type SkipLabel =
   | "No HQ ID"
   | "Duplicate"
   | "Bad email"
+  | "Bad status"
+  | "Bad phone"
+  | "Bad choice"
+  | "Bad date"
   | "Email in use"
   | "Removed"
   | "Can't change"
@@ -83,22 +87,36 @@ export type Plan = {
   writes: Write[];
 };
 
-const KEPT_BY_HQ = [
-  "pnm-class",
-  "full-first-name",
-  "last-signed-in",
-  "two-step",
-  "email-bounces",
-];
+const NAMES = "Names are changed on each member's profile.";
+const FAMILY_TREE = "Changed on the family tree.";
+
+/** Why a column is left out, by its table column. */
+const LEFT_OUT: Record<string, string> = {
+  name: NAMES,
+  "full-first-name": NAMES,
+  "pnm-class":
+    "It comes from when each member joined, so it isn't changed here.",
+  position:
+    "Positions aren't member details. Change them in Groups and positions.",
+  status: "Needs Change a member's status.",
+};
+
+/** Columns of the family tree, which the table doesn't hold. */
+const TREE_HEADINGS = ["family", "bigs", "littles"];
 
 function leftOutReason(column: Column | undefined, heading: string): string {
-  if (heading === "name") return "Names are changed on each member's profile.";
-  if (!column) return "Not one of HQ's columns.";
-  if (KEPT_BY_HQ.includes(column.id)) return "HQ keeps these itself.";
-  if (column.id === "status") return "Needs Change a member's status.";
-  if (column.id === "position") return "Positions are changed in Membership.";
-  return "Nobody can change this here.";
+  if (heading === "name") return NAMES;
+  if (column) return LEFT_OUT[column.id] ?? "HQ keeps these itself.";
+  return TREE_HEADINGS.includes(heading)
+    ? FAMILY_TREE
+    : "Not one of HQ's columns.";
 }
+
+/** "A, B or C". */
+const either = (words: string[]) =>
+  words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
 
 /** What a cell would store and how it reads, or why it can't be used. */
 type Read =
@@ -244,29 +262,46 @@ export async function planMemberUpdate(
 
   /** A cell of a column other than Email, checked and in its stored form. */
   function read(column: Column, cell: string): Read {
-    const bad = (reason: string): Read => ({ label: "Bad value", reason });
+    const bad = (label: SkipLabel, reason: string): Read => ({ label, reason });
     if (column.id === "status") {
       const option = column.options!.find(
         (o) => squash(o.label) === squash(cell),
       );
       return option
         ? { value: option.value, shown: option.label }
-        : bad(`“${cell}” isn't a status.`);
+        : bad(
+            "Bad status",
+            `“${cell}” isn't a status in HQ. Use ${either(column.options!.map((o) => o.label))}.`,
+          );
     }
     const field = column.fieldId ? fields.get(column.fieldId) : undefined;
-    if (!field) return bad(`“${cell}” can't be used.`);
+    if (!field) return bad("Bad value", `“${cell}” can't be used.`);
+    const notADate = () => bad("Bad date", `“${cell}” isn't a date.`);
     let value: string | null = cell;
     if (column.type === "birthday") value = readBirthday(cell);
     else if (column.type === "date") value = readDate(cell);
     else if (column.type === "choice") {
       value = field.options.find((o) => squash(o) === squash(cell)) ?? null;
+      if (value === null) {
+        return bad(
+          "Bad choice",
+          `“${cell}” isn't one of ${column.label}'s choices.`,
+        );
+      }
     }
-    const problem =
-      value === null
-        ? `“${cell}” isn't a ${column.label.toLowerCase()} HQ can use.`
-        : checkAnswer(field, value);
-    if (problem) return bad(problem);
-    return { value: value!, shown: value! };
+    if (value === null) return notADate();
+    const problem = checkAnswer(field, value);
+    if (problem) {
+      if (field.key === "phone") {
+        return bad("Bad phone", `“${cell}” isn't a phone number.`);
+      }
+      if (field.key === "birth-year" || column.type === "date") {
+        return notADate();
+      }
+      // Only over-long text is left.
+      return bad("Bad value", problem);
+    }
+    return { value, shown: value };
   }
 
   const nameAt = headings.findIndex((h) => squash(h) === "name");
@@ -301,6 +336,11 @@ export async function planMemberUpdate(
     // Changes this person may not make: reported, without losing the rest.
     const refused: string[] = [];
     let claimed: string | null = null;
+    let unusable = false;
+    const unusableFor = (label: SkipLabel, reason: string) => {
+      unusable = true;
+      skip(label, reason);
+    };
     for (const { at, column } of used) {
       const cell = cleanCell(row[at] ?? "");
       if (!cell) continue;
@@ -313,14 +353,16 @@ export async function planMemberUpdate(
         if (address === have?.toLowerCase()) continue;
         if (signIn && waiting.get(id) === address) continue;
         if (!newEmailInput.safeParse(cell).success) {
-          return skip("Bad email", `“${cell}” isn't an email address.`);
+          unusableFor("Bad email", `“${cell}” isn't an email address.`);
+          continue;
         }
         const holder = owner.get(address);
         if (holder && holder !== id) {
-          return skip(
+          unusableFor(
             "Email in use",
             `${memberName(record.get(holder)!)} already uses this address.`,
           );
+          continue;
         }
         const allowed = signIn ? resets && id !== actorId : corrects;
         if (!allowed) {
@@ -361,7 +403,10 @@ export async function planMemberUpdate(
       const was = shownValue(current, column);
       if (cell === was) continue;
       const result = read(column, cell);
-      if ("label" in result) return skip(result.label, result.reason);
+      if ("label" in result) {
+        unusableFor(result.label, result.reason);
+        continue;
+      }
       if (result.value === (current.values[column.id] ?? "")) continue;
       if (column.id === "status") {
         write.accountTypeId = result.value;
@@ -387,6 +432,7 @@ export async function planMemberUpdate(
             : result.shown,
       });
     }
+    if (unusable) return;
     for (const reason of refused) skip("Can't change", reason);
     if (details.length === 0) {
       if (refused.length === 0) plan.unchanged++;

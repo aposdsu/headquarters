@@ -21,7 +21,7 @@ import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
 import { readFile } from "../import/read-csv";
 import { check, downloadList, runUpdate } from "./actions";
-import { Changes, Skipped } from "./changes";
+import { byRow, Changes, Skipped } from "./changes";
 
 // Update members from HQ's list, in three steps. The file is read in this
 // browser and kept only in this page's memory: HQ receives its cells, never
@@ -125,6 +125,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   }
 
   const members = checked?.members ?? [];
+  const skippedRows = byRow(checked?.skipped ?? []).length;
   const details = members.flatMap((m) => m.details);
   const invitations = details.filter((d) => d.effect).length;
   const linked = members.filter((m) => m.details.some((d) => d.signsInWith));
@@ -231,10 +232,10 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
             <p className="mt-3">
               <strong>{members.length}</strong>{" "}
               {members.length === 1 ? "member changes" : "members change"}
-              {checked.skipped.length > 0 && (
+              {skippedRows > 0 && (
                 <span className="font-semibold text-danger-fg">
                   {" "}
-                  · {count(checked.skipped.length, "row")} skipped
+                  · {count(skippedRows, "row")} skipped
                 </span>
               )}
             </p>
@@ -249,7 +250,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
                 {
                   value: "skipped",
                   label: "Skipped",
-                  count: checked.skipped.length,
+                  count: skippedRows,
                 },
               ]}
               value={tab}
