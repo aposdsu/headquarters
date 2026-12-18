@@ -71,6 +71,8 @@ async function forChangingList(tx: Database, actor: Actor, eventId: string) {
   }
   // Placeholder copy, not yet worded by the designer.
   if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
+  // Closing settles who came and their credit, so the list stays as it was.
+  if (event.closedAt) throw new InvalidInput("", "This event is closed.");
   return event;
 }
 
@@ -120,7 +122,8 @@ export const joinWaitlist = defineAction({
     if (!canSeeEvent(access, event)) throw new NotFound("That event");
     if (!mayJoinEvent(access, event)) throw new Forbidden();
     // Placeholder copy below, not yet worded by the designer.
-    if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
+    if (event.cancelled)
+      throw new InvalidInput("", "This event was cancelled.");
     if (event.signedUpIds.includes(actor.memberId)) {
       throw new InvalidInput("", "You're already signed up.");
     }
@@ -136,7 +139,12 @@ export const joinWaitlist = defineAction({
     const place = list.findIndex((w) => w.memberId === actor.memberId);
     // Joining again is safe: a retry finds them in line.
     if (place >= 0) {
-      return { id: event.id, title: event.title, joined: false, place: place + 1 };
+      return {
+        id: event.id,
+        title: event.title,
+        joined: false,
+        place: place + 1,
+      };
     }
     if (!isFull(event)) {
       throw new InvalidInput("", "This event has room. Sign up instead.");

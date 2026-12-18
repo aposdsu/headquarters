@@ -37,13 +37,17 @@ export function Flash({
   children,
   action,
   className,
+  icon: OwnIcon,
 }: {
   variant: keyof typeof VARIANT;
+  /** In place of the variant's icon, as a held spot's clock. */
+  icon?: LucideIcon;
   children: ReactNode;
   action?: ReactNode;
   className?: string;
 }) {
-  const { box, icon, Icon } = VARIANT[variant];
+  const { box, icon, Icon: VariantIcon } = VARIANT[variant];
+  const Icon = OwnIcon ?? VariantIcon;
   return (
     <div
       role={variant === "danger" ? "alert" : "status"}
