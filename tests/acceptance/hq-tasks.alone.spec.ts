@@ -76,7 +76,11 @@ test("Confirm an officer chooses who gets the Close task, it's saved, and the ta
 
     await db
       .insert(chapterSettings)
-      .values({ name: "closeNeedsApproval", value: "true" });
+      .values({ name: "closeNeedsApproval", value: "true" })
+      .onConflictDoUpdate({
+        target: chapterSettings.name,
+        set: { value: "true" },
+      });
     await closerPage.reload();
     await expect(closeRow).toContainText(
       "Added by HQ · Ticks off when it's closed. Someone else then approves it.",
