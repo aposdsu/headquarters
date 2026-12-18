@@ -18,6 +18,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
 import { HQ_ID, headingKey } from "@/server/members/member-list";
 import type {
@@ -419,11 +420,13 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
 
 /** Every change, a row per detail: a table on tablet and desktop, a box of members on phones. */
 function ChangesList({ changes }: { changes: Change[] }) {
-  return (
-    <>
+  // One layout in the page at a time, so each change is there once.
+  const wide = useMedia(TABLET_UP);
+  if (!wide) {
+    return (
       <ul
         aria-label="Changes"
-        className="mt-4 overflow-hidden rounded-md border border-border-default md:hidden"
+        className="mt-4 overflow-hidden rounded-md border border-border-default"
       >
         {changes.map((c) => (
           <li
@@ -445,73 +448,73 @@ function ChangesList({ changes }: { changes: Change[] }) {
           </li>
         ))}
       </ul>
-      <div
-        role="region"
-        aria-label="Changes"
-        tabIndex={0}
-        className="mt-4 hidden overflow-x-auto rounded-md border border-border-default md:block"
-      >
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className={cn("bg-canvas-subtle text-fg-muted", TYPE.small)}>
-              <th
-                scope="col"
-                className="sticky left-0 bg-canvas-subtle px-4 py-2 font-semibold"
-              >
-                Member
-              </th>
-              <th scope="col" className="px-4 py-2 font-semibold">
-                Detail
-              </th>
-              <th scope="col" className="px-4 py-2 font-semibold">
-                Was
-              </th>
-              <th scope="col" className="px-4 py-2 font-semibold">
-                Now
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {changes.map((c) => (
-              <Fragment key={c.memberId}>
-                {c.details.map((d, i) => (
-                  <tr
-                    key={d.column}
-                    className={cn(
-                      "align-top",
-                      i === 0 && "border-t border-border-muted",
-                    )}
-                  >
-                    <td className="sticky left-0 bg-canvas px-4 py-2 whitespace-nowrap">
-                      {i === 0 && (
-                        <span className="flex items-center gap-2">
-                          <MemberAvatar
-                            initials={c.initials}
-                            photoUrl={c.photoUrl}
-                            size={24}
-                          />
-                          <span className="font-semibold">{c.name}</span>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2 whitespace-nowrap">{d.label}</td>
-                    <td className="px-4 py-2 whitespace-nowrap text-fg-muted">
-                      {d.was ?? "None"}
-                    </td>
-                    <td className="min-w-60 px-4 py-2">
-                      <span className="whitespace-nowrap">
-                        {d.now ?? "None"}
+    );
+  }
+  return (
+    <div
+      role="region"
+      aria-label="Changes"
+      tabIndex={0}
+      className="mt-4 overflow-x-auto rounded-md border border-border-default"
+    >
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr className={cn("bg-canvas-subtle text-fg-muted", TYPE.small)}>
+            <th
+              scope="col"
+              className="sticky left-0 bg-canvas-subtle px-4 py-2 font-semibold"
+            >
+              Member
+            </th>
+            <th scope="col" className="px-4 py-2 font-semibold">
+              Detail
+            </th>
+            <th scope="col" className="px-4 py-2 font-semibold">
+              Was
+            </th>
+            <th scope="col" className="px-4 py-2 font-semibold">
+              Now
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {changes.map((c) => (
+            <Fragment key={c.memberId}>
+              {c.details.map((d, i) => (
+                <tr
+                  key={d.column}
+                  className={cn(
+                    "align-top",
+                    i === 0 && "border-t border-border-muted",
+                  )}
+                >
+                  <td className="sticky left-0 bg-canvas px-4 py-2 whitespace-nowrap">
+                    {i === 0 && (
+                      <span className="flex items-center gap-2">
+                        <MemberAvatar
+                          initials={c.initials}
+                          photoUrl={c.photoUrl}
+                          size={24}
+                        />
+                        <span className="font-semibold">{c.name}</span>
                       </span>
-                      <SetsOff detail={d} />
-                    </td>
-                  </tr>
-                ))}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+                    )}
+                  </td>
+                  <td className="px-4 py-2 whitespace-nowrap">{d.label}</td>
+                  <td className="px-4 py-2 whitespace-nowrap text-fg-muted">
+                    {d.was ?? "None"}
+                  </td>
+                  <td className="min-w-60 px-4 py-2">
+                    <span className="whitespace-nowrap">{d.now ?? "None"}</span>
+                    <SetsOff detail={d} />
+                  </td>
+                </tr>
+              ))}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
