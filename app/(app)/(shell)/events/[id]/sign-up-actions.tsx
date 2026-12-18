@@ -609,7 +609,7 @@ function CheckInWays({
     return <p>The organiser checks people in by hand at this event.</p>;
   }
   return (
-    <div className="flex flex-col gap-4 divide-y divide-border-default [&>*:not(:first-child)]:pt-4">
+    <div className="flex flex-col gap-4 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border-default [&>*:not(:first-child)]:pt-4">
       {scan && (
         <div>
           <p>Scan the code on the organiser&apos;s phone with your camera.</p>
