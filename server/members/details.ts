@@ -20,6 +20,8 @@ import { loadDetails } from "./roster.ts";
 
 export type MemberDetails = {
   columns: string[];
+  /** Each column's lasting name: "email", "phone" or the profile field's id. */
+  keys: string[];
   rows: { memberId: string; cells: string[] }[];
 };
 
@@ -99,6 +101,14 @@ export async function loadMemberDetails(
       "Account type",
       "Positions",
       ...offered.map((f) => f.name),
+    ],
+    keys: [
+      "name",
+      "account-type",
+      "positions",
+      ...offered.map((f) =>
+        f.key === "email" || f.key === "phone" ? f.key : f.id,
+      ),
     ],
     rows: rows.map((r) => {
       const d = details(r.id);

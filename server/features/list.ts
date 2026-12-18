@@ -335,7 +335,21 @@ export const FEATURES = [
     label: "Reports",
     // Placeholder copy, not yet worded by the designer.
     covers: "Reports, starting with the Member details report and its CSV",
-    paths: ["/reports"],
+    // Named one by one: the report builder's saved reports are every other
+    // address under "/reports", and the longer path wins.
+    paths: [
+      "/reports",
+      "/reports/progress",
+      "/reports/attendance",
+      "/reports/member-details",
+    ],
+  },
+  {
+    name: "report-builder",
+    label: "Report builder",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Building, saving, sharing and downloading your own reports",
+    paths: ["/reports/custom", "/reports/new", "/reports/*"],
   },
   {
     name: "group-email",

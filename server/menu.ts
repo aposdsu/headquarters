@@ -499,7 +499,12 @@ const SETTINGS_FORMS: readonly Page[] = [
  * Pages whose way back isn't the top-level page their address sits under:
  * importing people goes back to Membership.
  */
-const WAY_BACK: readonly { from: string | RegExp; to: Page }[] = [
+const WAY_BACK: readonly {
+  from: string | RegExp;
+  to: Page;
+  /** Goes to this address, not to the menu's entry of that name. */
+  own?: true;
+}[] = [
   {
     from: /^\/members\/(import|update)$/,
     to: { label: "Membership", href: "/members/manage" },
@@ -509,6 +514,12 @@ const WAY_BACK: readonly { from: string | RegExp; to: Page }[] = [
   {
     from: /^\/tasks\/(new|[^/]+\/(edit|members))$/,
     to: { label: "Manage requirements", href: "/requirements?tab=tasks" },
+  },
+  // A report being built or a saved one goes back to Custom reports.
+  {
+    from: /^\/reports\/(new|[0-9a-f-]{36})$/,
+    to: { label: "Reports", href: "/reports/custom" },
+    own: true,
   },
 ];
 
@@ -548,7 +559,7 @@ export function parentOf(
   // The menu's entry of that name first, so which tab it opens follows the
   // features that are on, unless the way back names its tab itself.
   if (back) {
-    return back.to.href.includes("?")
+    return back.own || back.to.href.includes("?")
       ? back.to
       : (pages.find((p) => p.label === back.to.label) ?? back.to);
   }
