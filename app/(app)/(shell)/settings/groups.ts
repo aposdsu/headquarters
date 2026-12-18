@@ -12,6 +12,7 @@ import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
 import { memberRecordsVisits } from "@/server/recording";
+import { leaders } from "@/server/setup";
 import { getRequestAccess } from "@/server/request";
 import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
@@ -36,6 +37,7 @@ export type SettingsGroup = {
     | "check-in"
     | "money"
     | "calendars"
+    | "positions"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -54,10 +56,11 @@ export type SettingsGroup = {
     | "qr-code"
     | "banknote"
     | "calendar-days"
+    | "briefcase"
     | "link-2";
   summary: string;
-  /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
-  tone?: "danger";
+  /** Set when the group needs attention, as Google connection does when an account is disconnected. */
+  tone?: "danger" | "attention";
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -224,6 +227,21 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       href: "/settings/chapter/calendars",
       icon: "calendar-days",
       summary: plural(await db.$count(calendars), "calendar"),
+    });
+  }
+  if (can(access, "change-permissions")) {
+    const { treasurer, president } = await leaders(db);
+    groups.push({
+      slug: "positions",
+      section: "Chapter",
+      label: "Treasurer and President",
+      href: "/settings/chapter/positions",
+      icon: "briefcase",
+      ...(treasurer
+        ? {
+            summary: `${treasurer.name} · ${president?.name ?? "No President chosen"}`,
+          }
+        : { summary: "No Treasurer chosen", tone: "attention" as const }),
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

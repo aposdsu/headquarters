@@ -240,7 +240,7 @@ erDiagram
 - **groups and positions** (`groups.ts`, feature `groups-and-positions`): `groups.create`, `groups.update`, `groups.rename`, `groups.delete`, `groups.create-position`, `groups.rename-position`, `groups.set-position-account`, `groups.remove-position-account`, `groups.delete-position`, `groups.assign-positions`, `groups.add-holders`, `groups.remove-holder` · manage-groups-and-positions; `groups.add-override`, `groups.remove-override` · change-permissions (feature `roles-and-grants`).
 - **roles and grants** (`roles.ts`, feature `roles-and-grants`): `roles.create`, `roles.update`, `roles.delete`, `grants.create`, `grants.remove` · change-permissions.
 - **admins** (`admins.ts`): `admins.add`, `admins.remove` · change-permissions; the same names as system actions for the system admin.
-- **setup** (`setup.ts`, feature `chapter-setup`): `setup.choose-leaders`, `setup.finish` · change-permissions.
+- **setup** (`setup.ts`, feature `chapter-setup`): `setup.choose-leaders` (with an optional President), `setup.choose-positions` (the Treasurer and President group in Chapter settings), `setup.finish`, and the read `previewPositions` · change-permissions.
 - **family tree** (`family-tree.ts`, feature `family-tree`): `family-tree.set-bigs`, `family-tree.set-littles` · edit-the-family-tree; `families.create`, `families.update`, `families.delete` · manage-families.
 - **sign-in and privacy**: `google-sign-in.disconnect` · any-member (feature `google-sign-in`); `privacy.record-visits` · any-member; `accounts.two-step-settings` (system action).
 
@@ -934,6 +934,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
   - `budgets.create({ id?, termId, groupId? | positionId?, name, cents, holdersCanSee?, execBoardCanSee?, people? })` · manage-the-ledger → inserts with "holders can see" ticked unless told otherwise, with who can see it saved in the same transaction.
   - `budgets.update({ budgetId, name, cents })`, `budgets.delete({ budgetId })` (its ledger entries stay, with no budget) · manage-the-ledger.
   - `budgets.set-audience({ budgetId, holdersCanSee, execBoardCanSee, people })` · manage-the-ledger, or the President in run.
+  - `budgetAccessChanges(db, { treasurerPositionId, presidentPositionId })` → who would stop and start seeing every budget this term under those positions, leaving out anyone with manage-the-ledger. The President is the chapter setting `presidentPositionId`.
   - `ledger.add-entry` and `ledger.edit-entry` accept `budgetId` (direction 'out' only).
 - **Queries:** `listBudgets(db, access, termId)` with spent, left and over; budgets the member isn't reached by aren't returned unless they're the Treasurer, the President or manage-the-ledger. A group budget's chair is whoever holds, in the budget's term, a position in that group with a `grants` row that term for the Chair role (`grants.position_id`, `grants.role_id`, `grants.term_id`). The Chair role is found by the chapter setting key `chairRoleId`, since admins can rename or delete roles; with no `chairRoleId`, or its role deleted, a group budget has no chair.
 - **Waits on:** #417, which makes setup create the starter Chair role and write `chairRoleId`, and adds both once to a chapter that's already set up.

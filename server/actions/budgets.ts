@@ -10,11 +10,13 @@ import {
   terms,
 } from "../db/schema.ts";
 import type { Database } from "../db/index.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import { isPresident } from "../budgets.ts";
+import { can, loadAccess } from "../permissions/check.ts";
+import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
 
 // Budgets' changes: whoever has "Manage the ledger" gives a group or a
 // position money for a term, changes it, deletes it, and chooses who else
-// sees it.
+// sees it. The President may choose who sees it too.
 
 const PERMISSION = "manage-the-ledger";
 const FEATURE = "ledger";
@@ -192,9 +194,14 @@ export const setBudgetAudience = defineAction({
     execBoardCanSee: z.boolean(),
     people,
   }),
-  permission: PERMISSION,
+  // Manage the ledger, or the President: which one is only known by reading.
+  permission: "any-member",
   feature: FEATURE,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    const access = await loadAccess(tx, actor.memberId);
+    if (!can(access, PERMISSION) && !(await isPresident(tx, actor.memberId))) {
+      throw new Forbidden();
+    }
     const [row] = await tx
       .update(budgets)
       .set({
