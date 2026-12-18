@@ -9,11 +9,11 @@ import {
   tasks,
   terms,
 } from "../db/schema.ts";
+import { reachedMembers } from "../audience.ts";
 import { currentTerm } from "../requirements.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   closesOn,
-  coveredMembers,
   isTaskFor,
   loadAudience,
   listManagedTasks,
@@ -273,7 +273,7 @@ export const countAudience = defineRead({
   permission: "create-tasks",
   feature: FEATURE,
   run: async ({ db, input }) =>
-    (await coveredMembers(db, input.termId, input.audience)).length,
+    (await reachedMembers(db, input.audience, input.termId)).length,
 });
 
 /** The signed-in member's tasks this term, by tab; empty with no current term. */
@@ -318,9 +318,9 @@ export const describeAudienceChange = defineRead({
     if (!task) throw new NotFound("That task");
     const [before, after] = await Promise.all([
       loadAudience(db, input.id).then((a) =>
-        coveredMembers(db, task.termId, a),
+        reachedMembers(db, a, task.termId),
       ),
-      coveredMembers(db, input.termId, input.audience),
+      reachedMembers(db, input.audience, input.termId),
     ]);
     const gain = after.filter((id) => !before.includes(id));
     const lose = before.filter((id) => !after.includes(id));

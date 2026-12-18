@@ -3,12 +3,8 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
-import {
-  coveredMembers,
-  getTask,
-  loadAudience,
-  taskToday,
-} from "@/server/tasks";
+import { reachedMembers } from "@/server/audience";
+import { getTask, loadAudience, taskToday } from "@/server/tasks";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
 import { chosenIds, formChoices, formTerms } from "../../form-data";
@@ -43,7 +39,7 @@ export default async function EditTaskPage({
   const [terms, choices, covered] = await Promise.all([
     formTerms(db, today, task.termId),
     formChoices(db, viewer),
-    coveredMembers(db, task.termId, audience),
+    reachedMembers(db, audience, task.termId),
   ]);
   return (
     <Page title={`Edit ${task.title}`} width="form">

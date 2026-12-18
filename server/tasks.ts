@@ -1,15 +1,6 @@
 import { addDays, format, parseISO } from "date-fns";
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  type SQL,
-} from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { audienceReader, reachedMembers, rowsReaching } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
@@ -17,7 +8,6 @@ import {
   accountTypes,
   groups,
   memberAccountTypes,
-  members,
   positionHolders,
   positions,
   taskAudiences,
@@ -26,7 +16,6 @@ import {
   terms,
 } from "./db/schema.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
-import { audiences } from "./roles.ts";
 
 // Tasks: what officers ask members to do in a term. Who a task is for and
 // whether it has closed are worked out when it's read, never stored, so a
@@ -103,45 +92,6 @@ export async function loadAudience(
   return (await loadAudiences(db, [taskId])).get(taskId)!;
 }
 
-/**
- * Who audiences reach in a term, read once for any number of audiences:
- * those with a chosen account type (or one that builds on it), those
- * holding any position in a chosen group or a chosen position, and the
- * members chosen by name, each once and only while still in the chapter.
- */
-async function coverage(
-  db: Database,
-  termId: string,
-): Promise<(audience: TaskAudience) => string[]> {
-  const [reach, removed] = await Promise.all([
-    audiences(db, termId),
-    db
-      .select({ id: members.id })
-      .from(members)
-      .where(isNotNull(members.removedAt)),
-  ]);
-  const gone = new Set(removed.map((m) => m.id));
-  return (audience) => {
-    const found = new Set(audience.memberIds);
-    const add = (key: string) => {
-      for (const id of reach.get(key) ?? []) found.add(id);
-    };
-    for (const id of audience.accountTypeIds) add(`account-type:${id}`);
-    for (const id of audience.groupIds) add(`group:${id}`);
-    for (const id of audience.positionIds) add(`position:${id}`);
-    return [...found].filter((id) => !gone.has(id));
-  };
-}
-
-/** The members an audience reaches in a term (see `coverage`). */
-export async function coveredMembers(
-  db: Database,
-  termId: string,
-  audience: TaskAudience,
-): Promise<string[]> {
-  return (await coverage(db, termId))(audience);
-}
-
 /** The member ids a task is for, as of now. */
 export async function taskAudience(
   db: Database,
@@ -152,7 +102,7 @@ export async function taskAudience(
     .from(tasks)
     .where(eq(tasks.id, taskId));
   if (!task) return [];
-  return coveredMembers(db, task.termId, await loadAudience(db, taskId));
+  return reachedMembers(db, await loadAudience(db, taskId), task.termId);
 }
 
 /** The day a task closes, "yyyy-mm-dd". */
@@ -177,68 +127,6 @@ export async function isTaskFor(
   return (await taskAudience(db, taskId)).includes(memberId);
 }
 
-/** What in a term reaches a member: their account types, groups and positions. */
-async function memberReach(
-  db: Database,
-  memberId: string,
-  termId: string,
-): Promise<SQL> {
-  const [held, typed, types] = await Promise.all([
-    db
-      .select({
-        positionId: positionHolders.positionId,
-        groupId: positions.groupId,
-      })
-      .from(positionHolders)
-      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-      .where(
-        and(
-          eq(positionHolders.memberId, memberId),
-          eq(positionHolders.termId, termId),
-          isNull(positions.deletedAt),
-        ),
-      ),
-    db
-      .select({ id: memberAccountTypes.accountTypeId })
-      .from(memberAccountTypes)
-      .where(
-        and(
-          eq(memberAccountTypes.memberId, memberId),
-          eq(memberAccountTypes.termId, termId),
-        ),
-      ),
-    db
-      .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
-      .from(accountTypes),
-  ]);
-  // A member's account type reaches tasks for every type it builds on.
-  const buildsOn = new Map(types.map((t) => [t.id, t.buildsOnId]));
-  const typeIds: string[] = [];
-  for (const t of typed) {
-    for (
-      let type: string | null | undefined = t.id, seen = 0;
-      type && seen < types.length;
-      type = buildsOn.get(type), seen++
-    ) {
-      typeIds.push(type);
-    }
-  }
-  const any = (column: AnyPgColumn, ids: string[]) =>
-    ids.length ? [inArray(column, ids)] : [];
-  return or(
-    eq(taskAudiences.memberId, memberId),
-    ...any(taskAudiences.accountTypeId, typeIds),
-    ...any(
-      taskAudiences.groupId,
-      held.map((h) => h.groupId),
-    ),
-    ...any(
-      taskAudiences.positionId,
-      held.map((h) => h.positionId),
-    ),
-  )!;
-}
-
 export type OwnTask = {
   id: string;
   title: string;
@@ -259,7 +147,7 @@ export async function listOwnTasks(
   where: { termId: string },
 ): Promise<{ todo: OwnTask[]; done: OwnTask[]; closed: OwnTask[] }> {
   const [reach, today] = await Promise.all([
-    memberReach(db, memberId, where.termId),
+    rowsReaching(db, memberId, where.termId, taskAudiences),
     taskToday(db),
   ]);
   const rows = await db
@@ -497,7 +385,7 @@ export async function listManagedTasks(
   const ids = rows.map((r) => r.id);
   const [byTask, cover, done] = await Promise.all([
     loadAudiences(db, ids),
-    coverage(db, termId),
+    audienceReader(db, termId),
     ids.length
       ? db
           .select({
@@ -543,10 +431,10 @@ export type WhoRow = {
 
 /** Everyone a task is for, with when each did it, by name. */
 export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
-  const who = await coveredMembers(
+  const who = await reachedMembers(
     db,
-    task.termId,
     await loadAudience(db, task.id),
+    task.termId,
   );
   if (who.length === 0) return [];
   const [names, done, typed] = await Promise.all([

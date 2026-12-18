@@ -142,7 +142,7 @@
         { label: 'Not connected to Google Calendar', from: 'ev', act: 'Signs up', steps: [st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'none' }, 'Add to calendar', null, 'Taps <b>Add to calendar</b>', 'Add to calendar', M), st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'none', overlay: 'addcal' }, 'Google, Apple or another app', null, null, null, M)] },
         { label: 'The event is full', from: 'ev', act: 'Opens a full event', steps: [
           st('event', { id: 'e2' }, 'Full', null, 'Taps <b>Join waiting list</b>', 'Join waiting list', M),
-          st('event', { id: 'e2', overlay: 'waitsheet', ask: true }, 'Join the waiting list', '“Ask me first” chosen, so a spot that opens is held for them.', 'Taps <b>Join waiting list</b>', 'Join waiting list', { role: 'member', hitLast: true }),
+          st('event', { id: 'e2', overlay: 'waitsheet', choose: true, ask: true }, 'Join the waiting list', '“Ask me first” chosen, so a spot that opens is held for them.', 'Taps <b>Join waiting list</b>', 'Join waiting list', { role: 'member', hitLast: true }),
           st('event', { id: 'e2', my: 'waiting' }, 'On the waiting list', '4th in line, so 4 are waiting now.', 'Moves up the line; a spot opens and they’re notified', null, M),
           st('event', { id: 'e2', my: 'held' }, 'Spot held for them', 'The spot that opened. Held until 10:00 AM Thu, Mar 18, before sign-ups lock at 5:00 PM.', 'Taps <b>Accept spot</b>', 'Accept spot', M),
           st('event', { id: 'e2', my: 'signed', calPR: true, gcal: 'auto' }, 'Signed up', null, null, null, M)] },
@@ -225,24 +225,26 @@
         { label: 'A plain task', steps: [st('tasks', {}, 'Requirements', null, 'Ticks the box on <b>Read the chapter bylaws</b>', 'Mark as done: Read the chapter bylaws', { role: 'member', scroll: 50 }), st('tasks', { ticked: { 't-bylaws': true }, toast: T('Marked done.', 'ok', 'Undo') }, 'Done, with Undo', 'The toast “Marked done.” with Undo, for 8 seconds.', null, null, M)] }
       ] },
     { page: 'Progress, tasks, money', id: 'money', title: 'Dues: owing, paying, changing', who: ['Member', 'Treasurer'], ref: 'Layout › Money',
-      intro: 'Members pay outside HQ (Venmo, cash). The Treasurer records it. HQ won’t record more than is owed. A member who asks for less dues asks outside HQ; the Treasurer changes their amount with a note only money officers see.',
+      intro: 'Members pay outside HQ (Venmo, cash). The Treasurer records each payment against one charge: a term’s dues, a fee or a late fee. HQ won’t record more than is left on it. A member who asks for less dues asks outside HQ; the Treasurer changes their amount with a note only money officers see.',
       lanes: [
         { label: 'The member', steps: [st('home', {}, 'Home: What I owe', 'The box on the home page.', 'Taps <b>See all</b>', 'See all', { role: 'member', scroll: 1615, hitN: 2 }), st('owe', {}, 'What I owe', 'Due soon, part paid, a store order.', null, null, M)] },
         { label: 'The Treasurer records a payment', steps: [
           st('money', { hitRow: 'jl' }, 'Who owes what', null, 'Taps Jordan Lee’s row', null, { size: 'desktop' }),
-          st('money-member', {}, 'Jordan Lee’s account', 'A $30.00 cash payment went toward the dues: “$85.00 · $30.00 paid”.', 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', id: 'acct' }),
-          st('money-member', { overlay: 'pay' }, 'Record payment', null, 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', hitLast: true, id: 'pay' }),
-          st('money-member', { paid: true }, 'Recorded', 'Paid in full, so the dues task ticks itself off. Undo for 8 seconds.', null, null, { size: 'desktop' })] },
-        { label: 'More than owed', from: 'pay', act: 'Types more than Jordan owes', steps: [st('money-member', { overlay: 'payover' }, 'Refused', 'The amount gets the error; nothing is recorded.', null, null, { size: 'desktop' })] },
+          st('money-member', {}, 'Jordan Lee’s account', 'A $30.00 cash payment was recorded toward the dues: “$85.00 · $30.00 paid”, and it sits under them in History.', 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', id: 'acct' }),
+          st('money-member', { overlay: 'pay' }, 'Record payment', 'Two charges have something left, so nothing is chosen yet.', 'Opens <b>What it’s for</b>', 'Choose what it’s for', { size: 'desktop' }),
+          st('money-member', { overlay: 'payopen' }, 'What it’s for', 'Each charge with what’s left and when it’s due.', 'Picks <b>Spring 2027 dues</b>', 'Spring 2027 dues', { size: 'desktop', hitLast: true }),
+          st('money-member', { overlay: 'paydues' }, 'Spring 2027 dues chosen', '“Use $55.00” fills what’s left on it.', 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', hitLast: true, id: 'pay' }),
+          st('money-member', { paid: true }, 'Recorded', 'The dues are paid in full, so the dues task ticks itself off. Undo for 8 seconds.', null, null, { size: 'desktop' })] },
+        { label: 'More than is left', from: 'pay', act: 'Types more than is left on the dues', steps: [st('money-member', { overlay: 'payover' }, 'Refused', 'The amount gets the error, naming the charge; nothing is recorded.', null, null, { size: 'desktop' })] },
         { label: 'The member asked for less', from: 'acct', act: 'Taps <b>Change dues…</b>', steps: [st('money-member', { overlay: 'change' }, 'Change dues', 'A note only money officers see.', 'Taps <b>Change dues</b>', 'Change dues', { size: 'desktop', hitLast: true }), st('money-member', { changed: true, toast: T('Changed Jordan Lee’s Spring 2027 dues to $45.00.') }, 'Changed', null, null, null, { size: 'desktop' })] }
       ] },
     { page: 'Progress, tasks, money', id: 'store', title: 'Buying from the chapter store', who: ['Member', 'Treasurer'], ref: 'Layout › The chapter store',
-      intro: 'Paid outside HQ; the Treasurer marks it paid.',
+      intro: 'Paid outside HQ; whoever runs the store marks it paid.',
       lanes: [{ label: 'The usual way', steps: [
         st('store', { noOrders: true }, 'Store', 'Their first order, so no “Your orders” box yet.', 'Taps an item', 'Chapter hoodie $35.00', M),
         st('store-item', {}, 'Choose a size', null, 'Picks size M', null, M),
         st('store-item', { size: 1, qty: 1 }, 'Ready to order', 'One hoodie, so the button says just “Order”.', 'Taps <b>Order</b>', 'Order', M),
-        st('store-order', {}, 'Order placed', 'Pay on Venmo.', 'Treasurer marks it paid', null, M),
+        st('store-order', {}, 'Order placed', 'Pay on Venmo.', 'The store marks it paid', null, M),
         st('store-order', { paid: true }, 'Paid', null, null, null, M)] }] },
     { page: 'People and admin', id: 'setup', title: 'Setting up the chapter', who: ['Admin'], ref: 'Layout › Setup checklist',
       intro: 'A new chapter’s admins work through the checklist. Finishing gives the starting permissions, once.',
