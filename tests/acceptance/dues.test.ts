@@ -19,7 +19,7 @@
 //         old amount isn't counted against what's left on the charge.
 //     removePayment(db, actor, { paymentId }) only its charge owes more.
 //     editFee / removeFee / setDues / putBackDues refuse a change that leaves a charge with less than
-//         has been paid toward it: "Jordan has paid $30.00 toward these. Remove a payment first."
+//         has been paid toward it: "Jordan Lee has paid $30.00 toward these. Remove a payment first."
 //     addFee(db, actor, { name, amount, dueOn?: "YYYY-MM-DD", memberIds: string[] }) -> data { id }
 //     amount is the text typed in the money field ("85", "85.00", "1,000.00"), read as dollars and cents.
 //     A refusal is { ok: false, error: "invalid-input", fieldErrors } with the words under "amount":
@@ -685,7 +685,7 @@ describe("Showing which charge each payment was for", () => {
 });
 
 describe("A change can't leave a charge with less than has been paid toward it", () => {
-  const USUAL = "Jordan has paid $50.00 toward these. Remove a payment first.";
+  const USUAL = "Jordan Lee has paid $50.00 toward these. Remove a payment first.";
 
   it("Confirm lowering the account type's dues below what's been paid toward them is refused, even while the member owes a fee", async () => {
     const { w, jordan } = await duesAndFee();
@@ -701,7 +701,7 @@ describe("A change can't leave a charge with less than has been paid toward it",
     expect((await w.setDues([[w.actives.id, "50.00"]])).ok).toBe(true);
   });
 
-  it("Confirm putting changed dues back is refused when the account type's dues are now below what's been paid", async () => {
+  it("Confirm lowering the account type's dues below what a member with changed dues has paid is refused, and their dues stay as changed", async () => {
     const { w, jordan } = await duesAndFee();
     const changed = await w.actions.changeDues(w.db, w.actor, {
       memberId: jordan.id,
@@ -711,11 +711,7 @@ describe("A change can't leave a charge with less than has been paid toward it",
     });
     expect(changed.ok, JSON.stringify(changed)).toBe(true);
     await w.pay(jordan.id, "50.00");
-    expect((await w.setDues([[w.actives.id, "40.00"]])).ok).toBe(true);
-    const r = await w.actions.putBackDues(w.db, w.actor, {
-      memberId: jordan.id,
-      termId: w.term.id,
-    });
+    const r = await w.setDues([[w.actives.id, "40.00"]]);
     expect(r).toMatchObject({ ok: false, error: "invalid-input" });
     expect(JSON.stringify(r)).toContain(USUAL);
     expect(charge(await w.account(jordan.id), "dues").amountCents).toBe(6000);
@@ -738,7 +734,7 @@ describe("A change can't leave a charge with less than has been paid toward it",
     for (const r of [await edit("10.00"), await edit("10.00", jordan.id)]) {
       expect(r).toMatchObject({ ok: false, error: "invalid-input" });
       expect(JSON.stringify(r)).toContain(
-        "Jordan has paid $30.00 toward these. Remove a payment first.",
+        "Jordan Lee has paid $30.00 toward these. Remove a payment first.",
       );
     }
     for (const r of [
