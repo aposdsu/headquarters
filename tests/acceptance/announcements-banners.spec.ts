@@ -303,6 +303,8 @@ test("Confirm each open section shows What members see with a preview that chang
   await pressInert(banner.getByRole("button", { name: "Dismiss" }));
   await pressInert(banner.getByText("Read it"));
   await expect(banner).toContainText("Changed banner words");
+  // A click that did navigate would have started by now; let it finish first.
+  await settle(page);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await expect(bannerText(page)).toHaveValue("Changed banner words");
 
@@ -323,6 +325,7 @@ test("Confirm each open section shows What members see with a preview that chang
   await expect(window).not.toContainText("Preview pop-up title");
   await pressInert(window.getByRole("button", { name: "Close" }).last());
   await expect(window).toContainText("Changed pop-up title");
+  await settle(page);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await shot(page, testInfo, "popup-preview");
 });

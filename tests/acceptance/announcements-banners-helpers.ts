@@ -387,8 +387,13 @@ export const preview = (page: Page, section: Section) =>
     })
     .last();
 
-/** Clicks without waiting for the control to take the click: a preview's controls do nothing. */
-export const pressInert = (target: Locator) => target.click({ force: true });
+/**
+ * Sends a click event straight to the control. A preview is inert, so the
+ * browser doesn't aim a real click at it: a forced click lands on whatever is
+ * drawn at that spot (on a phone, the app bar the control scrolled under).
+ * What a preview's controls do with a click that reaches them is nothing.
+ */
+export const pressInert = (target: Locator) => target.dispatchEvent("click");
 
 // ---- the screens members see ---------------------------------------------------
 
