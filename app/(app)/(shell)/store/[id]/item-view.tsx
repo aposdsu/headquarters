@@ -3,7 +3,7 @@
 import { Pencil } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field, fieldClass, FieldError } from "@/components/ui/field";
@@ -42,7 +42,7 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
   );
   const [busy, setBusy] = useState(false);
   // One key per order, so a double press places one.
-  const [key] = useState(() => crypto.randomUUID());
+  const [key, setKey] = useState(() => crypto.randomUUID());
 
   const chosen = item.sizes.find((s) => s.size === size);
   const count = Number(quantity);
@@ -66,7 +66,13 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
         order({ id: key, itemId: item.id, size, quantity }),
       );
       if (result.ok) {
-        router.push(`/store/orders/${result.data.id}`);
+        // The page is kept for when the member comes back, so it's left
+        // ready for another order, under a new key.
+        startTransition(() => {
+          setBusy(false);
+          setKey(crypto.randomUUID());
+          router.push(`/store/orders/${result.data.id}`);
+        });
         return;
       }
       if (result.error === "invalid-input") {

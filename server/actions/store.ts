@@ -286,13 +286,17 @@ export const placeOrder = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
-    const [again] = await tx
-      .select({ id: storeOrders.id, number: storeOrders.number })
-      .from(storeOrders)
-      .where(
-        and(eq(storeOrders.id, id), eq(storeOrders.memberId, actor.memberId)),
-      );
-    if (again) return { ...again, itemName: "", created: false };
+    const placed = async () => {
+      const [order] = await tx
+        .select({ id: storeOrders.id, number: storeOrders.number })
+        .from(storeOrders)
+        .where(
+          and(eq(storeOrders.id, id), eq(storeOrders.memberId, actor.memberId)),
+        );
+      return order && { ...order, itemName: "", created: false };
+    };
+    const again = await placed();
+    if (again) return again;
     const [item] = await tx
       .select({ id: storeItems.id, name: storeItems.name })
       .from(storeItems)
@@ -321,8 +325,13 @@ export const placeOrder = defineAction({
         quantity: input.quantity,
         totalCents: size.priceCents * input.quantity,
       })
+      .onConflictDoNothing()
       .returning({ id: storeOrders.id, number: storeOrders.number });
-    return { ...order!, itemName: item.name, created: true };
+    if (order) return { ...order, itemName: item.name, created: true };
+    // Two submits at once: the other one made the order.
+    const first = await placed();
+    if (!first) throw new NotFound("That order");
+    return first;
   },
   audit: (_input, order) =>
     order.created

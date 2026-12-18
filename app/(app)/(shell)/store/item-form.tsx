@@ -2,7 +2,7 @@
 
 import { Plus, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-field";
 import { Button } from "@/components/ui/button";
@@ -79,6 +79,21 @@ function check(name: string, oneSize: boolean, rows: Row[]): Errors {
 }
 
 export function ItemForm({ saved }: { saved: SavedItem | null }) {
+  // The page is kept for when the member comes back, so after an item is
+  // created an empty form, with a new key, waits for the next one.
+  const [round, setRound] = useState(0);
+  return (
+    <Form key={round} saved={saved} created={() => setRound((r) => r + 1)} />
+  );
+}
+
+function Form({
+  saved,
+  created,
+}: {
+  saved: SavedItem | null;
+  created: () => void;
+}) {
   const router = useRouter();
   const [id] = useState(() => saved?.id ?? crypto.randomUUID());
   const startsOneSize =
@@ -211,7 +226,11 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
       if (result.ok) {
         setChanged(false);
         toast.success(saved ? "Saved." : "Item created.");
-        router.push(`/store/${result.data.id}`);
+        startTransition(() => {
+          if (saved) setSaving(false);
+          else created();
+          router.push(`/store/${result.data.id}`);
+        });
         return;
       }
       if (result.error === "invalid-input") {
