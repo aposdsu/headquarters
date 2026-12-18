@@ -49,13 +49,12 @@ async function makeStoreManager(lastName: string) {
   return manager;
 }
 
-/** Picks the "Show" option whose text starts with `start`, since its count changes. */
-async function show(page: import("@playwright/test").Page, start: string) {
-  const select = page.getByLabel("Show");
-  const options = await select.locator("option").allInnerTexts();
-  const label = options.find((o) => o.startsWith(start));
-  expect(label, `a Show option starting "${start}"`).toBeTruthy();
-  await select.selectOption({ label });
+/** Picks a "Show" option by its stable value, since the label's count changes when an order is marked. */
+async function show(
+  page: import("@playwright/test").Page,
+  value: "not-paid" | "paid" | "picked-up" | "all",
+) {
+  await page.getByLabel("Show").selectOption(value);
 }
 
 async function seedItem(treasurerId: string, name: string) {
@@ -197,10 +196,10 @@ test("Confirm the Treasurer marks an order paid, the member is notified and sees
   await click(ownRow().getByRole("button", { name: "Mark paid" }));
   await expect(page.getByText(/^Marked paid\./)).toBeVisible();
 
-  await show(page, "Paid");
+  await show(page, "paid");
   await expect(ownRow()).toContainText("Paid");
   await click(ownRow().getByRole("button", { name: "Mark picked up" }));
-  await show(page, "Picked up");
+  await show(page, "picked-up");
   await expect(ownRow()).toContainText("Picked up");
 
   await context.clearCookies();
