@@ -1590,6 +1590,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   | For officers | An event is suggested (Kingsley, 2026-12-09; for the editors of the calendar it would go on) | | On | Off |
   | For officers | A closed event is waiting for your approval (Kingsley, 2026-12-17; while closing needs a second approval) | | On | Off |
   | For officers | A subscribed calendar can't be read (for people with Manage calendars, while `subscribed-calendars` is on) | | On | Off |
+  | For officers | A member has paid more than they owe (for people with Manage dues and fees, while `dues` is on) | | On | On |
 
   "An event you signed up for is deleted" goes only to members who were signed up.
 
