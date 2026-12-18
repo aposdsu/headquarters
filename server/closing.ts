@@ -821,20 +821,27 @@ export async function recomputeLinkedCredit(
       "linked",
     );
   }
-  await tellLinkedCreditGiven(tx, linkId, counted);
+  await tellLinkedCreditGiven(
+    tx,
+    linkId,
+    counted,
+    new Set(taken.map((t) => t.memberId)),
+  );
   return taken.filter((t) => !attendedEvery.has(t.memberId));
 }
 
 /**
- * Tells each member given a complete set's credit what they got, once: the
- * key follows the approval that completed the set, so working the credit
- * out again gives no second notice, and completing it again after a
- * reopening does.
+ * Tells each member newly given a complete set's credit what they got. A
+ * member who already held it (the set worked out again after a part was
+ * cancelled or deleted) isn't told again; after a reopening nobody holds
+ * it, so completing the set again tells them. The key follows the approval
+ * that completed the set, so a retry sends nothing new.
  */
 async function tellLinkedCreditGiven(
   tx: Database,
   linkId: string,
   counted: EventRow[],
+  held: Set<string>,
 ) {
   const last = counted.reduce((a, b) =>
     b.closeApprovedAt! > a.closeApprovedAt! ? b : a,
@@ -861,6 +868,7 @@ async function tellLinkedCreditGiven(
     .from(eventLinks)
     .where(eq(eventLinks.id, linkId));
   for (const memberId of new Set(given.map((g) => g.memberId))) {
+    if (held.has(memberId)) continue;
     const totals = new Map<string, number>();
     for (const row of given.filter((g) => g.memberId === memberId)) {
       totals.set(
