@@ -151,7 +151,13 @@ export async function expectInfoButton(
   }
 
   // Keyboard focus shows it, and a screen reader reads it with the button.
+  // Tabbing in from the top of a long page scrolls the button into view, and a
+  // tooltip closes on any scroll, so once Tab has brought the button on screen
+  // it steps off and back on, with nothing left to scroll.
   await tabTo(page, button);
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
   await expectShown(page, text);
   await expect(tooltip).toBeAttached();
   await expect(button).toHaveAccessibleDescription(description);
