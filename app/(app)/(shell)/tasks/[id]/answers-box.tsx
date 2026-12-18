@@ -1,7 +1,11 @@
 import { format, parseISO } from "date-fns";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import type { Answers, FormQuestion } from "@/server/task-form-model";
+import {
+  isDay,
+  type Answers,
+  type FormQuestion,
+} from "@/server/task-form-model";
 import { Box } from "../../groups/parts";
 
 // A member's answers to a task's form as box rows: the question in small
@@ -15,7 +19,7 @@ function written(question: FormQuestion, answers: Answers): string | null {
   const answer = answers[question.id];
   if (Array.isArray(answer)) return answer.length ? answer.join(", ") : null;
   if (typeof answer !== "string" || !answer) return null;
-  return question.kind === "date"
+  return question.kind === "date" && isDay(answer)
     ? format(parseISO(answer), "EEE, MMM d, yyyy")
     : answer;
 }

@@ -91,6 +91,12 @@ export function answersAsList(kind: string): boolean {
   return kind === "checkboxes";
 }
 
+/** The shape of a question's answers: the ticked boxes, a day, or text. */
+export function answerShape(kind: string): "list" | "day" | "text" {
+  if (answersAsList(kind)) return "list";
+  return kind === "date" ? "day" : "text";
+}
+
 /** True when an answer says nothing: no text, or no box ticked. */
 export function isEmptyAnswer(answer: unknown): boolean {
   if (Array.isArray(answer)) return answer.length === 0;

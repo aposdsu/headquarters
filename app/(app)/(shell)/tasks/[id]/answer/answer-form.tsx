@@ -55,17 +55,24 @@ export function AnswerForm({
   const [sending, setSending] = useState(false);
 
   // Once sent, the page stays in the document, hidden, after the member leaves
-  // it, so clear what's typed there: the task page shows the answers, and the
-  // form shows them again from the saved copy when it's opened next.
+  // it, so clear what's typed there: the task page shows the answers. If the
+  // hidden page comes back (the browser's Back), fetch the saved answers; the
+  // key changes with them, so the form starts again from what was sent.
   const sentOk = useRef(false);
-  useLayoutEffect(
-    () => () => {
+  const cleared = useRef(false);
+  useLayoutEffect(() => {
+    if (cleared.current) {
+      cleared.current = false;
+      router.refresh();
+    }
+    return () => {
       if (!sentOk.current) return;
       sentOk.current = false;
+      cleared.current = true;
       setValues(valuesFor(questions, {}));
-    },
-    [questions],
-  );
+      setSending(false);
+    };
+  }, [questions, router]);
 
   const set = (id: string, value: Answer) => {
     setValues((v) => ({ ...v, [id]: value }));

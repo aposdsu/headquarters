@@ -19,7 +19,7 @@ import { loadMemberNames } from "../members/name.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
-  answersAsList,
+  answerShape,
   cleanAnswer,
   hasOptions,
   MAX_OPTIONS,
@@ -509,14 +509,13 @@ export const saveForm = defineAction({
     }
 
     // Answers go with a removed question, and with a question whose kind now
-    // wants a different shape of answer (text becoming checkboxes).
+    // wants a different shape of answer (text becoming checkboxes or a date).
     const gone = new Set(removed);
     const reshaped = new Set(
       rows
         .filter(
           (r) =>
-            answersAsList(r.kind) !==
-            answersAsList(had.get(r.id)?.kind ?? r.kind),
+            answerShape(r.kind) !== answerShape(had.get(r.id)?.kind ?? r.kind),
         )
         .map((r) => r.id),
     );
@@ -614,7 +613,10 @@ export const submitForm = defineAction({
     }
 
     const [before] = await tx
-      .select({ state: taskSubmissions.state })
+      .select({
+        state: taskSubmissions.state,
+        submittedAt: taskSubmissions.submittedAt,
+      })
       .from(taskSubmissions)
       .where(
         and(
@@ -659,7 +661,8 @@ export const submitForm = defineAction({
         actor.memberId,
       );
       await sendNotification(tx, {
-        key: `form-to-approve:${task.id}:${actor.memberId}:${at.getTime()}`,
+        // One per answer sent in a row, so a send repeated at once tells once.
+        key: `form-to-approve:${task.id}:${actor.memberId}:${before?.submittedAt.getTime() ?? 0}`,
         memberId: task.approverMemberId,
         category: "tasks",
         kind: "form-to-approve",

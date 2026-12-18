@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  answerShape,
   cleanAnswer,
   isDay,
   isEmptyAnswer,
@@ -48,4 +49,12 @@ it("keeps an answer that fits its question and drops one that doesn't", () => {
   expect(cleanAnswer(days, ["Tue", "Fri", "Mon"])).toEqual(["Mon", "Tue"]);
   expect(cleanAnswer(days, ["Fri"])).toBeNull();
   expect(cleanAnswer(days, "Mon")).toBeNull();
+});
+
+it("tells apart the questions whose answers are lists, days and text", () => {
+  expect(answerShape("checkboxes")).toBe("list");
+  expect(answerShape("date")).toBe("day");
+  for (const kind of ["short", "paragraph", "choice", "dropdown"]) {
+    expect(answerShape(kind), kind).toBe("text");
+  }
 });
