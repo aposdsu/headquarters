@@ -523,7 +523,7 @@ window.TD = (function () {
   /* ---------- Reports: the report card (remaining.js, DESIGN.md › Reports, Kingsley 2026-12-09) ----------
      reports.card: { term, week, members, behind, pace, met (the last three add up to members), reqs: [{ k, kind, t, owe, met,
      behind, cant, total, sum }], people (ids in Member progress; its cells are made from them), weeks ([[label, hours]]), weekMax,
-     weekTotal, events ([[name, figure]]), money (Typical's; a set's money.sum wins) }. reports.saved: [[name, meta]]. */
+     weekTotal, events ([[name, figure]]), money (Typical's; a set's money.sum wins) }. reports.saved: [[name, kind, saved by ('' = you), date, shared]]. */
   define('busy', 'reports', function (H) {
     var rq = H.val('reqs.list') || [], MET = [0.13, 0.22, 0.3, 0, 0.45, 0.2, 0.16, 0.1, 0.25, 0.4, 0.33, 0];
     var reqs = rq.map(function (q, j) {
@@ -539,7 +539,7 @@ window.TD = (function () {
       weeks: [['Jan 25', 180], ['Feb 1', 236], ['Feb 8', 262], ['Feb 15', 251], ['Feb 22', 298], ['Mar 1', 322], ['Mar 8', 363]], weekMax: 400, weekTotal: '1,912h this term',
       events: [['Held', '212'], ['Closed', '188'], ['Waiting to close', '24'], ['Check-ins', '9,840'], ['Average turnout', '46']], money: {} },
       'reports.saved': ['Hours by member', 'Chapter meetings by week', 'Spring dues paid', 'PNM interviews', 'Fundraising by event', 'Retreat carpools', 'Committee attendance', 'Who hasn’t signed in', 'Study hours by week', 'Socials turnout', 'Campus service by member', 'Workshops attended']
-        .map(function (n, i) { return [n, ['Credit', 'Attendance', 'Money', 'Members', 'Events'][i % 5] + ' · Saved by ' + ['Priya Raman', 'you', 'Marcus Brown', 'Diego Flores'][i % 4] + ', Mar ' + (14 - i)]; }) };
+        .map(function (n, i) { var by = ['Priya Raman', '', 'Marcus Brown', 'Diego Flores'][i % 4]; return [n, ['Credit', 'Attendance', 'Money', 'Members', 'Events'][i % 5], by, 'Mar ' + (14 - i), by ? true : i % 3 !== 1]; }) }; // others' reports are listed only when shared
     function num(n) { return Number(n).toLocaleString('en-US'); }
   });
   // New chapter: no requirements, nobody owes anything, no events, nothing billed, no saved reports.

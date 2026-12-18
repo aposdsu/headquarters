@@ -3372,3 +3372,18 @@
 /* A dues amount's field with its reading under it (DESIGN.md › Setting dues › Amounts) */
 .app-ui .mn-amtcell { flex: none; display: flex; flex-direction: column; align-items: flex-start; }
 .app-ui .mn-read { margin-top: 4px; white-space: nowrap; }
+
+/* Saved reports, private or shared (Reports › Custom reports): the row's lead icon and the report view's "who it's for" line */
+.app-ui .rp-saved .rp-who-ic { display: inline-flex; flex: none; color: var(--fg-muted); }
+.app-ui .rp-who { display: inline-flex; align-items: center; gap: 4px; }
+.app-ui .rp-who svg { flex: none; }
+/* A former member (a deleted account's blog posts and comments): the avatar's circle with a person icon, no initials */
+.app-ui .av.av-former svg { color: var(--fg-muted); }
+/* Update members from HQ's list: the rows of one member share a bottom border; what a change sets off sits under its value */
+.app-ui .up-tbl td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; }
+.app-ui .up-tbl tr.up-cont td { border-top-color: transparent; padding-top: 0; }
+.app-ui .up-tbl td.up-now { min-width: 240px; }
+.app-ui .up-tbl td.up-now .row-meta, .app-ui .up-line .row-meta { margin-top: 4px; }
+.app-ui .up-flag { margin-top: 4px; }
+.app-ui .up-flag .row-meta { white-space: normal; }
+.app-ui .up-line { margin-top: 8px; }
