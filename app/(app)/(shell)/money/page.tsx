@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { z } from "zod";
 import { SkeletonRows } from "@/components/ui/skeleton";
+import { listBudgets, seesAnyBudget, seesEveryBudget } from "@/server/budgets";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
@@ -21,6 +22,8 @@ import { getRequestAccess } from "@/server/request";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
+import { budgetChoices } from "./budgets/choices";
+import { BudgetList } from "./budgets/list";
 import { DuesAndFees } from "./dues-and-fees";
 import { HeaderAction } from "./header-action";
 import { Ledger } from "./ledger";
@@ -30,9 +33,9 @@ import { WhoOwes } from "./who-owes";
 import { NeedsJavaScript } from "./needs-javascript";
 
 // Money, with the term in the title for every tab: Who owes what and Dues
-// and fees for anyone with "Manage dues and fees", and the Ledger for anyone
-// with "Manage the ledger", each while its switch is on. The Budgets tab joins
-// when it's built.
+// and fees for anyone with "Manage dues and fees", the Ledger for anyone with
+// "Manage the ledger", and Budgets for them and anyone a budget reaches, each
+// while its switch is on.
 export const instant = false;
 
 type Props = {
@@ -64,7 +67,10 @@ export default async function MoneyPage({ searchParams }: Props) {
   const keepsLedger = Boolean(
     access && ledgerOn && can(access, "manage-the-ledger"),
   );
-  if (!access || (!dues && !keepsLedger)) {
+  const budgets = Boolean(
+    access && ledgerOn && (keepsLedger || (await seesAnyBudget(db, access))),
+  );
+  if (!access || (!dues && !keepsLedger && !budgets)) {
     return (
       <Page title="Money" width="list">
         <NoPermission />
@@ -85,6 +91,7 @@ export default async function MoneyPage({ searchParams }: Props) {
   const allowed: MoneyTab[] = [
     ...(dues ? (["who-owes", "dues-and-fees"] as const) : []),
     ...(keepsLedger ? (["ledger"] as const) : []),
+    ...(budgets ? (["budgets"] as const) : []),
   ];
   const tab: MoneyTab = allowed.find((t) => t === askedTab) ?? allowed[0]!;
   if (!term) {
@@ -97,7 +104,9 @@ export default async function MoneyPage({ searchParams }: Props) {
   }
   const day = chapterToday(settings.timeZone);
   const href = (t: MoneyTerm) =>
-    `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
+    tab === "budgets"
+      ? `/money/budgets?term=${t.slug}`
+      : `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
   // Who owes what's counter shows on every tab, so its table loads with them.
   const [rows, orders] = dues
     ? await Promise.all([
@@ -126,14 +135,46 @@ export default async function MoneyPage({ searchParams }: Props) {
         ]
       : []),
     ...(keepsLedger ? [{ value: "ledger" as const, label: "Ledger" }] : []),
+    ...(budgets ? [{ value: "budgets" as const, label: "Budgets" }] : []),
   ];
+
+  if (tab === "budgets") {
+    const [list, all, choices] = await Promise.all([
+      listBudgets(db, access, term.id),
+      seesEveryBudget(db, access),
+      keepsLedger ? budgetChoices(db, access) : null,
+    ]);
+    return (
+      <Page
+        title="Money"
+        width="list"
+        period={<PeriodTitle terms={terms} term={term} href={href} />}
+        phoneActionsRow={keepsLedger}
+        actions={
+          choices && (
+            <HeaderAction
+              kind="budget"
+              choices={choices}
+              termId={term.id}
+              today={day}
+            />
+          )
+        }
+      >
+        <NeedsJavaScript />
+        <MoneyTabs value={tab} tabs={tabs} />
+        <BudgetList budgets={list} term={term.name} all={all} />
+      </Page>
+    );
+  }
 
   if (tab === "ledger") {
     const from = dayOr(query.from, term.startsOn);
     const to = dayOr(query.to, term.endsOn);
     const category = z.string().catch("").parse(query.category);
     const page = Math.max(1, Number(query.page) || 1);
-    const [ledger, categories, anyEntries] = await Promise.all([
+    // Add entry offers this term's budgets, whichever term is shown.
+    const [ledger, categories, anyEntries, options] = await Promise.all([
       listLedger(db, {
         from,
         to,
@@ -143,6 +184,7 @@ export default async function MoneyPage({ searchParams }: Props) {
       }),
       listCategories(db),
       ledgerHasEntries(db),
+      today ? listBudgets(db, access, today.id) : [],
     ]);
     const names = await loadMemberNames(db, [
       ...new Set(ledger.entries.flatMap((e) => e.recordedById ?? [])),
@@ -154,7 +196,12 @@ export default async function MoneyPage({ searchParams }: Props) {
         period={<PeriodTitle terms={terms} term={term} href={href} />}
         phoneActionsRow
         actions={
-          <HeaderAction kind="entry" categories={categories} today={day} />
+          <HeaderAction
+            kind="entry"
+            categories={categories}
+            budgets={options}
+            today={day}
+          />
         }
       >
         <NeedsJavaScript />
@@ -179,6 +226,7 @@ export default async function MoneyPage({ searchParams }: Props) {
             pages: Math.max(1, Math.ceil(ledger.count / PAGE_SIZE)),
           }}
           categories={categories}
+          budgets={options}
           canDownload={can(access, "download-csvs")}
           today={day}
         />

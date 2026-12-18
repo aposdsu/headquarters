@@ -16,6 +16,7 @@ import { mayManageGoogle } from "@/server/google/guard";
 import { loadGoogleStatus } from "@/server/google/status";
 import { googleWarning, type GoogleWarning } from "@/server/google/warning";
 import { buildMenu, SYSTEM_MENU, type MenuGroup } from "@/server/menu";
+import { seesAnyBudget } from "@/server/budgets";
 import {
   memberInitials,
   memberName,
@@ -120,6 +121,7 @@ export async function loadShell(): Promise<Shell | null> {
           access.isAdmin &&
           on.has("chapter-setup") &&
           !(await setupFinished(db)),
+        seesBudgets: on.has("ledger") && (await seesAnyBudget(db, access)),
       },
       menuSettings,
     ),

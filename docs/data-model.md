@@ -931,8 +931,8 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
   - `budget_audiences`: "People and groups" (`budget_id` → budgets cascade; one of `group_id`, `member_id`).
   - `ledger_entries.budget_id` → budgets, `on delete restrict`, null; index on `budget_id`.
 - **Server functions** (`budgets.ts`):
-  - `budgets.create({ id?, termId, groupId? | positionId?, name, cents })` · manage-the-ledger → inserts with "holders can see" ticked.
-  - `budgets.update({ budgetId, name, cents })`, `budgets.delete({ budgetId })` (refused while it has entries) · manage-the-ledger.
+  - `budgets.create({ id?, termId, groupId? | positionId?, name, cents, holdersCanSee?, execBoardCanSee?, people? })` · manage-the-ledger → inserts with "holders can see" ticked unless told otherwise, with who can see it saved in the same transaction.
+  - `budgets.update({ budgetId, name, cents })`, `budgets.delete({ budgetId })` (its ledger entries stay, with no budget) · manage-the-ledger.
   - `budgets.set-audience({ budgetId, holdersCanSee, execBoardCanSee, people })` · manage-the-ledger, or the President in run.
   - `ledger.add-entry` and `ledger.edit-entry` accept `budgetId` (direction 'out' only).
 - **Queries:** `listBudgets(db, access, termId)` with spent, left and over; budgets the member isn't reached by aren't returned unless they're the Treasurer, the President or manage-the-ledger. A group budget's chair is whoever holds, in the budget's term, a position in that group with a `grants` row that term for the Chair role (`grants.position_id`, `grants.role_id`, `grants.term_id`). The Chair role is found by the chapter setting key `chairRoleId`, since admins can rename or delete roles; with no `chairRoleId`, or its role deleted, a group budget has no chair.

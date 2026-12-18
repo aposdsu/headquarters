@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import type { OwesFilters } from "@/lib/report-filters";
+import * as budgets from "@/server/actions/budgets";
 import * as dues from "@/server/actions/dues";
 import * as ledger from "@/server/actions/ledger";
 import { copyMemberContacts } from "@/server/actions/reports";
@@ -98,4 +99,21 @@ export async function copyEmails(termId: string, filters: OwesFilters) {
     field: "email",
     filters,
   });
+}
+
+export async function createBudget(input: unknown) {
+  return run(budgets.createBudget, input);
+}
+
+export async function updateBudget(input: unknown) {
+  return run(budgets.updateBudget, input);
+}
+
+export async function deleteBudget(input: unknown) {
+  // No refresh: the budget's page is gone, so the dialog leaves it instead.
+  return budgets.deleteBudget(getDb(), await getRequestActor(), input);
+}
+
+export async function setBudgetAudience(input: unknown) {
+  return run(budgets.setBudgetAudience, input);
 }
