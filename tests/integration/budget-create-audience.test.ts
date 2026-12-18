@@ -1,11 +1,13 @@
 import { expect, it } from "vitest";
 import { createBudget } from "../../server/actions/budgets.ts";
+import { pinClock, unpinClock } from "../../server/clock.ts";
 import * as s from "../../server/db/schema.ts";
 import { createTestDb } from "../support/db.ts";
 
 // A new budget and who can see it are saved together or not at all.
 it("saves no budget when who can see it can't be saved", async () => {
   delete process.env.APP_SWITCHES;
+  pinClock(new Date("2027-02-10T20:00:00Z"));
   const t = await createTestDb();
   const db = t.db;
   const [term] = await db
@@ -61,4 +63,5 @@ it("saves no budget when who can see it can't be saved", async () => {
   ]);
   expect(await db.select().from(s.budgetAudiences)).toHaveLength(1);
   await t.close();
+  unpinClock();
 });
