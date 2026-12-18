@@ -5,6 +5,7 @@ import {
   wakingDeadline,
   type WakingHours,
 } from "../lib/waking-hours.ts";
+import { scheduleAttendanceNotices } from "./attendance-notices.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
@@ -254,6 +255,7 @@ export async function putOnList(
       set: values,
     });
   await queueMemberCopy(tx, eventId, memberId);
+  await scheduleAttendanceNotices(tx, [eventId]);
 }
 
 /** Moves the member from the waiting list onto the sign-up list and tells them. */

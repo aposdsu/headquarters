@@ -298,8 +298,12 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     return formatChapterTime(d, timeZone, pattern);
   }
   const sent = event.attendance.find((a) => a.memberId === access.memberId);
+  // Checking in already says they came, so there's nothing to send.
   const attendance =
-    signedUp && !event.closedAt && loadedAt >= event.ends
+    signedUp &&
+    !event.closedAt &&
+    loadedAt >= event.ends &&
+    !(await memberCheckIn(db, event.id, access.memberId))
       ? {
           sent: sent ?? null,
           defaults: event.allDay

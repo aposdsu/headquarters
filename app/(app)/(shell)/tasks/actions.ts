@@ -7,6 +7,7 @@ import {
   createTask,
   deleteTask,
   describeAudienceChange,
+  downloadWhosDone as downloadWhosDoneAction,
   markTaskDone,
   markTaskNotDone,
   saveForm,
@@ -100,4 +101,9 @@ export async function completeForThem(input: unknown) {
   );
   if (result.ok) refresh();
   return result;
+}
+
+/** The file to save; nothing on the page changes, so nothing refreshes. */
+export async function downloadWhosDone(input: unknown) {
+  return downloadWhosDoneAction(getDb(), await getRequestActor(), input);
 }

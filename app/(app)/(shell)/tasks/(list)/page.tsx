@@ -58,8 +58,9 @@ async function ownTasks(): Promise<
         meta: [taskMeta(t, timeZone), next.get(t.id)]
           .filter(Boolean)
           .join(" · "),
-        auto: t.how === "dues",
+        auto: t.how === "dues" || t.event !== undefined,
         handOver: t.how === "transition",
+        href: t.event?.href,
         state: t.state,
       }));
     return {

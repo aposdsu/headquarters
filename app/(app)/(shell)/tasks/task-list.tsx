@@ -28,6 +28,8 @@ export type TaskRowView = {
   auto?: boolean;
   /** A position's hand-over, done on its page, so its row has no checkbox. */
   handOver?: boolean;
+  /** Where the row goes when that isn't the task's own page. */
+  href?: string;
 };
 
 type TabValue = "todo" | "done" | "closed";
@@ -100,6 +102,7 @@ export function TaskTabs({
             <TaskRow
               key={t.id}
               task={t}
+              href={t.href}
               lead={
                 t.auto ? (
                   <AutoLead done={t.state === "done"} />
