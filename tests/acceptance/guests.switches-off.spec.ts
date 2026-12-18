@@ -1,7 +1,7 @@
 import { offURL } from "../support/ports";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { SEEDED, needsDatabase, openMenu } from "./shell-helpers";
+import { SEEDED, click, needsDatabase, openMenu } from "./shell-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 
 // With every feature switch off (second server) the event page has no Add
@@ -21,6 +21,17 @@ test("Confirm no event page offers Add guests or a guest menu while the guests s
   await page.goto(`/events/${id}`);
   await expect(page.getByRole("button", { name: "Add guests" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Add guests" })).toHaveCount(0);
+  // A closed menu has no items, so the menu checks below only mean something
+  // once More actions is open and its other items are showing.
+  await click(
+    page
+      .getByRole("button", { name: "More actions" })
+      .filter({ visible: true })
+      .first(),
+  );
+  await expect(
+    page.getByRole("menuitem", { name: "Cancel event…" }),
+  ).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Add guests" })).toHaveCount(
     0,
   );
