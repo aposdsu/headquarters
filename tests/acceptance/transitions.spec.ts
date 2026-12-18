@@ -57,7 +57,10 @@ test("Confirm adding next term's holders from a position's page starts a hand-ov
   await expect(
     page.getByRole("heading", { name: "Hand-over to Spring 2027" }),
   ).toBeVisible();
-  await expect(page.getByText("Not started")).toBeVisible();
+  // The label turns to "Due soon" in the last 7 days of the term, so either holds.
+  await expect(
+    page.getByText(/^(Not started|Due soon)$/).first(),
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Open the hand-over task" }),
   ).toBeVisible();
