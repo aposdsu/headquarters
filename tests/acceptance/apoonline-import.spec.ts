@@ -22,7 +22,7 @@ import {
   next,
   openImport,
   previewRow,
-  selectedLabel,
+  settledLabel,
   tablesHolding,
 } from "./people-import-helpers";
 
@@ -176,12 +176,12 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
     "Date Registered",
     "Date Last Logged In",
   ]) {
-    expect(
-      await selectedLabel(columnSelect(page, column)),
+    await settledLabel(
+      columnSelect(page, column),
       `${column} starts matched`,
-    ).not.toBe("Don't import");
+    ).not.toMatch(/^(Don't import)?$/);
   }
-  expect(await selectedLabel(columnSelect(page, "Campus Address Line 1"))).toBe(
+  await settledLabel(columnSelect(page, "Campus Address Line 1")).toBe(
     "Don't import",
   );
 
