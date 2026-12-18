@@ -195,9 +195,11 @@ export async function loadChoices(db: Database) {
       // Nobody's private profile fields: this page shows names and statuses.
       loadRoster(db, {
         memberId: "",
+        isAdmin: false,
+        onExecutiveBoard: false,
         managesRoster: false,
         isOfficer: false,
-        accountTypeId: null,
+        accountTypeIds: [],
         groupIds: [],
         positionIds: [],
       }),

@@ -5,10 +5,13 @@ import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import {
   dueLabel,
+  chargeKey,
   getAccount,
   getMoneyMember,
   historyStart,
+  payableCharges,
   unpaid,
+  type Payment,
 } from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
@@ -74,6 +77,15 @@ export default async function MemberAccountPage({ params }: Props) {
     initials: person.initials,
     detail: person.status ?? "",
     owedCents: account.owedCents,
+    charges: payableCharges(account),
+    storeOrder: others.length > 0,
+  };
+  // What's left on a payment's charge, besides the payment itself.
+  const editable = (p: Payment) => {
+    const toward = p.charge;
+    const on =
+      toward && account.charges.find((c) => chargeKey(c) === chargeKey(toward));
+    return { ...p, leftCents: on ? on.amountCents - on.paidCents : 0 };
   };
   // Each term's dues, as Change dues reads them.
   const dues = account.charges.flatMap((c) =>
@@ -143,7 +155,11 @@ export default async function MemberAccountPage({ params }: Props) {
                 return d && <DuesChangeMenu member={member} dues={d} />;
               }}
               paymentMenu={(p) => (
-                <PaymentMenu member={member} payment={p} today={today} />
+                <PaymentMenu
+                  member={member}
+                  payment={editable(p)}
+                  today={today}
+                />
               )}
             />
           </>
