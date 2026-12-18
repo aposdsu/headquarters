@@ -1041,7 +1041,6 @@
 .app-ui .ev-day:hover { background: var(--control-hover); }
 .app-ui .ev-day.on { background: var(--accent-emphasis); border-color: var(--accent-emphasis); color: var(--on-emphasis); font-weight: 600; }
 .app-ui .row.ev-req { align-items: center; gap: 8px; }
-.app-ui .row.ev-total { background: var(--canvas-subtle); font-weight: 600; }
 .app-ui .ev-xsp { width: 40px; flex: none; } .app-ui.sz-desktop .ev-xsp { width: 32px; }
 .app-ui .inp.ev-one { padding-left: 8px; }
 .app-ui .ev-skf + .ev-skf { margin-top: 16px; }
