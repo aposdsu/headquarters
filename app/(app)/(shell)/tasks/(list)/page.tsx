@@ -7,6 +7,7 @@ import { viewOwnTasks } from "@/server/actions/tasks";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
+import { loadTransition } from "@/server/transitions";
 import { Page } from "../../../_shell/page-frame";
 import { MutedRow } from "../../groups/parts";
 import { ownProgress } from "../../requirements/own-progress";
@@ -17,6 +18,7 @@ import {
 } from "../../requirements/progress-rows";
 import { ProgressSortMenu } from "../../requirements/progress-sort";
 import { TryAgain } from "../../requirements/try-again";
+import { rowLine } from "../[id]/transition";
 import { TaskTabs, type TaskRowView } from "../task-list";
 import { taskMeta } from "../words";
 import { NeedsJavaScript } from "../needs-javascript";
@@ -32,16 +34,30 @@ async function ownTasks(): Promise<
 > {
   const db = getDb();
   try {
+    const actor = await getRequestActor();
     const [result, { timeZone }] = await Promise.all([
-      viewOwnTasks(db, await getRequestActor(), {}),
+      viewOwnTasks(db, actor, {}),
       getChapterSettings(db),
     ]);
-    if (!result.ok) return null;
+    if (!result.ok || !actor) return null;
+    // A hand-over to do says what's next for this member after its due date.
+    const next = new Map(
+      await Promise.all(
+        result.data.todo
+          .filter((t) => t.how === "transition")
+          .map(async (t) => {
+            const h = await loadTransition(db, { taskId: t.id });
+            return [t.id, h && rowLine(h, actor.memberId)] as const;
+          }),
+      ),
+    );
     const view = (list: typeof result.data.todo) =>
       list.map((t) => ({
         id: t.id,
         title: t.title,
-        meta: taskMeta(t, timeZone),
+        meta: [taskMeta(t, timeZone), next.get(t.id)]
+          .filter(Boolean)
+          .join(" · "),
         auto: t.how === "dues",
         handOver: t.how === "transition",
         state: t.state,

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, ChevronRight, CircleCheck, Zap } from "lucide-react";
+import { ChevronRight, CircleCheck, ListChecks, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -122,16 +122,10 @@ export function TaskTabs({
   );
 }
 
-function DoneCheck() {
-  return (
-    <CircleCheck role="img" aria-label="Done" className="size-4 text-done-fg" />
-  );
-}
-
 /** A task done automatically: its mark, or a check once it's done. */
 function AutoLead({ done }: { done: boolean }) {
   return done ? (
-    <DoneCheck />
+    <CircleCheck role="img" aria-label="Done" className="size-4 text-done-fg" />
   ) : (
     <Zap
       role="img"
@@ -141,17 +135,15 @@ function AutoLead({ done }: { done: boolean }) {
   );
 }
 
-/** A hand-over, done on its page: its mark, or a check once it's done. */
+/**
+ * A hand-over, done on its page: its mark, or a check once it's done. It's
+ * decorative, since the row's metadata line says it in words.
+ */
 function HandOverLead({ done }: { done: boolean }) {
   return done ? (
-    <DoneCheck />
+    <CircleCheck aria-hidden className="size-4 text-done-fg" />
   ) : (
-    // Placeholder mark and label until the design names them.
-    <ArrowRightLeft
-      role="img"
-      aria-label="Done on its page"
-      className="size-4 text-fg-muted"
-    />
+    <ListChecks aria-hidden className="size-4 text-fg-muted" />
   );
 }
 
@@ -166,36 +158,64 @@ export function TaskRow({
   href?: string;
 }) {
   const label = STATE_LABEL[task.state];
+  const leadBox = (
+    <span className="flex h-11 w-5 shrink-0 items-center justify-center lg:h-12">
+      {lead}
+    </span>
+  );
+  const grid =
+    "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4 md:grid-cols-[minmax(0,1fr)_auto_auto]";
+  // One status label: on its own line under the metadata on phones, on the
+  // right from tablets up.
+  const body = (
+    <>
+      <span className="col-start-1 row-start-1 min-w-0">
+        <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
+        <span className={cn("block text-fg-muted", TYPE.small)}>
+          {task.meta}
+        </span>
+      </span>
+      {label && (
+        <StatusLabel
+          variant={label.variant}
+          className="col-start-1 row-start-2 mt-2 justify-self-start md:col-start-2 md:row-start-1 md:mt-0"
+        >
+          {label.text}
+        </StatusLabel>
+      )}
+      <ChevronRight
+        aria-hidden
+        className="col-start-2 row-span-2 row-start-1 size-4 text-fg-muted md:col-start-3 md:row-span-1"
+      />
+    </>
+  );
+  // A hand-over's row has nothing to tick, so the whole row is one link.
+  if (task.handOver) {
+    return (
+      <li className="border-border-muted not-first:border-t">
+        <Link
+          href={href}
+          prefetch={false}
+          aria-label={[task.title, task.meta, label?.text]
+            .filter(Boolean)
+            .join(", ")}
+          className="flex items-start gap-3 pl-4 hover:bg-control-hover"
+        >
+          {leadBox}
+          <span className={grid}>{body}</span>
+        </Link>
+      </li>
+    );
+  }
   return (
     <li className="flex items-start gap-3 border-border-muted pl-4 not-first:border-t">
-      <span className="flex h-11 w-5 shrink-0 items-center justify-center lg:h-12">
-        {lead}
-      </span>
-      {/* One status label: on its own line under the metadata on phones, on
-          the right from tablets up. */}
+      {leadBox}
       <Link
         href={href}
         prefetch={false}
-        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4 hover:bg-control-hover md:grid-cols-[minmax(0,1fr)_auto_auto]"
+        className={cn(grid, "hover:bg-control-hover")}
       >
-        <span className="col-start-1 row-start-1 min-w-0">
-          <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
-          <span className={cn("block text-fg-muted", TYPE.small)}>
-            {task.meta}
-          </span>
-        </span>
-        {label && (
-          <StatusLabel
-            variant={label.variant}
-            className="col-start-1 row-start-2 mt-2 justify-self-start md:col-start-2 md:row-start-1 md:mt-0"
-          >
-            {label.text}
-          </StatusLabel>
-        )}
-        <ChevronRight
-          aria-hidden
-          className="col-start-2 row-span-2 row-start-1 size-4 text-fg-muted md:col-start-3 md:row-span-1"
-        />
+        {body}
       </Link>
     </li>
   );

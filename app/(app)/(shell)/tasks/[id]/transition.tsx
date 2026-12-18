@@ -98,6 +98,38 @@ export function completeWords(h: Transition) {
   };
 }
 
+/** Which side the member ticks off, or null for someone holding it in both terms who doesn't. */
+const sideIn = (h: Transition, memberId: string): Side | null =>
+  h.people.incoming.some((p) => p.id === memberId)
+    ? "incoming"
+    : h.outgoingSide.some((p) => p.id === memberId)
+      ? "outgoing"
+      : null;
+
+/** "Waiting for Maya Chen or Ethan Nguyen": whoever can tick off that side. */
+const waitingFor = (h: Transition, side: Side) =>
+  `Waiting for ${orList(namesOf(side === "incoming" ? h.people.incoming : h.outgoingSide))}`;
+
+/**
+ * What's next for this member, after the due date on the task's row: "You
+ * keep Treasurer in both terms", "Waiting for Grace Liu", "2 of 4 account
+ * steps done" or "Tick off your part".
+ */
+export function rowLine(h: Transition, memberId: string): string {
+  const side = sideIn(h, memberId);
+  if (!side) return `You keep ${h.position.name} in both terms`;
+  if (h.steps[side]) {
+    return waitingFor(h, side === "incoming" ? "outgoing" : "incoming");
+  }
+  if (side === "incoming" && stepsLeft(h)) {
+    const done = ACCOUNT_STEPS.filter((s) => h.steps[s]).length;
+    return done === 0
+      ? "Start with the account steps"
+      : `${done} of ${ACCOUNT_STEPS.length} account steps done`;
+  }
+  return "Tick off your part";
+}
+
 /** Where a side stands: "Waiting for Maya Chen" or "Ticked off by Maya Chen, Mar 21". */
 export function sideLine(
   h: Transition,
@@ -112,8 +144,7 @@ export function sideLine(
       text: `Ticked off ${by}${formatChapterTime(tick.at, timeZone, "MMM d")}`,
     };
   }
-  const waiting = side === "incoming" ? h.people.incoming : h.outgoingSide;
-  return { done: false, text: `Waiting for ${orList(namesOf(waiting))}` };
+  return { done: false, text: waitingFor(h, side) };
 }
 
 export function TransitionTask({
@@ -129,11 +160,7 @@ export function TransitionTask({
   timeZone: string;
 }) {
   const open = h.state !== "done" && h.state !== "closed";
-  const side: Side | null = h.people.incoming.some((p) => p.id === memberId)
-    ? "incoming"
-    : h.outgoingSide.some((p) => p.id === memberId)
-      ? "outgoing"
-      : null;
+  const side = sideIn(h, memberId);
   const label = LABEL[h.state];
 
   const mine = side && h.steps[side];
