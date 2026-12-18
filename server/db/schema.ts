@@ -2531,8 +2531,8 @@ export const memberFees = pgTable(
 );
 
 /**
- * A payment the Treasurer recorded, made outside HQ (cash, Venmo, a check).
- * It goes toward the member's dues and fees, oldest due first.
+ * A payment the Treasurer recorded, made outside HQ (cash, Venmo, a check),
+ * toward one of the member's charges.
  */
 export const duesPayments = pgTable(
   "dues_payments",
@@ -2556,7 +2556,8 @@ export const duesPayments = pgTable(
       .$defaultFn(now),
     // The one charge it's for: a term's dues, one fee or one late fee, which
     // can't be removed while a payment is for it. Payments recorded before
-    // payments had a charge have none.
+    // payments named their charge were split onto the charges they paid; a
+    // member who was never charged anything keeps theirs with none.
     duesTermId: uuid("dues_term_id").references(() => duesTerms.termId),
     feeId: uuid("fee_id"),
     lateFeeTermId: uuid("late_fee_term_id"),
@@ -2566,7 +2567,7 @@ export const duesPayments = pgTable(
     check("dues_payments_cents", sql`${t.cents} > 0`),
     check(
       "dues_payments_one_charge",
-      sql`num_nonnulls(${t.duesTermId}, ${t.feeId}, ${t.lateFeeTermId}) <= 1`,
+      sql`num_nonnulls(${t.duesTermId}, ${t.feeId}, ${t.lateFeeTermId}) = 1`,
     ),
     // A fee or late fee this member owes, not another member's.
     foreignKey({
