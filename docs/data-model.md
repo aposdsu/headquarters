@@ -544,7 +544,7 @@ Each is a place where two tickets, or a ticket and the code, imply different mod
 3. **Who drove (#97 vs #112).** #97, due in milestone 2, gives driving credit and shows "Drove · +1h", but carpools (#112) that would say who drove are in milestone 4. Proposed: #97 records `drove` on the closing decision, ticked by the closer; #112 only pre-fills it. Neither keeps a second "drove" record.
 4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/closing.ts`, which check-in uses too, with `canApproveClose` beside it.
 5. **"The exec member responsible for a task" (#147, #149, glossary "Task") isn't modelled.** `DESIGN.md`'s task form answers it: "Who approves" picks one person among those with "Approve form answers", starting on the task's maker. Kingsley confirmed on 2026-12-17 that anyone with "Approve form answers" can approve, while only the named person is told of new answers. The Data and API sections add `tasks.approver_member_id`.
-6. **Guests and the glossary.** The glossary says a guest is added "by email or through a shared link"; #121 drops sign-up by link ("a guest form or 'ask to join' dropped") and adds name-only guests. The glossary needs updating with #121.
+6. **Guests and the glossary.** The glossary said a guest is added "by email or through a shared link"; #121 drops sign-up by link ("a guest form or 'ask to join' dropped") and adds name-only guests. **Done:** the glossary now says so (#121).
 7. **Calendars' "Who can see it", subscribed calendars, and shared-file folders and stars have no open ticket.** The roadmap puts them in launch, so they're [tickets to write](#tickets-to-write), designed in full.
 8. **Saved filters (#141) vs announcements' picker (#136).** #136's audience picker offers saved filters, but they lived in one officer's `officer_table_views` jsonb. **Answered:** `saved_filters` rows (#141 moved them and dropped the column); pickers expand a filter to members with `filterMembers` when chosen; group email (#142) reads it at send time. Saved filters are rows, not `member_preferences`, because a group email points at one by id.
 9. **`late_fee_settings` is a single-row table** (#395) where other chapter settings are `chapter_settings` keys. Not wrong (typed columns and checks), but the next settings ticket should pick one pattern; proposed: keys in `chapter_settings` for simple values, a table only when the setting has several related values that must change together.
@@ -854,11 +854,12 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 - **Tables read:** `events`, `event_chairs`, `event_sign_ups`.
 - **Tables added:** `event_guests`: `id` uuid; `event_id` → events cascade; `name` text not null; `email` text null; `answer` text not null default 'needs-action', check in ('needs-action', 'yes', 'no', 'maybe'); `answer_read_at` timestamptz; `added_by_member_id` → members set null; `added_at`. Unique index on (`event_id`, lower(`email`)) where `email` is not null. Index on `event_id`.
-- **Server functions** (`events.ts`), each in run `canEditEvent`:
-  - `events.add-guest({ eventId, id?, name, email? })` → refuses a full event (spots taken counts guests whose answer isn't 'no'); inserts; with an email, outbox `google-event-attendees` (Google sends the invitation).
-  - `events.remove-guest({ guestId })` → deletes; outbox the same.
-  - `events.set-guest-answer({ guestId, answer })` → updates; outbox the same.
-- **Queries:** the sign-up list read (`server/events.ts`) returns guests after members, marked guests; `spotsTaken` adds guests not 'no'. Closing never gives guests credit.
+- **Server functions** (`server/actions/guests.ts`), each in run `canEditEvent`, and each queues nothing for a guest with no email:
+  - `events.add-guest({ eventId, id?, name, email? })` → refuses a full event (spots taken counts guests whose answer isn't 'no', and spots held for the waiting list); inserts; with an email, outbox `google-event-attendees` (Google sends the invitation).
+  - `events.remove-guest({ guestId })` → deletes; outbox the same; a guest who wasn't 'no' leaves a spot, which `fillSpot` gives to the next member waiting.
+  - `events.set-guest-answer({ guestId, answer })` → updates; outbox the same, with `guestId` in its payload; a change to 'no' leaves a spot, which `fillSpot` gives to the next member waiting.
+  - The `google-event-attendees` row writes the event to Google as any event write does. Every write of an event carries its guests with an email as attendees (Google's update replaces the whole event) and asks Google to email them (`sendUpdates=all`). Guests answer in Google, so a write first reads Google's copy and sends back each guest's answer there; HQ's answer goes out only for a guest new to the copy and for the guest in the row's `guestId`, whose answer someone just changed in HQ. Deleting an event asks it too, so guests get Google's cancellation.
+- **Queries:** `getEvent` (`server/events.ts`) returns `guests` in the order they were added, and the list shows them first, marked as guests, as DESIGN.md says; `spotsTaken` adds guests not 'no'. Closing never gives guests credit.
 - **Routes:** "Add guests" from More actions on `/events/[id]`.
 
 #### #122 Guests' answers from Google (switch `guests`)
@@ -883,7 +884,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 - **Tables read:** `events`, `event_sign_ups`, `event_attendance_decisions`.
 - **Tables added:** none.
 - **Server functions:** none.
-- **Queries:** the calendar views' event read (from #119) adds `cancelledAt`, and for the member's past sign-ups `attendance`: 'attended' (decision approved), 'didnt-attend' (closed without an approved decision) or null (not closed).
+- **Queries:** the calendar views' event read (from #119) adds `cancelledAt`, and for the member's past sign-ups `attendance`: 'attended' (decision approved), 'excused' (decision excused), 'didnt-attend' (closed without either) or null (not closed, a close still waiting for its second approval included).
 - **Routes:** `/events` views.
 
 ### Data and API: milestone 3
@@ -1160,11 +1161,11 @@ Built on the paused branch `feat/131-chapter-store` (commit 35d93233 and after);
 - **Tables added:**
   - `tasks.how` check adds 'form'; `tasks.delete_uploads` text not null default 'after-approval' check in ('after-approval', 'when-task-closes'); `tasks.approver_member_id` → members set null (the one person told of new answers, chosen among those with approve-form-answers).
   - `task_form_sections` (#148): `id`; `task_id` → tasks cascade; `position` smallint; `title` text; `next_section_id` → task_form_sections set null (null: submit).
-  - `task_questions`: `id`; `task_id` → tasks cascade; `section_id` → task_form_sections cascade, null; `position` smallint; `kind` check in ('short', 'paragraph', 'choice', 'checkboxes', 'dropdown', 'date', 'file'); `label` text not null; `required` boolean; `options` jsonb (choices, and per choice its "go to section" for #148).
-  - `task_submissions`: primary key (`task_id` → tasks cascade, `member_id` → members cascade); `answers` jsonb not null (by question id; a file answer keeps its stored file id and name, so the name stays after the file is deleted); `state` check in ('submitted', 'approved', 'sent-back'); `submitted_at`; `decided_by_member_id` → members set null; `decided_at`; `note` text.
+  - `task_questions`: `id`; `task_id` → tasks cascade; `section_id` → task_form_sections cascade, null; `position` smallint; `kind` check in ('short', 'paragraph', 'choice', 'checkboxes', 'dropdown', 'date', 'file'); `label` text not null; `required` boolean; `options` jsonb `{ help?, choices?: [{ label }] }` (the question's help text, which has no column of its own, and its choices, and per choice its "go to section" for #148).
+  - `task_submissions`: primary key (`task_id` → tasks cascade, `member_id` → members cascade); `answers` jsonb not null (by question id: text, a "yyyy-mm-dd" date, the chosen option's label, or for checkboxes the list of ticked labels; a file answer keeps its stored file id and name, so the name stays after the file is deleted); `state` check in ('submitted', 'approved', 'sent-back'); `submitted_at`; `decided_by_member_id` → members set null; `decided_at`; `note` text.
   - Uploads are `stored_files` with kind task-upload, `belongs_to_type = 'task-submission'`, `belongs_to_id = '<taskId>:<memberId>'`.
 - **Server functions** (`tasks.ts`):
-  - `tasks.save-form({ taskId, sections, questions })` · create-tasks → replaces the form while nobody has submitted; refuses a branch to an earlier section.
+  - `tasks.save-form({ taskId, sections, questions })` · create-tasks → replaces the form, also once members have answered: answers to a question that stays are kept by its id, and a removed question's answers go with it; refuses a branch to an earlier section.
   - `tasks.submit-form({ taskId, answers })` · any-member, the task is for them, not approved, not closed → validates required questions on the path taken, upserts the one submission, deletes a replaced file, notifies the approver (kind form-to-approve).
   - `tasks.approve-submission({ taskId, memberId })` → `task_completions` row, state approved, deletes the member's uploads when `delete_uploads` is after-approval, notifies (kind form-approved). `tasks.send-back-submission({ taskId, memberId, note })` → state sent-back, notifies (kind form-sent-back). Both · approve-form-answers, whoever the named approver is; `decided_by_member_id` and `decided_at` record who decided.
   - `tasks.download-submissions({ taskId })` · download-csvs.

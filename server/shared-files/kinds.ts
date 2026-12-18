@@ -70,3 +70,14 @@ export function kindOfPath(pathname: string): FileKind | null {
   const extension = /\.([a-z0-9]{2,5})$/i.exec(pathname)?.[1]?.toLowerCase();
   return extension ? (EXTENSIONS[extension] ?? null) : null;
 }
+
+/** The Kind filter's choices: the words it offers, and the kind each one lists. */
+export const KIND_FILTER: readonly { value: FileKind; label: string }[] = [
+  { value: "doc", label: "Google Docs" },
+  { value: "sheet", label: "Google Sheets" },
+  { value: "slides", label: "Google Slides" },
+  { value: "pdf", label: "PDFs" },
+  { value: "image", label: "Images" },
+  { value: "page", label: "Web pages" },
+  { value: "file", label: "Other files" },
+];

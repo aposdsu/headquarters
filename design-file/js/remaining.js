@@ -489,6 +489,7 @@
       var m = D.member(id), behind = 0, allMet = true;
       var cells = c.reqs.map(function (q, j) {
         var tg = rcTarget(q, m.type); if (!tg) return null;
+        if (q.noneYet) return { fig: 'No events yet', st: 'pace', pct: 0 }; // no counted events this term yet: On pace, never "0 of 0"
         if (tg.unit === 'count' && q.kind === 'Counter only') return { fig: String(Math.floor(rcHash(i, j) * 6)), st: 'count' };
         var pct = Math.round(rcHash(i, j) * 125), fig;
         if (q.k === 'Service' && !c.people && RC_SVC[id]) pct = RC_SVC[id][0];
@@ -537,6 +538,8 @@
   S.reports = function (ctx, st) {
     st = st || {};
     var c = rcCard(), d = isD(ctx), t = ctx.size === 'tablet', p = isP(ctx), lim = !!st.limited, sz = bsz(ctx);
+    // st.pctStart: the percentage requirement has no counted events this term yet. No average to show, and everyone who owes it is On pace.
+    if (st.pctStart) c = Object.assign({}, c, { reqs: c.reqs.map(function (q) { return q.kind === 'Percentage of events' ? Object.assign({}, q, { noneYet: true, total: 'No events done yet', met: 0, behind: 0, cant: 0 }) : q; }) });
     var tabs = RC_TABS.filter(function (x) { return !(lim && x[0] === 'profiles'); }), tab = st.tab && tabs.some(function (x) { return x[0] === st.tab; }) ? st.tab : 'overview';
     var noReqs = !c.reqs.length;
     // Header actions: Download CSV (with "Download CSVs") on Member progress and Profiles; New report on Custom reports.
@@ -596,7 +599,7 @@
             r.cells.map(function (x, j) { return x ? '<td class="nw rc-cell"><div class="tnum">' + esc(x.fig) + '</div>' + (stTxt[x.st] || '') + '</td>' : '<td><span class="muted" aria-label="Doesn’t owe ' + esc(c.reqs[j].k) + '">–</span></td>'; }).join('') +
             (money2 ? '<td class="r tnum">$' + r.owes.toFixed(2) + '</td>' : '') + (d ? '<td class="nw">' + esc(r.m.type) + '</td>' : '') + '</tr>';
         }).join('');
-        var tot = '<tr class="tot"><td class="sticky-col strong">Chapter</td><td></td>' + c.reqs.map(function (q) { return '<td class="tnum strong nw">' + esc(q.sum || '') + '</td>'; }).join('') + (money2 ? '<td class="r tnum strong">' + esc((c.money && (TDg('money.sum', null) || c.money).owed) || '') + '</td>' : '') + (d ? '<td></td>' : '') + '</tr>';
+        var tot = '<tr class="tot"><td class="sticky-col strong">Chapter</td><td></td>' + c.reqs.map(function (q) { return q.noneYet ? '<td class="nw"><span class="muted">–</span></td>' : '<td class="tnum strong nw">' + esc(q.sum || '') + '</td>'; }).join('') + (money2 ? '<td class="r tnum strong">' + esc((c.money && (TDg('money.sum', null) || c.money).owed) || '') + '</td>' : '') + (d ? '<td></td>' : '') + '</tr>';
         var n = counts[show];
         var tbl = '<div style="position:relative"><div class="tbl-wrap"><table class="tbl rc-tbl"><thead><tr>' + headH + '</tr></thead><tbody>' + tr + tot + '</tbody></table></div>' + (p ? '<span class="fade-edge"></span>' : '') + '</div>';
         var boxH = U.box({ head: '<h2 class="t-section">' + num(n) + ' members</h2>', aside: n && !p ? rcCopy(ctx, n) : '', body: (p && n ? rcCopy(ctx, n, true) : '') + (list.length ? tbl : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: sz, act: 'rsm:reports:show=' }) })) });

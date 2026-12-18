@@ -4,6 +4,7 @@ import {
   asc,
   count,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -20,13 +21,16 @@ import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
 import { canSeeCalendar, reachesMember, type AudienceRow } from "./audience.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   calendarAudiences,
   calendars,
   eventAttendance,
+  eventChairCredits,
   eventChairs,
   eventCredits,
+  eventGuests,
   events,
   eventSeries,
   eventSignUps,
@@ -61,6 +65,17 @@ export type SignUp = {
   cancelled: boolean;
 };
 
+/** Someone on the sign-up list who isn't a member: added by name, with an email when Google invites them. */
+export type Guest = {
+  id: string;
+  name: string;
+  email: string | null;
+  answer: GuestAnswer;
+};
+
+export const GUEST_ANSWERS = ["needs-action", "yes", "no", "maybe"] as const;
+export type GuestAnswer = (typeof GUEST_ANSWERS)[number];
+
 /** What one member sent: a summary, or the two times. */
 export type SentAttendance = {
   memberId: string;
@@ -90,12 +105,16 @@ export type EventDetail = {
   whoCanSignUp: "everyone-who-can-see" | EventAudience;
   organiserId: string | null;
   chairIds: string[];
+  /** Extra credit chosen for chairs, in each requirement's unit. */
+  chairCredits: ChairCredit[];
   /** The chairs who volunteered, among chairIds. */
   volunteerIds: string[];
   /** Everyone who has signed up and not cancelled. */
   signedUpIds: string[];
   /** Everyone who ever signed up, cancelled included, in the order they did. */
   signUps: SignUp[];
+  /** Guests in the order they were added, those who answered "No" included. */
+  guests: Guest[];
   /** Spots in use against the attendance limit: members signed up, and guests. */
   spotsTaken: number;
   /**
@@ -133,6 +152,13 @@ export type EventDetail = {
   driverCredit: CreditRow[];
 };
 
+/** Extra credit an organiser chose for one chair, in the requirement's unit. */
+export type ChairCredit = {
+  memberId: string;
+  requirementId: string;
+  amount: number;
+};
+
 /** One event with its credit, chairs and sign-ups, or null when there's none. */
 export async function getEvent(
   db: Database,
@@ -156,6 +182,14 @@ export async function getEvent(
     .select()
     .from(eventChairs)
     .where(eq(eventChairs.eventId, id));
+  const chairCredits = await db
+    .select({
+      memberId: eventChairCredits.memberId,
+      requirementId: eventChairCredits.requirementId,
+      amount: eventChairCredits.amount,
+    })
+    .from(eventChairCredits)
+    .where(eq(eventChairCredits.eventId, id));
   const signUps = await db
     .select({
       memberId: eventSignUps.memberId,
@@ -166,6 +200,16 @@ export async function getEvent(
     .from(eventSignUps)
     .where(eq(eventSignUps.eventId, id))
     .orderBy(asc(eventSignUps.createdAt));
+  const guests = await db
+    .select({
+      id: eventGuests.id,
+      name: eventGuests.name,
+      email: eventGuests.email,
+      answer: eventGuests.answer,
+    })
+    .from(eventGuests)
+    .where(eq(eventGuests.eventId, id))
+    .orderBy(asc(eventGuests.addedAt), asc(eventGuests.id));
   const attendance = await db
     .select({
       memberId: eventAttendance.memberId,
@@ -228,10 +272,15 @@ export async function getEvent(
     whoCanSignUp: event.whoCanSignUp ?? "everyone-who-can-see",
     organiserId: event.organiserMemberId,
     chairIds: chairs.map((c) => c.memberId),
+    chairCredits,
     volunteerIds: chairs.filter((c) => c.volunteered).map((c) => c.memberId),
     signedUpIds,
-    // Guests join this count once they can be added.
-    spotsTaken: countSpots(signedUpIds.length, []),
+    // The table's check keeps the answer to the four words.
+    guests: guests as Guest[],
+    spotsTaken: countSpots(
+      signedUpIds.length,
+      guests.map((g) => ({ declined: g.answer === "no" })),
+    ),
     heldSpots: await db.$count(
       eventWaitlist,
       and(eq(eventWaitlist.eventId, id), isNotNull(eventWaitlist.holdUntil)),
@@ -273,6 +322,20 @@ export async function getEvent(
     runCredit: rows("running"),
     driverCredit: rows("driving"),
   };
+}
+
+/** Events still to come with chair credit chosen, soonest first. */
+export async function upcomingWithChairCredit(db: Database) {
+  return db
+    .selectDistinct({
+      id: events.id,
+      title: events.title,
+      startsAt: events.startsAt,
+    })
+    .from(events)
+    .innerJoin(eventChairCredits, eq(eventChairCredits.eventId, events.id))
+    .where(and(gt(events.startsAt, now()), isNull(events.cancelledAt)))
+    .orderBy(asc(events.startsAt), asc(events.id));
 }
 
 /** Put in the `where` of anything that adds up events: a cancelled one never counts. */

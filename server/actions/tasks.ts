@@ -1,17 +1,36 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   members,
   taskAudiences,
   taskCompletions,
+  taskQuestions,
+  taskSubmissions,
   tasks,
   terms,
 } from "../db/schema.ts";
 import { reachedMembers } from "../audience.ts";
+import { isOn } from "../features/check.ts";
 import { currentTerm } from "../requirements.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { sendNotification } from "../notifications/send.ts";
+import { can, loadAccess } from "../permissions/check.ts";
+import {
+  answerShape,
+  cleanAnswer,
+  hasOptions,
+  MAX_OPTIONS,
+  MAX_PARAGRAPH,
+  MAX_QUESTIONS,
+  QUESTION_KINDS,
+  readOptions,
+  storeOptions,
+  type Answers,
+} from "../task-form-model.ts";
+import { notifyTaskAdded } from "../task-notices.ts";
 import {
   closesOn,
   isTaskFor,
@@ -26,6 +45,7 @@ import {
   defineAction,
   defineRead,
   Forbidden,
+  InvalidInput,
   NotFound,
 } from "./define.ts";
 
@@ -67,8 +87,10 @@ const taskFields = z.object({
     .default(""),
   termId: z.uuid(),
   dueOn: z.iso.date("Choose a due date."),
-  // How it's done. Members ticking it off is the only way for now.
-  how: z.literal("tick").default("tick"),
+  // How it's done: members tick it off, or fill in a form someone approves.
+  how: z.enum(["tick", "form"]).default("tick"),
+  // The one person told of each form submission; only for "form".
+  approverMemberId: z.uuid().nullable().optional(),
   audience: audienceInput,
 });
 
@@ -111,7 +133,41 @@ const columns = (input: Fields) => ({
   termId: input.termId,
   dueOn: input.dueOn,
   how: input.how,
+  approverMemberId:
+    input.how === "form" ? (input.approverMemberId ?? null) : null,
 });
+
+/**
+ * Refuses a form task while the form builder is off for the officer (unless
+ * it already was one), and an approver who can't approve form answers.
+ */
+async function checkHow(
+  tx: Database,
+  officerId: string,
+  input: Fields,
+  wasForm: boolean,
+) {
+  if (input.how !== "form") return;
+  if (
+    !wasForm &&
+    !(await isOn(tx, "form-builder", await loadAccess(tx, officerId)))
+  ) {
+    throw new NotFound("That way of doing it");
+  }
+  if (!input.approverMemberId) return;
+  const [person] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.id, input.approverMemberId));
+  if (!person) throw new NotFound("That person");
+  if (!can(await loadAccess(tx, person.id), "approve-form-answers")) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "approverMemberId",
+      "Choose someone who can approve form answers.",
+    );
+  }
+}
 
 /** The dues task follows the term's dues, so it isn't edited or deleted by hand. */
 async function refuseDuesTask(tx: Database, taskId: string) {
@@ -136,12 +192,18 @@ export const createTask = defineAction({
       .where(eq(tasks.id, id));
     if (existing) return { id, title: input.title, created: false };
     await needTerm(tx, input.termId);
+    await checkHow(tx, actor.memberId, input, false);
     await tx.insert(tasks).values({
       id,
       ...columns(input),
       createdByMemberId: actor.memberId,
     });
     await saveAudience(tx, id, input.audience);
+    await notifyTaskAdded(
+      tx,
+      { id, title: input.title, dueOn: input.dueOn, how: input.how },
+      await reachedMembers(tx, input.audience, input.termId),
+    );
     return { id, title: input.title, created: true };
   },
   audit: (_input, task) =>
@@ -160,17 +222,39 @@ export const updateTask = defineAction({
   input: taskFields.extend({ id: z.uuid() }),
   permission: "create-tasks",
   feature: FEATURE,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     await needTerm(tx, input.termId);
     await refuseDuesTask(tx, input.id);
+    const [before] = await tx
+      .select({ termId: tasks.termId, how: tasks.how })
+      .from(tasks)
+      .where(eq(tasks.id, input.id));
+    if (!before) throw new NotFound("That task");
+    await checkHow(tx, actor.memberId, input, before.how === "form");
+    const reachedBefore = new Set(
+      await reachedMembers(tx, await loadAudience(tx, input.id), before.termId),
+    );
     const [task] = await tx
       .update(tasks)
       .set(columns(input))
       .where(eq(tasks.id, input.id))
-      .returning({ id: tasks.id, title: tasks.title });
+      .returning({
+        id: tasks.id,
+        title: tasks.title,
+        dueOn: tasks.dueOn,
+        how: tasks.how,
+      });
     if (!task) throw new NotFound("That task");
     await saveAudience(tx, task.id, input.audience);
-    return task;
+    // Only the members the change adds are told; the rest were told before.
+    await notifyTaskAdded(
+      tx,
+      task,
+      (await reachedMembers(tx, input.audience, input.termId)).filter(
+        (id) => !reachedBefore.has(id),
+      ),
+    );
+    return { id: task.id, title: task.title };
   },
   audit: (_input, task) => ({
     summary: "Changed a task",
@@ -345,4 +429,282 @@ export const describeAudienceChange = defineRead({
         .sort((a, b) => a.localeCompare(b));
     return { gain: named(gain), lose: named(lose) };
   },
+});
+
+// Forms: an officer builds a task's questions, and each member the task is for
+// sends their answers once, then again as often as they like until the answers
+// are approved or the task closes.
+
+// Placeholder copy, not yet worded by the designer.
+const TOO_LONG = "Keep it under 500 characters.";
+
+const questionInput = z.object({
+  // A question that already exists keeps its id, and so the answers to it.
+  id: z.uuid().optional(),
+  kind: z.enum(QUESTION_KINDS),
+  // Checked in `run`, where the question's number is known.
+  label: z.string().trim().max(500, TOO_LONG),
+  help: z.string().trim().max(500, TOO_LONG).default(""),
+  required: z.boolean().default(false),
+  options: z
+    .array(z.object({ label: z.string().trim().max(200, TOO_LONG) }))
+    .max(MAX_OPTIONS)
+    .default([]),
+});
+
+/** The question rows' fields for what an officer sent. */
+function questionColumns(q: z.output<typeof questionInput>, position: number) {
+  const options = [
+    ...new Map(
+      q.options.filter((o) => o.label).map((o) => [o.label, o]),
+    ).values(),
+  ];
+  return {
+    position,
+    kind: q.kind,
+    label: q.label,
+    required: q.required,
+    options: storeOptions(q.help, hasOptions(q.kind) ? options : []),
+  };
+}
+
+export const saveForm = defineAction({
+  name: "tasks.save-form",
+  input: z.object({
+    taskId: z.uuid(),
+    questions: z.array(questionInput).max(MAX_QUESTIONS),
+  }),
+  permission: "create-tasks",
+  feature: "form-builder",
+  run: async ({ tx, input }) => {
+    const [task] = await tx
+      .select({ id: tasks.id, title: tasks.title, how: tasks.how })
+      .from(tasks)
+      .where(eq(tasks.id, input.taskId));
+    if (task?.how !== "form") throw new NotFound("That form");
+
+    // Every refusal at once, so the editor can show them all.
+    const problems: Record<string, string[]> = {};
+    input.questions.forEach((q, i) => {
+      if (!q.label) {
+        problems[`questions.${i}.label`] = [`Give question ${i + 1} a title.`];
+      }
+      if (hasOptions(q.kind) && !q.options.some((o) => o.label)) {
+        problems[`questions.${i}.options`] = [
+          `Add at least one option to question ${i + 1}.`,
+        ];
+      }
+    });
+    const [first] = Object.entries(problems);
+    if (first) throw new InvalidInput(first[0], first[1][0], problems);
+
+    const saved = await tx
+      .select()
+      .from(taskQuestions)
+      .where(eq(taskQuestions.taskId, task.id));
+    const had = new Map(saved.map((q) => [q.id, q]));
+    const used = new Set<string>();
+    const rows = input.questions.map((q, position) => {
+      const id = q.id && had.has(q.id) && !used.has(q.id) ? q.id : randomUUID();
+      used.add(id);
+      return { id, taskId: task.id, ...questionColumns(q, position) };
+    });
+
+    const removed = saved.filter((q) => !used.has(q.id)).map((q) => q.id);
+    if (removed.length) {
+      await tx.delete(taskQuestions).where(inArray(taskQuestions.id, removed));
+    }
+    for (const row of rows) {
+      await tx
+        .insert(taskQuestions)
+        .values(row)
+        .onConflictDoUpdate({
+          target: taskQuestions.id,
+          set: {
+            position: row.position,
+            kind: row.kind,
+            label: row.label,
+            required: row.required,
+            options: row.options,
+          },
+        });
+    }
+
+    // Answers go with a removed question, and with a question whose kind now
+    // wants a different shape of answer (text becoming checkboxes or a date).
+    const gone = new Set(removed);
+    const reshaped = new Set(
+      rows
+        .filter(
+          (r) =>
+            answerShape(r.kind) !== answerShape(had.get(r.id)?.kind ?? r.kind),
+        )
+        .map((r) => r.id),
+    );
+    if (gone.size || reshaped.size) {
+      const submissions = await tx
+        .select({
+          memberId: taskSubmissions.memberId,
+          answers: taskSubmissions.answers,
+        })
+        .from(taskSubmissions)
+        .where(eq(taskSubmissions.taskId, task.id));
+      for (const s of submissions) {
+        const answers = s.answers as Answers;
+        const kept = Object.fromEntries(
+          Object.entries(answers).filter(
+            ([id]) => !gone.has(id) && !reshaped.has(id),
+          ),
+        );
+        if (Object.keys(kept).length === Object.keys(answers).length) continue;
+        await tx
+          .update(taskSubmissions)
+          .set({ answers: kept })
+          .where(
+            and(
+              eq(taskSubmissions.taskId, task.id),
+              eq(taskSubmissions.memberId, s.memberId),
+            ),
+          );
+      }
+    }
+    return { id: task.id, title: task.title };
+  },
+  audit: (_input, task) => ({
+    summary: "Changed a task's form",
+    recordType: "task",
+    recordId: task.id,
+    recordName: task.title,
+  }),
+});
+
+export const submitForm = defineAction({
+  name: "tasks.submit-form",
+  input: z.object({
+    taskId: z.uuid(),
+    // By question id; what doesn't fit its question counts as left empty.
+    answers: z.record(
+      z.string().max(64),
+      z.union([
+        z.string().max(MAX_PARAGRAPH),
+        z.array(z.string().max(500)).max(MAX_OPTIONS),
+      ]),
+    ),
+  }),
+  // A member the task is for; checked against the task in `run`.
+  permission: "any-member",
+  feature: "form-builder",
+  run: async ({ tx, actor, input }) => {
+    const [task] = await tx
+      .select({
+        id: tasks.id,
+        title: tasks.title,
+        how: tasks.how,
+        approverMemberId: tasks.approverMemberId,
+        dueOn: tasks.dueOn,
+        endsOn: terms.endsOn,
+      })
+      .from(tasks)
+      .innerJoin(terms, eq(terms.id, tasks.termId))
+      .where(eq(tasks.id, input.taskId));
+    if (task?.how !== "form") throw new NotFound("That form");
+    if (!(await isTaskFor(tx, task.id, actor.memberId))) throw new Forbidden();
+    if ((await taskToday(tx)) > closesOn(task.dueOn, task.endsOn)) {
+      throw new Closed("That task");
+    }
+
+    const questions = await tx
+      .select()
+      .from(taskQuestions)
+      .where(eq(taskQuestions.taskId, task.id))
+      .orderBy(asc(taskQuestions.position));
+    const answers: Answers = {};
+    const empty: Record<string, string[]> = {};
+    for (const q of questions) {
+      const { options } = readOptions(q.options);
+      const answer = cleanAnswer(
+        { kind: q.kind, options },
+        input.answers[q.id],
+      );
+      if (answer !== null) answers[q.id] = answer;
+      else if (q.required) empty[q.id] = ["Answer this question."];
+    }
+    const [firstEmpty] = Object.keys(empty);
+    if (firstEmpty) {
+      throw new InvalidInput(firstEmpty, "Answer this question.", empty);
+    }
+
+    const [before] = await tx
+      .select({
+        state: taskSubmissions.state,
+        submittedAt: taskSubmissions.submittedAt,
+      })
+      .from(taskSubmissions)
+      .where(
+        and(
+          eq(taskSubmissions.taskId, task.id),
+          eq(taskSubmissions.memberId, actor.memberId),
+        ),
+      );
+    const at = now();
+    // One submission a member: sending again replaces it, unless it's approved.
+    const [sent] = await tx
+      .insert(taskSubmissions)
+      .values({
+        taskId: task.id,
+        memberId: actor.memberId,
+        answers,
+        state: "submitted",
+        submittedAt: at,
+      })
+      .onConflictDoUpdate({
+        target: [taskSubmissions.taskId, taskSubmissions.memberId],
+        set: {
+          answers,
+          state: "submitted",
+          submittedAt: at,
+          decidedByMemberId: null,
+          decidedAt: null,
+          note: null,
+        },
+        setWhere: ne(taskSubmissions.state, "approved"),
+      })
+      .returning({ memberId: taskSubmissions.memberId });
+    if (!sent) throw new Closed("Those answers");
+
+    // The approver is told of each new submission, not of every edit made
+    // while it waits.
+    if (
+      task.approverMemberId &&
+      task.approverMemberId !== actor.memberId &&
+      before?.state !== "submitted"
+    ) {
+      const sender = (await loadMemberNames(tx, [actor.memberId])).get(
+        actor.memberId,
+      );
+      await sendNotification(tx, {
+        // One per answer sent in a row, so a send repeated at once tells once.
+        key: `form-to-approve:${task.id}:${actor.memberId}:${before?.submittedAt.getTime() ?? 0}`,
+        memberId: task.approverMemberId,
+        category: "tasks",
+        kind: "form-to-approve",
+        icon: "clipboard-list",
+        // Placeholder copy, not yet worded by the designer.
+        text: [
+          { text: sender?.name ?? "A member", bold: true },
+          { text: " sent answers to " },
+          { text: task.title, bold: true },
+          { text: "." },
+        ],
+        href: `/tasks/${task.id}/members`,
+      });
+    }
+    return { id: task.id, title: task.title };
+  },
+  audit: (_input, task) => ({
+    summary: "Sent answers to a form",
+    recordType: "task",
+    recordId: task.id,
+    recordName: task.title,
+  }),
 });

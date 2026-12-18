@@ -37,6 +37,7 @@ import {
   sendNoticeEmail,
 } from "../email-change.ts";
 import { POST_KIND, postScheduled } from "../actions/announcements.ts";
+import { duesReminderHandlers } from "../dues-reminders.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import {
@@ -47,6 +48,10 @@ import { memberCopyHandlers } from "../google/member-copies.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
+import {
+  FILE_THUMBNAIL_KIND,
+  makeFileThumbnail,
+} from "../shared-files/thumbnail.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
 import { DELETE_OBJECT_KIND, deleteStoredObject } from "../storage/files.ts";
 import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
@@ -68,6 +73,10 @@ export const handlers: Handlers = {
   ...weeklyEventsHandlers(),
   // The email that goes with a notification.
   "notification-email": createNotificationEmailHandler(),
+  // The picture of a shared PDF's first page.
+  [FILE_THUMBNAIL_KIND]: makeFileThumbnail,
+  // A week before a term's dues are due: tell the members who still owe them.
+  ...duesReminderHandlers(),
   // A link to set a new password, from Forgot password.
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
   // A two-step sign-in code a member asked for.

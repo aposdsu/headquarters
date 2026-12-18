@@ -14,6 +14,7 @@ export function AnnouncementsList({
   nowIso,
   timeZone,
   empty,
+  windows = false,
   menu,
   below,
 }: {
@@ -22,6 +23,8 @@ export function AnnouncementsList({
   timeZone: string;
   /** What an empty list says. */
   empty: string;
+  /** Manage announcements: the rows also say what banner or pop-up is running. */
+  windows?: boolean;
   menu?: (view: AnnouncementView) => ReactNode;
   below?: (view: AnnouncementView) => ReactNode;
 }) {
@@ -69,6 +72,7 @@ export function AnnouncementsList({
               view={v}
               now={now}
               timeZone={timeZone}
+              windows={windows}
               menu={menu?.(v)}
               below={below?.(v)}
             />
