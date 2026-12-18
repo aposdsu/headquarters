@@ -235,10 +235,14 @@ async function world() {
     await deliver();
   };
 
-  const notificationsOf = async (m: Person): Promise<any[]> =>
-    db.select().from(s.notifications).where(eq(s.notifications.memberId, m.id));
+  // An ended event also gives whoever hasn't sent attendance a task, with a
+  // notice of its own. That one is left out: these tests are about the rest.
   const allNotifications = async (): Promise<any[]> =>
-    db.select().from(s.notifications);
+    ((await db.select().from(s.notifications)) as any[]).filter(
+      (n) => n.kind !== "task-added",
+    );
+  const notificationsOf = async (m: Person): Promise<any[]> =>
+    (await allNotifications()).filter((n) => n.memberId === m.id);
   /** The outbox rows that aren't about Google's calendars. */
   const rows = async (): Promise<any[]> =>
     ((await db.select().from(s.outbox)) as any[]).filter(
