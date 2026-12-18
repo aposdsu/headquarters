@@ -1,9 +1,13 @@
-import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
-import { getDb } from "../../server/db/index.ts";
-import { accountTypes } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import {
+  MAIN,
+  chapter,
+  choose,
+  makeRequirement,
+  requiredAmountsTab,
+  save,
+} from "./requirement-targets-helpers";
 import { makeMember, tag as memberTag } from "./roster-helpers";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 
@@ -24,72 +28,6 @@ import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 // the member only has to be refused the officer's pages and the reason.
 
 needsDatabase();
-
-const MAIN = (page: Page) => page.getByRole("main");
-const tag = () => randomUUID().slice(0, 6);
-
-async function makeType(name: string, buildsOnId?: string) {
-  const [row] = await getDb()
-    .insert(accountTypes)
-    .values({ name, pluralName: `${name}s`, buildsOnId: buildsOnId ?? null })
-    .returning({ id: accountTypes.id });
-  return row!.id;
-}
-
-/** A type, a type that builds on it, and members of each. */
-async function chapter() {
-  const t = tag();
-  const base = `Base ${t}`;
-  const child = `Child ${t}`;
-  const baseId = await makeType(base);
-  const childId = await makeType(child, baseId);
-  const mine = `Surname${memberTag()}`;
-  const [a, b] = [
-    await makeMember({ lastName: `${mine}A`, typeId: baseId }),
-    await makeMember({ lastName: `${mine}B`, typeId: baseId }),
-  ];
-  const c = await makeMember({ lastName: `${mine}C`, typeId: childId });
-  return { t, base, child, baseId, childId, a, b, c };
-}
-
-async function choose(page: Page, label: string, option: string) {
-  const field = page.getByLabel(label, { exact: true });
-  if (await field.evaluate((el) => el.tagName === "SELECT")) {
-    await field.selectOption({ label: option });
-  } else {
-    await click(field);
-    await page.getByRole("option", { name: new RegExp(`^${option}`) }).click();
-  }
-}
-
-/** Saves the form, accepting the confirmation when the change asks for one. */
-async function save(page: Page, name: "Create requirement" | "Save changes") {
-  await click(page.getByRole("button", { name }));
-  const confirm = page.getByRole("button", { name: "Save new amounts" });
-  if (await confirm.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await click(confirm);
-  }
-  await expect(page.getByText("Saved.")).toBeVisible();
-}
-
-async function makeRequirement(
-  page: Page,
-  name: string,
-  amounts: Record<string, string>,
-) {
-  await page.goto("/requirements/new");
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await choose(page, "How it's counted", "Hours and minutes");
-  for (const [type, amount] of Object.entries(amounts)) {
-    await page.getByLabel(type, { exact: true }).fill(amount);
-  }
-  await save(page, "Create requirement");
-  await expect(page).toHaveURL(/\/requirements\/[0-9a-f-]{36}$/);
-  return page.url().split("/").pop()!;
-}
-
-const requiredAmountsTab = (page: Page) =>
-  click(page.getByRole("tab", { name: /^Required amounts/ }));
 
 test("Confirm someone with 'set requirements' sets a required amount for each account type, and a type that builds on another shows and takes its amount", async ({
   context,
@@ -195,8 +133,12 @@ test("Confirm a change to required amounts shows how many members it affects and
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await page.goto(`/requirements/${id}`);
   await requiredAmountsTab(page);
+  // A whole word, as the amount reads: a name's random tag ending in 18, next
+  // to the word Hours, holds the letters 18h without showing the amount.
   await expect(
-    MAIN(page).getByText("18h").filter({ visible: true }),
+    MAIN(page)
+      .getByText(/\b18h\b/)
+      .filter({ visible: true }),
   ).toHaveCount(0);
 
   await page.goto(`/requirements/${id}/edit`);
@@ -206,7 +148,10 @@ test("Confirm a change to required amounts shows how many members it affects and
   await expect(page.getByText("Saved.")).toBeVisible();
   await requiredAmountsTab(page);
   await expect(
-    MAIN(page).getByText("18h").filter({ visible: true }).first(),
+    MAIN(page)
+      .getByText(/\b18h\b/)
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
 });
 
@@ -230,8 +175,19 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
   await expect(dialog).toBeVisible();
   // On phones the field opens a "Choose a member" sheet with its own search.
   await click(dialog.getByRole("combobox"));
-  await page.getByRole("combobox").last().fill(w.a.lastName);
-  await click(page.getByRole("option", { name: new RegExp(w.a.lastName) }));
+  const option = page.getByRole("option", { name: new RegExp(w.a.lastName) });
+  // The sheet isn't up when the click returns, and text typed before then goes
+  // to the field underneath, so typing and looking for the result repeat
+  // together until the sheet's own search has it (the field underneath is
+  // hidden from the locator once the sheet is up).
+  await expect(async () => {
+    await page
+      .getByRole("combobox", { name: "Member", exact: true })
+      .last()
+      .fill(w.a.lastName);
+    await expect(option).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await click(option);
   await expect(dialog.getByText("Required now: 15h, from")).toBeVisible();
   await dialog.getByLabel("Required this term").fill("1h 30m");
   await dialog.getByLabel("Reason").fill(reason);

@@ -79,6 +79,14 @@ export async function selectedLabel(control: Locator): Promise<string> {
   );
 }
 
+/**
+ * A select's choice, read again until it settles: a step's selects are filled
+ * in just after the step shows, so one read can catch the first draw. Ends in
+ * the matcher: `await settledLabel(select).toBe("Name")`.
+ */
+export const settledLabel = (control: Locator, message?: string) =>
+  expect.poll(() => selectedLabel(control).catch(() => ""), { message });
+
 /** Matches a file column to one of HQ's fields: "Name", "Email" or "Don't import". */
 export async function matchColumn(page: Page, column: string, field: string) {
   const control = columnSelect(page, column);

@@ -241,6 +241,16 @@ export const FEATURES = [
     paths: [],
   },
   {
+    name: "guests",
+    label: "Guests",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Adding guests to an event by email or by name, and changing their answers",
+    // No pages of its own: a dialog from More actions and a menu on each
+    // guest of the sign-up list.
+    paths: [],
+  },
+  {
     name: "linked-events",
     label: "Linked events",
     // Placeholder copy, not yet worded by the designer.
