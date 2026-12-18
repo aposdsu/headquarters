@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
@@ -10,20 +11,29 @@ import {
   rolePermissions,
   roles,
 } from "../db/schema.ts";
+import { defaultPermissions } from "../permissions/list.ts";
 import {
+  CHAIR_ROW,
   FINISHED_ROW,
   leaders,
+  setupFinished,
   setupProgress,
   STARTING_ROLES,
   TREASURER_ROW,
+  type Named,
 } from "../setup.ts";
 import { termForToday } from "../terms.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  defineAction,
+  defineSystemAction,
+  InvalidInput,
+  NotFound,
+} from "./define.ts";
 import { markExecutiveBoard } from "./groups.ts";
 
-// The setup checklist's two changes. Finishing only ever adds roles and
-// grants, once: after that they're ordinary ones, and HQ never puts back what
-// an admin changes or removes.
+// The setup checklist's changes. Finishing adds roles and grants once, and
+// takes "Create events" from the starter Chair role: after that they're
+// ordinary ones, and HQ never puts back what an admin changes or removes.
 
 // Both decide who gets permissions.
 const PERMISSION = "change-permissions";
@@ -73,16 +83,64 @@ export const chooseLeaders = defineAction({
 });
 
 /** A new role under this name, or "name 2" when the chapter already has one: its roles are never changed. */
-async function newRole(tx: Database, name: string): Promise<string> {
+async function newRole(
+  tx: Database,
+  name: string,
+  id?: string,
+): Promise<Named> {
   const rows = await tx.select({ name: roles.name }).from(roles);
   const taken = new Set(rows.map((r) => r.name.toLowerCase()));
   let free = name;
   for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${name} ${n}`;
   const [made] = await tx
     .insert(roles)
-    .values({ name: free })
-    .returning({ id: roles.id });
-  return made.id;
+    .values({ id, name: free })
+    .returning({ id: roles.id, name: roles.name });
+  return made;
+}
+
+/**
+ * Saves which role is the starter Chair, granted to nobody, once. Every
+ * database already has a role named "Chair", made by a migration, so that one
+ * is taken, without "Create events": chairs edit events through calendars
+ * instead. With none, it's made. Returns the role, or null when it was
+ * already saved, even if an admin has since deleted it.
+ */
+async function saveChairRole(tx: Database): Promise<Named | null> {
+  const [named] = await tx
+    .select({ id: roles.id, name: roles.name })
+    .from(roles)
+    .where(eq(roles.name, "Chair"));
+  const id = named?.id ?? randomUUID();
+  // Saved first, so only the call that saves it changes anything: a second
+  // call, or one at the same moment, does nothing.
+  const [first] = await tx
+    .insert(chapterSettings)
+    .values({ name: CHAIR_ROW, value: id })
+    .onConflictDoNothing()
+    .returning({ name: chapterSettings.name });
+  if (!first) return null;
+  if (named) {
+    await tx
+      .delete(rolePermissions)
+      .where(
+        and(
+          eq(rolePermissions.roleId, id),
+          eq(rolePermissions.permission, "create-events"),
+        ),
+      );
+    return named;
+  }
+  const made = await newRole(tx, "Chair", id);
+  await tx
+    .insert(rolePermissions)
+    .values(
+      defaultPermissions("chair").map((permission) => ({
+        roleId: id,
+        permission,
+      })),
+    );
+  return made;
 }
 
 /**
@@ -116,7 +174,7 @@ export const finishSetup = defineAction({
       throw new InvalidInput("", "Finish the required steps first.");
     }
     for (const role of STARTING_ROLES) {
-      const roleId = await newRole(tx, role.name);
+      const { id: roleId } = await newRole(tx, role.name);
       await tx
         .insert(rolePermissions)
         .values(role.permissions.map((permission) => ({ roleId, permission })));
@@ -128,6 +186,7 @@ export const finishSetup = defineAction({
           : { positionId: treasurer.id }),
       });
     }
+    await saveChairRole(tx);
     return { finished: true };
   },
   audit: (_input, result) =>
@@ -137,6 +196,29 @@ export const finishSetup = defineAction({
           recordType: "chapter-settings",
           recordId: "chapter",
           recordName: "Setup checklist",
+        }
+      : null,
+});
+
+/**
+ * Saves the starter Chair role for a chapter set up before finishing saved
+ * it. The migrate script runs it before every build, so every database gets
+ * it once; before setup is finished, or once it's saved, it does nothing.
+ */
+export const addChairRoleAsSystemAdmin = defineSystemAction({
+  name: "setup.add-chair-role",
+  input: z.object({}).strict(),
+  run: async ({ tx }) => {
+    const role = (await setupFinished(tx)) ? await saveChairRole(tx) : null;
+    return { added: role !== null, role };
+  },
+  audit: (_input, { role }) =>
+    role
+      ? {
+          summary: "Added the starter Chair role",
+          recordType: "role",
+          recordId: role.id,
+          recordName: role.name,
         }
       : null,
 });
