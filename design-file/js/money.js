@@ -609,7 +609,7 @@
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, act: 'rs:money:tab:dues' }); };
     var b = bar2(ctx, green, cancel);
     var ov = st.overlay === 'confirm' ? confirm(ctx, { green: true, title: 'Turn on late fees?', text: 'From Sat, Mar 27, anyone who still owes Spring 2027 dues gets a $10.00 late fee.', affected: U.box({ body: U.row({ title: '14 members owe Spring 2027 dues now' }) }), btn: 'Turn on late fees', act: 'toast:Saved.' }) : '';
-    return { nav: 'money', back: 'Money', width: 'form', body: head(ctx, 'Late fees', 'For dues only. One-off fees and store orders never get late fees.') + '<div class="form">' + form + '</div>' + b.foot, actionBar: b.actionBar, overlay: ov, toast: st.toast };
+    return { nav: 'money', back: 'Money', width: 'form', body: head(ctx, 'Late fees', 'For dues only. One-off fees and store orders never get late fees. A late fee is paid on its own: paying the dues doesn’t cover it.') + '<div class="form">' + form + '</div>' + b.foot, actionBar: b.actionBar, overlay: ov, toast: st.toast };
   };
 
   /* ================= A budget ================= */
