@@ -508,7 +508,7 @@ window.SCR = (function () {
       { name: 'Chapter meetings', status: 'pace', pct: 0, done: '0 of 8 attended', need: '0 needed by now', aria: '0%, on pace' }
     ],
     tasks: [
-      { id: 'n1', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · $120.00', label: ['attention', 'Due soon'] },
+      { id: 'n1', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', label: ['attention', 'Due soon'] },
       { id: 'n2', title: 'Submit your transcript', meta: 'Due Mon, Apr 5', label: null }
     ]
   };

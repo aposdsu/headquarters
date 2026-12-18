@@ -133,7 +133,7 @@ window.DATA = (function () {
     },
 
     tasks: [
-      { id: 't1', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · $85.00', label: ['attention', 'Due soon'] },
+      { id: 't1', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', label: ['attention', 'Due soon'] },
       { id: 't2', title: 'Fill out the PNM mentor form', meta: 'Was due Fri, Mar 12', label: ['danger', 'Overdue'] },
       { id: 't3', title: 'Sign the risk waiver', meta: 'Sent Mon, Mar 8', label: ['attention', 'Waiting for approval'] },
       { id: 't4', title: 'Submit your transcript', meta: 'Due Mon, Apr 5', label: null },
