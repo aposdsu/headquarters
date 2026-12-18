@@ -1467,7 +1467,7 @@ const newPeople = (t: string, count: number) =>
     ),
   );
 
-test("Confirm an event with spots left shows how many are taken and lets a member sign up, and once it is full the page says so and offers no Sign up", async ({
+test("Confirm an event with spots left shows how many are taken and lets a member sign up, and once it is full the page offers Join waiting list and no Sign up", async ({
   browser,
 }, testInfo) => {
   const ev = await makeSignUpEvent({ attendanceLimit: 2 });
@@ -1487,7 +1487,7 @@ test("Confirm an event with spots left shows how many are taken and lets a membe
     await signUpAll(ev.id, [last!.id]);
     await page.reload();
     await expect(visible(page.getByText("2 of 2 signed up"))).toBeVisible();
-    await expect(visible(page.getByText(FULL))).toBeVisible();
+    await expect(visible(control(page, "Join waiting list"))).toBeVisible();
     await expect(
       control(page, "Sign up").filter({ visible: true }),
     ).toHaveCount(0);
@@ -1542,7 +1542,9 @@ test("Confirm a member who cancels from a full event frees a spot, and the next 
     await signUpAll(ev.id, [other!.id]);
 
     await next.page.goto(`/events/${ev.id}`);
-    await expect(visible(next.page.getByText(FULL))).toBeVisible();
+    await expect(
+      visible(control(next.page, "Join waiting list")),
+    ).toBeVisible();
     await expect(
       control(next.page, "Sign up").filter({ visible: true }),
     ).toHaveCount(0);
