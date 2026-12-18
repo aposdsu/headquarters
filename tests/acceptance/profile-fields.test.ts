@@ -1077,18 +1077,14 @@ describe("Only some people, with account types that build on others", () => {
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(await w.sees(viewers.grouped.id, subject.id, "Hobby")).toBe(true);
-    expect(await w.sees(viewers.positioned.id, subject.id, "Hobby")).toBe(
-      true,
-    );
+    expect(await w.sees(viewers.positioned.id, subject.id, "Hobby")).toBe(true);
     expect(await w.sees(viewers.outsider.id, subject.id, "Hobby")).toBe(false);
     expect(await w.sees(viewers.senior.id, subject.id, "Hobby")).toBe(true);
   });
 
   it("Confirm the members table and the members export show the answer to a member whose type builds on the named type, however far down, and leave it out for an unrelated type", async () => {
     const { w, field, subject, viewers, viewerOf } = await layered();
-    const { loadMemberDetails } = await load(
-      "@root/server/members/details.ts",
-    );
+    const { loadMemberDetails } = await load("@root/server/members/details.ts");
     const { loadOfficerTable } = await load("@root/server/members/table.ts");
     for (const [who, sees] of Object.entries(EXPECTED)) {
       const { access, viewer } = await viewerOf(
