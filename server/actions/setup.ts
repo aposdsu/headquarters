@@ -132,14 +132,12 @@ async function saveChairRole(tx: Database): Promise<Named | null> {
     return named;
   }
   const made = await newRole(tx, "Chair", id);
-  await tx
-    .insert(rolePermissions)
-    .values(
-      defaultPermissions("chair").map((permission) => ({
-        roleId: id,
-        permission,
-      })),
-    );
+  await tx.insert(rolePermissions).values(
+    defaultPermissions("chair").map((permission) => ({
+      roleId: id,
+      permission,
+    })),
+  );
   return made;
 }
 
