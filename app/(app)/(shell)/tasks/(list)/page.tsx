@@ -42,6 +42,7 @@ async function ownTasks(): Promise<
         id: t.id,
         title: t.title,
         meta: taskMeta(t, timeZone),
+        auto: t.how === "dues",
         state: t.state,
       }));
     return {

@@ -166,7 +166,7 @@ function applyPayments(charges: Charge[], payments: Payment[]): Charge[] {
  * Each term's usual dues by account type: the amount set on the type, else on
  * the nearest type it builds on. A term with no amounts isn't listed.
  */
-async function loadUsualDues(
+export async function loadUsualDues(
   db: Database,
 ): Promise<Map<string, Map<string, TargetRow>>> {
   const [types, amounts] = await Promise.all([

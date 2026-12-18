@@ -508,6 +508,59 @@ test("Confirm saving dues of 0.00 keeps the type's dues at $0, with its members 
   await shot(page, testInfo, "what I owe with dues of zero");
 });
 
+test("Confirm the dues confirmation leaves out types with no members, and a save that would list none saves without asking", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const parent = await makeNamedType(`Parent ${t}`, `Parents ${t}`);
+  const empty = await makeNamedType(`Child ${t}`, `Children ${t}`, parent.id);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  await makeMember({ lastName: `First${t}`, typeId: parent.id });
+  await makeMember({ lastName: `Second${t}`, typeId: parent.id });
+  await arrangeDues(treasurer, parent.id, "95.00");
+
+  const dialog = page.getByRole("dialog");
+  const field = (name: string) =>
+    page.getByRole("textbox", { name, exact: true });
+  const openForm = async () => {
+    await page.goto("/money");
+    await click(page.getByRole("tab", { name: "Dues and fees" }));
+    await click(page.getByRole("link", { name: "Edit", exact: true }));
+  };
+  const save = () => click(page.getByRole("button", { name: "Save dues" }));
+
+  // The type with no members follows the new amount, but nobody in it owes it.
+  await signIn(context, treasurer.email);
+  await openForm();
+  await field(parent.name).fill("90");
+  await save();
+  await expect(dialog).toContainText(
+    `2 ${parent.plural.toLowerCase()} owe $90.00, not $95.00`,
+  );
+  await expect(dialog).not.toContainText(empty.plural.toLowerCase());
+  await click(dialog.getByRole("button", { name: "Change dues" }));
+  await expect(dialog).toBeHidden();
+
+  // Only the type with no members changes: nothing to confirm.
+  await openForm();
+  await field(empty.name).fill("50");
+  await save();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(row(page, empty.name)).toContainText("$50.00");
+  await shot(page, testInfo, "saved without asking");
+
+  // A save that changes no amounts, only the due date, still asks. Cancelled,
+  // so the term's due date, which every test shares, stays as it was.
+  await openForm();
+  await page.getByLabel("Due date").fill("2099-03-20");
+  await save();
+  await expect(dialog).toBeVisible();
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toBeHidden();
+});
+
 // ---------------------------------------------------------------------------
 // Who owes what: download and copy
 // ---------------------------------------------------------------------------

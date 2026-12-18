@@ -33,6 +33,7 @@ import {
 import { isOn } from "../features/check.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
+import { saveDuesTask, syncDuesTasks } from "../tasks.ts";
 import { termForToday } from "../terms.ts";
 import {
   defineAction,
@@ -279,6 +280,7 @@ export const setDues = defineAction({
         affected.map((m) => m.id),
       );
     }
+    await saveDuesTask(tx, term, input.dueOn);
     return term;
   },
   audit: (_input, term) => ({
@@ -342,6 +344,7 @@ export const recordPayment = defineAction({
       feeId: c.kind === "fee" ? c.feeId : null,
       lateFeeTermId: c.kind === "late-fee" ? c.termId : null,
     });
+    await syncDuesTasks(tx, [who.id]);
     return { id, name: who.name, created: true };
   },
   audit: (_input, r) =>
@@ -394,6 +397,7 @@ export const editPayment = defineAction({
         note: input.note || null,
       })
       .where(eq(duesPayments.id, input.paymentId));
+    await syncDuesTasks(tx, [who.id]);
     return { id: input.paymentId, name: who.name };
   },
   audit: (_input, r) => ({
@@ -419,6 +423,7 @@ export const removePayment = defineAction({
     const who = (await loadMemberNames(tx, [payment.memberId])).get(
       payment.memberId,
     );
+    await syncDuesTasks(tx, [payment.memberId]);
     return { id: input.paymentId, name: who?.name ?? "" };
   },
   audit: (_input, r) => ({
@@ -470,6 +475,7 @@ export const addFee = defineAction({
         cents: input.amount,
       })),
     );
+    await syncDuesTasks(tx, memberIds);
     return { id, name: input.name, created: true };
   },
   audit: (_input, r) =>
@@ -520,6 +526,7 @@ export const editFee = defineAction({
         .returning({ memberId: memberFees.memberId });
       if (!row) throw new NotFound("That fee");
       await refuseCredit(tx, [input.memberId]);
+      await syncDuesTasks(tx, [input.memberId]);
       return fee;
     }
     await tx
@@ -532,6 +539,10 @@ export const editFee = defineAction({
       .where(eq(memberFees.feeId, fee.id))
       .returning({ memberId: memberFees.memberId });
     await refuseCredit(
+      tx,
+      owing.map((m) => m.memberId),
+    );
+    await syncDuesTasks(
       tx,
       owing.map((m) => m.memberId),
     );
@@ -604,6 +615,10 @@ export const removeFee = defineAction({
       .returning({ memberId: memberFees.memberId });
     if (input.memberId && !removed.length) throw new NotFound("That fee");
     await refuseCredit(
+      tx,
+      removed.map((m) => m.memberId),
+    );
+    await syncDuesTasks(
       tx,
       removed.map((m) => m.memberId),
     );
@@ -689,6 +704,7 @@ export const changeDues = defineAction({
           ),
         )
         .returning({ cents: memberDues.cents });
+      await syncDuesTasks(tx, [who.id]);
       return {
         who,
         result: removed.length ? "put-back" : "unchanged",
@@ -708,6 +724,7 @@ export const changeDues = defineAction({
         set: change,
       });
     await refuseCredit(tx, [who.id]);
+    await syncDuesTasks(tx, [who.id]);
     return { who, result: "changed" } as const;
   },
   audit: (_input, { who, result }) =>
@@ -742,6 +759,7 @@ export const putBackDues = defineAction({
       )
       .returning({ cents: memberDues.cents });
     if (!removed) throw new NotFound("Those changed dues");
+    await syncDuesTasks(tx, [who.id]);
     return who;
   },
   audit: (_input, who) => ({

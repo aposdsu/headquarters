@@ -81,6 +81,12 @@ function lookingAtPage(): boolean {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 
+/** The toast after a row's button worked, where it has one. */
+const PRESSED: Partial<Record<NotificationAction, string>> = {
+  "accept-spot": "You're signed up.",
+  "decline-spot": "Declined. The spot went to the next person.",
+};
+
 export function NotificationsView({
   initial,
   initialCounts,
@@ -316,6 +322,8 @@ export function NotificationsView({
         toast.error("Couldn't do that. Try again.");
         return;
       }
+      const said = PRESSED[action];
+      if (said) toast.success(said);
       markedRead.current.add(item.id);
       setItems((list) =>
         list.map((i) =>

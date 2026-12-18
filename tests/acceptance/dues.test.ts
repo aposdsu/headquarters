@@ -1023,6 +1023,302 @@ describe("Payments recorded before payments had a charge", () => {
   });
 });
 
+// The dues task: saving a term's dues creates one task for it, for every
+// account type that has a dues amount (its own or one it builds on), due on
+// the dues due date. HQ ticks it off once the member's dues are covered and
+// opens it again when they aren't, until the task closes. The tests read it
+// the way the task list does (listOwnTasks and taskAudience in
+// server/tasks.ts); the only tasks in these databases are the ones HQ made.
+describe("The dues task", () => {
+  type World = Awaited<ReturnType<typeof world>>;
+  type OwnTask = { id: string; dueOn: string };
+
+  async function tasksOf(w: World, memberId: string) {
+    const tasks = await load("@root/server/tasks.ts");
+    return (await tasks.listOwnTasks(w.db, memberId, {
+      termId: w.term.id,
+    })) as { todo: OwnTask[]; done: OwnTask[]; closed: OwnTask[] };
+  }
+
+  /** Which tab of the member's task list the dues task is in, and no other. */
+  async function duesTask(w: World, memberId: string) {
+    const own = await tasksOf(w, memberId);
+    return {
+      todo: own.todo.length,
+      done: own.done.length,
+      closed: own.closed.length,
+    };
+  }
+  const OPEN = { todo: 1, done: 0, closed: 0 };
+  const DONE = { todo: 0, done: 1, closed: 0 };
+  const NONE = { todo: 0, done: 0, closed: 0 };
+
+  /** An Active who owes $85.00, with their dues task open. */
+  async function owing() {
+    const w = await world();
+    const jordan = await w.member(w.actives.id, {
+      firstName: "Jordan",
+      lastName: "Lee",
+    });
+    ok(await w.setDues([[w.actives.id, "85.00"]]));
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    return { w, jordan, who: { memberId: jordan.id, termId: w.term.id } };
+  }
+
+  function ok<T extends { ok: boolean }>(r: T): T {
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r;
+  }
+
+  const paid = async (w: World, memberId: string, amount: string) =>
+    ok(await w.pay(memberId, amount)).data.id as string;
+
+  const lower = async (
+    w: World,
+    who: { memberId: string; termId: string },
+    amount: string,
+  ) =>
+    ok(
+      await w.actions.changeDues(w.db, w.actor, {
+        ...who,
+        amount,
+        note: "Request form",
+      }),
+    );
+
+  it("Confirm saving a term's dues gives one dues task, due on the dues due date, to every account type with a dues amount, its own or one it builds on, and none to a type without dues", async () => {
+    const w = await world();
+    const associates = await w.accountType("Associates", w.actives.id);
+    const probation = await w.accountType("Probation", associates.id);
+    const lapsed = await w.accountType("Lapsed", w.alumni.id);
+    const active = await w.member(w.actives.id);
+    const associate = await w.member(associates.id);
+    const deep = await w.member(probation.id);
+    const pnm = await w.member(w.pnms.id);
+    const alum = await w.member(w.alumni.id);
+    const gone = await w.member(lapsed.id);
+    ok(
+      await w.setDues([
+        [w.actives.id, "95.00"],
+        [w.pnms.id, "40.00"],
+        [w.alumni.id, ""],
+      ]),
+    );
+
+    const [task] = (await tasksOf(w, active.id)).todo;
+    expect(task).toMatchObject({ dueOn: "2027-03-19" });
+    const tasks = await load("@root/server/tasks.ts");
+    expect((await tasks.taskAudience(w.db, task.id)).sort()).toEqual(
+      [active.id, associate.id, deep.id, pnm.id].sort(),
+    );
+    for (const m of [associate, deep, pnm]) {
+      expect((await tasksOf(w, m.id)).todo.map((t) => t.id)).toEqual([task.id]);
+    }
+    for (const m of [alum, gone]) {
+      expect(await duesTask(w, m.id)).toEqual(NONE);
+    }
+
+    // Saving again changes the same task: its due date and who it's for.
+    ok(await w.setDues([[w.pnms.id, ""]], "2027-04-02"));
+    expect((await tasksOf(w, deep.id)).todo).toEqual([
+      expect.objectContaining({ id: task.id, dueOn: "2027-04-02" }),
+    ]);
+    expect(await duesTask(w, active.id)).toEqual(OPEN);
+    expect(await duesTask(w, pnm.id)).toEqual(NONE);
+  });
+
+  it("Confirm the dues task is done as soon as dues of $0.00 are saved, for that type and the types that follow it", async () => {
+    const w = await world();
+    const associates = await w.accountType("Associates", w.pnms.id);
+    const pnm = await w.member(w.pnms.id);
+    const follower = await w.member(associates.id);
+    const active = await w.member(w.actives.id);
+    ok(
+      await w.setDues([
+        [w.actives.id, "95.00"],
+        [w.pnms.id, "0.00"],
+      ]),
+    );
+    expect(await duesTask(w, pnm.id)).toEqual(DONE);
+    expect(await duesTask(w, follower.id)).toEqual(DONE);
+    expect(await duesTask(w, active.id)).toEqual(OPEN);
+  });
+
+  it("Confirm the dues task is done once payments against the dues cover them in full", async () => {
+    const { w, jordan } = await owing();
+    const other = await w.member(w.actives.id);
+    await paid(w, jordan.id, "30.00");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    await paid(w, jordan.id, "55.00");
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    expect(await duesTask(w, other.id)).toEqual(OPEN);
+  });
+
+  it("Confirm payments against a fee or a late fee don't tick off the dues task while the dues aren't covered", async () => {
+    const { w, jordan } = await owing();
+    const feeId = ok(await w.fee([jordan.id], "85.00")).data.id as string;
+    ok(await w.payFee(jordan.id, feeId, "85.00"));
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+
+    ok(
+      await w.actions.setLateFees(w.db, w.actor, {
+        enabled: true,
+        amount: "10.00",
+        graceDays: 7,
+      }),
+    );
+    // The day after the grace period ends, when the late fee is added.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-03-27T20:00:00Z"),
+    );
+    await w.reads.addLateFees(w.db);
+    ok(
+      await w.pay(jordan.id, "10.00", "2027-03-27", {
+        kind: "late-fee",
+        termId: w.term.id,
+      }),
+    );
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm lowering a member's dues to what they've already paid ticks off their dues task, including 0.00 with nothing paid", async () => {
+    const { w, jordan, who } = await owing();
+    const unpaid = await w.member(w.actives.id);
+    await paid(w, jordan.id, "30.00");
+    await lower(w, who, "30.00");
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    expect(await duesTask(w, unpaid.id)).toEqual(OPEN);
+    await lower(w, { memberId: unpaid.id, termId: w.term.id }, "0.00");
+    expect(await duesTask(w, unpaid.id)).toEqual(DONE);
+  });
+
+  it("Confirm a partial payment, or dues lowered to more than what's paid, leaves the dues task open", async () => {
+    const { w, jordan, who } = await owing();
+    await paid(w, jordan.id, "30.00");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    await lower(w, who, "45.00");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm putting changed dues back so they're no longer covered opens the dues task again", async () => {
+    const { w, jordan, who } = await owing();
+    await lower(w, who, "0.00");
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    ok(await w.actions.putBackDues(w.db, w.actor, who));
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    // Typing the full amount is the other way to put them back.
+    await lower(w, who, "0.00");
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    await lower(w, who, "85.00");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm deleting a payment so the dues are no longer covered opens the dues task again", async () => {
+    const { w, jordan } = await owing();
+    const paymentId = await paid(w, jordan.id, "85.00");
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    ok(await w.actions.removePayment(w.db, w.actor, { paymentId }));
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm editing a payment's amount ticks off the dues task or opens it again to match", async () => {
+    const { w, jordan } = await owing();
+    const paymentId = await paid(w, jordan.id, "30.00");
+    const edit = async (amount: string) =>
+      ok(
+        await w.actions.editPayment(w.db, w.actor, {
+          paymentId,
+          amount,
+          paidOn: "2027-02-10",
+        }),
+      );
+    await edit("85.00");
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    await edit("58.00");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm changing the account type's dues ticks off or reopens the dues task for members who have paid", async () => {
+    const { w, jordan } = await owing();
+    await paid(w, jordan.id, "50.00");
+    ok(await w.setDues([[w.actives.id, "50.00"]]));
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    ok(await w.setDues([[w.actives.id, "85.00"]]));
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm a payment recorded before payments had a charge counts toward the dues task, and a fee that takes that money opens it again", async () => {
+    const { w, jordan } = await owing();
+    await w.db.insert(w.s.duesPayments).values({
+      id: crypto.randomUUID(),
+      memberId: jordan.id,
+      cents: 8500,
+      paidOn: "2027-02-01",
+      recordedByMemberId: w.actor.memberId,
+    });
+    // Such money goes to whatever is due first: here the dues, so a fee due
+    // later leaves them covered and one due earlier doesn't.
+    ok(await w.fee([jordan.id], "20.00", "Formal", "2027-04-30"));
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    const early = ok(await w.fee([jordan.id], "20.00", "Retreat", "2027-02-20"))
+      .data.id as string;
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    ok(await w.actions.removeFee(w.db, w.actor, { feeId: early }));
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+  });
+
+  it("Confirm a dues task that has closed stays done when its payment is deleted", async () => {
+    const { w, jordan } = await owing();
+    const paymentId = await paid(w, jordan.id, "85.00");
+    // The next term, where the same member is still the Treasurer: last
+    // term's role lapses when it ends.
+    const [next] = await w.db
+      .insert(w.s.terms)
+      .values({
+        name: "Fall 2027",
+        startsOn: "2027-05-15",
+        endsOn: "2027-12-15",
+      })
+      .returning();
+    const [held] = (await w.db.select().from(w.s.grants)).filter(
+      (g: { memberId: string }) => g.memberId === w.actor.memberId,
+    );
+    await w.db.insert(w.s.grants).values({
+      roleId: held.roleId,
+      termId: next.id,
+      memberId: w.actor.memberId,
+    });
+    // After the term's last day, May 14, which is later than the due date.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-05-20T20:00:00Z"),
+    );
+    ok(await w.actions.removePayment(w.db, w.actor, { paymentId }));
+    expect((await w.account(jordan.id)).owedCents).toBe(8500);
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+  });
+
+  it("Confirm a member can't tick or untick their dues task themselves", async () => {
+    const { w, jordan } = await owing();
+    for (const name of ["tasks", "requirements"]) {
+      await w.db
+        .insert(w.s.featureSwitches)
+        .values({ name, state: "everyone" });
+    }
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const actions = await load("@root/server/actions/tasks.ts");
+    const me = { memberId: jordan.id };
+    const [task] = (await tasksOf(w, jordan.id)).todo;
+    const ticked = await actions.markTaskDone(w.db, me, { id: task.id });
+    expect(ticked.ok).toBe(false);
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+
+    await paid(w, jordan.id, "85.00");
+    const unticked = await actions.markTaskNotDone(w.db, me, { id: task.id });
+    expect(unticked.ok).toBe(false);
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // The Who owes what report
 // ---------------------------------------------------------------------------
