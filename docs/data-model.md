@@ -105,7 +105,7 @@ Who attended is decided in one table, `event_attendance_decisions` (#97), that r
 
 A member's own display choices are small and many: `officer_table_views`, `member_calendar_views` (landing), `hidden_calendars`, `hidden_chapter_calendars` (landing), `member_calendar_adding`, `members.progress_sort`. New ones (home block order #137, shared-file view #139) go in **one** table instead of a table each:
 
-`member_preferences` (`member_id` → members cascade, `name` text, `value` jsonb, primary key (`member_id`, `name`)), with each `name` and its zod schema listed in `server/preferences.ts`. Saving one is the action `preferences.save` (permission `any-member`), which validates the value against its name's schema. Existing tables stay; the next ticket that touches one may move it.
+`member_preferences` (`member_id` → members cascade, `name` text, `value` jsonb, primary key (`member_id`, `name`)), with each `name` and its zod schema listed in `server/preferences.ts`. Saving one is the action `preferences.save` in `server/actions/preferences.ts` (permission `any-member`), which validates the value against its name's schema and saves it for the signed-in member only. Reading one is `getPreference(db, actor, name)` in `server/preferences.ts`: the member's own value, or the entry's default when they have no row. Existing tables stay; the next ticket that touches one may move it.
 
 ### H. Chapter settings
 
