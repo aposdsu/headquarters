@@ -39,7 +39,7 @@ type Step = AccountStep | Side;
 type TermDates = { id: string; name: string; startsOn: string; endsOn: string };
 
 /** The term whose dates include today and the one after it, when both exist. */
-export async function transitionTerms(
+async function transitionTerms(
   db: Database,
 ): Promise<{ from: TermDates; to: TermDates } | null> {
   const [today, all] = await Promise.all([
@@ -65,7 +65,7 @@ export async function transitionTerms(
  * Who's in a transition: outgoing holders hold the position only in its first
  * term, incoming only in the next, and staying in both.
  */
-export type People = {
+type People = {
   outgoing: string[];
   incoming: string[];
   staying: string[];
@@ -104,7 +104,7 @@ async function peopleIn(
  * Who ticks off the outgoing side: the outgoing holders, or when everyone
  * holding it now stays on, those who stay.
  */
-export const outgoingSide = (p: People) =>
+const outgoingSide = (p: People) =>
   p.outgoing.length ? p.outgoing : p.staying;
 
 /** Which side of a transition this member ticks off, if either. */

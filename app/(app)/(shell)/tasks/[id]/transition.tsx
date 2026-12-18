@@ -54,6 +54,19 @@ const orList = (names: string[]) =>
 const namesOf = (people: MemberName[]) => people.map((p) => p.name);
 const day = (date: string) => format(parseISO(date), "MMM d");
 
+/** Whether the incoming holders still have account steps to do. */
+const stepsLeft = (h: Transition) =>
+  h.position.accountEmail !== null && ACCOUNT_STEPS.some((s) => !h.steps[s]);
+
+/** The task's one label: it reads in progress until it's due soon. */
+const LABEL = {
+  "not-started": { variant: "default", text: "In progress" },
+  "in-progress": { variant: "default", text: "In progress" },
+  "due-soon": { variant: "attention", text: "Due soon" },
+  done: { variant: "done", text: "Done" },
+  closed: { variant: "done", text: "Closed" },
+} as const;
+
 /** "Hand-over done. Grace Liu has Treasurer's permissions now. Maya Chen's have ended." */
 export function doneLine(h: Transition): string {
   const incoming = namesOf(h.people.incoming);
@@ -79,15 +92,11 @@ export function completeWords(h: Transition) {
   return {
     title: `Complete the hand-over without ${andList(namesOf(without))}?`,
     description,
-    warning:
-      h.position.accountEmail && accountStepsLeft(h)
-        ? `The account steps aren't all done, so the outgoing holders may still be able to sign in to ${h.position.accountEmail}.`
-        : null,
+    warning: stepsLeft(h)
+      ? `The account steps aren't all done, so the outgoing holders may still be able to sign in to ${h.position.accountEmail}.`
+      : null,
   };
 }
-
-const accountStepsLeft = (h: Transition) =>
-  ACCOUNT_STEPS.filter((s) => !h.steps[s]).length;
 
 /** Where a side stands: "Waiting for Maya Chen" or "Ticked off by Maya Chen, Mar 21". */
 export function sideLine(
@@ -125,15 +134,7 @@ export function TransitionTask({
     : h.outgoingSide.some((p) => p.id === memberId)
       ? "outgoing"
       : null;
-  const left = h.position.accountEmail ? accountStepsLeft(h) > 0 : false;
-  const label =
-    h.state === "done"
-      ? { variant: "done" as const, text: "Done" }
-      : h.state === "closed"
-        ? { variant: "done" as const, text: "Closed" }
-        : h.state === "due-soon"
-          ? { variant: "attention" as const, text: "Due soon" }
-          : { variant: "default" as const, text: "In progress" };
+  const label = LABEL[h.state];
 
   const mine = side && h.steps[side];
   const other: Side = side === "incoming" ? "outgoing" : "incoming";
@@ -178,7 +179,7 @@ export function TransitionTask({
             <TickOff
               transitionId={h.id}
               waitingLine={waitingLine}
-              stepsLeft={side === "incoming" && left}
+              stepsLeft={side === "incoming" && stepsLeft(h)}
             />
           )}
           {open && canComplete && (
