@@ -22,9 +22,12 @@ import {
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { Select } from "@/components/ui/select";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { dayDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
+import type { PayableCharge } from "@/server/dues";
 import {
   addFee,
   editFee,
@@ -49,9 +52,56 @@ export const FAILED = "Couldn't save. Try again.";
 export type PayableMember = PickableMember & {
   firstName: string;
   owedCents: number;
+  /** Their dues and fees with something left, which a payment can be for. */
+  charges: PayableCharge[];
+  /** Whether they have a store order not paid, which Record payment can't pay. */
+  storeOrder?: boolean;
+};
+
+/** A recorded payment, as Edit payment and Remove payment… read it. */
+export type EditablePayment = {
+  id: string;
+  amountCents: number;
+  paidOn: string;
+  note: string | null;
+  /** Null for a payment recorded before payments had a charge. */
+  charge: { kind: PayableCharge["kind"]; id: string; name: string } | null;
+  /** What's left on its charge, besides this payment. */
+  leftCents: number;
 };
 
 type Result = ActionResult<unknown>;
+
+const CHARGE_ERROR = "Choose what this payment is for.";
+
+const keyOf = (c: Pick<PayableCharge, "kind" | "id">) => `${c.kind}:${c.id}`;
+
+/** "Due Fri, Mar 19", with the year when it isn't this one. */
+function dueText(dueOn: string, today: string): string {
+  const year = dueOn.slice(0, 4);
+  return `Due ${dayDate(dueOn)}${year === today.slice(0, 4) ? "" : `, ${year}`}`;
+}
+
+/** "$55.00 left of $85.00 · Due Fri, Mar 19": what's left on a charge, and when it's due. */
+function leftLine(c: PayableCharge, today: string): string {
+  const left = c.amountCents - c.paidCents;
+  return [
+    c.paidCents
+      ? `${money(left)} left of ${money(c.amountCents)}`
+      : `${money(left)} left`,
+    c.kind === "late-fee" && c.forDues
+      ? `For ${c.forDues}`
+      : c.dueOn && dueText(c.dueOn, today),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The charge as the action takes it. */
+const chargeInput = (c: PayableCharge) =>
+  c.kind === "fee"
+    ? { kind: c.kind, feeId: c.id }
+    : { kind: c.kind, termId: c.id };
 
 /** The refusal's words for each field, or throws for anything that isn't one. */
 export function refusals(result: Result): Record<string, string | undefined> {
@@ -115,17 +165,17 @@ export function PaymentDialog({
   members?: PayableMember[];
   /** From a member's account: already chosen. */
   member?: PayableMember;
-  payment?: {
-    id: string;
-    amountCents: number;
-    paidOn: string;
-    note: string | null;
-  };
+  payment?: EditablePayment;
   today: string;
 }) {
+  // A member with one charge left has it chosen; with more, nothing is, so a
+  // payment never lands on a charge by default.
+  const only = (m?: PayableMember) =>
+    m?.charges.length === 1 ? keyOf(m.charges[0]!) : "";
   const start = () => ({
     id: crypto.randomUUID(),
     picked: member?.id ?? null,
+    charge: only(member),
     amount: payment ? moneyText(payment.amountCents) : "",
     paidOn: payment?.paidOn ?? today,
     note: payment?.note ?? "",
@@ -134,8 +184,16 @@ export function PaymentDialog({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saving, setSaving] = useState(false);
   const who = member ?? members?.find((m) => m.id === f.picked);
-  // Editing, what this payment already covers is owed again.
-  const owed = (who?.owedCents ?? 0) + (payment?.amountCents ?? 0);
+  const chosen = who?.charges.find((c) => keyOf(c) === f.charge);
+  // What the amount can be: what's left on the charge, and editing, this
+  // payment's own amount too.
+  const most = payment
+    ? payment.charge
+      ? payment.leftCents + payment.amountCents
+      : (who?.owedCents ?? 0) + payment.amountCents
+    : chosen
+      ? chosen.amountCents - chosen.paidCents
+      : 0;
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
 
   function close() {
@@ -149,11 +207,13 @@ export function PaymentDialog({
     const cents = readMoney(f.amount);
     const found = {
       member: who ? undefined : MEMBER_ERROR,
+      charge: payment || chosen || !who ? undefined : CHARGE_ERROR,
       amount: typeof cents === "object" ? cents.error : undefined,
       paidOn: f.paidOn ? undefined : "Enter today or an earlier date.",
     };
     setErrors(found);
-    if (!who || typeof cents === "object" || !f.paidOn) return;
+    if (Object.values(found).some(Boolean)) return;
+    if (!who || typeof cents === "object") return;
     setSaving(true);
     try {
       const fields = {
@@ -164,24 +224,31 @@ export function PaymentDialog({
       const result = await within15s(
         payment
           ? editPayment({ paymentId: payment.id, ...fields })
-          : recordPayment({ id: f.id, memberId: who.id, ...fields }),
+          : recordPayment({
+              id: f.id,
+              memberId: who.id,
+              charge: chosen && chargeInput(chosen),
+              ...fields,
+            }),
       );
       if (result.ok) {
         if (payment) toast.success("Saved.");
         else {
           const id = f.id;
-          toast.success(`Recorded ${money(cents)} from ${who.name}.`, {
-            duration: 8000,
-            action: {
-              label: "Undo",
-              onClick: () =>
-                void removing(
-                  () => removePayment({ paymentId: id }),
-                  // Placeholder copy, not yet worded by the designer.
-                  "Payment removed.",
-                ),
+          toast.success(
+            `Recorded ${money(cents)} toward ${chosen?.name} from ${who.name}.`,
+            {
+              duration: 8000,
+              action: {
+                label: "Undo",
+                onClick: () =>
+                  void removing(
+                    () => removePayment({ paymentId: id }),
+                    "Removed.",
+                  ),
+              },
             },
-          });
+          );
         }
         setSaving(false);
         close();
@@ -242,7 +309,12 @@ export function PaymentDialog({
                   id={props.id}
                   items={members ?? []}
                   value={f.picked}
-                  onChange={(picked) => set({ picked })}
+                  onChange={(picked) =>
+                    set({
+                      picked,
+                      charge: only(members?.find((m) => m.id === picked)),
+                    })
+                  }
                   label="Member"
                   title="Choose a member"
                   placeholder="Search members"
@@ -253,24 +325,76 @@ export function PaymentDialog({
               )}
             </Field>
           )}
+          {payment ? (
+            payment.charge && (
+              <div>
+                <p className="font-semibold">What it&apos;s for</p>
+                <p className="mt-1">{payment.charge.name}</p>
+                <p className={cn("text-fg-muted", TYPE.small)}>
+                  A payment stays with its charge. To change the charge, remove
+                  the payment and record it again.
+                </p>
+              </div>
+            )
+          ) : who && who.charges.length === 1 && chosen ? (
+            <div>
+              <p className="font-semibold">What it&apos;s for</p>
+              <p className="mt-1 tabular-nums">
+                {chosen.name} · {leftLine(chosen, today)}
+              </p>
+            </div>
+          ) : (
+            <Field
+              id="payment-charge"
+              label="What it's for"
+              error={errors.charge}
+              below={chosen && leftLine(chosen, today)}
+            >
+              {(props) => (
+                <Select
+                  {...props}
+                  value={f.charge}
+                  onChange={(charge) => set({ charge })}
+                  disabled={!who}
+                  placeholder={
+                    who ? "Choose what it's for" : "Choose a member first"
+                  }
+                  options={(who?.charges ?? []).map((c) => ({
+                    value: keyOf(c),
+                    label: c.name,
+                    description: leftLine(c, today),
+                  }))}
+                  error={errors.charge}
+                  className="md:w-[320px]"
+                />
+              )}
+            </Field>
+          )}
           <Field
             id="payment-amount"
             label="Amount"
             aside={
-              who && owed > 0 ? (
+              most > 0 ? (
                 <button
                   type="button"
                   className={cn("text-link", TYPE.small)}
-                  onClick={() => set({ amount: moneyText(owed) })}
+                  onClick={() => set({ amount: moneyText(most) })}
                 >
-                  Use {money(owed)}
+                  Use {money(most)}
                 </button>
               ) : undefined
             }
             hint={
-              who
-                ? `${who.firstName} owes ${money(owed)} in dues and fees. Store orders are marked paid in the store.`
-                : undefined
+              !who
+                ? undefined
+                : payment?.charge
+                  ? `${who.firstName} owes ${money(payment.leftCents)} on ${payment.charge.name}, besides this payment.`
+                  : payment
+                    ? // A payment from before payments had a charge.
+                      `${who.firstName} owes ${money(most)} in dues and fees. Store orders are marked paid in the store.`
+                    : chosen
+                      ? `${who.firstName} owes ${money(chosen.amountCents - chosen.paidCents)} on ${chosen.name}.${who.storeOrder ? " Store orders are marked paid in the store." : ""}`
+                      : undefined
             }
             error={errors.amount}
           >
@@ -649,12 +773,7 @@ export function PaymentMenu({
   today,
 }: {
   member: PayableMember;
-  payment: {
-    id: string;
-    amountCents: number;
-    paidOn: string;
-    note: string | null;
-  };
+  payment: EditablePayment;
   today: string;
 }) {
   const [editing, setEditing] = useState(false);
@@ -688,11 +807,10 @@ export function PaymentMenu({
         busy={busy}
         onConfirm={async () => {
           setBusy(true);
-          // Placeholder copy, not yet worded by the designer.
           if (
             await removing(
               () => removePayment({ paymentId: payment.id }),
-              "Payment removed.",
+              "Removed.",
             )
           ) {
             setConfirm(false);
@@ -700,8 +818,9 @@ export function PaymentMenu({
           setBusy(false);
         }}
       >
-        {member.name} will owe {money(payment.amountCents)} more. The audit log
-        keeps a record.
+        {member.name} will owe {money(payment.amountCents)} more
+        {payment.charge && ` on ${payment.charge.name}`}. The audit log keeps a
+        record.
       </Confirm>
     </>
   );

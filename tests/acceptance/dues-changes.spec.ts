@@ -17,7 +17,7 @@ import { click, needsDatabase, shot } from "./shell-helpers";
 // Names the screens must carry: on a member's account (/money/members/{id}) a
 // "Change dues…" button opens a dialog titled "Change Jordan Lee's dues" with
 // the fields "New amount" and "Note" and the button "Change dues". In History,
-// changed dues are a row "Fall 2026 dues changed" whose meta ends "$85.00 to
+// changed dues are a row "Dues changed" whose meta ends "$85.00 to
 // $45.00", with the note under it next to an icon whose accessible text is
 // "Note, seen only by money officers", and a "…" button in the row holding
 // "Change dues again…" and "Put back to $85.00…". Putting back confirms with a
@@ -80,7 +80,9 @@ test("Confirm the Treasurer changes a member's dues in the dialog, is refused wi
   await click(dialog.getByRole("button", { name: "Change dues" }));
   await expect(dialog).toBeHidden();
   await expect(main(page).getByText("$45.00").first()).toBeVisible();
-  await expect(main(page).getByText("Fall 2026 dues changed")).toBeVisible();
+  await expect(
+    main(page).getByText("Dues changed", { exact: true }),
+  ).toBeVisible();
   await expect(main(page).getByText(NOTE(t))).toBeVisible();
   await expect(
     main(page).getByLabel("Note, seen only by money officers").first(),
@@ -108,7 +110,9 @@ test("Confirm What I owe tells the member their dues changed with the amounts an
 
   await signIn(context, member.email);
   await page.goto("/owe");
-  await expect(main(page).getByText("Fall 2026 dues changed")).toBeVisible();
+  await expect(
+    main(page).getByText("Dues changed", { exact: true }),
+  ).toBeVisible();
   await expect(main(page).getByText(/\$85\.00 to \$45\.00/)).toBeVisible();
   await expect(main(page).getByText("−$40.00").first()).toBeVisible();
   await expect(page.locator("body")).not.toContainText(NOTE(t));
@@ -136,7 +140,7 @@ test("Confirm putting changed dues back asks first, and after confirming the mem
   await signIn(context, treasurer.email);
   await page.goto(`/money/members/${member.id}`);
   const row = main(page)
-    .getByText("Fall 2026 dues changed")
+    .getByText("Dues changed", { exact: true })
     .locator("xpath=ancestor::li[1]");
   await click(row.getByRole("button").first());
   await expect(
@@ -159,5 +163,7 @@ test("Confirm putting changed dues back asks first, and after confirming the mem
   await signIn(context, member.email);
   await page.goto("/owe");
   await expect(main(page).getByText("$85.00").first()).toBeVisible();
-  await expect(main(page).getByText("Fall 2026 dues changed")).toHaveCount(0);
+  await expect(
+    main(page).getByText("Dues changed", { exact: true }),
+  ).toHaveCount(0);
 });
