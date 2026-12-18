@@ -1,0 +1,462 @@
+import type { Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { signIn } from "../support/auth";
+import { expect, test } from "../support/test";
+import { officerWith, query } from "./officer-table-helpers";
+import { option, searchIn } from "./member-filters-helpers";
+import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
+import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+
+// The Group email screens: the list of sent emails, writing a new one, the
+// preview, the confirmation, and the email's own page. What is sent, to whom,
+// and the retries are in group-email.test.ts, and the switched-off server is in
+// group-email.switches-off.spec.ts. Nothing here reaches Gmail: pressing Send
+// only queues the job, which no test delivers.
+//
+// What the screens must offer (everything is found by role and visible text):
+// - "Group email" is a link in the menu for an officer with "Email a group";
+//   its page has a level 1 heading "Group email" and a "New email" button or
+//   link; "Sent" lists each email with its subject as a link;
+// - New email (level 1 heading "New email") has a "To" combobox (a picker that
+//   chooses several and offers account types by their plural names), a
+//   "Subject" text field, a "Message" rich-text box that starts with
+//   "Hi {first name},", an "Insert first name" button, and "Send" and "Preview"
+//   buttons;
+// - Preview and Send open a dialog; the confirmation's green button is "Send
+//   email" and it has a "Cancel";
+// - the email's page has the subject as its level 1 heading.
+//
+// SHARED STATE: every spec runs in parallel against one seeded database, so
+// each test makes its own officer, account types and members, and looks only
+// for its own subject.
+
+needsDatabase();
+
+const main = (page: Page) => page.getByRole("main");
+
+/** An account type whose plural name is what the picker shows. */
+async function makeType(name: string) {
+  const type = await makeAccountType(name);
+  await query("update account_types set plural_name = $2 where id = $1", [
+    type.id,
+    name,
+  ]);
+  return type;
+}
+
+/** An officer who may email a group, with a contact email of their own. */
+async function makeSender() {
+  const officer = await officerWith("email-a-group");
+  await query("update members set first_name = 'Priya' where id = $1", [
+    officer.id,
+  ]);
+  return officer;
+}
+
+/**
+ * The e2e chapter has no sending address, and New email and its Preview show
+ * it. Sets one and leaves it: only the Google connection specs read it, they
+ * run apart from every other spec, and they put back what they found.
+ */
+async function giveChapterSendingAddress() {
+  await query(
+    "insert into chapter_settings (name, value) values ('sendingEmail', 'notifications@example.test') on conflict (name) do nothing",
+  );
+}
+
+async function typeMembers(typeId: string, count: number, last: string) {
+  const people = [];
+  for (let i = 0; i < count; i++) {
+    people.push(
+      await makeMember({ lastName: `${last}${i}`, typeId, termId: THIS_TERM }),
+    );
+  }
+  return people;
+}
+
+async function open(
+  page: Page,
+  officer: { email: string },
+  path = "/group-email",
+) {
+  await signIn(page.context(), officer.email);
+  await page.goto(path);
+}
+
+async function chooseTo(page: Page, name: string) {
+  const to = page.getByRole("combobox", { name: /^To/ });
+  await searchIn(page, to, name);
+  await click(option(page, name));
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await click(done);
+  else await page.keyboard.press("Escape");
+}
+
+const subjectField = (page: Page) =>
+  page.getByRole("textbox", { name: "Subject" });
+const messageBox = (page: Page) =>
+  page.getByRole("textbox", { name: "Message" });
+
+async function startEmail(page: Page, officer: { email: string }) {
+  await open(page, officer);
+  await click(
+    page
+      .getByRole("button", { name: "New email" })
+      .or(page.getByRole("link", { name: "New email" })),
+  );
+  await expect(
+    page.getByRole("heading", { name: "New email", level: 1 }),
+  ).toBeVisible();
+}
+
+/** A sent email put straight into the database, as it would be after the job. */
+async function plantEmail(
+  sentBy: string,
+  subject: string,
+  over: { typeId?: string; skipped?: number; recipients?: number } = {},
+) {
+  const id = randomUUID();
+  await query(
+    `insert into group_emails (id, sent_by_member_id, subject, body, recipient_count, skipped_bounced)
+       values ($1, $2, $3, $4, $5, $6)`,
+    [
+      id,
+      sentBy,
+      subject,
+      "<p>Hi {first name}, dues are due.</p>",
+      over.recipients ?? 2,
+      over.skipped ?? 0,
+    ],
+  );
+  if (over.typeId) {
+    await query(
+      "insert into group_email_audiences (group_email_id, account_type_id) values ($1, $2)",
+      [id, over.typeId],
+    );
+  }
+  return id;
+}
+
+test("Confirm an officer with Email a group has Group email in the menu and its page lists the emails sent by anyone, newest first", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  const other = await makeMember({ lastName: `Other${t}`, signIn: true });
+  const type = await makeType(`Actives${t}`);
+  await plantEmail(other.id, `Older news ${t}`, { typeId: type.id });
+  await plantEmail(other.id, `Newer news ${t}`, {
+    typeId: type.id,
+    skipped: 1,
+  });
+  await query(
+    "update group_emails set sent_at = now() - interval '2 days' where subject = $1",
+    [`Older news ${t}`],
+  );
+
+  await open(page, sender, "/");
+  const menu = await openMenu(page);
+  await click(menu.getByRole("link", { name: "Group email", exact: true }));
+  await expect(
+    page.getByRole("heading", { name: "Group email", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: "New email" })
+      .or(page.getByRole("link", { name: "New email" })),
+  ).toBeVisible();
+
+  const newer = main(page).getByText(`Newer news ${t}`).first();
+  const older = main(page).getByText(`Older news ${t}`).first();
+  await expect(newer).toBeVisible();
+  await expect(older).toBeVisible();
+  const [a, b] = await Promise.all([newer.boundingBox(), older.boundingBox()]);
+  expect(a!.y, "newest first").toBeLessThan(b!.y);
+  await expect(main(page)).toContainText("1 skipped");
+  await expect(main(page)).toContainText(`Actives${t}`);
+  await shot(page, testInfo, "group-email-list");
+});
+
+test("Confirm a member without Email a group has no Group email in the menu and its page offers no way to write one", async ({
+  page,
+}, testInfo) => {
+  const plain = await officerWith("manage-the-roster");
+  await open(page, plain, "/");
+  const menu = await openMenu(page);
+  await expect(
+    menu.getByRole("link", { name: "Group email", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.goto("/group-email");
+  await expect(page.getByRole("button", { name: "New email" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New email" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Sent" })).toHaveCount(0);
+  await shot(page, testInfo, "group-email-no-permission");
+});
+
+test("Confirm New email starts with a greeting, shows the From and Replies go to boxes, and Insert first name puts the first name placeholder in", async ({
+  page,
+}, testInfo) => {
+  await giveChapterSendingAddress();
+  const sender = await makeSender();
+  await startEmail(page, sender);
+  await expect(messageBox(page)).toContainText("Hi {first name},");
+  await expect(main(page)).toContainText("notifications@");
+  await expect(main(page)).toContainText("Replies go to you");
+  await expect(main(page)).toContainText(sender.email);
+  await expect(main(page)).toContainText(
+    "Saved filters are counted again when you send.",
+  );
+  await expect(main(page)).toContainText(
+    "{first name} becomes each member's first name.",
+  );
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview" })).toBeVisible();
+
+  await click(messageBox(page));
+  await page.keyboard.press("Control+End");
+  await click(page.getByRole("button", { name: "Insert first name" }));
+  await expect(messageBox(page)).toContainText(
+    /\{first name\}[\s\S]*\{first name\}/,
+  );
+  await shot(page, testInfo, "group-email-new");
+});
+
+test("Confirm choosing an audience shows how many members it covers and how many will be skipped because their email bounces", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  const type = await makeType(`Pledges${t}`);
+  const people = await typeMembers(type.id, 3, `Pledge${t}`);
+  await query("update members set email_bounced_at = now() where id = $1", [
+    people[0]!.id,
+  ]);
+
+  await startEmail(page, sender);
+  await chooseTo(page, `Pledges${t}`);
+  await expect(main(page)).toContainText(`Pledges${t}`);
+  await expect(main(page)).toContainText("Covers 3 members");
+  await expect(main(page)).toContainText(
+    "1 will be skipped because their email bounces.",
+  );
+  await shot(page, testInfo, "group-email-covers");
+});
+
+test("Confirm pressing Send with nothing filled in shows what to fix and sends nothing", async ({
+  page,
+}, testInfo) => {
+  const sender = await makeSender();
+  await startEmail(page, sender);
+  await click(messageBox(page));
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Delete");
+  await click(page.getByRole("button", { name: "Send", exact: true }));
+  await expect(page.getByText("Choose who gets this email.")).toBeVisible();
+  await expect(page.getByText("Add a subject.")).toBeVisible();
+  await expect(page.getByText("Write a message.")).toBeVisible();
+  await expect(page.getByText("Fix 3 problems before sending.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await shot(page, testInfo, "group-email-errors");
+});
+
+test("Confirm a word in braces other than first name is refused before sending", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  const type = await makeType(`Brothers${t}`);
+  await typeMembers(type.id, 1, `Brother${t}`);
+  await startEmail(page, sender);
+  await chooseTo(page, `Brothers${t}`);
+  await subjectField(page).fill(`Hello ${t}`);
+  await click(messageBox(page));
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("Dear {name}");
+  await click(page.getByRole("button", { name: "Send", exact: true }));
+  await expect(
+    page.getByText("HQ only fills in {first name}. Change or remove {name}."),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await shot(page, testInfo, "group-email-bad-word");
+});
+
+test("Confirm Preview shows the email as a member will get it with the officer as the reply address, and sends nothing", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  await giveChapterSendingAddress();
+  const sender = await makeSender();
+  const type = await makeType(`Actives${t}`);
+  await typeMembers(type.id, 2, `Active${t}`);
+  await startEmail(page, sender);
+
+  await subjectField(page).fill(`Spring kickoff ${t}`);
+  await click(page.getByRole("button", { name: "Preview" }));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "Nobody is chosen yet, so this shows your own name.",
+  );
+  await expect(dialog).toContainText("(nobody chosen yet)");
+  await click(dialog.getByRole("button", { name: "Close" }));
+
+  await chooseTo(page, `Actives${t}`);
+  await click(page.getByRole("button", { name: "Preview" }));
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Preview" })).toBeVisible();
+  await expect(dialog).toContainText(/As .+ will get it\./);
+  await expect(dialog.getByText("Show another member")).toBeVisible();
+  // The From name is the app's name from settings (the chapter's saved name
+  // plus " HQ"), which the shared test database doesn't set, so only the
+  // "HQ" ending and the sending address are checked.
+  await expect(dialog).toContainText(/HQ\s*<notifications@/);
+  await expect(dialog).toContainText(`Reply to`);
+  await expect(dialog).toContainText(sender.email);
+  await expect(dialog).toContainText(`Spring kickoff ${t}`);
+  await expect(dialog).not.toContainText("{first name}");
+  await expect(dialog).not.toContainText(/unsubscribe/i);
+  await shot(page, testInfo, "group-email-preview");
+  await click(dialog.getByRole("button", { name: "Close" }));
+
+  const queued = await query("select 1 from group_emails where subject = $1", [
+    `Spring kickoff ${t}`,
+  ]);
+  expect(queued).toHaveLength(0);
+});
+
+test("Confirm Send asks first, names the audience and who replies, lists the skipped members, and Cancel sends nothing", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  const type = await makeType(`Actives${t}`);
+  const people = await typeMembers(type.id, 3, `Active${t}`);
+  await query(
+    "update members set email_bounced_at = now(), first_name = 'Grace', last_name = $2 where id = $1",
+    [people[0]!.id, `Liu${t}`],
+  );
+  await startEmail(page, sender);
+  await chooseTo(page, `Actives${t}`);
+  await subjectField(page).fill(`Dues reminder ${t}`);
+  await click(page.getByRole("button", { name: "Send", exact: true }));
+
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: "Send this email to 3 members?" }),
+  ).toBeVisible();
+  await expect(dialog).toContainText(
+    "Each member gets their own copy with their first name filled in.",
+  );
+  await expect(dialog).toContainText(`Replies go to ${sender.email}.`);
+  await expect(dialog).toContainText(`Actives${t}`);
+  await expect(dialog).toContainText("1 skipped");
+  await expect(dialog).toContainText(`Their email bounces: Grace Liu${t}.`);
+  await shot(page, testInfo, "group-email-confirm");
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toHaveCount(0);
+
+  const saved = await query("select 1 from group_emails where subject = $1", [
+    `Dues reminder ${t}`,
+  ]);
+  expect(saved).toHaveLength(0);
+});
+
+test("Confirm confirming Send queues the email once, opens its page as Sending with the audience and message as written, and lists it", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  const type = await makeType(`Actives${t}`);
+  const people = await typeMembers(type.id, 3, `Active${t}`);
+  await query(
+    "update members set email_bounced_at = now(), first_name = 'Noah', last_name = $2 where id = $1",
+    [people[0]!.id, `Williams${t}`],
+  );
+  await startEmail(page, sender);
+  await chooseTo(page, `Actives${t}`);
+  await subjectField(page).fill(`Chapter picnic ${t}`);
+  await click(page.getByRole("button", { name: "Send", exact: true }));
+  await click(
+    page.getByRole("dialog").getByRole("button", { name: "Send email" }),
+  );
+
+  await expect(
+    page.getByRole("heading", { name: `Chapter picnic ${t}`, level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText("Sending to 3 members.")).toBeVisible();
+  await expect(main(page)).toContainText(/Sending|Sent/);
+  await expect(main(page)).toContainText(`Actives${t}`);
+  await expect(main(page)).toContainText(`Replies go to ${sender.email}`);
+  await expect(main(page)).toContainText("Hi {first name},");
+  const skipped = main(page).getByRole("heading", { name: "Skipped" });
+  await expect(skipped).toBeVisible();
+  await expect(main(page)).toContainText(`Noah Williams${t}`);
+  await expect(main(page)).toContainText("Email bounces");
+  await expect(main(page)).toContainText(people[0]!.email);
+  await shot(page, testInfo, "group-email-sent");
+
+  const rows = await query<{ id: string; skipped_bounced: number }>(
+    "select id, skipped_bounced from group_emails where subject = $1",
+    [`Chapter picnic ${t}`],
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.skipped_bounced).toBe(1);
+  const jobs = await query("select 1 from outbox where key = $1", [
+    `group-email:${rows[0]!.id}`,
+  ]);
+  expect(jobs).toHaveLength(1);
+
+  await page.goto("/group-email");
+  await expect(main(page)).toContainText(`Chapter picnic ${t}`);
+});
+
+test("Confirm another officer with Email a group opens an email someone else sent, and a member without it can't", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const author = await makeMember({ lastName: `Author${t}`, signIn: true });
+  const type = await makeType(`Alumni${t}`);
+  const id = await plantEmail(author.id, `Homecoming ${t}`, {
+    typeId: type.id,
+  });
+  const reader = await makeSender();
+  await open(page, reader, `/group-email/${id}`);
+  await expect(
+    page.getByRole("heading", { name: `Homecoming ${t}`, level: 1 }),
+  ).toBeVisible();
+  await expect(main(page)).toContainText(`Author${t}`);
+  await shot(page, testInfo, "group-email-someone-elses");
+
+  const plain = await officerWith("manage-the-roster");
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await signIn(context, plain.email);
+  const response = await other.goto(`/group-email/${id}`);
+  await expect(
+    other.getByRole("heading", { name: `Homecoming ${t}`, level: 1 }),
+  ).toHaveCount(0);
+  expect(response!.status()).not.toBe(200);
+  await context.close();
+});
+
+test("Confirm what is typed in New email is kept, and Discard draft empties it", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  await startEmail(page, sender);
+  await subjectField(page).fill(`Half written ${t}`);
+  await page.goto("/group-email");
+  await click(
+    page
+      .getByRole("button", { name: "New email" })
+      .or(page.getByRole("link", { name: "New email" })),
+  );
+  await expect(page.getByText("Picking up where you left off.")).toBeVisible();
+  await expect(subjectField(page)).toHaveValue(`Half written ${t}`);
+  await click(page.getByRole("button", { name: "Discard draft" }));
+  await expect(page.getByText("Draft discarded.")).toBeVisible();
+  await expect(subjectField(page)).toHaveValue("");
+  await shot(page, testInfo, "group-email-draft");
+});

@@ -1,0 +1,220 @@
+import { Reply, Send, Users } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { RICH_TEXT } from "@/components/rich-text-style";
+import { MemberAvatar } from "@/components/ui/avatar";
+import { Flash } from "@/components/ui/flash";
+import { StatusLabel } from "@/components/ui/status-label";
+import { TYPE } from "@/components/ui/type";
+import { sanitizeRichText } from "@/lib/rich-text";
+import { cn } from "@/lib/utils";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
+import { getDb } from "@/server/db";
+import { requireFeature } from "@/server/features/page";
+import { getGroupEmail } from "@/server/group-email";
+import { can } from "@/server/permissions/check";
+import { getRequestAccess } from "@/server/request";
+import { Page } from "../../../_shell/page-frame";
+import { Box, DetailGrid, MutedRow, plural } from "../../groups/parts";
+import { Fact } from "../parts";
+import { RefreshWhileSending } from "./refresh";
+
+// One group email: who it went to, how far sending has got, the message as
+// written, and who was skipped because their email bounces.
+export const instant = false;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function GroupEmailDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  await requireFeature("group-email");
+  const access = await getRequestAccess();
+  // Without the permission an email is as good as not there: its subject
+  // and audience aren't the member's to see.
+  if (!access || !can(access, "email-a-group")) notFound();
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const db = getDb();
+  const [email, { timeZone }] = await Promise.all([
+    getGroupEmail(db, access, id),
+    getChapterSettings(db),
+  ]);
+  if (!email) notFound();
+
+  const sending = email.sending;
+  const left = Math.max(0, email.recipients - email.sent);
+  const sentAt = formatChapterTime(
+    email.sentAt,
+    timeZone,
+    "EEE, MMM d 'at' h:mm a",
+  );
+  const heldFrom =
+    email.heldUntil && formatChapterTime(email.heldUntil, timeZone, "h:mm a");
+
+  return (
+    <Page
+      title={email.subject}
+      width="list"
+      sub={
+        <>
+          {email.sentBy && (
+            <>
+              Sent by{" "}
+              <span className="font-semibold text-fg-default">
+                {email.sentBy.name}
+              </span>
+              {" · "}
+            </>
+          )}
+          {sentAt}
+        </>
+      }
+    >
+      {sending && !heldFrom && !email.cantSend && <RefreshWhileSending />}
+      <DetailGrid
+        head={
+          <>
+            <span>
+              {sending ? (
+                <StatusLabel variant="attention">Sending</StatusLabel>
+              ) : (
+                <StatusLabel variant="success">Sent</StatusLabel>
+              )}
+            </span>
+            {sending && heldFrom && (
+              <Flash variant="attention" className="mt-3">
+                <p className="font-semibold">
+                  Gmail&apos;s daily limit was reached.
+                </p>
+                <p>
+                  HQ sends the other {left} tomorrow from {heldFrom}. Nobody
+                  gets a second copy.
+                </p>
+              </Flash>
+            )}
+            {sending && !heldFrom && email.cantSend && (
+              <Flash variant="attention" className="mt-3">
+                <p className="font-semibold">
+                  HQ can&apos;t reach Gmail right now.
+                </p>
+                <p>
+                  It keeps trying and sends the rest once the Google connection
+                  works again. Admins see this on the System page.
+                </p>
+              </Flash>
+            )}
+          </>
+        }
+        side={
+          <div>
+            <ul className="rounded-md border border-border-default bg-canvas">
+              <Fact icon={Users}>
+                <p>To {email.to.join(", ")}</p>
+                <p className={cn("text-fg-muted", TYPE.small)}>
+                  {plural(email.recipients + email.skippedCount, "member")}
+                </p>
+              </Fact>
+              <Fact icon={Send}>
+                {sending ? (
+                  <>
+                    <p className="tabular-nums">
+                      {email.sent} of {email.recipients} sent
+                    </p>
+                    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-progress-track">
+                      <div
+                        className="h-full bg-accent-emphasis"
+                        style={{
+                          width: `${Math.min(100, (email.sent / Math.max(1, email.recipients)) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                    <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                      You can leave this page. Sending carries on.
+                    </p>
+                  </>
+                ) : (
+                  <p className="tabular-nums">{email.sent} sent</p>
+                )}
+                {email.skippedCount > 0 && (
+                  <p className={cn("text-danger-fg", TYPE.small)}>
+                    {email.skippedCount} skipped
+                  </p>
+                )}
+              </Fact>
+              {email.replyTo && (
+                <Fact icon={Reply}>
+                  <p className="break-all">Replies go to {email.replyTo}</p>
+                </Fact>
+              )}
+            </ul>
+            <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+              Addresses that bounce after sending are marked in Membership
+              within the hour.
+            </p>
+          </div>
+        }
+        main={
+          <>
+            <section>
+              <h2 className={cn(TYPE.sectionTitle, "mb-2")}>Message</h2>
+              <div
+                className={cn(
+                  "rounded-md border border-border-default bg-canvas p-4",
+                  RICH_TEXT,
+                )}
+                dangerouslySetInnerHTML={{
+                  __html: sanitizeRichText(email.body),
+                }}
+              />
+            </section>
+            {email.skipped.length > 0 && (
+              <Box title="Skipped" count={email.skipped.length}>
+                <MutedRow>
+                  <span className={TYPE.small}>
+                    Their email bounces, so HQ didn&apos;t send to them. Once
+                    their address is corrected, email them yourself.
+                  </span>
+                </MutedRow>
+                {email.skipped.map((m) => (
+                  <li
+                    key={m.memberId}
+                    className="flex gap-3 border-t border-border-muted px-4 py-3"
+                  >
+                    <MemberAvatar initials={m.initials} size={32} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className={cn(TYPE.itemTitle, "min-w-0 flex-1")}>
+                          {m.name}
+                        </span>
+                        <StatusLabel variant="danger">
+                          Email bounces
+                        </StatusLabel>
+                      </div>
+                      <p className={cn("break-all text-fg-muted", TYPE.small)}>
+                        {m.email}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+                {can(access, "manage-the-roster") && (
+                  <li className="border-t border-border-muted">
+                    <Link
+                      href="/members/manage"
+                      className="flex min-h-11 items-center px-4 text-link"
+                    >
+                      Correct them in Membership
+                    </Link>
+                  </li>
+                )}
+              </Box>
+            )}
+          </>
+        }
+      />
+    </Page>
+  );
+}

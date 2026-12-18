@@ -80,7 +80,22 @@ export function RichTextEditor({
   placeholder,
   uploadImage,
   readPreview,
+  insert,
+  tall = false,
 }: {
+  /**
+   * A last toolbar group with one button that types `text` at the cursor,
+   * labelled with its icon and a word or two.
+   */
+  insert?: {
+    text: string;
+    label: string;
+    ariaLabel: string;
+    tooltip: string;
+    icon: LucideIcon;
+  };
+  /** 10 lines to start (8 on phones), growing to 20: for a whole letter. */
+  tall?: boolean;
   id: string;
   label: string;
   /** The HTML it opens with; the editor keeps its own copy after that. */
@@ -273,6 +288,28 @@ export function RichTextEditor({
               })}
             </div>
           ))}
+          {insert && (
+            <div className="flex items-center gap-0.5">
+              <span
+                aria-hidden
+                className="mx-1 h-5 w-px shrink-0 bg-border-default"
+              />
+              <Tooltip label={insert.tooltip}>
+                <Button
+                  variant="invisible"
+                  size="icon"
+                  aria-label={insert.ariaLabel}
+                  tabIndex={-1}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => exec("insertText", insert.text)}
+                  className="w-auto px-2 lg:w-auto"
+                >
+                  <insert.icon aria-hidden />
+                  {insert.label}
+                </Button>
+              </Tooltip>
+            </div>
+          )}
         </div>
         {linking && (
           <div className="flex items-center gap-2 border-b border-border-muted p-2">
@@ -335,7 +372,10 @@ export function RichTextEditor({
               changed();
             }}
             className={cn(
-              "max-h-[calc(16lh+16px)] min-h-[calc(5lh+16px)] overflow-y-auto px-3 py-2 outline-none",
+              "overflow-y-auto px-3 py-2 outline-none",
+              tall
+                ? "max-h-[calc(20lh+16px)] min-h-[calc(8lh+16px)] md:min-h-[calc(10lh+16px)]"
+                : "max-h-[calc(16lh+16px)] min-h-[calc(5lh+16px)]",
               RICH_TEXT,
             )}
           />
