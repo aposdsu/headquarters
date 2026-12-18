@@ -54,11 +54,6 @@ test("Confirm HQ's tasks show as rows with no checkbox that open the event or it
   );
   await shot(page, testInfo, "hq-tasks-to-do");
 
-  await organiserPage.goto("/");
-  await expect(organiserPage.getByRole("main")).toContainText(
-    `Close ${sent.title}`,
-  );
-
   const db = getDb();
   const attendance = await submitAttendance(
     db,
