@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { typeCode } from "@/app/check-in/[code]/actions";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -30,12 +30,19 @@ export function TypedCodeForm({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+
+  /** Says what's wrong and puts the member back in the field to retype. */
+  const refuse = (message: string) => {
+    setError(message);
+    input.current?.focus();
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
     if (code.trim().length < LENGTH) {
-      return setError("Type all 6 characters of the code.");
+      return refuse("Type all 6 characters of the code.");
     }
     setBusy(true);
     let answer: Awaited<ReturnType<typeof typeCode>> | null = null;
@@ -51,10 +58,10 @@ export function TypedCodeForm({
     }
     if (!answer?.ok) {
       // Placeholder copy, not yet worded by the designer.
-      return setError("Couldn't check you in. Try again.");
+      return refuse("Couldn't check you in. Try again.");
     }
     const { data } = answer;
-    if (!("id" in data)) return setError(REFUSED[data.outcome]);
+    if (!("id" in data)) return refuse(REFUSED[data.outcome]);
     onResult(data);
   };
 
@@ -64,6 +71,7 @@ export function TypedCodeForm({
         {(props) => (
           <input
             {...props}
+            ref={input}
             value={code}
             onChange={(e) => {
               setCode(e.target.value);
