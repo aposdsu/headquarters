@@ -5,8 +5,13 @@ import {
   removeHolder,
   setPositionHolders,
 } from "@/server/actions/groups.ts";
+import { setMemberPositions } from "@/server/actions/officer-table.ts";
 import { markTaskDone, updateTask } from "@/server/actions/tasks.ts";
-import { tickOffTransition } from "@/server/actions/transitions.ts";
+import {
+  completeTransition,
+  markTransitionStep,
+  tickOffTransition,
+} from "@/server/actions/transitions.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   featureSwitches,
@@ -19,18 +24,24 @@ import {
   positionTransitionSteps,
   rolePermissions,
   roles,
+  taskAudiences,
   tasks,
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { removeFromChapter } from "@/server/members/removal.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin.ts";
+import { positionAccountsOf } from "@/server/shared-files/check.ts";
 import { listOwnTasks } from "@/server/tasks.ts";
+import { ACCOUNT_STEPS } from "@/server/transitions.ts";
 import { createTestDb } from "../support/db.ts";
 
 // A position's transition around the edges the acceptance tests leave: the
 // last person who can change permissions handing over, holders changing after
-// it starts, a position whose holders all stay on, and the task actions every
-// other task uses.
+// it starts (from the position's page, the officer table or removing someone
+// from the chapter), the position account moving with it, a position whose
+// holders all stay on, and the task actions every other task uses.
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let ids: {
@@ -39,6 +50,7 @@ let ids: {
   position: string;
   maya: string;
   grace: string;
+  sam: string;
 };
 let saved: string | undefined;
 
@@ -72,11 +84,12 @@ beforeEach(async () => {
     .insert(positions)
     .values({ groupId: group.id, name: "President" })
     .returning();
-  const [maya, grace] = await db
+  const [maya, grace, sam] = await db
     .insert(members)
     .values([
       { firstName: "Maya", lastName: "Chen" },
       { firstName: "Grace", lastName: "Liu" },
+      { firstName: "Sam", lastName: "Ortiz" },
     ])
     .returning();
   await db
@@ -100,6 +113,7 @@ beforeEach(async () => {
     position: position.id,
     maya: maya.id,
     grace: grace.id,
+    sam: sam.id,
   };
 });
 
@@ -147,6 +161,80 @@ it("drops an unfinished transition when its incoming holders are removed", async
   expect(
     await t.db.select().from(tasks).where(eq(tasks.id, transition.taskId)),
   ).toEqual([]);
+});
+
+it("moves the position account with the permissions once it finishes", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@aposdsu.org" })
+    .where(eq(positions.id, ids.position));
+  const accounts = async (memberId: string) =>
+    positionAccountsOf(t.db, (await loadAccess(t.db, memberId)).positionIds);
+  const transition = await start();
+  expect(await accounts(ids.grace)).toEqual([]);
+
+  const done = await completeTransition(t.db, as(ids.maya), {
+    transitionId: transition.id,
+  });
+  expect(done.ok).toBe(true);
+  expect(await accounts(ids.grace)).toEqual([
+    { position: "President", account: "president@aposdsu.org" },
+  ]);
+  expect(await accounts(ids.maya)).toEqual([]);
+});
+
+it("undoes the steps and tick of an incoming holder who is swapped for someone else", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@aposdsu.org" })
+    .where(eq(positions.id, ids.position));
+  const transition = await start();
+  const input = { transitionId: transition.id };
+  for (const step of ACCOUNT_STEPS) {
+    const marked = await markTransitionStep(t.db, as(ids.grace), {
+      ...input,
+      step,
+      done: true,
+    });
+    expect(marked.ok).toBe(true);
+  }
+  expect((await tickOffTransition(t.db, as(ids.grace), input)).ok).toBe(true);
+
+  await start([ids.sam]);
+  const removed = await removeHolder(t.db, as(ids.maya), {
+    positionId: ids.position,
+    termId: ids.next,
+    memberId: ids.grace,
+  });
+  expect(removed.ok).toBe(true);
+  expect(await t.db.select().from(positionTransitionSteps)).toEqual([]);
+
+  expect((await tickOffTransition(t.db, as(ids.maya), input)).ok).toBe(true);
+  const [row] = await t.db.select().from(positionTransitions);
+  expect(row.completedAt).toBeNull();
+});
+
+it("keeps it in step when the officer table or a removal changes the holders", async () => {
+  const transition = await start();
+  const audience = async () =>
+    (
+      await t.db
+        .select({ memberId: taskAudiences.memberId })
+        .from(taskAudiences)
+        .where(eq(taskAudiences.taskId, transition.taskId))
+    )
+      .map((a) => a.memberId)
+      .sort();
+
+  const set = await setMemberPositions(t.db, as(ids.maya), {
+    memberId: ids.sam,
+    positionIds: [ids.position],
+  });
+  expect(set.ok).toBe(true);
+  expect(await audience()).toEqual([ids.maya, ids.grace, ids.sam].sort());
+
+  await removeFromChapter(t.db, { id: ids.grace, accountId: null }, ids.maya);
+  expect(await t.db.select().from(positionTransitions)).toEqual([]);
 });
 
 it("starts one from Assign positions too, and only once", async () => {

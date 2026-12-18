@@ -143,6 +143,7 @@ export async function syncTransition(
   }
   const [existing] = await tx
     .select({
+      id: positionTransitions.id,
       taskId: positionTransitions.taskId,
       completedAt: positionTransitions.completedAt,
     })
@@ -160,6 +161,34 @@ export async function syncTransition(
     // Its row, steps and ticks go with the task.
     if (existing) await tx.delete(tasks).where(eq(tasks.id, existing.taskId));
     return false;
+  }
+  if (existing) {
+    // Steps and ticks by someone no longer on their side are undone, so
+    // whoever took their place does their own.
+    const done = await tx
+      .select({
+        step: positionTransitionSteps.step,
+        by: positionTransitionSteps.doneByMemberId,
+      })
+      .from(positionTransitionSteps)
+      .where(eq(positionTransitionSteps.transitionId, existing.id));
+    const stale = done
+      .filter(
+        (d) =>
+          sideOf(people, d.by ?? "") !==
+          (d.step === "outgoing" ? "outgoing" : "incoming"),
+      )
+      .map((d) => d.step);
+    if (stale.length) {
+      await tx
+        .delete(positionTransitionSteps)
+        .where(
+          and(
+            eq(positionTransitionSteps.transitionId, existing.id),
+            inArray(positionTransitionSteps.step, stale),
+          ),
+        );
+    }
   }
   let taskId = existing?.taskId;
   if (!taskId) {
@@ -189,6 +218,36 @@ export async function syncTransition(
     })),
   );
   return true;
+}
+
+/**
+ * Syncs the transitions of the positions whose holders changed, as each
+ * change's term, while transitions are on for whoever changed them.
+ */
+export async function syncTransitions(
+  tx: Database,
+  changed: { positionId: string; termId: string }[],
+  byMemberId: string,
+) {
+  if (changed.length === 0 || !(await transitionsOn(tx, byMemberId))) return;
+  const live = await tx
+    .select({ id: positions.id, name: positions.name })
+    .from(positions)
+    .where(
+      and(
+        inArray(
+          positions.id,
+          changed.map((c) => c.positionId),
+        ),
+        isNull(positions.deletedAt),
+      ),
+    );
+  const pairs = new Set(changed.map((c) => `${c.positionId} ${c.termId}`));
+  for (const pair of pairs) {
+    const [positionId, termId] = pair.split(" ");
+    const position = live.find((p) => p.id === positionId);
+    if (position) await syncTransition(tx, position, termId);
+  }
 }
 
 /** A transition row with what deciding on it needs. */

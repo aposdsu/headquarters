@@ -27,7 +27,7 @@ export default async function ManageSharedFilesPage() {
   const db = getDb();
   const [files, accounts] = await Promise.all([
     listSharedFiles(db),
-    positionAccountsOf(db, access.memberId),
+    positionAccountsOf(db, access.positionIds),
   ]);
   const clientId = process.env.GOOGLE_INTERNAL_CLIENT_ID;
   return (
