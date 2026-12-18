@@ -1,9 +1,22 @@
-import { and, eq, isNotNull, isNull, like, notInArray } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import {
+  BANNER_TEXT_MAX,
+  BANNER_TONES,
   loneLinks,
   PRIORITIES,
+  WINDOW_DAYS,
   type AnnouncementAudience,
+  type BannerTone,
 } from "../../lib/announcements.ts";
 import { audienceMembers } from "../announcements.ts";
 import { reachesMember } from "../audience.ts";
@@ -11,6 +24,7 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
+  announcementDismissals,
   announcements,
   notifications,
   scheduledJob,
@@ -51,6 +65,8 @@ export const audienceChoice = z.discriminatedUnion("kind", [
   }),
 ]);
 
+const wallClock = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+
 const fields = z.object({
   text: z
     .string()
@@ -68,13 +84,52 @@ const fields = z.object({
     .nullish(),
   // The links the poster kept a preview card for.
   cardLinks: z.array(z.string().max(2000)).max(20).default([]),
+  // A banner across the top of every page and a pop-up when members open
+  // HQ, each its own window as wall-clock times in the chapter's time zone.
+  // Each group is all or none: leave every field of one out for no banner.
+  bannerText: z.string().trim().max(2000).nullish(),
+  bannerTone: z.enum(BANNER_TONES).nullish(),
+  bannerFrom: wallClock.nullish(),
+  bannerUntil: wallClock.nullish(),
+  popupTitle: z.string().trim().max(200).nullish(),
+  popupText: z.string().trim().max(5000).nullish(),
+  popupFrom: wallClock.nullish(),
+  popupUntil: wallClock.nullish(),
 });
+
+/** Whether a banner or pop-up is on: any of its fields is filled in. */
+const bannerOn = (i: Fields) =>
+  [i.bannerText, i.bannerTone, i.bannerFrom, i.bannerUntil].some((v) => v);
+const popupOn = (i: Fields) =>
+  [i.popupTitle, i.popupText, i.popupFrom, i.popupUntil].some((v) => v);
+
+/** Each filled-in banner or pop-up's own errors, under its field for the form. */
+function windowsChosen(input: Fields, ctx: z.RefinementCtx) {
+  const refuse = (path: string, message: string) =>
+    ctx.addIssue({ code: "custom", path: [path], message });
+  if (bannerOn(input)) {
+    if (!input.bannerText) refuse("bannerText", "Write the banner text.");
+    else if (input.bannerText.length > BANNER_TEXT_MAX) {
+      refuse("bannerText", "Keep the banner to 120 characters.");
+    }
+    if (!input.bannerUntil) {
+      refuse("bannerUntil", "Choose when the banner ends.");
+    }
+  }
+  if (popupOn(input)) {
+    if (!input.popupTitle) refuse("popupTitle", "Give the pop-up a title.");
+    if (!input.popupUntil) {
+      refuse("popupUntil", "Choose when the pop-up ends.");
+    }
+  }
+}
 
 /** The audience's own errors, under "audience" for the form. */
 function chosen(
-  input: { audience: z.output<typeof audienceChoice> },
+  input: Fields & { audience: z.output<typeof audienceChoice> },
   ctx: z.RefinementCtx,
 ) {
+  windowsChosen(input, ctx);
   const a = input.audience;
   if (a.kind === "account-types" && !a.accountTypeIds.length) {
     ctx.addIssue({
@@ -112,6 +167,101 @@ async function postTime(tx: Database, wall: string): Promise<Date> {
     throw new InvalidInput("postAt", "Pick a time that hasn't passed.");
   }
   return at;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+type Saved = typeof announcements.$inferSelect;
+
+/**
+ * One banner's or pop-up's window, checked. It counts from when the
+ * announcement posts, so a "Show from" before that is moved up to it, and
+ * "now" (no time) is that moment. It ends at a quarter hour, after it
+ * starts, and within 30 days of when it first shows. A window already saved
+ * and not changed is left as it is, even once it has ended.
+ */
+function checkedWindow(
+  zone: string,
+  posting: Date,
+  key: "banner" | "popup",
+  wall: { from: string | null | undefined; until: string },
+  saved: { from: Date | null; until: Date | null },
+): { from: Date; until: Date } {
+  const at = now();
+  const noun = key === "banner" ? "banner" : "pop-up";
+  const asked = wall.from ? fromWallClock(wall.from, zone) : posting;
+  if (asked.getUTCMinutes() % 15 !== 0) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(`${key}From`, "Pick a time on the quarter hour.");
+  }
+  const until = fromWallClock(wall.until, zone);
+  if (until.getUTCMinutes() % 15 !== 0) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(`${key}Until`, "Pick a time on the quarter hour.");
+  }
+  const from = asked < posting ? posting : asked;
+  if (until <= from) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      `${key}Until`,
+      `Pick a time after the ${noun} starts.`,
+    );
+  }
+  if (saved.until?.getTime() !== until.getTime()) {
+    if (until <= at) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(`${key}Until`, "Pick a time that hasn't passed.");
+    }
+    const limit = Math.max(at.getTime(), posting.getTime()) + WINDOW_DAYS * DAY;
+    if (until.getTime() > limit) {
+      throw new InvalidInput(
+        `${key}Until`,
+        `A ${noun} can show for up to ${WINDOW_DAYS} days.`,
+      );
+    }
+  }
+  return { from, until };
+}
+
+/**
+ * The columns for an announcement's banner and pop-up: each all set, or all
+ * null when it's off. `posting` is when the announcement posts (or posted).
+ */
+async function windowColumns(
+  tx: Database,
+  input: Fields,
+  posting: Date,
+  saved: Saved | null,
+) {
+  const zone = (await getChapterSettings(tx)).timeZone;
+  const banner = bannerOn(input)
+    ? checkedWindow(
+        zone,
+        posting,
+        "banner",
+        { from: input.bannerFrom, until: input.bannerUntil! },
+        { from: saved?.bannerFrom ?? null, until: saved?.bannerUntil ?? null },
+      )
+    : null;
+  const popup = popupOn(input)
+    ? checkedWindow(
+        zone,
+        posting,
+        "popup",
+        { from: input.popupFrom, until: input.popupUntil! },
+        { from: saved?.popupFrom ?? null, until: saved?.popupUntil ?? null },
+      )
+    : null;
+  return {
+    bannerText: banner ? input.bannerText! : null,
+    bannerTone: banner ? (input.bannerTone ?? "warning") : null,
+    bannerFrom: banner?.from ?? null,
+    bannerUntil: banner?.until ?? null,
+    popupTitle: popup ? input.popupTitle! : null,
+    popupText: popup ? input.popupText || input.text : null,
+    popupFrom: popup?.from ?? null,
+    popupUntil: popup?.until ?? null,
+  };
 }
 
 /** The image as a confirmed upload of the actor's (or the one already there), or null. */
@@ -200,9 +350,23 @@ async function publish(tx: Database, id: string): Promise<boolean> {
     .where(
       and(eq(scheduledJob.key, jobKey(id)), isNull(scheduledJob.queuedAt)),
     );
+  // Posted before its scheduled time: a window that was held back to that
+  // time starts now instead.
+  if (row.postAt && row.postAt > row.postedAt!) {
+    const early = (from: Date | null) =>
+      from && from <= row.postAt! ? row.postedAt! : from;
+    await tx
+      .update(announcements)
+      .set({
+        bannerFrom: early(row.bannerFrom),
+        popupFrom: early(row.popupFrom),
+      })
+      .where(eq(announcements.id, row.id));
+  }
   const poster = (await loadMemberNames(tx, [row.postedBy])).get(row.postedBy);
   const name = poster?.name ?? "";
   const important = row.priority === "important";
+  const urgent = row.bannerTone === "urgent";
   const firstLine = row.text.split("\n")[0]!.trim();
   const execBoard = row.audience.kind === "executive-board";
   // ponytail: one insert per member, so a few hundred for Everyone; batch
@@ -218,23 +382,31 @@ async function publish(tx: Database, id: string): Promise<boolean> {
       text: [
         { text: name, bold: true },
         {
-          text: important
-            ? ` posted an important announcement: ${firstLine}`
-            : " posted an announcement.",
+          text: urgent
+            ? ` posted an urgent announcement: ${firstLine}`
+            : important
+              ? ` posted an important announcement: ${firstLine}`
+              : " posted an announcement.",
         },
       ],
       href: `/announcements#announcement-${id}`,
       // Placeholder copy, not yet worded by the designer. Sent only to
       // members who turned announcement emails on.
       email: {
-        subject: important
-          ? `Important announcement from ${name}`
-          : `New announcement from ${name}`,
+        subject: `${execBoard ? "Exec board: " : ""}${
+          urgent
+            ? `Urgent: ${firstLine}`
+            : important
+              ? `Important announcement from ${name}`
+              : `New announcement from ${name}`
+        }`,
       },
+      // An Urgent banner is what makes it come as push whatever the member
+      // chose; the notification keeps the tone for that.
       announcement: {
-        tone: null,
+        tone: row.bannerTone as BannerTone | null,
         priority: important ? "important" : "standard",
-        popup: false,
+        popup: row.popupTitle !== null,
         execBoard,
       },
     });
@@ -270,11 +442,13 @@ export const postAnnouncement = defineAction({
   run: async ({ tx, actor, input }) => {
     const postAt = input.postAt ? await postTime(tx, input.postAt) : null;
     const imageFileId = await checkedImage(tx, actor, input.imageFileId, null);
+    const windows = await windowColumns(tx, input, postAt ?? now(), null);
     const [row] = await tx
       .insert(announcements)
       .values({
         ...(input.id ? { id: input.id } : {}),
         ...columns(input, imageFileId),
+        ...windows,
         postedBy: actor.memberId,
         postAt,
       })
@@ -331,10 +505,17 @@ export const updateAnnouncement = defineAction({
       input.imageFileId,
       row.imageFileId,
     );
+    const windows = await windowColumns(
+      tx,
+      input,
+      row.postedAt ?? postAt ?? now(),
+      row,
+    );
     await tx
       .update(announcements)
       .set({
         ...columns(input, imageFileId),
+        ...windows,
         ...(scheduled ? { postAt } : { editedAt: now() }),
       })
       .where(eq(announcements.id, row.id));
@@ -428,4 +609,117 @@ export const deleteAnnouncement = defineAction({
     recordId: id,
     recordName: text.slice(0, 60),
   }),
+});
+
+/**
+ * The posted announcements with these ids that the actor's audience includes,
+ * for closing a banner or marking a pop-up seen. An id that is gone, not
+ * posted, or not for the actor is "not found", so nothing hints that an
+ * announcement for the executive board exists.
+ */
+async function reachedBy(
+  tx: Database,
+  actor: Actor,
+  announcementIds: string[],
+  has: "banner" | "popup",
+): Promise<Saved[]> {
+  const rows = await tx
+    .select()
+    .from(announcements)
+    .where(
+      and(
+        inArray(announcements.id, announcementIds),
+        isNotNull(announcements.postedAt),
+        isNotNull(
+          has === "banner"
+            ? announcements.bannerText
+            : announcements.popupTitle,
+        ),
+      ),
+    );
+  const access = await loadAccess(tx, actor.memberId);
+  const reached = rows.filter((r) => reachesMember(access, r.audience));
+  if (reached.length !== announcementIds.length) {
+    throw new NotFound("That announcement");
+  }
+  return reached;
+}
+
+/** A member closing a banner: closed on every device, and it never comes back. */
+export const closeBanner = defineAction({
+  name: "announcements.close-banner",
+  input: z.object({ announcementId: z.uuid() }),
+  permission: "any-member",
+  feature: "announcements",
+  run: async ({ tx, actor, input }) => {
+    const [row] = await reachedBy(tx, actor, [input.announcementId], "banner");
+    await tx
+      .insert(announcementDismissals)
+      .values({
+        announcementId: row!.id,
+        memberId: actor.memberId,
+        bannerClosedAt: now(),
+      })
+      .onConflictDoUpdate({
+        target: [
+          announcementDismissals.announcementId,
+          announcementDismissals.memberId,
+        ],
+        // A banner already closed keeps the time it was.
+        set: {
+          bannerClosedAt: sql`coalesce(${announcementDismissals.bannerClosedAt}, ${now().toISOString()}::timestamptz)`,
+        },
+      });
+    return { id: row!.id, text: row!.text };
+  },
+  audit: (_input, { id, text }) => ({
+    summary: "Closed an announcement's banner",
+    recordType: "announcement",
+    recordId: id,
+    recordName: text.slice(0, 60),
+  }),
+});
+
+/**
+ * A member closing the pop-up window: every pop-up in it is seen, on every
+ * device, whether or not they paged to it, so each shows only once.
+ */
+export const markPopupsSeen = defineAction({
+  name: "announcements.mark-popups-seen",
+  input: z.object({
+    announcementIds: z.array(z.uuid()).min(1).max(50),
+  }),
+  permission: "any-member",
+  feature: "announcements",
+  run: async ({ tx, actor, input }) => {
+    const ids = [...new Set(input.announcementIds)];
+    const rows = await reachedBy(tx, actor, ids, "popup");
+    await tx
+      .insert(announcementDismissals)
+      .values(
+        rows.map((r) => ({
+          announcementId: r.id,
+          memberId: actor.memberId,
+          popupSeenAt: now(),
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [
+          announcementDismissals.announcementId,
+          announcementDismissals.memberId,
+        ],
+        // A pop-up already seen keeps the time it was.
+        set: {
+          popupSeenAt: sql`coalesce(${announcementDismissals.popupSeenAt}, ${now().toISOString()}::timestamptz)`,
+        },
+      });
+    return rows.map((r) => ({ id: r.id, text: r.text }));
+  },
+  audit: (_input, rows) =>
+    rows.map(({ id, text }) => ({
+      summary: "Saw an announcement's pop-up",
+      recordType: "announcement",
+      recordId: id,
+      recordName: text.slice(0, 60),
+    })),
 });
