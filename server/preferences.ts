@@ -112,7 +112,8 @@ export async function getPreference<N extends PreferenceName>(
     repair?: (stored: unknown) => unknown;
   } = preferences[name];
   const parsed =
-    row && entry.schema.safeParse(entry.repair?.(row.value) ?? row.value);
+    row &&
+    entry.schema.safeParse(entry.repair ? entry.repair(row.value) : row.value);
   // The registry ties each name to its schema's output; TypeScript can't
   // follow that through a generic name.
   return (parsed?.success ? parsed.data : entry.default) as PreferenceValue<N>;

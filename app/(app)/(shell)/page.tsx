@@ -31,12 +31,12 @@ export default function Home() {
 }
 
 /** Each block's content. A block loads on its own, so a slow one holds up no other. */
-const BLOCKS: Record<HomeBlockId, () => ReactNode> = {
-  "my-progress": () => <MyProgressBox />,
-  announcements: () => <AnnouncementsBox />,
-  "what-i-owe": () => <WhatIOweBox />,
-  "upcoming-events": () => <UpcomingEventsBox />,
-  "events-to-sign-up": () => <EventsToSignUpBox />,
+const BLOCKS: Record<HomeBlockId, ReactNode> = {
+  "my-progress": <MyProgressBox />,
+  announcements: <AnnouncementsBox />,
+  "what-i-owe": <WhatIOweBox />,
+  "upcoming-events": <UpcomingEventsBox />,
+  "events-to-sign-up": <EventsToSignUpBox />,
 };
 
 async function HomeBody() {
@@ -52,9 +52,7 @@ async function HomeBody() {
   for (const { id, name, shown } of blocks) {
     if (!shown) continue;
     slots[id] = (
-      <Suspense fallback={<BlockLoading title={name} />}>
-        {BLOCKS[id]()}
-      </Suspense>
+      <Suspense fallback={<BlockLoading title={name} />}>{BLOCKS[id]}</Suspense>
     );
   }
   return (
