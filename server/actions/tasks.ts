@@ -40,6 +40,7 @@ import {
   type Answers,
 } from "../task-form-model.ts";
 import { notifyTaskAdded } from "../task-notices.ts";
+import { transitionsOn } from "../transitions.ts";
 import {
   closesOn,
   getTask,
@@ -62,7 +63,8 @@ import {
 
 // Tasks officers set for members, and members ticking them off. Only people
 // with "Create tasks" make, change or delete them; a member ticks off their
-// own, until the task closes.
+// own, until the task closes. A transition's task belongs to its position, so
+// it's changed only through the transition's own actions.
 
 const FEATURE = "tasks" as const;
 
@@ -248,7 +250,7 @@ export const updateTask = defineAction({
     const [task] = await tx
       .update(tasks)
       .set(columns(input))
-      .where(eq(tasks.id, input.id))
+      .where(and(eq(tasks.id, input.id), ne(tasks.how, "transition")))
       .returning({
         id: tasks.id,
         title: tasks.title,
@@ -285,7 +287,7 @@ export const deleteTask = defineAction({
     // Its audience and who did it go with it.
     const [task] = await tx
       .delete(tasks)
-      .where(eq(tasks.id, input.id))
+      .where(and(eq(tasks.id, input.id), ne(tasks.how, "transition")))
       .returning({ id: tasks.id, title: tasks.title });
     if (!task) throw new NotFound("That task");
     return task;
@@ -310,7 +312,7 @@ async function forTicking(tx: Database, taskId: string, memberId: string) {
     })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
-    .where(eq(tasks.id, taskId));
+    .where(and(eq(tasks.id, taskId), ne(tasks.how, "transition")));
   if (!task) throw new NotFound("That task");
   // A dues task ticks itself off; nobody ticks or unticks it.
   if (task.how === "dues") throw new Forbidden();
@@ -407,7 +409,8 @@ export const downloadWhosDone = defineAction({
       throw new Forbidden();
     }
     const task = await getTask(tx, input.taskId);
-    if (!task) throw new NotFound("That task");
+    // A hand-over has no Who's done; its own page shows who ticked it.
+    if (!task || task.how === "transition") throw new NotFound("That task");
     const { tab, search } = input.filter;
     const [rows, { timeZone }] = await Promise.all([
       whosDone(tx, task),
@@ -459,7 +462,10 @@ export const viewOwnTasks = defineRead({
   run: async ({ db, actor }) => {
     const term = await currentTerm(db);
     return term
-      ? listOwnTasks(db, actor.memberId, { termId: term.id })
+      ? listOwnTasks(db, actor.memberId, {
+          termId: term.id,
+          transitions: await transitionsOn(db, actor.memberId),
+        })
       : { todo: [], done: [], closed: [] };
   },
 });

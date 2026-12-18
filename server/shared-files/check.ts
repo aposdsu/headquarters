@@ -1,13 +1,8 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
-import {
-  members,
-  positionHolders,
-  positions,
-  sharedFiles,
-} from "../db/schema.ts";
+import { members, positions, sharedFiles } from "../db/schema.ts";
 import { Forbidden } from "../actions/define.ts";
 import {
   checkLinkedFile,
@@ -17,7 +12,7 @@ import {
 import { takeRead } from "../links/previews.ts";
 import { readableUrl } from "../links/reader.ts";
 import { memberName } from "../members/name.ts";
-import { termForToday } from "../terms.ts";
+import { loadAccess } from "../permissions/check.ts";
 import { driveFileId, readSignedInAddress } from "./drive.ts";
 import type { FileKind } from "./kinds.ts";
 
@@ -65,22 +60,21 @@ export type LinkCheck =
 
 export type CheckInput = { url: string; accessToken?: string | undefined };
 
-/** The chapter accounts of the positions the member holds this term. */
+/**
+ * The chapter accounts of these positions: the ones a member holds today, as
+ * their access gives them, so a finished transition moves them straight away.
+ */
 export async function positionAccountsOf(
   db: Database,
-  memberId: string,
+  positionIds: string[],
 ): Promise<{ position: string; account: string }[]> {
-  const term = await termForToday(db);
-  if (!term) return [];
+  if (positionIds.length === 0) return [];
   const rows = await db
     .select({ position: positions.name, account: positions.accountEmail })
-    .from(positionHolders)
-    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+    .from(positions)
     .where(
       and(
-        eq(positionHolders.memberId, memberId),
-        eq(positionHolders.termId, term.id),
-        isNull(positions.deletedAt),
+        inArray(positions.id, positionIds),
         isNotNull(positions.accountEmail),
       ),
     )
@@ -107,7 +101,8 @@ export async function checkLink(
 
   const token = input.accessToken;
   if (token) {
-    const accounts = await positionAccountsOf(db, memberId);
+    const { positionIds } = await loadAccess(db, memberId);
+    const accounts = await positionAccountsOf(db, positionIds);
     if (accounts.length === 0) throw new Forbidden();
     const address = await readSignedInAddress(token);
     if (!address) return { status: "unreachable" };
