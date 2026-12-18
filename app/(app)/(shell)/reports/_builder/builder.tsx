@@ -1,0 +1,559 @@
+"use client";
+
+import { Columns3, Lock, SlidersHorizontal, Users, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Page } from "@/app/(app)/_shell/page-frame";
+import { DownloadCsvButton } from "@/components/download-csv-button";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { fieldClass } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
+import { RadioGroup } from "@/components/ui/radio-group";
+import { Select } from "@/components/ui/select";
+import { SkeletonRows } from "@/components/ui/skeleton";
+import { TYPE } from "@/components/ui/type";
+import {
+  DEFAULT_COLUMNS,
+  filterRows,
+  offered,
+  sortRows,
+  SUBJECT_LABELS,
+  type Definition,
+  type ReportData,
+  type Sort,
+  type Subject,
+} from "@/lib/report-builder";
+import { shortDate } from "@/lib/term-dates";
+import { TABLET_UP, useMedia } from "@/lib/use-media";
+import { cn, within15s } from "@/lib/utils";
+import { CONDITIONS, rowIsOn } from "@/server/members/table-view";
+import { TablePanel } from "../../members/manage/table-panel";
+import { actionBar, actionBarButton } from "../../groups/parts";
+import { download, load, save } from "./actions";
+import { ColumnsPanel, FiltersPanel } from "./panels";
+import { ReportTable } from "./table";
+
+// The report view: what to report on and for which term, the columns and
+// filters, the table, and saving it. Changing columns, filters or sorting
+// happens here; changing what it's about or the term reads it again.
+
+export type Saved = {
+  id: string;
+  name: string;
+  shared: boolean;
+  mine: boolean;
+  canChange: boolean;
+  ownerName: string;
+  savedOn: string;
+};
+
+const defaultsFor = (subject: Subject, data: ReportData) =>
+  DEFAULT_COLUMNS[subject].filter((k) => data.columns.some((c) => c.key === k));
+
+export function Builder({
+  saved,
+  initial,
+  initialData,
+  subjects,
+  terms,
+  today,
+  now,
+  canDownload,
+}: {
+  saved: Saved | null;
+  initial: Definition;
+  initialData: ReportData;
+  /** The kinds the officer may report on. */
+  subjects: Subject[];
+  /** "This term" first, then earlier ones; "All terms" is added. */
+  terms: { value: string; label: string }[];
+  /** "Mar 15": a new report's name carries it. */
+  today: string;
+  /** When the page was read, for "in the last 30 days". */
+  now: number;
+  canDownload: boolean;
+}) {
+  const router = useRouter();
+  const wide = useMedia(TABLET_UP);
+  const [data, setData] = useState(initialData);
+  const [definition, setDefinition] = useState(() =>
+    offered(initial, initialData),
+  );
+  // Columns a shared report has that this viewer can't see.
+  const [leftOut, setLeftOut] = useState(
+    () => initial.columns.length - offered(initial, initialData).columns.length,
+  );
+  const [sort, setSort] = useState<Sort | null>(null);
+  const [panel, setPanel] = useState<"columns" | "filter" | "settings" | null>(
+    null,
+  );
+  const [startOver, setStartOver] = useState<Subject | null>(null);
+  const [saving, setSaving] = useState<{
+    name: string;
+    shared: "me" | "everyone";
+    error?: string;
+  } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [loading, startLoading] = useTransition();
+  const [busy, startSaving] = useTransition();
+
+  const { subject, columns, filters } = definition;
+  const chosen = columns.flatMap(
+    (k) => data.columns.find((c) => c.key === k) ?? [],
+  );
+  const rows = sortRows(filterRows(data, filters, now), sort);
+  const on = filters.rows.filter(rowIsOn);
+  const termLabel =
+    definition.term === "all"
+      ? "All terms"
+      : (terms.find((t) => t.value === definition.term)?.label ?? "");
+  const termOptions = [...terms, { value: "all", label: "All terms" }];
+
+  function read(next: Definition, fresh: boolean) {
+    setFailed(false);
+    setDefinition(next);
+    startLoading(async () => {
+      try {
+        const result = await within15s(load(next.subject, next.term));
+        if (!result.ok) throw new Error(result.error);
+        setData(result.data);
+        setDefinition(
+          fresh
+            ? { ...next, columns: defaultsFor(next.subject, result.data) }
+            : offered(next, result.data),
+        );
+        if (fresh) {
+          setLeftOut(0);
+          setSort(null);
+        }
+      } catch {
+        setFailed(true);
+      }
+    });
+  }
+
+  const reset = (to: Subject) => {
+    setStartOver(null);
+    read(
+      { ...definition, subject: to, columns: [], filters: { rows: [] } },
+      true,
+    );
+  };
+  function pickSubject(value: string) {
+    const to = value as Subject;
+    if (to === subject) return;
+    const changed =
+      filters.rows.length > 0 ||
+      columns.join() !== defaultsFor(subject, data).join();
+    if (changed) setStartOver(to);
+    else reset(to);
+  }
+
+  const settings = (
+    <>
+      <label className="flex flex-col gap-1">
+        <span className="font-semibold">Report on</span>
+        <Select
+          aria-label="Report on"
+          value={subject}
+          onChange={pickSubject}
+          options={subjects.map((s) => ({
+            value: s,
+            label: SUBJECT_LABELS[s],
+          }))}
+          className="md:w-48"
+        />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="font-semibold">Term</span>
+        <Select
+          aria-label="Term"
+          value={definition.term}
+          onChange={(term) => read({ ...definition, term }, false)}
+          options={termOptions}
+          className="md:w-48"
+        />
+      </label>
+    </>
+  );
+  const columnsPanel = (
+    <ColumnsPanel
+      columns={data.columns}
+      chosen={columns}
+      onChange={(next) => setDefinition({ ...definition, columns: next })}
+    />
+  );
+  const filtersPanel = (
+    <FiltersPanel
+      columns={data.columns}
+      rows={filters.rows}
+      onChange={(next) =>
+        setDefinition({ ...definition, filters: { rows: next } })
+      }
+    />
+  );
+  const filterButton = (
+    <Button>
+      <SlidersHorizontal aria-hidden />
+      Filter
+      {on.length > 0 && <span>{on.length}</span>}
+    </Button>
+  );
+  const filterPanel = (
+    <TablePanel
+      wide={wide}
+      title="Filter"
+      open={panel === "filter"}
+      onOpenChange={(open) =>
+        setPanel(open ? "filter" : wide ? null : "settings")
+      }
+      button={filterButton}
+    >
+      {filtersPanel}
+    </TablePanel>
+  );
+
+  /** Saves the definition under a name; a saved report stays where it is. */
+  function write(name: string, shared: boolean, id?: string) {
+    startSaving(async () => {
+      try {
+        const result = await within15s(
+          save({ ...definition, id, name, shared }),
+        );
+        if (result.ok) {
+          toast.success(
+            !id && shared
+              ? "Saved. Everyone with View reports can see it."
+              : "Saved.",
+          );
+          setSaving(null);
+          if (id) router.refresh();
+          else router.push(`/reports/${result.data.id}`);
+          return;
+        }
+        const error =
+          result.error === "invalid-input"
+            ? result.fieldErrors.name?.[0]
+            : undefined;
+        if (error && saving) setSaving({ ...saving, error });
+        // Placeholder copy, not yet worded by the designer.
+        else toast.error("Couldn't save the report. Try again.");
+      } catch {
+        toast.error("Couldn't save the report. Try again.");
+      }
+    });
+  }
+
+  const actions = (
+    <>
+      {canDownload && columns.length > 0 && (
+        <DownloadCsvButton
+          label="Download CSV"
+          download={() => download(definition, saved?.id)}
+          className={wide ? undefined : "max-lg:h-11"}
+        />
+      )}
+      <Button
+        variant="primary"
+        busy={busy && !saving}
+        disabled={loading || columns.length === 0}
+        className={wide ? undefined : actionBarButton}
+        onClick={() => {
+          if (saved?.canChange) write(saved.name, saved.shared, saved.id);
+          else {
+            setSaving({
+              name: saved
+                ? `${saved.name} (copy)`
+                : `${SUBJECT_LABELS[subject]}, ${today}`,
+              shared: "me",
+            });
+          }
+        }}
+      >
+        {!saved ? "Save" : saved.canChange ? "Save changes" : "Save as a copy"}
+      </Button>
+    </>
+  );
+
+  const count = `${rows.length.toLocaleString("en-US")} ${
+    rows.length === 1 ? "row" : "rows"
+  }`;
+  // Phones: numbers come right after the first column, and a column the
+  // filters fix to one value is left out.
+  const fixed = new Set(
+    on.filter((r) => r.condition === "is").map((r) => r.column),
+  );
+  const [first, ...rest] = chosen;
+  const tableColumns =
+    wide || !first
+      ? chosen
+      : [
+          first,
+          ...rest.filter((c) => c.type === "number"),
+          ...rest.filter((c) => c.type !== "number" && !fixed.has(c.key)),
+        ];
+
+  return (
+    <Page
+      title={saved?.name ?? "New report"}
+      width="full"
+      actions={wide && actions}
+    >
+      {saved && (
+        <p
+          className={cn(
+            "-mt-2 mb-3 flex items-center gap-1 text-fg-muted",
+            TYPE.small,
+          )}
+        >
+          {saved.shared ? (
+            <>
+              <Users aria-hidden className="size-4" />
+              Shared by {saved.mine ? "you" : saved.ownerName} ·{" "}
+              {shortDate(saved.savedOn)}
+            </>
+          ) : (
+            <>
+              <Lock aria-hidden className="size-4" />
+              Only you
+            </>
+          )}
+        </p>
+      )}
+      <div className="max-md:hidden">
+        <div className="flex flex-wrap items-end gap-2">{settings}</div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {wide && (
+            <>
+              <TablePanel
+                wide
+                title="Columns"
+                open={panel === "columns"}
+                onOpenChange={(open) => setPanel(open ? "columns" : null)}
+                button={
+                  <Button>
+                    <Columns3 aria-hidden />
+                    Columns <span>{columns.length}</span>
+                  </Button>
+                }
+              >
+                {columnsPanel}
+              </TablePanel>
+              {filterPanel}
+            </>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-2 md:hidden">
+        <p className={cn("min-w-0 flex-1 text-fg-muted", TYPE.small)}>
+          <span className="font-semibold text-fg-default">
+            {SUBJECT_LABELS[subject]}
+          </span>{" "}
+          · {termLabel} · {columns.length}{" "}
+          {columns.length === 1 ? "column" : "columns"} · {on.length}{" "}
+          {on.length === 1 ? "filter" : "filters"}
+        </p>
+        <Button onClick={() => setPanel("settings")}>Edit</Button>
+      </div>
+      {!wide && (
+        <Dialog
+          open={panel === "settings" || panel === "filter"}
+          onOpenChange={(open) => !open && setPanel(null)}
+        >
+          <DialogContent
+            title="Report settings"
+            footer={<Button onClick={() => setPanel(null)}>Done</Button>}
+          >
+            <div className="flex flex-col gap-3">
+              {settings}
+              {columnsPanel}
+              <div className="[&>button]:w-full">{filterPanel}</div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {on.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {on.map((r, i) => {
+            const name =
+              data.columns.find((c) => c.key === r.column)?.label ?? "";
+            const value = `${CONDITIONS[r.condition as keyof typeof CONDITIONS]} ${r.value}`;
+            return (
+              <button
+                key={i}
+                type="button"
+                aria-label={`${name} ${value}, remove`}
+                onClick={() =>
+                  setDefinition({
+                    ...definition,
+                    filters: { rows: filters.rows.filter((o) => o !== r) },
+                  })
+                }
+                className={cn(
+                  "relative flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2.5 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5",
+                  TYPE.small,
+                )}
+              >
+                <span className="text-fg-muted">{name}</span>{" "}
+                <span className="font-semibold">{value}</span>
+                <X aria-hidden className="size-3" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {leftOut > 0 && (
+        <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
+          {leftOut === 1 ? "1 column is" : `${leftOut} columns are`} left out
+          because you can&rsquo;t see {leftOut === 1 ? "it" : "them"}.
+        </p>
+      )}
+
+      {failed ? (
+        <div className="mt-4">
+          <Flash
+            variant="danger"
+            action={
+              <Button onClick={() => read(definition, columns.length === 0)}>
+                Try again
+              </Button>
+            }
+          >
+            HQ couldn&rsquo;t load this page. Check your connection and try
+            again.
+          </Flash>
+        </div>
+      ) : (
+        <section
+          aria-labelledby="report-box"
+          aria-busy={loading}
+          className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas max-md:mb-24"
+        >
+          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2">
+            <h2
+              id="report-box"
+              className={cn(TYPE.sectionTitle, "tabular-nums")}
+            >
+              {loading ? SUBJECT_LABELS[subject] : count}
+            </h2>
+          </div>
+          {loading ? (
+            <SkeletonRows widths={[60, 45, 70, 50, 65]} />
+          ) : rows.length > 0 && chosen.length > 0 ? (
+            <ReportTable
+              caption={saved?.name ?? `${SUBJECT_LABELS[subject]} report`}
+              columns={tableColumns}
+              rows={rows}
+              sort={sort}
+              onSort={setSort}
+              wide={wide}
+            />
+          ) : on.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
+              Nothing matches these filters.
+              <Button
+                onClick={() =>
+                  setDefinition({ ...definition, filters: { rows: [] } })
+                }
+              >
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            // Placeholder copy, not yet worded by the designer.
+            <p className="px-4 py-3 text-fg-muted">Nothing to report yet.</p>
+          )}
+        </section>
+      )}
+      {!wide && (
+        <div data-bottom-bar className={cn(actionBar, "gap-2")}>
+          {actions}
+        </div>
+      )}
+
+      <Dialog
+        open={startOver !== null}
+        onOpenChange={(open) => !open && setStartOver(null)}
+      >
+        {startOver && (
+          <DialogContent
+            title={`Start over with ${SUBJECT_LABELS[startOver]}?`}
+            description="Your columns and filters are cleared."
+            footer={
+              <>
+                <Button onClick={() => setStartOver(null)}>Cancel</Button>
+                <Button variant="danger" onClick={() => reset(startOver)}>
+                  Start over
+                </Button>
+              </>
+            }
+          />
+        )}
+      </Dialog>
+
+      <Dialog
+        open={saving !== null}
+        onOpenChange={(open) => !open && setSaving(null)}
+      >
+        {saving && (
+          <DialogContent
+            title={saved ? "Save a copy" : "Save report"}
+            footer={
+              <>
+                <Button onClick={() => setSaving(null)}>Cancel</Button>
+                <Button
+                  variant="primary"
+                  busy={busy}
+                  onClick={() =>
+                    write(saving.name, saving.shared === "everyone")
+                  }
+                >
+                  {busy ? "Saving…" : "Save report"}
+                </Button>
+              </>
+            }
+          >
+            <div className="flex flex-col gap-4">
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold">Name</span>
+                <input
+                  value={saving.name}
+                  maxLength={100}
+                  aria-invalid={saving.error ? true : undefined}
+                  onChange={(e) =>
+                    setSaving({
+                      ...saving,
+                      name: e.target.value,
+                      error: undefined,
+                    })
+                  }
+                  className={fieldClass(saving.error)}
+                />
+                {saving.error && (
+                  <span className={cn("text-danger-fg", TYPE.small)}>
+                    {saving.error}
+                  </span>
+                )}
+              </label>
+              <RadioGroup
+                label="Who can see it"
+                value={saving.shared}
+                onChange={(shared) => setSaving({ ...saving, shared })}
+                options={[
+                  { value: "me", label: "Only me" },
+                  {
+                    value: "everyone",
+                    label: "Everyone with View reports",
+                    hint: "They see it under Saved reports. Only you and admins can change, rename or delete it.",
+                  },
+                ]}
+              />
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
+    </Page>
+  );
+}
