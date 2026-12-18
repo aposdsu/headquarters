@@ -1,26 +1,87 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
+import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
+import {
+  homeBlocks,
+  homeTermLine,
+  startingBlocks,
+  type HomeBlockId,
+} from "@/server/home-blocks";
+import { getRequestAccess } from "@/server/request";
 import { Page } from "../_shell/page-frame";
 import { AnnouncementsBox } from "./announcements/home-box";
-import { MyProgressBox, MyProgressLoading } from "./my-progress-box";
+import { BlockLoading } from "./home/block-loading";
+import { EventsToSignUpBox, UpcomingEventsBox } from "./home/event-blocks";
+import { HomeBlocks } from "./home/home-blocks";
+import { MyProgressBox } from "./my-progress-box";
 import { WhatIOweBox } from "./owe/home-box";
 import { SetupBox } from "./setup/home-box";
 
 // A signed-in member's home. Signed out, the layout shows sign-in here instead.
-// Its blocks fill two equal columns on tablet and desktop, in order.
+// It is the member's blocks, in their order (see home/home-blocks.tsx).
 export const instant = false;
 export default function Home() {
   return (
     <Page title="Home" width="full">
-      <SetupBox />
-      <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
-        <Suspense fallback={<MyProgressLoading />}>
-          <MyProgressBox />
-        </Suspense>
-        <Suspense>
-          <AnnouncementsBox />
-        </Suspense>
-        <WhatIOweBox />
-      </div>
+      <Suspense fallback={<HomeLoading />}>
+        <HomeBody />
+      </Suspense>
     </Page>
+  );
+}
+
+/** Each block's content. A block loads on its own, so a slow one holds up no other. */
+const BLOCKS: Record<HomeBlockId, () => ReactNode> = {
+  "my-progress": () => <MyProgressBox />,
+  announcements: () => <AnnouncementsBox />,
+  "what-i-owe": () => <WhatIOweBox />,
+  "upcoming-events": () => <UpcomingEventsBox />,
+  "events-to-sign-up": () => <EventsToSignUpBox />,
+};
+
+async function HomeBody() {
+  const access = await getRequestAccess();
+  if (!access) return null;
+  const db = getDb();
+  const [blocks, customizable, term] = await Promise.all([
+    homeBlocks(db, access),
+    isOn(db, "home-page", access),
+    homeTermLine(db),
+  ]);
+  const slots: Partial<Record<HomeBlockId, ReactNode>> = {};
+  for (const { id, name, shown } of blocks) {
+    if (!shown) continue;
+    slots[id] = (
+      <Suspense fallback={<BlockLoading title={name} />}>
+        {BLOCKS[id]()}
+      </Suspense>
+    );
+  }
+  return (
+    <HomeBlocks
+      blocks={blocks}
+      startingOrder={startingBlocks(blocks)}
+      slots={slots}
+      customizable={customizable}
+      term={
+        term && (
+          <>
+            <span className="font-semibold text-fg-default">{term.name}</span>
+            {term.week && ` · Week ${term.week.number} of ${term.week.of}`}
+          </>
+        )
+      }
+      above={<SetupBox />}
+    />
+  );
+}
+
+/** Home while its blocks are chosen: the first two blocks, loading. */
+function HomeLoading() {
+  return (
+    <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
+      <BlockLoading title="My progress" />
+      <BlockLoading title="Announcements" />
+    </div>
   );
 }
