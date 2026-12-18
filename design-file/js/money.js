@@ -510,7 +510,7 @@
   // st.clear: nothing left on any dues or fee, only a store order: no Record payment
   S.moneyMember = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), m = M('jl'), w = st.changed ? 'done' : null, clear = !!st.clear, paid = !!st.paid || clear;
+    var d = isD(ctx), m = M('jl'), w = st.changed ? 'done' : null, clear = !!st.clear, over = !!st.overpaid, paid = !!st.paid || clear || over;
     var toast = st.paid && !('toast' in st) ? U.toast('Recorded $55.00 toward Spring 2027 dues from Jordan Lee. Their dues task is done.', 'ok', 'Undo') : st.toast;
     // The $30.00 cash payment on Mar 5 was recorded toward the dues, so the dues read part paid.
     var items = [
@@ -527,12 +527,13 @@
     if (paid) duesSubs.push(pay('Mon, Mar 15', 'Recorded by Maya Chen · Venmo', '$55.00', { menu: true, menuAct: 'rs:money-member:overlay:removepaydone' }));
     var hist = [
       { t: 'Spring formal ticket', date: 'Mon, Mar 1', amt: '$40.00', lbl: clear ? PAID : null, menu: true, menuAct: 'rs:money-member:overlay:removefee', subs: clear ? [pay('Tue, Mar 16', 'Recorded by Maya Chen · Venmo', '$40.00', { menu: true, menuAct: 'rs:money-member:overlay:removepay' })] : [] },
-      { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00', lbl: paid ? PAID : null, subs: duesSubs }
+      { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: over ? 'Associates' : 'Actives', amt: over ? '$50.00' : '$85.00', lbl: paid ? PAID : null, subs: duesSubs }
     ];
     var main = U.box({ title: 'To pay', counter: items.length, aside: '<span class="tnum strong mn-aside-amt">' + total + '</span>', body: items.map(function (it) { return payRow(it); }).join('') + (items.length > 1 ? totalRow('Total', total) : '') }) + '<div class="mn-gap"></div>' +
       U.box({ title: 'History', body: histRows(hist, true) });
-    var labels = '<div class="labels mn-labels">' + U.lbl('', 'Active') + '</div>';
-    var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1>' + labels;
+    var labels = '<div class="labels mn-labels">' + U.lbl('', over ? 'Associate' : 'Active') + '</div>';
+    // Paid more than they owe, after a change to their account type lowered the dues (DESIGN.md › A member's account).
+    var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1>' + labels + (over ? '<div style="margin-bottom:16px">' + U.flash('attention', 'Jordan Lee has paid $35.00 more toward Spring 2027 dues than they owe. Give it back outside HQ, then change their payments to match.') + '</div>' : '');
     var duesBtn = function (v, size) { return paid ? '' : U.btn('Change dues…', { v: v, size: size, icon: v === 'invisible' ? 'pencil' : null, act: 'rs:money-member:overlay:change' }); };
     var ov = '', o = st.overlay;
     var PAYS = { pay: {}, payopen: { open: true }, payerr: { err: true }, paydues: { charge: 'dues' }, payticket: { charge: 'ticket' }, payover: { over: true }, editpay: { edit: true } };
@@ -543,7 +544,7 @@
     if (o === 'removepay') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $30.00 more on Spring 2027 dues. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
     if (o === 'removepaydone') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $55.00 more on Spring 2027 dues, and their dues task opens again. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
     if (o === 'putback') ov = confirm(ctx, { title: 'Put Jordan Lee’s dues back to $85.00?', text: 'Jordan Lee will owe $40.00 more for Spring 2027 dues.', btn: 'Put back', act: 'toast:Saved.' });
-    var facts = U.box({ body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (clear ? 'No dues or fees' : (paid ? '$40.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees') + '</div></span></div><div class="fact-l"><span class="k">Status</span><span>Active</span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" title="' + esc(m.email) + '" data-act="toast:Copied.">' + esc(m.email) + '</a></span></div>' });
+    var facts = U.box({ body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (clear ? 'No dues or fees' : (paid ? '$40.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees') + '</div></span></div><div class="fact-l"><span class="k">Status</span><span>' + (over ? 'Associate' : 'Active') + '</span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" title="' + esc(m.email) + '" data-act="toast:Copied.">' + esc(m.email) + '</a></span></div>' });
     var bar = clear ? null : U.btn('Record payment', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-member:overlay:pay' });
     // Tablet and desktop: the detail page's two columns. Tablets leave Record payment in the sticky action bar.
     if (ctx.size !== 'phone') {

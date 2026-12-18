@@ -123,13 +123,14 @@
     o = o || {};
     var done = t.st === 'done', tickedNow = o.ticked && o.ticked[t.id];
     if (tickedNow) done = true;
-    var lead;
-    if (t.how === 'tick' && !o.managing) lead = '<span class="tk-lead"><button type="button" class="tk-box" role="checkbox" aria-checked="' + done + '" aria-label="' + (done ? 'Mark as not done: ' : 'Mark as done: ') + esc(t.title) + '"' + (t.st === 'closed' ? ' disabled' : '') + ' data-act="tick:' + t.id + '"><span class="cb' + (done ? ' on' : '') + '">' + (done ? I('check', 16) : '') + '</span></button></span>';
+    // A checkbox lead is its own control beside the link; an icon lead is inside the link, so the whole row opens the task.
+    var lead, box = t.how === 'tick' && !o.managing;
+    if (box) lead = '<span class="tk-lead"><button type="button" class="tk-box" role="checkbox" aria-checked="' + done + '" aria-label="' + (done ? 'Mark as not done: ' : 'Mark as done: ') + esc(t.title) + '"' + (t.st === 'closed' ? ' disabled' : '') + ' data-act="tick:' + t.id + '"><span class="cb' + (done ? ' on' : '') + '">' + (done ? I('check', 16) : '') + '</span></button></span>';
     else lead = '<span class="tk-lead tk-ic' + (done ? ' done' : '') + '" aria-hidden="true">' + I(done ? 'circle-check' : t.how === 'form' ? 'file-text' : t.how === 'tick' || t.how === 'handover' ? 'list-checks' : 'zap', 16) + '</span>';
     var st = tickedNow ? 'done' : t.st, l = TASK_LBL[st];
     var meta = tickedNow ? 'Done Mon, Mar 15' : t.meta;
     var go = t.go || 'task:' + t.id;
-    return '<div class="row tk-row">' + lead + '<a href="#" class="tk-link row-link" data-go="' + go + '"><div class="row-main"><div class="row-title">' + esc(t.title) + '</div><div class="row-meta">' + esc(meta) + '</div>' + (l ? '<div class="labels row-labels tk-lbl-in">' + U.lbl(l[0], l[1]) + '</div>' : '') + '</div>' +
+    return '<div class="row tk-row">' + (box ? lead : '') + '<a href="#" class="tk-link row-link' + (box ? '' : ' tk-in') + '" data-go="' + go + '">' + (box ? '' : lead) + '<div class="row-main"><div class="row-title">' + esc(t.title) + '</div><div class="row-meta">' + esc(meta) + '</div>' + (l ? '<div class="labels row-labels tk-lbl-in">' + U.lbl(l[0], l[1]) + '</div>' : '') + '</div>' +
       (l ? '<div class="tk-lbl-out" style="flex:none;align-self:center">' + U.lbl(l[0], l[1]) + '</div>' : '') + I('chevron-right', 16, 'chev') + '</a></div>';
   };
   function taskRows(list, o) { return list.map(function (t) { return window.TASKROW(t, o); }).join(''); }
