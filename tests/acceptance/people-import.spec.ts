@@ -447,7 +447,7 @@ test("Confirm Back from the preview returns to the columns with the match kept, 
   page,
 }) => {
   const t = tag();
-  const officer = await makeInviter(`Backer${t}`);
+  const officer = await makeInviter(`Returner${t}`);
   await signIn(context, officer.email);
   await openImport(page);
   await chooseFile(
@@ -455,7 +455,7 @@ test("Confirm Back from the preview returns to the columns with the match kept, 
     csvFile(
       csv([
         ["Who", "Contact"],
-        [`Back Step${t}`, `back-${t}@example.test`],
+        [`Return Step${t}`, `return-${t}@example.test`],
       ]),
     ),
   );
@@ -480,7 +480,7 @@ test("Confirm Back from the preview returns to the columns with the match kept, 
   await next(page, "Preview import");
   await expectStep(page, 3, "Check the preview");
   await expect(
-    previewRow(page, `Back Step${t}`).getByText("Ready", { exact: true }),
+    previewRow(page, `Return Step${t}`).getByText("Ready", { exact: true }),
   ).toBeVisible();
   await next(page, "Back");
   await expectStep(page, 2, "Match columns");
