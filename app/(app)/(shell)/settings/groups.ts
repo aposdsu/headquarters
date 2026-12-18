@@ -1,9 +1,9 @@
 import { getAccountSettings } from "@/server/account-settings";
 import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
-import { listCalendars } from "@/server/calendars";
 import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
+import { calendars } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
@@ -203,14 +203,13 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   if (on("month-calendar") && can(access, "manage-calendars")) {
-    const calendars = await listCalendars(db);
     groups.push({
       slug: "calendars",
       section: "Chapter",
       label: "Calendars",
       href: "/settings/chapter/calendars",
       icon: "calendar-days",
-      summary: plural(calendars.length, "calendar"),
+      summary: plural(await db.$count(calendars), "calendar"),
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

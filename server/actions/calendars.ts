@@ -4,7 +4,13 @@ import {
   nextRequirementColor,
   REQUIREMENT_COLORS,
 } from "../../lib/requirement-colors.ts";
-import { reachedMembers, type AudienceRow } from "../audience.ts";
+import {
+  audienceKeys,
+  outsideWhoCanSee,
+  type Audience,
+  type Reach,
+} from "../../lib/audience.ts";
+import { loadReach, reachedMembers, type AudienceRow } from "../audience.ts";
 import {
   calendarOfEvent,
   eventsToMove,
@@ -391,11 +397,67 @@ export const describeCalendarDelete = defineRead({
   },
 });
 
+/** The choices of `a` inside `b`, and of `b` inside `a`: who both reach today. */
+function within(reach: Reach, a: Audience, b: Audience): Audience {
+  const outA = new Set(outsideWhoCanSee(reach, b, a));
+  const outB = new Set(outsideWhoCanSee(reach, a, b));
+  const keys = new Set([
+    ...audienceKeys(a).filter((k) => !outA.has(k)),
+    ...audienceKeys(b).filter((k) => !outB.has(k)),
+  ]);
+  const of = (kind: string) =>
+    [...keys]
+      .filter((k) => k.startsWith(`${kind}:`))
+      .map((k) => k.slice(kind.length + 1));
+  return {
+    accountTypeIds: of("account-type"),
+    groupIds: of("group"),
+    positionIds: of("position"),
+  };
+}
+
+/**
+ * Narrows each event leaving a calendar for some people, so wherever it goes
+ * it reaches nobody new: one for everyone gets the calendar's account types,
+ * groups and positions, and one with its own audience keeps only what's
+ * inside both. An event can't name single members, so those chosen for the
+ * calendar lose its events, unless they run them or signed up.
+ */
+async function keepReach(tx: Database, calendarId: string, eventIds: string[]) {
+  const rows = await tx
+    .select()
+    .from(calendarAudiences)
+    .where(eq(calendarAudiences.calendarId, calendarId));
+  if (!rows.length || !eventIds.length) return;
+  const ids = (k: "accountTypeId" | "groupId" | "positionId") =>
+    rows.flatMap((r) => r[k] ?? []);
+  const calendar: Audience = {
+    accountTypeIds: ids("accountTypeId"),
+    groupIds: ids("groupId"),
+    positionIds: ids("positionId"),
+  };
+  const reach = await loadReach(tx, (await termIncludingToday(tx))?.id ?? null);
+  const moving = await tx
+    .select({ id: events.id, whoCanSee: events.whoCanSee })
+    .from(events)
+    .where(inArray(events.id, eventIds));
+  for (const e of moving) {
+    await tx
+      .update(events)
+      .set({
+        whoCanSee: e.whoCanSee
+          ? within(reach, e.whoCanSee, calendar)
+          : calendar,
+      })
+      .where(eq(events.id, e.id));
+  }
+}
+
 /**
  * Deletes a calendar that isn't a requirement's. Its events move to the
  * chapter calendar chosen, or back to their main requirement's calendar, in
- * HQ and in Google, and then the Google calendar is deleted. Nothing else is
- * deleted and nobody is notified.
+ * HQ and in Google, and then the Google calendar is deleted. They keep who
+ * could see them. Nothing else is deleted and nobody is notified.
  */
 export const deleteCalendar = defineAction({
   name: "calendars.delete",
@@ -413,6 +475,7 @@ export const deleteCalendar = defineAction({
     } else if (!(await everyHasRequirement(tx, on))) {
       throw new InvalidInput("moveTo", MOVE_ERROR);
     }
+    await keepReach(tx, calendar.id, on);
     const moving = await eventsToMove(tx, calendar.id);
     if (input.moveTo && on.length) {
       await tx
