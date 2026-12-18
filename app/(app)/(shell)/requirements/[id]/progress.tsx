@@ -20,7 +20,7 @@ import type { RequirementProgressRow } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
 import { TablePanel } from "../../members/manage/table-panel";
 import { amountFigure } from "../figures";
-import { neededWords, ProgressLabel } from "../progress-rows";
+import { attendedWords, neededWords, ProgressLabel } from "../progress-rows";
 
 // The Progress tab: everyone's progress on one requirement this term, for
 // officers. Search and two filters (pace, account type) narrow it; Member,
@@ -46,8 +46,7 @@ const PACES: { value: Pace | "all"; label: string }[] = [
 
 const done = (m: ProgressMember) => {
   // A percentage asked of no events yet is all still to do.
-  if (m.attendance && m.attendance.total === 0 && m.attendance.percent > 0)
-    return 0;
+  if (m.attendance && m.attendance.total === 0 && m.status !== "met") return 0;
   return m.target ? m.term / m.target : m.target === 0 ? 1 : m.term;
 };
 
@@ -375,9 +374,7 @@ export function ProgressTable({
                         )}
                         {m.attendance ? (
                           <span className="tabular-nums">
-                            {m.attendance.soFar
-                              ? `${m.term} of ${m.attendance.done} so far${m.attendance.done ? ` (${Math.round((m.term / m.attendance.done) * 100)}%)` : ""}`
-                              : `${m.term} of ${m.attendance.total}`}
+                            {attendedWords(m).replace(/ attended$/, "")}
                           </span>
                         ) : (
                           <span className="tabular-nums lg:w-14 lg:text-right">
@@ -391,7 +388,9 @@ export function ProgressTable({
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap tabular-nums lg:px-4">
                       {m.attendance
-                        ? `${m.attendance.percent}% (${m.target})`
+                        ? m.attendance.total === 0
+                          ? `${m.attendance.percent}%`
+                          : `${m.attendance.percent}% (${m.target})`
                         : m.target === null
                           ? "–"
                           : fig(m.target)}

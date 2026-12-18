@@ -158,16 +158,16 @@ export async function tallies(
     for (const [memberId, t] of result) {
       const key = `${e.id}:${memberId}`;
       const decision = decided.get(key);
-      // Someone signed up, or approved as attending, was let in.
+      // Those who run it can always join it, and someone signed up, or
+      // approved as attending, was let in.
       const allowed =
+        chairing.has(key) ||
+        e.organiserId === memberId ||
         signed.has(key) ||
         decision === "approved" ||
         ((!calendarId || onCalendar.get(calendarId)!.has(memberId)) &&
           seers.has(memberId) &&
-          (!joiners ||
-            joiners.has(memberId) ||
-            chairing.has(key) ||
-            e.organiserId === memberId));
+          (!joiners || joiners.has(memberId)));
       if (!allowed) continue;
       const done = e.approvedAt !== null;
       if (done && decision === "excused") {

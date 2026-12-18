@@ -80,13 +80,15 @@ export function ProgressRows({
 }) {
   return rows.map((r) => {
     const fig = (n: number) => amountFigure(r.kind, n);
+    // A percentage requirement's figures are events, not percentages.
+    const count = (n: number) => (r.attendance ? String(n) : fig(n));
     const share = (n: number) =>
       r.target === null
         ? 0
         : r.target === 0
           ? 100
           : Math.min(100, Math.round((n / r.target) * 100));
-    const noEvents = r.attendance?.total === 0 && r.attendance.percent > 0;
+    const noEvents = r.attendance?.total === 0 && r.status !== "met";
     const pct = noEvents ? 0 : share(r.term);
     const signed = own ? r.signedUp : 0;
     // Together the done part and the signed-up part never pass the bar's end.
@@ -114,7 +116,7 @@ export function ProgressRows({
         {r.target !== null && (
           <div
             role="img"
-            aria-label={`${pct}%, ${barWords(r)}${signed ? `, ${fig(signed)} signed up` : ""}`}
+            aria-label={`${pct}%, ${barWords(r)}${signed ? `, ${count(signed)} signed up` : ""}`}
             className="mt-2.5 mb-2 flex h-2 overflow-hidden rounded-full bg-progress-track"
           >
             <div
@@ -208,15 +210,21 @@ export function ProgressRows({
         >
           <span className="flex flex-wrap">
             <span className="pr-4 whitespace-nowrap">
-              This year {fig(r.year)}
-              {attendance && ` of ${attendance.yearTotal} attended`}
+              This year{" "}
+              {attendance?.yearTotal === 0 ? "no events" : count(r.year)}
+              {attendance && attendance.yearTotal > 0
+                ? ` of ${attendance.yearTotal} attended`
+                : null}
             </span>
             <span className="spoken-pause -ml-4 whitespace-nowrap">
               <span aria-hidden className="inline-block w-4 text-center">
                 {" · "}
               </span>
-              All time {fig(r.allTime)}
-              {attendance && ` of ${attendance.allTimeTotal}`}
+              All time{" "}
+              {attendance?.allTimeTotal === 0 ? "no events" : count(r.allTime)}
+              {attendance && attendance.allTimeTotal > 0
+                ? ` of ${attendance.allTimeTotal}`
+                : null}
             </span>
           </span>
         </p>
@@ -233,6 +241,25 @@ export function ProgressRows({
 /** The events a percentage requirement still asks for. */
 export const stillNeeded = (r: { target: number | null; term: number }) =>
   Math.max(0, (r.target ?? 0) - r.term);
+
+/**
+ * What a percentage requirement's row says has been attended, over the whole
+ * term or so far. Never "0 of 0".
+ */
+export function attendedWords(r: {
+  term: number;
+  status: ProgressStatus;
+  attendance?: Attendance;
+}): string {
+  const a = r.attendance!;
+  if (a.total === 0 && r.status === "met") return "No events this term";
+  if (a.soFar) {
+    return a.done === 0
+      ? "None so far"
+      : `${r.term} of ${a.done} so far (${Math.round((r.term / a.done) * 100)}%)`;
+  }
+  return a.total === 0 ? "No events yet" : `${r.term} of ${a.total} attended`;
+}
 
 /** What a percentage target still asks, in events. */
 export function neededWords(r: {
@@ -252,7 +279,22 @@ export function neededWords(r: {
 function barWords(r: ProgressRow): string {
   const a = r.attendance;
   if (a ? a.percent === 0 : r.target === 0) return "met, 0 required";
+  if (a && a.total === 0) {
+    const none =
+      r.status === "met"
+        ? "no events this term"
+        : a.soFar
+          ? "none so far"
+          : "no events yet";
+    return `${WORDS[r.status]}, ${none}`;
+  }
+  if (a?.soFar && a.done === 0) return `${WORDS[r.status]}, none so far`;
   if (!a || r.status === "met") return WORDS[r.status];
+  if (a.done === 0) return `${WORDS[r.status]}, ${barNeed(r)}`;
+  return barNeed(r);
+}
+
+function barNeed(r: ProgressRow): string {
   const need = neededWords(r);
   return need.charAt(0).toLocaleLowerCase() + need.slice(1);
 }
@@ -280,7 +322,7 @@ function Figures({
         required
       ) : (
         <>
-          {fig(r.term)}
+          {a ? r.term : fig(r.term)}
           {a
             ? ` of ${a.total} attended`
             : r.kind === "count"
@@ -289,12 +331,13 @@ function Figures({
           <span className={muted}> · {required}</span>
         </>
       );
-  } else if (a!.soFar) {
-    const share = a!.done ? ` (${Math.round((r.term / a!.done) * 100)}%)` : "";
-    done = `${r.term} of ${a!.done} so far${share}`;
   } else {
-    done = `${r.term} of ${a!.total} attended`;
+    done = attendedWords(r);
   }
+  // What's still to sign up for, on the member's own rows before any event
+  // is done.
+  const unstarted = own && !!a && a.done === 0 && a.total > 0 && !a.soFar;
+  const toSignUp = Math.max(0, stillNeeded(r) - signed);
   return (
     <>
       <span className="tabular-nums">
@@ -308,11 +351,7 @@ function Figures({
       </span>
       {r.status === "met" ? (
         <span className="ml-auto text-fg-muted">Done for this term</span>
-      ) : a!.total === 0 ? (
-        // Placeholder copy, not yet worded by the designer: nothing to
-        // attend yet.
-        <span className="ml-auto text-fg-muted">No events yet</span>
-      ) : a!.soFar && r.status !== "cant-meet" ? (
+      ) : a!.total === 0 || (a!.soFar && r.status !== "cant-meet") ? (
         <span className="ml-auto text-fg-muted tabular-nums">
           {a!.percent}% required
         </span>
@@ -320,10 +359,16 @@ function Figures({
         <span
           className={cn(
             "ml-auto tabular-nums",
-            behind ? "font-semibold text-danger-fg" : "text-fg-muted",
+            behind && !(unstarted && toSignUp === 0)
+              ? "font-semibold text-danger-fg"
+              : "text-fg-muted",
           )}
         >
-          {neededWords(r)}
+          {!unstarted
+            ? neededWords(r)
+            : toSignUp > 0
+              ? `${toSignUp} more to sign up for`
+              : "Signed up for enough"}
         </span>
       )}
     </>

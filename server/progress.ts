@@ -45,11 +45,16 @@ export type Attendance = {
   done: number;
   left: number;
   excused: number;
-  /** The events this calendar year and all time, to go with what was attended. */
+  /**
+   * The events this calendar year and all time, to go with what was attended:
+   * the done ones in the "so far" view, else every counted one.
+   */
   yearTotal: number;
   allTimeTotal: number;
   /** The chapter shows progress over the events done so far. */
   soFar: boolean;
+  /** The term is over, so no more events can be added to it. */
+  ended: boolean;
 };
 
 export type ProgressRow = {
@@ -142,6 +147,7 @@ async function termWindow(db: Database, termId: string) {
     start,
     end,
     soFar: progressSoFar,
+    ended: now() >= end,
     windows: upTo.map(dates),
     upTo: upTo.map((t) => t.id),
     sameYear: new Set(
@@ -211,9 +217,10 @@ function standing(
 /** A member's tally for this term, with what they attended this year and all time. */
 type AttendanceRecord = {
   term: Tally;
-  year: { attended: number; total: number };
-  allTime: { attended: number; total: number };
+  year: Sum;
+  allTime: Sum;
 };
+type Sum = { attended: number; total: number; done: number };
 
 /**
  * Members' attendance for a percentage requirement: this term, and the earlier
@@ -248,8 +255,8 @@ async function attendanceRecords(
       id,
       {
         term: { ...NO_EVENTS },
-        year: { attended: 0, total: 0 },
-        allTime: { attended: 0, total: 0 },
+        year: { attended: 0, total: 0, done: 0 },
+        allTime: { attended: 0, total: 0, done: 0 },
       },
     ]),
   );
@@ -259,9 +266,10 @@ async function attendanceRecords(
       const t = own.get(memberId)!;
       if (window.termId === w.termId) record.term = t;
       else if (!had.has(`${memberId}:${window.termId}`)) continue;
-      const add = (sum: { attended: number; total: number }) => {
+      const add = (sum: Sum) => {
         sum.attended += t.attended;
         sum.total += t.total;
+        sum.done += t.done;
       };
       add(record.allTime);
       if (w.sameYear.has(window.termId)) add(record.year);
@@ -282,9 +290,12 @@ function attendanceStanding(
   const status: ProgressStatus =
     percent === 0
       ? "met"
-      : // With no events yet there's nothing to have met or missed.
+      : // With no events there's nothing to have missed, and it's met only
+        // once the term can't gain one.
         term.total === 0
-        ? "on-pace"
+        ? w.ended
+          ? "met"
+          : "on-pace"
         : term.attended >= needed
           ? "met"
           : cantMeet
@@ -306,9 +317,10 @@ function attendanceStanding(
       done: term.done,
       left: term.left,
       excused: term.excused,
-      yearTotal: record.year.total,
-      allTimeTotal: record.allTime.total,
+      yearTotal: w.soFar ? record.year.done : record.year.total,
+      allTimeTotal: w.soFar ? record.allTime.done : record.allTime.total,
       soFar: w.soFar,
+      ended: w.ended,
     },
   };
 }
@@ -342,8 +354,7 @@ export async function percentageProgress(
 const NOTHING_OWED: EffectiveTarget = { amount: null, source: "none" };
 const share = (r: Standing) => {
   // A percentage asked of no events yet is all still to do.
-  if (r.attendance && r.attendance.total === 0 && r.attendance.percent > 0)
-    return 0;
+  if (r.attendance && r.attendance.total === 0 && r.status !== "met") return 0;
   return r.target ? r.term / r.target : 1;
 };
 
