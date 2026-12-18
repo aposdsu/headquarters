@@ -19,18 +19,24 @@ test("Confirm HQ's tasks show as rows with no checkbox that open the event or it
 }, testInfo) => {
   const organiser = await officer(`Org${tag()}`);
   const closer = await officer(`Closer${tag()}`, "close-events");
-  const sent = await pastEvent(organiser.id);
-  const decided = await pastEvent(organiser.id);
-  const page = await sessionFor(browser, organiser.email);
-  const row = (title: string) =>
-    page.getByRole("main").getByRole("listitem").filter({ hasText: title });
+  // Whoever can close an event records themselves on its Close page, so the
+  // Submit attendance rows are another member's.
+  const attendee = await officer(`Attendee${tag()}`);
+  const on = { memberId: attendee.id };
+  const sent = await pastEvent(organiser.id, on);
+  const decided = await pastEvent(organiser.id, on);
+  const page = await sessionFor(browser, attendee.email);
+  const organiserPage = await sessionFor(browser, organiser.email);
+  const row = (title: string, of = page) =>
+    of.getByRole("main").getByRole("listitem").filter({ hasText: title });
   const submit = row(`Submit attendance for ${sent.title}`);
-  const close = row(`Close ${sent.title}`);
+  const close = row(`Close ${sent.title}`, organiserPage);
 
   await page.goto("/tasks");
   await expect(submit).toContainText(
     "Added by HQ · Ticks off when you submit attendance",
   );
+  await organiserPage.goto("/tasks");
   await expect(close).toContainText("Added by HQ · Ticks off when it's closed");
   for (const r of [submit, close]) {
     await expect(
@@ -48,13 +54,15 @@ test("Confirm HQ's tasks show as rows with no checkbox that open the event or it
   );
   await shot(page, testInfo, "hq-tasks-to-do");
 
-  await page.goto("/");
-  await expect(page.getByRole("main")).toContainText(`Close ${sent.title}`);
+  await organiserPage.goto("/");
+  await expect(organiserPage.getByRole("main")).toContainText(
+    `Close ${sent.title}`,
+  );
 
   const db = getDb();
   const attendance = await submitAttendance(
     db,
-    { memberId: organiser.id },
+    { memberId: attendee.id },
     { id: sent.id, summary: "Sorted cans" },
   );
   expect(attendance.ok, JSON.stringify(attendance)).toBe(true);
@@ -64,7 +72,7 @@ test("Confirm HQ's tasks show as rows with no checkbox that open the event or it
     {
       eventId: decided.id,
       decisions: [
-        { memberId: organiser.id, decision: "approved", drove: false },
+        { memberId: attendee.id, decision: "approved", drove: false },
       ],
     },
   );
@@ -86,10 +94,13 @@ test("Confirm HQ's tasks show as rows with no checkbox that open the event or it
   await expect(row(`Submit attendance for ${decided.title}`)).toContainText(
     new RegExp(`Done ${today}, when .*${closer.lastName} decided it`),
   );
+  await shot(page, testInfo, "hq-tasks-submit-done");
   // Who closed it is named too.
+  await organiserPage.goto("/tasks");
+  await click(organiserPage.getByRole("tab", { name: /^Done/ }));
   await expect(close).toContainText(`Done ${today}`);
   await expect(close).toContainText(closer.lastName);
-  await shot(page, testInfo, "hq-tasks-done");
+  await shot(organiserPage, testInfo, "hq-tasks-close-done");
 });
 
 test('Confirm on an ended event a member who checked in keeps "Checked in" with no "Submit attendance", and one who did not still gets it', async ({

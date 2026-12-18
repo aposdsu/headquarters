@@ -303,6 +303,21 @@ describe("Submit attendance", { timeout: 90_000 }, () => {
     }
   });
 
+  it("Confirm the organiser, a chair and a Close events holder on the list who didn't check in get no Submit attendance task or notice", async () => {
+    const w = await world();
+    const closers = [w.organiser, w.chair, w.holder];
+    await w.db
+      .insert(w.s.eventSignUps)
+      .values(closers.map((m) => ({ eventId: w.eventId, memberId: m.id })));
+    await w.deliver(AFTER_END);
+    // Someone on the list who can't close the event still gets both.
+    expect(await w.todo(w.listed)).toContain(SUBMIT);
+    expect((await w.notices()).map((n) => n.memberId)).toEqual([w.listed.id]);
+    for (const m of closers) {
+      expect(await w.everything(m)).not.toContain(SUBMIT);
+    }
+  });
+
   it("Confirm the Submit attendance task ticks itself off when the member submits", async () => {
     const w = await world();
     w.at("2027-03-02T19:00:00Z");
