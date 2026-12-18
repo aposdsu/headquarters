@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -35,6 +36,7 @@ import {
   tag,
   thumbnailRequests,
   viewChoice,
+  type View,
 } from "./shared-files-helpers";
 
 // The Shared files list every member reads (/files): what each row and tile says,
@@ -495,6 +497,19 @@ test("Confirm on a phone the Filter dialog's Clear all takes every filter off, a
 
 // ---- the two views --------------------------------------------------------------------
 
+/**
+ * Leaves Shared files and opens it again with nothing in the address until it opens
+ * in this view. The choice is saved just after it is made, so a visit that comes too
+ * soon may still show the old one; a view that is never kept never turns up.
+ */
+async function comesBackAs(page: Page, view: View) {
+  await expect(async () => {
+    await page.goto("/");
+    await page.goto("/files");
+    await expect(viewChoice(page, view)).toBeChecked({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
 test("Confirm the list starts as List, Large icons shows tiles that open the file, a member's choice is kept when they leave, come back or sign in somewhere else, and another member still starts on List", async ({
   context,
   page,
@@ -512,9 +527,7 @@ test("Confirm the list starts as List, Large icons shows tiles that open the fil
   await expect(opener(page, `Alpha ${t}`)).toBeVisible();
 
   // Leaving and coming back to /files with nothing in the address.
-  await page.goto("/");
-  await page.goto("/files");
-  await expect(viewChoice(page, "icons")).toBeChecked();
+  await comesBackAs(page, "icons");
   await searchBox(page).fill(t);
   await expect(entries(page, t, "icons")).toHaveCount(1);
 
@@ -522,8 +535,7 @@ test("Confirm the list starts as List, Large icons shows tiles that open the fil
   const elsewhere = await otherBrowser(context, reader.email);
   try {
     const other = await elsewhere.newPage();
-    await other.goto("/files");
-    await expect(viewChoice(other, "icons")).toBeChecked();
+    await comesBackAs(other, "icons");
   } finally {
     await elsewhere.close();
   }
@@ -541,9 +553,7 @@ test("Confirm the list starts as List, Large icons shows tiles that open the fil
 
   // Going back to List is kept too.
   await showView(page, "list");
-  await page.goto("/");
-  await page.goto("/files");
-  await expect(viewChoice(page, "list")).toBeChecked();
+  await comesBackAs(page, "list");
 });
 
 // ---- pictures --------------------------------------------------------------------------

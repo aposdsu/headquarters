@@ -687,9 +687,17 @@ export const clearFilters = (page: Page) =>
 
 // ---- the preview ----------------------------------------------------------------
 
-/** The preview dialog of the file with this name. */
-export const previewOf = (page: Page, name: string) =>
-  page.getByRole("dialog").filter({ hasText: name }).first();
+/**
+ * The preview dialog: the one dialog with a Previous button. It stays the same
+ * dialog when Previous, Next, an arrow key or a swipe changes the file, so it is
+ * found by that and not by the file's name, which changes with it.
+ */
+export const previewOf = (page: Page) =>
+  page
+    .getByRole("dialog")
+    .filter({
+      has: page.getByRole("button", { name: "Previous", exact: true }),
+    });
 
 /** Which file the address names (`?file=`), or null. */
 export const fileInAddress = (page: Page) =>

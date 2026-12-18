@@ -60,7 +60,7 @@ async function openList(page: Page, mark: string, count: number) {
 /** Opens a file's preview from its row, tile or name, and waits for the dialog. */
 async function openPreview(page: Page, name: string, slug: string) {
   await click(opener(page, name));
-  const dialog = previewOf(page, name);
+  const dialog = previewOf(page);
   await expect(dialog).toBeVisible();
   await expect.poll(() => fileInAddress(page)).toBe(slug);
   return dialog;
@@ -147,7 +147,7 @@ test("Confirm Escape, the x and, on desktop, the backdrop close the preview and 
       "the x",
       () =>
         click(
-          previewOf(page, doc.name).getByRole("button", {
+          previewOf(page).getByRole("button", {
             name: "Close",
             exact: true,
           }),
@@ -184,7 +184,7 @@ test("Confirm the address of a file, shared as a link, opens its preview over th
   });
   await readerIn(context, t);
   await page.goto(`/files?file=${doc.slug}`);
-  const dialog = previewOf(page, doc.name);
+  const dialog = previewOf(page);
   await expect(dialog).toBeVisible();
   await expect(nameInHeader(dialog, doc.name)).toBeVisible();
   await expect(

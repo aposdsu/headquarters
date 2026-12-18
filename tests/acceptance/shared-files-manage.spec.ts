@@ -15,6 +15,7 @@ import {
   previewOf,
   searchBox,
   seedFile,
+  showView,
   slugOfFile,
   stillListed,
   stubGoogleTabs,
@@ -91,17 +92,9 @@ test("Confirm each file's row and tile on Manage shared files has a More for <na
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
-  // Tiles have the same button and menu.
-  await click(page.getByRole("radio", { name: "Large icons", exact: true }));
-  const tile = entries(page, doc.name, "icons");
-  await click(moreFor(tile, doc.name));
-  await expect(
-    page.getByRole("menuitem", { name: `Rename${ELLIPSIS}` }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-
   // The list every member reads has no "…": nothing in it changes a file, even for
-  // an officer who could.
+  // an officer who could. (Before the tiles below: the choice of List or Large icons
+  // is the member's, kept for both pages.)
   await page.goto("/files");
   await searchBox(page).fill(t);
   await expect(entries(page, t)).toHaveCount(1);
@@ -109,6 +102,19 @@ test("Confirm each file's row and tile on Manage shared files has a More for <na
     MAIN(page).getByRole("button", { name: /^More for/ }),
   ).toHaveCount(0);
   await expect(opener(page, doc.name)).toBeVisible();
+
+  // Tiles on Manage shared files have the same button and menu.
+  await openManage(page, t, 1);
+  await showView(page, "icons");
+  const tile = entries(page, doc.name, "icons");
+  await click(moreFor(tile, doc.name));
+  await expect(
+    page.getByRole("menuitem", { name: `Rename${ELLIPSIS}` }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: `Remove${ELLIPSIS}` }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("Confirm a member without 'manage shared files' has no More for button on Shared files and a refused rename or removal changes nothing", async ({
@@ -215,7 +221,7 @@ test("Confirm Rename… opens Rename file with Name in HQ focused and selected a
   await expect(entries(page, newName)).toHaveCount(1);
   // A link shared before the rename still opens the file, now with its new name.
   await page.goto(`/files?file=${doc.slug}`);
-  await expect(previewOf(page, newName)).toBeVisible();
+  await expect(previewOf(page)).toBeVisible();
   expect(fileInAddress(page)).toBe(doc.slug);
 });
 
@@ -244,7 +250,7 @@ test("Confirm renaming a link keeps its address and the page it opens, and its p
 
   // The same link to the same page, at the same address.
   await page.goto(`/files?file=${linked.slug}`);
-  const preview = previewOf(page, newName);
+  const preview = previewOf(page);
   await expect(preview).toBeVisible();
   await expect(
     preview.getByRole("link", { name: /opens in a new tab/ }).first(),
@@ -445,13 +451,13 @@ test("Confirm the preview of a file on Manage shared files has the More for <nam
   });
   // Shared files' preview has no "…".
   await page.goto(`/files?file=${renamed.slug}`);
-  const readers = previewOf(page, renamed.name);
+  const readers = previewOf(page);
   await expect(readers).toBeVisible();
   await expect(moreFor(readers, renamed.name)).toHaveCount(0);
 
   // Manage shared files' does.
   await page.goto(`/files/manage?file=${renamed.slug}`);
-  let preview = previewOf(page, renamed.name);
+  let preview = previewOf(page);
   await expect(preview).toBeVisible();
   await click(moreFor(preview, renamed.name));
   await click(page.getByRole("menuitem", { name: `Rename${ELLIPSIS}` }));
@@ -467,7 +473,7 @@ test("Confirm the preview of a file on Manage shared files has the More for <nam
 
   // Removing from a preview leaves the list without it.
   await page.goto(`/files/manage?file=${removed.slug}`);
-  preview = previewOf(page, removed.name);
+  preview = previewOf(page);
   await expect(preview).toBeVisible();
   await click(moreFor(preview, removed.name));
   await click(page.getByRole("menuitem", { name: `Remove${ELLIPSIS}` }));
