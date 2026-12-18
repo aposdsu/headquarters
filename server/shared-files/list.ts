@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   ilike,
+  inArray,
   isNotNull,
   isNull,
   or,
@@ -172,9 +173,14 @@ export async function sharedFileAdders(
   db: Database,
 ): Promise<{ id: string; name: string }[]> {
   const rows = await db
-    .selectDistinct(memberNameColumns)
-    .from(sharedFiles)
-    .innerJoin(members, eq(members.id, sharedFiles.addedByMemberId))
+    .select(memberNameColumns)
+    .from(members)
+    .where(
+      inArray(
+        members.id,
+        db.select({ id: sharedFiles.addedByMemberId }).from(sharedFiles),
+      ),
+    )
     .orderBy(asc(memberNameSql));
   return rows.map((r) => ({ id: r.id, name: memberName(r) }));
 }
