@@ -340,8 +340,13 @@ test("Confirm removing a guest asks first, Cancel keeps them, and Remove guest t
   await click(
     confirm().getByRole("button", { name: "Remove guest", exact: true }),
   );
+  // While the confirmation is open the rest of the page is hidden from role
+  // queries, so the row looks gone before anything was removed. Wait for the
+  // confirmation to close (the removal has finished) before looking for the row
+  // or reading the table.
+  await expect(confirm()).toBeHidden();
   await expect(rowFor(page, name)).toHaveCount(0);
-  expect(await guestsOn(ev)).toHaveLength(0);
+  await expect.poll(async () => (await guestsOn(ev)).length).toBe(0);
 });
 
 test("Confirm the sign-up list counts only the guests who take a spot, a guest who said No says so, and the spots line says how many guests it includes", async ({

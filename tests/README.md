@@ -65,6 +65,7 @@ The test author reads this file before writing any test and adds a line when a t
 
 - Chapter-wide settings: a test that changes one (two-step sign-in, chapter or system settings, feature switch rows, setup state, HQ's Google connection) goes in `<feature>.alone.spec.ts` (`.alone.switches-off.spec.ts`) and puts it back, unless no other spec file reads what it changes; a lock alone isn't enough, because a new test that reads the setting won't know to take it.
 - No fixed waits: wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
+- Role queries skip what a modal dialog hides: while one is open the rest of the page has `aria-hidden`, so a row looks gone at once. Assert that something is gone, and read the database, only after the dialog has closed.
 - Don't run another CI job's command (lint, typecheck, the screenshot suite) inside the e2e suite: check that CI runs it instead.
 - Advisor email: one `chapter_settings` row for the whole e2e database, so a test that changes it does so inside `asSystemAdmin` and puts it back (`withoutAdvisor` in `acceptance/system-settings.alone.spec.ts`).
 - System admin: only a test about signing in goes through `/system/sign-in`; the rest use `asSystemAdmin` (`acceptance/system-page-helpers.ts`), which signs in with a session so its lock is held for less time.
