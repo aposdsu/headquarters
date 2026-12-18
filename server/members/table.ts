@@ -25,6 +25,7 @@ import {
 import { getGraduationOrder } from "../graduation.ts";
 import { classStart } from "./pnm-class.ts";
 import { loadRoster, type Status } from "./roster.ts";
+import { listSavedFilters } from "./saved-filters.ts";
 import { termsFrom } from "../terms.ts";
 import {
   STARTING_COLUMNS,
@@ -36,6 +37,19 @@ import {
 
 // What the officer table shows. Like the roster, what the viewer may not see
 // is left out here, so it never reaches their browser.
+
+/** Whether the officer holds a permission that opens the officer table. */
+export function canOpenOfficerTable(access: Access) {
+  return (
+    [
+      "invite-and-import-members",
+      "manage-the-roster",
+      "remove-members",
+      "delete-an-account",
+      "change-a-members-status",
+    ] as const
+  ).some((p) => can(access, p));
+}
 
 /** Built-in fields the table draws as columns of its own. */
 const OWN_COLUMNS = new Set(ON_MEMBER);
@@ -62,6 +76,8 @@ export async function loadOfficerTable(
     resetOn,
     graduationOn,
     order,
+    filtersOn,
+    saved,
   ] = await Promise.all([
     db
       .select({
@@ -108,6 +124,8 @@ export async function loadOfficerTable(
     isOn(db, "force-password-reset", access),
     isOn(db, "graduation-order", access),
     getGraduationOrder(db),
+    isOn(db, "member-filters", access),
+    listSavedFilters(db, access),
   ]);
 
   const manages = can(access, "manage-the-roster");
@@ -320,7 +338,8 @@ export async function loadOfficerTable(
     members: list,
     chosen,
     rowsPerPage: view?.rowsPerPage ?? "50",
-    filters: view?.filters ?? [],
+    canSaveFilters: filtersOn && manages,
+    filters: saved,
     termName: roster.term?.name ?? null,
     graduation:
       graduationOn && changesStatus

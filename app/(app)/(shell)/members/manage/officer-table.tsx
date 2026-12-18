@@ -266,10 +266,14 @@ export function OfficerTableView({
       toast.error("Couldn't save the filter. Try again.");
       return;
     }
-    setSavedFilters((all) => [
-      ...all.filter((f) => f.name !== next.name),
-      next,
-    ]);
+    // Saving under a name already kept replaces that filter, ignoring case.
+    const { id, name: saved } = result.data;
+    setSavedFilters((all) =>
+      [...all.filter((f) => f.id !== id), { id, name: saved, filter }].sort(
+        (a, b) =>
+          a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      ),
+    );
   }
 
   const chips = chipList(filter, byId);
@@ -545,43 +549,40 @@ export function OfficerTableView({
             className={cn(inputClass(), "h-10 pl-9 lg:h-8 lg:pl-9")}
           />
         </label>
-        {table.filtersOn && (
-          <TablePanel
-            wide={tablet}
-            title="Filter"
-            open={open === "filter"}
-            onOpenChange={(o) => setOpen(o ? "filter" : null)}
-            footer={
-              <>
-                <Button variant="invisible" onClick={() => narrow(NO_FILTER)}>
-                  Clear all
-                </Button>
-                <Button variant="primary" onClick={() => setOpen(null)}>
-                  Show {found.length}{" "}
-                  {found.length === 1 ? "member" : "members"}
-                </Button>
-              </>
-            }
-            button={
-              <Button>
-                <SlidersHorizontal aria-hidden />
-                Filter
-                {chips.length > 0 && <span>{chips.length}</span>}
+        <TablePanel
+          wide={tablet}
+          title="Filter"
+          open={open === "filter"}
+          onOpenChange={(o) => setOpen(o ? "filter" : null)}
+          footer={
+            <>
+              <Button variant="invisible" onClick={() => narrow(NO_FILTER)}>
+                Clear all
               </Button>
-            }
-          >
-            <FilterPanel
-              columns={table.columns}
-              filter={filter}
-              onChange={narrow}
-              saved={savedFilters}
-              onSave={() => {
-                setOpen(null);
-                setNaming("");
-              }}
-            />
-          </TablePanel>
-        )}
+              <Button variant="primary" onClick={() => setOpen(null)}>
+                Show {found.length} {found.length === 1 ? "member" : "members"}
+              </Button>
+            </>
+          }
+          button={
+            <Button>
+              <SlidersHorizontal aria-hidden />
+              Filter
+              {chips.length > 0 && <span>{chips.length}</span>}
+            </Button>
+          }
+        >
+          <FilterPanel
+            columns={table.columns}
+            filter={filter}
+            onChange={narrow}
+            saved={table.canSaveFilters ? savedFilters : null}
+            onSave={() => {
+              setOpen(null);
+              setNaming("");
+            }}
+          />
+        </TablePanel>
         <TablePanel
           wide={tablet}
           title="Columns"
