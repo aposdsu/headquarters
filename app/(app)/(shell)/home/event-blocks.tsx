@@ -147,8 +147,10 @@ export function EventRow({
   const credit = [event.credit, spots].filter(Boolean).join(" · ");
   return (
     <li className="border-border-muted not-first:border-t">
+      {/* Not prefetched: every Home visit would load each of these event pages, each a database read. */}
       <Link
         href={`/events/${event.id}`}
+        prefetch={false}
         className="flex items-start gap-2 px-4 py-3 hover:bg-control-hover"
       >
         <span className="min-w-0 flex-1">
