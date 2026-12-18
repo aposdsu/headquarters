@@ -1,4 +1,5 @@
 import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { reachesMember, type Reacher } from "./audience.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
@@ -9,7 +10,6 @@ import {
   profileFields,
   terms,
 } from "./db/schema.ts";
-import { reachesMember, type Reacher } from "./audience.ts";
 import { memberName } from "./members/name.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 
