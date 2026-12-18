@@ -95,6 +95,7 @@ export const config = {
     "/members/:path*",
     "/members/invitations/:path*",
     "/members/import/:path*",
+    "/members/update/:path*",
     "/members/removed/:path*",
     "/members/family-tree/:path*",
     "/profile/:path*",

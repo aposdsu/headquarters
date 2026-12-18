@@ -428,9 +428,10 @@
     return frame(ctx, CH, 'google', 'Google connection', body, { lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
   };
 
-  // The admins' warning, on every page. st.which: send | cal | files | fileswrong | both (sending and calendar) | two (the files account and one other) | all
+  // The admins' warning, on every page. st.which: send | cal | files | both (sending and calendar) | two (the files account and one other) | all,
+  // and connected as the wrong account: sendwrong | calwrong | fileswrong | twowrong (2 accounts, one or both wrong) | allwrong (all 3, any wrong)
   function gWarn(which) {
-    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off.'], fileswrong: ['HQ can’t upload files.', 'The files account is connected as the wrong Google account.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts.'] }[which || 'send'];
+    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off.'], sendwrong: ['HQ can’t send email.', 'The sending account is connected as the wrong Google account. 37 emails are waiting.'], calwrong: ['HQ can’t update calendars.', 'The calendar account is connected as the wrong Google account. 5 changes are waiting.'], fileswrong: ['HQ can’t upload files.', 'The files account is connected as the wrong Google account.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts.'], twowrong: ['HQ lost its Google connection.', '2 of HQ’s accounts need reconnecting.'], allwrong: ['HQ lost its Google connection.', 'All 3 of HQ’s accounts need reconnecting.'] }[which || 'send'];
     // An admin warning is a banner under the page header, with no x: it stays until the connection is fixed (Components › Banner).
     return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1] + ' <a href="#" data-go="ch-google">Reconnect</a>');
   }
@@ -448,7 +449,8 @@
     ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 7, 'Mar 10 by System admin'],
     ['blog', 'Blog', 'Posts, the Blog page and its chapter settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
     ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
-    ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed']];
+    ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
+    ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed']];
   function fswOf(key) { return FSW.filter(function (s) { return s[0] === key; })[0] || FSW[4]; }
   function fswLabel(s, v) { return v === 2 ? U.lbl('success', 'Everyone') : v === 1 ? U.lbl('accent', 'Some people') : U.lbl('', 'Off'); }
   function fswWho(s, v) { return v === 1 ? s[4] + ' · ' + s[5] + ' people' : ''; }
