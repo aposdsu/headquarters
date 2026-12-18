@@ -19,12 +19,19 @@ import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
 import { weekRange } from "@/server/free-time";
-import { can, type Access } from "@/server/permissions/check";
+import { calendarsToEdit, listCalendars } from "@/server/calendars";
+import { editsACalendar, type Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
 import { getTerm, termForToday } from "@/server/terms";
-import type { AudienceChoice, EventValues, When } from "./event-form";
+import { audienceWords } from "../settings/chapter/calendars/who-can-see";
+import type {
+  AudienceChoice,
+  CalendarChoice,
+  EventValues,
+  When,
+} from "./event-form";
 
 // What the event form needs from the server: the choices it offers, and its
 // starting values, a new event's defaults or a saved event's fields.
@@ -174,6 +181,37 @@ export async function loadFormData(
   );
   const kinds = new Map(requirements.map((r) => [r.id, r.kind]));
 
+  // The calendars it can go on: the ones the member can edit, and, when
+  // editing, the one it's on.
+  const summaries = await listCalendars(db);
+  const seenBy = await audienceWords(
+    db,
+    summaries.filter((c) => !c.requirementId),
+  );
+  const editable = new Set(
+    (await calendarsToEdit(db, access)).map((c) => c.id),
+  );
+  const calendars: CalendarChoice[] = summaries
+    .filter(
+      (c) =>
+        !c.subscribed && (editable.has(c.id) || c.id === event?.calendarId),
+    )
+    .map((c) => {
+      const who = c.audience === "everyone" ? null : seenBy(c);
+      return {
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        requirementId: c.requirementId,
+        seenBy: who === "Executive board" ? "the executive board" : who,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const firstChapterCalendar = calendars.find((c) => !c.requirementId)?.id;
+  const startsOn = calendars.some((c) => c.requirementId)
+    ? "main"
+    : (firstChapterCalendar ?? "main");
+
   let initial: EventValues;
   if (event) {
     const credit = (rows: EventDetail["attendCredit"]) =>
@@ -205,6 +243,7 @@ export async function loadFormData(
       attendanceLimit: event.attendanceLimit,
       signUpsOpen: event.signUpsOpenAt && when(event.signUpsOpenAt),
       signUpsLock: event.signUpsLockAt && when(event.signUpsLockAt),
+      calendar: event.pickedCalendarId ?? "main",
       whoCanSee: event.whoCanSee,
       whoCanSignUp: event.whoCanSignUp,
       checkInOpens: event.checkInOpens,
@@ -244,6 +283,7 @@ export async function loadFormData(
       attendanceLimit: null,
       signUpsOpen: null,
       signUpsLock: lockPassed ? start : lockAtFive,
+      calendar: startsOn,
       whoCanSee: "everyone",
       whoCanSignUp: "everyone-who-can-see",
       checkInOpens: DEFAULT_CHECK_IN_OPENS,
@@ -266,10 +306,10 @@ export async function loadFormData(
       : null;
 
   // The Find a time tab: the map reads from this week to the last week HQ
-  // keeps busy times for, for people who can create events.
+  // keeps busy times for, for people who can edit a calendar.
   const { firstWeek, lastWeek } = await weekRange(db);
   const findTime =
-    reading && can(access, "create-events") ? { firstWeek, lastWeek } : null;
+    reading && editsACalendar(access) ? { firstWeek, lastWeek } : null;
 
   return {
     initial,
@@ -277,6 +317,7 @@ export async function loadFormData(
     findTime,
     series,
     requirements,
+    calendars,
     people,
     covers: people.length,
     audienceChoices,

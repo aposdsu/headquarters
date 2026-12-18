@@ -83,6 +83,14 @@ import {
 // and tablets have one, with the right column's sections after the details.
 
 export type Requirement = { id: string; name: string; kind: string };
+/** A calendar the event can go on; `seenBy` is null when it's for everyone. */
+export type CalendarChoice = {
+  id: string;
+  name: string;
+  color: string;
+  requirementId: string | null;
+  seenBy: string | null;
+};
 
 /** A date and a time of day: "2027-03-02" and minutes after midnight. */
 export type When = { date: string; time: number | null };
@@ -103,6 +111,8 @@ export type EventValues = {
   attendanceLimit: number | null;
   signUpsOpen: When | null;
   signUpsLock: When | null;
+  /** "main" while it follows its main requirement's calendar, or a calendar's id. */
+  calendar: string;
   whoCanSee: "everyone" | Audience;
   whoCanSignUp: "everyone-who-can-see" | Audience;
   checkInOpens: CheckInOpens;
@@ -222,9 +232,11 @@ function check(v: {
   outside: string | undefined;
   checkIn: { opens: CheckInOpens; closes: CheckInCloses } | null;
   repeatError: string | null;
+  calendarError: string | null;
 }): Errors {
   const errors: Errors = {};
   if (v.repeatError) errors.repeat = v.repeatError;
+  if (v.calendarError) errors.calendar = v.calendarError;
   if (!v.title.trim()) errors.title = "Add a title.";
   // Placeholder copy, not yet worded by the designer.
   if (v.seeEmpty) errors.whoCanSee = "Choose who can see it.";
@@ -273,11 +285,18 @@ const fieldFor = (key: string) =>
 
 type FormProps = {
   /** The event being edited; none for a new one. */
-  saved?: { id: string; title: string; cancelled: boolean };
+  saved?: {
+    id: string;
+    title: string;
+    cancelled: boolean;
+    cancellable: boolean;
+  };
   /** The event's files and photos, when editing. */
   files?: EventFile[];
   initial: EventValues;
   requirements: Requirement[];
+  /** The calendars it can go on, by name. */
+  calendars: CalendarChoice[];
   people: PickableMember[];
   /** How many members "Everyone in the chapter" is. */
   covers: number;
@@ -322,6 +341,7 @@ function FormBody({
   files = [],
   initial,
   requirements,
+  calendars,
   people,
   covers,
   audienceChoices,
@@ -381,6 +401,7 @@ function FormBody({
     typeof a === "string"
       ? []
       : [...a.accountTypeIds, ...a.groupIds, ...a.positionIds];
+  const [calendar, setCalendar] = useState(initial.calendar);
   const [seeSome, setSeeSome] = useState(initial.whoCanSee !== "everyone");
   const [seeIds, setSeeIds] = useState(() => idsOf(initial.whoCanSee));
   const [signSome, setSignSome] = useState(
@@ -492,6 +513,50 @@ function FormBody({
   // Until the organiser picks one, closing follows the event's times.
   const checkInCloses = chosenCloses ?? defaultCloses(times, checkInOpens);
   const built = buildRepeat(repeatState, start.date);
+
+  // The calendar: its main requirement's, or a chapter calendar they can edit.
+  const mainRequirement = requirements.find(
+    (r) => r.id === lists.attendCredit[0]?.requirementId,
+  );
+  const mainCalendar = calendars.find(
+    (c) => c.requirementId && c.requirementId === mainRequirement?.id,
+  );
+  const offerMain =
+    initial.calendar === "main" || calendars.some((c) => c.requirementId);
+  // The requirements whose calendars they can add events to.
+  const postable = new Set(calendars.flatMap((c) => c.requirementId ?? []));
+  const calendarOptions = [
+    ...(offerMain
+      ? [
+          {
+            value: "main",
+            label: mainRequirement
+              ? `${mainRequirement.name} (main requirement)`
+              : "Main requirement's calendar",
+          },
+        ]
+      : []),
+    ...calendars
+      .filter((c) => !c.requirementId)
+      .map((c) => ({ value: c.id, label: c.name, dot: c.color })),
+  ];
+  const picked = calendars.find((c) => c.id === calendar);
+  const calendarLine =
+    calendar === "main"
+      ? mainRequirement && `Shows on the ${mainRequirement.name} calendar.`
+      : picked &&
+        `Shows on ${picked.name}.${picked.seenBy ? ` Only ${picked.seenBy} can see it.` : ""}`;
+  // Its main requirement's calendar has to be one they can edit, unless a
+  // saved event stays where it is.
+  const staysPut =
+    saved &&
+    calendar === initial.calendar &&
+    mainRequirement?.id === initial.attendCredit[0]?.requirementId;
+  const calendarError =
+    calendar === "main" && mainRequirement && !mainCalendar && !staysPut
+      ? `You can't add events to the ${mainRequirement.name} calendar. Choose another calendar, or a main requirement whose calendar you can edit.`
+      : null;
+
   const values = {
     checkIn: checkIn ? { opens: checkInOpens, closes: checkInCloses } : null,
     title,
@@ -507,6 +572,7 @@ function FormBody({
     signEmpty: signSome && signIds.length === 0,
     outside: Object.values(outside)[0],
     repeatError: "error" in built ? built.error : null,
+    calendarError,
   };
   // Checked on save, then on each change once shown.
   const errors: Errors = checked ? { ...check(values), ...refused } : refused;
@@ -695,6 +761,7 @@ function FormBody({
       attendanceLimit: attendanceLimit.trim() ? Number(attendanceLimit) : null,
       signUpsOpen: signUpsOpen.date ? wall(signUpsOpen) : null,
       signUpsLock: signUpsLock.date ? wall(signUpsLock) : null,
+      calendarId: calendar === "main" ? null : calendar,
       whoCanSee,
       whoCanSignUp,
       ...(checkIn && { checkInOpens, checkInCloses }),
@@ -997,6 +1064,7 @@ function FormBody({
                     onChange={(rows) => setRows(list.key, rows)}
                     onAdd={(field) => (toFocus.current = field)}
                     requirements={requirements}
+                    postable={offerMain ? postable : undefined}
                     errors={errors}
                   />
                 ))}
@@ -1024,6 +1092,41 @@ function FormBody({
           <div className="flex min-w-0 flex-col gap-8">
             <section className="flex flex-col gap-4">
               <h2 className={TYPE.sectionTitle}>Who can see and sign up</h2>
+              {saved && calendarOptions.length <= 1 ? (
+                <div>
+                  <p className="font-semibold">Calendar</p>
+                  <p className="mt-1">
+                    {calendar === "main"
+                      ? (mainRequirement?.name ?? "Main requirement's calendar")
+                      : picked?.name}
+                  </p>
+                  {calendarLine && (
+                    <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+                      {calendarLine}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <Field
+                  id="event-calendar"
+                  label="Calendar"
+                  below={calendarLine || undefined}
+                  error={errors.calendar}
+                >
+                  {(props) => (
+                    <Select
+                      {...props}
+                      value={calendar}
+                      onChange={(v) => {
+                        setCalendar(v);
+                        setChanged(true);
+                      }}
+                      options={calendarOptions}
+                      error={errors.calendar}
+                    />
+                  )}
+                </Field>
+              )}
               <Field
                 id="event-whoCanSee"
                 label="Who can see it"
@@ -1261,6 +1364,7 @@ function FormBody({
                   day: format(day(initial.start.date), "EEE, MMM d"),
                   inSeries: series !== null,
                   cancelled: saved.cancelled,
+                  cancellable: saved.cancellable,
                 }}
               />
             </div>
@@ -1494,6 +1598,7 @@ function CreditList({
   onChange,
   onAdd,
   requirements,
+  postable,
   errors,
 }: {
   list: (typeof LISTS)[number];
@@ -1502,10 +1607,25 @@ function CreditList({
   /** Called with the new row's requirement field, to focus it. */
   onAdd: (fieldId: string) => void;
   requirements: Requirement[];
+  /** The requirements whose calendars they can add events to, while the main one decides the calendar. */
+  postable?: ReadonlySet<string>;
   errors: Errors;
 }) {
   const id = useId();
   const options = requirements.map((r) => ({ value: r.id, label: r.name }));
+  // The main requirement's: those whose calendars they can add events to
+  // first, then the others, which still give credit on a chapter calendar.
+  const mainOptions = postable
+    ? [
+        ...options.filter((o) => postable.has(o.value)),
+        ...options
+          .filter((o) => !postable.has(o.value))
+          .map((o) => ({
+            ...o,
+            description: "You can't add events to its calendar",
+          })),
+      ]
+    : options;
   return (
     <div role="group" aria-labelledby={`${id}-label`}>
       <p className="font-semibold">
@@ -1543,7 +1663,7 @@ function CreditList({
                       aria-label="Requirement"
                       value={row.requirementId}
                       onChange={(v) => set({ requirementId: v })}
-                      options={options}
+                      options={main ? mainOptions : options}
                       placeholder="Choose a requirement"
                       error={pick}
                     />
