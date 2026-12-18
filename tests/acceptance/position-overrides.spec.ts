@@ -71,12 +71,16 @@ test("Confirm an admin adds an override to a position and sees it listed as Adde
         .first(),
     );
     const add = dialog(page);
-    await add.getByLabel("Permission").selectOption({ label: "Edit all calendars" });
+    await add
+      .getByLabel("Permission")
+      .selectOption({ label: "Edit all calendars" });
     await click(add.getByRole("radio", { name: "Take it away" }));
     await click(add.getByRole("button", { name: "Add override" }));
     await expect(add).toBeHidden();
 
-    const row = m.getByRole("listitem").filter({ hasText: "Edit all calendars" });
+    const row = m
+      .getByRole("listitem")
+      .filter({ hasText: "Edit all calendars" });
     await expect(row).toContainText("Taken away");
     await expect(row).toContainText(/Set by .+, [A-Z][a-z]{2} \d+/);
     await shot(page, testInfo, "position-override-listed");

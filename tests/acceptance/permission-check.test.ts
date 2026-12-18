@@ -564,7 +564,8 @@ describe("An unknown permission name fails the type check", () => {
       `}`,
       ``,
     ];
-    const realLine = lines.findIndex((l) => l.includes('"edit-all-calendars"')) + 1;
+    const realLine =
+      lines.findIndex((l) => l.includes('"edit-all-calendars"')) + 1;
     const badLine =
       lines.findIndex((l) => l.includes('"not-a-permission"')) + 1;
     try {

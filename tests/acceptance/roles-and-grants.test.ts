@@ -543,7 +543,10 @@ describe("who can change roles and grants", () => {
       termId: w.spring.id,
       memberId: target.id,
     });
-    const outsider = await w.grantedOnly("edit-all-calendars", "manage-the-roster");
+    const outsider = await w.grantedOnly(
+      "edit-all-calendars",
+      "manage-the-roster",
+    );
     const actor = { memberId: outsider.id };
     const rolesBefore = await w.read.listRoles(w.db);
     const grantsBefore = await w.read.listGrants(w.db, w.spring.id);

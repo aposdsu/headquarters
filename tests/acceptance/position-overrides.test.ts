@@ -253,10 +253,9 @@ describe("listing a position's overrides", () => {
       permission: "manage-the-ledger",
       effect: "take-away",
     });
-    expect(new Date(byPermission("edit-all-calendars").setAt).getTime()).toBeCloseTo(
-      new Date("2027-02-10T20:00:00Z").getTime(),
-      -4,
-    );
+    expect(
+      new Date(byPermission("edit-all-calendars").setAt).getTime(),
+    ).toBeCloseTo(new Date("2027-02-10T20:00:00Z").getTime(), -4);
     expect(
       await w.read.listPositionOverrides(w.db, (await w.position(g.id)).id),
     ).toHaveLength(0);

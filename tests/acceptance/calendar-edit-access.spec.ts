@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { click, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
 
 // Who can edit a calendar, screens. The rules (who may create, change, cancel

@@ -441,7 +441,10 @@ test("Confirm someone with nothing beyond every member sees that said, and a sea
   const nobody = await makeMember({ lastName: `None${w.t}`, signIn: true });
   const person = await makeMember({ lastName: `Find${w.t}` });
   try {
-    const role = await w.role("Helper", ["edit-all-calendars", "share-calendars"]);
+    const role = await w.role("Helper", [
+      "edit-all-calendars",
+      "share-calendars",
+    ]);
     await w.grant(role.id, "member_id", person.id);
 
     await signIn(context, nobody.email);
