@@ -720,6 +720,130 @@ describe("Asking first", () => {
   });
 });
 
+describe("Held spots and the last hours before sign-ups close", () => {
+  const LOCK = { signUpsLock: "2027-02-11T12:00" }; // noon, 20:00Z
+
+  /** An event with one spot held for an asker; `openedAt` is when it opened. */
+  async function held(
+    w: Awaited<ReturnType<typeof world>>,
+    openedAt: string,
+    over: Record<string, unknown> = {},
+  ) {
+    const id = await w.makeEvent({ attendanceLimit: 1, ...over });
+    const [holder] = await w.fill(id, 1);
+    const [asker] = await w.join(id, [true]);
+    w.at(openedAt);
+    await w.actions.cancelEventSignUp(w.db, holder!.actor, { id });
+    return { id, asker: asker! };
+  }
+  const spotNotification = async (
+    w: Awaited<ReturnType<typeof world>>,
+    memberId: string,
+  ) => {
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "notifications", state: "everyone" })
+      .onConflictDoNothing();
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const [n] = (await w.notes(memberId, "spot-opened")) as { id: string }[];
+    return n!.id;
+  };
+  const pressAccept = async (
+    w: Awaited<ReturnType<typeof world>>,
+    memberId: string,
+    id: string,
+  ) =>
+    (await load("@root/server/actions/notifications.ts")).actOnNotification(
+      w.db,
+      { memberId },
+      { id, action: "accept-spot" },
+    );
+
+  it("Confirm the last 3 hours before sign-ups close are fixed, so with a 1.5-hour hold a spot that opens 2 hours before goes straight to the next member who chose ask me first", async () => {
+    const w = await world();
+    await w.setSetting("waitlistAskFirst", "true");
+    await w.setSetting("waitlistHoldHours", "1.5");
+    const { id, asker } = await held(w, "2027-02-11T18:00:00Z", LOCK); // 10 am
+    expect(await w.signedUp(id)).toEqual([asker.id]);
+    expect(await w.waitingIds(id)).toEqual([]);
+  });
+
+  it("Confirm with a 5-hour hold a spot that opens 4 hours before sign-ups close is held, no later than the time they close", async () => {
+    const w = await world();
+    await w.setSetting("waitlistAskFirst", "true");
+    await w.setSetting("waitlistHoldHours", "5");
+    const { id, asker } = await held(w, "2027-02-11T16:00:00Z", LOCK); // 8 am
+    expect(await w.signedUp(id)).toEqual([]);
+    const [row] = await w.waiting(id);
+    expect(row).toMatchObject({ memberId: asker.id });
+    const lock = new Date("2027-02-11T20:00:00Z").getTime();
+    expect(row!.holdUntil!.getTime()).toBeLessThanOrEqual(lock);
+    expect((await w.job(id, asker.id))!.runAt.getTime()).toBeLessThanOrEqual(
+      lock,
+    );
+  });
+
+  it("Confirm a held spot can't be accepted once its event is cancelled, by acceptSpot or by the notification's Accept spot button, and the member isn't signed up", async () => {
+    const w = await world();
+    await w.setSetting("waitlistAskFirst", "true");
+    const { id, asker } = await held(w, NINE_PM);
+    const note = await spotNotification(w, asker.id);
+    const cancelled = await w.actions.cancelEvent(w.db, w.actor, {
+      id,
+      applyTo: "this",
+    });
+    expect(cancelled.ok, text(cancelled)).toBe(true);
+
+    const direct = await w.actions.acceptSpot(w.db, asker.actor, {
+      eventId: id,
+    });
+    expect(direct.ok).toBe(false);
+    expect(direct.error).toBe("invalid-input");
+    const viaButton = await pressAccept(w, asker.id, note);
+    expect(viaButton.ok).toBe(false);
+    expect(await w.signedUp(id)).toEqual([]);
+  });
+
+  it("Confirm with the waiting-list switch off the notification's Accept spot button is refused and the member isn't signed up", async () => {
+    const w = await world();
+    await w.setSetting("waitlistAskFirst", "true");
+    const { id, asker } = await held(w, NINE_PM);
+    const note = await spotNotification(w, asker.id);
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(w.s.featureSwitches.name, "waiting-list"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const r = await pressAccept(w, asker.id, note);
+    expect(r.ok).toBe(false);
+    expect(await w.signedUp(id)).toEqual([]);
+  });
+
+  it("Confirm accepting a held spot a second time is safe: it answers ok, the member is signed up once and nothing else changes", async () => {
+    const w = await world();
+    await w.setSetting("waitlistAskFirst", "true");
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    const [holder] = await w.fill(id, 1);
+    const [asker, behind] = await w.join(id, [true, false]);
+    w.at(NINE_PM);
+    await w.actions.cancelEventSignUp(w.db, holder!.actor, { id });
+    const first = await w.actions.acceptSpot(w.db, asker!.actor, {
+      eventId: id,
+    });
+    expect(first.ok, text(first)).toBe(true);
+    const confirmed = await w.notes(asker!.id, "sign-up-confirmed");
+    const again = await w.actions.acceptSpot(w.db, asker!.actor, {
+      eventId: id,
+    });
+    expect(again.ok, text(again)).toBe(true);
+    expect(await w.signedUp(id)).toEqual([asker!.id]);
+    expect(await w.waitingIds(id)).toEqual([behind!.id]);
+    expect(await w.notes(asker!.id, "sign-up-confirmed")).toHaveLength(
+      confirmed.length,
+    );
+  });
+});
+
 describe("The waiting-list chapter settings", () => {
   // server/actions/waitlist.ts saveWaitlistSettings(db, actor, { askFirst, holdHours?, waking?: { start, end } })
   // (action "chapter-settings.waiting-list", permission "change-chapter-settings", behind
