@@ -262,7 +262,9 @@
   function labelsFor(e, o) {
     if (e.k === 'g' || e.k === 'x') return '';
     o = o || {};
-    var mine = o.past ? (e.k === 's' ? (e.d === 7 ? U.lbl('', 'Didn’t attend') : U.lbl('done', 'Attended')) : '')
+    // Past sign-ups, under every Show (DESIGN.md › Events and the calendar › List › Past sign-ups): Attended (done), Excused or Didn't attend
+    // (default) once the event closes; until then, Signed up. In the placeholder data Blood drive volunteers (the 13th) is still waiting to close.
+    var mine = o.past ? (e.k === 's' ? (e.d === 13 ? U.lbl('accent', 'Signed up') : e.d === 14 ? U.lbl('', 'Excused') : e.d === 7 ? U.lbl('', 'Didn’t attend') : U.lbl('done', 'Attended')) : '')
       : (e.k === 's' ? (evOf(e).my === 'checkedin' ? U.lbl('success', 'Checked in') : U.lbl('accent', 'Signed up')) : '') + (e.waiting ? U.lbl('attention', 'Waiting list') : '') + (e.full ? U.lbl('', 'Full') : '');
     if (e.k === 'p') return U.lbl('attention', 'Waiting for approval');
     return (e.cancelled ? U.lbl('danger', 'Cancelled') : '') + (e.clash ? U.lbl('attention', 'Clash') : '') + mine + credits(e);
