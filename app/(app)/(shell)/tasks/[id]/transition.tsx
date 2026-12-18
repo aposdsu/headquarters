@@ -90,8 +90,7 @@ export function completeWords(h: Transition) {
   const gets = `${andList(incoming)} ${incoming.length === 1 ? "gets" : "get"}`;
   const description = outgoing.length
     ? `${andList(outgoing)} ${outgoing.length === 1 ? "loses" : "lose"} ${h.position.name}'s permissions now, and ${gets} them, before ${h.to.name} starts. This is recorded in the audit log.`
-    : // Placeholder copy, not yet worded by the designer: everyone holding it now stays on.
-      `${gets} ${h.position.name}'s permissions now, before ${h.to.name} starts. This is recorded in the audit log.`;
+    : `${gets} ${h.position.name}'s permissions now, before ${h.to.name} starts. Nobody loses theirs. This is recorded in the audit log.`;
   return {
     title: `Complete the hand-over without ${andList(namesOf(without))}?`,
     description,
@@ -199,10 +198,9 @@ export function TransitionTask({
           {h.state === "closed" && (
             <p className={cn("text-fg-muted", TYPE.small)}>
               {h.from.name} ended before the hand-over was done.{" "}
-              {h.people.outgoing.length > 0 &&
-                `${andList(h.people.outgoing.map((p) => `${p.name}'s`))} permissions ended on ${day(h.from.endsOn)}; `}
-              {andList(h.people.incoming.map((p) => `${p.name}'s`))} start on{" "}
-              {day(h.to.startsOn)}.
+              {h.people.outgoing.length > 0
+                ? `${andList(h.people.outgoing.map((p) => `${p.name}'s`))} permissions ended on ${day(h.from.endsOn)}; ${andList(h.people.incoming.map((p) => `${p.name}'s`))} start on ${day(h.to.startsOn)}.`
+                : `${andList(h.people.incoming.map((p) => `${p.name}'s`))} permissions start on ${day(h.to.startsOn)}.`}
             </p>
           )}
         </>
