@@ -316,6 +316,7 @@ export async function loadFormData(
     defaultEnds,
     findTime,
     series,
+    chairsCanEdit: access.chairsCanEdit,
     requirements,
     calendars,
     people,

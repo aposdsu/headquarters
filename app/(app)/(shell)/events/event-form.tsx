@@ -316,6 +316,8 @@ type FormProps = {
   uploadSettings: UploadSettings;
   /** Whether the check-in switch is on for this member. */
   checkIn: boolean;
+  /** The chapter lets an event's organiser and chairs edit it. */
+  chairsCanEdit: boolean;
   /** The date a new series ends on to start with: the last day of the term. */
   defaultEnds: string;
   /** The weeks the Find a time tab can show; none when the tab isn't offered. */
@@ -352,6 +354,7 @@ function FormBody({
   timeZoneLabel,
   uploadSettings,
   checkIn,
+  chairsCanEdit,
   defaultEnds,
   findTime,
   series,
@@ -1243,7 +1246,11 @@ function FormBody({
                 id="event-chairs"
                 label="Event chairs"
                 optional
-                hint="Chairs can edit the event, run check-in, add guests and close it."
+                hint={
+                  chairsCanEdit
+                    ? "Chairs can edit the event, run check-in, add guests and close it."
+                    : "Chairs run check-in, add guests and close the event."
+                }
               >
                 {() => (
                   <MemberPicker
