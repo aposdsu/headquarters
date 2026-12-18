@@ -338,6 +338,11 @@ test("Confirm the requirement choices leave out a percentage and a requirement t
   await expect(
     page.getByRole("option", { name: new RegExp(good) }).first(),
   ).toBeEnabled();
+  // Close the list so the page's accessibility check runs on the form, not the open list.
+  if (!isNative) {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+  }
 });
 
 test("Confirm chair credit chosen stays hidden while the setting is off and comes back when it is turned on again", async ({
