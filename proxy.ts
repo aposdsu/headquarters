@@ -6,6 +6,7 @@ import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
 import { eventsGate } from "@/server/events-gate";
 import { featureGate } from "@/server/features/gate";
+import { groupEmailGate } from "@/server/group-email-gate";
 import { NOTIFICATION_GONE } from "@/server/notifications/model";
 import { requirementsGate } from "@/server/requirements-gate";
 import { systemGate } from "@/server/system-gate";
@@ -65,15 +66,17 @@ async function route(request: NextRequest): Promise<Response> {
 
   // Test-only pages, switched-off features, the system admin's pages for
   // chapter accounts, a requirement's pages for members who can't set
-  // requirements, and an event's pages for members who may not see it answer
-  // 404 before they render.
+  // requirements, an event's pages for members who may not see it, and a
+  // group email's page for members who can't email a group answer 404 before
+  // they render.
   if (
     system === "not-found" ||
     pathname === NOTIFICATION_GONE ||
     (await featureGate(pathname, request.headers)) === "not-found" ||
     (await requirementsGate(pathname, request.headers)) === "not-found" ||
     (await eventsGate(request.method, pathname, request.headers)) ===
-      "not-found"
+      "not-found" ||
+    (await groupEmailGate(pathname, request.headers)) === "not-found"
   ) {
     // Next's own not-found route: it renders app's not-found page. It isn't a
     // documented rewrite target, but the switches-off e2e spec checks the 404,
@@ -142,6 +145,7 @@ export const config = {
     "/store/:path*",
     "/files/:path*",
     "/leaderboards/:path*",
+    "/group-email/:path*",
     "/tasks/:path+",
     "/tasks/:part/form/:path*",
     "/tasks/:part/answer/:path*",

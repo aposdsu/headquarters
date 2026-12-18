@@ -338,6 +338,13 @@ export const FEATURES = [
     paths: ["/reports"],
   },
   {
+    name: "group-email",
+    label: "Group email",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Writing one email to chosen members, and the emails sent",
+    paths: ["/group-email"],
+  },
+  {
     name: "leaderboards",
     label: "Leaderboards",
     covers:
