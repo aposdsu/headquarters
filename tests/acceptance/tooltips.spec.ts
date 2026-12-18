@@ -6,6 +6,7 @@ import {
   expectInfoButton,
   expectNextTo,
   expectShown,
+  leaveUntil,
   tabTo,
 } from "./tooltip-helpers";
 
@@ -78,8 +79,7 @@ test.describe("signed in", () => {
     await expect(tooltip).toBeVisible();
     await expectShown(page, "Collapse sidebar");
     await shot(page, testInfo, "icon-button-tooltip-hover");
-    await page.mouse.move(0, 0);
-    await expect(tooltip).toHaveCount(0);
+    await leaveUntil(page, async () => (await tooltip.count()) === 0);
     await expectShown(page, "Collapse sidebar", false);
 
     await tabTo(page, collapse);

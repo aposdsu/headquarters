@@ -102,6 +102,24 @@ export async function expectNextTo(before: Locator, after: Locator) {
 }
 
 /**
+ * Moves the pointer off the control until `gone` holds. A tooltip you can
+ * hover stays open until the pointer moves again after leaving its trigger,
+ * which a person's hand always does and one jump to a corner doesn't.
+ */
+export async function leaveUntil(page: Page, gone: () => Promise<boolean>) {
+  let step = 0;
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.move(4 * (step++ % 2), 0);
+        return gone();
+      },
+      { message: "the tooltip closes once the pointer has left" },
+    )
+    .toBe(true);
+}
+
+/**
  * Walks one info button through every rule above. `outside` is a page title or
  * other plain text away from the button: a click on it must close the popover
  * without doing anything else.
@@ -129,8 +147,7 @@ export async function expectInfoButton(
     await expectShown(page, text);
     await expect(tooltip).toBeAttached();
     await expect(button).toHaveAccessibleDescription(description);
-    await page.mouse.move(0, 0);
-    await expectShown(page, text, false);
+    await leaveUntil(page, async () => (await findShown(page, text)) === null);
   }
 
   // Keyboard focus shows it, and a screen reader reads it with the button.
