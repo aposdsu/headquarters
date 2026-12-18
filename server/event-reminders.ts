@@ -135,9 +135,15 @@ function reminderWording(
   const twoHours = !!at && event.startsAt.getTime() - at.getTime() <= 2 * HOUR;
   const time = formatChapterTime(event.startsAt, timeZone, "h:mm a");
   const place = event.locations.find((l) => l.text.trim())?.text.trim();
-  const placeText = !place
-    ? ""
-    : `, ${linkKind(place) ? `on ${linkKind(place)}` : `at ${place}`}`;
+  const link = place ? linkKind(place) : null;
+  // A call link reads as its service; a link to no known service is just online.
+  // Placeholder copy, not yet worded by the designer.
+  const where = link
+    ? link === "Link"
+      ? "online"
+      : `on ${link}`
+    : `at ${place}`;
+  const placeText = place ? `, ${where}` : "";
   const title = event.title;
 
   // An all-day event has no time of day to give.
