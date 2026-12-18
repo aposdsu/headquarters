@@ -20,6 +20,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { loadAccounts } from "../dues.ts";
+import { scheduleDuesReminder } from "../dues-reminders.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
 import { termForToday } from "../terms.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
@@ -198,6 +199,7 @@ export const setDues = defineAction({
         affected.map((m) => m.id),
       );
     }
+    await scheduleDuesReminder(tx, { id: term.id, dueOn: input.dueOn });
     return term;
   },
   audit: (_input, term) => ({
