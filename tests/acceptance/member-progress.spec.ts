@@ -22,6 +22,7 @@ import {
   THIS_TERM,
 } from "./roster-helpers";
 import { needsDatabase, shot } from "./shell-helpers";
+import { expectInfoButton, expectNextTo } from "./tooltip-helpers";
 
 // A member's progress, screens: the "My progress" box on Home and the
 // "Progress" section of Requirements (/tasks). The rules (this term, year and
@@ -42,6 +43,11 @@ import { needsDatabase, shot } from "./shell-helpers";
 // officer's change, a summary like "1 behind" beside the heading, and the one
 // muted row "You don't owe any requirements this term." for a member who owes
 // nothing. Rows are found by their text inside the page's main area.
+//
+// Two info buttons explain terms on these rows: "About Adjusted" after the
+// marker, and "About needed by now" after the "needed by now" figure. The
+// figure shows on another member's row (an officer's view of a profile), where
+// the member's own row says what is left to sign up for instead.
 
 needsDatabase();
 
@@ -368,4 +374,55 @@ test("Confirm an officer sees the same line on a member's profile", async ({
   await expect(
     MAIN(page).getByText("This year 24h 30m · All time 24h 30m"),
   ).toBeVisible();
+});
+
+test("Confirm the Adjusted marker's info button explains itself on hover, focus, click and Enter, and closes on Escape or a click outside", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp({
+    target: 6000,
+    credit: 120,
+    override: { amount: 60, reason: `Family emergency ${tag()}` },
+  });
+  await signIn(context, s.member.email);
+  await page.goto("/tasks");
+  const main = MAIN(page);
+  const button = main.getByRole("button", {
+    name: "About Adjusted",
+    exact: true,
+  });
+  await expectNextTo(main.getByText("Adjusted"), button);
+  await expectInfoButton(page, testInfo, {
+    button,
+    text: "Changed for this term by the requirement's owner.",
+    shotName: "about-adjusted",
+    outside: main.getByRole("heading", { name: "Progress" }),
+  });
+});
+
+test("Confirm an officer looking at a member's progress sees an info button after the needed by now figure that explains it", async ({
+  context,
+  page,
+}, testInfo) => {
+  // One minute short of 10,000h is on pace on any day of the term (the clock
+  // can't be pinned here): it is behind only in the last seconds of the term's
+  // last day, and the figure shows on a row that isn't met.
+  const s = await setUp({ target: 600_000, credit: 599_999 });
+  const officer = await officerWith("set-requirements");
+  await signIn(context, officer.email);
+  await page.goto(`/members/${s.member.id}`);
+  const main = MAIN(page);
+  await expect(main.getByText(s.name, { exact: true })).toBeVisible();
+  const button = main.getByRole("button", {
+    name: "About needed by now",
+    exact: true,
+  });
+  await expectNextTo(main.getByText(/needed by now/), button);
+  await expectInfoButton(page, testInfo, {
+    button,
+    text: "Where you'd be if you spread this term's required amount evenly over the term.",
+    shotName: "about-needed-by-now",
+    outside: page.getByRole("heading", { level: 1 }),
+  });
 });

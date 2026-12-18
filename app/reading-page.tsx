@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { LogoMark } from "@/components/logo-mark";
 import { readingPage } from "@/lib/reading-page";
 
-// Shared layout for the plain reading pages (About, Privacy notice).
+// Shared layout for the plain reading pages (About, Privacy notice, Help).
 
 type File = Parameters<typeof readingPage>[0];
 
@@ -13,7 +13,14 @@ export function readingMetadata(file: File): Metadata {
   return { title: title.includes(appName) ? title : `${title} · ${appName}` };
 }
 
-export function ReadingPage({ file }: { file: File }) {
+export function ReadingPage({
+  file,
+  className,
+}: {
+  file: File;
+  /** Extra styling for one page's text, after "reading-text". */
+  className?: string;
+}) {
   const { appName, html, footerHtml } = readingPage(file);
   const padding = "px-4 md:px-6 lg:px-8";
   const column = `mx-auto w-full max-w-[720px] ${padding}`;
@@ -35,7 +42,7 @@ export function ReadingPage({ file }: { file: File }) {
       </header>
       <main className={`${column} pt-4 md:pt-6 lg:pt-8`}>
         <article
-          className="reading-text"
+          className={className ? `reading-text ${className}` : "reading-text"}
           dangerouslySetInnerHTML={{ __html: html }}
         />
         {footerHtml && (
