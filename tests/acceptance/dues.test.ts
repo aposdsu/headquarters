@@ -685,7 +685,8 @@ describe("Showing which charge each payment was for", () => {
 });
 
 describe("A change can't leave a charge with less than has been paid toward it", () => {
-  const USUAL = "Jordan Lee has paid $50.00 toward these. Remove a payment first.";
+  const USUAL =
+    "Jordan Lee has paid $50.00 toward these. Remove a payment first.";
 
   it("Confirm lowering the account type's dues below what's been paid toward them is refused, even while the member owes a fee", async () => {
     const { w, jordan } = await duesAndFee();
