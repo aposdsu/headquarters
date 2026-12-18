@@ -4,7 +4,12 @@
 // so only the test about setting dues drives that form.
 import { getDb } from "../../server/db/index.ts";
 import { setDues } from "../../server/actions/dues.ts";
-import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
+import {
+  accountTypes,
+  grants,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
 import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 
 export { THIS_TERM, makeAccountType, makeMember, tag };
@@ -42,4 +47,20 @@ export async function arrangeDues(
     },
   );
   if (!r.ok) throw new Error(`Setting dues failed: ${JSON.stringify(r)}`);
+}
+
+/**
+ * An account type with its plural name, building on another when given, since
+ * the dues screens use both names ("Same as Active", "from Actives").
+ */
+export async function makeNamedType(
+  name: string,
+  plural: string,
+  buildsOnId?: string,
+) {
+  const [row] = await getDb()
+    .insert(accountTypes)
+    .values({ name, pluralName: plural, buildsOnId })
+    .returning({ id: accountTypes.id });
+  return { id: row!.id, name, plural };
 }
