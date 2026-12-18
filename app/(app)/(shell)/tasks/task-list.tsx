@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, CircleCheck, Zap } from "lucide-react";
+import { ArrowRightLeft, ChevronRight, CircleCheck, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -15,7 +15,8 @@ import { STATE_LABEL } from "./state-label";
 
 // The Tasks section of Requirements: To do, Done and Closed, each a box of
 // task rows. A row's checkbox ticks the task off at once, with Undo; the rest
-// of the row opens the task.
+// of the row opens the task. The dues task ticks itself off and a hand-over
+// is done on its own page, so neither row has a checkbox.
 
 export type TaskRowView = {
   id: string;
@@ -25,6 +26,8 @@ export type TaskRowView = {
   state: TaskState;
   /** Ticks itself off, so its row has no checkbox. */
   auto?: boolean;
+  /** A position's hand-over, done on its page, so its row has no checkbox. */
+  handOver?: boolean;
 };
 
 type TabValue = "todo" | "done" | "closed";
@@ -100,6 +103,8 @@ export function TaskTabs({
               lead={
                 t.auto ? (
                   <AutoLead done={t.state === "done"} />
+                ) : t.handOver ? (
+                  <HandOverLead done={t.state === "done"} />
                 ) : (
                   <Checkbox
                     label={t.title}
@@ -117,14 +122,34 @@ export function TaskTabs({
   );
 }
 
+function DoneCheck() {
+  return (
+    <CircleCheck role="img" aria-label="Done" className="size-4 text-done-fg" />
+  );
+}
+
 /** A task done automatically: its mark, or a check once it's done. */
 function AutoLead({ done }: { done: boolean }) {
   return done ? (
-    <CircleCheck role="img" aria-label="Done" className="size-4 text-done-fg" />
+    <DoneCheck />
   ) : (
     <Zap
       role="img"
       aria-label="Done automatically"
+      className="size-4 text-fg-muted"
+    />
+  );
+}
+
+/** A hand-over, done on its page: its mark, or a check once it's done. */
+function HandOverLead({ done }: { done: boolean }) {
+  return done ? (
+    <DoneCheck />
+  ) : (
+    // Placeholder mark and label until the design names them.
+    <ArrowRightLeft
+      role="img"
+      aria-label="Done on its page"
       className="size-4 text-fg-muted"
     />
   );
