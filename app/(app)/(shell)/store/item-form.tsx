@@ -369,13 +369,10 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
             </Field>
           ) : (
             <>
-              <span id="sizes-label" className="block font-semibold">
-                Sizes and prices
-              </span>
-              <ul
-                aria-labelledby="sizes-label"
-                className="mt-2 rounded-md border border-border-default bg-canvas"
-              >
+              {/* Not the list's label: each row's own "Size" and "Price"
+                  fields name what they are. */}
+              <span className="block font-semibold">Sizes and prices</span>
+              <ul className="mt-2 rounded-md border border-border-default bg-canvas">
                 {rows.map((r, i) => (
                   <li
                     key={r.key}
