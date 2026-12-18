@@ -19,6 +19,7 @@ import {
   terms,
 } from "./db/schema.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
+import type { WhoState } from "../lib/whos-done.ts";
 import { can, type Access } from "./permissions/check.ts";
 import {
   readOptions,
@@ -448,9 +449,14 @@ export type WhoRow = {
   /** Their account type in the task's term, the table's Member status. */
   status: string | null;
   doneAt: Date | null;
+  state: WhoState;
 };
 
-/** Everyone a task is for, with when each did it, by name. */
+/**
+ * Everyone a task is for, with when each did it and where they stand today,
+ * by name. Someone who sent a form's answers waits for approval, even after
+ * the due date: they did their part.
+ */
 export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
   const who = await reachedMembers(
     db,
@@ -458,7 +464,7 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
     task.termId,
   );
   if (who.length === 0) return [];
-  const [names, done, typed] = await Promise.all([
+  const [names, done, typed, submitted, today] = await Promise.all([
     loadMemberNames(db, who),
     db
       .select({
@@ -483,9 +489,28 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
           inArray(memberAccountTypes.memberId, who),
         ),
       ),
+    db
+      .select({
+        memberId: taskSubmissions.memberId,
+        state: taskSubmissions.state,
+      })
+      .from(taskSubmissions)
+      .where(eq(taskSubmissions.taskId, task.id)),
+    taskToday(db),
   ]);
   const doneBy = new Map(done.map((d) => [d.memberId, d.doneAt]));
   const typeOf = new Map(typed.map((t) => [t.memberId, t.name]));
+  const sent = new Map(submitted.map((s) => [s.memberId, s.state]));
+  const stateOf = (id: string): WhoState =>
+    doneBy.has(id)
+      ? "done"
+      : sent.get(id) === "submitted"
+        ? "waiting-for-approval"
+        : sent.get(id) === "sent-back"
+          ? "sent-back"
+          : today > task.dueOn
+            ? "overdue"
+            : "not-yet-due";
   return who
     .flatMap((id) => {
       const member = names.get(id);
@@ -495,6 +520,7 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
               member,
               status: typeOf.get(id) ?? null,
               doneAt: doneBy.get(id) ?? null,
+              state: stateOf(id),
             },
           ]
         : [];
