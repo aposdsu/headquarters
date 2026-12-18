@@ -32,6 +32,7 @@ import {
   type Standing,
 } from "../progress.ts";
 import {
+  listSavedReports,
   refuseHidden,
   reportData,
   runReport,
@@ -461,15 +462,12 @@ export const downloadCustomReport = defineAction({
   feature: "report-builder",
   run: async ({ tx, actor, input }) => {
     const definition: Definition = input.definition;
-    const [report, { timeZone }] = await Promise.all([
-      runReport(tx, await loadAccess(tx, actor.memberId), definition),
-      getChapterSettings(tx),
-    ]);
+    const access = await loadAccess(tx, actor.memberId);
+    const report = await runReport(tx, access, definition);
+    const { timeZone } = await getChapterSettings(tx);
+    // Only a report the actor may open lends the file's entry its name.
     const [saved] = input.reportId
-      ? await tx
-          .select({ name: savedReports.name })
-          .from(savedReports)
-          .where(eq(savedReports.id, input.reportId))
+      ? await listSavedReports(tx, access, input.reportId)
       : [];
     return {
       fileName: `${definition.subject}-${chapterToday(timeZone)}.csv`,
@@ -479,13 +477,13 @@ export const downloadCustomReport = defineAction({
           report.columns.map((c) => row.cells[c.key]?.text ?? ""),
         ),
       ]),
-      name: saved?.name,
+      saved: saved && { id: saved.id, name: saved.name },
     };
   },
-  audit: (input, result) => ({
+  audit: (_input, result) => ({
     summary: "Downloaded a custom report",
     recordType: "report",
-    recordId: input.reportId ?? "custom",
-    recordName: result.name ?? "Custom report",
+    recordId: result.saved?.id ?? "custom",
+    recordName: result.saved?.name ?? "Custom report",
   }),
 });
