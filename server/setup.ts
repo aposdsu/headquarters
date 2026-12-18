@@ -19,6 +19,8 @@ import { timeZoneSummary } from "../lib/time-zones.ts";
 
 /** chapter_settings rows the checklist keeps: the Treasurer position's id, and when setup was finished (ISO 8601). */
 export const TREASURER_ROW = "treasurerPositionId";
+/** The President position's id, which is optional. */
+export const PRESIDENT_ROW = "presidentPositionId";
 export const FINISHED_ROW = "setupFinishedAt";
 /** chapter_settings row holding the starter Chair role's id, since admins can rename or delete roles. */
 export const CHAIR_ROW = "chairRoleId";
@@ -81,23 +83,33 @@ export async function chairRoleId(db: Database): Promise<string | null> {
 }
 
 /**
- * The group marked as the executive board and the position chosen as
- * Treasurer, each null when none is, or when the chosen one was deleted. The
- * Treasurer is only ever the one picked, never found by a position's title.
+ * The group marked as the executive board and the positions chosen as
+ * Treasurer and President, each null when none is, or when the chosen one was
+ * deleted. A position is only ever the one picked, never found by its title.
  */
 export async function leaders(
   db: Database,
   groups?: GroupRow[],
-): Promise<{ board: Named | null; treasurer: Named | null }> {
+): Promise<{
+  board: Named | null;
+  treasurer: Named | null;
+  president: Named | null;
+}> {
   const all = groups ?? (await listGroups(db, null));
-  const chosen = await row(db, TREASURER_ROW);
+  const [treasurerId, presidentId] = await Promise.all([
+    row(db, TREASURER_ROW),
+    row(db, PRESIDENT_ROW),
+  ]);
   const board = all.find((g) => g.isExecutiveBoard);
-  const treasurer = all
-    .flatMap((g) => g.positions)
-    .find((p) => p.id === chosen);
+  const positions = all.flatMap((g) => g.positions);
+  const named = (id: string | undefined) => {
+    const found = positions.find((p) => p.id === id);
+    return found ? { id: found.id, name: found.name } : null;
+  };
   return {
     board: board ? { id: board.id, name: board.name } : null,
-    treasurer: treasurer ? { id: treasurer.id, name: treasurer.name } : null,
+    treasurer: named(treasurerId),
+    president: named(presidentId),
   };
 }
 

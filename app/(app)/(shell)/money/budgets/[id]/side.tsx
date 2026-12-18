@@ -62,14 +62,16 @@ export function BudgetSide({
   budget: b,
   spentCents,
   holderLink,
+  choices,
   keeps,
 }: {
   budget: EditedBudget;
   spentCents: number;
   holderLink: string | null;
-  /** For whoever keeps the ledger. */
+  /** For whoever may choose who sees it. */
+  choices: BudgetChoices | null;
+  /** For whoever keeps the ledger, who always has the choices too. */
   keeps: {
-    choices: BudgetChoices;
     termId: string;
     categories: string[];
     today: string;
@@ -119,7 +121,7 @@ export function BudgetSide({
           <dt className="text-fg-muted">Who can see this</dt>
           <dd>
             {capital(seenBy(b))}
-            {keeps && (
+            {choices && (
               <>
                 {" "}
                 <button
@@ -150,16 +152,18 @@ export function BudgetSide({
             budgets={keeps.options}
             spendingOn={b.id}
           />
-          <BudgetDialog
-            open={dialog === "edit" || dialog === "audience"}
-            onOpenChange={(o) => !o && setDialog(null)}
-            choices={keeps.choices}
-            termId={keeps.termId}
-            budget={b}
-            mode={dialog === "audience" ? "audience" : "edit"}
-            key={dialog === "audience" ? "audience" : "edit"}
-          />
         </>
+      )}
+      {choices && (
+        <BudgetDialog
+          open={dialog === "edit" || dialog === "audience"}
+          onOpenChange={(o) => !o && setDialog(null)}
+          choices={choices}
+          termId={keeps?.termId ?? ""}
+          budget={b}
+          mode={dialog === "audience" ? "audience" : "edit"}
+          key={dialog === "audience" ? "audience" : "edit"}
+        />
       )}
     </>
   );

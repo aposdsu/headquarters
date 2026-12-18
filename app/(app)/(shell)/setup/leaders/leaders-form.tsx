@@ -7,35 +7,67 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { within15s } from "@/lib/utils";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
-
-type Group = {
-  id: string;
-  name: string;
-  positions: { id: string; name: string }[];
-};
+import {
+  PositionFields,
+  useBudgetAccessConfirm,
+  type PositionGroup,
+  type Positions,
+} from "./positions";
 
 type Errors = { groupId?: string; positionId?: string };
 
 export function LeadersForm({
   groups,
+  finished,
   ...saved
 }: {
-  groups: Group[];
+  groups: PositionGroup[];
+  /** Setup is finished, so a change to who sees every budget is asked first. */
+  finished: boolean;
   groupId: string;
   positionId: string;
+  presidentPositionId: string;
 }) {
   const router = useRouter();
   const [groupId, setGroupId] = useState(saved.groupId);
-  const [positionId, setPositionId] = useState(saved.positionId);
+  const [chosen, setChosen] = useState<Positions>({
+    treasurer: saved.positionId,
+    president: saved.presidentPositionId,
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+
+  function failed() {
+    // Placeholder copy, not yet worded by the designer.
+    toast.error("Couldn't save your changes. Try again.");
+    setSaving(false);
+  }
+
+  async function write() {
+    try {
+      const result = await within15s(
+        choose({
+          groupId,
+          positionId: chosen.treasurer,
+          presidentPositionId: chosen.president || null,
+        }),
+      );
+      if (!result.ok) throw new Error(result.error);
+      toast.success("Saved.");
+      router.push("/setup");
+    } catch {
+      failed();
+    }
+  }
+
+  const access = useBudgetAccessConfirm(write);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     const found: Errors = {
       groupId: groupId ? undefined : "Choose a group.",
-      positionId: positionId ? undefined : "Choose a position.",
+      positionId: chosen.treasurer ? undefined : "Choose a position.",
     };
     setErrors(found);
     const first = (["groupId", "positionId"] as const).find((k) => found[k]);
@@ -44,15 +76,15 @@ export function LeadersForm({
       return;
     }
     setSaving(true);
+    if (!finished) return write();
     try {
-      const result = await within15s(choose({ groupId, positionId }));
-      if (!result.ok) throw new Error(result.error);
-      toast.success("Saved.");
-      router.push("/setup");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+      await access.ask(chosen, {
+        treasurer: saved.positionId,
+        president: saved.presidentPositionId,
+      });
       setSaving(false);
+    } catch {
+      failed();
     }
   }
 
@@ -81,34 +113,12 @@ export function LeadersForm({
             </select>
           )}
         </Field>
-        <Field
-          id="positionId"
-          label="Treasurer"
-          hint="This position manages dues and fees."
+        <PositionFields
+          groups={groups}
+          value={chosen}
+          onChange={setChosen}
           error={errors.positionId}
-        >
-          {(props) => (
-            <select
-              {...props}
-              className={fieldClass(errors.positionId)}
-              value={positionId}
-              onChange={(e) => setPositionId(e.target.value)}
-            >
-              <option value="">Choose a position</option>
-              {groups
-                .filter((g) => g.positions.length > 0)
-                .map((g) => (
-                  <optgroup key={g.id} label={g.name}>
-                    {g.positions.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-            </select>
-          )}
-        </Field>
+        />
       </div>
       <FormButtons
         submit="Save"
@@ -116,6 +126,7 @@ export function LeadersForm({
         busyLabel="Saving…"
         onCancel={() => router.push("/setup")}
       />
+      {access.dialog}
     </form>
   );
 }

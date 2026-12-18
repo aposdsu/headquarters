@@ -214,9 +214,16 @@ export const deleteCredit = defineAction({
     if (!found) throw new NotFound("That credit");
     if (found.memberId === actor.memberId) throw new Forbidden();
     const r = await currentRequirement(tx, found.requirementId);
+    // Credit from an event goes only by reopening the event.
     const [deleted] = await tx
       .delete(credits)
-      .where(and(eq(credits.id, input.id), eq(credits.termId, r.termId)))
+      .where(
+        and(
+          eq(credits.id, input.id),
+          eq(credits.termId, r.termId),
+          eq(credits.source, "hand"),
+        ),
+      )
       .returning({ id: credits.id, memberId: credits.memberId });
     if (!deleted) throw new NotFound("That credit in the current term");
     const memberName =
