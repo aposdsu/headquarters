@@ -59,6 +59,9 @@ import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
 import { saveFilter as saveFilterAction, saveRows, saveView } from "./actions";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
+import { DownloadCsvButton } from "@/components/download-csv-button";
+import { ImportMenu } from "../import-menu";
+import { downloadList } from "../update/actions";
 import { ColumnsPanel } from "./columns-panel";
 import { FilterPanel, signedInLabel } from "./filter-panel";
 import { GraduateDialog } from "./graduate-dialog";
@@ -79,6 +82,8 @@ export function OfficerTableView({
   invitations,
   removed,
   now,
+  canUpdate,
+  canDownload,
 }: {
   table: OfficerTable;
   /** The officer's own member id. */
@@ -94,6 +99,9 @@ export function OfficerTableView({
   removed: number | null;
   /** The server's time, for "in the last 30 days". */
   now: number;
+  /** Whether "Update members from HQ's list" is offered. */
+  canUpdate: boolean;
+  canDownload: boolean;
 }) {
   const router = useRouter();
   const tablet = useMedia(TABLET_UP);
@@ -467,46 +475,46 @@ export function OfficerTableView({
       <h2 className={TYPE.sectionTitle}>
         {found.length === 1 ? "1 member" : `${found.length} members`}
       </h2>
-      {canEdit && tablet && (
-        <Button
-          className="ml-auto"
-          onClick={() => {
-            setSelected(new Set());
-            setEditing(true);
-          }}
-        >
-          <Pencil aria-hidden />
-          Edit table
-        </Button>
-      )}
+      <div className="ml-auto flex gap-2">
+        {canDownload && tablet && (
+          <DownloadCsvButton
+            download={() =>
+              downloadList({
+                memberIds: found.map((m) => m.id),
+                columns: chosen,
+              })
+            }
+          />
+        )}
+        {canEdit && tablet && (
+          <Button
+            onClick={() => {
+              setSelected(new Set());
+              setEditing(true);
+            }}
+          >
+            <Pencil aria-hidden />
+            Edit table
+          </Button>
+        )}
+      </div>
     </>
   );
 
-  const actions = invitations && (
+  const actions = (invitations || canUpdate) && (
     <>
-      <Link
-        href="/members/import"
-        aria-label="Import"
-        className={cn(buttonClass("default", "icon"), "md:hidden")}
-      >
-        <Upload aria-hidden />
-      </Link>
-      <Link
-        href="/members/import"
-        className={cn(buttonClass("default"), "hidden md:inline-flex")}
-      >
-        <Upload aria-hidden />
-        Import
-      </Link>
-      <Button
-        variant="primary"
-        aria-label="Invite someone"
-        onClick={() => setInviting(true)}
-        className="max-md:size-10 max-md:px-0"
-      >
-        <UserPlus aria-hidden className="md:hidden" />
-        <span className="max-md:hidden">Invite someone</span>
-      </Button>
+      <ImportMenu add={!!invitations} update={canUpdate} />
+      {invitations && (
+        <Button
+          variant="primary"
+          aria-label="Invite someone"
+          onClick={() => setInviting(true)}
+          className="max-md:size-10 max-md:px-0"
+        >
+          <UserPlus aria-hidden className="md:hidden" />
+          <span className="max-md:hidden">Invite someone</span>
+        </Button>
+      )}
     </>
   );
 

@@ -138,10 +138,16 @@ export const FEATURES = [
     label: "Invitations",
     covers:
       "Inviting by email, importing a spreadsheet, and accepting an invitation",
-    // The first two sit under the roster's "/members"; the longer path wins.
+    // The first three sit under the roster's "/members"; the longer path wins.
     // The other two are the invited person's: the link's page, which they
     // open signed out, and onboarding.
-    paths: ["/members/invitations", "/members/import", "/invite", "/welcome"],
+    paths: [
+      "/members/invitations",
+      "/members/import",
+      "/members/update",
+      "/invite",
+      "/welcome",
+    ],
     signedOut: true,
   },
   {

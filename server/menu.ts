@@ -485,7 +485,7 @@ const SETTINGS_FORMS: readonly Page[] = [
  */
 const WAY_BACK: readonly { from: string | RegExp; to: Page }[] = [
   {
-    from: "/members/import",
+    from: /^\/members\/(import|update)$/,
     to: { label: "Membership", href: "/members/manage" },
   },
   // Officers make and follow tasks from Manage requirements, not from the
