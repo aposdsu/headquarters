@@ -22,10 +22,10 @@ export const changeChapterSettings = defineAction({
   run: async ({ tx, input }) => {
     const entries = Object.entries(input) as [
       ChapterSettingName,
-      string | boolean | null,
+      string | boolean | number | null,
     ][];
     const cleared = entries.filter(([, v]) => v === null).map(([k]) => k);
-    // Saved as text, a yes-or-no setting as "true" or "false".
+    // Saved as text: a yes-or-no setting as "true" or "false", a number as its digits.
     const saved = entries.flatMap(([name, value]) =>
       value === null ? [] : [{ name, value: String(value) }],
     );

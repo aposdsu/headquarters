@@ -47,6 +47,8 @@ export type ChapterSettings = {
   closeNeedsApproval: boolean;
   /** Organisers can give chosen chairs extra credit, given at the close. */
   chairCredit: boolean;
+  /** How many days before the term ends members who are behind get the "You're behind" email. */
+  behindEmailDays: number;
   /** Percentage requirements show what's done so far, not the whole term. */
   progressSoFar: boolean;
   /** Who gets the task to close an event once it has ended. */
@@ -69,6 +71,7 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   cancelAfterStart: false,
   closeNeedsApproval: false,
   chairCredit: false,
+  behindEmailDays: 14,
   progressSoFar: false,
   closeTaskTo: "organiser-and-chairs",
 };
@@ -90,6 +93,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   cancelAfterStart: "cancelling events after they start",
   closeNeedsApproval: "second approval for closing events",
   chairCredit: "extra credit for chairs",
+  behindEmailDays: "days before the term ends for the behind email",
   progressSoFar: "how percentage requirements show",
   closeTaskTo: "who gets the Close task",
 };
@@ -136,6 +140,12 @@ export const chapterSettingsSchema = z.object({
   cancelAfterStart: z.boolean(),
   closeNeedsApproval: z.boolean(),
   chairCredit: z.boolean(),
+  behindEmailDays: z
+    .number()
+    // Placeholder copy, not yet worded by the designer.
+    .int("Enter a whole number of days.")
+    .min(1, "Enter at least 1 day.")
+    .max(60, "Enter 60 days or fewer."),
   progressSoFar: z.boolean(),
   closeTaskTo: z.enum(CLOSE_TASK_TO),
 }) satisfies z.ZodType<ChapterSettings>;
@@ -148,11 +158,14 @@ export async function getChapterSettings(
   const settings: ChapterSettings = { ...CHAPTER_SETTING_DEFAULTS };
   for (const { name, value } of rows) {
     if (!(name in settings)) continue;
-    // Each value is saved as text; a yes-or-no setting as "true" or "false".
-    (settings as Record<string, string | boolean | null>)[name] =
-      typeof CHAPTER_SETTING_DEFAULTS[name as ChapterSettingName] === "boolean"
+    // Each value is saved as text: a yes-or-no setting as "true" or "false", a number as its digits.
+    const kind = typeof CHAPTER_SETTING_DEFAULTS[name as ChapterSettingName];
+    (settings as Record<string, string | boolean | number | null>)[name] =
+      kind === "boolean"
         ? value === "true"
-        : value;
+        : kind === "number"
+          ? Number(value)
+          : value;
   }
   return settings;
 }

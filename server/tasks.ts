@@ -655,13 +655,13 @@ export async function getOwnSubmission(
  * Creates or updates a term's one dues task, due when the dues are, for every
  * account type that pays them (an amount of $0 included), then ticks it off
  * for the members who have nothing left to pay. With no type paying dues, the
- * term has no dues task.
+ * term has no dues task. Answers the task's id, or null when there is none.
  */
 export async function saveDuesTask(
   db: Database,
   term: { id: string; name: string },
   dueOn: string,
-): Promise<void> {
+): Promise<string | null> {
   const [usual, types] = await Promise.all([
     loadUsualDues(db),
     db
@@ -674,7 +674,7 @@ export async function saveDuesTask(
   );
   if (!paying.length) {
     await db.delete(tasks).where(eq(tasks.duesTermId, term.id));
-    return;
+    return null;
   }
   const [task] = await db
     .insert(tasks)
@@ -700,6 +700,7 @@ export async function saveDuesTask(
     db,
     holders.map((h) => h.memberId),
   );
+  return task!.id;
 }
 
 /**

@@ -93,6 +93,16 @@ const ROWS = [
     feature: "events",
   },
   {
+    id: "event-reminder",
+    group: "events",
+    label: "An event you signed up for is coming up",
+    push: true,
+    email: true,
+    happenings: ["event-reminder"],
+    about: "events coming up",
+    feature: "events",
+  },
+  {
     id: "suggestion-answered",
     group: "events",
     label: "An event you suggested is approved or declined",

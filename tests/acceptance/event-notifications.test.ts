@@ -186,6 +186,9 @@ async function world() {
     ends: "2027-03-02T16:00",
     locations: [{ text: "Mission Bay" }],
     attendCredit: [{ requirementId: service, credit: "3h" }],
+    // These tests read the notices an event's changes, cancelling and closing
+    // make, so it has no reminder of its own to add notices and emails to them.
+    reminder: "none",
     ...over,
   });
   const create = async (over: Record<string, unknown> = {}) => {

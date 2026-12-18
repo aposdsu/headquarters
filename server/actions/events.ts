@@ -24,6 +24,7 @@ import {
 } from "../../lib/check-in-times.ts";
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
+import { EVENT_REMINDERS } from "../../lib/event-reminder.ts";
 import {
   addDays,
   daysBetween,
@@ -79,6 +80,7 @@ import {
   type EventDetail,
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
+import { timeEventReminders } from "../event-reminders.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
   queueEventChanged,
@@ -195,6 +197,9 @@ const eventFields = z.object({
   // A chapter calendar other than its main requirement's; null for that
   // one. Left out when changing an event, it stays where it is.
   calendarId: z.uuid().nullable().optional(),
+  // When members signed up are reminded. Left out, a new event gets the
+  // evening before and a saved one keeps its own.
+  reminder: z.enum(EVENT_REMINDERS).optional(),
 });
 type Fields = z.output<typeof eventFields>;
 
@@ -636,6 +641,7 @@ function columns(
     attendanceLimit: input.attendanceLimit,
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
+    ...(input.reminder && { reminder: input.reminder }),
     ...checkIn,
     offersTypedCode:
       input.offersTypedCode ??
@@ -773,6 +779,7 @@ export const createEvent = withCheckedLinks(
       if (parts.chairIds.length) await writeChairs(tx, ids, parts.chairIds);
       if (chairCredits?.length) await writeChairCredits(tx, ids, chairCredits);
       for (const eventId of ids) await queueEventSync(tx, eventId);
+      await timeEventReminders(tx, ids);
       await scheduleAttendanceNotices(tx, ids);
       await attachEventFiles(tx, actor, id, input.files, null);
       return { id, title: input.title, created: true, events: ids.length };
@@ -1035,6 +1042,9 @@ export const updateEvent = withCheckedLinks(
         checkIn:
           submitted.checkInOpens !== event.checkInOpens ||
           submitted.checkInCloses !== event.checkInCloses,
+        reminder:
+          submitted.reminder !== undefined &&
+          submitted.reminder !== event.reminder,
         typedCode: submitted.offersTypedCode !== event.offersTypedCode,
       };
       const anyChange =
@@ -1081,6 +1091,7 @@ export const updateEvent = withCheckedLinks(
             checkInOpens: submitted.checkInOpens,
             checkInCloses: submitted.checkInCloses,
           }),
+          ...(changed.reminder && { reminder: submitted.reminder }),
           ...(changed.typedCode && {
             offersTypedCode: submitted.offersTypedCode,
           }),
@@ -1174,6 +1185,16 @@ export const updateEvent = withCheckedLinks(
       if (anyChange) {
         for (const other of others) await queueEventSync(tx, other.id);
       }
+      // A reminder follows its event's start and its own choice, so it's
+      // timed again only for the dates where one of them changed.
+      const retime = changed.reminder || changed.allDay;
+      const moved = submitted.startsAt.getTime() !== event.starts.getTime();
+      await timeEventReminders(tx, [
+        ...(retime || moved ? [input.id] : []),
+        ...(anyChange && (retime || changed.time)
+          ? others.map((o) => o.id)
+          : []),
+      ]);
       return {
         id: input.id,
         title: input.title,

@@ -37,7 +37,10 @@ import {
   sendNoticeEmail,
 } from "../email-change.ts";
 import { POST_KIND, postScheduled } from "../actions/announcements.ts";
+import { createBehindNoticesTask } from "../behind-notices.ts";
 import { duesReminderHandlers } from "../dues-reminders.ts";
+import { eventReminderHandlers } from "../event-reminders.ts";
+import { taskReminderHandlers } from "../task-reminders.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import {
@@ -89,6 +92,10 @@ export const handlers: Handlers = {
   [FILE_THUMBNAIL_KIND]: makeFileThumbnail,
   // A week before a term's dues are due: tell the members who still owe them.
   ...duesReminderHandlers(),
+  // The evening before, or hours before, an event: tell the members signed up.
+  ...eventReminderHandlers(),
+  // Three days before a task is due, and the day after: tell who hasn't done it.
+  ...taskReminderHandlers(),
   // A link to set a new password, from Forgot password.
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
   // A two-step sign-in code a member asked for.
@@ -159,6 +166,9 @@ export const dailyTasks: DailyTask[] = [
 
   // The coming Sunday's email of the week's events, scheduled.
   createWeeklyEventsTask(),
+
+  // Members behind on a requirement: a weekly summary, and one email before the term ends.
+  createBehindNoticesTask(),
 
   // Failure notices that arrived since the last check.
   createBounceCheckTask(),

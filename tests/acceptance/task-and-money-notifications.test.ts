@@ -56,7 +56,9 @@
 //   Money notifications always show in HQ: sendNotification makes the row
 //   whatever the member chose, and queues the email only when their choice for
 //   the dues row (dues and late fees share it) has email on, which it does to start.
-//   Push isn't built, so only email is checked.
+//   Push isn't built, so only email is checked. The dues task's own "task-overdue"
+//   notice (it is due on the same date, and nothing else tells a member their dues are
+//   overdue) follows the "task-due" row instead, so turning the dues row off leaves it.
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
@@ -777,7 +779,7 @@ describe(
   "Money notifications and the member's choices",
   { timeout: 90_000 },
   () => {
-    it("Confirm dues and late fee notifications always show in HQ, and are emailed only to a member whose choice for them has email on", async () => {
+    it("Confirm dues and late fee notifications always show in HQ, and are emailed only to a member whose choice for them has email on, while the dues task's overdue notice follows the task choice instead", async () => {
       const w = await world();
       const keeps = await w.member({ type: w.actives }); // the starting choices
       const quiet = await w.member({ type: w.actives }); // push and email off
@@ -798,26 +800,41 @@ describe(
       expect(await w.lateFees.addLateFees(w.db)).toBe(2);
       expect((await w.deliver(FEE_DAY)).failed).toBe(false);
 
+      // The dues task itself is overdue by the fee day (it was due Mar 19), so
+      // each member who still owes also has its "task-overdue" notice. That kind
+      // shares the "task-due" row of the settings, not the "dues" row.
       for (const m of [keeps, quiet]) {
         expect(
           (await w.noticesFor(m)).map((x) => x.kind).sort(),
-          "both notifications are in HQ whatever the member chose",
-        ).toEqual(["dues", "late-fee"]);
+          "all three are in HQ whatever the member chose",
+        ).toEqual(["dues", "late-fee", "task-overdue"]);
       }
 
-      // One email per notification for the member who left email on, none for the other.
+      // One email per notification for the member who left email on. The other
+      // turned off only the dues row, so only the overdue notice is emailed.
       const queued = (await w.outboxRows("notification-email")).map(
         (r) => r.payload.notificationId as string,
       );
       expect(queued.sort()).toEqual(
-        (await w.noticesFor(keeps)).map((x) => x.id as string).sort(),
+        [
+          ...(await w.noticesFor(keeps)),
+          ...(await w.noticesFor(quiet, "task-overdue")),
+        ]
+          .map((x) => x.id as string)
+          .sort(),
       );
-      expect(
-        w.sent().sort((a, b) => a.subject.localeCompare(b.subject)),
-      ).toEqual([
-        { to: keeps.email, subject: "A late fee was added" },
-        { to: keeps.email, subject: "Spring 2027 dues are due Fri, Mar 19" },
-      ]);
+      const byMail = (
+        a: { to: string; subject: string },
+        b: { to: string; subject: string },
+      ) => (a.subject + a.to).localeCompare(b.subject + b.to);
+      expect(w.sent().sort(byMail)).toEqual(
+        [
+          { to: keeps.email, subject: "A late fee was added" },
+          { to: keeps.email, subject: "Overdue: Pay Spring 2027 dues" },
+          { to: quiet.email, subject: "Overdue: Pay Spring 2027 dues" },
+          { to: keeps.email, subject: "Spring 2027 dues are due Fri, Mar 19" },
+        ].sort(byMail),
+      );
     });
   },
 );

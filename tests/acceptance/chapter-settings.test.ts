@@ -49,6 +49,7 @@ const KEYS = [
   "sendingEmail",
   "calendarEmail",
   "senderName",
+  "behindEmailDays",
   "chairsCanEditEvents",
   "cancelAfterStart",
   "closeNeedsApproval",
