@@ -275,16 +275,22 @@ describe("Making a task done by a form", () => {
     const w = await world();
     const m = await w.member();
     const noPermission = await w.grantedOnly("create-tasks");
-    const r = await w.actions.createTask(w.db, w.who(w.officer), {
-      title: "Spring transcript",
-      termId: w.term.id,
-      dueOn: "2027-03-19",
-      how: "form",
-      approverMemberId: noPermission.id,
-      audience: { memberIds: [m.id] },
-    });
+    const task = (approverMemberId: string) =>
+      w.actions.createTask(w.db, w.who(w.officer), {
+        title: "Spring transcript",
+        termId: w.term.id,
+        dueOn: "2027-03-19",
+        how: "form",
+        approverMemberId,
+        audience: { memberIds: [m.id] },
+      });
+    // Someone who holds it is accepted.
+    const fine = await task(w.approver.id);
+    expect(fine.ok, messages(fine)).toBe(true);
+    // Someone who doesn't is refused, and only the first task was saved.
+    const r = await task(noPermission.id);
     expect(r.ok, messages(r)).toBe(false);
-    expect(await w.db.select().from(w.s.tasks)).toEqual([]);
+    expect(await w.db.select().from(w.s.tasks)).toHaveLength(1);
   });
 
   it("Confirm saving changes to a form task keeps it a form task with its approver and its questions", async () => {
@@ -314,26 +320,33 @@ describe("Making a task done by a form", () => {
   it("Confirm a form task can't be made while the form-builder switch is off, and a task people tick off still can", async () => {
     const w = await world();
     const m = await w.member();
-    await w.db
-      .update(w.s.featureSwitches)
-      .set({ state: "off" })
-      .where(eq(w.s.featureSwitches.name, "form-builder"));
-    (await load("@root/server/features/check.ts")).clearSwitchCache();
     const base = {
       title: "Spring transcript",
       termId: w.term.id,
       dueOn: "2027-03-19",
       audience: { memberIds: [m.id] },
     };
-    const form = await w.actions.createTask(w.db, w.who(w.officer), {
-      ...base,
-      how: "form",
-      approverMemberId: w.approver.id,
-    });
-    expect(form.ok, messages(form)).toBe(false);
-    expect(await w.db.select().from(w.s.tasks)).toEqual([]);
+    const asForm = () =>
+      w.actions.createTask(w.db, w.who(w.officer), {
+        ...base,
+        how: "form",
+        approverMemberId: w.approver.id,
+      });
+    // With the switch on, a form task is made.
+    const on = await asForm();
+    expect(on.ok, messages(on)).toBe(true);
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(w.s.featureSwitches.name, "form-builder"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    // With it off, it isn't, and a task people tick off still is.
+    const off = await asForm();
+    expect(off.ok, messages(off)).toBe(false);
+    expect(await w.db.select().from(w.s.tasks)).toHaveLength(1);
     const tick = await w.actions.createTask(w.db, w.who(w.officer), base);
     expect(tick.ok, messages(tick)).toBe(true);
+    expect(await w.db.select().from(w.s.tasks)).toHaveLength(2);
   });
 });
 
