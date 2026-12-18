@@ -69,6 +69,7 @@ export function HomeBlocks({
   const router = useRouter();
   const [blocks, setBlocks] = useState(fromServer);
   const [seen, setSeen] = useState(keyOf(fromServer));
+  const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const wide = useWide();
   // Saves go one after another, so the last change is the one that's kept.
@@ -76,10 +77,12 @@ export function HomeBlocks({
   const waiting = useRef(0);
   const saved = useRef(fromServer);
 
-  // The page loaded again with other blocks (after a save, or a switch).
+  // The page loaded again with other blocks (after a save, or a switch). One
+  // that was already on its way when the member made another change shows the
+  // blocks as they were before it, so it is not shown over that change.
   if (keyOf(fromServer) !== seen) {
     setSeen(keyOf(fromServer));
-    setBlocks(fromServer);
+    if (!saving) setBlocks(fromServer);
   }
   // What the server has is what a failed change goes back to.
   useEffect(() => {
@@ -88,6 +91,7 @@ export function HomeBlocks({
 
   function save(next: HomeBlock[]) {
     setBlocks(next);
+    setSaving(true);
     waiting.current += 1;
     queue.current = queue.current.then(async () => {
       try {
@@ -101,7 +105,10 @@ export function HomeBlocks({
       } finally {
         waiting.current -= 1;
         // Once the last change is saved, load the blocks it now shows.
-        if (waiting.current === 0) startTransition(() => router.refresh());
+        if (waiting.current === 0) {
+          setSaving(false);
+          startTransition(() => router.refresh());
+        }
       }
     });
   }
