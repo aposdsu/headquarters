@@ -207,6 +207,8 @@
 .app-ui .lbl.attention { color: var(--attention-fg); border-color: var(--attention-fg); }
 .app-ui .lbl.danger { color: var(--danger-fg); border-color: var(--danger-fg); }
 .app-ui .lbl.done { color: var(--done-fg); border-color: var(--done-fg); }
+/* In a link row these two would drop below 4.5:1 on the row's hover, so they keep the canvas behind their words. */
+.app-ui .row-link .lbl.attention, .app-ui .row-link .lbl.done { background: var(--canvas); }
 .app-ui .labels { display: flex; flex-wrap: wrap; gap: 8px; } /* Status label › A label line */
 .app-ui .counter {
   display: inline-grid; place-items: center; height: 20px; min-width: 22px; padding: 0 7px;
@@ -899,6 +901,8 @@
 .app-ui .set-note { margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .set-lead { margin: -8px 0 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .set-low { color: var(--attention-fg); font-weight: 600; }
+/* A settings group's problem summary sits in a link row: attention-fg is 4.33:1 on its hover, attention-subtle-fg 6.31:1. */
+.app-ui .set-warn { color: var(--attention-subtle-fg); }
 .app-ui .set-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
 .app-ui .set-pad { padding: 16px; }
 .app-ui .set-div { height: 1px; background: var(--border-default); margin: 16px 0; }
