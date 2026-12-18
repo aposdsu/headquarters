@@ -49,12 +49,13 @@ const noSubscription = () => () => {};
 
 // Decided once for each page load: the tab's mark says whether an earlier
 // page of this visit has loaded, and a page that opens with the cursor in a
-// form's field leaves the window for the next visit.
+// form's field leaves the window for the next visit. Signing out clears the
+// mark, so the next sign-in in the same tab decides again.
 let firstPage: boolean | null = null;
 function firstPageOfVisit(): boolean {
-  if (firstPage === null) {
-    firstPage =
-      sessionStorage.getItem(POPUPS_SHOWN_KEY) === null && !fillingInAForm();
+  const started = sessionStorage.getItem(POPUPS_SHOWN_KEY) !== null;
+  if (firstPage === null || !started) {
+    firstPage = !started && !fillingInAForm();
     sessionStorage.setItem(POPUPS_SHOWN_KEY, "1");
   }
   return firstPage;
