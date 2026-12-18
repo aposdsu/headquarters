@@ -240,8 +240,9 @@ async function theirs(db: Database, memberId: string, eventIds: string[]) {
 }
 
 /**
- * Upcoming open events with room left that the member may sign up for, isn't
- * signed up for, and that don't clash with their busy Google events.
+ * Upcoming events still on, open and with room left, that the member may sign
+ * up for, isn't signed up for, and that don't clash with their busy Google
+ * events.
  */
 function fitting(
   rows: EventRow[],
@@ -254,6 +255,7 @@ function fitting(
   return rows.filter(
     (e) =>
       e.startsAt > at &&
+      !e.cancelledAt &&
       !signedUp.has(e.id) &&
       signUpWindow(
         {
