@@ -171,7 +171,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   const closing = closeState(event);
   const closer = !event.cancelled && canCloseEvent(access, event);
   const credited =
-    closer && closing === "closed" ? await membersCredited(db, event.id) : 0;
+    closer && closing !== "open" ? await membersCredited(db, event.id) : 0;
   const window = signUpWindow(event, loadedAt);
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
   const signedUp = event.signedUpIds.includes(access.memberId);

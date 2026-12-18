@@ -40,7 +40,8 @@ export default async function CloseEventPage({
   }
   const [{ timeZone, closeNeedsApproval }, credited] = await Promise.all([
     getChapterSettings(db),
-    list.event.state === "closed" ? membersCredited(db, id) : 0,
+    // Chair credit is given at the close even while it waits for approval.
+    list.event.state !== "open" ? membersCredited(db, id) : 0,
   ]);
   const day = (at: Date) => formatChapterTime(at, timeZone, "EEE, MMM d");
   const { event } = list;

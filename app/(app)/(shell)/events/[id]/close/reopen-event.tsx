@@ -15,8 +15,9 @@ type Result =
 /**
  * Reopening a closed event, on its page and on the Close event page. A close
  * that gave credit takes it back, so that one is a danger button; a close
- * still waiting for approval gave nothing yet. Whoever could approve it sends
- * it back to the closer instead, with a default "Reopen…".
+ * still waiting for approval gave none, unless chairs got theirs at the close.
+ * Whoever could approve it sends it back to the closer instead, with a
+ * default "Reopen…".
  */
 export function ReopenEvent({
   eventId,
@@ -28,7 +29,7 @@ export function ReopenEvent({
   eventId: string;
   /** Approved, so members have their credit. */
   closed: boolean;
-  /** Members with credit from the close. */
+  /** Members with credit from the close, chairs' included. */
   credited: number;
   /** Set when someone who could approve it reopens it instead. */
   sendBack?: boolean;
@@ -57,7 +58,10 @@ export function ReopenEvent({
       );
   }
 
-  const sendingBack = !closed && sendBack;
+  const takesBack = closed || credited > 0;
+  // Beside Approve it stays a default "Reopen…" (no danger button in the
+  // action bar); its confirmation still says what it takes back.
+  const sendingBack = sendBack && !closed;
   return (
     <>
       <Button
@@ -73,7 +77,7 @@ export function ReopenEvent({
         <DialogContent
           title="Reopen this event?"
           description={
-            closed
+            takesBack
               ? `This removes the credit closing gave to ${credited} ${credited === 1 ? "member" : "members"}. Credit added by hand stays.`
               : sendingBack
                 ? // The design also tells the closer, which needs a
@@ -89,11 +93,11 @@ export function ReopenEvent({
               <Button
                 // Taking credit back is red; sending back a close that gave
                 // nothing loses nothing.
-                variant={closed ? "danger" : "primary"}
+                variant={takesBack ? "danger" : "primary"}
                 busy={busy}
                 onClick={() => void confirm()}
               >
-                {closed ? "Reopen event" : "Reopen"}
+                {takesBack ? "Reopen event" : "Reopen"}
               </Button>
             </>
           }

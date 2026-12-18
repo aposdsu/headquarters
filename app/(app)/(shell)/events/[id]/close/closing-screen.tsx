@@ -117,17 +117,22 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   /** Saves people's decisions, showing them at once and putting them back if saving fails. */
   async function save(changed: Row[]) {
     const before = rows;
-    const byId = new Map(changed.map((r) => [r.memberId, r]));
+    // A tick or a credit change before any decision approves them, on the
+    // page as on the server.
+    const saved = changed.map((r) => ({
+      ...r,
+      decision: r.decision ?? ("approved" as const),
+    }));
+    const byId = new Map(saved.map((r) => [r.memberId, r]));
     setRows((all) => all.map((r) => byId.get(r.memberId) ?? r));
     let result: Result | null = null;
     try {
       result = await within15s(
         decide({
           eventId: data.eventId,
-          decisions: changed.map((r) => ({
+          decisions: saved.map((r) => ({
             memberId: r.memberId,
-            // A tick or a credit change before any decision approves them.
-            decision: r.decision ?? "approved",
+            decision: r.decision,
             amounts: r.amounts,
             drove: r.drove,
           })),
@@ -188,7 +193,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
         <ReopenEvent
           eventId={data.eventId}
           closed={false}
-          credited={0}
+          credited={data.credited}
           sendBack
           size={bar ? "bar" : "control"}
         />
