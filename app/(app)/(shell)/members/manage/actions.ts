@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { saveMemberFilter } from "@/server/actions/member-filters";
 import {
   saveMemberRows,
   saveOfficerTableView,
@@ -21,6 +22,10 @@ export async function saveRows(rows: unknown) {
 
 export async function saveView(input: unknown) {
   return saveOfficerTableView(getDb(), await getRequestActor(), input);
+}
+
+export async function saveFilter(input: unknown) {
+  return saveMemberFilter(getDb(), await getRequestActor(), input);
 }
 
 export async function graduate(input: unknown) {
