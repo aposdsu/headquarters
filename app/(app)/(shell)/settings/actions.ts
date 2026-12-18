@@ -35,6 +35,7 @@ import {
   editProfileField,
   moveProfileField,
 } from "@/server/actions/profile-fields";
+import { setVenmoAccount } from "@/server/actions/store";
 import { getDb } from "@/server/db";
 import { getTerm } from "@/server/terms";
 import { isOn } from "@/server/features/check";
@@ -196,3 +197,5 @@ export const removeField = async (input: unknown) =>
 export async function saveCheckIn(input: unknown) {
   return saveCheckInSettings(getDb(), await getRequestActor(), input);
 }
+
+export const saveVenmo = async (input: unknown) => run(setVenmoAccount, input);
