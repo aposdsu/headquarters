@@ -50,6 +50,11 @@
 //   guest whose answer an organiser just changed in HQ (the row's `guestId`), as accepted,
 //   tentative, declined or needsAction.
 //
+// A guest who isn't answering No holds a spot, so removing one, or a guest answering No,
+// opens it for the next member on the event's waiting list (with the "waiting-list" switch
+// on), who is then on the sign-up list and off the waiting list. Removing a guest who had
+// already said No opens nothing.
+//
 // Closing an event is not built yet, so what stops a guest earning credit is tested
 // where it can be: a guest is never a member, never on the lists closing reads
 // (`signedUpIds`, `signUps`), and adding one writes no sign-up, member or credit.
@@ -98,7 +103,7 @@ const CALENDAR_REFRESH = "calendar-refresh-token";
 const hyphenless = (id: string) => id.replaceAll("-", "");
 const messages = (r: unknown) => JSON.stringify(r);
 
-async function world({ guestsOn = true } = {}) {
+async function world({ guestsOn = true, waitingListOn = false } = {}) {
   (await load("@root/server/clock.ts")).pinClock(PINNED);
   const env = {
     GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
@@ -160,6 +165,12 @@ async function world({ guestsOn = true } = {}) {
     name: "guests",
     state: guestsOn ? "everyone" : "off",
   });
+  if (waitingListOn) {
+    await insert(s.featureSwitches, {
+      name: "waiting-list",
+      state: "everyone",
+    });
+  }
   (await load("@root/server/features/check.ts")).clearSwitchCache();
 
   const tokens = await load("@root/server/google/tokens.ts");
@@ -259,6 +270,14 @@ async function world({ guestsOn = true } = {}) {
   const outboxRows = async () => (await db.select().from(s.outbox)) as Row[];
   const attendeeRows = async () =>
     (await outboxRows()).filter((r) => r.kind === "google-event-attendees");
+  /** The members waiting for a spot on the event. */
+  const waitingIds = async (id = eventId) =>
+    (
+      (await db
+        .select()
+        .from(s.eventWaitlist)
+        .where(eq(s.eventWaitlist.eventId, id))) as Row[]
+    ).map((r) => r.memberId as string);
   const audit = async (action: string) =>
     ((await db.select().from(s.auditLog)) as Row[]).filter(
       (r) => r.action === action,
@@ -320,6 +339,7 @@ async function world({ guestsOn = true } = {}) {
     sweep,
     outboxRows,
     attendeeRows,
+    waitingIds,
     audit,
     count,
     googleId,
@@ -696,6 +716,73 @@ describe("Removing a guest and changing an answer", () => {
         "yes",
       ),
     ).toEqual({ ok: false, error: "not-found" });
+  });
+});
+
+describe("Guests and the waiting list", () => {
+  /** An event whose one spot a guest holds, and a member waiting for a spot. */
+  async function guestHoldsTheOnlySpot(w: World) {
+    const id = await w.makeEvent({ title: "Small event", attendanceLimit: 1 });
+    const added = await w.add(w.organiser, { name: "Sam Rivera" }, id);
+    expect(added.ok, messages(added)).toBe(true);
+    const waiter = await w.member();
+    const joined = await w.evActions.joinWaitlist(w.db, w.as(waiter), {
+      eventId: id,
+      askFirst: false,
+    });
+    expect(joined.ok, messages(joined)).toBe(true);
+    expect(await w.waitingIds(id)).toEqual([waiter.id]);
+    expect((await w.get(id)).signedUpIds).toEqual([]);
+    return { id, waiter, sam: await w.guestNamed("Sam Rivera", id) };
+  }
+
+  it("Confirm removing the guest who fills an event moves the member waiting onto the sign-up list", async () => {
+    const w = await world({ waitingListOn: true });
+    const { id, waiter, sam } = await guestHoldsTheOnlySpot(w);
+
+    const r = await w.remove(w.organiser, sam.id);
+    expect(r.ok, messages(r)).toBe(true);
+    expect((await w.get(id)).signedUpIds).toEqual([waiter.id]);
+    expect(await w.waitingIds(id)).toEqual([]);
+    expect(await w.guestsOf(id)).toEqual([]);
+    expect((await w.get(id)).spotsTaken).toBe(1);
+  });
+
+  it("Confirm a guest answering No gives their spot to the member waiting, and the guest stays on the list", async () => {
+    const w = await world({ waitingListOn: true });
+    const { id, waiter, sam } = await guestHoldsTheOnlySpot(w);
+
+    const r = await w.answer(w.organiser, sam.id, "no");
+    expect(r.ok, messages(r)).toBe(true);
+    expect((await w.get(id)).signedUpIds).toEqual([waiter.id]);
+    expect(await w.waitingIds(id)).toEqual([]);
+    expect(await w.guestsOf(id)).toEqual([
+      expect.objectContaining({ id: sam.id, answer: "no" }),
+    ]);
+    expect((await w.get(id)).spotsTaken).toBe(1);
+  });
+
+  it("Confirm removing a guest who had already said No opens no spot, so the member waiting stays waiting", async () => {
+    const w = await world({ waitingListOn: true });
+    const id = await w.makeEvent({ title: "Small event", attendanceLimit: 2 });
+    await w.add(w.organiser, { name: "Sam Rivera" }, id);
+    const sam = await w.guestNamed("Sam Rivera", id);
+    await w.answer(w.organiser, sam.id, "no");
+    const members = await w.signUps(2, id);
+    const waiter = await w.member();
+    const joined = await w.evActions.joinWaitlist(w.db, w.as(waiter), {
+      eventId: id,
+      askFirst: false,
+    });
+    expect(joined.ok, messages(joined)).toBe(true);
+
+    const r = await w.remove(w.organiser, sam.id);
+    expect(r.ok, messages(r)).toBe(true);
+    expect((await w.get(id)).signedUpIds.sort()).toEqual(
+      members.map((m) => m.id).sort(),
+    );
+    expect(await w.waitingIds(id)).toEqual([waiter.id]);
+    expect((await w.get(id)).spotsTaken).toBe(2);
   });
 });
 
