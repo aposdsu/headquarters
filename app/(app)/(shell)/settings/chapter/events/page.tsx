@@ -45,6 +45,7 @@ export default async function EventSettingsPage() {
         end: minutesOf(waking.end),
         closeNeedsApproval: settings.closeNeedsApproval,
         chairCredit: settings.chairCredit,
+        closeTaskTo: settings.closeTaskTo,
       }}
       waitingList={waitingList}
       waiting={waiting}
