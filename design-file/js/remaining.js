@@ -383,10 +383,12 @@
   // st.tab: unpaid | paid | picked | all ; st.selected ; st.toast ; st.markedPaid (Jordan Lee's order 1041 just marked paid) ; st.overlay: cancel
   S.storeOrders = function (ctx, st) {
     st = st || {};
-    var tab = st.tab || 'unpaid', sel = !!st.selected, mp = !!st.markedPaid;
+    var tab = st.tab || 'unpaid', sel = !!st.selected, mp = !!st.markedPaid, gone = !!st.cancelled;
     var toast = mp && !('toast' in st) ? U.toast('Marked paid. Jordan Lee was notified.', 'ok', 'Undo') : st.toast;
     var O = [['1042', 'ak', 'Chapter hoodie, M', '35.00', 'Mar 15', 'unpaid'], ['1041', 'jl', 'Service polo, L', '28.00', 'Mar 15', 'unpaid'], ['1039', 'pr', 'Chapter hoodie, XL', '40.00', 'Mar 14', 'unpaid'], ['1036', 'mb', 'Water bottle', '15.00', 'Mar 12', 'unpaid'], ['1031', 'hp', 'Sticker pack × 2', '10.00', 'Mar 10', 'paid'], ['1017', 'ak', 'Sticker pack', '5.00', 'Mar 4', 'picked']];
     if (mp) O[1] = O[1].slice(0, 5).concat('paid');
+    if (gone) O = O.slice(1); // a cancelled order leaves the list
+    var unpaid = 4 - (mp ? 1 : 0) - (gone ? 1 : 0);
     var rows = O.filter(function (o) { return tab === 'all' || o[5] === tab; });
     var label = { unpaid: ['attention', 'Not paid'], paid: ['success', 'Paid'], picked: ['done', 'Picked up'] };
     // Phones and tablets: the checkbox sits in the sticky Member cell. Phones put Total and Status first; tablets merge Order and Ordered.
@@ -401,14 +403,14 @@
       var c = { mem: '<td class="sticky-col nw strong">' + (d ? '' : cb) + esc(U.name(m)) + '</td>', order: '<td class="tnum">' + o[0] + '</td>', both: '<td class="tnum nw">' + o[0] + ' · ' + o[4] + '</td>', item: '<td class="nw">' + esc(o[2]) + '</td>', total: '<td class="r tnum">$' + o[3] + '</td>', date: '<td class="nw">' + o[4] + '</td>', status: '<td>' + U.lbl(label[o[5]][0], label[o[5]][1]) + '</td>', btn: '<td>' + btn + '</td>' };
       return '<tr>' + (d ? '<td class="cbcol">' + cb + '</td>' : '') + cols.map(function (k) { return c[k]; }).join('') + '</tr>';
     }).join('');
-    var show = { unpaid: mp ? 'Not paid (3)' : 'Not paid (4)', paid: mp ? 'Paid (2)' : 'Paid (1)', picked: 'Picked up (1)', all: 'All (6)' }[tab];
+    var show = { unpaid: 'Not paid (' + unpaid + ')', paid: mp ? 'Paid (2)' : 'Paid (1)', picked: 'Picked up (1)', all: 'All (' + O.length + ')' }[tab];
     var headRow = sel ? '<div class="bulk-bar"><b>3 selected</b>' + U.btn('Mark paid', { size: 'sm', act: 'toast:Marked 3 orders paid.' }) + U.btn('Mark picked up', { size: 'sm', act: 'toast:Marked 3 orders picked up.' }) + '</div>' : '<h2 class="t-section">Orders</h2>';
     var aside = sel ? '' : '<span class="t-small muted">Show</span>' + U.input({ value: show, select: true, cls: 'rs-show', aria: 'Show' });
     var table = rows.length ? '<div class="tbl-wrap" style="position:relative"><table class="tbl rs-orders"><thead><tr>' + (d ? '<th class="cbcol"><span class="sr-only">Select</span></th>' : '') + cols.map(function (k) { return TH[k]; }).join('') + '</tr></thead><tbody>' + tr + '</tbody></table>' + (isP(ctx) ? '<span class="fade-edge"></span>' : '') + '</div>'
       : U.emptyRow('No orders waiting to be paid.');
-    var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: mp ? 3 : 4, cur: true, act: 'rs:store-orders:tab:orders' }]) + '</div><div style="height:16px"></div>' +
+    var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: unpaid, cur: true, act: 'rs:store-orders:tab:orders' }]) + '</div><div style="height:16px"></div>' +
       (sel ? '<section class="box"><div class="box-h" style="padding:0">' + headRow + '</div>' + table + '</section>' : U.box({ head: headRow, aside: aside, body: table }));
-    var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel Alex Kim’s order 1042?', 'It’s removed from the orders, and Alex Kim won’t owe its $35.00.', 'rsm:store-orders:overlay=|toast=Order 1042 cancelled.') : '';
+    var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel Alex Kim’s order 1042?', 'It’s removed from the orders, and Alex Kim won’t owe its $35.00.', 'rsm:store-orders:overlay=|cancelled=true|toast=Order 1042 cancelled.') : '';
     return { nav: 'store', width: isD(ctx) ? 'wide' : '', body: body, overlay: ov, toast: toast };
   };
   // st.mode: edit (default, the hoodie, which has orders) | new (blank)
