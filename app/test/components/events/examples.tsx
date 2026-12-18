@@ -86,6 +86,26 @@ export function EventsExamples() {
           closes="halfway"
           onOpens={() => {}}
           onCloses={() => {}}
+          typed={null}
+          errors={{}}
+        />
+      </section>
+      <section
+        data-testid="check-in-fields-typed"
+        aria-label="Check-in fields with the typed code choice"
+        className="max-w-[640px] p-4"
+      >
+        <CheckInFields
+          times={TIMES}
+          opens="30-before-start"
+          closes="halfway"
+          onOpens={() => {}}
+          onCloses={() => {}}
+          typed={{
+            checked: false,
+            locations: [{ text: "https://zoom.us/j/123" }],
+            onChange: () => {},
+          }}
           errors={{}}
         />
       </section>
@@ -100,6 +120,7 @@ export function EventsExamples() {
           closes="10-after-start"
           onOpens={() => {}}
           onCloses={() => {}}
+          typed={null}
           errors={{
             checkInCloses:
               "Check-in has to stay open for at least 30 minutes. Choose a later time.",

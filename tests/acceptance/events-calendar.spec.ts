@@ -512,13 +512,13 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
   const calendar = await makeCalendar();
   const open1 = await makeCalendarEvent({
     calendar,
-    starts: `${MONTH}-14T14:00`,
-    ends: `${MONTH}-14T16:00`,
+    starts: `${MONTH}-27T14:00`,
+    ends: `${MONTH}-27T16:00`,
   });
   const closed = await makeCalendarEvent({
     calendar,
-    starts: `${MONTH}-15T14:00`,
-    ends: `${MONTH}-15T16:00`,
+    starts: `${MONTH}-28T14:00`,
+    ends: `${MONTH}-28T16:00`,
     whoCanSignUp: {
       accountTypeIds: [(await makeAccountType(`Other ${tag()}`)).id],
     },
@@ -526,7 +526,7 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
   const { context, page } = await asNewMember(browser, "Popover");
   try {
     if (isPhone(page)) {
-      await open(page, "day", `${MONTH}-14`);
+      await open(page, "day", `${MONTH}-27`);
       await click(
         page
           .getByRole("link", { name: new RegExp(open1.title) })

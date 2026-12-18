@@ -8,7 +8,7 @@ import { parseDuration } from "./duration.ts";
 
 const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
 const COUNT_ERROR = "Enter a whole number, like 6.";
-const PERCENT_ERROR = "Enter a percentage from 1 to 100.";
+const PERCENT_ERROR = "Enter a percentage from 0 to 100.";
 // Placeholder copy, not yet worded by the designer.
 const NOTHING_REQUIRED = "Nothing is required for a counter-only requirement.";
 // The biggest count an amount can be; hours are bounded by parseDuration.
@@ -55,7 +55,7 @@ export function resolveTargets(
 
 /**
  * An amount typed for a target or an override, in the kind's unit: a duration
- * for hours, a whole number for a count, 1 to 100 for a percentage.
+ * for hours, a whole number for a count, 0 to 100 for a percentage.
  * `typeName` names the account type in the hours message, as the form's
  * flash does.
  */
@@ -78,7 +78,7 @@ export function readAmount(
     return { error: kind === "percentage" ? PERCENT_ERROR : COUNT_ERROR };
   }
   const n = Number(typed);
-  if (kind === "percentage" && (n < 1 || n > 100)) {
+  if (kind === "percentage" && n > 100) {
     return { error: PERCENT_ERROR };
   }
   if (n > MAX_COUNT) return { error: COUNT_ERROR };

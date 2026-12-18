@@ -20,7 +20,7 @@ import type { RequirementProgressRow } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
 import { TablePanel } from "../../members/manage/table-panel";
 import { amountFigure } from "../figures";
-import { ProgressLabel } from "../progress-rows";
+import { attendedWords, neededWords, ProgressLabel } from "../progress-rows";
 
 // The Progress tab: everyone's progress on one requirement this term, for
 // officers. Search and two filters (pace, account type) narrow it; Member,
@@ -44,8 +44,11 @@ const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "cant-meet", label: "Can't meet" },
 ];
 
-const done = (m: ProgressMember) =>
-  m.target ? m.term / m.target : m.target === 0 ? 1 : m.term;
+const done = (m: ProgressMember) => {
+  // A percentage asked of no events yet is all still to do.
+  if (m.attendance && m.attendance.total === 0 && m.status !== "met") return 0;
+  return m.target ? m.term / m.target : m.target === 0 ? 1 : m.term;
+};
 
 export function ProgressTable({
   requirement: r,
@@ -69,15 +72,6 @@ export function ProgressTable({
   const [filtering, setFiltering] = useState(false);
   const fig = (n: number) => amountFigure(r.kind, n);
 
-  if (r.kind === "percentage") {
-    return (
-      // Placeholder copy, not yet worded by the designer: percentage
-      // requirements count attendance, which progress doesn't read yet.
-      <p className="rounded-md border border-border-default px-4 py-6 text-center text-fg-muted">
-        Progress for percentage requirements isn&rsquo;t shown yet.
-      </p>
-    );
-  }
   if (members.length === 0) {
     return (
       <p className="rounded-md border border-border-default px-4 py-6 text-center text-fg-muted">
@@ -91,8 +85,6 @@ export function ProgressTable({
     .filter(
       (m) =>
         (!needle || m.name.toLocaleLowerCase().includes(needle)) &&
-        // Nobody can be counted as unable to meet it until how much is
-        // still to come is known.
         (!pace || m.status === pace) &&
         (!type || m.accountTypeId === type),
     )
@@ -108,7 +100,9 @@ export function ProgressTable({
 
   // Members who owe it, as the tab's counter; counters aren't among them.
   const owing = members.filter((m) => m.target !== null).length;
-  const behind = members.filter((m) => m.status === "behind").length;
+  const behind = members.filter(
+    (m) => m.status === "behind" || m.status === "cant-meet",
+  ).length;
   const met = members.filter((m) => m.status === "met").length;
   const clear = () => {
     setPace("");
@@ -321,7 +315,7 @@ export function ProgressTable({
                   {header("progress", "Progress")}
                   {plain("Pace", "md:hidden")}
                   {plain("Required")}
-                  {plain("Needed by now")}
+                  {plain(r.kind === "percentage" ? "Needed" : "Needed by now")}
                   {plain("Pace", "max-md:hidden")}
                   {plain("Status", "md:hidden")}
                 </tr>
@@ -367,7 +361,8 @@ export function ProgressTable({
                             <span
                               className={cn(
                                 "block h-full rounded-full",
-                                m.status === "behind"
+                                m.status === "behind" ||
+                                  m.status === "cant-meet"
                                   ? "bg-progress-fill-danger"
                                   : "bg-progress-fill",
                               )}
@@ -377,26 +372,49 @@ export function ProgressTable({
                             />
                           </span>
                         )}
-                        <span className="tabular-nums lg:w-14 lg:text-right">
-                          {fig(m.term)}
-                        </span>
+                        {m.attendance ? (
+                          <span className="tabular-nums">
+                            {attendedWords(m).replace(/ attended$/, "")}
+                          </span>
+                        ) : (
+                          <span className="tabular-nums lg:w-14 lg:text-right">
+                            {fig(m.term)}
+                          </span>
+                        )}
                       </span>
                     </td>
                     <td className="px-3 py-2 md:hidden">
                       <ProgressLabel status={m.status} />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap tabular-nums lg:px-4">
-                      {m.target === null ? "–" : fig(m.target)}
+                      {m.attendance
+                        ? m.attendance.total === 0 || m.attendance.percent === 0
+                          ? `${m.attendance.percent}%`
+                          : `${m.attendance.percent}% (${m.target})`
+                        : m.target === null
+                          ? "–"
+                          : fig(m.target)}
                       {m.adjusted && (
                         <span className={cn("block text-fg-muted", TYPE.small)}>
                           Adjusted
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap tabular-nums lg:px-4">
-                      {m.neededByNow === null || m.status === "met"
-                        ? "–"
-                        : fig(m.neededByNow)}
+                    <td
+                      className={cn(
+                        "px-3 py-2 whitespace-nowrap tabular-nums lg:px-4",
+                        m.attendance &&
+                          (m.status === "behind" || m.status === "cant-meet") &&
+                          "font-semibold text-danger-fg",
+                      )}
+                    >
+                      {m.attendance
+                        ? m.status === "met" || m.attendance.total === 0
+                          ? "–"
+                          : neededWords(m)
+                        : m.neededByNow === null || m.status === "met"
+                          ? "–"
+                          : fig(m.neededByNow)}
                     </td>
                     <td className="px-3 py-2 max-md:hidden lg:px-4">
                       <ProgressLabel status={m.status} />

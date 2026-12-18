@@ -1,3 +1,4 @@
+import { attendanceNoticeHandlers } from "../attendance-notices.ts";
 import { backupOverdueHandlers, checkBackupAge } from "../backups.ts";
 import {
   checkDatabaseHours,
@@ -46,7 +47,12 @@ import {
 } from "../google/calendar-sync.ts";
 import { memberCopyHandlers } from "../google/member-copies.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
+import { createCloseReminderTask } from "../notifications/close-reminders.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
+import {
+  EVENT_CHANGED_KIND,
+  sendEventChangedNotices,
+} from "../notifications/event-changed.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
 import {
   FILE_THUMBNAIL_KIND,
@@ -67,6 +73,8 @@ import { HOLD_KIND, passOnHold } from "../waitlist.ts";
 /** What carries out each kind of outbox row and scheduled job, by `kind`. */
 export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
+  // The "New task" notice when an event ends without a member's attendance.
+  ...attendanceNoticeHandlers(),
   // A member disconnected Google Calendar.
   "google-calendar-revoke": revokeGoogleCalendar(),
   // The Sunday email of the coming week's events.
@@ -94,6 +102,8 @@ export const handlers: Handlers = {
   [EVENT_CANCELLED_KIND]: sendEventCancelledEmails(),
   // An officer's email to a chosen group: each member's own copy.
   ...groupEmailHandlers(),
+  // An event's time or place changed: everyone signed up is told.
+  [EVENT_CHANGED_KIND]: sendEventChangedNotices(),
   // 30 minutes after a batch of email: read Gmail's failure notices.
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.
@@ -137,6 +147,9 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await refreshAllBusyTimes(db)),
   // Anything changed in the chapter's Google calendars, put back.
   checkGoogleCalendarsDaily(),
+
+  // Events nobody has closed, the day after and again on day 5.
+  createCloseReminderTask(),
 
   // The coming Sunday's email of the week's events, scheduled.
   createWeeklyEventsTask(),

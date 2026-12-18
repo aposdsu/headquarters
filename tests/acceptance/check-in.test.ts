@@ -22,8 +22,10 @@
 //     checkInByHand(db, actor, { eventId, memberIds }) -> ok, checks everyone in with method "hand",
 //       open or closed; the organiser, the event's chairs and anyone with "close events" may;
 //       a member already checked in is not checked in twice; others are forbidden.
+// Photo check-in and the typed code are described above their tests, below.
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createFakeR2 } from "./support/fake-r2.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -43,6 +45,7 @@ afterEach(async () => {
   else process.env.APP_SWITCHES = savedSwitches;
   try {
     (await load("@root/server/clock.ts")).unpinClock();
+    (await load("@root/server/storage/client.ts")).resetStorage();
   } catch {
     /* the test itself reports the missing module */
   }
@@ -614,5 +617,556 @@ describe("Who may change the check-in settings", () => {
         .ok,
     ).toBe(true);
     expect(await w.lib.getCheckInSettings(w.db)).toEqual(next);
+  });
+});
+
+// ---- photo check-in and the typed code ---------------------------------------
+//
+// More of the interface:
+//   server/actions/events.ts  createEvent / updateEvent take `offersTypedCode: boolean`,
+//     kept in events.offers_typed_code
+//   server/actions/check-in.ts
+//     checkInByPhoto(db, actor, { eventId, fileId })   action "check-in.photo"
+//       the file is the member's own confirmed upload of kind "check-in-photo"
+//     checkInByCode(db, actor, { code })               action "check-in.typed"
+//       the code alone finds the event: one offering the typed code, with
+//       check-in open. Refused with outcome "none-open" when there's no such
+//       event, "expired" when none of them shows this code.
+//     scanCheckIn needs no latitude or longitude at an event whose only
+//       locations are call links
+//     checkInScreen(...).data.code.typed is the 6-character code while the event
+//       offers it, and is missing or null otherwise. At an online-only event the
+//       code shows without the screen ever saying where it is.
+//   server/check-in.ts  listCheckIns gives method "photo" or "typed" for these
+
+const ZOOM = [{ text: "https://zoom.us/j/123456789" }];
+const HYBRID = [{ text: "Mission Bay" }, ...ZOOM];
+
+// A refusal may be an error or an answer naming why; a check-in is neither.
+type Answer = { ok: boolean; data?: { outcome?: string } };
+const accepted = (r: Answer) =>
+  r.ok &&
+  !["expired", "closed", "none-open", "not-signed-up"].includes(
+    r.data?.outcome ?? "",
+  );
+
+/** An open event at 2:30 PM with fake storage, signed-up members and uploads. */
+async function openWorld(over: Record<string, unknown> = {}) {
+  const w = await scanWorld();
+  const clock = await load("@root/server/clock.ts");
+  const fake = createFakeR2({ now: () => clock.now() });
+  (await load("@root/server/storage/client.ts")).setStorage(fake.storage);
+  const files = await load("@root/server/actions/files.ts");
+
+  const event = async (more: Record<string, unknown> = {}) => {
+    const r = await w.create({ ...over, ...more });
+    expect(r.ok, messages(r)).toBe(true);
+    return r.data.id as string;
+  };
+  const eventId = await event();
+  const join = async (id = eventId) => {
+    const m = await w.member();
+    await w.insert(w.s.eventSignUps, { eventId: id, memberId: m.id });
+    return { memberId: m.id };
+  };
+  /** What the browser does: a link, a PUT of the bytes, then the confirmation. */
+  const upload = async (
+    actor: { memberId: string },
+    { kind = "check-in-photo", confirm = true, id = eventId } = {},
+  ) => {
+    const size = 200 * 1024;
+    const r = await files.requestUpload(w.db, actor, {
+      kind,
+      contentType: "image/jpeg",
+      size,
+      belongsToType: "event",
+      belongsToId: id,
+    });
+    expect(r.ok, messages(r)).toBe(true);
+    const put = await fake.storage.fetch(r.data.url, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg" },
+      body: new Uint8Array(size).fill(7),
+    });
+    expect(put.status).toBe(200);
+    if (confirm) {
+      const c = await files.confirmUpload(w.db, actor, {
+        fileId: r.data.fileId,
+      });
+      expect(c.ok, messages(c)).toBe(true);
+    }
+    return r.data.fileId as string;
+  };
+  const photo = (actor: { memberId: string }, fileId: string, id = eventId) =>
+    w.checkIn.checkInByPhoto(w.db, actor, { eventId: id, fileId });
+  const type = (actor: { memberId: string }, code: string) =>
+    w.checkIn.checkInByCode(w.db, actor, { code });
+  const screen = async (id = eventId) => {
+    const r = await w.checkIn.checkInScreen(w.db, w.actor, { eventId: id });
+    expect(r.ok, messages(r)).toBe(true);
+    return r.data;
+  };
+  const typedCode = async (id = eventId) =>
+    (await screen(id)).code?.typed as string;
+  const rows = (id = eventId) => w.lib.listCheckIns(w.db, id);
+  return {
+    ...w,
+    fake,
+    eventId,
+    event,
+    join,
+    upload,
+    photo,
+    type,
+    screen,
+    typedCode,
+    rows,
+  };
+}
+
+const online = () => openWorld({ locations: ZOOM, offersTypedCode: true });
+
+describe("Checking in with a photo", () => {
+  it("Confirm a signed-up member who sends their uploaded photo is checked in by photo, once, with the photo kept for review", async () => {
+    const w = await openWorld();
+    const m = await w.join();
+    const fileId = await w.upload(m);
+    const r = await w.photo(m, fileId);
+    expect(accepted(r), messages(r)).toBe(true);
+    await w.photo(m, await w.upload(m));
+    expect(await w.rows()).toEqual([
+      expect.objectContaining({ memberId: m.memberId, method: "photo" }),
+    ]);
+    const [kept] = await w.db.select().from(w.s.eventCheckIns);
+    expect(kept.photoFileId).toBe(fileId);
+  });
+
+  it("Confirm with checking in without signing up on, a member who sends a photo is added to the sign-up list and checked in", async () => {
+    const w = await openWorld();
+    expect((await w.save({ withoutSignUp: true })).ok).toBe(true);
+    const stranger = { memberId: (await w.member()).id };
+    const r = await w.photo(stranger, await w.upload(stranger));
+    expect(accepted(r), messages(r)).toBe(true);
+    expect((await w.get(w.eventId)).signedUpIds).toContain(stranger.memberId);
+    expect(await w.rows()).toHaveLength(1);
+  });
+
+  it("Confirm a photo is refused when it isn't the member's own finished check-in photo", async () => {
+    const w = await openWorld();
+    const m = await w.join();
+    const other = await w.join();
+    for (const [why, fileId] of [
+      ["unfinished upload", await w.upload(m, { confirm: false })],
+      ["another kind of file", await w.upload(m, { kind: "event-file" })],
+      ["someone else's photo", await w.upload(other)],
+    ] as const) {
+      expect(accepted(await w.photo(m, fileId)), why).toBe(false);
+    }
+    expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm a photo is refused when photo check-in is turned off, and after check-in has closed", async () => {
+    const w = await openWorld();
+    const m = await w.join();
+    const fileId = await w.upload(m);
+    expect((await w.save({ photo: false })).ok).toBe(true);
+    expect(accepted(await w.photo(m, fileId))).toBe(false);
+    expect((await w.save({ photo: true })).ok).toBe(true);
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T15:30:00Z`),
+    );
+    expect(accepted(await w.photo(m, fileId))).toBe(false);
+    expect(await w.rows()).toEqual([]);
+  });
+});
+
+describe("Online events and the typed code", () => {
+  it("Confirm at an online-only event the organiser's screen shows a 6-character code without a location, and a member who types it is checked in", async () => {
+    const w = await online();
+    const code = await w.typedCode();
+    expect(code).toMatch(/^[A-Z0-9]{6}$/);
+    const m = await w.join();
+    const r = await w.type(m, code);
+    expect(accepted(r), messages(r)).toBe(true);
+    expect(await w.rows()).toEqual([
+      expect.objectContaining({ memberId: m.memberId, method: "typed" }),
+    ]);
+  });
+
+  it("Confirm at an online-only event a member who scans the code is checked in without sending a location", async () => {
+    const w = await online();
+    const m = await w.join();
+    const shown = await w.screen();
+    const scanned = await w.lib.readScan(
+      w.db,
+      m.memberId,
+      shown.code.path.split("/").pop(),
+    );
+    expect(scanned.state).toBe("ready");
+    const r = await w.checkIn.scanCheckIn(w.db, m, {
+      eventId: w.eventId,
+      pass: scanned.pass,
+    });
+    expect(r.data?.outcome, messages(r)).toBe("checked-in");
+    expect(await w.rows()).toEqual([
+      expect.objectContaining({ memberId: m.memberId, method: "qr" }),
+    ]);
+  });
+
+  it("Confirm at a hybrid event offering the typed code, typing it needs no location while a scan from far away is still refused", async () => {
+    const w = await openWorld({ locations: HYBRID, offersTypedCode: true });
+    const opened = await w.checkIn.openCheckIn(w.db, w.actor, {
+      eventId: w.eventId,
+      ...HERE,
+    });
+    expect(opened.ok, messages(opened)).toBe(true);
+    const far = await w.join();
+    const scanned = await w.lib.readScan(
+      w.db,
+      far.memberId,
+      (await w.screen()).code.path.split("/").pop(),
+    );
+    const scan = await w.checkIn.scanCheckIn(w.db, far, {
+      eventId: w.eventId,
+      pass: scanned.pass,
+      ...north(3000),
+    });
+    expect(scan.data?.outcome).toBe("too-far");
+    const r = await w.type(far, await w.typedCode());
+    expect(accepted(r), messages(r)).toBe(true);
+    expect(await w.rows()).toHaveLength(1);
+  });
+
+  it("Confirm creating and editing an event saves whether the typed code is offered", async () => {
+    const w = await openWorld();
+    const saved = async (id: string) =>
+      (await w.db.select().from(w.s.events).where(eq(w.s.events.id, id)))[0]
+        .offersTypedCode;
+    const id = await w.event({ locations: HYBRID, offersTypedCode: true });
+    expect(await saved(id)).toBe(true);
+    const edit = async (offersTypedCode: boolean) => {
+      const r = await w.actions.updateEvent(w.db, w.actor, {
+        id,
+        title: "Beach cleanup",
+        starts: `${DAY}T14:00`,
+        ends: `${DAY}T16:00`,
+        locations: HYBRID,
+        attendCredit: (await w.get(id)).attendCredit.map(
+          (c: { requirementId: string }) => ({
+            requirementId: c.requirementId,
+            credit: "2h",
+          }),
+        ),
+        offersTypedCode,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+    };
+    await edit(false);
+    expect(await saved(id)).toBe(false);
+    await edit(true);
+    expect(await saved(id)).toBe(true);
+  });
+
+  it("Confirm an event that doesn't offer the typed code shows none and refuses one that is typed", async () => {
+    const w = await online();
+    const m = await w.join();
+    const code = await w.typedCode();
+    // The code that would have been right a moment ago.
+    await w.db
+      .update(w.s.events)
+      .set({ offersTypedCode: false })
+      .where(eq(w.s.events.id, w.eventId));
+    expect((await w.screen()).code?.typed ?? null).toBeNull();
+    expect((await w.type(m, code)).data?.outcome).toBe("none-open");
+    expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm with the typed code turned off for the chapter, it shows nowhere and is refused", async () => {
+    const w = await online();
+    const m = await w.join();
+    const code = await w.typedCode();
+    expect((await w.save({ typed: false })).ok).toBe(true);
+    expect((await w.screen()).code?.typed ?? null).toBeNull();
+    expect(accepted(await w.type(m, code))).toBe(false);
+    expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm a typed code checks the member in to the one open event showing it", async () => {
+    const w = await online();
+    const other = await w.event({ title: "Other event" });
+    const m = await w.join(other);
+    const r = await w.type(m, await w.typedCode(other));
+    expect(accepted(r), messages(r)).toBe(true);
+    expect(await w.rows(other)).toHaveLength(1);
+    expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm a typed code that has expired is refused, after still counting for a few seconds once the next one shows", async () => {
+    const w = await online();
+    const [a, b] = [await w.join(), await w.join()];
+    const old = await w.typedCode();
+    const clock = await load("@root/server/clock.ts");
+    clock.pinClock(new Date(`${DAY}T14:30:25Z`));
+    expect(await w.typedCode()).not.toBe(old);
+    expect(accepted(await w.type(a, old))).toBe(true);
+    clock.pinClock(new Date(`${DAY}T14:31:00Z`));
+    expect((await w.type(b, old)).data?.outcome).toBe("expired");
+    expect(await w.rows()).toHaveLength(1);
+  });
+
+  it("Confirm with no event's check-in open a typed code is refused as no event open, including one from an event no longer open", async () => {
+    const w = await online();
+    const m = await w.join();
+    const code = await w.typedCode();
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T15:00:05Z`),
+    );
+    const r = await w.type(m, code);
+    expect(r.data?.outcome, messages(r)).toBe("none-open");
+    expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm the code from an event that isn't open is refused as expired while another event is open", async () => {
+    const w = await online();
+    const closing = await w.event({
+      title: "Over soon",
+      checkInCloses: "30-after-start",
+    });
+    const m = await w.join(closing);
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T14:29:55Z`),
+    );
+    const code = await w.typedCode(closing);
+    // Its check-in has just closed; the other event's is still open.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T14:30:05Z`),
+    );
+    expect((await w.type(m, code)).data?.outcome).toBe("expired");
+    expect(await w.rows(closing)).toEqual([]);
+  });
+
+  it("Confirm what the QR code holds checks nobody in when typed", async () => {
+    const w = await online();
+    const m = await w.join();
+    const held = (await w.screen()).code.path.split("/").pop() as string;
+    expect(accepted(await w.type(m, held))).toBe(false);
+    expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm someone not signed up who types the code is refused, unless checking in without signing up is on, and typing it again keeps one record", async () => {
+    const w = await online();
+    const stranger = { memberId: (await w.member()).id };
+    const refused = await w.type(stranger, await w.typedCode());
+    expect(refused.data?.outcome).toBe("not-signed-up");
+    expect(await w.rows()).toEqual([]);
+    expect((await w.save({ withoutSignUp: true })).ok).toBe(true);
+    const added = await w.type(stranger, await w.typedCode());
+    expect(added.data?.outcome).toBe("added");
+    expect((await w.get(w.eventId)).signedUpIds).toContain(stranger.memberId);
+    const again = await w.type(stranger, await w.typedCode());
+    expect(again.data?.outcome).toBe("already");
+    expect(await w.rows()).toHaveLength(1);
+  });
+
+  it("Confirm typing a code and sending a photo are refused while the check-in switch is off", async () => {
+    const w = await online();
+    const m = await w.join();
+    const code = await w.typedCode();
+    const fileId = await w.upload(m);
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(w.s.featureSwitches.name, "check-in"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(accepted(await w.type(m, code))).toBe(false);
+    expect(accepted(await w.photo(m, fileId))).toBe(false);
+    expect(await w.rows()).toEqual([]);
+  });
+});
+
+describe("Check-in photos and closing the event", () => {
+  it("Confirm closing an event deletes the photos members checked in with, and leaves their check-ins and other events' photos", async () => {
+    const w = await openWorld();
+    const other = await w.event({ title: "Other event" });
+    const [m, o] = [await w.join(), await w.join(other)];
+    const fileId = await w.upload(m);
+    const otherId = await w.upload(o, { id: other });
+    expect(accepted(await w.photo(m, fileId))).toBe(true);
+    expect(accepted(await w.photo(o, otherId, other))).toBe(true);
+    const stored = async (id: string) =>
+      (
+        await w.db
+          .select()
+          .from(w.s.storedFiles)
+          .where(eq(w.s.storedFiles.id, id))
+      )[0];
+    const { key } = await stored(fileId);
+    const otherKey = (await stored(otherId)).key;
+    const { closeEvent } = await load("@root/server/actions/closing.ts");
+    const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+    const { handlers } = await load("@root/server/jobs/handlers.ts");
+    const close = () => closeEvent(w.db, w.actor, { eventId: w.eventId });
+
+    // A close that is refused, before the event ends, deletes nothing.
+    expect((await close()).ok).toBe(false);
+    await processOutbox(w.db, handlers);
+    expect(w.fake.has(key)).toBe(true);
+
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T17:00:00Z`),
+    );
+    const closed = await close();
+    expect(closed.ok, messages(closed)).toBe(true);
+    await processOutbox(w.db, handlers);
+    expect(w.fake.has(key)).toBe(false);
+    expect((await stored(fileId)).deletedAt).not.toBeNull();
+    expect(await w.rows()).toEqual([
+      expect.objectContaining({ memberId: m.memberId, method: "photo" }),
+    ]);
+    expect(w.fake.has(otherKey)).toBe(true);
+    expect((await stored(otherId)).deletedAt).toBeNull();
+  });
+});
+
+// What HQ keeps of an uploaded file, after any queued deletions have run.
+async function kept(w: Awaited<ReturnType<typeof openWorld>>, fileId: string) {
+  const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+  const { handlers } = await load("@root/server/jobs/handlers.ts");
+  await processOutbox(w.db, handlers);
+  const [file] = await w.db
+    .select()
+    .from(w.s.storedFiles)
+    .where(eq(w.s.storedFiles.id, fileId));
+  const stored = w.fake.has(file.key);
+  // The record and the object go together.
+  expect(file.deletedAt === null).toBe(stored);
+  return stored;
+}
+
+describe("Check-in photos that aren't needed", () => {
+  it("Confirm closing an event deletes every check-in photo uploaded for it, including ones no check-in uses, and nothing else", async () => {
+    const w = await openWorld();
+    const other = await w.event({ title: "Other event" });
+    const [m, n, o] = [await w.join(), await w.join(), await w.join(other)];
+    const linked = await w.upload(m);
+    expect(accepted(await w.photo(m, linked))).toBe(true);
+    const retried = await w.upload(m);
+    const neverSent = await w.upload(n);
+    const unconfirmed = await w.upload(n, { confirm: false });
+    const eventFile = await w.upload(n, { kind: "event-file" });
+    const elsewhere = await w.upload(o, { id: other });
+
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T17:00:00Z`),
+    );
+    const { closeEvent } = await load("@root/server/actions/closing.ts");
+    const closed = await closeEvent(w.db, w.actor, { eventId: w.eventId });
+    expect(closed.ok, messages(closed)).toBe(true);
+
+    for (const [why, fileId] of [
+      ["the check-in's photo", linked],
+      ["a second upload", retried],
+      ["an upload never sent", neverSent],
+      ["an unfinished upload", unconfirmed],
+    ] as const) {
+      expect(await kept(w, fileId), why).toBe(false);
+    }
+    expect(await kept(w, eventFile), "an event file").toBe(true);
+    expect(await kept(w, elsewhere), "another event's photo").toBe(true);
+  });
+
+  it("Confirm sending another photo when already checked in deletes it, while resending the check-in's own photo keeps it", async () => {
+    const w = await openWorld();
+    const m = await w.join();
+    const first = await w.upload(m);
+    expect(accepted(await w.photo(m, first))).toBe(true);
+
+    const second = await w.upload(m);
+    expect((await w.photo(m, second)).data?.outcome).toBe("already");
+    expect(await kept(w, second)).toBe(false);
+
+    expect((await w.photo(m, first)).data?.outcome).toBe("already");
+    expect(await kept(w, first)).toBe(true);
+    expect(await w.rows()).toHaveLength(1);
+  });
+
+  it("Confirm a photo sent after check-in has closed, or by someone who isn't signed up, is deleted", async () => {
+    const w = await openWorld();
+    const stranger = { memberId: (await w.member()).id };
+    const unwanted = await w.upload(stranger);
+    expect((await w.photo(stranger, unwanted)).data?.outcome).toBe(
+      "not-signed-up",
+    );
+    expect(await kept(w, unwanted)).toBe(false);
+
+    const m = await w.join();
+    const late = await w.upload(m);
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T15:30:00Z`),
+    );
+    expect((await w.photo(m, late)).data?.outcome).toBe("closed");
+    expect(await kept(w, late)).toBe(false);
+    expect(await w.rows()).toEqual([]);
+  });
+});
+
+describe("Who may check in with a photo without being signed up", () => {
+  /** Walk-ins on, an account type, and members inside and outside it. */
+  async function audienceWorld() {
+    const w = await openWorld();
+    expect((await w.save({ withoutSignUp: true })).ok).toBe(true);
+    const type = await w.insert(w.s.accountTypes, { name: "Pledges only" });
+    const only = { accountTypeIds: [type.id] };
+    const member = async (inside: boolean) => {
+      const { id } = await w.member();
+      if (inside) {
+        const [term] = await w.db.select().from(w.s.terms);
+        await w.insert(w.s.memberAccountTypes, {
+          memberId: id,
+          termId: term.id,
+          accountTypeId: type.id,
+        });
+      }
+      return { memberId: id };
+    };
+    const send = async (who: { memberId: string }, id: string) =>
+      w.photo(who, await w.upload(who, { id }), id);
+    const signedUp = async (id: string) => (await w.get(id)).signedUpIds;
+    return { ...w, only, person: member, send, signedUp };
+  }
+
+  it("Confirm with walk-ins on, a member who can see the event but not sign up is told they're not signed up and isn't added", async () => {
+    const w = await audienceWorld();
+    const id = await w.event({ whoCanSignUp: w.only });
+    const outside = await w.person(false);
+    const r = await w.send(outside, id);
+    expect(r.data?.outcome, messages(r)).toBe("not-signed-up");
+    expect(await w.signedUp(id)).not.toContain(outside.memberId);
+    expect(await w.rows(id)).toEqual([]);
+
+    // One who may sign up is added and checked in.
+    const inside = await w.person(true);
+    expect((await w.send(inside, id)).data?.outcome).toBe("added");
+    expect(await w.signedUp(id)).toContain(inside.memberId);
+  });
+
+  it("Confirm with walk-ins on, a member who can't see the event gets not found and isn't added", async () => {
+    const w = await audienceWorld();
+    const id = await w.event({ whoCanSee: w.only });
+    const outside = await w.person(false);
+    expect(await w.send(outside, id)).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    expect(await w.signedUp(id)).not.toContain(outside.memberId);
+    expect(await w.rows(id)).toEqual([]);
+  });
+
+  it("Confirm a member already on the sign-up list may send a photo even when outside who can sign up", async () => {
+    const w = await audienceWorld();
+    const id = await w.event({ whoCanSignUp: w.only });
+    const listed = await w.join(id);
+    expect(accepted(await w.send(listed, id))).toBe(true);
+    expect(await w.rows(id)).toHaveLength(1);
   });
 });

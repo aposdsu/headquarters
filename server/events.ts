@@ -129,6 +129,8 @@ export type EventDetail = {
   signUpsLockAt: Date | null;
   checkInOpens: CheckInOpens;
   checkInCloses: CheckInCloses;
+  /** Whether members can type the check-in code. */
+  offersTypedCode: boolean;
   checkInOpensAt: Date;
   checkInClosesAt: Date;
   closedAt: Date | null;
@@ -297,6 +299,7 @@ export async function getEvent(
     signUpsLockAt: event.signUpsLockAt,
     checkInOpens: event.checkInOpens as CheckInOpens,
     checkInCloses: event.checkInCloses as CheckInCloses,
+    offersTypedCode: event.offersTypedCode,
     checkInOpensAt: checkInOpensAt(
       { starts: event.startsAt, ends: event.endsAt },
       event.checkInOpens as CheckInOpens,
