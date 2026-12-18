@@ -1,12 +1,30 @@
+import type { Page } from "@playwright/test";
+import {
+  addFee,
+  changeDues,
+  recordPayment,
+} from "../../server/actions/dues.ts";
+import { getDb } from "../../server/db/index.ts";
+import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
+  THIS_TERM,
   arrangeDues,
   makeAccountType,
   makeMember,
   makeTreasurer,
   tag,
 } from "./dues-helpers";
+import { grantOnly } from "./invitations-helpers";
+import { officerWith, query } from "./officer-table-helpers";
+import {
+  THIS_SLUG,
+  auditedDownloads,
+  copyWith,
+  readCsv,
+} from "./reports-helpers";
+import { makeMany } from "./roster-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
@@ -192,4 +210,274 @@ test("Confirm What I owe shows a member their own dues, fees and payments and no
   await expect(page.locator("body")).not.toContainText(secret);
   await expect(page.locator("body")).not.toContainText(`Theirs${t}`);
   await expect(page.locator("body")).not.toContainText("$118.00");
+});
+
+// ---------------------------------------------------------------------------
+// Who owes what: download and copy
+// ---------------------------------------------------------------------------
+//
+// "Download CSV" is a button on Who owes what (in the box of totals on
+// tablets and desktops, above the list on phones), only for a Treasurer who
+// also has "Download CSVs". "Copy emails" sits in the list's header; there is
+// no "Copy phones" here. Both act on every member the list shows with the search
+// and the Filter panel's "Status" (a select) applied, not on a page of rows.
+
+const NOTE = (t: string) => `Hardship request form ${t}`;
+const NO_PERMISSION = "You don't have permission to see this.";
+
+/** Adds a fee for these members, due on a day far ahead so it comes after the dues. */
+async function addFeeFor(
+  by: { id: string },
+  memberIds: string[],
+  name: string,
+  amount: string,
+) {
+  const r = await addFee(
+    getDb(),
+    { memberId: by.id },
+    { name, amount, dueOn: "2099-04-01", memberIds },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+async function payFor(by: { id: string }, memberId: string, amount: string) {
+  const r = await recordPayment(
+    getDb(),
+    { memberId: by.id },
+    { memberId, amount, paidOn: "2026-12-01" },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+/** A Treasurer who may also download. */
+async function makeDownloadingTreasurer(t: string) {
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  await grantOnly(treasurer.id, "download-csvs");
+  return treasurer;
+}
+
+/** The Filter panel's "Status": opens it, chooses an account type and closes it. */
+async function chooseStatus(page: Page, name: string) {
+  await click(page.getByRole("button", { name: /^Filter/ }));
+  const panel = page.getByRole("dialog");
+  await expect(panel).toBeVisible();
+  await click(panel.getByRole("combobox", { name: "Status" }));
+  await click(page.getByRole("option", { name, exact: true }));
+  const show = panel.getByRole("button", { name: /^Show \d[\d,]* members?$/ });
+  if (await show.count()) await click(show);
+  else await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+}
+
+const copyEmails = (page: Page) =>
+  page.getByRole("button", { name: "Copy emails", exact: true });
+const downloadButton = (page: Page) =>
+  page.getByRole("button", { name: "Download CSV", exact: true });
+const searchBox = (page: Page) =>
+  page.getByRole("searchbox", { name: /Search members/ });
+
+test("Confirm the Treasurer downloads Who owes what as a CSV of what the list shows, with each member's dues, fees, late fees, payments and changed dues with its note, and each row still opens the member's account", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Owes type ${t}`);
+  const treasurer = await makeDownloadingTreasurer(t);
+  const owes = await makeMember({ lastName: `Owes${t}`, typeId: type.id });
+  const changed = await makeMember({
+    firstName: "Jordan",
+    lastName: `Changed${t}`,
+    typeId: type.id,
+  });
+  const settled = await makeMember({
+    lastName: `Settled${t}`,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await addFeeFor(treasurer, [owes.id], `Formal ${t}`, "15.00");
+  await query(
+    "insert into late_fees (member_id, term_id, cents, due_on, unpaid_by) values ($1, $2, 1000, '2099-04-10', '2099-04-09')",
+    [owes.id, THIS_TERM],
+  );
+  // $30.00 of $110.00: the dues, which come first, are paid in part.
+  await payFor(treasurer, owes.id, "30.00");
+  await payFor(treasurer, settled.id, "85.00");
+  const r = await changeDues(
+    getDb(),
+    { memberId: treasurer.id },
+    { memberId: changed.id, termId: THIS_TERM, amount: "45.00", note: NOTE(t) },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  const row = (m: { lastName: string }) =>
+    main(page).getByRole("row", { name: new RegExp(m.lastName) });
+  await expect(row(owes)).toBeVisible();
+  await expect(row(changed)).toBeVisible();
+  await expect(main(page).getByText(`Settled${t}`)).toHaveCount(0);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadButton(page)),
+  ]);
+  const fileName = `who-owes-${THIS_SLUG}.csv`;
+  expect(download.suggestedFilename()).toBe(fileName);
+  await expect(page.getByText(`Downloaded ${fileName}.`)).toBeVisible();
+  await shot(page, testInfo, "who-owes-downloaded");
+
+  const f = await readCsv(download);
+  expect(f.header).toEqual([
+    "Member",
+    "Account type",
+    "Owes",
+    "Next due",
+    "Dues",
+    "Fees",
+    "Late fees",
+    "Payments",
+    "Changed dues",
+    "Note",
+  ]);
+  // Only what the search left: two members, none paid up.
+  expect(f.rows).toHaveLength(2);
+  expect(f.row(owes.lastName)).toMatchObject({
+    "Account type": type.name,
+    Owes: "80.00",
+    Dues: "55.00",
+    Fees: "15.00",
+    "Late fees": "10.00",
+    "Changed dues": "",
+    Note: "",
+  });
+  expect(f.row(owes.lastName)!.Payments).toContain(
+    `${seedTerms.fall2026.name} dues`,
+  );
+  expect(f.row(owes.lastName)!.Payments).toContain("30.00");
+  const row2 = f.row(changed.lastName)!;
+  expect(row2.Owes).toBe("45.00");
+  for (const part of ["85.00", "45.00"]) {
+    expect(row2["Changed dues"]).toContain(part);
+  }
+  expect(row2.Note).toBe(NOTE(t));
+
+  const audited = await auditedDownloads(
+    "money.download-who-owes",
+    treasurer.id,
+  );
+  expect(audited).toHaveLength(1);
+  expect(audited[0]).not.toContain(t);
+  expect(audited[0]).not.toContain(NOTE(t));
+
+  // A row opens the member's account.
+  await click(row(owes).getByRole("link").first());
+  await expect(page).toHaveURL(new RegExp(`/money/members/${owes.id}$`));
+});
+
+test("Confirm a Treasurer without Download CSVs sees Who owes what with no Download CSV button, and a member who may download but not manage dues and fees can't open it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Plain type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const owes = await makeMember({ lastName: `Owes${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  const downloader = await officerWith("download-csvs");
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  await expect(
+    main(page).getByRole("row", { name: new RegExp(owes.lastName) }),
+  ).toBeVisible();
+  await expect(downloadButton(page)).toHaveCount(0);
+  await expect(copyEmails(page).first()).toBeVisible();
+  await shot(page, testInfo, "who-owes-without-download");
+
+  await context.clearCookies();
+  await signIn(context, downloader.email);
+  const res = await page.goto("/money");
+  await expect(page.getByText(NO_PERMISSION)).toBeVisible();
+  expect(await res!.text()).not.toContain(owes.email);
+  await expect(downloadButton(page)).toHaveCount(0);
+});
+
+test("Confirm Copy emails on Who owes what copies every member the list shows, with the search and the Status filter applied, and the toast says how many", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const first = await makeAccountType(`First type ${t}`);
+  const second = await makeAccountType(`Second type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const a1 = await makeMember({
+    lastName: `Alpha${t}`,
+    typeId: first.id,
+    phone: `555-${t}-1`,
+  });
+  const a2 = await makeMember({ lastName: `Alpha${t}Two`, typeId: first.id });
+  const b1 = await makeMember({ lastName: `Bravo${t}`, typeId: second.id });
+  const settled = await makeMember({
+    lastName: `Settled${t}`,
+    typeId: first.id,
+  });
+  await arrangeDues(treasurer, first.id, "85.00");
+  await arrangeDues(treasurer, second.id, "85.00");
+  await payFor(treasurer, settled.id, "85.00");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  await expect(
+    main(page).getByRole("row", { name: new RegExp(b1.lastName) }),
+  ).toBeVisible();
+  await expect(main(page).getByText(settled.lastName)).toHaveCount(0);
+
+  // Who owes what is emails only.
+  await expect(page.getByRole("button", { name: /^Copy phone/ })).toHaveCount(
+    0,
+  );
+  const all = await copyWith(page, copyEmails(page).first());
+  expect([...all].sort()).toEqual([a1.email, a2.email, b1.email].sort());
+  await expect(page.getByText("Copied 3 emails.")).toBeVisible();
+  await shot(page, testInfo, "who-owes-copied");
+
+  await chooseStatus(page, first.name);
+  await expect(
+    main(page).getByRole("row", { name: new RegExp(b1.lastName) }),
+  ).toHaveCount(0);
+  const only = await copyWith(page, copyEmails(page).first());
+  expect([...only].sort()).toEqual([a1.email, a2.email].sort());
+  await expect(page.getByText("Copied 2 emails.")).toBeVisible();
+});
+
+test("Confirm Copy emails on Who owes what copies every member who owes past a page of the list", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const type = await makeAccountType(`Many type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const prefix = `Many${t}`;
+  await makeMany(prefix, 60, type.id);
+  await arrangeDues(treasurer, type.id, "85.00");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(prefix);
+  await expect(
+    main(page).getByRole("row").filter({ hasText: prefix }),
+  ).toHaveCount(60);
+
+  const copied = await copyWith(page, copyEmails(page).first());
+
+  expect(new Set(copied).size).toBe(60);
+  for (const email of copied) {
+    expect(email).toMatch(new RegExp(`^${prefix.toLowerCase()}-\\d+@`));
+  }
+  await expect(page.getByText("Copied 60 emails.")).toBeVisible();
 });

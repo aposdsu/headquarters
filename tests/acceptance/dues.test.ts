@@ -25,6 +25,38 @@
 //       payments: [{ id, amountCents, paidOn: "YYYY-MM-DD", note: string | null }] }
 //     getWhatIOwe(db, actor)  -> the same shape, for the signed-in member only
 //     listWhoOwes(db)         -> [{ memberId, owedCents }] only members who owe more than 0, largest first
+//
+// Who owes what, the report (the last tests in this file), builds to the same files plus:
+//   server/dues.ts
+//     whoOwesReport(db, access, termId) -> rows, for the members still in the chapter who owe more than
+//         $0, largest first (the same list and order as listWhoOwes, which does not change). `access` is
+//         the viewer's (loadAccess); it decides only whether the notes on changed dues are in the rows.
+//         It checks no permission and no feature switch. A row:
+//           { memberId, name: "First Last", accountType: string | null (their account type's name that term),
+//             owedCents, duesCents, feesCents, lateFeesCents (what is still owed under each of the three,
+//             in whole cents; owedCents is their sum), nextDue: "YYYY-MM-DD" | null (the earliest unpaid
+//             charge),
+//             charges: [{ kind: "dues" | "fee" | "late-fee", name, amountCents, paidCents, leftCents,
+//                         dueOn: string | null,
+//                         payments: [{ paymentId, amountCents, paidOn }] }],
+//                each charge with what payments have covered, as getAccount counts them today (payments
+//                are spent on the charges oldest due first), and the payments toward it: one that covers
+//                two charges is under both, with the part that went to each as amountCents,
+//             changes: [{ name, fromCents, toCents, changedOn, by, note? }] for dues a money officer
+//                changed: `by` is who changed them and `note` the reason, both only for a viewer with
+//                "manage-dues-and-fees"; for anyone else `by` is null and the `note` key is left out }
+//   server/actions/dues.ts   (switch "dues")
+//     viewWhoOwes(db, actor, { termId })   a read, needs "manage-dues-and-fees". Data: whoOwesReport rows.
+//     downloadWhoOwes(db, actor, { termId, filters? })   an action "money.download-who-owes", needs
+//         "download-csvs" and (in its work) "manage-dues-and-fees". Data { fileName, csv } with fileName
+//         "who-owes-<term slug>.csv", built with server/csv.ts. `filters` is what the screen has:
+//         { search?: string (part of a name, not case sensitive), accountTypeId?: string,
+//           overdueOnly?: boolean (the earliest unpaid charge is past its due date) }. Columns: Member,
+//         Account type, Owes, Next due, Dues, Fees, Late fees (dollars and cents, "85.00"; Next due
+//         "YYYY-MM-DD"), Payments (each payment toward each charge, as "<charge name>: <amount> ..."),
+//         Changed dues ("<name>: <from> to <to>") and Note. One audit entry that holds no member data
+//         (not the search words either); none for a refusal.
+import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -397,5 +429,642 @@ describe("Who may, and the dues switch", () => {
     const a = await w.account(m.id);
     expect(a.owedCents).toBe(8500);
     expect(a.payments).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The Who owes what report
+// ---------------------------------------------------------------------------
+
+const NOTE = "Hardship request form, Mar 12.";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+/**
+ * The shared world with a money officer ("Quincy Treasurer", who may also
+ * download), a reader who may only view reports, and the reads built on `access`.
+ */
+async function reportWorld() {
+  const w = await world();
+  const { eq } = await load("drizzle-orm");
+  const { loadAccess } = await load("@root/server/permissions/check.ts");
+  const insertRow = async (table: unknown, values: Any) =>
+    (await w.db.insert(table).values(values).returning())[0] as {
+      id: string;
+    };
+  /** A member with these permissions this term, who owes nothing. */
+  const officer = async (
+    firstName: string,
+    lastName: string,
+    ...permissions: string[]
+  ) => {
+    const m = await insertRow(w.s.members, {
+      firstName,
+      lastName,
+      email: `${firstName}.${lastName}@example.test`.toLowerCase(),
+    });
+    const role = await insertRow(w.s.roles, { name: `Role ${m.id}` });
+    for (const permission of permissions) {
+      await w.db
+        .insert(w.s.rolePermissions)
+        .values({ roleId: role.id, permission });
+    }
+    await w.db
+      .insert(w.s.grants)
+      .values({ roleId: role.id, termId: w.term.id, memberId: m.id });
+    return m;
+  };
+  const quincy = await officer(
+    "Quincy",
+    "Treasurer",
+    "manage-dues-and-fees",
+    "download-csvs",
+  );
+  const reader = await officer("Rae", "Reader", "view-reports");
+  const named = (first: string, last: string, typeId = w.actives.id) =>
+    w.member(typeId, { firstName: first, lastName: last });
+  const report = async (viewer: { id: string }) =>
+    (await w.reads.whoOwesReport(
+      w.db,
+      await loadAccess(w.db, viewer.id),
+      w.term.id,
+    )) as Any[];
+  const rowOf = (rows: Any[], m: { id: string }) =>
+    rows.find((r) => r.memberId === m.id);
+  const chargeOf = (row: Any, kind: string) =>
+    row.charges.find((c: Any) => c.kind === kind);
+  const addFee = (
+    memberIds: string[],
+    amount: string,
+    dueOn?: string,
+    name = "Spring formal",
+  ) =>
+    w.actions.addFee(
+      w.db,
+      { memberId: quincy.id },
+      { name, amount, dueOn, memberIds },
+    );
+  /** A late fee as the daily job makes it: a row for the member and term. */
+  const lateFee = (memberId: string, cents: number) =>
+    w.db.insert(w.s.lateFees).values({
+      memberId,
+      termId: w.term.id,
+      cents,
+      dueOn: "2027-03-27",
+      unpaidBy: "2027-03-26",
+    });
+  const payAs = async (memberId: string, amount: string, paidOn: string) => {
+    const r = await w.actions.recordPayment(
+      w.db,
+      { memberId: quincy.id },
+      { memberId, amount, paidOn },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data.id as string;
+  };
+  const changeDues = async (memberId: string, amount: string) => {
+    const r = await w.actions.changeDues(
+      w.db,
+      { memberId: quincy.id },
+      { memberId, termId: w.term.id, amount, note: NOTE },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  };
+  const actorOf = (who: { id: string } | null) =>
+    who ? { memberId: who.id } : null;
+  const download = (who: { id: string } | null, input: object = {}) =>
+    w.actions.downloadWhoOwes(w.db, actorOf(who), {
+      termId: w.term.id,
+      ...input,
+    });
+  /** The downloaded file, read the way a spreadsheet would. */
+  const file = async (who: { id: string }, input: object = {}) => {
+    const r = await download(who, input);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const csv = r.data.csv as string;
+    const [header, ...lines] = Papa.parse<string[]>(csv.replace(/^﻿/, ""), {
+      delimiter: ",",
+      skipEmptyLines: true,
+    }).data;
+    const rows = lines.map((cells) =>
+      Object.fromEntries(header!.map((h, i) => [h, cells[i]!])),
+    ) as Record<string, string>[];
+    return {
+      fileName: r.data.fileName as string,
+      csv,
+      header: header!,
+      rows,
+      names: rows.map((x) => x.Member!).sort(),
+      row: (name: string) => {
+        const found = rows.find((x) => x.Member === name);
+        expect(found, `a row for ${name}`).toBeTruthy();
+        return found!;
+      },
+    };
+  };
+  const downloads = async () =>
+    ((await w.db.select().from(w.s.auditLog)) as Any[]).filter(
+      (a) => a.action === "money.download-who-owes",
+    );
+  const switchOff = async () => {
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(w.s.featureSwitches.name, "dues"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+  };
+  return {
+    ...w,
+    eq,
+    officer,
+    quincy,
+    reader,
+    named,
+    report,
+    rowOf,
+    chargeOf,
+    addFee,
+    lateFee,
+    payAs,
+    changeDues,
+    download,
+    file,
+    downloads,
+    switchOff,
+  };
+}
+
+type ReportWorld = Awaited<ReturnType<typeof reportWorld>>;
+
+/**
+ * Actives pay $85.00 due Mar 19. Members:
+ *   Cal  dues, a $15.00 fee due Mar 25 and a $10.00 late fee: $110.00, nothing paid
+ *   Sam  the same, paid $100.00 once: dues and fee covered, $10.00 left
+ *   Ann  dues and the fee, paid $30.00: $55.00 of dues and the fee still owed
+ *   Ben  dues only, paid $50.00 and then $20.00: $15.00 left
+ *   Jordan  dues changed to $45.00 by Quincy, with a note
+ *   Pat  paid dues in full; Gus owes dues but was removed from the chapter
+ */
+async function owedScene(w: ReportWorld) {
+  const [cal, sam, ann, ben, jordan, pat, gus] = await Promise.all([
+    w.named("Cal", "Lopez"),
+    w.named("Sam", "Ruiz"),
+    w.named("Ann", "Cho"),
+    w.named("Ben", "Ito"),
+    w.named("Jordan", "Lee"),
+    w.named("Pat", "Paidup"),
+    w.named("Gus", "Gone"),
+  ]);
+  await w.db
+    .update(w.s.members)
+    .set({ removedAt: new Date("2027-01-20T00:00:00Z") })
+    .where(w.eq(w.s.members.id, gus.id));
+  await w.setDues([[w.actives.id, "85.00"]]);
+  const fee = await w.addFee([cal.id, sam.id, ann.id], "15.00", "2027-03-25");
+  expect(fee.ok, JSON.stringify(fee)).toBe(true);
+  await w.lateFee(cal.id, 1000);
+  await w.lateFee(sam.id, 1000);
+  const samPayment = await w.payAs(sam.id, "100.00", "2027-02-09");
+  const annPayment = await w.payAs(ann.id, "30.00", "2027-02-09");
+  const benFirst = await w.payAs(ben.id, "50.00", "2027-02-01");
+  const benSecond = await w.payAs(ben.id, "20.00", "2027-02-05");
+  await w.payAs(pat.id, "85.00", "2027-02-09");
+  await w.changeDues(jordan.id, "45.00");
+  return {
+    cal,
+    sam,
+    ann,
+    ben,
+    jordan,
+    pat,
+    gus,
+    samPayment,
+    annPayment,
+    benFirst,
+    benSecond,
+  };
+}
+
+describe("The Who owes what report", () => {
+  it("Confirm the report lists every member who owes with the largest balance first, and leaves out members who are paid up, owe nothing or were removed, while listWhoOwes still answers as before", async () => {
+    const w = await reportWorld();
+    const big = await w.named("Bea", "Big", w.pnms.id);
+    const small = await w.named("Sal", "Small");
+    const paidUp = await w.named("Pat", "Paidup");
+    const none = await w.named("Al", "Alum", w.alumni.id);
+    const gone = await w.named("Gus", "Gone");
+    await w.db
+      .update(w.s.members)
+      .set({ removedAt: new Date("2027-01-20T00:00:00Z") })
+      .where(w.eq(w.s.members.id, gone.id));
+    await w.setDues([
+      [w.actives.id, "85.00"],
+      [w.pnms.id, "120.00"],
+    ]);
+    await w.payAs(paidUp.id, "85.00", "2027-02-09");
+    await w.payAs(small.id, "10.50", "2027-02-09");
+
+    const rows = await w.report(w.quincy);
+
+    expect(rows.map((r) => r.memberId)).toEqual([big.id, small.id]);
+    expect(rows.map((r) => r.owedCents)).toEqual([12000, 7450]);
+    expect(rows[0]).toMatchObject({ name: "Bea Big", accountType: "PNMs" });
+    expect(rows[1]).toMatchObject({
+      name: "Sal Small",
+      accountType: "Actives",
+    });
+    for (const m of [paidUp, none, gone])
+      expect(w.rowOf(rows, m)).toBeUndefined();
+    // The read the older callers use is the same list and the same order.
+    expect(await w.whoOwes()).toEqual(
+      rows.map((r) => ({ memberId: r.memberId, owedCents: r.owedCents })),
+    );
+  });
+
+  it("Confirm each row shows what is still owed in dues, fees and late fees, the next due date, and each charge with its amount, what is paid and what is left", async () => {
+    const w = await reportWorld();
+    const x = await owedScene(w);
+
+    const cal = w.rowOf(await w.report(w.quincy), x.cal);
+
+    expect(cal).toMatchObject({
+      name: "Cal Lopez",
+      accountType: "Actives",
+      owedCents: 11000,
+      duesCents: 8500,
+      feesCents: 1500,
+      lateFeesCents: 1000,
+      nextDue: "2027-03-19",
+    });
+    expect(cal.charges).toHaveLength(3);
+    expect(w.chargeOf(cal, "dues")).toMatchObject({
+      name: "Spring 2027 dues",
+      amountCents: 8500,
+      paidCents: 0,
+      leftCents: 8500,
+      dueOn: "2027-03-19",
+      payments: [],
+    });
+    expect(w.chargeOf(cal, "fee")).toMatchObject({
+      name: "Spring formal",
+      amountCents: 1500,
+      paidCents: 0,
+      leftCents: 1500,
+      dueOn: "2027-03-25",
+      payments: [],
+    });
+    expect(w.chargeOf(cal, "late-fee")).toMatchObject({
+      name: "Late fee",
+      amountCents: 1000,
+      paidCents: 0,
+      leftCents: 1000,
+      dueOn: "2027-03-27",
+      payments: [],
+    });
+  });
+
+  it("Confirm a payment shows under each charge it covered and a part payment under the one charge it reached, as payments are counted today", async () => {
+    const w = await reportWorld();
+    const x = await owedScene(w);
+    const rows = await w.report(w.quincy);
+
+    // $100.00 against $85.00 of dues and a $15.00 fee: $85.00 and $15.00.
+    const sam = w.rowOf(rows, x.sam);
+    expect(sam).toMatchObject({
+      owedCents: 1000,
+      duesCents: 0,
+      feesCents: 0,
+      lateFeesCents: 1000,
+      nextDue: "2027-03-27",
+    });
+    expect(w.chargeOf(sam, "dues")).toMatchObject({
+      paidCents: 8500,
+      leftCents: 0,
+      payments: [
+        {
+          paymentId: x.samPayment,
+          amountCents: 8500,
+          paidOn: "2027-02-09",
+        },
+      ],
+    });
+    expect(w.chargeOf(sam, "fee")).toMatchObject({
+      paidCents: 1500,
+      leftCents: 0,
+      payments: [
+        {
+          paymentId: x.samPayment,
+          amountCents: 1500,
+          paidOn: "2027-02-09",
+        },
+      ],
+    });
+    expect(w.chargeOf(sam, "late-fee")).toMatchObject({
+      paidCents: 0,
+      leftCents: 1000,
+      payments: [],
+    });
+
+    // $30.00 against $85.00 of dues and a fee after it: dues only.
+    const ann = w.rowOf(rows, x.ann);
+    expect(ann).toMatchObject({
+      owedCents: 7000,
+      duesCents: 5500,
+      feesCents: 1500,
+    });
+    expect(w.chargeOf(ann, "dues")).toMatchObject({
+      paidCents: 3000,
+      leftCents: 5500,
+      payments: [{ paymentId: x.annPayment, amountCents: 3000 }],
+    });
+    expect(w.chargeOf(ann, "fee")).toMatchObject({
+      paidCents: 0,
+      leftCents: 1500,
+      payments: [],
+    });
+
+    // Several payments on one charge are all listed under it.
+    const ben = w.rowOf(rows, x.ben);
+    expect(ben.owedCents).toBe(1500);
+    const dues = w.chargeOf(ben, "dues");
+    expect(dues).toMatchObject({ paidCents: 7000, leftCents: 1500 });
+    expect(
+      dues.payments
+        .map((p: Any) => [p.paymentId, p.amountCents, p.paidOn])
+        .sort(),
+    ).toEqual(
+      [
+        [x.benFirst, 5000, "2027-02-01"],
+        [x.benSecond, 2000, "2027-02-05"],
+      ].sort(),
+    );
+  });
+
+  it("Confirm changed dues show who changed them and the note to a money officer, and a read for anyone else leaves the note out entirely", async () => {
+    const w = await reportWorld();
+    const x = await owedScene(w);
+
+    const money = w.rowOf(await w.report(w.quincy), x.jordan);
+    expect(money).toMatchObject({ owedCents: 4500 });
+    expect(w.chargeOf(money, "dues")).toMatchObject({
+      amountCents: 4500,
+      leftCents: 4500,
+    });
+    expect(money.changes).toEqual([
+      expect.objectContaining({
+        name: "Spring 2027 dues",
+        fromCents: 8500,
+        toCents: 4500,
+        by: "Quincy Treasurer",
+        note: NOTE,
+      }),
+    ]);
+
+    // An officer who only views reports sees the change and nothing about why.
+    const other = await w.report(w.reader);
+    const jordan = w.rowOf(other, x.jordan);
+    expect(jordan.changes).toEqual([
+      expect.objectContaining({
+        name: "Spring 2027 dues",
+        fromCents: 8500,
+        toCents: 4500,
+      }),
+    ]);
+    expect(jordan.changes[0]).not.toHaveProperty("note");
+    expect(jordan.changes[0].by ?? null).toBeNull();
+    const text = JSON.stringify(other);
+    expect(text).not.toContain("Hardship");
+    expect(text).not.toContain("Quincy");
+    // A member whose dues weren't changed has none.
+    expect(w.rowOf(await w.report(w.quincy), x.cal).changes ?? []).toEqual([]);
+  });
+
+  it("Confirm the report a money officer opens is for Manage dues and fees only, and answers not found while Dues is switched off", async () => {
+    const w = await reportWorld();
+    const x = await owedScene(w);
+    const ledger = await w.officer("Lee", "Ledger", "manage-the-ledger");
+    const plain = await w.member();
+    const view = (who: { id: string } | null) =>
+      w.actions.viewWhoOwes(w.db, who ? { memberId: who.id } : null, {
+        termId: w.term.id,
+      });
+
+    const ok = await view(w.quincy);
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+    expect(w.rowOf(ok.data, x.jordan).changes[0].note).toBe(NOTE);
+    for (const who of [w.reader, ledger, plain]) {
+      expect(await view(who)).toEqual({ ok: false, error: "forbidden" });
+    }
+    expect(await view(null)).toEqual({ ok: false, error: "not-signed-in" });
+
+    await w.switchOff();
+    const admin = await w.member();
+    await w.db.insert(w.s.admins).values({ memberId: admin.id });
+    expect(await view(admin)).toEqual({ ok: false, error: "not-found" });
+  });
+});
+
+describe("The Who owes what file", () => {
+  const HEADER = [
+    "Member",
+    "Account type",
+    "Owes",
+    "Next due",
+    "Dues",
+    "Fees",
+    "Late fees",
+    "Payments",
+    "Changed dues",
+    "Note",
+  ];
+
+  it("Confirm downloading gives a file named for the term with a row for each member who owes, their balance in dollars and cents, and the dues, fees and late fees still owed", async () => {
+    const w = await reportWorld();
+    await owedScene(w);
+
+    const f = await w.file(w.quincy);
+
+    expect(f.fileName).toBe("who-owes-spring-2027.csv");
+    expect(f.header).toEqual(HEADER);
+    // Pat is paid up and Gus was removed.
+    expect(f.names).toEqual([
+      "Ann Cho",
+      "Ben Ito",
+      "Cal Lopez",
+      "Jordan Lee",
+      "Sam Ruiz",
+    ]);
+    expect(f.row("Cal Lopez")).toMatchObject({
+      "Account type": "Actives",
+      Owes: "110.00",
+      "Next due": "2027-03-19",
+      Dues: "85.00",
+      Fees: "15.00",
+      "Late fees": "10.00",
+      Payments: "",
+      "Changed dues": "",
+      Note: "",
+    });
+    expect(f.row("Sam Ruiz")).toMatchObject({
+      Owes: "10.00",
+      "Next due": "2027-03-27",
+      Dues: "0.00",
+      Fees: "0.00",
+      "Late fees": "10.00",
+    });
+    expect(f.row("Ben Ito")).toMatchObject({ Owes: "15.00", Dues: "15.00" });
+  });
+
+  it("Confirm the Payments cell names each charge and the amount paid toward it, and Changed dues and Note show the change and its note", async () => {
+    const w = await reportWorld();
+    await owedScene(w);
+
+    const f = await w.file(w.quincy);
+
+    const sam = f.row("Sam Ruiz").Payments;
+    for (const part of [
+      "Spring 2027 dues",
+      "85.00",
+      "Spring formal",
+      "15.00",
+    ]) {
+      expect(sam).toContain(part);
+    }
+    const ben = f.row("Ben Ito").Payments;
+    for (const part of ["Spring 2027 dues", "50.00", "20.00"]) {
+      expect(ben).toContain(part);
+    }
+    const jordan = f.row("Jordan Lee");
+    for (const part of ["Spring 2027 dues", "85.00", "45.00"]) {
+      expect(jordan["Changed dues"]).toContain(part);
+    }
+    expect(jordan.Note).toBe(NOTE);
+    expect(jordan.Owes).toBe("45.00");
+  });
+
+  it("Confirm the search and filters the screen has are applied to the file, every member they match and not a page of the list", async () => {
+    const w = await reportWorld();
+    await owedScene(w);
+    const pia = await w.named("Pia", "Pnm", w.pnms.id);
+    await w.addFee([pia.id], "10.00", "2027-04-01", "Poster");
+    const names = async (filters: object) =>
+      (await w.file(w.quincy, { filters })).names;
+
+    expect(await names({})).toHaveLength(6);
+    expect(await names({ search: "RUIZ" })).toEqual(["Sam Ruiz"]);
+    expect(await names({ search: "o" })).toEqual([
+      "Ann Cho",
+      "Ben Ito",
+      "Cal Lopez",
+      "Jordan Lee",
+    ]);
+    expect(await names({ accountTypeId: w.pnms.id })).toEqual(["Pia Pnm"]);
+    expect(await names({ accountTypeId: w.actives.id })).toHaveLength(5);
+  });
+
+  it("Confirm Overdue only keeps the members whose earliest unpaid charge is past due", async () => {
+    const w = await reportWorld();
+    await w.named("Cal", "Lopez");
+    const pia = await w.named("Pia", "Pnm", w.pnms.id);
+    // Actives' dues were due Feb 1, before "now" (Feb 10); Pia's fee is later.
+    await w.setDues([[w.actives.id, "85.00"]], "2027-02-01");
+    await w.addFee([pia.id], "10.00", "2027-03-01", "Poster");
+
+    const overdue = await w.file(w.quincy, { filters: { overdueOnly: true } });
+    const everyone = await w.file(w.quincy);
+
+    expect(overdue.names).toEqual(["Cal Lopez"]);
+    expect(everyone.names).toEqual(["Cal Lopez", "Pia Pnm"]);
+  });
+
+  it("Confirm cells a spreadsheet would run as a formula are neutralised", async () => {
+    const w = await reportWorld();
+    await w.named("=SUM(1+1)", "Formula");
+    await w.setDues([[w.actives.id, "85.00"]]);
+
+    const f = await w.file(w.quincy);
+
+    const cell = f.names.find((n) => n.includes("SUM(1+1)"));
+    expect(cell).toBeTruthy();
+    expect(cell).not.toMatch(/^[=+\-@\t\r]/);
+  });
+
+  it("Confirm each download is recorded once with no member details, the words searched for included, and a refused download is not", async () => {
+    const w = await reportWorld();
+    await owedScene(w);
+    const before = ((await w.db.select().from(w.s.auditLog)) as Any[]).length;
+
+    expect(await w.download(w.reader)).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    expect(((await w.db.select().from(w.s.auditLog)) as Any[]).length).toBe(
+      before,
+    );
+
+    await w.file(w.quincy, { filters: { search: "Ruiz" } });
+    const entries = await w.downloads();
+    expect(entries).toHaveLength(1);
+    expect(((await w.db.select().from(w.s.auditLog)) as Any[]).length).toBe(
+      before + 1,
+    );
+    expect(entries[0].actorMemberId).toBe(w.quincy.id);
+    const words = `${entries[0].summary} ${entries[0].recordName}`;
+    for (const detail of [
+      "Ruiz",
+      "Sam",
+      "Cal",
+      "Lopez",
+      "Jordan",
+      "Hardship",
+      "@",
+      "example",
+    ]) {
+      expect(words).not.toContain(detail);
+    }
+
+    await w.file(w.quincy);
+    expect(await w.downloads()).toHaveLength(2);
+  });
+
+  it("Confirm the file needs both Manage dues and fees and Download CSVs, and a signed-out visitor is refused", async () => {
+    const w = await reportWorld();
+    await owedScene(w);
+    const duesOnly = await w.officer("Dora", "Dues", "manage-dues-and-fees");
+    const downloadsOnly = await w.officer("Dan", "Downer", "download-csvs");
+    const ledger = await w.officer(
+      "Lee",
+      "Ledger",
+      "manage-the-ledger",
+      "download-csvs",
+    );
+    const reports = await w.officer(
+      "Rex",
+      "Reports",
+      "view-reports",
+      "download-csvs",
+    );
+    const plain = await w.member();
+
+    for (const who of [duesOnly, downloadsOnly, ledger, reports, plain]) {
+      expect(await w.download(who)).toEqual({ ok: false, error: "forbidden" });
+    }
+    expect(await w.download(null)).toEqual({
+      ok: false,
+      error: "not-signed-in",
+    });
+    expect(await w.downloads()).toHaveLength(0);
+  });
+
+  it("Confirm the download answers not found while Dues is switched off, even for an admin, and records nothing", async () => {
+    const w = await reportWorld();
+    await owedScene(w);
+    await w.switchOff();
+    const admin = await w.member();
+    await w.db.insert(w.s.admins).values({ memberId: admin.id });
+
+    expect(await w.download(admin)).toEqual({ ok: false, error: "not-found" });
+    expect(await w.downloads()).toHaveLength(0);
   });
 });
