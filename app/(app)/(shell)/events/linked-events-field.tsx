@@ -16,8 +16,6 @@ export type Part = {
   title: string;
   date: string;
   at: number;
-  /** The member can edit it, so they may take it out of the set. */
-  editable: boolean;
 };
 
 export type LinkedValue = {
@@ -27,6 +25,8 @@ export type LinkedValue = {
   linkId: string | null;
   /** Every part in date order, this event included; empty while it's alone. */
   parts: Part[];
+  /** The member can edit every part; otherwise the set is shown, not changed. */
+  changeable: boolean;
 };
 
 export function LinkedEventsField({
@@ -47,10 +47,7 @@ export function LinkedEventsField({
     const picked = choices.find((c) => c.id === id);
     if (!picked) return;
     const next = parts.length ? parts : [here];
-    // The picker offers only events the member can edit.
-    onChange(
-      [...next, { ...picked, editable: true }].sort((a, b) => a.at - b.at),
-    );
+    onChange([...next, picked].sort((a, b) => a.at - b.at));
   };
   const remove = (id: string) => {
     const left = parts.filter((p) => p.id !== id);
@@ -84,7 +81,7 @@ export function LinkedEventsField({
                       {mine ? `${part.date} · This event` : part.date}
                     </span>
                   </span>
-                  {!mine && part.editable && (
+                  {!mine && value.changeable && (
                     <Button
                       variant="invisible"
                       size="icon"
@@ -99,26 +96,28 @@ export function LinkedEventsField({
             })}
           </ul>
         )}
-        <div className="mt-2">
-          <PickFromButton
-            items={choices
-              .filter((c) => !chosen.has(c.id))
-              .map((c) => ({
-                id: c.id,
-                name: c.title,
-                initials: "",
-                detail: c.detail,
-              }))}
-            avatars={false}
-            onPick={add}
-            label="Search events"
-            placeholder="Search events"
-            noMatch={(search) => `No events match "${search}".`}
-          >
-            <Plus aria-hidden />
-            Add an event
-          </PickFromButton>
-        </div>
+        {value.changeable && (
+          <div className="mt-2">
+            <PickFromButton
+              items={choices
+                .filter((c) => !chosen.has(c.id))
+                .map((c) => ({
+                  id: c.id,
+                  name: c.title,
+                  initials: "",
+                  detail: c.detail,
+                }))}
+              avatars={false}
+              onPick={add}
+              label="Search events"
+              placeholder="Search events"
+              noMatch={(search) => `No events match "${search}".`}
+            >
+              <Plus aria-hidden />
+              Add an event
+            </PickFromButton>
+          </div>
+        )}
       </div>
     </section>
   );

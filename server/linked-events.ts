@@ -26,8 +26,6 @@ export type LinkedPart = {
   at: number;
   /** Closed with the member attending it, or excused, which counts. */
   attended: boolean;
-  /** The member can edit it, so the form can take it out of the set. */
-  editable: boolean;
 };
 
 export type LinkedSet = {
@@ -38,14 +36,16 @@ export type LinkedSet = {
   total: number;
   /** Which part the event is, counting from 1 in date order. */
   position: number;
+  /** The member can edit every part, which changing the set needs. */
+  changeable: boolean;
 };
 
 /**
  * The set the event is a part of, its parts in date order, leaving out the
- * cancelled ones, which no longer count. Null when it isn't linked. A part
- * the member may not see is left out of the list but still counted, since
- * its title and date aren't theirs to know. Each part says whether the
- * member attended it and can edit it.
+ * cancelled ones, which no longer count. Null when it isn't linked, or is
+ * cancelled and so no longer a part. A part the member may not see is left
+ * out of the list but still counted, since its title and date aren't theirs
+ * to know. Each part says whether the member attended it.
  */
 export async function getLinkedSet(
   db: Database,
@@ -93,6 +93,8 @@ export async function getLinkedSet(
         ).map((d) => d.eventId)
       : [],
   );
+  const position = parts.findIndex((p) => p.id === eventId) + 1;
+  if (!position) return null;
   const { timeZone } = await getChapterSettings(db);
   return {
     linkId: event.linkId,
@@ -105,11 +107,14 @@ export async function getLinkedSet(
         date: formatChapterTime(p.startsAt, timeZone, "EEE, MMM d"),
         at: p.startsAt.getTime(),
         attended: attended.has(p.id),
-        editable: canEditEvent(access, detail),
       };
     }),
     total: parts.length,
-    position: parts.findIndex((p) => p.id === eventId) + 1,
+    position,
+    changeable: parts.every((p) => {
+      const detail = loaded.get(p.id);
+      return !!detail && canEditEvent(access, detail);
+    }),
   };
 }
 

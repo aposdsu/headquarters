@@ -1084,6 +1084,8 @@ function FormBody({
                     here: linked.here,
                     linkId: linked.set?.linkId ?? null,
                     parts: linkedParts,
+                    // A set of one is this event alone, which they're editing.
+                    changeable: linked.set?.changeable ?? true,
                   }}
                   title={title}
                   choices={linked.choices}

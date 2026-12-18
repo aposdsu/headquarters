@@ -281,7 +281,6 @@ export async function loadFormData(
             title: event.title,
             date: formatChapterTime(event.starts, timeZone, "EEE, MMM d"),
             at: event.starts.getTime(),
-            editable: true,
           },
           set: await getLinkedSet(db, event.id, access),
           choices: await linkChoices(db, access, event.id),

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { eventLinks, events, groups, members } from "@/server/db/schema.ts";
 import { getLinkedSet } from "@/server/linked-events.ts";
@@ -65,19 +65,30 @@ describe("a linked set's parts", () => {
     const set = await getLinkedSet(t.db, open, await loadAccess(t.db, member));
     expect(set?.parts.map((p) => p.id)).toEqual([open]);
     expect(set?.parts.map((p) => p.title)).not.toContain("Pledge-only day 2");
-    expect(set).toMatchObject({ total: 2, position: 1 });
-    expect(set?.parts[0]?.editable).toBe(false);
+    expect(set).toMatchObject({ total: 2, position: 1, changeable: false });
   });
 
-  it("lists every part, each editable, for the organiser", async () => {
+  it("lists every part for the organiser, who can change the set", async () => {
     const set = await getLinkedSet(
       t.db,
       hidden,
       await loadAccess(t.db, organiser),
     );
     expect(set?.parts.map((p) => p.id)).toEqual([open, hidden]);
-    expect(set?.parts.every((p) => p.editable)).toBe(true);
-    expect(set).toMatchObject({ total: 2, position: 2 });
+    expect(set).toMatchObject({ total: 2, position: 2, changeable: true });
+  });
+
+  it("is null for a cancelled part, which no longer counts", async () => {
+    await t.db
+      .update(events)
+      .set({ cancelledAt: new Date("2027-03-01T18:00:00Z") })
+      .where(eq(events.id, hidden));
+    const access = await loadAccess(t.db, organiser);
+    expect(await getLinkedSet(t.db, hidden, access)).toBeNull();
+    expect(await getLinkedSet(t.db, open, access)).toMatchObject({
+      total: 1,
+      position: 1,
+    });
   });
 
   it("is null for an event that isn't linked", async () => {
