@@ -50,6 +50,7 @@ const EVERYONE: Kind[] = [
   CANCELLED,
   DELETED,
   ["Your sign-up is confirmed, or a spot opens for you", true, false],
+  ["An event you signed up for is coming up", true, true],
   CREDIT,
   ["You're falling behind on a requirement", true, true],
   ["A task is added for you", true, false],
