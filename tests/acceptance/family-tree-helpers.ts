@@ -117,15 +117,21 @@ export const dashedLines = (page: Page) =>
 
 /** Chooses a member in a picker, whether it opens a popover or a sheet. */
 export async function pick(page: Page, field: RegExp, person: Person) {
-  await click(page.getByRole("combobox", { name: field }).last());
-  // On a phone the sheet opens with focus on its Close button, so type into
-  // the sheet's own search field when there is one.
-  const sheetSearch = page.getByRole("dialog").getByRole("combobox");
-  if (await sheetSearch.count()) await sheetSearch.last().fill(person.last);
-  else await page.keyboard.type(person.last);
-  await click(
-    page.getByRole("option", { name: new RegExp(person.last) }).first(),
-  );
+  const search = page.getByRole("combobox", { name: field }).last();
+  await click(search);
+  const option = page
+    .getByRole("option", { name: new RegExp(person.last) })
+    .first();
+  // On a phone the field opens a sheet with its own search, which isn't up yet
+  // when the click returns; text typed before then lands in the field
+  // underneath and the sheet opens unfiltered. So typing and looking for the
+  // result repeat as one step, and once the sheet is up the same locator finds
+  // its search (the field underneath is hidden from it).
+  await expect(async () => {
+    await search.fill(person.last);
+    await expect(option).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await click(option);
   const done = page.getByRole("button", { name: "Done" });
   if (isPhone(page) && (await done.isVisible())) await click(done);
 }

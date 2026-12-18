@@ -7,6 +7,7 @@ import {
   eventFiles,
   events,
   members,
+  sharedFiles,
   storedFiles,
   unrecordedFiles,
 } from "../db/schema.ts";
@@ -67,6 +68,11 @@ export const KIND_LABELS: Record<string, { many: string; one: string }> = {
   "check-in-photo": { many: "Check-in photos", one: "Check-in photo" },
   "task-upload": { many: "Task uploads", one: "Task upload" },
   "store-photo": { many: "Store photos", one: "Store photo" },
+  // Placeholder copy, not yet worded by the designer.
+  "file-thumbnail": {
+    many: "Shared file pictures",
+    one: "Shared file picture",
+  },
   logo: { many: "Logo", one: "Logo" },
   backup: { many: "Backups", one: "Backup" },
   // Placeholder copy, not yet worded by the designer.
@@ -97,49 +103,70 @@ export async function listStoredFiles(
     .filter((f) => f.belongsToType.startsWith("member-photo-"))
     .map((f) => f.belongsToId);
   const uuid = /^[0-9a-f-]{36}$/i;
-  const [eventRows, attached, memberRows, uploaders] = await Promise.all([
-    eventIds.length
-      ? db
-          .select({
-            id: events.id,
-            title: events.title,
-            startsAt: events.startsAt,
-            description: events.description,
-          })
-          .from(events)
-          .where(
-            inArray(
-              events.id,
-              [...new Set(eventIds)].filter((id) => uuid.test(id)),
-            ),
-          )
-      : [],
-    files.some((f) => f.kind === "event-file")
-      ? db
-          .select({
-            storedFileId: eventFiles.storedFileId,
-            name: eventFiles.name,
-          })
-          .from(eventFiles)
-      : [],
-    memberIds.length
-      ? db
-          .select({ id: members.id })
-          .from(members)
-          .where(
-            inArray(
-              members.id,
-              [...new Set(memberIds)].filter((id) => uuid.test(id)),
-            ),
-          )
-      : [],
-    loadMemberNames(
-      db,
-      files
-        .flatMap((f) => [f.uploadedBy, f.deletedBy, f.belongsToId])
-        .filter((id): id is string => !!id && uuid.test(id)),
-    ),
-  ]);
+  const sharedIds = files
+    .filter((f) => f.belongsToType === "shared-file")
+    .map((f) => f.belongsToId);
+  const [eventRows, attached, memberRows, uploaders, sharedRows] =
+    await Promise.all([
+      eventIds.length
+        ? db
+            .select({
+              id: events.id,
+              title: events.title,
+              startsAt: events.startsAt,
+              description: events.description,
+            })
+            .from(events)
+            .where(
+              inArray(
+                events.id,
+                [...new Set(eventIds)].filter((id) => uuid.test(id)),
+              ),
+            )
+        : [],
+      files.some((f) => f.kind === "event-file")
+        ? db
+            .select({
+              storedFileId: eventFiles.storedFileId,
+              name: eventFiles.name,
+            })
+            .from(eventFiles)
+        : [],
+      memberIds.length
+        ? db
+            .select({ id: members.id })
+            .from(members)
+            .where(
+              inArray(
+                members.id,
+                [...new Set(memberIds)].filter((id) => uuid.test(id)),
+              ),
+            )
+        : [],
+      loadMemberNames(
+        db,
+        files
+          .flatMap((f) => [f.uploadedBy, f.deletedBy, f.belongsToId])
+          .filter((id): id is string => !!id && uuid.test(id)),
+      ),
+      sharedIds.length
+        ? db
+            .select({
+              id: sharedFiles.id,
+              name: sharedFiles.name,
+              slug: sharedFiles.slug,
+              thumbnailFileId: sharedFiles.thumbnailFileId,
+            })
+            .from(sharedFiles)
+            .where(
+              inArray(
+                sharedFiles.id,
+                [...new Set(sharedIds)].filter((id) => uuid.test(id)),
+              ),
+            )
+        : [],
+    ]);
+  const sharedById = new Map(sharedRows.map((r) => [r.id, r]));
   const eventsById = new Map(eventRows.map((e) => [e.id, e]));
   const attachedNames = new Map(
     attached.flatMap((a) =>
@@ -176,6 +203,15 @@ export async function listStoredFiles(
         };
         inUse = f.kind === "profile-photo" && !!f.confirmedAt;
         if (inUse) locked = "profile-photo";
+      }
+    } else if (f.belongsToType === "shared-file") {
+      const shared = sharedById.get(f.belongsToId);
+      if (shared) {
+        belongsTo = {
+          label: shared.name,
+          href: `/files?file=${shared.slug ?? shared.id}`,
+        };
+        inUse = shared.thumbnailFileId === f.id;
       }
     } else if (f.belongsToType === "chapter-settings") {
       belongsTo = {

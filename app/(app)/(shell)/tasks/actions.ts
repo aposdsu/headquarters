@@ -10,6 +10,8 @@ import {
   downloadWhosDone as downloadWhosDoneAction,
   markTaskDone,
   markTaskNotDone,
+  saveForm,
+  submitForm,
   updateTask,
 } from "@/server/actions/tasks";
 import { getDb } from "@/server/db";
@@ -52,6 +54,14 @@ export async function sortProgress(input: unknown) {
   const result = await sortOwnProgress(getDb(), await getRequestActor(), input);
   if (result.ok) refresh();
   return result;
+}
+
+export async function saveTaskForm(input: unknown) {
+  return saveForm(getDb(), await getRequestActor(), input);
+}
+
+export async function sendAnswers(input: unknown) {
+  return submitForm(getDb(), await getRequestActor(), input);
 }
 
 export async function describeChange(input: unknown) {

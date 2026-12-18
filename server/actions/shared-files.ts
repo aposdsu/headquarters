@@ -1,11 +1,15 @@
-import { eq, isNull } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { members, sharedFiles } from "../db/schema.ts";
+import { members, sharedFiles, storedFiles } from "../db/schema.ts";
+import { queueSideEffect } from "../jobs/outbox.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { sendNotificationToMembers } from "../notifications/send.ts";
 import { checkLink, type LinkCheck } from "../shared-files/check.ts";
 import { shareWithAnyone } from "../shared-files/drive.ts";
-import { defineAction, defineRead, InvalidInput } from "./define.ts";
+import { freeSlug, SLUG_LOCK } from "../shared-files/slug.ts";
+import { FILE_THUMBNAIL_KIND } from "../shared-files/thumbnail.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
+import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Adding a file to Shared files by link. Who may: members with "manage shared
 // files", while the feature's switch is on. A file picked with Google's
@@ -110,6 +114,10 @@ export const addSharedFile = defineAction({
       throw new InvalidInput("url", REFUSALS[checked.status]);
     }
     const { file } = checked;
+    // One adder at a time picks a slug, so two files added together can't
+    // choose the same one.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SLUG_LOCK}))`);
+    const slug = await freeSlug(tx, input.name);
     const [added] = await tx
       .insert(sharedFiles)
       .values({
@@ -117,6 +125,7 @@ export const addSharedFile = defineAction({
         key: file.key,
         url: file.url,
         name: input.name,
+        slug,
         title: file.title,
         kind: file.kind,
         site: file.site,
@@ -130,6 +139,15 @@ export const addSharedFile = defineAction({
       .returning({ id: sharedFiles.id, name: sharedFiles.name });
     // Someone added the same file since the check.
     if (!added) throw new InvalidInput("url", REFUSALS["already-added"]);
+    // A PDF kept anywhere but Drive gets HQ's own picture of its first page.
+    // Drive files show Google's thumbnail instead.
+    if (file.kind === "pdf" && !file.driveFileId) {
+      await queueSideEffect(tx, {
+        key: `${FILE_THUMBNAIL_KIND}:${added.id}`,
+        kind: FILE_THUMBNAIL_KIND,
+        payload: { fileId: added.id },
+      });
+    }
 
     const adder = (await loadMemberNames(tx, [actor.memberId])).get(
       actor.memberId,
@@ -152,7 +170,7 @@ export const addSharedFile = defineAction({
           { text: added.name, bold: true },
           { text: " to shared files" },
         ],
-        href: "/files",
+        href: `/files?file=${slug}`,
         email: { subject: `${added.name} was added to shared files` },
       },
     );
@@ -167,4 +185,87 @@ export const addSharedFile = defineAction({
           recordName: file.name,
         }
       : null,
+});
+
+/** Changes a file's name in HQ. Drive, or the site the link goes to, is untouched. */
+export const renameSharedFile = defineAction({
+  name: "shared-files.rename",
+  input: z.object({
+    fileId: z.uuid(),
+    name: z
+      .string()
+      .trim()
+      .min(1, "Give the file a name.")
+      .max(200, "Keep the name to 200 characters or fewer."),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [before] = await tx
+      .select({ name: sharedFiles.name })
+      .from(sharedFiles)
+      .where(eq(sharedFiles.id, input.fileId))
+      .for("update");
+    if (!before) throw new NotFound("That file");
+    await tx
+      .update(sharedFiles)
+      .set({ name: input.name })
+      .where(eq(sharedFiles.id, input.fileId));
+    return {
+      id: input.fileId,
+      name: input.name,
+      changed: before.name !== input.name,
+    };
+  },
+  audit: (_input, file) =>
+    file.changed
+      ? {
+          summary: "Renamed a shared file",
+          recordType: "shared-file",
+          recordId: file.id,
+          recordName: file.name,
+        }
+      : null,
+});
+
+/** Takes a file out of Shared files, with HQ's picture of it. The file itself stays where it is. */
+export const removeSharedFile = defineAction({
+  name: "shared-files.remove",
+  input: z.object({ fileId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const [file] = await tx
+      .select({
+        id: sharedFiles.id,
+        name: sharedFiles.name,
+        thumbnailFileId: sharedFiles.thumbnailFileId,
+      })
+      .from(sharedFiles)
+      .where(eq(sharedFiles.id, input.fileId))
+      .for("update");
+    if (!file) throw new NotFound("That file");
+    await tx.delete(sharedFiles).where(eq(sharedFiles.id, file.id));
+    if (file.thumbnailFileId) {
+      const [picture] = await tx
+        .select()
+        .from(storedFiles)
+        .where(eq(storedFiles.id, file.thumbnailFileId));
+      if (picture && !picture.deletedAt) {
+        await removeStoredFileAfterCommit(
+          tx,
+          picture,
+          actor.memberId,
+          "Removed with its shared file",
+        );
+      }
+    }
+    return { id: file.id, name: file.name };
+  },
+  audit: (_input, file) => ({
+    summary: "Removed a shared file",
+    recordType: "shared-file",
+    recordId: file.id,
+    recordName: file.name,
+  }),
 });
