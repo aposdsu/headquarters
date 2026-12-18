@@ -530,9 +530,13 @@ describe("Editing an event and its chairs", () => {
     const boss = await w.grantedOnly("change-chapter-settings");
     const allowed = await (
       await load("@root/server/actions/chapter-settings.ts")
-    ).changeChapterSettings(w.db, { memberId: boss.id }, {
-      chairsCanEditEvents: true,
-    });
+    ).changeChapterSettings(
+      w.db,
+      { memberId: boss.id },
+      {
+        chairsCanEditEvents: true,
+      },
+    );
     expect(allowed.ok, JSON.stringify(allowed)).toBe(true);
     const chair = await w.member();
     const stranger = await w.member();

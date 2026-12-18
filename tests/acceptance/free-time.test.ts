@@ -587,6 +587,24 @@ describe("Who may see it", () => {
     expect(w.googleOf(m.memberId).calls).toHaveLength(0);
   });
 
+  it("Confirm a member who edits one calendar, without Edit all calendars, gets the counts", async () => {
+    const w = await world();
+    const [calendar] = await w.db
+      .insert(w.s.calendars)
+      .values({ name: "Meetings", color: "blue" })
+      .returning();
+    const m = await w.connected([]);
+    expect(await w.free({ memberId: m.memberId })).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    await w.db
+      .insert(w.s.calendarEditors)
+      .values({ calendarId: calendar.id, memberId: m.memberId });
+    const result = await w.free({ memberId: m.memberId });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+  });
+
   it("Confirm someone not signed in is refused", async () => {
     const w = await world();
     const result = await (
