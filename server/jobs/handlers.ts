@@ -58,6 +58,7 @@ import {
   SUBSCRIBED_READ_KIND,
 } from "../subscribed-calendars.ts";
 import { addLateFees } from "../late-fees.ts";
+import { HOLD_KIND, passOnHold } from "../waitlist.ts";
 
 // What HQ's background work does. New work is added to these two lists; how
 // is in .claude/skills/side-effects/SKILL.md.
@@ -102,6 +103,8 @@ export const handlers: Handlers = {
   [DELETE_OBJECT_KIND]: deleteStoredObject,
   // A scheduled announcement, at its time.
   [POST_KIND]: postScheduled,
+  // The end of a spot held on a waiting list: unanswered, it goes to the next.
+  [HOLD_KIND]: passOnHold,
   // The events of a calendar HQ only reads.
   [SUBSCRIBED_READ_KIND]: readSubscribedCalendar(),
 };

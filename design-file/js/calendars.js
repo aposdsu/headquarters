@@ -263,7 +263,7 @@
     var updated = cant ? '<span class="cl-bad">' + (never ? 'Never read' : 'Last read Mon, Mar 15') + '</span>' : st.notread ? 'Not read yet' : '10 minutes ago';
     var facts = U.box({ body:
       U.row({ title: 'In Google', meta: esc(SUB.google) }) +
-      '<div class="row"><div class="row-main"><div class="row-title">Calendar ID</div><div class="row-meta mono cl-id">' + SUB.id + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy the calendar ID', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>' +
+      '<div class="row"><div class="row-main"><div class="row-title">Calendar ID</div><div class="row-meta mono cl-id">' + SUB.id + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy calendar ID', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>' +
       U.row({ title: 'Shared', meta: 'Public' }) +
       U.row({ title: 'Updated', meta: updated, right: cant ? '' : upd }) });
     var flash = cant ? U.flash('attention', never ? 'HQ can’t read this calendar. Its owner may have stopped sharing it with HQ or made it private. Its events show on Events once HQ can read it.'

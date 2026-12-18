@@ -83,7 +83,12 @@ const ROWS = [
     label: "Your sign-up is confirmed, or a spot opens for you",
     push: true,
     email: false,
-    happenings: ["sign-up-confirmed", "spot-opened", "driver-stopped"],
+    happenings: [
+      "sign-up-confirmed",
+      "spot-opened",
+      "driver-stopped",
+      "taken-off-list",
+    ],
     about: "your sign-ups and open spots",
     feature: "events",
   },

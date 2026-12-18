@@ -62,6 +62,7 @@ export function MoneyRow({
   label,
   meta,
   amount,
+  amountNote,
   menu,
   below,
   rows,
@@ -73,6 +74,8 @@ export function MoneyRow({
   label?: ReactNode;
   meta: string;
   amount: string;
+  /** A small line under the amount, such as where it comes from. */
+  amountNote?: string | null;
   /** The officer's "…" button. */
   menu?: ReactNode;
   /** A third line, such as a private note. */
@@ -98,7 +101,14 @@ export function MoneyRow({
         </span>
         {below}
       </span>
-      <span className="tabular-nums">{amount}</span>
+      <span className="text-right tabular-nums">
+        {amount}
+        {amountNote && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {amountNote}
+          </span>
+        )}
+      </span>
       {menu}
     </>
   );
@@ -208,7 +218,7 @@ export function ToPayBox({
   const count = rows.length + others.length;
   const total = money(owedTotal(account, others));
   return (
-    <MoneyBox title="To pay" count={count} total={total}>
+    <MoneyBox title="To pay" count={count} total={count ? total : undefined}>
       {count === 0 ? (
         <li className="flex flex-col items-center gap-2 p-8 text-center">
           <Wallet aria-hidden className="size-6 text-fg-muted" />
@@ -353,6 +363,8 @@ export function HistoryBox({
     });
   }
   for (const c of account.charges) {
+    // Dues of $0 are nothing owed, so they're no entry.
+    if ((c.usualCents ?? c.amountCents) === 0) continue;
     const key = chargeKey(c);
     const rows = (under.get(key) ?? []).sort(oldestFirst);
     // A charge from before `from` still shows while something under it is

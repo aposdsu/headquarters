@@ -231,6 +231,16 @@ export const FEATURES = [
     paths: ["/events/*/carpools"],
   },
   {
+    name: "waiting-list",
+    label: "Waiting lists",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Joining the waiting list of a full event, spots held for members who ask first, and adding or taking people off an event's list",
+    // No pages of its own: parts of the event page and a row on Chapter
+    // settings › Events, which each leave them out.
+    paths: [],
+  },
+  {
     name: "month-calendar",
     label: "Calendar views",
     // Placeholder copy, not yet worded by the designer.
@@ -314,8 +324,8 @@ export const FEATURES = [
     label: "Ledger",
     // Placeholder copy, not yet worded by the designer.
     covers: "The Money page's ledger: money in and out, and its CSV",
-    // Its tab is on the Money page, which the dues switch covers.
-    paths: [],
+    // The Ledger tab is on the Money page, which the dues switch covers.
+    paths: ["/money/budgets"],
   },
   {
     name: "store",

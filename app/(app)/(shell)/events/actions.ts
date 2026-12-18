@@ -2,12 +2,18 @@
 
 import { refresh } from "next/cache";
 import {
+  acceptSpot,
+  addToEventList,
   cancelEvent,
   cancelEventSignUp,
   createEvent,
   deleteEvent,
   describeEventCancel,
   describeEventDelete,
+  declineSpot,
+  joinWaitlist,
+  leaveWaitlist,
+  removeFromEventList,
   saveSignUpNote,
   signUpForEvent,
   submitAttendance,
@@ -28,6 +34,38 @@ import { getDb } from "@/server/db";
 import { getFreeTime } from "@/server/free-time";
 import { previewLink } from "@/server/links/previews";
 import { getRequestActor } from "@/server/request";
+import type { Action } from "@/server/actions/define";
+
+/** Runs a sign-up list change for the signed-in member; the page's list and status come back with the answer. */
+async function changeList<T>(action: Action<T>, input: unknown) {
+  const result = await action(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Puts the member on a full event's waiting list. */
+export const joinWaitingList = async (input: unknown) =>
+  changeList(joinWaitlist, input);
+
+/** Takes the member off the waiting list. */
+export const leaveWaitingList = async (input: unknown) =>
+  changeList(leaveWaitlist, input);
+
+/** Takes the spot held for the member. */
+export const acceptHeldSpot = async (input: unknown) =>
+  changeList(acceptSpot, input);
+
+/** Turns down the spot held for the member; it goes to the next person. */
+export const declineHeldSpot = async (input: unknown) =>
+  changeList(declineSpot, input);
+
+/** Signs chosen members up, past the limit if need be. */
+export const addPeople = async (input: unknown) =>
+  changeList(addToEventList, input);
+
+/** Takes someone off the sign-up list; their spot goes to the next person waiting. */
+export const takeOffList = async (input: unknown) =>
+  changeList(removeFromEventList, input);
 
 /** Shows or hides one of the member's Google calendars in HQ. */
 export async function showGoogleCalendar(input: unknown) {

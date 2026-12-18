@@ -23,7 +23,7 @@
 //     addFee(db, actor, { name, amount, dueOn?: "YYYY-MM-DD", memberIds: string[] }) -> data { id }
 //     amount is the text typed in the money field ("85", "85.00", "1,000.00"), read as dollars and cents.
 //     A refusal is { ok: false, error: "invalid-input", fieldErrors } with the words under "amount":
-//       a payment over what's owed  "Jordan owes $95.00. Enter $95.00 or less."
+//       a payment over what's left  "Spring 2027 dues has $95.00 left. Enter $95.00 or less."
 //       empty                       "Enter an amount, like 85.00."
 //       not a number or more than two decimals  "Enter dollars and cents, like 85.00."
 //       zero                        "Enter an amount more than $0.00."
@@ -86,7 +86,8 @@ async function world() {
     endsOn: "2027-05-14",
     isCurrent: true,
   });
-  const accountType = (name: string) => insert(s.accountTypes, { name });
+  const accountType = (name: string, buildsOnId?: string) =>
+    insert(s.accountTypes, { name, buildsOnId });
   const actives = await accountType("Actives");
   const pnms = await accountType("PNMs");
   const alumni = await accountType("Alumni");
@@ -175,6 +176,7 @@ async function world() {
     actives,
     pnms,
     alumni,
+    accountType,
     member,
     grantedOnly,
     actions,
@@ -216,6 +218,183 @@ describe("Setting dues", () => {
     ]);
     expect((await w.account(pnm.id)).owedCents).toBe(12000);
     expect((await w.account(alum.id)).owedCents).toBe(0);
+  });
+});
+
+describe("Dues through 'builds on'", () => {
+  const duesCharge = (cents: number) =>
+    expect.objectContaining({
+      kind: "dues",
+      name: "Spring 2027 dues",
+      amountCents: cents,
+      dueOn: "2027-03-19",
+    });
+
+  it("Confirm a type with no dues amount owes what the nearest type up its 'builds on' chain has, and a chain with no amount anywhere has no dues", async () => {
+    const w = await world();
+    const associates = await w.accountType("Associates", w.actives.id);
+    const probation = await w.accountType("Probation", associates.id);
+    const lapsed = await w.accountType("Lapsed", w.alumni.id);
+    const active = await w.member(w.actives.id);
+    const associate = await w.member(associates.id);
+    const deep = await w.member(probation.id);
+    const alum = await w.member(w.alumni.id);
+    const gone = await w.member(lapsed.id);
+    const r = await w.setDues([
+      [w.actives.id, "95.00"],
+      [associates.id, ""],
+      [w.alumni.id, ""],
+    ]);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    // Associates were saved empty; Probation was never listed at all.
+    for (const m of [active, associate, deep]) {
+      const a = await w.account(m.id);
+      expect(a.charges).toEqual([duesCharge(9500)]);
+      expect(a.owedCents).toBe(9500);
+    }
+    for (const m of [alum, gone]) {
+      const a = await w.account(m.id);
+      expect(a.charges).toEqual([]);
+      expect(a.owedCents).toBe(0);
+    }
+    const mine = await w.reads.getWhatIOwe(w.db, { memberId: deep.id });
+    expect(mine.owedCents).toBe(9500);
+
+    // A later change to the parent reaches the types that follow it.
+    expect((await w.setDues([[w.actives.id, "90.00"]])).ok).toBe(true);
+    expect((await w.account(deep.id)).owedCents).toBe(9000);
+  });
+
+  it("Confirm a type's own dues amount overrides the inherited one for it and the types that build on it, and emptying it brings the inherited amount back", async () => {
+    const w = await world();
+    const associates = await w.accountType("Associates", w.actives.id);
+    const probation = await w.accountType("Probation", associates.id);
+    const active = await w.member(w.actives.id);
+    const associate = await w.member(associates.id);
+    const deep = await w.member(probation.id);
+    await w.setDues([
+      [w.actives.id, "95.00"],
+      [associates.id, "50.00"],
+    ]);
+    expect((await w.account(active.id)).owedCents).toBe(9500);
+    expect((await w.account(associate.id)).owedCents).toBe(5000);
+    expect((await w.account(deep.id)).owedCents).toBe(5000);
+
+    expect((await w.setDues([[associates.id, ""]])).ok).toBe(true);
+    expect((await w.account(associate.id)).owedCents).toBe(9500);
+    expect((await w.account(deep.id)).owedCents).toBe(9500);
+  });
+
+  it("Confirm dues of 0.00 save as dues at $0: those members and the types that follow owe nothing and count as paid in full, while the parent still owes its amount", async () => {
+    const w = await world();
+    const associates = await w.accountType("Associates", w.actives.id);
+    const probation = await w.accountType("Probation", associates.id);
+    const active = await w.member(w.actives.id);
+    const associate = await w.member(associates.id);
+    const deep = await w.member(probation.id);
+    for (const zero of ["0", "$0.00", "0.00"]) {
+      const r = await w.setDues([
+        [w.actives.id, "95.00"],
+        [associates.id, zero],
+      ]);
+      expect(r.ok, `${zero}: ${JSON.stringify(r)}`).toBe(true);
+    }
+    expect((await w.account(active.id)).owedCents).toBe(9500);
+    expect((await w.account(associate.id)).owedCents).toBe(0);
+    expect((await w.account(deep.id)).owedCents).toBe(0);
+    expect(await w.whoOwes()).toEqual([
+      { memberId: active.id, owedCents: 9500 },
+    ]);
+
+    const table = await w.reads.loadOwesTable(w.db, w.term.id);
+    for (const m of [associate, deep]) {
+      expect(
+        table.find((r: { memberId: string }) => r.memberId === m.id),
+      ).toMatchObject({ owedCents: 0, duesCents: 0, nextDue: null });
+    }
+    const box = await w.reads.loadDuesAndFees(w.db, w.term.id);
+    for (const id of [associates.id, probation.id]) {
+      expect(box.types.find((t: { id: string }) => t.id === id)).toMatchObject({
+        members: 1,
+        paidInFull: 1,
+      });
+    }
+  });
+
+  it("Confirm payments, the amounts left and the paid-in-full count all use an inherited dues amount", async () => {
+    const w = await world();
+    const associates = await w.accountType("Associates", w.actives.id);
+    const jordan = await w.member(associates.id, {
+      firstName: "Jordan",
+      lastName: "Lee",
+    });
+    await w.setDues([[w.actives.id, "95.00"]]);
+    expect(await w.pay(jordan.id, "100.00")).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        amount: ["Spring 2027 dues has $95.00 left. Enter $95.00 or less."],
+      },
+    });
+    expect((await w.pay(jordan.id, "30.00")).ok).toBe(true);
+    expect(await w.whoOwes()).toEqual([
+      { memberId: jordan.id, owedCents: 6500 },
+    ]);
+    const table = await w.reads.loadOwesTable(w.db, w.term.id);
+    expect(
+      table.find((r: { memberId: string }) => r.memberId === jordan.id),
+    ).toMatchObject({
+      owedCents: 6500,
+      duesCents: 6500,
+      nextDue: "2027-03-19",
+    });
+    expect((await w.pay(jordan.id, "65.00")).ok).toBe(true);
+    const box = await w.reads.loadDuesAndFees(w.db, w.term.id);
+    expect(
+      box.types.find((t: { id: string }) => t.id === associates.id),
+    ).toMatchObject({ members: 1, paidInFull: 1 });
+  });
+
+  it("Confirm one member's inherited dues can be lowered, stay lowered when the parent changes, and go back to the inherited amount", async () => {
+    const w = await world();
+    const associates = await w.accountType("Associates", w.actives.id);
+    const jordan = await w.member(associates.id);
+    await w.setDues([[w.actives.id, "95.00"]]);
+    const who = { memberId: jordan.id, termId: w.term.id };
+    const r = await w.actions.changeDues(w.db, w.actor, {
+      ...who,
+      amount: "45.00",
+      note: "Request form",
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect((await w.account(jordan.id)).owedCents).toBe(4500);
+    await w.setDues([[w.actives.id, "90.00"]]);
+    expect((await w.account(jordan.id)).owedCents).toBe(4500);
+    expect((await w.actions.putBackDues(w.db, w.actor, who)).ok).toBe(true);
+    expect((await w.account(jordan.id)).owedCents).toBe(9000);
+  });
+
+  it("Confirm a change that would lower inherited dues below what a member has paid is refused and nothing changes", async () => {
+    const w = await world();
+    const associates = await w.accountType("Associates", w.actives.id);
+    const follower = await w.member(associates.id);
+    await w.setDues([[w.actives.id, "95.00"]]);
+    expect((await w.pay(follower.id, "85.00")).ok).toBe(true);
+
+    // Lowering the parent's amount reaches the follower who has paid.
+    expect(await w.setDues([[w.actives.id, "50.00"]])).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+    });
+    expect((await w.account(follower.id)).owedCents).toBe(1000);
+
+    // So does emptying a higher override, when the parent's is lower.
+    expect((await w.setDues([[associates.id, "120.00"]])).ok).toBe(true);
+    expect((await w.setDues([[w.actives.id, "50.00"]])).ok).toBe(true);
+    expect(await w.setDues([[associates.id, ""]])).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+    });
+    expect((await w.account(follower.id)).owedCents).toBe(3500);
   });
 });
 
