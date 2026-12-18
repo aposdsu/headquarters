@@ -1,12 +1,17 @@
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
+  attendanceCredit,
   canApproveClose,
   canCloseEvent,
   CLOSING_KINDS,
   creditKey,
   DECISIONS,
+  decisionsOnTheList,
+  giveCredit,
+  onTheList,
+  recomputeLinkedCredit,
 } from "../closing.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -18,8 +23,6 @@ import {
   eventCheckIns,
   eventCredits,
   events,
-  eventSignUps,
-  requirementTerms,
   storedFiles,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
@@ -27,7 +30,6 @@ import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
-import { termOnDay } from "../terms.ts";
 import {
   Closed,
   defineAction,
@@ -94,112 +96,20 @@ async function forClosing(tx: Database, actor: Actor, eventId: string) {
 }
 
 /**
- * Everyone on the event's closing list: signed up and not cancelled, checked
- * in, or a chair given extra credit while the chapter gives it.
- */
-async function onTheList(tx: Database, eventId: string): Promise<Set<string>> {
-  const signedUp = await tx
-    .select({ memberId: eventSignUps.memberId })
-    .from(eventSignUps)
-    .where(
-      and(eq(eventSignUps.eventId, eventId), isNull(eventSignUps.cancelledAt)),
-    );
-  const checkedIn = await tx
-    .select({ memberId: eventCheckIns.memberId })
-    .from(eventCheckIns)
-    .where(eq(eventCheckIns.eventId, eventId));
-  const chairs = (await getChapterSettings(tx)).chairCredit
-    ? await tx
-        .select({ memberId: eventChairCredits.memberId })
-        .from(eventChairCredits)
-        .where(eq(eventChairCredits.eventId, eventId))
-    : [];
-  return new Set([...signedUp, ...checkedIn, ...chairs].map((r) => r.memberId));
-}
-
-type NewCredit = { memberId: string; requirementId: string; amount: number };
-
-/**
- * Writes credit from closing the event, in the term the event falls in. A
- * requirement that isn't set for that term can't count any credit, so its
- * rows are left out.
- */
-async function giveCredit(
-  tx: Database,
-  event: EventRow,
-  rows: NewCredit[],
-): Promise<number> {
-  const given = rows.filter((r) => r.amount > 0);
-  if (!given.length) return 0;
-  const term = await termOnDay(tx, event.startsAt);
-  if (!term) return 0;
-  const setFor = new Set(
-    (
-      await tx
-        .select({ requirementId: requirementTerms.requirementId })
-        .from(requirementTerms)
-        .where(
-          and(
-            eq(requirementTerms.termId, term.id),
-            inArray(requirementTerms.requirementId, [
-              ...new Set(given.map((r) => r.requirementId)),
-            ]),
-          ),
-        )
-    ).map((r) => r.requirementId),
-  );
-  const counted = given.filter((r) => setFor.has(r.requirementId));
-  if (!counted.length) return 0;
-  await tx.insert(credits).values(
-    counted.map((r) => ({
-      requirementId: r.requirementId,
-      termId: term.id,
-      memberId: r.memberId,
-      amount: r.amount,
-      source: "event",
-      eventId: event.id,
-    })),
-  );
-  return counted.length;
-}
-
-/**
- * Credit for everyone approved: each of the event's attending amounts, and
- * its driving amounts for those who drove, or the closer's own amounts where
- * they changed them. Given once the close is approved.
+ * Credit for everyone approved, given once the close is approved. A part of
+ * a linked set gives none of its own: the set's credit is worked out again
+ * instead. Returns how many members were approved.
  */
 async function giveAttendanceCredit(tx: Database, event: EventRow) {
-  const listed = await onTheList(tx, event.id);
-  const approved = (
-    await tx
-      .select()
-      .from(eventAttendanceDecisions)
-      .where(
-        and(
-          eq(eventAttendanceDecisions.eventId, event.id),
-          eq(eventAttendanceDecisions.decision, "approved"),
-        ),
-      )
-  ).filter((d) => listed.has(d.memberId));
-  const rows = await tx
-    .select()
-    .from(eventCredits)
-    .where(
-      and(
-        eq(eventCredits.eventId, event.id),
-        inArray(eventCredits.kind, [...CLOSING_KINDS]),
-      ),
-    );
-  const given = approved.flatMap((d) =>
-    rows
-      .filter((r) => r.kind === "attending" || d.drove)
-      .map((r) => ({
-        memberId: d.memberId,
-        requirementId: r.requirementId,
-        amount: d.amounts?.[creditKey(r.kind, r.position)] ?? r.amount,
-      })),
+  const approved = (await decisionsOnTheList(tx, event.id)).filter(
+    (d) => d.decision === "approved",
   );
-  await giveCredit(tx, event, given);
+  if (event.linkId) {
+    await recomputeLinkedCredit(tx, event.linkId);
+  } else {
+    const rows = await attendanceCredit(tx, event.id, approved);
+    await giveCredit(tx, event, rows, "event");
+  }
   return approved.length;
 }
 
@@ -209,7 +119,7 @@ async function giveChairCredit(tx: Database, event: EventRow) {
     .select()
     .from(eventChairCredits)
     .where(eq(eventChairCredits.eventId, event.id));
-  await giveCredit(tx, event, rows);
+  await giveCredit(tx, event, rows, "event");
 }
 
 /**
@@ -465,12 +375,7 @@ export const reopenEvent = defineAction({
     }
     const taken = await tx
       .delete(credits)
-      .where(
-        and(
-          eq(credits.eventId, event.id),
-          or(eq(credits.source, "event"), eq(credits.source, "linked")),
-        ),
-      )
+      .where(and(eq(credits.eventId, event.id), eq(credits.source, "event")))
       .returning({ memberId: credits.memberId });
     await tx
       .update(events)
@@ -481,10 +386,14 @@ export const reopenEvent = defineAction({
         closeApprovedByMemberId: null,
       })
       .where(eq(events.id, event.id));
+    // A part open again means nobody has attended every part yet.
+    const lost = event.linkId
+      ? await recomputeLinkedCredit(tx, event.linkId)
+      : new Set<string>();
     return {
       id: event.id,
       title: event.title,
-      members: new Set(taken.map((t) => t.memberId)).size,
+      members: new Set([...taken.map((t) => t.memberId), ...lost]).size,
     };
   },
   audit: (_input, event) => ({

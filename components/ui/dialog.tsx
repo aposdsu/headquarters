@@ -25,6 +25,7 @@ export function DialogContent({
   /** Leaves out the corner X, for a dialog whose one button is "Close". */
   hideX?: boolean;
   description?: ReactNode;
+  /** The buttons; null for a sheet the x closes. */
   footer: ReactNode;
 }) {
   return (
@@ -68,9 +69,11 @@ export function DialogContent({
             {children}
           </div>
         )}
-        <div className="flex flex-col-reverse gap-2 border-t border-border-default p-4 md:flex-row md:justify-end [&>*]:w-full md:[&>*]:w-auto">
-          {footer}
-        </div>
+        {footer && (
+          <div className="flex flex-col-reverse gap-2 border-t border-border-default p-4 md:flex-row md:justify-end [&>*]:w-full md:[&>*]:w-auto">
+            {footer}
+          </div>
+        )}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

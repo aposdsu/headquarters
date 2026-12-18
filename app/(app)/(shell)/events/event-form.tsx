@@ -60,15 +60,19 @@ import { Page } from "../../_shell/page-frame";
 import {
   create,
   finishImageUpload,
+  link,
   linkPreview,
   startImageUpload,
+  unlink,
   update,
 } from "./actions";
 import { LifecycleButtons } from "./event-lifecycle";
 import type { EventFile, NewEventFile } from "@/server/event-files";
+import type { LinkChoice, LinkedSet } from "@/server/linked-events";
 import { EventFilesField } from "./event-files-field";
 import { FindATime } from "./find-a-time";
 import { CheckInFields, type WallTimes } from "./check-in-fields";
+import { LinkedEventsField, type Part } from "./linked-events-field";
 import { NeedsJavaScript } from "./needs-javascript";
 import {
   buildRepeat,
@@ -303,6 +307,12 @@ type FormProps = {
   findTime: { firstWeek: string; lastWeek: string } | null;
   /** For a saved date of a series: how it repeats and whether it was changed on its own. */
   series: { words: string; changedAlone: boolean; startsAt: number } | null;
+  /** The Linked events section, when editing with linked events on. */
+  linked: {
+    here: Part;
+    set: LinkedSet | null;
+    choices: LinkChoice[];
+  } | null;
 };
 
 /**
@@ -335,6 +345,7 @@ function FormBody({
   defaultEnds,
   findTime,
   series,
+  linked,
   onSaved,
 }: FormProps & { onSaved: () => void }) {
   const router = useRouter();
@@ -346,6 +357,9 @@ function FormBody({
 
   const [title, setTitle] = useState(initial.title);
   const [newFiles, setNewFiles] = useState<NewEventFile[]>([]);
+  const [linkedParts, setLinkedParts] = useState<Part[]>(
+    linked?.set?.parts ?? [],
+  );
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [allDay, setAllDay] = useState(initial.allDay);
@@ -666,6 +680,31 @@ function FormBody({
     await send(series ? applyTo : undefined);
   }
 
+  /**
+   * Saves the Linked events section once the event itself has saved: parts
+   * added first, then those taken out, so the set never falls below two
+   * parts on the way. Returns the first refusal, if any.
+   */
+  async function saveLinks() {
+    if (!linked) return null;
+    const before = linked.set?.parts.map((p) => p.id) ?? [];
+    const after = linkedParts.map((p) => p.id);
+    const added = after.filter((id) => !before.includes(id));
+    if (added.length) {
+      const result = await link({
+        eventIds: linked.set ? added : after,
+        name: title.trim(),
+        ...(linked.set && { linkId: linked.set.linkId }),
+      });
+      if (!result.ok) return result;
+    }
+    for (const eventId of before.filter((id) => !after.includes(id))) {
+      const result = await unlink({ eventId });
+      if (!result.ok) return result;
+    }
+    return null;
+  }
+
   async function send(scope: "this" | "following" | "all" | undefined) {
     if (saving) return;
     setSaving(true);
@@ -715,6 +754,15 @@ function FormBody({
             }),
       );
       if (result.ok) {
+        const refusedLink = await saveLinks();
+        if (refusedLink) {
+          if (refusedLink.error !== "invalid-input") {
+            throw new Error(refusedLink.error);
+          }
+          toast.error(Object.values(refusedLink.fieldErrors).flat()[0]);
+          setSaving(false);
+          return;
+        }
         setChanged(false);
         toast.success(saved ? "Saved." : "Event created.");
         router.push(`/events/${result.data.id}`);
@@ -1015,6 +1063,19 @@ function FormBody({
                   onOpens={edit(setCheckInOpens)}
                   onCloses={edit(setChosenCloses)}
                   errors={errors}
+                />
+              )}
+
+              {linked && (
+                <LinkedEventsField
+                  value={{
+                    here: linked.here,
+                    linkId: linked.set?.linkId ?? null,
+                    parts: linkedParts,
+                  }}
+                  title={title}
+                  choices={linked.choices}
+                  onChange={edit(setLinkedParts)}
                 />
               )}
             </div>

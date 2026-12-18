@@ -17,6 +17,7 @@ import {
 } from "@/server/events";
 import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
+import { getLinkedSet, linkChoices } from "@/server/linked-events";
 import { loadMemberNames } from "@/server/members/name";
 import { weekRange } from "@/server/free-time";
 import { can, type Access } from "@/server/permissions/check";
@@ -271,6 +272,21 @@ export async function loadFormData(
   const findTime =
     reading && can(access, "create-events") ? { firstWeek, lastWeek } : null;
 
+  // Linking needs the event saved first, so only the edit form has it.
+  const linked =
+    event && (await isOn(db, "linked-events", access))
+      ? {
+          here: {
+            id: event.id,
+            title: event.title,
+            date: formatChapterTime(event.starts, timeZone, "EEE, MMM d"),
+            at: event.starts.getTime(),
+          },
+          set: await getLinkedSet(db, event.id),
+          choices: await linkChoices(db, access, event.id),
+        }
+      : null;
+
   return {
     initial,
     defaultEnds,
@@ -293,5 +309,6 @@ export async function loadFormData(
     timeZoneLabel: timeZoneSummary(timeZone),
     uploadSettings,
     checkIn,
+    linked,
   };
 }

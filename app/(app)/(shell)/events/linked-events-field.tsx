@@ -1,0 +1,115 @@
+"use client";
+
+import { Plus, X } from "lucide-react";
+import { PickFromButton } from "@/components/member-picker";
+import { Button } from "@/components/ui/button";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
+import type { LinkChoice } from "@/server/linked-events";
+
+// The event form's Linked events section: the parts of this event's set,
+// this one fixed, and "Add an event". Changes are kept with the form and
+// saved with it.
+
+export type Part = { id: string; title: string; date: string; at: number };
+
+export type LinkedValue = {
+  /** This event, which every part list includes. */
+  here: Part;
+  /** The set it's in when the form opened; none while it isn't linked. */
+  linkId: string | null;
+  /** Every part in date order, this event included; empty while it's alone. */
+  parts: Part[];
+};
+
+export function LinkedEventsField({
+  value,
+  title,
+  choices,
+  onChange,
+}: {
+  value: LinkedValue;
+  /** This event's title as typed. */
+  title: string;
+  choices: LinkChoice[];
+  onChange: (parts: Part[]) => void;
+}) {
+  const { here, parts } = value;
+  const chosen = new Set(parts.map((p) => p.id));
+  const add = (id: string) => {
+    const picked = choices.find((c) => c.id === id);
+    if (!picked) return;
+    const next = parts.length ? parts : [here];
+    onChange([...next, picked].sort((a, b) => a.at - b.at));
+  };
+  const remove = (id: string) => {
+    const left = parts.filter((p) => p.id !== id);
+    // A single part isn't a link.
+    onChange(left.length > 1 ? left : []);
+  };
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className={TYPE.sectionTitle}>Linked events</h2>
+      <div>
+        <p className={cn("text-fg-muted", TYPE.small)}>
+          Each part gives its own credit. A member gets every part&apos;s credit
+          once they&apos;ve attended every part that still exists. An excused
+          part counts as attended.
+        </p>
+        {parts.length > 1 && (
+          <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
+            {parts.map((part) => {
+              const mine = part.id === here.id;
+              const name = mine ? title.trim() || here.title : part.title;
+              return (
+                <li
+                  key={part.id}
+                  className="flex items-center gap-3 px-4 py-2.5 not-first:border-t not-first:border-border-muted md:py-3"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block truncate", TYPE.itemTitle)}>
+                      {name}
+                    </span>
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      {mine ? `${part.date} · This event` : part.date}
+                    </span>
+                  </span>
+                  {!mine && (
+                    <Button
+                      variant="invisible"
+                      size="icon"
+                      aria-label={`Remove ${part.title}`}
+                      onClick={() => remove(part.id)}
+                    >
+                      <X aria-hidden className="text-fg-muted" />
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="mt-2">
+          <PickFromButton
+            items={choices
+              .filter((c) => !chosen.has(c.id))
+              .map((c) => ({
+                id: c.id,
+                name: c.title,
+                initials: "",
+                detail: c.detail,
+              }))}
+            avatars={false}
+            onPick={add}
+            label="Search events"
+            placeholder="Search events"
+            noMatch={(search) => `No events match "${search}".`}
+          >
+            <Plus aria-hidden />
+            Add an event
+          </PickFromButton>
+        </div>
+      </div>
+    </section>
+  );
+}
