@@ -68,6 +68,33 @@ export async function rescheduleJob(
   return true;
 }
 
+/**
+ * Make the job for a time that can change (an event's reminder): saved for
+ * `due`, moved when it's already waiting, or taken away when `due` is null or
+ * has passed, so nothing goes late. A job that already ran stays as it is.
+ */
+export async function timeJob(
+  db: Database,
+  qstash: QStashClient | null,
+  job: {
+    key: string;
+    kind: string;
+    payload: unknown;
+    timing: Timing;
+    due: Date | null;
+  },
+): Promise<void> {
+  const { due } = job;
+  if (!due || due.getTime() <= now().getTime()) {
+    await db
+      .delete(scheduledJob)
+      .where(and(eq(scheduledJob.key, job.key), isNull(scheduledJob.queuedAt)));
+    return;
+  }
+  if (await rescheduleJob(db, qstash, { ...job, due })) return;
+  await scheduleJob(db, qstash, { ...job, due });
+}
+
 /** The sweep's part: hand QStash every waiting job due before the next sweep. */
 export async function handOverJobs(
   db: Database,

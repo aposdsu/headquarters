@@ -632,6 +632,7 @@ const SETTINGS: Record<
       ["event-cancelled", true, true, ["event-cancelled"]],
       ["event-deleted", true, true, ["event-deleted"]],
       ["sign-up", true, false, ["sign-up-confirmed", "spot-opened"]],
+      ["event-reminder", true, true, ["event-reminder"]],
       [
         "suggestion-answered",
         true,

@@ -32,6 +32,7 @@ import {
 } from "../dues.ts";
 import { scheduleDuesReminder } from "../dues-reminders.ts";
 import { isOn } from "../features/check.ts";
+import { timeTaskReminders } from "../task-reminders.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { saveDuesTask, syncDuesTasks } from "../tasks.ts";
@@ -281,7 +282,14 @@ export const setDues = defineAction({
         affected.map((m) => m.id),
       );
     }
-    await saveDuesTask(tx, term, input.dueOn);
+    const duesTaskId = await saveDuesTask(tx, term, input.dueOn);
+    if (duesTaskId) {
+      await timeTaskReminders(tx, {
+        id: duesTaskId,
+        dueOn: input.dueOn,
+        how: "dues",
+      });
+    }
     await scheduleDuesReminder(tx, { id: term.id, dueOn: input.dueOn });
     return term;
   },

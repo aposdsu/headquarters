@@ -156,6 +156,9 @@ async function world() {
     organiserId: organiser.id,
     chairIds: [chair.id],
     attendCredit: [{ requirementId: service.id, credit: "1h" }],
+    // These tests are about the tasks an event gives, so it sends no reminder
+    // email of its own to the members on the list.
+    reminder: "none",
   };
   const eventId: string = must(
     await events.createEvent(db, as(creator), fields),
