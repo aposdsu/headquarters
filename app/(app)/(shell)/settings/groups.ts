@@ -232,15 +232,20 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       summary: plural(await db.$count(calendars), "calendar"),
     });
   }
-  if (on("waiting-list") && can(access, "change-chapter-settings")) {
+  if (on("events") && can(access, "change-chapter-settings")) {
     const { askFirst } = await getWaitlistSettings(db);
+    // The settings that are on, by short name, in the page's order.
+    const turnedOn = [
+      on("waiting-list") && askFirst && "Ask me first",
+      settings.closeNeedsApproval && "Closing needs approval",
+    ].filter(Boolean);
     groups.push({
       slug: "events",
       section: "Chapter",
       label: "Events",
       href: "/settings/chapter/events",
       icon: "calendar-check",
-      summary: askFirst ? "Ask me first" : "Nothing extra turned on",
+      summary: turnedOn.join(" · ") || "Nothing extra turned on",
     });
   }
   if (can(access, "change-permissions")) {
