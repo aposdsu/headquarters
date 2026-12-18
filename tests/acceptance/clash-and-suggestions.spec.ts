@@ -301,11 +301,19 @@ test("Confirm a clash shows in Month as a mark on the entry and in the popover n
     [],
     [{ title: lab, start: at(20, 15), end: at(20, 17, 20) }],
   );
-  const entry = (page: Page) =>
-    main(page)
-      .getByRole("button", { name: new RegExp(event.title) })
-      .or(main(page).getByRole("link", { name: new RegExp(event.title) }))
-      .first();
+  // A phone's calendar first draws the large-screen layout (entries are
+  // buttons) and swaps to the phone layout (entries are links) once the page
+  // is up, replacing every entry. Looking for the link only means the test
+  // acts on the entry that stays, never on one the swap is about to remove.
+  const entry = (page: Page) => {
+    const name = { name: new RegExp(event.title) };
+    return isPhone(page)
+      ? main(page).getByRole("link", name).first()
+      : main(page)
+          .getByRole("button", name)
+          .or(main(page).getByRole("link", name))
+          .first();
+  };
   try {
     const page = me.page;
     if (!isPhone(page)) {
