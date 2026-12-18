@@ -50,6 +50,8 @@ const KEYS = [
   "calendarEmail",
   "senderName",
   "behindEmailDays",
+  "closeNeedsApproval",
+  "chairCredit",
 ].sort();
 
 async function world() {

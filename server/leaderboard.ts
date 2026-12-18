@@ -51,6 +51,7 @@ export async function loadLeaderboards(
         memberId: credits.memberId,
         amount: credits.amount,
         createdAt: credits.createdAt,
+        source: credits.source,
       })
       .from(credits)
       .where(
@@ -102,7 +103,7 @@ export async function loadLeaderboards(
           credit: countCredits(
             (byMember.get(p.memberId) ?? []).map((c) => ({
               ...c,
-              fromEvent: false,
+              fromEvent: c.source !== "hand",
             })),
             requirement.cap,
           ).total,

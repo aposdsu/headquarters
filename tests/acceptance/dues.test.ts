@@ -34,8 +34,7 @@
 //       payments: [{ id, amountCents, paidOn: "YYYY-MM-DD", note: string | null,
 //                    charge: { kind: "dues" | "fee" | "late-fee", id, name } }] }
 //       charges also carry paidCents, what payments toward that charge cover; id is the term's id for dues
-//       and late fees and the fee's id for a fee. Payments recorded without a charge (older ones) are spread
-//       oldest-first over what's left after the charged ones.
+//       and late fees and the fee's id for a fee. Every payment is for one charge and counts toward that charge only.
 //     getWhatIOwe(db, actor)  -> the same shape, for the signed-in member only
 //     listWhoOwes(db)         -> [{ memberId, owedCents }] only members who owe more than 0, largest first
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -950,43 +949,6 @@ describe("A change can't leave a charge with less than has been paid toward it",
   });
 });
 
-describe("Payments recorded before payments had a charge", () => {
-  it("Confirm payments without a charge are spread oldest-first over what's left after the charged payments", async () => {
-    const { w, jordan, feeId } = await duesAndFee("2027-03-01");
-    // A charged payment of $30 toward the dues, then an older kind of payment
-    // with no charge: $60, spread over the fee ($40, due first) and then the
-    // dues' remaining $55.
-    await w.pay(jordan.id, "30.00");
-    await w.db.insert(w.s.duesPayments).values({
-      id: crypto.randomUUID(),
-      memberId: jordan.id,
-      cents: 6000,
-      paidOn: "2027-02-01",
-      recordedByMemberId: w.actor.memberId,
-    });
-    const a = await w.account(jordan.id);
-    expect(charge(a, "fee")).toMatchObject({ id: feeId, paidCents: 4000 });
-    expect(charge(a, "dues").paidCents).toBe(5000);
-    expect(a.owedCents).toBe(3500);
-    expect(a.payments).toHaveLength(2);
-  });
-
-  it("Confirm payments without a charge that cover more than the charges left are counted only up to what's left, as before", async () => {
-    const { w, jordan } = await duesAndFee();
-    await w.db.insert(w.s.duesPayments).values({
-      id: crypto.randomUUID(),
-      memberId: jordan.id,
-      cents: 12500,
-      paidOn: "2027-02-01",
-      recordedByMemberId: w.actor.memberId,
-    });
-    const a = await w.account(jordan.id);
-    expect(a.owedCents).toBe(0);
-    expect(charge(a, "dues").paidCents).toBe(8500);
-    expect(charge(a, "fee").paidCents).toBe(4000);
-  });
-});
-
 // The dues task: saving a term's dues creates one task for it, for every
 // account type that has a dues amount (its own or one it builds on), due on
 // the dues due date. HQ ticks it off once the member's dues are covered and
@@ -1211,22 +1173,17 @@ describe("The dues task", () => {
     expect(await duesTask(w, jordan.id)).toEqual(OPEN);
   });
 
-  it("Confirm a payment recorded before payments had a charge counts toward the dues task, and a fee that takes that money opens it again", async () => {
+  it("Confirm a fee due before the dues never takes money paid toward the dues, so the dues task stays done", async () => {
     const { w, jordan } = await owing();
-    await w.db.insert(w.s.duesPayments).values({
-      id: crypto.randomUUID(),
-      memberId: jordan.id,
-      cents: 8500,
-      paidOn: "2027-02-01",
-      recordedByMemberId: w.actor.memberId,
-    });
-    // Such money goes to whatever is due first: here the dues, so a fee due
-    // later leaves them covered and one due earlier doesn't.
+    await paid(w, jordan.id, "85.00");
     ok(await w.fee([jordan.id], "20.00", "Formal", "2027-04-30"));
     expect(await duesTask(w, jordan.id)).toEqual(DONE);
     const early = ok(await w.fee([jordan.id], "20.00", "Retreat", "2027-02-20"))
       .data.id as string;
-    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    expect(charge(await w.account(jordan.id), "fee", "Retreat").paidCents).toBe(
+      0,
+    );
     ok(await w.actions.removeFee(w.db, w.actor, { feeId: early }));
     expect(await duesTask(w, jordan.id)).toEqual(DONE);
   });
