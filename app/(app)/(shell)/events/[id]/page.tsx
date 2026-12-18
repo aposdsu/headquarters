@@ -79,7 +79,7 @@ import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { pickerMembers } from "@/server/groups";
-import { getLinkedSet, type LinkedPart } from "@/server/linked-events";
+import { getLinkedSet, type LinkedSet } from "@/server/linked-events";
 import { profileViewer } from "@/server/profile-fields";
 import {
   closesSoon,
@@ -198,7 +198,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // it gets there once they've signed up.
   const reading = await isOn(db, "calendar-reading", access);
   const linked = (await isOn(db, "linked-events", access))
-    ? await getLinkedSet(db, event.id, access.memberId)
+    ? await getLinkedSet(db, event.id, access)
     : null;
   const connection = reading
     ? await getCalendarConnection(db, access.memberId)
@@ -542,7 +542,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             carpools={carpools?.line ?? null}
             waiting={waiting?.count ?? 0}
             heldUntil={waiting?.heldUntil ?? null}
-            linked={linked?.parts ?? []}
+            linked={linked}
           />
         </aside>
 
@@ -720,8 +720,8 @@ function Facts({
   heldUntil,
   linked,
 }: {
-  /** The parts of the linked set the event is in; empty when it isn't. */
-  linked: LinkedPart[];
+  /** The linked set the event is in, if any. */
+  linked: LinkedSet | null;
   /** How many are on the waiting list. */
   waiting: number;
   /** When the spot held for the member ends, while one is. */
@@ -761,8 +761,8 @@ function Facts({
           </span>
         </Fact>
       )}
-      {linked.some((p) => p.id === event.id) && linked.length > 1 && (
-        <LinkedEventsFact eventId={event.id} parts={linked} />
+      {linked && linked.total > 1 && (
+        <LinkedEventsFact eventId={event.id} set={linked} />
       )}
       {event.locations.map((l, i) => {
         const Icon = locationIcon(l.label);

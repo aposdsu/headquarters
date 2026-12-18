@@ -11,7 +11,14 @@ import type { LinkChoice } from "@/server/linked-events";
 // this one fixed, and "Add an event". Changes are kept with the form and
 // saved with it.
 
-export type Part = { id: string; title: string; date: string; at: number };
+export type Part = {
+  id: string;
+  title: string;
+  date: string;
+  at: number;
+  /** The member can edit it, so they may take it out of the set. */
+  editable: boolean;
+};
 
 export type LinkedValue = {
   /** This event, which every part list includes. */
@@ -40,7 +47,10 @@ export function LinkedEventsField({
     const picked = choices.find((c) => c.id === id);
     if (!picked) return;
     const next = parts.length ? parts : [here];
-    onChange([...next, picked].sort((a, b) => a.at - b.at));
+    // The picker offers only events the member can edit.
+    onChange(
+      [...next, { ...picked, editable: true }].sort((a, b) => a.at - b.at),
+    );
   };
   const remove = (id: string) => {
     const left = parts.filter((p) => p.id !== id);
@@ -74,7 +84,7 @@ export function LinkedEventsField({
                       {mine ? `${part.date} · This event` : part.date}
                     </span>
                   </span>
-                  {!mine && (
+                  {!mine && part.editable && (
                     <Button
                       variant="invisible"
                       size="icon"

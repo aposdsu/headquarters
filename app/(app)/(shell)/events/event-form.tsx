@@ -67,6 +67,7 @@ import {
   update,
 } from "./actions";
 import { LifecycleButtons } from "./event-lifecycle";
+import type { ActionResult } from "@/server/actions/define";
 import type { EventFile, NewEventFile } from "@/server/event-files";
 import type { LinkChoice, LinkedSet } from "@/server/linked-events";
 import { EventFilesField } from "./event-files-field";
@@ -683,24 +684,40 @@ function FormBody({
   /**
    * Saves the Linked events section once the event itself has saved: parts
    * added first, then those taken out, so the set never falls below two
-   * parts on the way. Returns the first refusal, if any.
+   * parts on the way. Returns why they didn't change, if they didn't.
    */
-  async function saveLinks() {
+  async function saveLinks(): Promise<string | null> {
     if (!linked) return null;
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Saved, but the linked events didn't change. Try again.";
     const before = linked.set?.parts.map((p) => p.id) ?? [];
     const after = linkedParts.map((p) => p.id);
     const added = after.filter((id) => !before.includes(id));
-    if (added.length) {
-      const result = await link({
-        eventIds: linked.set ? added : after,
-        name: title.trim(),
-        ...(linked.set && { linkId: linked.set.linkId }),
-      });
-      if (!result.ok) return result;
-    }
-    for (const eventId of before.filter((id) => !after.includes(id))) {
-      const result = await unlink({ eventId });
-      if (!result.ok) return result;
+    const steps: (() => Promise<ActionResult<unknown>>)[] = [
+      ...(added.length
+        ? [
+            () =>
+              link({
+                eventIds: linked.set ? added : after,
+                name: title.trim(),
+                ...(linked.set && { linkId: linked.set.linkId }),
+              }),
+          ]
+        : []),
+      ...before
+        .filter((id) => !after.includes(id))
+        .map((eventId) => () => unlink({ eventId })),
+    ];
+    try {
+      for (const step of steps) {
+        const result = await within15s(step());
+        if (result.ok) continue;
+        return result.error === "invalid-input"
+          ? (Object.values(result.fieldErrors).flat()[0] ?? failed)
+          : failed;
+      }
+    } catch {
+      return failed;
     }
     return null;
   }
@@ -754,17 +771,12 @@ function FormBody({
             }),
       );
       if (result.ok) {
-        const refusedLink = await saveLinks();
-        if (refusedLink) {
-          if (refusedLink.error !== "invalid-input") {
-            throw new Error(refusedLink.error);
-          }
-          toast.error(Object.values(refusedLink.fieldErrors).flat()[0]);
-          setSaving(false);
-          return;
-        }
+        // The event has saved either way, so the page opens with the set as
+        // it now is.
+        const linksFailed = await saveLinks();
         setChanged(false);
-        toast.success(saved ? "Saved." : "Event created.");
+        if (linksFailed) toast.error(linksFailed);
+        else toast.success(saved ? "Saved." : "Event created.");
         router.push(`/events/${result.data.id}`);
         onSaved();
         return;

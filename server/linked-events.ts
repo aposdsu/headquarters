@@ -10,6 +10,7 @@ import {
   events,
   requirements,
 } from "./db/schema.ts";
+import { canEditEvent, canSeeEvent, getEvent } from "./events.ts";
 import { can, type Access } from "./permissions/check.ts";
 import type { Kind } from "./requirements.ts";
 
@@ -25,20 +26,33 @@ export type LinkedPart = {
   at: number;
   /** Closed with the member attending it, or excused, which counts. */
   attended: boolean;
+  /** The member can edit it, so the form can take it out of the set. */
+  editable: boolean;
 };
 
-export type LinkedSet = { linkId: string; parts: LinkedPart[] };
+export type LinkedSet = {
+  linkId: string;
+  /** The parts the member may see. */
+  parts: LinkedPart[];
+  /** Every part, seen or not: a member needs them all for the credit. */
+  total: number;
+  /** Which part the event is, counting from 1 in date order. */
+  position: number;
+};
 
 /**
  * The set the event is a part of, its parts in date order, leaving out the
- * cancelled ones, which no longer count. Null when it isn't linked. With a
- * member, each part says whether they attended it.
+ * cancelled ones, which no longer count. Null when it isn't linked. A part
+ * the member may not see is left out of the list but still counted, since
+ * its title and date aren't theirs to know. Each part says whether the
+ * member attended it and can edit it.
  */
 export async function getLinkedSet(
   db: Database,
   eventId: string,
-  memberId: string | null = null,
+  access: Access,
 ): Promise<LinkedSet | null> {
+  const memberId = access.memberId;
   const [event] = await db
     .select({ linkId: events.linkId })
     .from(events)
@@ -54,8 +68,14 @@ export async function getLinkedSet(
     .from(events)
     .where(and(eq(events.linkId, event.linkId), isNull(events.cancelledAt)))
     .orderBy(asc(events.startsAt), asc(events.title));
+  // ponytail: one full load per part; sets are a handful of events.
+  const loaded = new Map(
+    await Promise.all(
+      parts.map(async (p) => [p.id, await getEvent(db, p.id)] as const),
+    ),
+  );
   const attended = new Set(
-    memberId && parts.length
+    parts.length
       ? (
           await db
             .select({ eventId: eventAttendanceDecisions.eventId })
@@ -76,13 +96,20 @@ export async function getLinkedSet(
   const { timeZone } = await getChapterSettings(db);
   return {
     linkId: event.linkId,
-    parts: parts.map((p) => ({
-      id: p.id,
-      title: p.title,
-      date: formatChapterTime(p.startsAt, timeZone, "EEE, MMM d"),
-      at: p.startsAt.getTime(),
-      attended: attended.has(p.id),
-    })),
+    parts: parts.flatMap((p) => {
+      const detail = loaded.get(p.id);
+      if (!detail || !canSeeEvent(access, detail)) return [];
+      return {
+        id: p.id,
+        title: p.title,
+        date: formatChapterTime(p.startsAt, timeZone, "EEE, MMM d"),
+        at: p.startsAt.getTime(),
+        attended: attended.has(p.id),
+        editable: canEditEvent(access, detail),
+      };
+    }),
+    total: parts.length,
+    position: parts.findIndex((p) => p.id === eventId) + 1,
   };
 }
 

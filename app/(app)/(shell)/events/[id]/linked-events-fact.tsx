@@ -7,22 +7,21 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import type { LinkedPart } from "@/server/linked-events";
+import type { LinkedSet } from "@/server/linked-events";
 
 // The event page's facts row for a part of a linked set, opening a sheet
 // that lists the parts and which ones the member has attended.
 
 export function LinkedEventsFact({
   eventId,
-  parts,
+  set,
 }: {
   eventId: string;
-  /** Every part that still counts, in date order. */
-  parts: LinkedPart[];
+  set: LinkedSet;
 }) {
   const [open, setOpen] = useState(false);
-  const at = parts.findIndex((p) => p.id === eventId) + 1;
-  const credit = `Credit comes after you attend all ${parts.length}`;
+  const { parts, total, position } = set;
+  const credit = `Credit comes after you attend all ${total}`;
   return (
     <li>
       <button
@@ -33,7 +32,7 @@ export function LinkedEventsFact({
         <Link2 aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
         <span className="min-w-0 flex-1">
           <span className="block">
-            Part {at} of {parts.length} linked events
+            Part {position} of {total} linked events
           </span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
             {credit}
