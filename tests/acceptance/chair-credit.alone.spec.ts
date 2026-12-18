@@ -199,21 +199,33 @@ test("Confirm an organiser gives a chair credit toward two requirements, it is s
   await openNew(page);
   await page.getByLabel("Title").fill(title);
   const attend = page.getByRole("group", { name: "Credit for attending" });
-  await choose(attend.getByLabel("Requirement").first(), service);
+  await choose(
+    attend.getByLabel("Requirement", { exact: true }).first(),
+    service,
+  );
   await attend.getByLabel("Credit", { exact: true }).first().fill("1h");
   await pickPerson(page, "Event chairs", `Chair${t}`);
 
   await click(list(page).getByRole("button", { name: "Add chair credit" }));
-  await choose(list(page).getByLabel("Chair").first(), new RegExp(`Chair${t}`));
-  await choose(list(page).getByLabel("Requirement").first(), service);
+  await choose(
+    list(page).getByLabel("Chair", { exact: true }).first(),
+    new RegExp(`Chair${t}`),
+  );
+  await choose(
+    list(page).getByLabel("Requirement", { exact: true }).first(),
+    service,
+  );
   await list(page).getByLabel("Credit", { exact: true }).first().fill("1h");
   // The second row starts on the chair of the row above.
   await click(list(page).getByRole("button", { name: "Add chair credit" }));
-  await expect(list(page).getByLabel("Chair")).toHaveCount(2);
-  await expect(list(page).getByLabel("Chair").nth(1)).toContainText(
-    new RegExp(`Chair${t}`),
+  await expect(list(page).getByLabel("Chair", { exact: true })).toHaveCount(2);
+  await expect(
+    list(page).getByLabel("Chair", { exact: true }).nth(1),
+  ).toContainText(new RegExp(`Chair${t}`));
+  await choose(
+    list(page).getByLabel("Requirement", { exact: true }).nth(1),
+    fellowship,
   );
-  await choose(list(page).getByLabel("Requirement").nth(1), fellowship);
   await list(page).getByLabel("Credit", { exact: true }).nth(1).fill("30m");
   await shot(page, testInfo, "chair-credit-filled");
   await click(page.getByRole("button", { name: "Create event" }));
@@ -239,7 +251,9 @@ test("Confirm an organiser gives a chair credit toward two requirements, it is s
   );
 
   await page.goto(`/events/${saved!.id}/edit`);
-  await expect(list(page).getByLabel("Requirement")).toHaveCount(2);
+  await expect(
+    list(page).getByLabel("Requirement", { exact: true }),
+  ).toHaveCount(2);
   await expect(list(page).getByLabel("Credit", { exact: true })).toHaveCount(2);
   await expect(
     list(page).getByRole("button", {
@@ -273,9 +287,13 @@ test("Confirm taking a chair off the event removes their credit rows on save, an
   });
 
   await page.goto(`/events/${id}/edit`);
-  await expect(list(page).getByLabel("Requirement")).toHaveCount(2);
+  await expect(
+    list(page).getByLabel("Requirement", { exact: true }),
+  ).toHaveCount(2);
   await pickPerson(page, "Event chairs", `Leaves${t}`);
-  await expect(list(page).getByLabel("Requirement")).toHaveCount(1);
+  await expect(
+    list(page).getByLabel("Requirement", { exact: true }),
+  ).toHaveCount(1);
   await expect(
     page.getByText(`Jordan Leaves${t}'s chair credit went with them.`),
   ).toBeVisible();
@@ -308,7 +326,7 @@ test("Confirm the requirement choices leave out a percentage and a requirement t
 
   await page.goto(`/events/${id}/edit`);
   await click(list(page).getByRole("button", { name: "Add chair credit" }));
-  const select = list(page).getByLabel("Requirement").first();
+  const select = list(page).getByLabel("Requirement", { exact: true }).first();
   const isNative = await select.evaluate((el) => el.tagName === "SELECT");
   if (!isNative) await click(select);
   await expect(
@@ -338,7 +356,9 @@ test("Confirm chair credit chosen stays hidden while the setting is off and come
     chairCredits: [{ memberId: chair.id, requirementId, amount: 60 }],
   });
   await page.goto(`/events/${id}/edit`);
-  await expect(list(page).getByLabel("Requirement")).toHaveCount(1);
+  await expect(
+    list(page).getByLabel("Requirement", { exact: true }),
+  ).toHaveCount(1);
 
   await setChairCredit(false);
   await page.reload();
@@ -347,7 +367,9 @@ test("Confirm chair credit chosen stays hidden while the setting is off and come
 
   await setChairCredit(true);
   await page.reload();
-  await expect(list(page).getByLabel("Requirement")).toHaveCount(1);
+  await expect(
+    list(page).getByLabel("Requirement", { exact: true }),
+  ).toHaveCount(1);
 });
 
 test("Confirm Chapter settings Events has Extra credit for chairs with its hint, turning it on saves it, and the Events summary says Chair credit", async ({
