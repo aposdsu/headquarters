@@ -21,9 +21,12 @@ export function FileUploadField({
   error,
   onChoose,
   onRemove,
+  showLabel = false,
 }: {
   id: string;
   label: string;
+  /** Shows the label above the hint, for a field that isn't the page's subject. */
+  showLabel?: boolean;
   hint: ReactNode;
   accept: string;
   file: ChosenFile | null;
@@ -40,7 +43,10 @@ export function FileUploadField({
   };
   return (
     <div>
-      <label htmlFor={id} className="sr-only">
+      <label
+        htmlFor={id}
+        className={showLabel ? "block font-semibold" : "sr-only"}
+      >
         {label}
       </label>
       <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>

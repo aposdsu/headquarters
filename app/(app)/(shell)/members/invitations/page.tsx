@@ -64,6 +64,7 @@ export default async function InvitationsPage() {
       profilesOn={profilesOn}
       members={profilesOn ? members : null}
       removed={removed}
+      canUpdate={can(access, "manage-the-roster")}
     />
   );
 }

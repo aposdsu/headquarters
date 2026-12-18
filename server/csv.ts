@@ -18,6 +18,17 @@ const BYTE_ORDER_MARK = "\uFEFF";
  * run as a formula in a spreadsheet gets a quote mark in front of it, so a
  * member's answer can't make an officer's spreadsheet do something.
  */
+/**
+ * A cell of a file HQ wrote, as it was before `toCsv` protected it: the quote
+ * mark in front of a would-be formula comes off, so reading a downloaded file
+ * back finds the value HQ has.
+ */
+export function fromCsvCell(cell: string): string {
+  return cell.startsWith("'") && FORMULA.test(cell.slice(1))
+    ? cell.slice(1)
+    : cell;
+}
+
 export function toCsv(rows: readonly (readonly string[])[]): string {
   return (
     BYTE_ORDER_MARK +

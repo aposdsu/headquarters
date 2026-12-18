@@ -44,6 +44,59 @@ async function currentTerm(tx: Database) {
   return term;
 }
 
+/**
+ * Sets a member's status (their account type) for the current term, with no
+ * audit entry: for actions that write their own.
+ */
+export async function writeStatus(
+  tx: Database,
+  memberId: string,
+  accountTypeId: string,
+) {
+  const [type] = await tx
+    .select({ id: accountTypes.id })
+    .from(accountTypes)
+    .where(
+      and(eq(accountTypes.id, accountTypeId), isNull(accountTypes.deletedAt)),
+    );
+  if (!type) throw new NotFound("That account type");
+  const term = await currentTerm(tx);
+  const [before] = await tx
+    .select({ accountTypeId: memberAccountTypes.accountTypeId })
+    .from(memberAccountTypes)
+    .where(
+      and(
+        eq(memberAccountTypes.memberId, memberId),
+        eq(memberAccountTypes.termId, term.id),
+      ),
+    );
+  await tx
+    .insert(memberAccountTypes)
+    .values({ memberId, termId: term.id, accountTypeId: type.id })
+    .onConflictDoUpdate({
+      target: [memberAccountTypes.memberId, memberAccountTypes.termId],
+      set: { accountTypeId: type.id },
+    });
+  // The timeline shows the day a type changed part way through a term.
+  const today = chapterToday((await getChapterSettings(tx)).timeZone);
+  if (
+    before &&
+    before.accountTypeId !== type.id &&
+    today > (await getTerm(tx, term.id))!.startsOn
+  ) {
+    await tx
+      .insert(memberAccountTypeChanges)
+      .values({ memberId, termId: term.id, changedOn: today })
+      .onConflictDoUpdate({
+        target: [
+          memberAccountTypeChanges.memberId,
+          memberAccountTypeChanges.termId,
+        ],
+        set: { changedOn: today },
+      });
+  }
+}
+
 /** Sets a member's status (their account type) for the current term. */
 export const setMemberStatus = defineAction({
   name: "members.set-status",
@@ -53,55 +106,7 @@ export const setMemberStatus = defineAction({
   lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const member = await named(tx, input.memberId);
-    const [type] = await tx
-      .select({ id: accountTypes.id })
-      .from(accountTypes)
-      .where(
-        and(
-          eq(accountTypes.id, input.accountTypeId),
-          isNull(accountTypes.deletedAt),
-        ),
-      );
-    if (!type) throw new NotFound("That account type");
-    const term = await currentTerm(tx);
-    const [before] = await tx
-      .select({ accountTypeId: memberAccountTypes.accountTypeId })
-      .from(memberAccountTypes)
-      .where(
-        and(
-          eq(memberAccountTypes.memberId, member.id),
-          eq(memberAccountTypes.termId, term.id),
-        ),
-      );
-    await tx
-      .insert(memberAccountTypes)
-      .values({
-        memberId: member.id,
-        termId: term.id,
-        accountTypeId: type.id,
-      })
-      .onConflictDoUpdate({
-        target: [memberAccountTypes.memberId, memberAccountTypes.termId],
-        set: { accountTypeId: type.id },
-      });
-    // The timeline shows the day a type changed part way through a term.
-    const today = chapterToday((await getChapterSettings(tx)).timeZone);
-    if (
-      before &&
-      before.accountTypeId !== type.id &&
-      today > (await getTerm(tx, term.id))!.startsOn
-    ) {
-      await tx
-        .insert(memberAccountTypeChanges)
-        .values({ memberId: member.id, termId: term.id, changedOn: today })
-        .onConflictDoUpdate({
-          target: [
-            memberAccountTypeChanges.memberId,
-            memberAccountTypeChanges.termId,
-          ],
-          set: { changedOn: today },
-        });
-    }
+    await writeStatus(tx, member.id, input.accountTypeId);
     return member;
   },
   audit: (_input, member) => ({
@@ -111,6 +116,46 @@ export const setMemberStatus = defineAction({
     recordName: member.name,
   }),
 });
+
+/**
+ * Makes the positions a member holds this term exactly these, with no audit
+ * entry: for actions that write their own.
+ */
+export async function writePositions(
+  tx: Database,
+  memberId: string,
+  positionIds: readonly string[],
+) {
+  const term = await currentTerm(tx);
+  const ids = [...new Set(positionIds)];
+  const live = await tx
+    .select({ id: positions.id })
+    .from(positions)
+    .where(isNull(positions.deletedAt));
+  const liveIds = live.map((p) => p.id);
+  if (!ids.every((id) => liveIds.includes(id))) {
+    throw new NotFound("That position");
+  }
+  // Deleted positions keep their holders; only live ones are replaced.
+  if (liveIds.length) {
+    await tx
+      .delete(positionHolders)
+      .where(
+        and(
+          eq(positionHolders.memberId, memberId),
+          eq(positionHolders.termId, term.id),
+          inArray(positionHolders.positionId, liveIds),
+        ),
+      );
+  }
+  if (ids.length) {
+    await tx
+      .insert(positionHolders)
+      .values(
+        ids.map((positionId) => ({ positionId, memberId, termId: term.id })),
+      );
+  }
+}
 
 /** Makes the positions a member holds this term exactly these. */
 export const setMemberPositions = defineAction({
@@ -124,37 +169,7 @@ export const setMemberPositions = defineAction({
   lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const member = await named(tx, input.memberId);
-    const term = await currentTerm(tx);
-    const ids = [...new Set(input.positionIds)];
-    const live = await tx
-      .select({ id: positions.id })
-      .from(positions)
-      .where(isNull(positions.deletedAt));
-    const liveIds = live.map((p) => p.id);
-    if (!ids.every((id) => liveIds.includes(id))) {
-      throw new NotFound("That position");
-    }
-    // Deleted positions keep their holders; only live ones are replaced.
-    if (liveIds.length) {
-      await tx
-        .delete(positionHolders)
-        .where(
-          and(
-            eq(positionHolders.memberId, member.id),
-            eq(positionHolders.termId, term.id),
-            inArray(positionHolders.positionId, liveIds),
-          ),
-        );
-    }
-    if (ids.length) {
-      await tx.insert(positionHolders).values(
-        ids.map((positionId) => ({
-          positionId,
-          memberId: member.id,
-          termId: term.id,
-        })),
-      );
-    }
+    await writePositions(tx, member.id, input.positionIds);
     return member;
   },
   audit: (_input, member) => ({

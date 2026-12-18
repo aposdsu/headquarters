@@ -476,11 +476,15 @@ const SETTINGS_FORMS: readonly Page[] = [
 
 /**
  * Pages whose way back isn't the top-level page their address sits under:
- * importing people goes back to Membership.
+ * importing people and updating members go back to Membership.
  */
 const WAY_BACK: readonly { from: string | RegExp; to: Page }[] = [
   {
     from: "/members/import",
+    to: { label: "Membership", href: "/members/manage" },
+  },
+  {
+    from: "/members/update",
     to: { label: "Membership", href: "/members/manage" },
   },
   // Officers make and follow tasks from Manage requirements, not from the

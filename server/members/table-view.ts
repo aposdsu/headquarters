@@ -156,7 +156,12 @@ const optionLabel = (c: Column, value: string) =>
 
 /** What a cell reads; "" when empty. */
 export function shownValue(m: TableMember, c: Column): string {
-  const raw = rawValue(m, c.id);
+  if (c.type === "instant") return rawValue(m, c.id) ? (m.lastSignedIn ?? "") : "";
+  return shownRaw(c, rawValue(m, c.id));
+}
+
+/** What a value as the table stores it reads in a column, other than a time. */
+export function shownRaw(c: Column, raw: string): string {
   if (!raw) return "";
   if (c.type === "positions") {
     return raw
@@ -166,7 +171,6 @@ export function shownValue(m: TableMember, c: Column): string {
       .join(", ");
   }
   if (c.type === "choice") return optionLabel(c, raw);
-  if (c.type === "instant") return m.lastSignedIn ?? "";
   if (c.type === "birthday") {
     const [month, day] = raw.split("-").map(Number);
     return `${MONTHS[month! - 1]} ${day}`;

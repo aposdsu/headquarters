@@ -11,15 +11,10 @@ type CsvFile = { fileName: string; csv: string };
 type Result = { ok: true; data: CsvFile } | { ok: false; error: string };
 
 /**
- * "Download CSV": runs the action, which checks the permission on the
- * server, and saves what it returns. A text button on tablets and desktop,
- * a 40px icon button on phones, where a download is rare.
+ * Runs a CSV download action, which checks the permission on the server, and
+ * saves the file it returns with the "Downloaded" toast.
  */
-export function DownloadCsvButton({
-  download,
-}: {
-  download: () => Promise<Result>;
-}) {
+export function useCsvDownload(download: () => Promise<Result>) {
   const [busy, setBusy] = useState(false);
 
   async function save() {
@@ -46,6 +41,19 @@ export function DownloadCsvButton({
     setBusy(false);
   }
 
+  return { busy, save };
+}
+
+/**
+ * "Download CSV": a text button on tablets and desktop, a 40px icon button
+ * on phones, where a download is rare.
+ */
+export function DownloadCsvButton({
+  download,
+}: {
+  download: () => Promise<Result>;
+}) {
+  const { busy, save } = useCsvDownload(download);
   return (
     <Button
       aria-label="Download CSV"

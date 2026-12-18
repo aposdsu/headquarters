@@ -7,6 +7,7 @@ import {
   saveOfficerTableView,
 } from "@/server/actions/officer-table";
 import { graduateMembers } from "@/server/actions/graduation";
+import { downloadMemberList } from "@/server/actions/update-members";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -33,4 +34,8 @@ export async function graduate(input: unknown) {
   // Even a refusal can mean the table is out of date.
   refresh();
   return result;
+}
+
+export async function downloadMembers(input: unknown) {
+  return downloadMemberList(getDb(), await getRequestActor(), input);
 }

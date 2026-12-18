@@ -676,6 +676,44 @@ export function checkAnswer(field: ProfileField, value: string): string | null {
   }
 }
 
+/**
+ * Writes answers already checked: built-in fields kept on the member's own
+ * record go there (with anything else in `onMember`), the rest are profile
+ * answers. No audit entry: for actions that write their own.
+ */
+export async function writeAnswers(
+  tx: Database,
+  memberId: string,
+  values: readonly {
+    field: Pick<ProfileField, "id" | "key">;
+    value: string | null;
+  }[],
+  onMember: Partial<typeof members.$inferInsert> = {},
+) {
+  const set = { ...onMember };
+  const answers: { fieldId: string; value: string | null }[] = [];
+  for (const { field, value } of values) {
+    if (field.key === "pronouns") set.pronouns = value;
+    else if (field.key === "phone") set.phone = value;
+    else if (field.key === "birthday") {
+      set.birthdayMonth = value ? Number(value.slice(0, 2)) : null;
+      set.birthdayDay = value ? Number(value.slice(3)) : null;
+    } else answers.push({ fieldId: field.id, value });
+  }
+  if (Object.keys(set).length) {
+    await tx.update(members).set(set).where(eq(members.id, memberId));
+  }
+  for (const a of answers) {
+    await tx
+      .insert(profileAnswers)
+      .values({ memberId, ...a })
+      .onConflictDoUpdate({
+        target: [profileAnswers.memberId, profileAnswers.fieldId],
+        set: { value: a.value },
+      });
+  }
+}
+
 /** The member's choice on Edit profile, as stored. */
 const CHOICE_STORED = {
   everyone: "everyone",
@@ -732,7 +770,7 @@ export const saveProfileAnswers = defineAction({
     if (input.preferredFirstName !== undefined) {
       onMember.preferredFirstName = input.preferredFirstName;
     }
-    const answers: { fieldId: string; value: string | null }[] = [];
+    const answers: { field: ProfileField; value: string | null }[] = [];
     for (const [id, value] of Object.entries(input.answers ?? {})) {
       const f = field(id);
       if (f.key === "name" || f.key === "email") {
@@ -743,12 +781,7 @@ export const saveProfileAnswers = defineAction({
       }
       const problem = value === null ? null : checkAnswer(f, value);
       if (problem) throw new InvalidInput(id, problem);
-      if (f.key === "pronouns") onMember.pronouns = value;
-      else if (f.key === "phone") onMember.phone = value;
-      else if (f.key === "birthday") {
-        onMember.birthdayMonth = value ? Number(value.slice(0, 2)) : null;
-        onMember.birthdayDay = value ? Number(value.slice(3)) : null;
-      } else answers.push({ fieldId: id, value });
+      answers.push({ field: f, value });
     }
 
     const choices: { fieldId: string; visibility: string }[] = [];
@@ -763,18 +796,7 @@ export const saveProfileAnswers = defineAction({
       choices.push({ fieldId: id, visibility: CHOICE_STORED[choice] });
     }
 
-    if (Object.keys(onMember).length) {
-      await tx.update(members).set(onMember).where(eq(members.id, member.id));
-    }
-    for (const a of answers) {
-      await tx
-        .insert(profileAnswers)
-        .values({ memberId: member.id, ...a })
-        .onConflictDoUpdate({
-          target: [profileAnswers.memberId, profileAnswers.fieldId],
-          set: { value: a.value },
-        });
-    }
+    await writeAnswers(tx, member.id, answers, onMember);
     for (const c of choices) {
       await tx
         .insert(profileAnswers)

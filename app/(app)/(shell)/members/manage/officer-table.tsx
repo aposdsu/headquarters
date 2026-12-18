@@ -10,7 +10,6 @@ import {
   Pencil,
   Search,
   SlidersHorizontal,
-  Upload,
   User,
   UserPlus,
   X,
@@ -21,7 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
@@ -54,9 +53,16 @@ import {
   type OfficerTable,
   type TableMember,
 } from "@/server/members/table-view";
+import { DownloadCsvButton } from "@/components/download-csv-button";
+import { ImportMenu } from "../import-menu";
 import { InviteDialog } from "../invitations/invite-dialog";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
-import { saveFilter as saveFilterAction, saveRows, saveView } from "./actions";
+import {
+  downloadMembers,
+  saveFilter as saveFilterAction,
+  saveRows,
+  saveView,
+} from "./actions";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { ColumnsPanel } from "./columns-panel";
@@ -76,6 +82,8 @@ export function OfficerTableView({
   table,
   self,
   canEdit,
+  canUpdate,
+  canDownload,
   invitations,
   removed,
   now,
@@ -85,6 +93,10 @@ export function OfficerTableView({
   self: string;
   /** May change something here: the roster, or members' statuses. */
   canEdit: boolean;
+  /** May update members from HQ's list. */
+  canUpdate: boolean;
+  /** May download the table as a CSV file. */
+  canDownload: boolean;
   /** Set for someone who can invite, while invitations are on. */
   invitations: {
     waiting: number;
@@ -467,46 +479,48 @@ export function OfficerTableView({
       <h2 className={TYPE.sectionTitle}>
         {found.length === 1 ? "1 member" : `${found.length} members`}
       </h2>
-      {canEdit && tablet && (
-        <Button
-          className="ml-auto"
-          onClick={() => {
-            setSelected(new Set());
-            setEditing(true);
-          }}
-        >
-          <Pencil aria-hidden />
-          Edit table
-        </Button>
+      {tablet && (canDownload || canEdit) && (
+        <div className="ml-auto flex gap-2">
+          {canDownload && (
+            <DownloadCsvButton
+              download={() =>
+                downloadMembers({
+                  memberIds: found.map((m) => m.id),
+                  columns: chosen,
+                })
+              }
+            />
+          )}
+          {canEdit && (
+            <Button
+              onClick={() => {
+                setSelected(new Set());
+                setEditing(true);
+              }}
+            >
+              <Pencil aria-hidden />
+              Edit table
+            </Button>
+          )}
+        </div>
       )}
     </>
   );
 
-  const actions = invitations && (
+  const actions = (invitations || canUpdate) && (
     <>
-      <Link
-        href="/members/import"
-        aria-label="Import"
-        className={cn(buttonClass("default", "icon"), "md:hidden")}
-      >
-        <Upload aria-hidden />
-      </Link>
-      <Link
-        href="/members/import"
-        className={cn(buttonClass("default"), "hidden md:inline-flex")}
-      >
-        <Upload aria-hidden />
-        Import
-      </Link>
-      <Button
-        variant="primary"
-        aria-label="Invite someone"
-        onClick={() => setInviting(true)}
-        className="max-md:size-10 max-md:px-0"
-      >
-        <UserPlus aria-hidden className="md:hidden" />
-        <span className="max-md:hidden">Invite someone</span>
-      </Button>
+      <ImportMenu newPeople={!!invitations} update={canUpdate} />
+      {invitations && (
+        <Button
+          variant="primary"
+          aria-label="Invite someone"
+          onClick={() => setInviting(true)}
+          className="max-md:size-10 max-md:px-0"
+        >
+          <UserPlus aria-hidden className="md:hidden" />
+          <span className="max-md:hidden">Invite someone</span>
+        </Button>
+      )}
     </>
   );
 
