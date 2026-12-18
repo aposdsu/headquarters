@@ -82,9 +82,9 @@ export default async function MemberAccountPage({ params }: Props) {
   };
   // What's left on a payment's charge, besides the payment itself.
   const editable = (p: Payment) => {
+    const toward = p.charge;
     const on =
-      p.charge &&
-      account.charges.find((c) => chargeKey(c) === chargeKey(p.charge!));
+      toward && account.charges.find((c) => chargeKey(c) === chargeKey(toward));
     return { ...p, leftCents: on ? on.amountCents - on.paidCents : 0 };
   };
   // Each term's dues, as Change dues reads them.
