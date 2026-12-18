@@ -14,6 +14,8 @@ import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
 
+// A row's left figure is matched from the start of its text: the year and
+// all-time line under it says the same words after "This year".
 const MAIN = (page: Page) => page.getByRole("main");
 
 const forgetSoFar = () =>
@@ -88,7 +90,7 @@ test("Confirm with the 'so far' view turned on in chapter settings, progress rea
     await expect(
       main.getByRole("img", { name: "33%, needs 6 of the 8 left" }),
     ).toBeVisible();
-    await expect(main.getByText("3 of 12 attended")).toHaveCount(0);
+    await expect(main.getByText(/^3 of 12 attended/)).toHaveCount(0);
   }
   await shot(page, testInfo, "percentage-progress-so-far");
 
@@ -100,5 +102,5 @@ test("Confirm with the 'so far' view turned on in chapter settings, progress rea
   await context.clearCookies();
   await signIn(context, s.member.email);
   await page.goto("/tasks");
-  await expect(MAIN(page).getByText("3 of 12 attended")).toBeVisible();
+  await expect(MAIN(page).getByText(/^3 of 12 attended/)).toBeVisible();
 });

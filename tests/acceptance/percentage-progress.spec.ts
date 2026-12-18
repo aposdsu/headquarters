@@ -15,6 +15,8 @@ import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 needsDatabase();
 test.afterEach(removeMeetings);
 
+// A row's left figure is matched from the start of its text: the year and
+// all-time line under it says the same words after "This year".
 const MAIN = (page: Page) => page.getByRole("main");
 
 test("Confirm a member who attended 3 of the first 4 of 12 meetings reads 3 of 12 attended and needs 6 of the 8 left", async ({
@@ -27,7 +29,7 @@ test("Confirm a member who attended 3 of the first 4 of 12 meetings reads 3 of 1
     await page.goto(path);
     const main = MAIN(page);
     await expect(main.getByText(s.name, { exact: true })).toBeVisible();
-    await expect(main.getByText("3 of 12 attended")).toBeVisible();
+    await expect(main.getByText(/^3 of 12 attended/)).toBeVisible();
     await expect(
       main.getByText("Needs 6 of the 8 left", { exact: true }),
     ).toBeVisible();
@@ -92,7 +94,7 @@ test("Confirm a member who needs 2 of the last 3 meetings shows as behind", asyn
   await signIn(context, s.member.email);
   await page.goto("/tasks");
   const main = MAIN(page);
-  await expect(main.getByText("7 of 12 attended")).toBeVisible();
+  await expect(main.getByText(/^7 of 12 attended/)).toBeVisible();
   await expect(main.getByText("Needs 2 of the 3 left")).toBeVisible();
   await expect(main.getByText("Behind", { exact: true })).toBeVisible();
   await shot(page, testInfo, "percentage-progress-behind-2-of-3");
@@ -106,7 +108,7 @@ test("Confirm a member who needs 1 of the last 5 meetings doesn't show as behind
   await signIn(context, s.member.email);
   await page.goto("/tasks");
   const main = MAIN(page);
-  await expect(main.getByText("11 of 16 attended")).toBeVisible();
+  await expect(main.getByText(/^11 of 16 attended/)).toBeVisible();
   await expect(main.getByText("Needs 1 of the 5 left")).toBeVisible();
   await expect(main.getByText("On pace", { exact: true })).toBeVisible();
   await expect(main.getByText("Behind", { exact: true })).toHaveCount(0);
@@ -121,7 +123,7 @@ test("Confirm a member who needs more meetings than are left sees Can't meet wit
   await signIn(context, s.member.email);
   await page.goto("/tasks");
   const main = MAIN(page);
-  await expect(main.getByText("0 of 12 attended")).toBeVisible();
+  await expect(main.getByText(/^0 of 12 attended/)).toBeVisible();
   await expect(main.getByText("Can't meet", { exact: true })).toBeVisible();
   await expect(main.getByText("Needs 9, only 8 left")).toBeVisible();
   await shot(page, testInfo, "percentage-progress-cant-meet");
@@ -135,7 +137,7 @@ test("Confirm a member who has attended enough meetings sees Met and Done for th
   await signIn(context, s.member.email);
   await page.goto("/tasks");
   const main = MAIN(page);
-  await expect(main.getByText("9 of 12 attended")).toBeVisible();
+  await expect(main.getByText(/^9 of 12 attended/)).toBeVisible();
   await expect(main.getByText("Met", { exact: true })).toBeVisible();
   await expect(main.getByText("Done for this term")).toBeVisible();
   await shot(page, testInfo, "percentage-progress-met");
@@ -149,7 +151,7 @@ test("Confirm a meeting the member is excused from comes off the total and what 
   await signIn(context, s.member.email);
   await page.goto("/tasks");
   const main = MAIN(page);
-  await expect(main.getByText("2 of 8 attended")).toBeVisible();
+  await expect(main.getByText(/^2 of 8 attended/)).toBeVisible();
   await expect(main.getByText(/·\s*1 excused/)).toBeVisible();
   await expect(main.getByText("Needs 4 of the 6 left")).toBeVisible();
   await shot(page, testInfo, "percentage-progress-excused");
