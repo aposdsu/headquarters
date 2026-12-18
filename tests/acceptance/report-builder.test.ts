@@ -9,7 +9,7 @@
 //     columns  column keys, in the order shown:
 //                members     "name", "email", "phone", and a chapter profile
 //                            field's id (as on the officer table)
-//                credit      "member", "requirement", "hours"
+//                credit      "member", "requirement", "hours", "count"
 //                events      "event"
 //                attendance  "member", "event", "mark"
 //                money       "member", "owes", "dues-change-note"
@@ -286,6 +286,93 @@ describe("Report builder: what a report holds", () => {
     const all = await report("all");
     expect(line(all.text, "Avery Abbott", "Service")).toBeTruthy();
     expect(line(all.text, "Avery Abbott", "Fellowship")).toBeTruthy();
+  });
+
+  it("Confirm a credit report puts hours under Hours and counts, counters and meetings attended under Count", async () => {
+    const w = await world();
+    const viewer = await w.officer("Viewer", "view-reports", "download-csvs");
+    const avery = await w.member("Avery", "Abbott");
+    const active = await w.insert(w.s.accountTypes, {
+      name: "Active",
+      pluralName: "Actives",
+      sortOrder: 1,
+    });
+    await w.db.insert(w.s.memberAccountTypes).values({
+      memberId: avery.id,
+      termId: w.term.id,
+      accountTypeId: active.id,
+    });
+    const requirement = async (name: string, kind: string) => {
+      const r = await w.insert(w.s.requirements, {
+        name,
+        color: "blue",
+        kind,
+      });
+      await w.db
+        .insert(w.s.requirementTerms)
+        .values({ requirementId: r.id, termId: w.term.id });
+      return r.id;
+    };
+    const credit = (requirementId: string, amount: number) =>
+      w.db.insert(w.s.credits).values({
+        requirementId,
+        termId: w.term.id,
+        memberId: avery.id,
+        amount,
+      });
+    await credit(await requirement("Service", "hours"), 120);
+    await credit(await requirement("Interviews", "count"), 7);
+    await credit(await requirement("Visits", "counter"), 4);
+
+    // Three done meetings, two of them attended.
+    const meetings = await requirement("Meetings", "percentage");
+    await w.db.insert(w.s.requirementTargets).values({
+      requirementId: meetings,
+      termId: w.term.id,
+      accountTypeId: active.id,
+      amount: 75,
+    });
+    for (const [i, attended] of [true, true, false].entries()) {
+      const startsAt = new Date(`2027-02-0${i + 1}T19:00:00Z`);
+      const event = await w.insert(w.s.events, {
+        title: `Meeting ${i + 1}`,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: startsAt,
+        closeApprovedAt: startsAt,
+      });
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: event.id,
+        kind: "attending",
+        position: 0,
+        requirementId: meetings,
+        amount: 1,
+      });
+      if (attended) {
+        await w.db.insert(w.s.eventAttendanceDecisions).values({
+          eventId: event.id,
+          memberId: avery.id,
+          decision: "approved",
+        });
+      }
+    }
+
+    const r = await w.csv(
+      viewer,
+      definition("credit", ["requirement", "hours", "count"], {
+        filters: contains("member", "Abbott"),
+      }),
+    );
+    expect(r.heading).toEqual(["Requirement", "Hours", "Count"]);
+    const byName = Object.fromEntries(
+      r.rows.map(([name, hours, count]) => [name, { hours, count }]),
+    );
+    expect(byName).toEqual({
+      Service: { hours: expect.stringContaining("2"), count: "" },
+      Interviews: { hours: "", count: "7" },
+      Visits: { hours: "", count: "4" },
+      Meetings: { hours: "", count: "2" },
+    });
   });
 
   it("Confirm a report can be about events, or about attendance marked Attended or Didn't attend", async () => {

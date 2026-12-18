@@ -14,9 +14,15 @@ import { seedTerms } from "../../server/db/seed.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { officer, tag } from "./closing-helpers";
+import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { cleanUpFields, makeField } from "./profile-fields-helpers";
 import { addCredit, makeRequirement } from "./reports-helpers";
-import { LAST_TERM, choose, makeMember } from "./roster-helpers";
+import {
+  LAST_TERM,
+  choose,
+  makeAccountType,
+  makeMember,
+} from "./roster-helpers";
 import {
   SEEDED,
   click,
@@ -586,5 +592,136 @@ test("Confirm a member without View reports is refused the report builder and sa
       main(page).getByText("You don't have permission to see this."),
     ).toBeVisible();
     await expect(page.getByText(`Hidden ${t}`)).toHaveCount(0);
+  }
+});
+
+test("Confirm Reports pages are titled Reports, with tabs for Member progress and Custom reports", async ({
+  context,
+  page,
+}, testInfo) => {
+  const viewer = await officer(`View${tag()}`, "view-reports");
+  await signIn(context, viewer.email);
+  const title = page.getByRole("heading", { name: "Reports", level: 1 });
+  // One link each: Member progress is a tab, no longer a ready-made row too.
+  const progress = page.getByRole("link", { name: /^Member progress/ });
+  const custom = page.getByRole("link", { name: "Custom reports" });
+
+  await page.goto("/reports");
+  await expect(title).toBeVisible();
+  await expect(progress).toHaveCount(1);
+  await expect(progress).toHaveAttribute("href", "/reports/progress");
+  await expect(custom).toHaveAttribute("href", CUSTOM);
+
+  await click(progress);
+  await expect(page).toHaveURL(/\/reports\/progress$/);
+  await expect(title).toBeVisible();
+  await shot(page, testInfo, "member progress tab");
+
+  await click(custom);
+  await expect(page).toHaveURL(new RegExp(`${CUSTOM}$`));
+  await expect(title).toBeVisible();
+  await expect(progress).toBeVisible();
+});
+
+/** Picks in the newest filter row, after any the report already has. */
+async function chooseLast(page: Page, field: string, option: string) {
+  const box = page.getByRole("combobox", { name: field }).last();
+  if ((await box.evaluate((el) => el.tagName)) === "SELECT") {
+    await box.selectOption({ label: option });
+    return;
+  }
+  await click(box);
+  await click(page.getByRole("option", { name: option, exact: true }));
+}
+
+test("Confirm the ready-made Who owes what and Member details open in the report view, to save as a copy", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await officer(
+    `Treas${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  const type = await makeAccountType(`Owing type ${t}`);
+  await arrangeDues(await makeTreasurer(`Setter${t}`), type.id, "85.00");
+  await makeMember({ lastName: `Owing${t}`, typeId: type.id });
+  await makeMember({ lastName: `Paid${t}` });
+  await signIn(context, treasurer.email);
+
+  /** Opens a ready-made row and checks the copy it offers to save. */
+  const openReady = async (name: string) => {
+    await page.goto("/reports");
+    await click(main(page).getByRole("link", { name: new RegExp(`^${name}`) }));
+    await expect(page).toHaveURL(/\/reports\/new\?ready=/);
+    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+    await click(page.getByRole("button", { name: "Save as a copy" }));
+    const dialog = page.getByRole("dialog", { name: "Save a copy" });
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
+      `${name} (copy)`,
+    );
+    await closePanels(page);
+  };
+
+  await openReady("Who owes what");
+  await openSettings(page);
+  await click(page.getByRole("button", { name: /^Filter/ }));
+  await click(page.getByRole("button", { name: "Add a filter" }));
+  await chooseLast(page, "Column", "Member");
+  await chooseLast(page, "Condition", "contains");
+  await page.getByRole("textbox", { name: "Value" }).last().fill(t);
+  await closePanels(page);
+  await expect(rows(page, `Owing${t}`)).toContainText("$85.00");
+  await expect(rows(page, `Paid${t}`)).toHaveCount(0);
+  await shot(page, testInfo, "who owes what in the report view");
+
+  await openReady("Member details");
+});
+
+test("Confirm someone who can't see money has no ready-made Who owes what", async ({
+  context,
+  page,
+}) => {
+  const viewer = await officer(`View${tag()}`, "view-reports");
+  await signIn(context, viewer.email);
+  await page.goto("/reports");
+  await expect(
+    main(page).getByRole("link", { name: /^Member details/ }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("link", { name: /^Who owes what/ }),
+  ).toHaveCount(0);
+});
+
+test("Confirm a new credit report starts with Member, Requirement, Hours and Count, and a money report offers Next due, Dues and Fees", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await officer(
+    `Money${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  const member = await makeMember({ lastName: `Cols${t}` });
+  const interviews = await makeRequirement(`Interviews ${t}`, "count");
+  await addCredit(interviews.id, member.id, 7);
+  await signIn(context, treasurer.email);
+
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Credit");
+  for (const name of ["Member", "Requirement", "Hours", "Count"]) {
+    await expect(columnHeader(page, name)).toBeVisible();
+  }
+  await addFilter(page, "Member", `Cols${t}`);
+  await expect(rows(page, `Interviews ${t}`)).toContainText("7");
+  await shot(page, testInfo, "credit report default columns");
+
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Money");
+  await showColumns(page, "Next due", "Dues", "Fees");
+  for (const name of ["Next due", "Dues", "Fees"]) {
+    await expect(columnHeader(page, name)).toBeVisible();
   }
 });
