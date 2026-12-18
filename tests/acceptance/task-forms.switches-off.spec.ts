@@ -33,7 +33,9 @@ test("Confirm no menu entry or link points to a task's form while the form-build
   for (const path of ["/", "/tasks"]) {
     await page.goto(path);
     await expect(page.getByRole("main")).toBeVisible();
-    const menu = await openMenu(page);
+    // With requirements and tasks off, /tasks isn't found and the page has no
+    // shell, so only the home page has a menu to open.
+    const menu = path === "/" ? await openMenu(page) : page.locator("body");
     const hrefs = await page
       .getByRole("link")
       .or(menu.getByRole("link"))
