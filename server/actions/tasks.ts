@@ -12,7 +12,16 @@ import {
   tasks,
   terms,
 } from "../db/schema.ts";
+import {
+  inTab,
+  matchesSearch,
+  STATE_WORD,
+  WHO_TABS,
+} from "../../lib/whos-done.ts";
 import { reachedMembers } from "../audience.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { chapterToday, formatChapterTime } from "../chapter-time.ts";
+import { toCsv } from "../csv.ts";
 import { isOn } from "../features/check.ts";
 import { currentTerm } from "../requirements.ts";
 import { loadMemberNames } from "../members/name.ts";
@@ -33,11 +42,13 @@ import {
 import { notifyTaskAdded } from "../task-notices.ts";
 import {
   closesOn,
+  getTask,
   isTaskFor,
   loadAudience,
   listManagedTasks,
   listOwnTasks,
   taskToday,
+  whosDone,
   type TaskAudience,
 } from "../tasks.ts";
 import {
@@ -363,6 +374,72 @@ export const markTaskNotDone = defineAction({
           recordName: task.title,
         }
       : null,
+});
+
+const WHOS_DONE_COLUMNS = [
+  "Member",
+  "Status",
+  "Done on",
+  "Member status",
+] as const;
+
+/**
+ * Who's done as a CSV file: what the table shows for a tab and a search,
+ * named after the task, the tab and today. Downloading also needs "Create
+ * tasks", like the table, and every download is in the audit log (without
+ * what the file holds).
+ */
+export const downloadWhosDone = defineAction({
+  name: "tasks.download",
+  input: z.object({
+    taskId: z.uuid(),
+    filter: z
+      .object({
+        tab: z.enum(WHO_TABS).default("all"),
+        search: z.string().max(200).optional(),
+      })
+      .default({ tab: "all" }),
+  }),
+  permission: "download-csvs",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    if (!can(await loadAccess(tx, actor.memberId), "create-tasks")) {
+      throw new Forbidden();
+    }
+    const task = await getTask(tx, input.taskId);
+    if (!task) throw new NotFound("That task");
+    const { tab, search } = input.filter;
+    const [rows, { timeZone }] = await Promise.all([
+      whosDone(tx, task),
+      getChapterSettings(tx),
+    ]);
+    const slug = task.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    return {
+      fileName: `${slug || "task"}-${tab}-${chapterToday(timeZone)}.csv`,
+      csv: toCsv([
+        WHOS_DONE_COLUMNS,
+        ...rows
+          .filter(
+            (r) => inTab(tab, r.state) && matchesSearch(r.member.name, search),
+          )
+          .map((r) => [
+            r.member.name,
+            STATE_WORD[r.state],
+            r.doneAt ? formatChapterTime(r.doneAt, timeZone, "yyyy-MM-dd") : "",
+            r.status ?? "",
+          ]),
+      ]),
+    };
+  },
+  audit: (input, r) => ({
+    summary: "Downloaded who's done for a task",
+    recordType: "task",
+    recordId: input.taskId,
+    recordName: r.fileName,
+  }),
 });
 
 /** How many members an audience covers in a term, for the form's "Covers 48 members". */

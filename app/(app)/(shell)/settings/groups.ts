@@ -239,6 +239,8 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       settings.chairCredit && "Chair credit",
       on("waiting-list") && askFirst && "Ask me first",
       settings.closeNeedsApproval && "Closing needs approval",
+      settings.closeTaskTo === "everyone-who-can-close" &&
+        "Close task to everyone who can close",
     ].filter(Boolean);
     groups.push({
       slug: "events",
