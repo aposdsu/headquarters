@@ -46,7 +46,7 @@ import {
   shownFirstNameSql,
   toMemberName,
 } from "./members/name.ts";
-import { can, type Access } from "./permissions/check.ts";
+import { can, editsACalendar, type Access } from "./permissions/check.ts";
 import {
   canSee,
   listProfileFields,
@@ -435,6 +435,7 @@ async function findEvents(
       inWindow &&
       canSeeEvent(access, {
         whoCanSee: r.whoCanSee ?? "everyone",
+        calendarId: calendarOf.get(r.id) ?? null,
         calendarWhoCanSee: whoCanSeeCalendar(
           audiences,
           calendarOf.get(r.id) ?? null,
@@ -592,6 +593,7 @@ async function findPages(
     isAdmin: access.isAdmin,
     can: (p) => can(access, p),
     isOn: (f) => on.has(f),
+    editsCalendars: on.has("events") && editsACalendar(access),
     seesBudgets: on.has("ledger") && (await seesAnyBudget(db, access)),
   });
   const pages = [

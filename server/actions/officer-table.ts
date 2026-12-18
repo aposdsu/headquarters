@@ -16,6 +16,7 @@ import { deliverSoon } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { getTerm, termForToday } from "../terms.ts";
+import { syncTransitions } from "../transitions.ts";
 import {
   defineAction,
   InvalidInput,
@@ -131,7 +132,7 @@ export const setMemberPositions = defineAction({
   permission: "manage-groups-and-positions",
   feature: "groups-and-positions",
   lastAdminCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const member = await named(tx, input.memberId);
     const term = await currentTerm(tx);
     const ids = [...new Set(input.positionIds)];
@@ -144,17 +145,18 @@ export const setMemberPositions = defineAction({
       throw new NotFound("That position");
     }
     // Deleted positions keep their holders; only live ones are replaced.
-    if (liveIds.length) {
-      await tx
-        .delete(positionHolders)
-        .where(
-          and(
-            eq(positionHolders.memberId, member.id),
-            eq(positionHolders.termId, term.id),
-            inArray(positionHolders.positionId, liveIds),
-          ),
-        );
-    }
+    const gone = liveIds.length
+      ? await tx
+          .delete(positionHolders)
+          .where(
+            and(
+              eq(positionHolders.memberId, member.id),
+              eq(positionHolders.termId, term.id),
+              inArray(positionHolders.positionId, liveIds),
+            ),
+          )
+          .returning({ positionId: positionHolders.positionId })
+      : [];
     if (ids.length) {
       await tx.insert(positionHolders).values(
         ids.map((positionId) => ({
@@ -164,6 +166,14 @@ export const setMemberPositions = defineAction({
         })),
       );
     }
+    await syncTransitions(
+      tx,
+      [...gone.map((g) => g.positionId), ...ids].map((positionId) => ({
+        positionId,
+        termId: term.id,
+      })),
+      actor.memberId,
+    );
     return member;
   },
   audit: (_input, member) => ({

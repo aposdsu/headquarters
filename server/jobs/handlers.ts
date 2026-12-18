@@ -64,6 +64,11 @@ import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
 import type { Handlers } from "./outbox.ts";
 import { getQStashSchedules, type QStashClient } from "./qstash.ts";
 import { createSweepScheduleHandler } from "./sweep-schedule.ts";
+import {
+  readSubscribedCalendar,
+  readSubscribedCalendarsDaily,
+  SUBSCRIBED_READ_KIND,
+} from "../subscribed-calendars.ts";
 import { addLateFees } from "../late-fees.ts";
 import { HOLD_KIND, passOnHold } from "../waitlist.ts";
 
@@ -122,6 +127,8 @@ export const handlers: Handlers = {
   [POST_KIND]: postScheduled,
   // The end of a spot held on a waiting list: unanswered, it goes to the next.
   [HOLD_KIND]: passOnHold,
+  // The events of a calendar HQ only reads.
+  [SUBSCRIBED_READ_KIND]: readSubscribedCalendar(),
 };
 
 export type DailyTask = (ctx: {
@@ -148,6 +155,8 @@ export const dailyTasks: DailyTask[] = [
   // Anything changed in the chapter's Google calendars, put back.
   checkGoogleCalendarsDaily(),
 
+  // Every subscribed calendar, read again.
+  readSubscribedCalendarsDaily(),
   // Events nobody has closed, the day after and again on day 5.
   createCloseReminderTask(),
 

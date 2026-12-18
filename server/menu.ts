@@ -105,6 +105,8 @@ type Entry = MenuItem & {
   anyOf?: readonly Permission[];
   /** Also shown for any of these permissions while this other feature is on. */
   orWith?: { anyOf: readonly Permission[]; feature: Feature };
+  /** Also shown to a calendar's editors, who make events on it. */
+  orEditor?: true;
   adminOnly?: boolean;
   /** Shown to an admin the system admin gave "see the System page". */
   systemPage?: true;
@@ -164,14 +166,16 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Closing queue",
         href: "/closing-queue",
         icon: "inbox",
-        anyOf: ["close-events", "create-events"],
+        anyOf: ["close-events", "edit-all-calendars"],
+        orEditor: true,
         feature: "events",
       },
       {
         label: "Free time",
         href: "/free-time",
         icon: "calendar-clock",
-        anyOf: ["create-events"],
+        anyOf: ["edit-all-calendars"],
+        orEditor: true,
         feature: "calendar-reading",
       },
       {
@@ -314,6 +318,8 @@ export type MenuAccess = {
   canChangeSwitches?: boolean;
   /** Setup isn't finished, so the Setup checklist leads the Admin group. */
   setupPending?: boolean;
+  /** They can edit at least one calendar. */
+  editsCalendars?: boolean;
   /** There is a budget this member may see. */
   seesBudgets?: boolean;
 };
@@ -341,6 +347,7 @@ export function buildMenu(
           (!e.switches || access.canChangeSwitches) &&
           (!e.anyOf ||
             e.anyOf.some(access.can) ||
+            (!!e.orEditor && !!access.editsCalendars) ||
             (!!e.orWith &&
               access.isOn(e.orWith.feature) &&
               e.orWith.anyOf.some(access.can)) ||
@@ -481,6 +488,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
+  { label: "Calendars", href: "/settings/chapter/calendars" },
   // And pages below a page that is itself below Members, longest first.
   { label: "Families", href: "/members/family-tree/families" },
   { label: "Family tree", href: "/members/family-tree" },

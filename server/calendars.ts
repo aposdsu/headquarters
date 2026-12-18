@@ -5,6 +5,7 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   calendarAudiences,
+  calendarEditors,
   calendars,
   eventCredits,
   events,
@@ -13,6 +14,7 @@ import {
 import { isOn } from "./features/check.ts";
 import { queueEventCopies } from "./google/member-copies.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
+import { canEditCalendar, type Access } from "./permissions/check.ts";
 
 // Chapter calendars: one per requirement, and others people with "Manage
 // calendars" make. HQ keeps the master copy; every change reaches the
@@ -235,6 +237,8 @@ export type CalendarSummary = {
   requirementId: string | null;
   /** Google's id for it, once the outbox has made it there. */
   googleId: string | null;
+  /** A Google calendar someone else owns, which HQ only reads. */
+  subscribed: boolean;
   audience: CalendarAudience;
   /** Events on it that haven't started yet, cancelled ones left out. */
   upcomingEvents: number;
@@ -246,6 +250,7 @@ const summary = {
   color: calendars.color,
   requirementId: calendars.requirementId,
   googleId: calendars.googleCalendarId,
+  subscribed: sql<boolean>`${calendars.subscribedGoogleId} is not null`,
 };
 
 /**
@@ -257,6 +262,8 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
   const rows = await db
     .select(summary)
     .from(calendars)
+    // Subscribed calendars are listed apart (server/subscribed-calendars.ts).
+    .where(isNull(calendars.subscribedGoogleId))
     .orderBy(asc(calendars.name));
   const audiences = await loadCalendarAudiences(db);
   const upcoming = await eventsWithCalendar(db).where(
@@ -277,9 +284,14 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
 export async function getCalendar(
   db: Database,
   id: string,
-): Promise<Omit<CalendarSummary, "upcomingEvents"> | null> {
+): Promise<
+  | (Omit<CalendarSummary, "upcomingEvents"> & {
+      subscribedGoogleId: string | null;
+    })
+  | null
+> {
   const [found] = await db
-    .select(summary)
+    .select({ ...summary, subscribedGoogleId: calendars.subscribedGoogleId })
     .from(calendars)
     .where(eq(calendars.id, id));
   if (!found) return null;
@@ -287,6 +299,30 @@ export async function getCalendar(
     ...found,
     audience: whoCanSeeCalendar(await loadCalendarAudiences(db), id),
   };
+}
+
+/**
+ * The calendars a member can put events on, for the event form's Calendar
+ * select, by name. A subscribed calendar's events come from Google, so it's
+ * never one.
+ */
+export async function calendarsToEdit(
+  db: Database,
+  access: Access,
+): Promise<
+  { id: string; name: string; color: string; requirementId: string | null }[]
+> {
+  const rows = await db
+    .select({
+      id: calendars.id,
+      name: calendars.name,
+      color: calendars.color,
+      requirementId: calendars.requirementId,
+    })
+    .from(calendars)
+    .where(isNull(calendars.subscribedGoogleId))
+    .orderBy(asc(calendars.name));
+  return rows.filter((c) => canEditCalendar(access, c.id));
 }
 
 /** The colors of the calendars that aren't a requirement's. */
@@ -301,12 +337,14 @@ export async function otherCalendarColors(db: Database): Promise<string[]> {
 
 /**
  * Gives the requirement's calendar the requirement's current name and color,
- * making it the first time, and sends what Google needs to know: a new
- * calendar, or its new name. The color stays in HQ.
+ * making it the first time, with `madeBy` as its first editor, and sends
+ * what Google needs to know: a new calendar, or its new name. The color
+ * stays in HQ.
  */
 export async function saveRequirementCalendar(
   tx: Database,
   requirementId: string,
+  madeBy?: string,
 ): Promise<void> {
   const [requirement] = await tx
     .select({ name: requirements.name, color: requirements.color })
@@ -322,6 +360,11 @@ export async function saveRequirementCalendar(
     .values({ requirementId, ...requirement })
     .onConflictDoUpdate({ target: calendars.requirementId, set: requirement })
     .returning({ id: calendars.id });
+  if (!was && madeBy) {
+    await tx
+      .insert(calendarEditors)
+      .values({ calendarId: saved!.id, memberId: madeBy });
+  }
   if (!(await googleCalendarsOn(tx))) return;
   if (!was) await queueCalendarCreate(tx, saved!.id);
   else if (was.name !== requirement.name) await queueCalendarRename(tx, was.id);

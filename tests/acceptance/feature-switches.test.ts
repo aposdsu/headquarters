@@ -550,7 +550,7 @@ describe("An action behind a switch", () => {
       name: "tests.switch-guarded",
       feature: FEATURE,
       input: z.object({ note: z.string().min(1) }),
-      permission: "create-events",
+      permission: "edit-all-calendars",
       run: async () => {
         calls++;
         return { done: true };
@@ -919,7 +919,7 @@ describe("An unknown feature name fails the type check", () => {
       `const base = {`,
       `  name: "tests.x",`,
       `  input: z.object({}),`,
-      `  permission: "create-events" as const,`,
+      `  permission: "edit-all-calendars" as const,`,
       `  run: async () => 1,`,
       `  audit: () => ({ summary: "s", recordType: "t", recordId: "1", recordName: "n" }),`,
       `};`,

@@ -374,7 +374,7 @@ test("Confirm the week row moves between weeks, and this week can't be gone back
   ).toBeDisabled();
 });
 
-test("Confirm a member without Create events is refused with the no-permission state", async ({
+test("Confirm a member without Edit all calendars is refused with the no-permission state", async ({
   page,
   context,
 }, info) => {
@@ -397,7 +397,7 @@ test("Confirm a member without Create events is refused with the no-permission s
   await expect(menu.getByRole("link", { name: "Free time" })).toHaveCount(0);
 });
 
-test("Confirm an officer with Create events finds Free time in the menu", async ({
+test("Confirm an officer with Edit all calendars finds Free time in the menu", async ({
   page,
   context,
 }, info) => {

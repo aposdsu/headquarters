@@ -41,7 +41,7 @@
 //       rows reach (as reachesMember), and always people with "manage-calendars"
 //   server/events.ts   getEvent's detail has calendarWhoCanSee (its calendar's audience, its
 //       own pick or its main requirement's); canSeeEvent needs the calendar AND the event's own
-//       audience, except for the organiser, chairs and people with "create-events"
+//       audience, except for the organiser, chairs and people with "edit-all-calendars"
 //   server/calendar-view.ts   loadCalendarView leaves out events on calendars the member
 //       can't see, and those calendars from its `calendars`
 import { randomBytes } from "node:crypto";
@@ -188,7 +188,7 @@ async function world() {
 
   const setter = await granted("Setter", "set-requirements");
   const manager = await granted("Manager", "manage-calendars");
-  const creator = await granted("Creator", "create-events");
+  const creator = await granted("Creator", "edit-all-calendars");
   const as = { memberId: manager.id };
   const requirement = async (name: string) =>
     (
@@ -377,7 +377,7 @@ describe("Making a calendar for some people", () => {
       "There's already a calendar called service.",
     ]);
 
-    const outsider = await w.granted("Nobody", "create-events");
+    const outsider = await w.granted("Nobody", "edit-all-calendars");
     expect(
       await w.cal.createCalendar(
         w.db,
@@ -616,7 +616,7 @@ describe("Who sees a calendar and its events", () => {
     expect(await sees(w.creator.id, aud)).toBe(false);
   });
 
-  it("Confirm an event is seen only with its calendar and its own audience, except by its organiser and people who create events", async () => {
+  it("Confirm an event is seen only with its calendar and its own audience, except by its organiser and people with Edit all calendars", async () => {
     const w = await world();
     const service = await w.requirement("Service");
     const pnmOnly = await w.makeId("PNM", {

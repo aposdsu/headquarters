@@ -102,7 +102,7 @@ test("Confirm the Permissions page has Roles and Grants tabs, lists the built-in
     page.getByRole("heading", { name: "Event organiser" }).first(),
   ).toBeVisible();
   await expect(
-    page.getByRole("checkbox", { name: /^Create events/ }),
+    page.getByRole("checkbox", { name: /^Edit all calendars/ }),
   ).toBeChecked();
   await expect(
     page.getByRole("checkbox", { name: /^Close events/ }),
@@ -170,7 +170,7 @@ test("Confirm an admin who creates a role with permissions chosen under HQ's hea
     // A second role under the same name is refused.
     await page.goto("/permissions/roles/new");
     await page.getByLabel("Name").fill(name);
-    await page.getByRole("checkbox", { name: /^Create events/ }).check();
+    await page.getByRole("checkbox", { name: /^Edit all calendars/ }).check();
     await click(page.getByRole("button", { name: "Create role" }));
     await expect(
       page.getByText(`There's already a role called ${name}.`),
@@ -246,7 +246,7 @@ test("Confirm granting a role to one member for the current term shows it on the
   const t = tag();
   const name = `Helpers ${t}`;
   const person = await makeMember({ lastName: `Jj${t}`, signIn: true });
-  const id = await makeRole(name, ["create-events"]);
+  const id = await makeRole(name, ["edit-all-calendars"]);
   try {
     await page.goto("/permissions/grants/new");
     await expect(
@@ -291,7 +291,7 @@ test("Confirm removing a grant asks first, says what the people it covers lose, 
   const t = tag();
   const name = `Helpers ${t}`;
   const person = await makeMember({ lastName: `Kk${t}`, signIn: true });
-  const id = await makeRole(name, ["create-events"]);
+  const id = await makeRole(name, ["edit-all-calendars"]);
   await getDb()
     .insert(grants)
     .values({ roleId: id, termId: THIS_TERM, memberId: person.id });

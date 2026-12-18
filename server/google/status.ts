@@ -4,7 +4,7 @@ import { googleConnections, members, outbox } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
 import { GoogleConnectionBroken } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
-import { addressIn } from "./connect.ts";
+import { addressIn, GOOGLE_ACCOUNTS } from "./connect.ts";
 import type { GoogleAccount } from "./tokens.ts";
 
 // What the Google connection screen and the admins' warning show about each
@@ -19,6 +19,7 @@ export type AccountStatus = {
   /** The member who signed in as it, as their name. */
   connectedBy: string | null;
   brokenAt: Date | null;
+  missingAccess: boolean;
   /** Email or calendar changes held back until the account is connected again. */
   waiting: number;
 };
@@ -73,6 +74,7 @@ export async function loadGoogleStatus(
       account: googleConnections.account,
       connectedAt: googleConnections.connectedAt,
       brokenAt: googleConnections.brokenAt,
+      scopes: googleConnections.scopes,
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
@@ -98,6 +100,10 @@ export async function loadGoogleStatus(
             })
           : null,
       brokenAt: row?.brokenAt ?? null,
+      // Connected before HQ asked for a permission it uses now.
+      missingAccess:
+        !!row?.scopes.length &&
+        GOOGLE_ACCOUNTS[account].scopes.some((s) => !row.scopes.includes(s)),
       waiting,
     };
   };

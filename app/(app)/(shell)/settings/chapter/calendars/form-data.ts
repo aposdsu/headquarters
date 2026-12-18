@@ -9,7 +9,7 @@ import {
 import { loadReach, reachedMembers, type AudienceRow } from "@/server/audience";
 import { otherCalendarColors, type CalendarAudience } from "@/server/calendars";
 import type { Database } from "@/server/db";
-import { accountTypes, groups } from "@/server/db/schema";
+import { accountTypes, groups, roles } from "@/server/db/schema";
 import { loadChoices } from "@/server/free-time";
 import { pickerMembers } from "@/server/groups";
 import type { Access } from "@/server/permissions/check";
@@ -116,4 +116,49 @@ export function choiceOf(
     positionIds: ids("positionId"),
     memberIds: ids("memberId"),
   };
+}
+
+/**
+ * What Add editors offers: positions, groups, roles and members. Account
+ * types aren't: a calendar is edited by people with a job, never by a whole
+ * kind of member.
+ */
+export async function loadEditorChoices(
+  db: Database,
+  access: Access,
+): Promise<PickableMember[]> {
+  const term = await termIncludingToday(db);
+  // One after another: inside a transaction they share one connection.
+  const choices = await loadChoices(db);
+  const people = await pickerMembers(db, await profileViewer(db, access));
+  const reach = await loadReach(db, term?.id ?? null);
+  const roleRows = await db
+    .select({ id: roles.id, name: roles.name })
+    .from(roles)
+    .orderBy(asc(roles.name));
+  return [
+    ...choices.positions.map((p) => ({
+      id: p.id,
+      name: p.name,
+      initials: "",
+      detail: p.groupName,
+      kind: "position" as const,
+    })),
+    ...choices.groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      initials: "",
+      detail: plural(reach.members.get(`group:${g.id}`)?.size ?? 0, "member"),
+      kind: "group" as const,
+    })),
+    ...roleRows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      initials: "",
+      // Placeholder copy, not yet worded by the designer.
+      detail: "Role",
+      kind: "role" as const,
+    })),
+    ...people,
+  ];
 }

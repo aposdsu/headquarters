@@ -23,13 +23,14 @@ QStash stays for launch. When private messages are built, the tech lead compares
 - **Safe to repeat.** Every step can run twice without doing it twice:
   - Google Calendar events are created with an id made from HQ's own id, so a repeated create is refused, not duplicated.
   - Each email is recorded per job and person before it's sent and marked sent afterwards. A crash in between can resend one email at most; it can't lose one.
-- **Jobs for later.** Reminders, waiting-list holds, late fees and similar jobs are rows in a `scheduled_job` table, timed to a 15-minute slot. Jobs due within 7 days go to QStash with that delay. Later ones wait for the daily sweep, which hands over everything due before the next sweep.
+- **Jobs for later.** Reminders, waiting-list holds and similar jobs are rows in a `scheduled_job` table, timed to a 15-minute slot. Jobs due within 7 days go to QStash with that delay. Later ones wait for the daily sweep, which hands over everything due before the next sweep.
 - **One message per job, not per person.** "Remind everyone signed up for Saturday's event" is one message. HQ loops over the people and records each one, so a retry skips the people already done.
 - **The daily sweep** (one QStash schedule, 6:00 am in the chapter's time zone) does all the daily work in one wake:
   - hands over jobs and retries stuck outbox rows;
   - checks guests' answers in Google for upcoming events, and puts Google's copies of events back in line with HQ's;
   - refreshes members' busy times for the heat map;
   - checks shared files and linked meeting minutes, and notifies members when minutes changed;
+  - adds late fees for dues still owed once their grace period has ended, and sends "Close this event" for events still open the day after they ended and again on day 5. Both are once-a-day checks against today's date, so they need no job per member or per event and nothing to re-time when a date moves;
   - deletes the remaining uploads of tasks whose due date or term has ended (whether a task is closed is worked out from its dates whenever it's read, so the sweep doesn't close tasks);
   - checks usage against Neon's, Gmail's and QStash's limits and sends any alerts the system admin has turned on; the database-hours alert starts on (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
 - **Nightly backup.** A scheduled GitHub Actions workflow runs `pg_dump`, encrypts the file, and uploads it to a private R2 bucket. R2 deletes backups after 30 days. The backup is never uploaded as an Actions artifact, because the repo is public. GitHub can skip scheduled runs, so the daily sweep emails the system admin and the client if the newest backup is more than 48 hours old.

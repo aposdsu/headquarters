@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, CircleCheck, Zap } from "lucide-react";
+import { ChevronRight, CircleCheck, ListChecks, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -15,7 +15,8 @@ import { STATE_LABEL } from "./state-label";
 
 // The Tasks section of Requirements: To do, Done and Closed, each a box of
 // task rows. A row's checkbox ticks the task off at once, with Undo; the rest
-// of the row opens the task.
+// of the row opens the task. The dues task ticks itself off and a hand-over
+// is done on its own page, so neither row has a checkbox.
 
 export type TaskRowView = {
   id: string;
@@ -25,6 +26,8 @@ export type TaskRowView = {
   state: TaskState;
   /** Ticks itself off, so its row has no checkbox. */
   auto?: boolean;
+  /** A position's hand-over, done on its page, so its row has no checkbox. */
+  handOver?: boolean;
   /** Where the row goes when that isn't the task's own page. */
   href?: string;
 };
@@ -103,6 +106,8 @@ export function TaskTabs({
               lead={
                 t.auto ? (
                   <AutoLead done={t.state === "done"} />
+                ) : t.handOver ? (
+                  <HandOverLead done={t.state === "done"} />
                 ) : (
                   <Checkbox
                     label={t.title}
@@ -133,6 +138,18 @@ function AutoLead({ done }: { done: boolean }) {
   );
 }
 
+/**
+ * A hand-over, done on its page: its mark, or a check once it's done. It's
+ * decorative, since the row's metadata line says it in words.
+ */
+function HandOverLead({ done }: { done: boolean }) {
+  return done ? (
+    <CircleCheck aria-hidden className="size-4 text-done-fg" />
+  ) : (
+    <ListChecks aria-hidden className="size-4 text-fg-muted" />
+  );
+}
+
 /** One task row: its lead, then a link to the task with the title, metadata and status. */
 export function TaskRow({
   task,
@@ -144,36 +161,61 @@ export function TaskRow({
   href?: string;
 }) {
   const label = STATE_LABEL[task.state];
+  const leadBox = (
+    <span className="flex h-11 w-5 shrink-0 items-center justify-center lg:h-12">
+      {lead}
+    </span>
+  );
+  const grid =
+    "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4 md:grid-cols-[minmax(0,1fr)_auto_auto]";
+  // One status label: on its own line under the metadata on phones, on the
+  // right from tablets up.
+  const body = (
+    <>
+      <span className="col-start-1 row-start-1 min-w-0">
+        <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
+        <span className={cn("block text-fg-muted", TYPE.small)}>
+          {task.meta}
+        </span>
+      </span>
+      {label && (
+        <StatusLabel
+          variant={label.variant}
+          className="col-start-1 row-start-2 mt-2 justify-self-start md:col-start-2 md:row-start-1 md:mt-0"
+        >
+          {label.text}
+        </StatusLabel>
+      )}
+      <ChevronRight
+        aria-hidden
+        className="col-start-2 row-span-2 row-start-1 size-4 text-fg-muted md:col-start-3 md:row-span-1"
+      />
+    </>
+  );
+  // A hand-over's row has nothing to tick, so the whole row is one link.
+  if (task.handOver) {
+    return (
+      <li className="border-border-muted not-first:border-t">
+        <Link
+          href={href}
+          prefetch={false}
+          className="flex items-start gap-3 pl-4 hover:bg-control-hover"
+        >
+          {leadBox}
+          <span className={grid}>{body}</span>
+        </Link>
+      </li>
+    );
+  }
   return (
     <li className="flex items-start gap-3 border-border-muted pl-4 not-first:border-t">
-      <span className="flex h-11 w-5 shrink-0 items-center justify-center lg:h-12">
-        {lead}
-      </span>
-      {/* One status label: on its own line under the metadata on phones, on
-          the right from tablets up. */}
+      {leadBox}
       <Link
         href={href}
         prefetch={false}
-        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4 hover:bg-control-hover md:grid-cols-[minmax(0,1fr)_auto_auto]"
+        className={cn(grid, "hover:bg-control-hover")}
       >
-        <span className="col-start-1 row-start-1 min-w-0">
-          <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
-          <span className={cn("block text-fg-muted", TYPE.small)}>
-            {task.meta}
-          </span>
-        </span>
-        {label && (
-          <StatusLabel
-            variant={label.variant}
-            className="col-start-1 row-start-2 mt-2 justify-self-start md:col-start-2 md:row-start-1 md:mt-0"
-          >
-            {label.text}
-          </StatusLabel>
-        )}
-        <ChevronRight
-          aria-hidden
-          className="col-start-2 row-span-2 row-start-1 size-4 text-fg-muted md:col-start-3 md:row-span-1"
-        />
+        {body}
       </Link>
     </li>
   );

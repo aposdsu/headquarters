@@ -131,7 +131,7 @@ async function world() {
     }
     return m as { id: string; email: string };
   };
-  const creator = await member("create-events");
+  const creator = await member("edit-all-calendars"); // edits the event
   const organiser = await member();
   const chair = await member(); // a chair without "Close events"
   const holder = await member("close-events");
@@ -219,6 +219,7 @@ async function world() {
     s,
     at,
     eventId,
+    creator,
     organiser,
     chair,
     holder,
@@ -363,10 +364,8 @@ describe("Submit attendance", { timeout: 90_000 }, () => {
     const kept = await world();
     expect(await kept.todo(kept.listed)).toContain(SUBMIT);
     const w = await world();
-    w.at(DURING);
-    must(
-      await w.events.cancelEvent(w.db, w.as(w.organiser), { id: w.eventId }),
-    );
+    w.at(BEFORE);
+    must(await w.events.cancelEvent(w.db, w.as(w.creator), { id: w.eventId }));
     await w.deliver(NEXT_DAY);
     expect(await w.everything(w.listed)).not.toContain(SUBMIT);
     expect(await w.everything(w.organiser)).not.toContain(CLOSE);
@@ -420,7 +419,7 @@ describe("The notice for Submit attendance", { timeout: 90_000 }, () => {
     const w = await world();
     w.at(BEFORE);
     must(
-      await w.events.updateEvent(w.db, w.as(w.organiser), {
+      await w.events.updateEvent(w.db, w.as(w.creator), {
         ...w.fields,
         id: w.eventId,
         ends: "2027-03-02T15:00",

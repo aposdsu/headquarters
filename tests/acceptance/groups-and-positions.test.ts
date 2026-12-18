@@ -645,7 +645,7 @@ describe("permissions across terms", () => {
   const pin = async (iso: string) =>
     (await load("@root/server/clock.ts")).pinClock(new Date(iso));
 
-  /** A position whose role ("create-events") is granted to it in each of the terms. */
+  /** A position whose role ("edit-all-calendars") is granted to it in each of the terms. */
   async function grantedPosition(
     w: Awaited<ReturnType<typeof world>>,
     termIds: string[],
@@ -659,7 +659,7 @@ describe("permissions across terms", () => {
     const role = await w.insert(w.s.roles, { name: "Chair role" });
     await w.insert(w.s.rolePermissions, {
       roleId: role.id,
-      permission: "create-events",
+      permission: "edit-all-calendars",
     });
     for (const termId of termIds) {
       await w.insert(w.s.grants, {
@@ -678,7 +678,7 @@ describe("permissions across terms", () => {
     const check = await load("@root/server/permissions/check.ts");
     return check.can(
       await check.loadAccess(w.db, memberId),
-      "create-events",
+      "edit-all-calendars",
     ) as boolean;
   };
 

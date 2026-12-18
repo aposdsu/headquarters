@@ -1564,6 +1564,8 @@ export const calendars = pgTable(
     subscribedGoogleId: text("subscribed_google_id").unique(),
     // What Google calls the subscribed calendar.
     googleName: text("google_name"),
+    // Whether anyone can open it in Google, as last seen.
+    subscribedPublic: boolean("subscribed_public").notNull().default(false),
     // Google's token for reading only what changed since the last read.
     syncToken: text("sync_token"),
     readAt: timestamp("read_at", { withTimezone: true }),
@@ -1583,6 +1585,8 @@ export const calendars = pgTable(
       "calendars_subscribed_not_requirement",
       sql`${t.subscribedGoogleId} is null or ${t.requirementId} is null`,
     ),
+    // Requirements', chapter and subscribed calendars never share a name.
+    uniqueIndex("calendars_name_unique").on(sql`lower(${t.name})`),
   ],
 );
 
@@ -2957,6 +2961,35 @@ export const positionTransitions = pgTable(
     ),
   },
   (t) => [unique("position_transitions_once").on(t.positionId, t.toTermId)],
+);
+
+/**
+ * A step of a hand-over someone has done, one row each: the four position
+ * account steps the incoming holders do, and each side's tick-off. A row
+ * keeps who did it and when, for the hand-over task's "Done by" lines.
+ */
+export const positionTransitionSteps = pgTable(
+  "position_transition_steps",
+  {
+    transitionId: uuid("transition_id")
+      .notNull()
+      .references(() => positionTransitions.id, { onDelete: "cascade" }),
+    step: text("step").notNull(),
+    doneByMemberId: uuid("done_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    doneAt: timestamp("done_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.transitionId, t.step] }),
+    check(
+      "position_transition_steps_step",
+      sql`${t.step} in ('backup-phone', 'backup-email', 'two-step', 'password', 'outgoing', 'incoming')`,
+    ),
+  ],
 );
 
 /**

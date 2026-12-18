@@ -35,14 +35,15 @@ type Row = {
    */
   about: string;
   /** The row shows only while this feature is on. */
-  feature?: "events" | "requirements";
+  feature?: "events" | "requirements" | "subscribed-calendars";
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
-    | "create-events"
+    | "edit-all-calendars"
     | "approve-form-answers"
     | "manage-shared-files"
-    | "close-events";
+    | "close-events"
+    | "manage-calendars";
 };
 
 const ROWS = [
@@ -249,6 +250,17 @@ const ROWS = [
     permission: "approve-form-answers",
   },
   {
+    id: "calendar-unreadable",
+    group: "officers",
+    label: "A subscribed calendar can't be read",
+    push: true,
+    email: false,
+    happenings: ["calendar-unreadable"],
+    about: "subscribed calendars that can't be read",
+    feature: "subscribed-calendars",
+    permission: "manage-calendars",
+  },
+  {
     id: "event-suggested",
     group: "officers",
     label: "An event is suggested",
@@ -257,7 +269,7 @@ const ROWS = [
     happenings: ["event-suggested"],
     about: "suggested events",
     feature: "events",
-    permission: "create-events",
+    permission: "edit-all-calendars",
   },
   {
     id: "event-to-approve",

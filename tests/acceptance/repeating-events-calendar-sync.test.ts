@@ -151,7 +151,7 @@ async function world() {
       { name: "Meetings" },
     )
   ).data.id as string;
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const actor = { memberId: creator.id };
   const eventInput = (over = {}) => ({
     title: "Beach cleanup",

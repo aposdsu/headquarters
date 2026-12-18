@@ -126,7 +126,7 @@ test("Confirm notification settings list every kind with Push and Email starting
   await grant(m, [
     "suggest-events",
     "manage-shared-files",
-    "create-events",
+    "edit-all-calendars",
     "approve-form-answers",
   ]);
   await signIn(context, m.email);
@@ -365,7 +365,7 @@ const ACCESS: Who[] = [
   },
   {
     who: "a member who can create events",
-    permissions: ["create-events"],
+    permissions: ["edit-all-calendars"],
     listed: [TO_CLOSE, SUGGESTED],
   },
   {
@@ -423,7 +423,7 @@ test("Confirm an address naming a kind of notification scrolls to that kind's ro
   page,
 }) => {
   const m = await makeMember();
-  await grant(m, ["manage-shared-files", "create-events"]);
+  await grant(m, ["manage-shared-files", "edit-all-calendars"]);
   await signIn(context, m.email);
   await open(page);
   await expect(box(page, FILE_BROKEN, "Email")).not.toBeInViewport();

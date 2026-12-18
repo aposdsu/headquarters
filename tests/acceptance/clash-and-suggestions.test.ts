@@ -226,7 +226,7 @@ async function world() {
   const { loadCalendarView } = await load("@root/server/calendar-view.ts");
 
   const setter = await grantedOnly("set-requirements");
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   /**
    * A requirement in hours. With `owed`, Actives owe that many hours this
    * term: with nothing done that is behind on any day of it.

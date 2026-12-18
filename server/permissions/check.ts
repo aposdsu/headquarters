@@ -1,16 +1,32 @@
-import { and, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  not,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
   admins,
+  calendarEditors,
   grants,
   groups,
   memberAccountTypes,
   positionHolders,
   positionOverrides,
   positions,
+  positionTransitions,
   rolePermissions,
   roles,
   terms,
@@ -55,6 +71,15 @@ export type Access = {
   accountTypeIds: string[];
   permissions: Map<Permission, Source[]>;
   /**
+   * Roles granted this term to them or to a group, position or account type
+   * of theirs, whatever the roles hold: a calendar's editors can be a role.
+   */
+  roleIds: string[];
+  /** Calendars whose editors include them, by role, group, position or name. */
+  editsCalendarIds: ReadonlySet<string>;
+  /** The chapter lets an event's organiser and chairs change, cancel and delete it. */
+  chairsCanEdit: boolean;
+  /**
    * What an override on a position they hold takes away, with the override.
    * It beats every role and grant, so these aren't in `permissions`. Admins
    * keep everything, so theirs is always empty.
@@ -65,19 +90,44 @@ export type Access = {
 /**
  * Reads a member's access for today (in the chapter's time zone). The term
  * whose dates include today decides everything, not the term marked current:
- * a position counts from its term's first day to its last (transitions, which
- * can move that earlier, come later), and every grant, whatever it's given
- * to, counts only during its term. Between terms only admins have
- * permissions. Grants that need approval aren't used yet. Overrides on a
- * position they hold come last: one that adds gives the permission, and one
- * that takes away removes it whatever else gives it, except from admins.
+ * a position counts from its term's first day to its last, unless its
+ * transition to next term finished sooner: from then on it counts for next
+ * term's holders instead (someone holding it in both keeps it). Every grant,
+ * whatever it's given to, counts only during its term. Between terms only
+ * admins have permissions. Grants that need approval aren't used yet.
+ * Overrides on a position they hold come last: one that adds gives the
+ * permission, and one that takes away removes it whatever else gives it,
+ * except from admins.
  */
 export async function loadAccess(
   db: Database,
   memberId: string,
 ): Promise<Access> {
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const settings = await getChapterSettings(db);
+  const today = chapterToday(settings.timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+  // The position's finished transition from this holding's term, or into it
+  // from today's term.
+  const fromTerms = alias(terms, "from_terms");
+  const handedOver = (side: "from" | "to") =>
+    db
+      .select({ one: sql`1` })
+      .from(positionTransitions)
+      .innerJoin(fromTerms, eq(fromTerms.id, positionTransitions.fromTermId))
+      .where(
+        and(
+          eq(positionTransitions.positionId, positionHolders.positionId),
+          eq(
+            side === "from"
+              ? positionTransitions.fromTermId
+              : positionTransitions.toTermId,
+            positionHolders.termId,
+          ),
+          isNotNull(positionTransitions.completedAt),
+          lte(fromTerms.startsOn, today),
+          gte(fromTerms.endsOn, today),
+        ),
+      );
 
   const [admin, held, accountType] = await Promise.all([
     db
@@ -106,7 +156,10 @@ export async function loadAccess(
       .where(
         and(
           eq(positionHolders.memberId, memberId),
-          termToday,
+          or(
+            and(termToday, not(exists(handedOver("from")))),
+            exists(handedOver("to")),
+          ),
           // A deleted position gives nothing; its rows stay for past terms.
           isNull(positions.deletedAt),
         ),
@@ -156,8 +209,24 @@ export async function loadAccess(
     .from(grants)
     .innerJoin(terms, eq(terms.id, grants.termId))
     .innerJoin(roles, eq(roles.id, grants.roleId))
-    .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+    // A role holding no permission still makes its holders a calendar's editors.
+    .leftJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
     .where(and(termToday, eq(grants.needsApproval, false), or(...reaches)));
+  const roleIds = unique(granted.map((g) => g.roleId));
+
+  const editorReaches: SQL[] = [eq(calendarEditors.memberId, memberId)];
+  if (roleIds.length)
+    editorReaches.push(inArray(calendarEditors.roleId, roleIds));
+  if (groupIds.length) {
+    editorReaches.push(inArray(calendarEditors.groupId, groupIds));
+  }
+  if (positionIds.length) {
+    editorReaches.push(inArray(calendarEditors.positionId, positionIds));
+  }
+  const editing = await db
+    .select({ calendarId: calendarEditors.calendarId })
+    .from(calendarEditors)
+    .where(or(...editorReaches));
 
   const permissions = new Map<Permission, Source[]>();
   const add = (permission: Permission, source: Source) =>
@@ -171,7 +240,7 @@ export async function loadAccess(
   }
   for (const g of granted) {
     // A name dropped from the list in code no longer means anything.
-    if (!isPermission(g.permission)) continue;
+    if (!g.permission || !isPermission(g.permission)) continue;
     const base = { roleId: g.roleId, roleName: g.roleName, termId: g.termId };
     if (g.groupId)
       add(g.permission, { kind: "group", ...base, groupId: g.groupId });
@@ -220,6 +289,9 @@ export async function loadAccess(
     accountTypeId,
     accountTypeIds,
     permissions,
+    roleIds,
+    editsCalendarIds: new Set(editing.map((e) => e.calendarId)),
+    chairsCanEdit: settings.chairsCanEditEvents,
     takenAway,
   };
 }
@@ -247,6 +319,26 @@ async function withBuiltOn(db: Database, id: string): Promise<string[]> {
 /** Whether the member may take an action that needs this permission. */
 export function can(access: Access, permission: Permission): boolean {
   return access.permissions.has(permission);
+}
+
+/**
+ * Whether they may create, change, cancel and delete the calendar's events
+ * and choose its editors. An event on no calendar (no main requirement and
+ * none picked) is left to whoever has Edit all calendars.
+ */
+export function canEditCalendar(
+  access: Access,
+  calendarId: string | null,
+): boolean {
+  return (
+    can(access, "edit-all-calendars") ||
+    (calendarId !== null && access.editsCalendarIds.has(calendarId))
+  );
+}
+
+/** Whether they can edit at least one calendar, and so may make events. */
+export function editsACalendar(access: Access): boolean {
+  return can(access, "edit-all-calendars") || access.editsCalendarIds.size > 0;
 }
 
 /** Every permission the member has, in HQ's list order, with where each comes from. */

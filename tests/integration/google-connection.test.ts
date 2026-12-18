@@ -177,6 +177,7 @@ it("asks Google for the account's own permissions, as a hint of who to sign in a
     "email",
     "https://www.googleapis.com/auth/calendar.app.created",
     "https://www.googleapis.com/auth/calendar.acls",
+    "https://www.googleapis.com/auth/calendar.events.readonly",
   ]);
   expect(await expectedAddress(t.db, "sending")).toBe(SENDING);
   await t.db.delete(chapterSettings);
