@@ -1396,9 +1396,9 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - **A closed event:** a done "Closed" label under its title. Reopening is rare and takes credit away, so it never takes the primary place (Sticky action bar › Not for something destructive): the sticky bar (phone and tablet) and the top of the desktop right column hold the done "Closed" label with "Closed Sat, Mar 13 by Priya Raman" in small `fg-muted` beside it (under it on desktop). The danger outline "Reopen event…" goes where Delete goes (Page patterns › Detail page): at its natural width under the page's last box on phones and tablets, and as the last of the right column's secondary actions on desktop. Its confirmation says "This removes the credit closing gave to 18 members. Credit added by hand stays."
 
 **Linked events on the event form**
-- A form section, "Linked events", with the hint "A member gets the credit only after attending every part. Each part gives its share."
-- While the event is the only part, the section holds only the hint and "Add an event": a single part isn't a link yet, so there's no box and no Total row.
-- With two parts or more, a box with one row per part: the title and date (this event's date line ends "· This event", and it can't be removed), a 72px share field with a "%" suffix, and an x icon button. A last row, `canvas-subtle` and 600: "Total" and "100%". When the shares don't add up to 100, a small `danger-fg` line under the box: "Shares add up to 90%. Make them add up to 100%."
+- A form section, "Linked events" (2026-12-18: no percentage shares; each part gives its own credit), with the hint "Each part gives its own credit. A member gets every part's credit once they've attended every part that still exists. An excused part counts as attended."
+- While the event is the only part, the section holds only the hint and "Add an event": a single part isn't a link yet, so there's no box.
+- With two parts or more, a box with one row per part: the title and date (this event's date line ends "· This event", and it can't be removed) and an x icon button. There is no share field, no total and no error: each part's own "Credit for attending" is its share of the set's credit.
 - "Add an event" (a default button with the plus icon) opens the event picker, choosing one.
 
 **Announcements**
