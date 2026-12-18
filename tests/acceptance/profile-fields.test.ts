@@ -1000,3 +1000,157 @@ describe("The roster switch", () => {
     expect((await w.list()).some((x) => x.id === f.id)).toBe(true);
   });
 });
+
+describe("Only some people, with account types that build on others", () => {
+  // Prospect <- Junior <- Senior, and Outsider, which builds on nothing.
+  async function layered() {
+    const w = await world();
+    const type = (name: string, buildsOnId: string | null) =>
+      w.insert(w.s.accountTypes, { name, buildsOnId });
+    const prospect = await type("Prospect", null);
+    const junior = await type("Junior", prospect.id);
+    const senior = await type("Senior", junior.id);
+    const outsider = await type("Outsider", null);
+    const audience = (extra: Record<string, string[]> = {}) => ({
+      accountTypeIds: [prospect.id],
+      groupIds: [],
+      positionIds: [],
+      ...extra,
+    });
+    const field = await w.add("Hobby", {
+      visibility: "some",
+      audience: audience(),
+    });
+    const subject = await w.member();
+    const r = await w.save(subject.id, subject.id, {
+      answers: { [field.id]: "chess" },
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const viewers = {
+      own: await w.member(prospect.id),
+      junior: await w.member(junior.id),
+      senior: await w.member(senior.id),
+      outsider: await w.member(outsider.id),
+      grouped: await w.member(outsider.id),
+      positioned: await w.member(outsider.id),
+    };
+    await w.hold(viewers.grouped.id, w.positions.chair.id);
+    await w.hold(viewers.positioned.id, w.positions.president.id);
+    const viewerOf = async (memberId: string) => {
+      const { loadAccess } = await load("@root/server/permissions/check.ts");
+      const access = await loadAccess(w.db, memberId);
+      return {
+        access,
+        viewer: await w.fields.profileViewer(w.db, access),
+      };
+    };
+    return { w, field, subject, viewers, viewerOf, audience };
+  }
+
+  const EXPECTED = {
+    own: true,
+    junior: true,
+    senior: true,
+    outsider: false,
+  } as const;
+
+  it("Confirm a member whose type builds on the named type, however far down, sees the answer on the subject's profile, and an unrelated type doesn't", async () => {
+    const { w, subject, viewers } = await layered();
+    for (const [who, sees] of Object.entries(EXPECTED)) {
+      const m = viewers[who as keyof typeof EXPECTED];
+      expect(
+        await w.sees(m.id, subject.id, "Hobby"),
+        `${who} sees the answer`,
+      ).toBe(sees);
+    }
+  });
+
+  it("Confirm a member in one of a field's groups or positions still sees the answer when their type is unrelated, even with an account type also named", async () => {
+    const { w, field, subject, viewers } = await layered();
+    const r = await w.fieldActions.editProfileField(w.db, w.adminActor, {
+      ...field,
+      audience: {
+        accountTypeIds: field.audience.accountTypeIds,
+        groupIds: [w.groups.service.id],
+        positionIds: [w.positions.president.id],
+      },
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.sees(viewers.grouped.id, subject.id, "Hobby")).toBe(true);
+    expect(await w.sees(viewers.positioned.id, subject.id, "Hobby")).toBe(true);
+    expect(await w.sees(viewers.outsider.id, subject.id, "Hobby")).toBe(false);
+    expect(await w.sees(viewers.senior.id, subject.id, "Hobby")).toBe(true);
+  });
+
+  it("Confirm the members table and the members export show the answer to a member whose type builds on the named type, however far down, and leave it out for an unrelated type", async () => {
+    const { w, field, subject, viewers, viewerOf } = await layered();
+    const { loadMemberDetails } = await load("@root/server/members/details.ts");
+    const { loadOfficerTable } = await load("@root/server/members/table.ts");
+    for (const [who, sees] of Object.entries(EXPECTED)) {
+      const { access, viewer } = await viewerOf(
+        viewers[who as keyof typeof EXPECTED].id,
+      );
+
+      const details = await loadMemberDetails(w.db, viewer);
+      const column = details.columns.indexOf("Hobby");
+      const row = details.rows.find(
+        (r: { memberId: string }) => r.memberId === subject.id,
+      );
+      expect(row, `${who}: export row`).toBeTruthy();
+      expect(column >= 0 ? row.cells[column] : "", `${who}: export`).toBe(
+        sees ? "chess" : "",
+      );
+
+      const table = await loadOfficerTable(w.db, access, viewer);
+      const tableRow = table.members.find(
+        (m: { id: string }) => m.id === subject.id,
+      );
+      expect(tableRow?.values?.[field.id] ?? null, `${who}: table`).toBe(
+        sees ? "chess" : null,
+      );
+    }
+  });
+
+  it("Confirm the roster shows a built-in field's value shown to some people to a member whose type builds on the named type, however far down, and not to an unrelated type", async () => {
+    const { w, subject, viewers, audience, viewerOf } = await layered();
+    const pronouns = await w.byKey("pronouns");
+    const r = await w.fieldActions.editProfileField(w.db, w.adminActor, {
+      ...pronouns,
+      visibility: "some",
+      audience: audience(),
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    await w.client.query("update members set pronouns = $1 where id = $2", [
+      "they/them",
+      subject.id,
+    ]);
+    const { loadRoster } = await load("@root/server/members/roster.ts");
+    for (const [who, sees] of Object.entries(EXPECTED)) {
+      const { viewer } = await viewerOf(
+        viewers[who as keyof typeof EXPECTED].id,
+      );
+      const roster = await loadRoster(w.db, viewer);
+      const row = roster.members.find(
+        (m: { id: string }) => m.id === subject.id,
+      );
+      expect(row?.pronouns ?? null, `${who}: roster`).toBe(
+        sees ? "they/them" : null,
+      );
+    }
+  });
+
+  it("Confirm profile fields no longer match an audience themselves and ask the audience resolver instead", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const source = readFileSync(
+      fileURLToPath(new URL("../../server/profile-fields.ts", import.meta.url)),
+      "utf8",
+    );
+    expect(source).toMatch(/reachesMember\(/);
+    expect(source).toMatch(/from "\.\/audience\.ts"/);
+    // The old inline match compared the viewer's ids to the field's lists.
+    expect(source).not.toMatch(/\.accountTypeIds\.includes\(/);
+    expect(source).not.toMatch(/\.groupIds\.includes\(/);
+    expect(source).not.toMatch(/\.positionIds\.includes\(/);
+  });
+});

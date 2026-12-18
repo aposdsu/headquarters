@@ -856,7 +856,7 @@
         var told = mlist(['jl', 'nw', 'gl']);
         var aff = U.box({ title: (e.signed + guests.length || 16) + ' people are told', body: told.map(function (m) { return U.row({ lead: U.av(m, 32), title: esc(U.name(m)) }); }).join('') +
           U.row({ lead: U.av(null, 32, { icon: 'mail' }), title: 'Sam Rivera', meta: 'Guest. Google sends their update.' }) + '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show 12 more</div></a>' });
-        return confirmBox(ctx, { title: 'Cancel this event?', text: 'It stays in HQ, marked cancelled, and never counts toward anyone’s progress. Everyone signed up gets an email.' +
+        return confirmBox(ctx, { title: 'Cancel this event?', text: 'It stays in HQ, marked cancelled, and never counts toward anyone’s progress. Everyone signed up is told in HQ, and by email unless they’ve turned that email off.' +
             (st.lateCancel ? '</p><p style="margin-top:12px">It has already started, so the credit it gave is taken back: 18 members lose Service 3h.' : ''),
           extra: '<div style="margin-top:16px">' + U.field({ label: 'Message', opt: true, hint: 'Added to the email.', input: ta('High surf warning for Thursday. We’ll pick a new date soon.') }) + '</div>' +
             (st.repeat ? '<div style="margin-top:16px">' + radios('', [U.radio(true, 'This event'), U.radio(false, 'This and following events'), U.radio(false, 'All events')]) + '</div>' : ''),
@@ -1192,12 +1192,12 @@
       }
       case 'fsaved': Sd.overlay = null; Sd.rs['ev-org'] = a === '0' ? { repeat: true, changed: true } : a === 'a' ? {} : { repeat: true }; Sd.rs['event-form'] = {}; FT = {}; api.go('ev-org'); api.toast('Saved.'); api.render(); return true;
       case 'fleave': Sd.overlay = null; Sd.rs['event-form'] = {}; FT = {}; api.go(a === 'edit' ? 'ev-org' : 'events'); return true;
-      case 'fcancelled': Sd.overlay = null; Sd.rs['ev-org'] = { cancelled: true }; Sd.rs['event-form'] = {}; FT = {}; api.go('ev-org'); api.toast('Cancelled. Emails are on their way.'); api.render(); return true;
+      case 'fcancelled': Sd.overlay = null; Sd.rs['ev-org'] = { cancelled: true }; Sd.rs['event-form'] = {}; FT = {}; api.go('ev-org'); api.toast('Cancelled. Everyone signed up is being told.'); api.render(); return true;
       case 'notesave': routeSt().note = 'I’ll be 15 minutes late.'; Sd.overlay = null; api.toast('Saved.'); break;
       case 'notesignup': routeSt().note = 'I’ll be 15 minutes late.'; Sd.overlay = null; api.act('signup'); return true;
       case 'attendmode': routeSt().attendMode = a === '1' ? 'times' : 'summary'; break;
       case 'attendsent': routeSt().my = 'sent'; Sd.overlay = null; api.toast('Attendance sent.'); break;
-      case 'cancelled': routeSt().cancelled = true; Sd.overlay = null; api.toast('Cancelled. Emails are on their way.'); break;
+      case 'cancelled': routeSt().cancelled = true; Sd.overlay = null; api.toast('Cancelled. Everyone signed up is being told.'); break;
       case 'deleted': Sd.overlay = null; api.go('events'); api.toast('Deleted. Everyone signed up was notified.'); api.render(); return true;
       case 'guestmode': routeSt().guestMode = a === '1' ? 'name' : 'email'; break;
       case 'guestsadded': Sd.overlay = null; api.toast('Added 2 guests.'); break;
