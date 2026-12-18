@@ -5,6 +5,7 @@ import {
   type CheckInOpens,
   type CheckInWindow,
 } from "../lib/check-in-times.ts";
+import { onlineOnly } from "../lib/locations.ts";
 import { now } from "./clock.ts";
 import { checkCode, makeCode, makePass, readCode } from "./check-in/codes.ts";
 import type { Database } from "./db/index.ts";
@@ -84,7 +85,7 @@ export function anyWayOn(settings: CheckInSettings): boolean {
   return settings.qr || settings.photo || settings.typed;
 }
 
-export type CheckInMethod = "qr" | "hand";
+export type CheckInMethod = "qr" | "hand" | "photo" | "typed";
 export type CheckIn = {
   memberId: string;
   method: CheckInMethod;
@@ -145,6 +146,8 @@ type CheckInRow = {
   latitude: number | null;
   longitude: number | null;
   cancelledAt: Date | null;
+  locations: { text: string }[];
+  offersTypedCode: boolean;
 };
 
 /** What check-in needs of an event, its secret key included. Server only. */
@@ -164,6 +167,8 @@ export async function checkInRow(
       latitude: events.checkInLatitude,
       longitude: events.checkInLongitude,
       cancelledAt: events.cancelledAt,
+      locations: events.locations,
+      offersTypedCode: events.offersTypedCode,
     })
     .from(events)
     .where(eq(events.id, eventId));
@@ -178,6 +183,21 @@ export async function checkInRow(
 
 export function windowOf(row: CheckInRow, at = now()): CheckInWindow {
   return checkInWindow(row, at);
+}
+
+/** The ways a member can check themselves in to this event. */
+export function waysIn(
+  settings: CheckInSettings,
+  event: { locations: { text: string }[]; offersTypedCode: boolean },
+) {
+  const online = onlineOnly(event.locations);
+  return {
+    /** A call has no place to be near, so there is no location check. */
+    online,
+    scan: settings.qr,
+    typed: settings.typed && event.offersTypedCode,
+    photo: settings.photo && !online,
+  };
 }
 
 /** The link the organiser's QR code holds at this moment. */

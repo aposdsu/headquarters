@@ -89,6 +89,36 @@ export function checkCode(code: string, key: string, at: Date): CodeCheck {
   return "expired";
 }
 
+// The same code to type, for members who can't scan it: six characters,
+// leaving out the ones that read alike (0 and O, 1 and I).
+const TYPED = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function makeTypedCode(eventId: string, key: string, at: Date): string {
+  return typedForStep(eventId, key, codeStep(at));
+}
+
+function typedForStep(eventId: string, key: string, step: number): string {
+  return [...mac(key, "typed", eventId, step).subarray(0, 6)]
+    .map((byte) => TYPED[byte % TYPED.length])
+    .join("");
+}
+
+/** Whether what a member typed is this event's current code, or the one just before it. */
+export function checkTypedCode(
+  typed: string,
+  eventId: string,
+  key: string,
+  at: Date,
+): boolean {
+  const given = typed.replace(/\s/g, "").toUpperCase();
+  const current = codeStep(at);
+  const steps = [current, current + 1];
+  if (at.getTime() - current * CODE_STEP_MS < CODE_GRACE_MS) {
+    steps.push(current - 1);
+  }
+  return steps.some((step) => typedForStep(eventId, key, step) === given);
+}
+
 /** A member's pass after scanning a valid code. */
 export function makePass(
   eventId: string,

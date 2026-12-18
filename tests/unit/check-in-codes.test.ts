@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   checkCode,
   checkPass,
+  checkTypedCode,
   makeCode,
   makePass,
+  makeTypedCode,
   readCode,
 } from "@/server/check-in/codes";
 
@@ -72,5 +74,31 @@ describe("check-in codes", () => {
       ),
     ).toBe("forged");
     expect(checkPass(pass, other, member, key, at(1))).toBe("forged");
+  });
+});
+
+describe("the code to type", () => {
+  const key = "a-secret";
+  const eventId = "11111111-2222-3333-4444-555555555555";
+  const at = new Date("2027-03-02T14:00:00Z");
+  const after = (ms: number) => new Date(at.getTime() + ms);
+  const code = makeTypedCode(eventId, key, at);
+
+  it("is six characters that don't read alike", () => {
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+  });
+
+  it("is taken however it's typed", () => {
+    const loose = ` ${code.slice(0, 3).toLowerCase()} ${code.slice(3)} `;
+    expect(checkTypedCode(loose, eventId, key, at)).toBe(true);
+  });
+
+  it("lasts its 20 seconds and 10 more", () => {
+    expect(checkTypedCode(code, eventId, key, after(29_999))).toBe(true);
+    expect(checkTypedCode(code, eventId, key, after(30_000))).toBe(false);
+  });
+
+  it("belongs to its event's key", () => {
+    expect(checkTypedCode(code, eventId, "another", at)).toBe(false);
   });
 });

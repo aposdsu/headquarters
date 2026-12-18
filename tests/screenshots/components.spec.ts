@@ -37,6 +37,7 @@ for (const id of [
 for (const id of [
   "check-in-fields",
   "check-in-fields-error",
+  "check-in-fields-typed",
   "location-field",
   "rich-text-editor",
   "rich-text-editor-empty",

@@ -18,6 +18,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
+import { TypedCodeForm } from "@/components/typed-code-form";
 import { cn, within15s } from "@/lib/utils";
 import { cancelSignUp, saveNote, signUp } from "../actions";
 import { AttendanceSheet, type Sent } from "./attendance-sheet";
@@ -51,7 +52,16 @@ type Note = { text: string; forEveryone: boolean };
  * check-in", a member's "Check in", or that they have.
  */
 export type CheckInAction =
-  { kind: "run" } | { kind: "scan" } | { kind: "done"; time: string } | null;
+  | { kind: "run" }
+  | {
+      kind: "scan";
+      /** The ways in the sheet offers. */
+      scan: boolean;
+      typed: boolean;
+      photo: boolean;
+    }
+  | { kind: "done"; time: string }
+  | null;
 
 const NOTE_LIMIT = 200;
 
@@ -350,7 +360,7 @@ export function SignUpActions({
           </Button>
         )}
       </div>
-      {scanOpen && (
+      {scanOpen && checkIn?.kind === "scan" && (
         <Dialog open onOpenChange={setScanOpen}>
           <DialogContent
             title="Check in"
@@ -361,10 +371,10 @@ export function SignUpActions({
             }
             hideX
           >
-            <p>Scan the code on the organiser&apos;s phone with your camera.</p>
-            <QrCode
-              aria-hidden
-              className="mx-auto mt-4 size-16 text-fg-muted"
+            <CheckInWays
+              id={id}
+              ways={checkIn}
+              onDone={() => setScanOpen(false)}
             />
           </DialogContent>
         </Dialog>
@@ -387,6 +397,51 @@ export function SignUpActions({
         />
       )}
     </>
+  );
+}
+
+/** The "Check in" sheet: each way this event offers, a divider between. */
+function CheckInWays({
+  id,
+  ways,
+  onDone,
+}: {
+  id: string;
+  ways: Extract<CheckInAction, { kind: "scan" }>;
+  onDone: () => void;
+}) {
+  const { scan, typed, photo } = ways;
+  if (!scan && !typed && !photo) {
+    return <p>The organiser checks people in by hand at this event.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-4 divide-y divide-border-default [&>*:not(:first-child)]:pt-4">
+      {scan && (
+        <div>
+          <p>Scan the code on the organiser&apos;s phone with your camera.</p>
+          <QrCode aria-hidden className="mx-auto mt-4 size-16 text-fg-muted" />
+        </div>
+      )}
+      {typed && (
+        <div className="flex flex-col gap-3">
+          {scan && (
+            <h3 className={TYPE.itemTitle}>
+              Can&apos;t scan it, or on the call?
+            </h3>
+          )}
+          <p>Type the code from the organiser&apos;s screen.</p>
+          <TypedCodeForm eventId={id} onDone={onDone} />
+        </div>
+      )}
+      {photo && (
+        <div className="flex flex-col items-start gap-2">
+          <p>Can&apos;t scan it?</p>
+          <Link href={`/check-in/${id}/photo`} className={buttonClass()}>
+            Send a photo instead
+          </Link>
+        </div>
+      )}
+    </div>
   );
 }
 

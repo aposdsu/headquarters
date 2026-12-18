@@ -1,7 +1,7 @@
 "use client";
 
 import { Maximize, QrCode as QrIcon, Search, UserPlus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { QrCode } from "@/components/qr-code";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -10,6 +10,7 @@ import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
+import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { ScreenRow } from "@/server/actions/check-in";
@@ -28,9 +29,13 @@ type Screen = {
   state: "not-open" | "open" | "closed";
   opens: string;
   closes: string;
-  /** Members check in with the code now: the screen needs its location. */
+  /** Members check in with the QR code now. */
   scanning: boolean;
-  code: { path: string; msLeft: number } | null;
+  /** The event only meets on a call: there is no location to share. */
+  online: boolean;
+  /** How long until the code changes. */
+  msLeft: number;
+  code: { path: string | null; typed: string | null } | null;
   rows: ScreenRow[];
   signedUp: number;
 };
@@ -84,7 +89,7 @@ export function CheckInScreen({
   }, [eventId]);
 
   // Where the event is: this screen's location, shared once when it opens.
-  const wantsPlace = screen.scanning;
+  const wantsPlace = screen.scanning && !screen.online;
   useEffect(() => {
     if (!wantsPlace || place !== "asking") return;
     const share = async () => {
@@ -112,12 +117,20 @@ export function CheckInScreen({
     const every = setInterval(refresh, REFRESH_MS);
     return () => clearInterval(every);
   }, [refresh]);
-  const msLeft = screen.code ? screen.code.msLeft - (nowMs - receivedAt) : 0;
+  // The code to show: the QR code (once the screen knows where it is, unless
+  // there is nowhere to be), the typed code, or both.
+  const qr =
+    screen.scanning && (screen.online || place === "shared")
+      ? (screen.code?.path ?? null)
+      : null;
+  const typed = screen.code?.typed ?? null;
+  const hasCode = !!qr || !!typed;
+  const msLeft = screen.msLeft - (nowMs - receivedAt);
   useEffect(() => {
     if (!screen.code) return;
-    const next = setTimeout(refresh, Math.max(screen.code.msLeft, 0) + 50);
+    const next = setTimeout(refresh, Math.max(screen.msLeft, 0) + 50);
     return () => clearTimeout(next);
-  }, [screen.code, refresh]);
+  }, [screen.code, screen.msLeft, refresh]);
   useEffect(() => {
     const tick = setInterval(() => setNowMs(performance.now()), 1_000);
     return () => clearInterval(tick);
@@ -138,6 +151,13 @@ export function CheckInScreen({
     void stayOn();
     return () => void lock?.release();
   }, []);
+
+  // This site's address, known only in the browser.
+  const host = useSyncExternalStore(
+    () => () => {},
+    () => window.location.host,
+    () => "",
+  );
 
   const rows = screen.rows;
   const checkedIn = new Set(rows.map((r) => r.memberId));
@@ -162,9 +182,8 @@ export function CheckInScreen({
         />
       );
     }
-    if (!screen.scanning) return null;
-    if (place !== "shared" || !screen.code) {
-      return (
+    const locating =
+      screen.scanning && !qr ? (
         <Empty
           heading={
             // Placeholder copy, not yet worded by the designer.
@@ -179,29 +198,33 @@ export function CheckInScreen({
               : "Members check in by being near this phone. Allow location for this site in your browser's settings, then reload this page."
           }
         />
-      );
-    }
+      ) : null;
+    if (!hasCode) return locating;
+    const width = cn(
+      "w-72 md:w-80",
+      big && "w-[min(calc(100vw-64px),calc(100vh-160px))]",
+    );
     return (
       <div className="flex flex-col items-center">
-        <QrCode
-          value={`${window.location.origin}${screen.code.path}`}
-          label="QR code"
-          className={cn(
-            "p-4",
-            big
-              ? "size-[min(calc(100vw-64px),calc(100vh-160px))]"
-              : "size-72 md:size-80",
-          )}
-        />
-        <a href={screen.code.path} className="sr-only">
-          Check-in link
-        </a>
-        <div
-          className={cn(
-            "mt-3 flex w-72 flex-col items-center gap-1 md:w-80",
-            big && "w-[min(calc(100vw-64px),calc(100vh-160px))]",
-          )}
-        >
+        {locating}
+        {qr && (
+          <>
+            <QrCode
+              value={`${window.location.origin}${qr}`}
+              label="QR code"
+              className={cn(
+                "p-4",
+                big
+                  ? "size-[min(calc(100vw-64px),calc(100vh-160px))]"
+                  : "size-72 md:size-80",
+              )}
+            />
+            <a href={qr} className="sr-only">
+              Check-in link
+            </a>
+          </>
+        )}
+        <div className={cn("mt-3 flex flex-col items-center gap-1", width)}>
           <div className="h-1 w-full overflow-hidden rounded-full bg-progress-track">
             <div
               className="h-full rounded-full bg-accent-emphasis motion-safe:transition-[width] motion-safe:duration-1000 motion-safe:ease-linear"
@@ -214,6 +237,23 @@ export function CheckInScreen({
             New code in {seconds}s
           </p>
         </div>
+        {typed && (
+          <div className="mt-3 flex flex-col items-center gap-1 text-center">
+            <p
+              data-testid="typed-code"
+              className={cn(
+                "font-mono text-[32px] leading-10 font-semibold tracking-[0.1em]",
+                big && "md:text-5xl md:leading-[56px]",
+              )}
+            >
+              {typed}
+            </p>
+            <p className={cn("max-w-72 text-fg-muted", TYPE.small)}>
+              Share this screen in the call, or read the code out. Members type
+              it at {host}/check-in.
+            </p>
+          </div>
+        )}
       </div>
     );
   };
@@ -225,7 +265,7 @@ export function CheckInScreen({
           {codeBox(false)}
         </div>
         <div className="flex flex-wrap gap-2">
-          {screen.code && place === "shared" && (
+          {hasCode && (
             <Button onClick={() => setFull(true)}>
               <Maximize aria-hidden />
               Full screen
@@ -236,7 +276,7 @@ export function CheckInScreen({
             Check someone in
           </Button>
         </div>
-        {awake === false && screen.code && (
+        {awake === false && hasCode && (
           <p className={cn("text-fg-muted", TYPE.small)}>
             Keep this screen on while people check in.
           </p>
@@ -268,8 +308,15 @@ export function CheckInScreen({
                   size={32}
                 />
                 <span className="min-w-0 flex-1 truncate">{r.name}</span>
+                {r.method === "photo" && (
+                  <StatusLabel variant="attention">To review</StatusLabel>
+                )}
                 <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
-                  {r.method === "hand" ? "By hand" : r.time}
+                  {r.method === "hand"
+                    ? "By hand"
+                    : r.method === "photo"
+                      ? "Sent a photo"
+                      : r.time}
                 </span>
               </li>
             ))}
