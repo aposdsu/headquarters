@@ -1,0 +1,273 @@
+import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import type { AnnouncementAudience } from "../lib/announcements.ts";
+import { type Reach, typeChain } from "../lib/audience.ts";
+import type { Database } from "./db/index.ts";
+import {
+  accountTypes,
+  admins,
+  groups,
+  memberAccountTypes,
+  members,
+  positionHolders,
+  positions,
+} from "./db/schema.ts";
+import type { Access } from "./permissions/check.ts";
+
+// Who an audience reaches: the one place HQ works it out, for every shape an
+// audience is stored in. In a term, a group reaches the holders of its live
+// positions, a position its holders, a member themself, and an account type
+// its own members and those of every type that builds on it, however far
+// down: choosing a type always includes the types built on it. The executive
+// board is the group marked as it, with the chapter's admins. Removed members
+// are never reached. Permissions resolve their own grants and don't use this.
+
+/** One target per row, as `task_audiences` and every `<thing>_audiences` table stores it. */
+export type AudienceRow = {
+  accountTypeId: string | null;
+  groupId: string | null;
+  positionId: string | null;
+  memberId: string | null;
+};
+
+/** Any mix of account types, groups, positions and members, as forms and jsonb columns hold it. */
+export type Targets = {
+  accountTypeIds: string[];
+  groupIds: string[];
+  positionIds: string[];
+  memberIds?: string[];
+};
+
+/**
+ * Every shape an audience is stored in. "everyone" is the whole chapter, for
+ * the things where that's a choice; an empty list of rows or targets reaches
+ * nobody.
+ */
+export type Audience =
+  "everyone" | AudienceRow[] | Targets | AnnouncementAudience;
+
+type Chosen = Required<Targets> & { executiveBoard: boolean };
+
+const NONE: Chosen = {
+  accountTypeIds: [],
+  groupIds: [],
+  positionIds: [],
+  memberIds: [],
+  executiveBoard: false,
+};
+
+/** An audience as the targets it names, or "everyone". */
+function chosen(audience: Audience): Chosen | "everyone" {
+  if (audience === "everyone") return "everyone";
+  if (Array.isArray(audience)) {
+    const ids = (k: keyof AudienceRow) => audience.flatMap((r) => r[k] ?? []);
+    return {
+      ...NONE,
+      accountTypeIds: ids("accountTypeId"),
+      groupIds: ids("groupId"),
+      positionIds: ids("positionId"),
+      memberIds: ids("memberId"),
+    };
+  }
+  if (!("kind" in audience)) {
+    return { ...NONE, ...audience, memberIds: audience.memberIds ?? [] };
+  }
+  switch (audience.kind) {
+    case "everyone":
+      return "everyone";
+    case "executive-board":
+      return { ...NONE, executiveBoard: true };
+    case "account-types":
+      return { ...NONE, accountTypeIds: audience.accountTypeIds };
+    case "custom":
+      return { ...NONE, ...audience };
+  }
+}
+
+/**
+ * Whether an audience reaches the member today. Their access already holds
+ * their type and every type it builds on, so a type chosen anywhere up their
+ * chain reaches them.
+ */
+export function reachesMember(access: Access, audience: Audience): boolean {
+  const a = chosen(audience);
+  if (a === "everyone") return true;
+  const any = (ids: string[], theirs: string[]) =>
+    ids.some((id) => theirs.includes(id));
+  return (
+    (a.executiveBoard && (access.isAdmin || access.onExecutiveBoard)) ||
+    a.memberIds.includes(access.memberId) ||
+    any(a.accountTypeIds, access.accountTypeIds) ||
+    any(a.groupIds, access.groupIds) ||
+    any(a.positionIds, access.positionIds)
+  );
+}
+
+/**
+ * Who each account type, group and position reaches in a term, as reach keys,
+ * with each live position's group and the type each type builds on, for
+ * counting and checking audiences on a form. Removed members are left out.
+ */
+export async function loadReach(
+  db: Database,
+  termId: string | null,
+): Promise<Reach> {
+  const reach: Reach = {
+    members: new Map(),
+    groupOf: new Map(),
+    buildsOn: new Map(),
+  };
+  const add = (key: string, memberId: string) =>
+    reach.members.set(key, (reach.members.get(key) ?? new Set()).add(memberId));
+  // One after another: inside a transaction they share one connection.
+  const typed = termId
+    ? await db
+        .select({
+          memberId: memberAccountTypes.memberId,
+          accountTypeId: memberAccountTypes.accountTypeId,
+        })
+        .from(memberAccountTypes)
+        .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+        .where(
+          and(eq(memberAccountTypes.termId, termId), isNull(members.removedAt)),
+        )
+    : [];
+  const held = termId
+    ? await db
+        .select({
+          memberId: positionHolders.memberId,
+          positionId: positionHolders.positionId,
+        })
+        .from(positionHolders)
+        .innerJoin(members, eq(members.id, positionHolders.memberId))
+        .where(
+          and(eq(positionHolders.termId, termId), isNull(members.removedAt)),
+        )
+    : [];
+  const live = await db
+    .select({ id: positions.id, groupId: positions.groupId })
+    .from(positions)
+    .where(isNull(positions.deletedAt));
+  const types = await db
+    .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+    .from(accountTypes);
+  for (const p of live) reach.groupOf.set(p.id, p.groupId);
+  for (const t of types) {
+    if (t.buildsOnId) reach.buildsOn.set(t.id, t.buildsOnId);
+  }
+  for (const t of typed) {
+    for (const type of typeChain(reach.buildsOn, t.accountTypeId)) {
+      add(`account-type:${type}`, t.memberId);
+    }
+  }
+  for (const h of held) {
+    // A deleted position reaches nobody; its rows stay for past terms.
+    const group = reach.groupOf.get(h.positionId);
+    if (!group) continue;
+    add(`position:${h.positionId}`, h.memberId);
+    add(`group:${group}`, h.memberId);
+  }
+  return reach;
+}
+
+/** Who audiences reach in a term, read once for any number of them. */
+export async function audienceReader(
+  db: Database,
+  termId: string | null,
+): Promise<(audience: Audience) => string[]> {
+  const reach = await loadReach(db, termId);
+  const live = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(isNull(members.removedAt));
+  const board = await db
+    .select({ id: groups.id })
+    .from(groups)
+    .where(and(eq(groups.isExecutiveBoard, true), isNull(groups.deletedAt)));
+  const admin = await db.select({ id: admins.memberId }).from(admins);
+  const inChapter = new Set(live.map((m) => m.id));
+  return (audience) => {
+    const a = chosen(audience);
+    if (a === "everyone") return [...inChapter];
+    const found = new Set(a.memberIds);
+    const add = (key: string) => {
+      for (const id of reach.members.get(key) ?? []) found.add(id);
+    };
+    for (const id of a.accountTypeIds) add(`account-type:${id}`);
+    for (const id of a.groupIds) add(`group:${id}`);
+    for (const id of a.positionIds) add(`position:${id}`);
+    if (a.executiveBoard) {
+      for (const g of board) add(`group:${g.id}`);
+      for (const m of admin) found.add(m.id);
+    }
+    return [...found].filter((id) => inChapter.has(id));
+  };
+}
+
+/** Every member an audience reaches in a term, each once. */
+export async function reachedMembers(
+  db: Database,
+  audience: Audience,
+  termId: string | null,
+): Promise<string[]> {
+  return (await audienceReader(db, termId))(audience);
+}
+
+/**
+ * Which rows of a `<thing>_audiences` table reach a member in a term, as a
+ * condition on its columns, so one query finds everything that's for them.
+ */
+export async function rowsReaching(
+  db: Database,
+  memberId: string,
+  termId: string,
+  table: Record<keyof AudienceRow, AnyPgColumn>,
+): Promise<SQL> {
+  const held = await db
+    .select({
+      positionId: positionHolders.positionId,
+      groupId: positions.groupId,
+    })
+    .from(positionHolders)
+    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+    .where(
+      and(
+        eq(positionHolders.memberId, memberId),
+        eq(positionHolders.termId, termId),
+        isNull(positions.deletedAt),
+      ),
+    );
+  const typed = await db
+    .select({ id: memberAccountTypes.accountTypeId })
+    .from(memberAccountTypes)
+    .where(
+      and(
+        eq(memberAccountTypes.memberId, memberId),
+        eq(memberAccountTypes.termId, termId),
+      ),
+    );
+  const types = typed.length
+    ? await db
+        .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+        .from(accountTypes)
+    : [];
+  const buildsOn = new Map(
+    types.flatMap((t) => (t.buildsOnId ? [[t.id, t.buildsOnId] as const] : [])),
+  );
+  // A row for any type up their type's chain reaches them.
+  const typeIds = typed.flatMap((t) => typeChain(buildsOn, t.id));
+  const any = (column: AnyPgColumn, ids: string[]) =>
+    ids.length ? [inArray(column, ids)] : [];
+  return or(
+    eq(table.memberId, memberId),
+    ...any(table.accountTypeId, typeIds),
+    ...any(
+      table.groupId,
+      held.map((h) => h.groupId),
+    ),
+    ...any(
+      table.positionId,
+      held.map((h) => h.positionId),
+    ),
+  )!;
+}

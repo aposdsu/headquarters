@@ -447,9 +447,9 @@
           st('money-member', { overlay: 'fee' }, 'Add fee', 'Jordan Lee is already chosen.', 'Taps <b>Add fee</b>', null, DK)] },
         { label: 'Lowering or removing a fee someone has paid toward', steps: [
           st('money', { tab: 'dues', overlay: 'editfee', feeAmt: '20.00' }, 'Edit fee', 'Hannah Park has paid $40.00 toward the Spring formal ticket.', 'Changes it to $20.00, taps <b>Save fee</b>', 'Save fee', o(DK, { id: 'fp' })),
-          st('money', { tab: 'dues', overlay: 'editfeepaid' }, 'Spring formal ticket can’t be $20.00', '“Hannah Park has paid $40.00 toward these. Remove a payment first.” Nothing changes.', null, null, DK)] },
+          st('money', { tab: 'dues', overlay: 'editfeepaid' }, 'Refused under the amount', '“Hannah Park has paid $40.00 toward Spring formal ticket. Enter $40.00 or more, or change that payment first.” Nothing changes.', null, null, DK)] },
         { label: 'Removing it instead', from: 'fp', act: 'Taps <b>Remove fee…</b> from the fee’s “…”', steps: [
-          st('money', { tab: 'dues', overlay: 'removefeepaid' }, 'Spring formal ticket can’t be removed', 'Refused the same way, with only a Close button.', null, null, DK)] },
+          st('money', { tab: 'dues', overlay: 'removefeepaid' }, 'Spring formal ticket can’t be removed', 'A refusing dialog in place of the confirmation, with only a Close button.', null, null, DK)] },
         { label: 'Removing one member’s fee', steps: [
           st('money-member', { overlay: 'removefee' }, 'Remove Spring formal ticket?', 'From the fee’s “…” in Jordan Lee’s History. Only Jordan stops owing it.', 'Taps <b>Remove fee</b>', 'Remove fee', DK)] }
       ] },
@@ -529,8 +529,8 @@
       ] },
 
     /* ---------- The store, the Treasurer's side ---------- */
-    { page: P, id: 'com-store', title: 'Running the store', who: ['Treasurer'], ref: 'Layout › The chapter store',
-      intro: 'Members pay on Venmo, outside HQ. The Treasurer adds items, marks orders paid, then picked up. A store order is never a recorded payment.',
+    { page: P, id: 'com-store', title: 'Running the store', who: ['Manage the store'], ref: 'Layout › The chapter store',
+      intro: 'Members pay on Venmo, outside HQ. Whoever has Manage the store (the Treasurer, to start) adds items, marks orders paid, then picked up, and can cancel an order that isn’t paid. A store order is never a recorded payment.',
       lanes: [
         { label: 'Adding an item', steps: [
           st('store', { role: 'treasurer' }, 'Store: Items', 'A hidden item shows with a Hidden label.', 'Taps <b>New item</b>', 'New item', o(DK, { id: 'si', full: true })),
@@ -539,7 +539,9 @@
           st('store-orders', {}, 'Orders not paid', 'Jordan Lee’s service polo, order 1041, is second.', 'Taps <b>Mark paid</b> on Jordan’s order', 'Mark paid', o(DK, { id: 'so', hitN: 2 })),
           st('store-orders', { markedPaid: true }, 'Marked paid', 'The order drops out of Not paid, and Jordan is notified. Undo lasts 8 seconds.', null, null, DK)] },
         { label: 'Several at once', from: 'so', act: 'Ticks three orders', steps: [
-          st('store-orders', { selected: true }, 'Three selected', null, 'Taps <b>Mark paid</b>', 'Mark paid', DK)] }
+          st('store-orders', { selected: true }, 'Three selected', null, 'Taps <b>Mark paid</b>', 'Mark paid', DK)] },
+        { label: 'Cancelling an order', from: 'so', act: 'Opens the “…” on Alex Kim’s order, taps <b>Cancel order…</b>', steps: [
+          st('store-orders', { overlay: 'cancel' }, 'Cancel Alex Kim’s order 1042?', 'Red “Cancel order” and “Keep order”, so two buttons never both say Cancel.', 'Taps <b>Cancel order</b>', 'Cancel order', DK)] }
       ] },
 
     /* ---------- Offline and errors ---------- */
