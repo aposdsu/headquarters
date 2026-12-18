@@ -14,6 +14,7 @@ import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { listUnpaidOrders, runsStore } from "@/server/store";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../../../_shell/page-frame";
 import { DetailGrid } from "../../../groups/parts";
@@ -23,10 +24,12 @@ import { HistoryBox, ToPayBox } from "../../parts";
 import { DuesChangeMenu } from "../../change-dues";
 import { AccountSide } from "./side";
 import { NeedsJavaScript } from "../../needs-javascript";
+import { storeOrderRows } from "../../../owe/store-rows";
 
 // A member's account, for the Treasurer: what they owe and their history as
 // they see it, with each payment and fee's "…", and Record payment and Add
-// fee for this member.
+// fee for this member. Their store orders not paid show in To pay too, read
+// only: they're marked paid in the store.
 export const instant = false;
 
 type Props = { params: Promise<{ id: string }> };
@@ -45,13 +48,20 @@ export default async function MemberAccountPage({ params }: Props) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const term = await termForToday(db);
-  const [person, account, settings, from, profiles] = await Promise.all([
-    getMoneyMember(db, id, term?.id ?? null),
-    getAccount(db, id),
-    getChapterSettings(db),
-    historyStart(db, term?.id ?? null),
-    isOn(db, "roster", access),
-  ]);
+  const [person, account, settings, from, profiles, orders] = await Promise.all(
+    [
+      getMoneyMember(db, id, term?.id ?? null),
+      getAccount(db, id),
+      getChapterSettings(db),
+      historyStart(db, term?.id ?? null),
+      isOn(db, "roster", access),
+      listUnpaidOrders(db, { memberId: access.memberId }, id),
+    ],
+  );
+  const others = storeOrderRows(orders, {
+    member: false,
+    runsStore: runsStore(access),
+  });
   if (!person) notFound();
   const today = chapterToday(settings.timeZone);
   const overdue = unpaid(account).some(
@@ -112,11 +122,17 @@ export default async function MemberAccountPage({ params }: Props) {
             profile={profiles ? `/members/${id}` : null}
             today={today}
             changeable={changeable}
+            storeCents={others.reduce((sum, r) => sum + r.amountCents, 0)}
           />
         }
         main={
           <>
-            <ToPayBox account={account} today={today} menu={fee} />
+            <ToPayBox
+              account={account}
+              others={others}
+              today={today}
+              menu={fee}
+            />
             <HistoryBox
               account={account}
               from={from}
