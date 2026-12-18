@@ -1,0 +1,60 @@
+import { notFound, redirect } from "next/navigation";
+import { getDb } from "@/server/db";
+import { requireFeature } from "@/server/features/page";
+import { getRequestAccess } from "@/server/request";
+import {
+  getOwnSubmission,
+  getTask,
+  getTaskForm,
+  isTaskFor,
+  taskToday,
+} from "@/server/tasks";
+import { Page } from "../../../../_shell/page-frame";
+import { NoPermission } from "../../../settings/frame";
+import { NeedsJavaScript } from "../../needs-javascript";
+import { AnswerForm } from "./answer-form";
+
+// The form a member fills in for a task, and changes until it is approved or
+// the task closes. After that the task page shows the answers, read only.
+export const instant = false;
+
+export default async function AnswerPage({
+  params,
+}: PageProps<"/tasks/[id]/answer">) {
+  await requireFeature("tasks");
+  await requireFeature("form-builder");
+  const { id } = await params;
+  const access = await getRequestAccess();
+  if (!access || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const db = getDb();
+  const task = await getTask(db, id);
+  if (!task || task.how !== "form") notFound();
+  // Only the members it's for fill it in.
+  if (!(await isTaskFor(db, task.id, access.memberId))) {
+    return (
+      <Page title="Form" width="form">
+        <NoPermission />
+      </Page>
+    );
+  }
+  const [form, own, today] = await Promise.all([
+    getTaskForm(db, access, id),
+    getOwnSubmission(db, access, id),
+    taskToday(db),
+  ]);
+  if (!form) notFound();
+  if (own?.state === "approved" || today > task.closesOn) {
+    redirect(`/tasks/${id}`);
+  }
+  return (
+    <Page title={task.title} width="form">
+      <NeedsJavaScript />
+      <AnswerForm
+        key={own?.submittedAt.getTime() ?? "new"}
+        taskId={id}
+        questions={form.questions}
+        initial={own?.answers ?? {}}
+      />
+    </Page>
+  );
+}

@@ -1,3 +1,4 @@
+import { attendanceNoticeHandlers } from "../attendance-notices.ts";
 import { backupOverdueHandlers, checkBackupAge } from "../backups.ts";
 import {
   checkDatabaseHours,
@@ -36,6 +37,7 @@ import {
   sendNoticeEmail,
 } from "../email-change.ts";
 import { POST_KIND, postScheduled } from "../actions/announcements.ts";
+import { duesReminderHandlers } from "../dues-reminders.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import {
@@ -46,6 +48,10 @@ import { memberCopyHandlers } from "../google/member-copies.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
+import {
+  FILE_THUMBNAIL_KIND,
+  makeFileThumbnail,
+} from "../shared-files/thumbnail.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
 import { DELETE_OBJECT_KIND, deleteStoredObject } from "../storage/files.ts";
 import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
@@ -61,12 +67,18 @@ import { HOLD_KIND, passOnHold } from "../waitlist.ts";
 /** What carries out each kind of outbox row and scheduled job, by `kind`. */
 export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
+  // The "New task" notice when an event ends without a member's attendance.
+  ...attendanceNoticeHandlers(),
   // A member disconnected Google Calendar.
   "google-calendar-revoke": revokeGoogleCalendar(),
   // The Sunday email of the coming week's events.
   ...weeklyEventsHandlers(),
   // The email that goes with a notification.
   "notification-email": createNotificationEmailHandler(),
+  // The picture of a shared PDF's first page.
+  [FILE_THUMBNAIL_KIND]: makeFileThumbnail,
+  // A week before a term's dues are due: tell the members who still owe them.
+  ...duesReminderHandlers(),
   // A link to set a new password, from Forgot password.
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
   // A two-step sign-in code a member asked for.

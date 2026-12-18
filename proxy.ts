@@ -125,6 +125,7 @@ export const config = {
     "/two-step/:path*",
     "/settings/account/two-step/:path*",
     "/events/:path+",
+    "/closing-queue/:path*",
     "/events/:part/check-in/:path*",
     "/events/:part/carpools/:path*",
     "/check-in/:path*",
@@ -140,5 +141,7 @@ export const config = {
     "/files/:path*",
     "/leaderboards/:path*",
     "/tasks/:path+",
+    "/tasks/:part/form/:path*",
+    "/tasks/:part/answer/:path*",
   ],
 };

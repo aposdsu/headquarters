@@ -1,12 +1,15 @@
-import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm";
 import { canSeeCalendar, type AudienceRow } from "./audience.ts";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "./calendars.ts";
 import { now } from "./clock.ts";
+import { closeState } from "./closing.ts";
 import type { Database } from "./db/index.ts";
 import {
   calendars,
+  eventAttendanceDecisions,
   eventChairs,
   eventCredits,
+  eventGuests,
   events,
   eventSignUps,
   hiddenChapterCalendars,
@@ -32,6 +35,8 @@ import { currentTerm } from "./requirements.ts";
 
 export type Show = "all" | "signed-up" | "fits";
 
+export type Attendance = "attended" | "excused" | "didnt-attend";
+
 export type ChapterEntry = {
   kind: "chapter";
   eventId: string;
@@ -43,6 +48,12 @@ export type ChapterEntry = {
   /** One of the eight calendar colors. */
   color: string;
   signedUp: boolean;
+  cancelledAt: Date | null;
+  /**
+   * What closing said of a past sign-up; null until the event is closed, which
+   * a close waiting for its second approval isn't yet.
+   */
+  attendance: Attendance | null;
   /** A copy of it is in their Google Calendar. */
   inGoogleCalendar: boolean;
   /** It overlaps a busy Google event that isn't its own copy. */
@@ -154,6 +165,18 @@ async function eventsBetween(
     .where(
       and(inArray(eventSignUps.eventId, ids), isNull(eventSignUps.cancelledAt)),
     );
+  // Guests who haven't said no take a spot too.
+  const guestSpots = new Map(
+    (
+      await db
+        .select({ eventId: eventGuests.eventId, n: count() })
+        .from(eventGuests)
+        .where(
+          and(inArray(eventGuests.eventId, ids), ne(eventGuests.answer, "no")),
+        )
+        .groupBy(eventGuests.eventId)
+    ).map((g) => [g.eventId, g.n]),
+  );
   const chairs = await db
     .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
     .from(eventChairs)
@@ -170,7 +193,9 @@ async function eventsBetween(
       signedUpIds: signUps
         .filter((s) => s.eventId === e.id)
         .map((s) => s.memberId),
-      spotsTaken: signUps.filter((s) => s.eventId === e.id).length,
+      spotsTaken:
+        signUps.filter((s) => s.eventId === e.id).length +
+        (guestSpots.get(e.id) ?? 0),
       chairIds: chairs.filter((c) => c.eventId === e.id).map((c) => c.memberId),
     };
   });
@@ -244,6 +269,50 @@ async function theirs(db: Database, memberId: string, eventIds: string[]) {
       ),
     );
   return { signedUp: new Set(signUps.map((s) => s.eventId)) };
+}
+
+/**
+ * What closing said of each event the member signed up for, among those that
+ * are closed: an open one, or one waiting for approval, says nothing.
+ */
+async function attendanceAt(
+  db: Database,
+  memberId: string,
+  rows: EventRow[],
+  signedUp: Set<string>,
+): Promise<Map<string, Attendance>> {
+  const ids = rows
+    .filter(
+      (e) => signedUp.has(e.id) && !e.cancelledAt && closeState(e) === "closed",
+    )
+    .map((e) => e.id);
+  if (ids.length === 0) return new Map();
+  const decisions = await db
+    .select({
+      eventId: eventAttendanceDecisions.eventId,
+      decision: eventAttendanceDecisions.decision,
+    })
+    .from(eventAttendanceDecisions)
+    .where(
+      and(
+        eq(eventAttendanceDecisions.memberId, memberId),
+        inArray(eventAttendanceDecisions.eventId, ids),
+      ),
+    );
+  const decided = new Map(decisions.map((d) => [d.eventId, d.decision]));
+  return new Map(
+    ids.map((id) => {
+      const decision = decided.get(id);
+      return [
+        id,
+        decision === "approved"
+          ? "attended"
+          : decision === "excused"
+            ? "excused"
+            : "didnt-attend",
+      ];
+    }),
+  );
 }
 
 /**
@@ -332,6 +401,97 @@ async function byNeed(db: Database, memberId: string, fits: EventRow[]) {
 }
 
 /**
+ * Which chapter events a member sees: the calendars they've hidden, every
+ * calendar's audience, and `visible`, which keeps the events they may see
+ * from calendars they haven't hidden.
+ */
+async function whatTheySee(db: Database, memberId: string, access: Access) {
+  const hidden = new Set(
+    (
+      await db
+        .select({ id: hiddenChapterCalendars.calendarId })
+        .from(hiddenChapterCalendars)
+        .where(eq(hiddenChapterCalendars.memberId, memberId))
+    ).map((h) => h.id),
+  );
+  const audiences = await loadCalendarAudiences(db);
+  const visible = (rows: EventRow[]) =>
+    rows.filter(
+      (e) =>
+        canSeeEvent(access, audienceOf(e)) &&
+        !(e.calendarId && hidden.has(e.calendarId)),
+    );
+  return { hidden, audiences, visible };
+}
+
+/** A chapter event on Home: what its rows show. */
+export type UpcomingEvent = {
+  id: string;
+  title: string;
+  starts: Date;
+  ends: Date;
+  allDay: boolean;
+  place: string | null;
+  spotsTaken: number;
+  attendanceLimit: number | null;
+};
+
+/**
+ * The events that haven't ended yet and the member may see, soonest first,
+ * split into the ones they're signed up for and the ones they could sign up
+ * for now: open, not cancelled, with room, and allowed by who can sign up.
+ */
+export async function loadUpcomingEvents(
+  db: Database,
+  memberId: string,
+  access: Access,
+): Promise<{ signedUp: UpcomingEvent[]; open: UpcomingEvent[] }> {
+  const at = now();
+  const { visible, audiences } = await whatTheySee(db, memberId, access);
+  const upcoming = visible(await eventsBetween(db, audiences, at, null))
+    .filter((e) => !e.cancelledAt)
+    .sort(
+      (a, b) =>
+        a.startsAt.getTime() - b.startsAt.getTime() ||
+        a.title.localeCompare(b.title),
+    );
+  const { signedUp } = await theirs(
+    db,
+    memberId,
+    upcoming.map((e) => e.id),
+  );
+  const row = (e: EventRow): UpcomingEvent => ({
+    id: e.id,
+    title: e.title,
+    starts: e.startsAt,
+    ends: e.endsAt,
+    allDay: e.allDay,
+    place: e.locations[0]?.text ?? null,
+    spotsTaken: e.spotsTaken,
+    attendanceLimit: e.attendanceLimit,
+  });
+  return {
+    signedUp: upcoming.filter((e) => signedUp.has(e.id)).map(row),
+    open: upcoming
+      .filter(
+        (e) =>
+          !signedUp.has(e.id) &&
+          signUpWindow(
+            {
+              signUpsOpenAt: e.signUpsOpenAt,
+              signUpsLockAt: e.signUpsLockAt,
+              ends: e.endsAt,
+            },
+            at,
+          ).state === "open" &&
+          !isFull(e) &&
+          mayJoinEvent(access, audienceOf(e)),
+      )
+      .map(row),
+  };
+}
+
+/**
  * The member's calendar between `from` (included) and `to` (excluded), with
  * the counts the Show choices and the summary boxes carry.
  */
@@ -343,15 +503,11 @@ export async function loadCalendarView(
 ): Promise<CalendarView> {
   const at = now();
   const access = await loadAccess(db, memberId);
-  const hidden = new Set(
-    (
-      await db
-        .select({ id: hiddenChapterCalendars.calendarId })
-        .from(hiddenChapterCalendars)
-        .where(eq(hiddenChapterCalendars.memberId, memberId))
-    ).map((h) => h.id),
+  const { hidden, audiences, visible } = await whatTheySee(
+    db,
+    memberId,
+    access,
   );
-  const audiences = await loadCalendarAudiences(db);
   const calendarList = (
     await db
       .select({
@@ -373,17 +529,13 @@ export async function loadCalendarView(
       isRequirement: requirementId !== null,
     }));
 
-  const visible = (rows: EventRow[]) =>
-    rows.filter(
-      (e) =>
-        canSeeEvent(access, audienceOf(e)) &&
-        !(e.calendarId && hidden.has(e.calendarId)),
-    );
   const inPeriod = visible(await eventsBetween(db, audiences, from, to));
   const upcoming = visible(await eventsBetween(db, audiences, at, null));
   const mine = await theirs(db, memberId, [
     ...new Set([...inPeriod, ...upcoming].map((e) => e.id)),
   ]);
+
+  const attendance = await attendanceAt(db, memberId, inPeriod, mine.signedUp);
 
   const reading = await isOn(db, "calendar-reading", access);
   const own = reading
@@ -434,7 +586,10 @@ export async function loadCalendarView(
       },
       at,
     ).state;
-    const clashing = firstClash(googleEvents, span(e), memberId);
+    // A cancelled event takes no time and offers nothing to do.
+    const clashing = e.cancelledAt
+      ? undefined
+      : firstClash(googleEvents, span(e), memberId);
     return {
       kind: "chapter",
       eventId: e.id,
@@ -445,6 +600,8 @@ export async function loadCalendarView(
       calendarId: e.calendarId,
       color: e.color,
       signedUp,
+      cancelledAt: e.cancelledAt,
+      attendance: attendance.get(e.id) ?? null,
       inGoogleCalendar: own.length > 0,
       clash: !!clashing,
       clashWith: clashing
@@ -455,7 +612,7 @@ export async function loadCalendarView(
       spotsTaken: e.spotsTaken,
       attendanceLimit: e.attendanceLimit,
       action:
-        window !== "open"
+        e.cancelledAt || window !== "open"
           ? null
           : signedUp
             ? "cancel"

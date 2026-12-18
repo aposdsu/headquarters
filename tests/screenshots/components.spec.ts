@@ -177,6 +177,22 @@ test("notifications: the Filter popover on desktop", async ({ page }) => {
     "filter-popover.png",
   );
 });
+// Announcements: the banner in each tone, one of several from the executive
+// board, the pop-up window, and the form's two optional sections.
+for (const id of [
+  "announcement-banner-tones",
+  "announcement-banner-exec-paging",
+  "announcement-popup-window",
+  "announcement-sections-off",
+  "announcement-banner-section",
+  "announcement-popup-section",
+]) {
+  test(`announcements: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/announcements");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
 for (const part of [
   "avatars",
   "labels",
@@ -412,7 +428,17 @@ for (const id of ["file-rows", "file-upload-rows", "add-file-switch"]) {
   });
 }
 
-for (const id of ["files-list", "files-empty", "files-empty-manage"]) {
+for (const id of [
+  "files-list",
+  "files-pictures",
+  "files-tiles",
+  "files-tiles-manage",
+  "files-manage",
+  "files-filtered",
+  "files-no-match",
+  "files-empty",
+  "files-empty-manage",
+]) {
   test(`shared files: ${id}`, async ({ page }) => {
     await page.goto("/test/components/shared-files");
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
@@ -425,4 +451,32 @@ test("shared files: the list's table on desktop", async ({ page }) => {
   await expect(page.getByTestId("files-list")).toHaveScreenshot(
     "files-list-table.png",
   );
+});
+
+test("shared files: Manage shared files' table and the tiles on desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/test/components/shared-files");
+  await expect(page.getByTestId("files-manage")).toHaveScreenshot(
+    "files-manage-table.png",
+  );
+  await expect(page.getByTestId("files-tiles-manage")).toHaveScreenshot(
+    "files-tiles-manage-desktop.png",
+  );
+});
+
+test("home: its blocks with the term line and Customize", async ({ page }) => {
+  await page.goto("/test/components/home");
+  await expect(page.getByTestId("home-blocks")).toHaveScreenshot(
+    "home-blocks.png",
+  );
+});
+
+test("home: Customize home", async ({ page }) => {
+  await page.goto("/test/components/home");
+  await page.getByRole("button", { name: "Customize home" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Customize home" }),
+  ).toHaveScreenshot("customize-home.png");
 });

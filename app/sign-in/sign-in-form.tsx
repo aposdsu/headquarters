@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
+import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
 import {
   localPath,
   looksLikeEmail,
@@ -37,6 +38,9 @@ export function SignInForm() {
   const [busy, setBusy] = useState(false);
   const emailInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
+
+  // Signing in starts a visit, so the news window may open on its first page.
+  useEffect(() => sessionStorage.removeItem(POPUPS_SHOWN_KEY), []);
 
   async function signIn(event: React.FormEvent) {
     event.preventDefault();

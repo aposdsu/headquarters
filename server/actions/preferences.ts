@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { now } from "../clock.ts";
 import { memberPreferences } from "../db/schema.ts";
+import { isOn } from "../features/check.ts";
+import { loadAccess } from "../permissions/check.ts";
 import { isPreferenceName, preferences } from "../preferences.ts";
-import { defineAction } from "./define.ts";
+import { defineAction, NotFound } from "./define.ts";
 
 // Saving one of a member's own display choices. The name must be registered in
 // server/preferences.ts and the value must satisfy that name's schema; what's
@@ -38,6 +40,15 @@ export const savePreference = defineAction({
   input,
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
+    // A preference of a feature still being built is saved only while the
+    // feature is on for the member, so it looks like it doesn't exist.
+    const { feature } = preferences[input.name];
+    if (
+      feature &&
+      !(await isOn(tx, feature, await loadAccess(tx, actor.memberId)))
+    ) {
+      throw new NotFound("That preference");
+    }
     await tx
       .insert(memberPreferences)
       .values({ memberId: actor.memberId, ...input })

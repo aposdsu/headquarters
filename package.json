@@ -34,6 +34,7 @@
     "next": "16.4.5",
     "nodemailer": "^10.6.6",
     "papaparse": "^5.7.2",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "posthog-js": "^1.458.2",
     "posthog-node": "^6.8.4",

@@ -13,6 +13,13 @@ import { cn } from "@/lib/utils";
 import type { AnnouncementView } from "@/server/announcements";
 import { whenText } from "../notifications/notification-row";
 
+/** The "Banner" label's variant for each tone. */
+const BANNER_LABEL = {
+  urgent: "danger",
+  warning: "attention",
+  notice: "accent",
+} as const;
+
 /** "Fri, Mar 19, 9:00 AM" in the chapter's time zone. */
 const postTimeText = (iso: string, timeZone: string) =>
   format(new TZDate(iso, timeZone), "EEE, MMM d, h:mm a");
@@ -27,6 +34,7 @@ export function AnnouncementRow({
   now,
   timeZone,
   brief = false,
+  windows = false,
   menu,
   below,
 }: {
@@ -34,6 +42,8 @@ export function AnnouncementRow({
   now: Date;
   timeZone: string;
   brief?: boolean;
+  /** Manage announcements: also label a banner or pop-up that's still running. */
+  windows?: boolean;
   /** Manage announcements' "…" button, at the end of the name line. */
   menu?: ReactNode;
   /** Buttons under the text. */
@@ -60,11 +70,19 @@ export function AnnouncementRow({
           <p className={TYPE.itemTitle}>{view.poster.name}</p>
           <p className={cn("text-fg-muted", TYPE.small)}>{line}</p>
         </div>
-        {(view.priority === "important" || view.execBoard) && (
-          <span className="flex gap-2 max-md:order-last max-md:mt-2 max-md:w-full">
+        {(view.priority === "important" ||
+          view.execBoard ||
+          (windows && (view.banner?.live || view.popup?.live))) && (
+          <span className="flex flex-wrap gap-2 max-md:order-last max-md:mt-2 max-md:w-full">
             {view.priority === "important" && (
               <StatusLabel variant="attention">Important</StatusLabel>
             )}
+            {windows && view.banner?.live && (
+              <StatusLabel variant={BANNER_LABEL[view.banner.tone]}>
+                Banner
+              </StatusLabel>
+            )}
+            {windows && view.popup?.live && <StatusLabel>Pop-up</StatusLabel>}
             {view.execBoard && <StatusLabel>Exec board</StatusLabel>}
           </span>
         )}

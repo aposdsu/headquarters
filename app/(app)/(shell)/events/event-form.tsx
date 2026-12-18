@@ -47,6 +47,7 @@ import {
   type Reach,
 } from "@/lib/audience";
 import { prepareUpload } from "@/lib/prepare-upload";
+import { parseDuration } from "@/lib/duration";
 import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
 import type { UploadSettings } from "@/lib/uploads";
 import {
@@ -96,10 +97,10 @@ export type EventValues = {
   locations: { text: string; note: string }[];
   description: string;
   attendCredit: CreditValue[];
-  runCredit: CreditValue[];
   driverCredit: CreditValue[];
   organiserId: string;
   chairIds: string[];
+  chairCredits: ChairCreditValue[];
   volunteerChairs: number | null;
   attendanceLimit: number | null;
   signUpsOpen: When | null;
@@ -113,6 +114,22 @@ export type EventValues = {
   offersTypedCode: boolean | null;
 };
 type CreditValue = { requirementId: string; credit: string };
+type ChairCreditValue = CreditValue & { memberId: string };
+
+/**
+ * What extra credit for chairs can be given toward, while the chapter gives
+ * it: every requirement, and each term with the requirements set for it.
+ */
+export type ChairCreditChoices = {
+  requirements: Requirement[];
+  terms: {
+    name: string;
+    startsOn: string;
+    endsOn: string;
+    current: boolean;
+    requirementIds: string[];
+  }[];
+};
 
 /** An account type, group or position "Only some people" can choose. */
 export type AudienceChoice = PickableMember & {
@@ -143,12 +160,6 @@ const LISTS = [
     hint: "The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.",
   },
   {
-    key: "runCredit",
-    label: "Extra credit for running it",
-    optional: true,
-    hint: "The organiser and chairs get this on top of the event's credit when it closes.",
-  },
-  {
     key: "driverCredit",
     label: "Credit for drivers",
     optional: true,
@@ -166,6 +177,43 @@ const NO_CREDIT = "Enter the credit, or 0.";
 const WHOLE_NUMBER = "Enter a whole number, like 2.";
 
 type Row = CreditValue & { key: string };
+type ChairRow = ChairCreditValue & { key: string };
+
+/**
+ * The term a date falls in: the one whose dates include it, or between terms
+ * the current one.
+ */
+const termOn = (terms: ChairCreditChoices["terms"], date: string) =>
+  terms.find((t) => t.startsOn <= date && date <= t.endsOn) ??
+  terms.find((t) => t.current) ??
+  null;
+
+/** Why a requirement can't take chair credit on this date, or null when it can. */
+function chairCreditBlocked(
+  requirement: Requirement,
+  term: ChairCreditChoices["terms"][number] | null,
+) {
+  if (requirement.kind === "percentage") {
+    return "A percentage can't be given as credit";
+  }
+  if (!term?.requirementIds.includes(requirement.id)) {
+    // Placeholder copy, not yet worded by the designer: a date in no term.
+    return term ? `Not set for ${term.name}` : "Not set for this term";
+  }
+  return null;
+}
+
+/** A chair credit row's amount in its requirement's unit, or null when it isn't one. */
+function chairAmount(kind: string | undefined, text: string) {
+  const typed = text.trim();
+  const amount =
+    kind === "hours"
+      ? parseDuration(typed)
+      : /^\d{1,6}$/.test(typed)
+        ? Number(typed)
+        : null;
+  return amount ? amount : null;
+}
 const noChanges = () => () => {};
 type Errors = Record<string, string>;
 
@@ -215,6 +263,8 @@ function check(v: {
   end: When;
   allDay: boolean;
   lists: Record<ListKey, Row[]>;
+  /** Extra credit for chairs, while the chapter gives it. */
+  chairCredit: { rows: ChairRow[]; choices: ChairCreditChoices } | null;
   volunteer: boolean;
   volunteerChairs: string;
   attendanceLimit: string;
@@ -243,6 +293,27 @@ function check(v: {
       if (!row.requirementId)
         errors[`${key}.${i}.requirementId`] = NO_REQUIREMENT;
       if (!row.credit.trim()) errors[`${key}.${i}.credit`] = NO_CREDIT;
+    });
+  }
+  if (v.chairCredit) {
+    const { requirements, terms } = v.chairCredit.choices;
+    const term = termOn(terms, v.start.date);
+    v.chairCredit.rows.forEach((row, i) => {
+      const field = `chairCredits.${i}`;
+      if (!row.memberId) errors[`${field}.memberId`] = "Choose a chair.";
+      const requirement = requirements.find((r) => r.id === row.requirementId);
+      if (!requirement) {
+        errors[`${field}.requirementId`] = NO_REQUIREMENT;
+      } else if (chairCreditBlocked(requirement, term)) {
+        errors[`${field}.requirementId`] =
+          requirement.kind === "percentage"
+            ? // Placeholder copy, not yet worded by the designer.
+              "A percentage can't be given as credit. Choose another requirement."
+            : `${requirement.name} isn't set for ${term?.name ?? "this term"}. Choose another requirement.`;
+      }
+      if (!chairAmount(requirement?.kind, row.credit)) {
+        errors[`${field}.credit`] = "Enter the credit.";
+      }
     });
   }
   if (v.volunteer && !/^[1-9]\d?$/.test(v.volunteerChairs.trim())) {
@@ -308,6 +379,8 @@ type FormProps = {
   findTime: { firstWeek: string; lastWeek: string } | null;
   /** For a saved date of a series: how it repeats and whether it was changed on its own. */
   series: { words: string; changedAlone: boolean; startsAt: number } | null;
+  /** Null while the chapter doesn't give extra credit for chairs. */
+  chairCredit: ChairCreditChoices | null;
 };
 
 /**
@@ -341,6 +414,7 @@ function FormBody({
   defaultEnds,
   findTime,
   series,
+  chairCredit,
   onSaved,
 }: FormProps & { onSaved: () => void }) {
   const router = useRouter();
@@ -363,9 +437,13 @@ function FormBody({
   const [description, setDescription] = useState(initial.description);
   const [lists, setLists] = useState<Record<ListKey, Row[]>>(() => ({
     attendCredit: keyed(initial.attendCredit),
-    runCredit: keyed(initial.runCredit),
     driverCredit: keyed(initial.driverCredit),
   }));
+  const [chairRows, setChairRows] = useState<ChairRow[]>(() =>
+    initial.chairCredits.map((r) => ({ ...r, key: crypto.randomUUID() })),
+  );
+  // Chairs taken off since the form opened whose chair credit went with them.
+  const [goneChairs, setGoneChairs] = useState<string[]>([]);
   const [organiserId, setOrganiserId] = useState<string | null>(
     initial.organiserId,
   );
@@ -436,7 +514,7 @@ function FormBody({
     if (!toFocus.current) return;
     document.getElementById(toFocus.current)?.focus();
     toFocus.current = null;
-  }, [lists]);
+  }, [lists, chairRows]);
 
   // Who can see it and who can sign up, as the form has them now.
   const reach: Reach = useMemo(
@@ -508,6 +586,7 @@ function FormBody({
     end,
     allDay,
     lists,
+    chairCredit: chairCredit && { rows: chairRows, choices: chairCredit },
     volunteer,
     volunteerChairs,
     attendanceLimit,
@@ -548,6 +627,21 @@ function FormBody({
 
   const setRows = (key: ListKey, rows: Row[]) => {
     setLists((all) => ({ ...all, [key]: rows }));
+    setChanged(true);
+  };
+
+  // A chair taken off the event takes their chair credit with them.
+  const changeChairs = (ids: string[]) => {
+    const gone = new Set(chairIds.filter((id) => !ids.includes(id)));
+    const dropped = chairRows.filter((r) => gone.has(r.memberId));
+    if (chairCredit && dropped.length) {
+      setChairRows(chairRows.filter((r) => !gone.has(r.memberId)));
+      const names = dropped.map(
+        (r) => people.find((p) => p.id === r.memberId)?.name ?? "",
+      );
+      setGoneChairs((all) => [...new Set([...all, ...names])]);
+    }
+    setChairIds(ids);
     setChanged(true);
   };
 
@@ -696,10 +790,20 @@ function FormBody({
         })),
       description,
       attendCredit: credit(lists.attendCredit),
-      runCredit: credit(lists.runCredit),
       driverCredit: credit(lists.driverCredit),
       organiserId: organiserId ?? undefined,
       chairIds,
+      ...(chairCredit && {
+        chairCredits: chairRows.map((r) => ({
+          memberId: r.memberId,
+          requirementId: r.requirementId,
+          amount: chairAmount(
+            chairCredit.requirements.find((q) => q.id === r.requirementId)
+              ?.kind,
+            r.credit,
+          )!,
+        })),
+      }),
       volunteerChairs: volunteer ? Number(volunteerChairs) : null,
       attendanceLimit: attendanceLimit.trim() ? Number(attendanceLimit) : null,
       signUpsOpen: signUpsOpen.date ? wall(signUpsOpen) : null,
@@ -1015,6 +1119,21 @@ function FormBody({
                     {errors.attendCredit}
                   </FieldError>
                 )}
+                {chairCredit && (
+                  <ChairCreditList
+                    rows={chairRows}
+                    onChange={(rows) => {
+                      setChairRows(rows);
+                      setChanged(true);
+                    }}
+                    onAdd={(field) => (toFocus.current = field)}
+                    chairs={chosenPeople}
+                    choices={chairCredit}
+                    date={start.date}
+                    gone={goneChairs}
+                    errors={errors}
+                  />
+                )}
               </section>
 
               {checkIn && (
@@ -1165,7 +1284,7 @@ function FormBody({
                   <MemberPicker
                     members={people}
                     chosen={chosenPeople.map((p) => p.id)}
-                    onChange={edit(setChairIds)}
+                    onChange={changeChairs}
                     label="Event chairs"
                     title="Event chairs"
                   />
@@ -1635,6 +1754,187 @@ function CreditList({
         <Plus aria-hidden />
         Add credit
       </Button>
+    </div>
+  );
+}
+
+/** Extra credit for chairs: a chair, a requirement and an amount on each row. */
+function ChairCreditList({
+  rows,
+  onChange,
+  onAdd,
+  chairs,
+  choices,
+  date,
+  gone,
+  errors,
+}: {
+  rows: ChairRow[];
+  onChange: (rows: ChairRow[]) => void;
+  /** Called with the new row's first empty field, to focus it. */
+  onAdd: (fieldId: string) => void;
+  chairs: PickableMember[];
+  choices: ChairCreditChoices;
+  /** The event's date, which decides the term its credit counts toward. */
+  date: string;
+  /** Names of chairs taken off whose chair credit went with them. */
+  gone: string[];
+  errors: Errors;
+}) {
+  const id = useId();
+  const term = termOn(choices.terms, date);
+  const usable = choices.requirements.filter(
+    (r) => !chairCreditBlocked(r, term),
+  );
+  const blocked = choices.requirements.filter((r) =>
+    chairCreditBlocked(r, term),
+  );
+  const requirementOptions = [
+    ...usable.map((r) => ({ value: r.id, label: r.name })),
+    ...blocked.map((r, i) => ({
+      value: r.id,
+      label: r.name,
+      description: chairCreditBlocked(r, term)!,
+      disabled: true,
+      dividerBefore: i === 0 && usable.length > 0,
+    })),
+  ];
+  const chairOptions = chairs.map((c) => ({ value: c.id, label: c.name }));
+  return (
+    <div role="group" aria-labelledby={`${id}-label`}>
+      <p className="font-semibold">
+        <span id={`${id}-label`}>Extra credit for chairs</span>
+        <span className="font-normal text-fg-muted"> (Optional)</span>
+      </p>
+      <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+        Chairs you choose get this on top of their attendance credit when the
+        event closes. Nobody gets it on their own.
+      </p>
+      {chairs.length === 0 ? (
+        <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+          Add chairs under Organiser and chairs first.
+        </p>
+      ) : (
+        rows.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-4 md:gap-2">
+            {rows.map((row, i) => {
+              const requirement = choices.requirements.find(
+                (r) => r.id === row.requirementId,
+              );
+              const chair = chairs.find((c) => c.id === row.memberId);
+              const unit = requirement?.kind === "hours" ? "hours" : "";
+              const field = `chairCredits.${i}`;
+              const who = errors[`${field}.memberId`];
+              const pick = errors[`${field}.requirementId`];
+              const amount = errors[`${field}.credit`];
+              const set = (patch: Partial<ChairRow>) =>
+                onChange(
+                  rows.map((r) => (r.key === row.key ? { ...r, ...patch } : r)),
+                );
+              return (
+                <li key={row.key}>
+                  <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                    <div className="md:w-[160px] md:shrink-0">
+                      <Select
+                        id={`credit-chairCredits-${i}-memberId`}
+                        aria-label="Chair"
+                        value={row.memberId}
+                        onChange={(v) => set({ memberId: v })}
+                        options={chairOptions}
+                        placeholder="Choose a chair"
+                        error={who}
+                      />
+                    </div>
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <Select
+                          id={`credit-chairCredits-${i}-requirementId`}
+                          aria-label="Requirement"
+                          value={row.requirementId}
+                          onChange={(v) => set({ requirementId: v })}
+                          options={requirementOptions}
+                          placeholder="Choose a requirement"
+                          error={pick}
+                        />
+                      </div>
+                      <div className="relative w-[136px] shrink-0">
+                        <input
+                          id={`credit-chairCredits-${i}-credit`}
+                          aria-label="Credit"
+                          aria-invalid={amount ? true : undefined}
+                          value={row.credit}
+                          onChange={(e) => set({ credit: e.target.value })}
+                          inputMode="decimal"
+                          autoComplete="off"
+                          maxLength={20}
+                          className={cn(
+                            fieldClass(amount),
+                            "px-2",
+                            unit && "pr-14",
+                          )}
+                        />
+                        {unit && (
+                          <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted">
+                            {unit}
+                          </span>
+                        )}
+                      </div>
+                      <Button
+                        variant="invisible"
+                        size="icon"
+                        aria-label={
+                          chair && requirement
+                            ? `Remove ${chair.name}'s ${requirement.name} credit`
+                            : "Remove chair credit"
+                        }
+                        onClick={() =>
+                          onChange(rows.filter((r) => r.key !== row.key))
+                        }
+                      >
+                        <X aria-hidden className="text-fg-muted" />
+                      </Button>
+                    </div>
+                  </div>
+                  {(who || pick || amount) && (
+                    <FieldError id={`credit-chairCredits-${i}-error`}>
+                      {[who, pick, amount].filter(Boolean).join(" ")}
+                    </FieldError>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )
+      )}
+      {gone.map((name) => (
+        <p key={name} className={cn("mt-2 text-fg-muted", TYPE.small)}>
+          {name}&apos;s chair credit went with them.
+        </p>
+      ))}
+      {chairs.length > 0 && (
+        <Button
+          variant="invisible"
+          className="mt-2"
+          onClick={() => {
+            const memberId = rows.at(-1)?.memberId ?? "";
+            onAdd(
+              `credit-chairCredits-${rows.length}-${memberId ? "requirementId" : "memberId"}`,
+            );
+            onChange([
+              ...rows,
+              {
+                key: crypto.randomUUID(),
+                memberId,
+                requirementId: "",
+                credit: "",
+              },
+            ]);
+          }}
+        >
+          <Plus aria-hidden />
+          Add chair credit
+        </Button>
+      )}
     </div>
   );
 }

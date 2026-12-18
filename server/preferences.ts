@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { Actor } from "./actions/define.ts";
 import type { Database } from "./db/index.ts";
 import { memberPreferences } from "./db/schema.ts";
+import type { Feature } from "./features/list.ts";
+import { HOME_BLOCK_IDS, isHomeBlockId } from "./home-block-list.ts";
 
 // A member's own display choices that follow them to every device. Each one is
 // one entry below: its name, the zod schema its value must satisfy, and the
@@ -10,13 +12,69 @@ import { memberPreferences } from "./db/schema.ts";
 // (server/actions/preferences.ts) and read with `getPreference`, which only
 // ever reads the signed-in member's own.
 
-/** One registry entry; the default has to satisfy its own schema. */
-function preference<S extends z.ZodType>(schema: S, fallback: z.output<S>) {
-  return { schema, default: fallback };
+/**
+ * One registry entry; the default has to satisfy its own schema. A preference
+ * that belongs to a feature still being built names its switch, and saving it
+ * answers not found while the switch is off. `repair` runs on a stored value
+ * before the schema reads it, for values that name things HQ no longer has.
+ */
+function preference<S extends z.ZodType>(
+  schema: S,
+  fallback: z.output<S>,
+  options: { feature?: Feature; repair?: (stored: unknown) => unknown } = {},
+) {
+  return { schema, default: fallback, ...options };
+}
+
+// The order Home's blocks are in, and the ones the member hid. A block that
+// is in neither is new to HQ and shows after the others, so `order` needn't
+// name every block; at least one block of `order` stays shown.
+const homeBlocks = z
+  .object({
+    order: z.array(z.enum(HOME_BLOCK_IDS)),
+    hidden: z.array(z.enum(HOME_BLOCK_IDS)),
+  })
+  .superRefine(({ order, hidden }, ctx) => {
+    const problem = (path: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [path], message });
+    if (new Set(order).size !== order.length) {
+      problem("order", "Each block can be in the order once.");
+    }
+    if (new Set(hidden).size !== hidden.length) {
+      problem("hidden", "Each block can be hidden once.");
+    }
+    if (hidden.some((id) => !order.includes(id))) {
+      problem("hidden", "A hidden block has to be in the order.");
+    }
+    if (order.every((id) => hidden.includes(id))) {
+      problem("hidden", "Keep at least one block on your home page.");
+    }
+  });
+
+/** A stored home order without the blocks HQ no longer has, each once. */
+function currentBlocks(stored: unknown): unknown {
+  if (typeof stored !== "object" || stored === null) return stored;
+  const keep = (ids: unknown) =>
+    Array.isArray(ids)
+      ? [
+          ...new Set(
+            ids.filter(
+              (id): id is string => typeof id === "string" && isHomeBlockId(id),
+            ),
+          ),
+        ]
+      : ids;
+  const { order, hidden } = stored as Record<string, unknown>;
+  return { order: keep(order), hidden: keep(hidden) };
 }
 
 export const preferences = {
   "shared-files-view": preference(z.enum(["list", "icons"]), "list"),
+  "home-blocks": preference(
+    homeBlocks,
+    { order: [...HOME_BLOCK_IDS], hidden: [] },
+    { feature: "home-page", repair: currentBlocks },
+  ),
 };
 
 export type PreferenceName = keyof typeof preferences;
@@ -48,8 +106,14 @@ export async function getPreference<N extends PreferenceName>(
         eq(memberPreferences.name, name),
       ),
     );
-  const entry: { schema: z.ZodType; default: unknown } = preferences[name];
-  const parsed = row && entry.schema.safeParse(row.value);
+  const entry: {
+    schema: z.ZodType;
+    default: unknown;
+    repair?: (stored: unknown) => unknown;
+  } = preferences[name];
+  const parsed =
+    row &&
+    entry.schema.safeParse(entry.repair ? entry.repair(row.value) : row.value);
   // The registry ties each name to its schema's output; TypeScript can't
   // follow that through a generic name.
   return (parsed?.success ? parsed.data : entry.default) as PreferenceValue<N>;
