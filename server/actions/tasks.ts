@@ -12,6 +12,7 @@ import {
 import { reachedMembers } from "../audience.ts";
 import { currentTerm } from "../requirements.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { notifyTaskAdded } from "../task-notices.ts";
 import { transitionsOn } from "../transitions.ts";
 import {
   closesOn,
@@ -144,6 +145,11 @@ export const createTask = defineAction({
       createdByMemberId: actor.memberId,
     });
     await saveAudience(tx, id, input.audience);
+    await notifyTaskAdded(
+      tx,
+      { id, title: input.title, dueOn: input.dueOn, how: input.how },
+      await reachedMembers(tx, input.audience, input.termId),
+    );
     return { id, title: input.title, created: true };
   },
   audit: (_input, task) =>
@@ -165,14 +171,35 @@ export const updateTask = defineAction({
   run: async ({ tx, input }) => {
     await needTerm(tx, input.termId);
     await refuseDuesTask(tx, input.id);
+    const [before] = await tx
+      .select({ termId: tasks.termId })
+      .from(tasks)
+      .where(eq(tasks.id, input.id));
+    if (!before) throw new NotFound("That task");
+    const reachedBefore = new Set(
+      await reachedMembers(tx, await loadAudience(tx, input.id), before.termId),
+    );
     const [task] = await tx
       .update(tasks)
       .set(columns(input))
       .where(and(eq(tasks.id, input.id), ne(tasks.how, "transition")))
-      .returning({ id: tasks.id, title: tasks.title });
+      .returning({
+        id: tasks.id,
+        title: tasks.title,
+        dueOn: tasks.dueOn,
+        how: tasks.how,
+      });
     if (!task) throw new NotFound("That task");
     await saveAudience(tx, task.id, input.audience);
-    return task;
+    // Only the members the change adds are told; the rest were told before.
+    await notifyTaskAdded(
+      tx,
+      task,
+      (await reachedMembers(tx, input.audience, input.termId)).filter(
+        (id) => !reachedBefore.has(id),
+      ),
+    );
+    return { id: task.id, title: task.title };
   },
   audit: (_input, task) => ({
     summary: "Changed a task",
