@@ -2,9 +2,11 @@ import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import { canSeeCalendar, type AudienceRow } from "./audience.ts";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "./calendars.ts";
 import { now } from "./clock.ts";
+import { closeState } from "./closing.ts";
 import type { Database } from "./db/index.ts";
 import {
   calendars,
+  eventAttendanceDecisions,
   eventChairs,
   eventCredits,
   events,
@@ -32,6 +34,8 @@ import { currentTerm } from "./requirements.ts";
 
 export type Show = "all" | "signed-up" | "fits";
 
+export type Attendance = "attended" | "excused" | "didnt-attend";
+
 export type ChapterEntry = {
   kind: "chapter";
   eventId: string;
@@ -43,6 +47,12 @@ export type ChapterEntry = {
   /** One of the eight calendar colors. */
   color: string;
   signedUp: boolean;
+  cancelledAt: Date | null;
+  /**
+   * What closing said of a past sign-up; null until the event is closed, which
+   * a close waiting for its second approval isn't yet.
+   */
+  attendance: Attendance | null;
   /** A copy of it is in their Google Calendar. */
   inGoogleCalendar: boolean;
   /** It overlaps a busy Google event that isn't its own copy. */
@@ -247,6 +257,50 @@ async function theirs(db: Database, memberId: string, eventIds: string[]) {
 }
 
 /**
+ * What closing said of each event the member signed up for, among those that
+ * are closed: an open one, or one waiting for approval, says nothing.
+ */
+async function attendanceAt(
+  db: Database,
+  memberId: string,
+  rows: EventRow[],
+  signedUp: Set<string>,
+): Promise<Map<string, Attendance>> {
+  const ids = rows
+    .filter(
+      (e) => signedUp.has(e.id) && !e.cancelledAt && closeState(e) === "closed",
+    )
+    .map((e) => e.id);
+  if (ids.length === 0) return new Map();
+  const decisions = await db
+    .select({
+      eventId: eventAttendanceDecisions.eventId,
+      decision: eventAttendanceDecisions.decision,
+    })
+    .from(eventAttendanceDecisions)
+    .where(
+      and(
+        eq(eventAttendanceDecisions.memberId, memberId),
+        inArray(eventAttendanceDecisions.eventId, ids),
+      ),
+    );
+  const decided = new Map(decisions.map((d) => [d.eventId, d.decision]));
+  return new Map(
+    ids.map((id) => {
+      const decision = decided.get(id);
+      return [
+        id,
+        decision === "approved"
+          ? "attended"
+          : decision === "excused"
+            ? "excused"
+            : "didnt-attend",
+      ];
+    }),
+  );
+}
+
+/**
  * Upcoming events still on, open and with room left, that the member may sign
  * up for, isn't signed up for, and that don't clash with their busy Google
  * events.
@@ -385,6 +439,8 @@ export async function loadCalendarView(
     ...new Set([...inPeriod, ...upcoming].map((e) => e.id)),
   ]);
 
+  const attendance = await attendanceAt(db, memberId, inPeriod, mine.signedUp);
+
   const reading = await isOn(db, "calendar-reading", access);
   const own = reading
     ? await loadOwnEvents(db, memberId, { from, to }, deps)
@@ -434,7 +490,10 @@ export async function loadCalendarView(
       },
       at,
     ).state;
-    const clashing = firstClash(googleEvents, span(e), memberId);
+    // A cancelled event takes no time and offers nothing to do.
+    const clashing = e.cancelledAt
+      ? undefined
+      : firstClash(googleEvents, span(e), memberId);
     return {
       kind: "chapter",
       eventId: e.id,
@@ -445,6 +504,8 @@ export async function loadCalendarView(
       calendarId: e.calendarId,
       color: e.color,
       signedUp,
+      cancelledAt: e.cancelledAt,
+      attendance: attendance.get(e.id) ?? null,
       inGoogleCalendar: own.length > 0,
       clash: !!clashing,
       clashWith: clashing
@@ -455,7 +516,7 @@ export async function loadCalendarView(
       spotsTaken: e.spotsTaken,
       attendanceLimit: e.attendanceLimit,
       action:
-        window !== "open"
+        e.cancelledAt || window !== "open"
           ? null
           : signedUp
             ? "cancel"
