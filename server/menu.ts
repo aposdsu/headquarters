@@ -201,6 +201,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/group-email",
         icon: "mail",
         anyOf: ["email-a-group"],
+        feature: "group-email",
       },
       {
         label: "Manage announcements",

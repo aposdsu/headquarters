@@ -123,6 +123,7 @@ export const config = {
     "/store/:path*",
     "/files/:path*",
     "/leaderboards/:path*",
+    "/group-email/:path*",
     "/tasks/:path+",
   ],
 };

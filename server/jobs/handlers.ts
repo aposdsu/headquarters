@@ -26,6 +26,7 @@ import {
   sendTwoStepCodeEmail,
   TWO_STEP_CODE_KIND,
 } from "../email/two-step-code.ts";
+import { groupEmailHandlers } from "../email/group-email.ts";
 import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "../invitations.ts";
 import {
   CHANGED_KIND,
@@ -81,6 +82,8 @@ export const handlers: Handlers = {
   [CHANGED_KIND]: sendChangedEmail(),
   // An event was cancelled: one email to each member signed up.
   [EVENT_CANCELLED_KIND]: sendEventCancelledEmails(),
+  // An officer's email to a chosen group: each member's own copy.
+  ...groupEmailHandlers(),
   // 30 minutes after a batch of email: read Gmail's failure notices.
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.
