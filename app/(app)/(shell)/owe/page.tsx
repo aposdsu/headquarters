@@ -1,7 +1,12 @@
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { getWhatIOwe, historyStart, treasurerName } from "@/server/dues";
+import {
+  getWhatIOwe,
+  historyStart,
+  treasurerName,
+  unpaid,
+} from "@/server/dues";
 import { requireFeature } from "@/server/features/page";
 import { getRequestActor } from "@/server/request";
 import { getVenmoAccount, listUnpaidOrders } from "@/server/store";
@@ -35,6 +40,7 @@ export default async function WhatIOwePage() {
   ]);
   const today = chapterToday(settings.timeZone);
   const owes = account.owedCents > 0;
+  const lateFee = unpaid(account).some((c) => c.kind === "late-fee");
 
   return (
     <Page title="What I owe" width="list">
@@ -45,7 +51,7 @@ export default async function WhatIOwePage() {
             others={storeOrderRows(orders, { member: true, venmo: !!venmo })}
             today={today}
           />
-          {owes && <HowToPayLine treasurer={treasurer} />}
+          {owes && <HowToPayLine treasurer={treasurer} lateFee={lateFee} />}
           <div className="mt-4 md:mt-6">
             <HistoryBox account={account} from={from} />
           </div>
@@ -55,6 +61,7 @@ export default async function WhatIOwePage() {
             <HowToPay
               owedCents={account.owedCents}
               treasurer={treasurer}
+              lateFee={lateFee}
               venmo={venmo}
             />
           </div>
