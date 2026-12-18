@@ -27,7 +27,7 @@
   var CH = { title: 'Settings', nav: 'chapter', home: 'chapter', groups: [
     ['general', 'General', 'settings', 'ch-general'], ['menu', 'Menu', 'panel-left', 'ch-menu'],
     ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'profile-fields'],
-    ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['events', 'Events', 'calendar-check', 'ch-events'], ['google', 'Google connection', 'link-2', 'ch-google']] };
+    ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['events', 'Events', 'calendar-check', 'ch-events'], ['positions', 'Treasurer and President', 'briefcase', 'ch-positions'], ['google', 'Google connection', 'link-2', 'ch-google']] };
   var SYS = { title: 'Settings', nav: 'sysset', home: 'sysset', sys: true, groups: [['alerts', 'Alerts', 'bell', 'ss-alerts'], ['uploads', 'Uploads', 'image', 'ss-uploads'], ['twostep', 'Two-step sign-in', 'key-round', 'ss-twostep']] };
   window.CH_GROUPS = CH.groups; // members.js, remaining.js and requirements.js draw their Chapter settings sub-navigation from this
   // A group shows only to people with its permission: o.only / st.only (group labels, e.g. ['Terms']) keeps just those.
@@ -78,7 +78,7 @@
   }
 
   /* ================= Chapter settings ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
   window.CH_SUM = CH_SUM; // settings.js lists the Chapter group on phones with these
   // /chapter and /chapter/... redirect to /settings and /settings/chapter/... : on phones, the Settings list (You, then Chapter).
   S.chapterSettings = function (ctx, st) {
@@ -342,10 +342,19 @@
     var sec = function (t, inner, first) { return '<div class="form-section' + (first ? ' ad-first' : '') + '"><h3 class="t-section">' + t + '</h3>' + inner + '</div>'; };
     var late = has('late') ? '<div class="warn-line">' + I('circle-alert', 16) + '<span>Cancelling an event that has started takes back every credit it gave, from closing, chairs and linked events.</span></div>' : '';
     var all = st.closeTo === 'all';
+    // While Ask me first is ticked: how long a spot is held, and the waking hours it counts in (2026-12-17). st.err: hold | wake
+    var wakeErr = st.err === 'wake';
+    var qpick = function (name, v, bad) { return '<span class="tp-a"><button type="button" class="inp select selbtn tp-q' + (bad ? ' error' : '') + '" aria-haspopup="listbox" aria-expanded="false" aria-label="' + name + ', ' + v + '"><span class="v"><span class="vt tnum">' + v + '</span></span>' + I('chevron-down', 16) + '</button></span>'; };
+    var hold = has('ask') ? '<div class="ck-sub">' +
+      U.field({ label: 'Hold a spot for', hint: 'How long someone who chose Ask me first has to accept a spot, from 1 to 48 hours. Only waking hours count.',
+        input: U.duration({ value: st.err === 'hold' ? '72h' : '3h', w: 120, aria: 'Hold a spot for', err: st.err === 'hold' ? 'Enter a hold from 1 to 48 hours.' : null }) }) +
+      '<fieldset class="field ck-wake"><legend class="f-label"><span>Waking hours</span></legend><div class="f-hint">HQ offers held spots and counts their time only between these hours, in the chapter’s time zone, so nobody is woken up to answer.</div>' +
+        '<div class="wake">' + qpick('Waking hours start', wakeErr ? '10:00 PM' : '8:00 AM') + '<span class="wake-end"><span>to</span>' + qpick('Waking hours end', wakeErr ? '8:00 AM' : '10:00 PM', wakeErr) + '</span></div>' +
+        (wakeErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter an end time after the start time.</span></div>' : '') + '</fieldset></div>' : '';
     var form = sec('Editing and cancelling', ck('edit', 'Chairs can edit their events', 'The organiser and chairs of an event can change it, cancel it and delete it, even without edit access to its calendar. Off: only the calendar’s editors can.') +
         ck('late', 'Events can be cancelled after they start', 'Off: an event can be cancelled only before it starts.', late), true) +
       sec('Credit', ck('chair', 'Extra credit for chairs', 'On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It’s given when the event closes, never on its own.')) +
-      sec('Waiting lists', ck('ask', 'Members can choose “Ask me first”', 'Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and anyone who chose Ask me first has 3 hours to take the spot, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups close, everyone is moved in at once.')) +
+      sec('Waiting lists', ck('ask', 'Members can choose “Ask me first”', 'Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for the time set below. In the last 3 hours before sign-ups close, everyone is moved in at once.', hold)) +
       sec('Closing events', '<div class="field"><div class="f-label">Who gets the Close task</div><div class="radios">' +
           U.radio(!all, 'The event’s organiser and chairs', 'Others who can close events still can, from the Closing queue.', 'rs:' + R + ':closeTo:org') +
           U.radio(all, 'Everyone who can close the event', 'Each of them gets the task, and it’s done for everyone once one of them closes the event.', 'rs:' + R + ':closeTo:all') + '</div></div>' +
@@ -365,6 +374,20 @@
     return frame(ctx, CH, 'events', 'Events', '<p class="set-lead ad-lead">Rules for every event in the chapter.</p><div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast });
   };
   S.chMoney = function (ctx, st) { return S.chapterGroup(ctx, { group: 'Money', toast: (st || {}).toast }); };
+
+  /* ================= Treasurer and President (2026-12-17): the setup step's two position selects, after setup ================= */
+  // st.president: the chosen position's name, or none ; st.none: the chapter has no positions yet
+  S.chPositions = function (ctx, st) {
+    st = st || {};
+    var w = ctx.size === 'phone' ? '' : 'max-width:320px';
+    var body = st.none ? U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' })
+      : '<p class="set-lead ad-lead">The executive board is marked on its group, in <a href="#" data-go="groups">Groups and positions</a>.</p><div class="form ad-form">' +
+        U.field({ label: 'Treasurer', hint: 'This position manages dues and fees.', inp: { value: 'Treasurer', select: true, style: w } }) +
+        U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: st.president || 'Not chosen', select: true, style: w } }) +
+        '<p class="t-small muted" style="margin-top:16px">Changing the Treasurer doesn’t change anyone’s permissions. Change those in <a href="#" data-go="permissions">Permissions</a>.</p></div>';
+    var b = st.none ? {} : saveBtns(ctx, 'Save changes', 'Saving…', false, 'chapter');
+    return frame(ctx, CH, 'positions', 'Treasurer and President', body, { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
+  };
 
   /* ================= Google connection ================= */
   // st.send, st.cal: connected | broken | none | connecting ; st.flash: wrong | cancelled
@@ -1041,7 +1064,7 @@
   }, true);
   window.ADMIN_SF = { twelve: SF_TWELVE };
 
-  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-google': 'chGoogle',
+  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions', 'ch-google': 'chGoogle',
     'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();
