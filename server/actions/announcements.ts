@@ -5,7 +5,8 @@ import {
   PRIORITIES,
   type AnnouncementAudience,
 } from "../../lib/announcements.ts";
-import { audienceMembers, mayRead, readerOf } from "../announcements.ts";
+import { audienceMembers } from "../announcements.ts";
+import { reachesMember } from "../audience.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -21,6 +22,7 @@ import { getQStash } from "../jobs/qstash.ts";
 import { rescheduleJob, scheduleJob } from "../jobs/schedule.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { sendNotification } from "../notifications/send.ts";
+import { loadAccess } from "../permissions/check.ts";
 import {
   removeStoredFileAfterCommit,
   type StoredFile,
@@ -173,7 +175,7 @@ async function managed(tx: Database, actor: Actor, id: string) {
   if (!row) throw new NotFound("That announcement");
   if (
     row.postedBy !== actor.memberId &&
-    !mayRead(await readerOf(tx, actor.memberId), row.audience)
+    !reachesMember(await loadAccess(tx, actor.memberId), row.audience)
   ) {
     throw new NotFound("That announcement");
   }

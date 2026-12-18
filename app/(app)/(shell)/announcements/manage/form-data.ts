@@ -1,11 +1,11 @@
 import { asc, isNull } from "drizzle-orm";
 import type { PickableMember } from "@/components/member-picker";
 import { audienceMembers } from "@/server/announcements";
+import { loadReach } from "@/server/audience";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { now } from "@/server/clock";
 import type { Database } from "@/server/db";
 import { accountTypes } from "@/server/db/schema";
-import { audienceReach } from "@/server/events";
 import { loadChoices } from "@/server/free-time";
 import { pickerMembers } from "@/server/groups";
 import type { Access } from "@/server/permissions/check";
@@ -33,7 +33,7 @@ export async function loadFormData(db: Database, access: Access) {
         .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name)),
       loadChoices(db),
       profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
-      audienceReach(db, term?.id ?? null),
+      loadReach(db, term?.id ?? null),
       audienceMembers(db, { kind: "everyone" }),
       audienceMembers(db, { kind: "executive-board" }),
       getUploadSettings(db),

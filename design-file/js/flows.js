@@ -142,7 +142,7 @@
         { label: 'Not connected to Google Calendar', from: 'ev', act: 'Signs up', steps: [st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'none' }, 'Add to calendar', null, 'Taps <b>Add to calendar</b>', 'Add to calendar', M), st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'none', overlay: 'addcal' }, 'Google, Apple or another app', null, null, null, M)] },
         { label: 'The event is full', from: 'ev', act: 'Opens a full event', steps: [
           st('event', { id: 'e2' }, 'Full', null, 'Taps <b>Join waiting list</b>', 'Join waiting list', M),
-          st('event', { id: 'e2', overlay: 'waitsheet', ask: true }, 'Join the waiting list', '“Ask me first” chosen, so a spot that opens is held for them.', 'Taps <b>Join waiting list</b>', 'Join waiting list', { role: 'member', hitLast: true }),
+          st('event', { id: 'e2', overlay: 'waitsheet', choose: true, ask: true }, 'Join the waiting list', '“Ask me first” chosen, so a spot that opens is held for them.', 'Taps <b>Join waiting list</b>', 'Join waiting list', { role: 'member', hitLast: true }),
           st('event', { id: 'e2', my: 'waiting' }, 'On the waiting list', '4th in line, so 4 are waiting now.', 'Moves up the line; a spot opens and they’re notified', null, M),
           st('event', { id: 'e2', my: 'held' }, 'Spot held for them', 'The spot that opened. Held until 10:00 AM Thu, Mar 18, before sign-ups lock at 5:00 PM.', 'Taps <b>Accept spot</b>', 'Accept spot', M),
           st('event', { id: 'e2', my: 'signed', calPR: true, gcal: 'auto' }, 'Signed up', null, null, null, M)] },

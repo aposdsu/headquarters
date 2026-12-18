@@ -29,17 +29,26 @@ export async function termsFrom(db: Database, termId: string): Promise<Term[]> {
 }
 
 /**
+ * The term whose dates include today in the chapter's time zone, as a
+ * member's access is read; null between terms.
+ */
+export async function termIncludingToday(db: Database): Promise<Term | null> {
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const [dated] = await db
+    .select({ id: terms.id, name: terms.name })
+    .from(terms)
+    .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
+  return dated ?? null;
+}
+
+/**
  * "This term" for screens that show or set something per term (a member's
  * status on the roster): the term whose dates include today in the chapter's
  * time zone, as the permission check uses, or between terms the one marked
  * current. Null when the chapter has neither.
  */
 export async function termForToday(db: Database): Promise<Term | null> {
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const [dated] = await db
-    .select({ id: terms.id, name: terms.name })
-    .from(terms)
-    .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
+  const dated = await termIncludingToday(db);
   if (dated) return dated;
   const [current] = await db
     .select({ id: terms.id, name: terms.name })

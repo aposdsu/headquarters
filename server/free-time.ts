@@ -1,52 +1,36 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, addMinutes, format } from "date-fns";
-import {
-  and,
-  asc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  lte,
-  notExists,
-} from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, notExists } from "drizzle-orm";
 import { z } from "zod";
+import type { Audience } from "../lib/audience.ts";
 import { FIRST_HOUR, heatStep, SLOTS } from "../lib/heat.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
+import { reachedMembers } from "./audience.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
   groups,
   hiddenGoogleCalendars,
-  memberAccountTypes,
   memberBusyTimes,
   members,
-  positionHolders,
   positions,
   signInMethods,
-  terms,
 } from "./db/schema.ts";
 import { BUSY_WEEKS } from "./google/busy-times.ts";
 import { CALENDAR_PROVIDER } from "./google/member-calendar.ts";
 import { isOn } from "./features/check.ts";
 import { can, loadAccess } from "./permissions/check.ts";
+import { termIncludingToday } from "./terms.ts";
 
 // The free-time heat map: for each half hour of
 // a week, how many of the chosen people are free, from those who connected a
 // Google Calendar. Counts only: nothing here returns a member or an event.
 
 export { heatStep, SLOTS };
-
-export type Audience = {
-  accountTypeIds: string[];
-  groupIds: string[];
-  positionIds: string[];
-};
+export type { Audience };
 
 export type Choices = {
   accountTypes: { id: string; name: string }[];
@@ -80,53 +64,16 @@ export async function loadChoices(db: Database): Promise<Choices> {
   return { accountTypes: types, groups: allGroups, positions: allPositions };
 }
 
-/**
- * The members the choices reach today: those with a chosen account type,
- * those holding any position in a chosen group, and those holding a chosen
- * position, each as of the term that includes today (like the permission
- * check). A member reached more than one way counts once.
- */
+/** The members the choices reach in the term that includes today, each once. */
 export async function resolveAudience(
   db: Database,
   audience: Audience,
 ): Promise<string[]> {
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
-  const found = new Set<string>();
-  if (audience.accountTypeIds.length) {
-    const rows = await db
-      .select({ id: memberAccountTypes.memberId })
-      .from(memberAccountTypes)
-      .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
-      .where(
-        and(
-          termToday,
-          inArray(memberAccountTypes.accountTypeId, audience.accountTypeIds),
-        ),
-      );
-    for (const r of rows) found.add(r.id);
-  }
-  if (audience.groupIds.length || audience.positionIds.length) {
-    const rows = await db
-      .select({
-        id: positionHolders.memberId,
-        positionId: positionHolders.positionId,
-        groupId: positions.groupId,
-      })
-      .from(positionHolders)
-      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-      .innerJoin(terms, eq(terms.id, positionHolders.termId))
-      .where(and(termToday, isNull(positions.deletedAt)));
-    for (const r of rows) {
-      if (
-        audience.groupIds.includes(r.groupId) ||
-        audience.positionIds.includes(r.positionId)
-      ) {
-        found.add(r.id);
-      }
-    }
-  }
-  return [...found];
+  return reachedMembers(
+    db,
+    audience,
+    (await termIncludingToday(db))?.id ?? null,
+  );
 }
 
 /** One half hour of the map: when it starts, and how many people are free (null once it has passed). */

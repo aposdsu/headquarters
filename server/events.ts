@@ -1,6 +1,5 @@
 import { TZDate } from "@date-fns/tz";
 import { and, asc, count, eq, inArray, isNull, max } from "drizzle-orm";
-import { type Reach } from "../lib/audience.ts";
 import {
   checkInClosesAt,
   checkInOpensAt,
@@ -11,6 +10,7 @@ import { linkKind, type LinkKind } from "../lib/locations.ts";
 import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
+import { reachesMember } from "./audience.ts";
 import type { Database } from "./db/index.ts";
 import {
   calendars,
@@ -20,10 +20,7 @@ import {
   events,
   eventSeries,
   eventSignUps,
-  memberAccountTypes,
   members,
-  positionHolders,
-  positions,
   requirements,
   storedFiles,
   type EventAudience,
@@ -306,16 +303,6 @@ export function isFull(
   );
 }
 
-/** Whether a member's account type, a group or a position this term is in the audience. */
-export function inAudience(access: Access, audience: EventAudience): boolean {
-  return (
-    (!!access.accountTypeId &&
-      audience.accountTypeIds.includes(access.accountTypeId)) ||
-    access.groupIds.some((id) => audience.groupIds.includes(id)) ||
-    access.positionIds.some((id) => audience.positionIds.includes(id))
-  );
-}
-
 /**
  * Whether the member may see the event at all. Those who run it, and anyone
  * who can create events, always can.
@@ -327,7 +314,7 @@ export function canSeeEvent(
   return (
     event.whoCanSee === "everyone" ||
     canEditEvent(access, event) ||
-    inAudience(access, event.whoCanSee)
+    reachesMember(access, event.whoCanSee)
   );
 }
 
@@ -345,60 +332,8 @@ export function mayJoinEvent(
   return (
     event.organiserId === access.memberId ||
     event.chairIds.includes(access.memberId) ||
-    inAudience(access, event.whoCanSignUp)
+    reachesMember(access, event.whoCanSignUp)
   );
-}
-
-/**
- * Who each account type, group and position reaches today: a member's own
- * account type this term, and the positions (and their groups) they hold
- * this term.
- */
-export async function audienceReach(
-  db: Database,
-  termId: string | null,
-): Promise<Reach> {
-  const reach: Reach = { members: new Map(), groupOf: new Map() };
-  const add = (key: string, memberId: string) =>
-    reach.members.set(key, (reach.members.get(key) ?? new Set()).add(memberId));
-  // One after another: inside a transaction they share one connection.
-  const typed = termId
-    ? await db
-        .select({
-          memberId: memberAccountTypes.memberId,
-          accountTypeId: memberAccountTypes.accountTypeId,
-        })
-        .from(memberAccountTypes)
-        .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
-        .where(
-          and(eq(memberAccountTypes.termId, termId), isNull(members.removedAt)),
-        )
-    : [];
-  const held = termId
-    ? await db
-        .select({
-          memberId: positionHolders.memberId,
-          positionId: positionHolders.positionId,
-        })
-        .from(positionHolders)
-        .innerJoin(members, eq(members.id, positionHolders.memberId))
-        .where(
-          and(eq(positionHolders.termId, termId), isNull(members.removedAt)),
-        )
-    : [];
-  const all = await db
-    .select({ id: positions.id, groupId: positions.groupId })
-    .from(positions)
-    .where(isNull(positions.deletedAt));
-  for (const p of all) reach.groupOf.set(p.id, p.groupId);
-  for (const t of typed) add(`account-type:${t.accountTypeId}`, t.memberId);
-  for (const h of held) {
-    const group = reach.groupOf.get(h.positionId);
-    if (!group) continue;
-    add(`position:${h.positionId}`, h.memberId);
-    add(`group:${group}`, h.memberId);
-  }
-  return reach;
 }
 
 /** Whether there's room for one more volunteer chair. */

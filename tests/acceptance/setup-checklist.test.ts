@@ -564,6 +564,7 @@ describe("finishing", () => {
     const { term, board, money } = await w.ready();
     const organiser = await w.role("Event organiser");
     const chair = await w.role("Chair");
+    expect(chair.permissions).toContain("create-events");
     const before = await w.auditCount();
 
     await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
@@ -586,7 +587,12 @@ describe("finishing", () => {
     ]);
     expect((await w.permissionsState()).grants).toHaveLength(3);
     expect(await w.role("Event organiser")).toEqual(organiser);
-    expect(await w.role("Chair")).toEqual(chair);
+    // Chair is the one starter role finishing touches: it loses Create events
+    // and keeps what else it had.
+    expect((await w.role("Chair")).id).toBe(chair.id);
+    expect((await w.role("Chair")).permissions.sort()).toEqual(
+      chair.permissions.filter((p) => p !== "create-events").sort(),
+    );
     expect(organiser.permissions).toContain("create-events");
 
     const finished = (await w.progress()).finished!;
@@ -793,5 +799,195 @@ describe("finishing", () => {
       "select value from chapter_settings where name = 'treasurerPositionId'",
     );
     expect(rows).toEqual([{ value: seedPositions.treasurer.id }]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe("the starter Chair role", () => {
+  const TASKS_AND_ANNOUNCEMENTS = ["create-tasks", "post-announcements"];
+
+  async function chairWorld() {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const setup = await load("@root/server/setup.ts");
+    const list = await load("@root/server/permissions/list.ts");
+    const chairId = () => setup.chairRoleId(w.db) as Promise<string | null>;
+    const roles = async () =>
+      (await w.db.select().from(w.s.roles)) as { id: string; name: string }[];
+    const named = async (prefix: string) =>
+      (await roles()).filter((r) => r.name.startsWith(prefix));
+    const audits = async (action: string) =>
+      (await w.db
+        .select()
+        .from(w.s.auditLog)
+        .where(eq(w.s.auditLog.action, action))) as Record<string, unknown>[];
+    const dropChair = async () =>
+      w.db.delete(w.s.roles).where(eq(w.s.roles.name, "Chair"));
+    /** A chapter that finished setup before the Chair role was recorded. */
+    const finishedEarlier = async () => {
+      await w.ready();
+      await w.insert(w.s.chapterSettings, {
+        name: "setupFinishedAt",
+        value: NOW.toISOString(),
+      });
+      expect(await chairId()).toBeNull();
+    };
+    const addChair = () =>
+      w.actions.addChairRoleAsSystemAdmin(w.db, {}) as Promise<{
+        ok: boolean;
+        data: { added: boolean };
+      }>;
+    return {
+      ...w,
+      list,
+      chairId,
+      roles,
+      named,
+      audits,
+      dropChair,
+      finishedEarlier,
+      addChair,
+    };
+  }
+
+  it("Confirm the starter Chair role is made of exactly Create tasks and Post announcements", async () => {
+    const { defaultPermissions } = await load(
+      "@root/server/permissions/list.ts",
+    );
+    expect([...defaultPermissions("chair")].sort()).toEqual(
+      TASKS_AND_ANNOUNCEMENTS,
+    );
+  });
+
+  it("Confirm finishing setup keeps the one Chair role, holding exactly Create tasks and Post announcements, granted to nobody, and remembers it", async () => {
+    const w = await chairWorld();
+    const { term } = await w.ready();
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    const chair = await w.role("Chair");
+    expect([...chair.permissions].sort()).toEqual(TASKS_AND_ANNOUNCEMENTS);
+    expect(chair.grantCount).toBe(0);
+    expect(await w.chairId()).toBe(chair.id);
+    expect(await w.named("Chair")).toHaveLength(1);
+    expect((await w.grantedTo(term.id)).join("\n")).not.toContain("Chair");
+  });
+
+  it("Confirm finishing setup in a database with no role named Chair makes one with exactly Create tasks and Post announcements", async () => {
+    const w = await chairWorld();
+    await w.ready();
+    await w.dropChair();
+    const before = await w.auditCount();
+
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    const chair = await w.role("Chair");
+    expect([...chair.permissions].sort()).toEqual(TASKS_AND_ANNOUNCEMENTS);
+    expect(chair.grantCount).toBe(0);
+    expect(await w.chairId()).toBe(chair.id);
+    expect(await w.named("Chair")).toHaveLength(1);
+    expect(await w.auditCount()).toBe(before + 1);
+    expect(await w.audits("setup.finish")).toHaveLength(1);
+  });
+
+  it("Confirm the Chair role is still found after an admin renames it, and not found after it is deleted", async () => {
+    const w = await chairWorld();
+    await w.ready();
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+    const chair = await w.role("Chair");
+
+    await w.ok(
+      w.roleActions.updateRole(w.db, w.actor, {
+        roleId: chair.id,
+        name: "Committee chair",
+        permissions: chair.permissions,
+      }),
+    );
+    expect(await w.chairId()).toBe(chair.id);
+
+    await w.ok(w.roleActions.deleteRole(w.db, w.actor, { roleId: chair.id }));
+    expect(await w.chairId()).toBeNull();
+
+    // The saved id is not cleared by the delete, so nothing makes a new one.
+    expect((await w.addChair()).data.added).toBe(false);
+    expect(await w.named("Chair")).toHaveLength(0);
+  });
+
+  it("Confirm a chapter set up earlier gets its Chair role saved, loses Create events from it and gets one system-admin audit entry, once", async () => {
+    const w = await chairWorld();
+    await w.finishedEarlier();
+    const chair = await w.role("Chair");
+    expect(chair.permissions).toContain("create-events");
+    const others = chair.permissions
+      .filter((p) => p !== "create-events")
+      .sort();
+
+    const r = await w.addChair();
+    expect(r).toMatchObject({ ok: true, data: { added: true } });
+
+    expect(await w.chairId()).toBe(chair.id);
+    const after = await w.role("Chair");
+    expect(after.id).toBe(chair.id);
+    expect([...after.permissions].sort()).toEqual(others);
+    expect(after.permissions).not.toContain("create-events");
+    expect(await w.named("Chair")).toHaveLength(1);
+    const entries = await w.audits("setup.add-chair-role");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      actorKind: "system-admin",
+      summary: "Added the starter Chair role",
+      recordType: "role",
+      recordId: chair.id,
+      recordName: "Chair",
+    });
+
+    // Running it again, or finishing again, adds nothing.
+    const total = await w.auditCount();
+    expect(await w.addChair()).toMatchObject({
+      ok: true,
+      data: { added: false },
+    });
+    await w.actions.finishSetup(w.db, w.actor, {});
+    expect(await w.auditCount()).toBe(total);
+    expect(await w.named("Chair")).toHaveLength(1);
+    expect(await w.chairId()).toBe(chair.id);
+  });
+
+  it("Confirm a chapter set up earlier with no role named Chair gets one made, holding exactly Create tasks and Post announcements", async () => {
+    const w = await chairWorld();
+    await w.finishedEarlier();
+    await w.dropChair();
+
+    expect(await w.addChair()).toMatchObject({
+      ok: true,
+      data: { added: true },
+    });
+
+    const chair = await w.role("Chair");
+    expect([...chair.permissions].sort()).toEqual(TASKS_AND_ANNOUNCEMENTS);
+    expect(chair.grantCount).toBe(0);
+    expect(await w.chairId()).toBe(chair.id);
+    const entries = await w.audits("setup.add-chair-role");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      recordId: chair.id,
+      recordName: "Chair",
+    });
+  });
+
+  it("Confirm adding the Chair role does nothing before setup has finished", async () => {
+    const w = await chairWorld();
+    await w.ready();
+    const chair = await w.role("Chair");
+    const before = await w.auditCount();
+
+    expect(await w.addChair()).toMatchObject({
+      ok: true,
+      data: { added: false },
+    });
+
+    expect(await w.chairId()).toBeNull();
+    expect(await w.role("Chair")).toEqual(chair);
+    expect(await w.auditCount()).toBe(before);
   });
 });
