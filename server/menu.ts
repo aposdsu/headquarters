@@ -165,6 +165,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/closing-queue",
         icon: "inbox",
         anyOf: ["close-events", "create-events"],
+        feature: "events",
       },
       {
         label: "Free time",
