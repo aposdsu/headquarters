@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { AdjustedMarker } from "@/components/adjusted-marker";
+import { InfoButton } from "@/components/ui/info-button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -160,13 +161,20 @@ export function ProgressRows({
                 // Placeholder copy while behind, not yet worded by the
                 // designer: "Needs 7 of the 8 left" needs the events still
                 // to come, which aren't counted yet.
-                <span
-                  className={cn(
-                    "ml-auto tabular-nums",
-                    behind ? "font-semibold text-danger-fg" : "text-fg-muted",
-                  )}
-                >
-                  {fig(r.neededByNow ?? 0)} needed by now
+                <span className="-my-1 ml-auto flex items-center gap-1">
+                  <span
+                    className={cn(
+                      "tabular-nums",
+                      behind ? "font-semibold text-danger-fg" : "text-fg-muted",
+                    )}
+                  >
+                    {fig(r.neededByNow ?? 0)} needed by now
+                  </span>
+                  <InfoButton term="needed by now">
+                    {
+                      "Where you'd be if you spread this term's required amount evenly over the term."
+                    }
+                  </InfoButton>
                 </span>
               )}
             </>

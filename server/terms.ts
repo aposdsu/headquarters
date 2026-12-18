@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterToday } from "./chapter-time.ts";
+import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { terms } from "./db/schema.ts";
 
@@ -39,6 +39,29 @@ export async function termIncludingToday(db: Database): Promise<Term | null> {
     .from(terms)
     .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
   return dated ?? null;
+}
+
+/**
+ * The term something that happened at this moment counts toward: the term
+ * whose dates include that day in the chapter's time zone, or, for a day
+ * between terms, the one marked current. Null when the chapter has neither.
+ */
+export async function termOnDay(db: Database, at: Date): Promise<Term | null> {
+  const day = formatChapterTime(
+    at,
+    (await getChapterSettings(db)).timeZone,
+    "yyyy-MM-dd",
+  );
+  const [dated] = await db
+    .select({ id: terms.id, name: terms.name })
+    .from(terms)
+    .where(and(lte(terms.startsOn, day), gte(terms.endsOn, day)));
+  if (dated) return dated;
+  const [current] = await db
+    .select({ id: terms.id, name: terms.name })
+    .from(terms)
+    .where(eq(terms.isCurrent, true));
+  return current ?? null;
 }
 
 /**

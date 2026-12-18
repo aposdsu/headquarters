@@ -34,10 +34,9 @@ export { addLateFees, getLateFees } from "./late-fees.ts";
 
 // A member's money account: what they've been charged (dues for each term
 // their account type pays, one-off fees and late fees), what they've paid,
-// and what's left. Each payment is for one charge. Payments recorded before
-// payments had a charge go toward what's left on the charges, oldest due
-// first. "What's paid" on each charge is worked out here, the one place every
-// screen and action reads it from.
+// and what's left. Each payment is for one charge and counts toward it alone.
+// "What's paid" on each charge is worked out here, the one place every screen
+// and action reads it from.
 
 export type Charge = {
   kind: "dues" | "fee" | "late-fee";
@@ -78,7 +77,7 @@ export type Payment = {
   note: string | null;
   recordedBy: string | null;
   recordedAt: Date;
-  /** The charge it's for; null for one recorded before payments had one. */
+  /** The charge it's for; null only for an old payment by a member who was never charged anything. */
   charge: (ChargeRef & { name: string }) | null;
 };
 
@@ -128,7 +127,7 @@ export function chargeOf(row: {
   return null;
 }
 
-/** When a charge counts as due, for paying the oldest first. */
+/** When a charge counts as due: the day it's due, else the day it was added. */
 const dueDate = (c: Pick<Charge, "dueOn" | "addedOn">) => c.dueOn ?? c.addedOn;
 
 function byDue(a: Charge, b: Charge): number {
@@ -140,26 +139,17 @@ function byDue(a: Charge, b: Charge): number {
   );
 }
 
-/**
- * Counts each payment toward its own charge, then spends the payments without
- * a charge on what's left, oldest due first.
- */
+/** The charges, oldest due first, each with the payments made toward it. */
 function applyPayments(charges: Charge[], payments: Payment[]): Charge[] {
   const paid = new Map<string, number>();
-  let left = 0;
-  for (const p of payments) {
-    if (!p.charge) left += p.amountCents;
-    else {
-      const key = chargeKey(p.charge);
-      paid.set(key, (paid.get(key) ?? 0) + p.amountCents);
-    }
+  for (const { charge, amountCents } of payments) {
+    if (!charge) continue;
+    const key = chargeKey(charge);
+    paid.set(key, (paid.get(key) ?? 0) + amountCents);
   }
-  return [...charges].sort(byDue).map((c) => {
-    const own = paid.get(chargeKey(c)) ?? 0;
-    const spread = Math.min(Math.max(c.amountCents - own, 0), left);
-    left -= spread;
-    return { ...c, paidCents: own + spread };
-  });
+  return [...charges]
+    .sort(byDue)
+    .map((c) => ({ ...c, paidCents: paid.get(chargeKey(c)) ?? 0 }));
 }
 
 /**

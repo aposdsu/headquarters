@@ -4,13 +4,14 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { listGroups } from "@/server/groups";
 import { getRequestAccess } from "@/server/request";
-import { leaders } from "@/server/setup";
+import { leaders, setupFinished } from "@/server/setup";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { LeadersForm } from "./leaders-form";
 
 // The checklist's own step: which group is the executive board, and which
-// position is the Treasurer. Both are picked, never guessed from a name.
+// positions are the Treasurer and the President. All are picked, never guessed
+// from a name.
 export const instant = false;
 
 export default async function LeadersPage() {
@@ -25,7 +26,10 @@ export default async function LeadersPage() {
   }
   const db = getDb();
   const groups = await listGroups(db, null);
-  const { board, treasurer } = await leaders(db, groups);
+  const [{ board, treasurer, president }, finished] = await Promise.all([
+    leaders(db, groups),
+    setupFinished(db),
+  ]);
   const withPositions = groups.filter((g) => g.positions.length > 0);
 
   return (
@@ -50,6 +54,8 @@ export default async function LeadersPage() {
           }))}
           groupId={board?.id ?? ""}
           positionId={treasurer?.id ?? ""}
+          presidentPositionId={president?.id ?? ""}
+          finished={finished}
         />
       )}
     </Page>
