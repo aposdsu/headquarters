@@ -77,19 +77,19 @@
   function holders(g) { var s = {}; g.pos.forEach(function (p) { p[1].forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).length; }
   var PERMS = [
     ['Members', ['Invite and import members', 'Edit member details', 'Change a member’s status', 'Remove members', 'Delete an account', 'Force a password reset', 'Download CSVs', 'Edit the family tree', 'Manage families']],
-    ['Events', ['Create events', 'Suggest events (needs approval)', 'Close events', 'Share calendars']], // 2026-12-09: Suggest events (they need approval)
+    ['Events', ['Edit all calendars', 'Suggest events (needs approval)', 'Close events', 'Share calendars']], // 2026-12-09: Suggest events (they need approval)
     ['Requirements and tasks', ['Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers']], // 2026-12-09: tasks are set on Manage requirements
     ['Money', ['Manage dues and fees', 'Manage the ledger', 'Manage the store']], // 2026-12-17: the store is its own permission
     ['Telling people things', ['Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files']], // 2026-12-08: Post announcements (was Send); Publish blog posts (built in Spring)
     ['Chapter', ['View reports', 'Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
   ];
   // A short line under a permission whose name alone doesn't say enough (the role form).
-  var PERM_HINTS = { 'Create events': 'Straight onto the calendar. Also approves or declines suggested events in the Closing queue’s Waiting for approval box.', 'Suggest events (needs approval)': 'Their events wait in the Closing queue until someone with Create events approves them.', 'Download CSVs': 'Every Download CSV in HQ, on top of the page’s own permission.', 'Manage the store': 'The store’s items and orders. It doesn’t show anyone’s dues.' };
+  var PERM_HINTS = { 'Edit all calendars': 'Every calendar’s events, and who edits each one, without being listed as an editor. Also approves or declines suggested events.', 'Suggest events (needs approval)': 'Their events wait in the Closing queue until an editor of the calendar approves them.', 'Download CSVs': 'Every Download CSV in HQ, on top of the page’s own permission.', 'Manage the store': 'The store’s items and orders. It doesn’t show anyone’s dues.' };
   var ROLES = [
-    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['View reports', 'Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download CSVs', 'Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s status', 'Force a password reset'] },
-    { id: 'organiser', name: 'Event organiser', n: 2, grants: 3, perms: ['Create events', 'Close events'] },
+    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['View reports', 'Edit all calendars', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download CSVs', 'Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s status', 'Force a password reset'] },
+    { id: 'organiser', name: 'Event organiser', n: 2, grants: 3, perms: ['Edit all calendars', 'Close events'] },
     { id: 'money', name: 'Treasurer money', n: 3, grants: 1, perms: ['Manage dues and fees', 'Manage the ledger', 'Manage the store'] },
-    { id: 'chair', name: 'Chair', n: 2, grants: 2, perms: ['Create events', 'Create tasks', 'Post announcements'] } // the starter role the admin grants to each chair position (2026-12-09)
+    { id: 'chair', name: 'Chair', n: 2, grants: 2, perms: ['Create tasks', 'Post announcements'] } // the starter role the admin grants to each chair position (2026-12-09); no calendar: a calendar's editors add a chair position when it should edit events (2026-12-17)
   ];
   // [role, kind, to, term, (unused), lead]
   var GRANTS = [
@@ -270,7 +270,7 @@
       ? U.fact('mail', '<span class="t-mono">treasurer@aposdsu.org</span>', 'Shared by everyone holding Treasurer. Its password and recovery details change at each hand-over.', { second2: admin && !d ? '<div class="pm-acct-change">' + U.btn('Change', { size: 'md', act: rs('position', 'overlay', 'account') }) + '</div>' : null, tail: U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy address', size: bsz(ctx), act: 'toast:Copied.' }) + (admin && d ? U.btn('Change', { size: 'sm', act: rs('position', 'overlay', 'account') }) : '') })
       : '<div class="row-empty">No chapter Google account for this position.</div>' + (admin ? '<div class="pm-pad" style="padding-top:0">' + U.btn('Set an account', { size: bsz(ctx), act: rs('position', 'overlay', 'account-new') }) + '</div>' : '');
     var acctBox = U.box({ title: 'Position account', body: acctBody, cls: 'pm-acct' });
-    var ovs = st.overrides === 'none' ? [] : [['Create events', 'Taken away', 'minus', 'Mar 2'], ['Email a group', 'Added', 'plus', 'Feb 18']];
+    var ovs = st.overrides === 'none' ? [] : [['Close events', 'Taken away', 'minus', 'Mar 2'], ['Email a group', 'Added', 'plus', 'Feb 18']];
     var permBox = U.box({ title: 'What this position can do', body: '<div class="pick-h">From roles</div>' +
       U.row({ title: 'Executive board', meta: 'Group: Executive Board · ' + TERM, link: true, act: rs('role', 'id', 'executive') }) +
       U.row({ title: 'Event organiser', meta: 'Group: Executive Board · ' + TERM, link: true, act: rs('role', 'id', 'organiser') }) +
@@ -300,7 +300,7 @@
     if (o === 'rename') return SCR.modal(ctx, { title: 'Rename position', body: U.field({ label: 'Name', inp: { value: 'Treasurer', state: 'focus' } }) + '<p class="t-small muted" style="margin-top:8px">Its holders, grants and history stay with it.</p>', foot: foot(ctx, function (sz) { return U.btn('Save', { v: 'primary', size: sz, act: 'toast:Renamed.' }); }), stack: true });
     if (o === 'remove-holder') return confirm(ctx, 'Remove Maya Chen from Treasurer?', 'They lose what Treasurer gives them now. Past records keep that they held it in ' + TERM + '.', '', function (sz) { return U.btn('Remove', { v: 'danger', size: sz, act: 'toast:Removed Maya Chen from Treasurer.' }); });
     if (o === 'delete') return confirm(ctx, 'Delete Treasurer?', 'Its holders lose what Treasurer gives them now, and its grants and overrides go. Past terms’ records keep the position.',
-      U.box({ body: U.row({ title: '2 holders', meta: 'Maya Chen, Ethan Nguyen' }) + U.row({ title: '2 grants', meta: 'Treasurer money, Event organiser' }) + U.row({ title: '1 override', meta: 'Create events, taken away' }) }),
+      U.box({ body: U.row({ title: '2 holders', meta: 'Maya Chen, Ethan Nguyen' }) + U.row({ title: '2 grants', meta: 'Treasurer money, Event organiser' }) + U.row({ title: '1 override', meta: 'Close events, taken away' }) }),
       function (sz) { return U.btn('Delete position', { v: 'danger', size: sz, act: 'toast:Deleted Treasurer.' }); });
     if (o === 'account' || o === 'account-new' || o === 'account-err') {
       var err = o === 'account-err';
@@ -312,7 +312,7 @@
     }
     if (o === 'override' || o === 'override-chosen' || o === 'override-err' || o === 'override-last') {
       var chosen = o !== 'override' && o !== 'override-err', last = o === 'override-last';
-      var b = U.field({ label: 'Permission', inp: { value: chosen ? (last ? 'Change permissions' : 'Create events') : '', ph: 'Choose a permission', select: true, state: o === 'override-err' ? 'error' : '' }, err: o === 'override-err' ? 'Choose a permission.' : null }) +
+      var b = U.field({ label: 'Permission', inp: { value: chosen ? (last ? 'Change permissions' : 'Close events') : '', ph: 'Choose a permission', select: true, state: o === 'override-err' ? 'error' : '' }, err: o === 'override-err' ? 'Choose a permission.' : null }) +
         '<div class="field"><div class="f-label">What it does</div>' + U.segs([['Add it', 'plus'], ['Take it away', 'minus']], chosen ? 1 : -1, { alwaysIcon: true, aria: 'What it does' }) +
         (o === 'override-err' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose whether it adds or takes away.</span></div>' : '') + '</div>' +
         (chosen && !last ? '<p class="t-small muted" style="margin-top:8px">Treasurer’s 2 holders won’t be able to create events, even though Executive Board’s role gives it.</p>' : '') +
@@ -439,7 +439,7 @@
       return U.box({ title: h[0], body: h[1].map(function (p) {
         return '<div class="row"><div class="row-main"><div class="row-title">' + esc(p[0]) + '</div>' + p[1].map(function (s) { return '<div class="pm-src">' + I(SRC_ICON[s[0]], 16) + '<span>' + esc(s[1]) + '</span></div>'; }).join('') + '</div></div>';
       }).join('') });
-    }).join('') + (tr ? '' : U.box({ title: 'Taken away', body: '<div class="row"><div class="row-main"><div class="row-title">Create events</div><div class="pm-src">' + I('sliders-horizontal', 16) + '<span>Override on Secretary · set by Diego Flores, Mar 2</span></div></div></div>' })) + '</div>';
+    }).join('') + (tr ? '' : U.box({ title: 'Taken away', body: '<div class="row"><div class="row-main"><div class="row-title">Close events</div><div class="pm-src">' + I('sliders-horizontal', 16) + '<span>Override on Secretary · set by Diego Flores, Mar 2</span></div></div></div>' })) + '</div>';
     var body = '<h1 class="t-page">' + (st.empty && !own ? 'Liam Patel’s permissions' : title) + '</h1><p class="t-small muted" style="margin-top:4px">' + sub + '</p><div style="margin-top:16px">' + summary + '</div>' + search + content;
     return { nav: own ? null : 'permissions', back: (own ? 'Back' : 'Permissions'), body: '<div class="pm-720">' + body + '</div>' };
   };

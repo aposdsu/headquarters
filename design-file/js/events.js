@@ -144,9 +144,11 @@
     return edit
       ? { ds: 18, de: 18, s: 14, e: 17, allDay: false, rep: 'none', see: 'all', signup: 'all', cal: 'Service', title: 'Beach cleanup at Mission Bay', desc: DESC,
         locs: [{ v: 'De Anza Cove, 3000 N Mission Bay Dr, San Diego', note: '' }], credit: [{ r: 'Service', a: '3' }, { r: 'Fellowship', a: '1' }], extra: [], drivers: [],
-        limit: '20', dso: null, tso: null, dsl: 17, tsl: 17, opens: 'before', closes: 'half', endsBy: 'on', dend: 70, endsN: '8', organiser: 'pr', chairs: ['jl'] }
+        limit: '20', dso: null, tso: null, dsl: 17, tsl: 17, opens: 'before', closes: 'half', endsBy: 'on', dend: 70, endsN: '8', organiser: 'pr', chairs: ['jl', 'sg'],
+        chairCr: [{ c: 'jl', r: 'Service', a: '1' }, { c: 'sg', r: 'Fellowship', a: '1' }], code: null, remind: 'evening' }
       : { ds: TODAY, de: TODAY, s: Math.ceil(NOW), e: Math.ceil(NOW) + 1, allDay: false, rep: 'none', see: 'all', signup: 'all', cal: 'Service', title: '', desc: '',
-        locs: [{ v: '', note: '' }], credit: [{ r: '', a: '' }], extra: [], drivers: [], limit: '', dso: null, tso: null, dsl: null, tsl: null, opens: 'before', closes: 'half', endsBy: 'on', dend: 70, endsN: '8', organiser: D.me, chairs: [] };
+        locs: [{ v: '', note: '' }], credit: [{ r: '', a: '' }], extra: [], drivers: [], limit: '', dso: null, tso: null, dsl: null, tsl: null, opens: 'before', closes: 'half', endsBy: 'on', dend: 70, endsN: '8', organiser: D.me, chairs: [],
+        chairCr: [], code: null, remind: 'evening' };
   }
   var REP_OLD = { weekly: 'week', daily: 'day', monthly: 'month', custom: 'rule' };
   function formState(st) {
@@ -171,9 +173,12 @@
     var open = st.open === key, it = items.filter(function (x) { return String(x[1]) === String(cur); })[0];
     var b = '<button type="button" class="inp select selbtn' + (open ? ' focus' : '') + (o.err ? ' error' : '') + '" aria-haspopup="listbox" aria-expanded="' + open + '"' + (o.aria ? ' aria-label="' + esc(o.aria + (it ? ', ' + it[0] : '')) + '"' : '') + ' data-act="' + (o.act || 'ev:fopen:' + key) + '">' +
       '<span class="v">' + (it ? '<span class="vt">' + esc(it[0]) + '</span>' : '<span class="ph-text">' + esc(o.ph || 'Choose') + '</span>') + '</span>' + I('chevron-down', 16) + '</button>';
+    var divided = false;
     var list = open && !o.act ? '<div class="popover menu open-in sel-menu" role="listbox"' + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + '>' + items.map(function (x) {
-      var on = it && x[1] === it[1];
-      return '<a href="#" class="menu-item sel-opt" role="option" aria-selected="' + !!on + '" data-act="ev:fv:' + key + ':' + x[1] + '"><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t">' + esc(x[0]) + '</span></a>';
+      var on = it && x[1] === it[1], sub = x[2] ? '<span class="ds-d">' + esc(x[2]) + '</span>' : '';
+      // x[3]: why it can't be chosen. Those sit under a divider, disabled, with the reason as their second line.
+      if (x[3]) { var div = divided ? '' : '<div class="menu-div" role="separator"></div>'; divided = true; return div + '<div class="menu-item sel-opt evf-dis evf-two" role="option" aria-disabled="true" aria-selected="false"><span class="sel-ck"></span><span class="sel-t evf-st"><span>' + esc(x[0]) + '</span><span class="ds-d">' + esc(x[3]) + '</span></span></div>'; }
+      return '<a href="#" class="menu-item sel-opt' + (sub ? ' evf-two' : '') + '" role="option" aria-selected="' + !!on + '" data-act="ev:fv:' + key + ':' + x[1] + '"><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t' + (sub ? ' evf-st' : '') + '">' + (sub ? '<span>' + esc(x[0]) + '</span>' + sub : esc(x[0])) + '</span></a>';
     }).join('') + '</div>' : '';
     return '<span class="sel-anchor' + (o.cls ? ' ' + o.cls : '') + '">' + b + list + '</span>' + (o.help ? '<div class="evf-help">' + esc(o.help) + '</div>' : '');
   }
@@ -266,11 +271,47 @@
   function credRows(ctx, st, f, kind, label, hint, add) {
     var sz = isD(ctx) ? 'md' : 'lg', rows = f[kind];
     var body = rows.map(function (r, i) {
-      return '<div class="evf-crrow">' + selCtl(ctx, st, 'cr.' + kind + '.' + i, REQS.map(function (q) { return [q, q]; }), r.r, { ph: 'Choose a requirement', aria: 'Requirement', cls: 'grow' }) +
+      // st.cals 'few': the requirement whose calendar they can edit comes first; the others say they can't add events to it.
+      var reqItems = st.cals === 'few' && kind === 'credit' && i === 0 ? [['Chapter meetings', 'Chapter meetings']].concat(REQS.filter(function (q) { return q !== 'Chapter meetings'; }).map(function (q) { return [q, q, 'You can’t add events to its calendar']; })) : REQS.map(function (q) { return [q, q]; });
+      return '<div class="evf-crrow">' + selCtl(ctx, st, 'cr.' + kind + '.' + i, reqItems, r.r, { ph: 'Choose a requirement', aria: 'Requirement', cls: 'grow' }) +
         liveIn('amt-' + kind + '-' + i, r.a, { ph: '0', suffix: r.r ? UNIT[r.r] : '', aria: 'Credit for ' + (r.r || 'this requirement'), cls: 'ev-num evf-amt', num: true }) +
         (kind === 'credit' && i === 0 ? '<span class="evf-mainreq t-small muted">Main</span>' : U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + (r.r || 'this credit'), act: 'ev:fcrrm:' + kind + ':' + i, size: sz })) + '</div>';
     }).join('');
     return fld(label, (body ? '<div class="evf-crs">' + body + '</div>' : '') + '<div class="evf-add">' + U.btn(add || 'Add credit', { v: 'invisible', icon: 'plus', act: 'ev:fcradd:' + kind, size: sz }) + '</div>', { opt: kind !== 'credit', hint: hint });
+  }
+
+  // Extra credit for chairs (only while the chapter's setting is on): a chair, a requirement, an amount and an x per row.
+  // st.chairSet (the chapter setting is on) ; f.chairCr [{ c, r, a }] ; st.chairGone (a chair just taken off the event) ; st.ccErr (the date moved into Fall 2027)
+  var CC_OFF = [['Chapter meetings', 'A percentage can’t be given as credit'], ['Fundraising', 'Not set for Spring 2027']];
+  function chairRows(ctx, st, f) {
+    var sz = isD(ctx) ? 'md' : 'lg', phone = ctx.size === 'phone';
+    var chairItems = f.chairs.map(function (c) { return [U.name(D.member(c)), c]; });
+    var reqItems = REQS.filter(function (q) { return UNIT[q] && q !== 'Chapter meetings'; }).map(function (q) { return [q, q]; }).concat(CC_OFF.map(function (x) { return [x[0], x[0], null, x[1]]; }));
+    var body = f.chairCr.map(function (r, i) {
+      var who = r.c ? U.name(D.member(r.c)) : 'this chair', bad = st.ccErr && r.r === 'Fellowship';
+      var chair = selCtl(ctx, st, 'cc.c.' + i, chairItems, r.c, { ph: 'Choose a chair', aria: 'Chair', cls: 'evf-ccchair' });
+      var rest = selCtl(ctx, st, 'cc.r.' + i, reqItems, r.r, { ph: 'Choose a requirement', aria: 'Requirement', cls: 'grow', err: bad }) +
+        liveIn('amt-chairCr-' + i, r.a, { ph: '1', suffix: r.r ? UNIT[r.r] : '', aria: 'Chair credit for ' + who, cls: 'ev-num evf-amt', num: true }) +
+        U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + who + '’s ' + (r.r || '') + ' credit', act: 'ev:fcrrm:chairCr:' + i, size: sz });
+      return (phone ? '<div class="evf-ccrow">' + chair + '<div class="evf-crrow">' + rest + '</div></div>' : '<div class="evf-crrow">' + chair + rest + '</div>') + (bad ? pairErr('Fellowship isn’t set for Fall 2027. Choose another requirement.') : '');
+    }).join('');
+    var gone = st.chairGone ? '<p class="t-small muted evf-ccgone">' + esc(U.name(D.member(st.chairGone))) + '’s chair credit went with them.</p>' : '';
+    var inner = !f.chairs.length ? '<p class="t-small muted evf-ccnone">Add chairs under Organiser and chairs first.</p>'
+      : (body ? '<div class="evf-crs evf-ccs">' + body + '</div>' : '') + gone + '<div class="evf-add">' + U.btn('Add chair credit', { v: 'invisible', icon: 'plus', act: 'ev:fcradd:chairCr', size: sz }) + '</div>';
+    return fld('Extra credit for chairs', inner, { opt: true, hint: 'Chairs you choose get this on top of their attendance credit when the event closes. Nobody gets it on their own.' });
+  }
+
+  // Each event's reminder (Kingsley, 2026-12-17): a select with a line under each choice, and when it goes out under it.
+  // f.remind evening|24h|2h|none ; st.soon (the event is less than a day away when it's made) ; st.passed (that time has passed)
+  function reminder(ctx, st, f) {
+    var items = [['6 PM the evening before', 'evening', 'Or 2 hours before, for an event made less than a day ahead'], ['24 hours before', '24h', 'At this time the day before'], ['2 hours before', '2h', 'Two hours before it starts'], ['No reminder', 'none', 'Nobody is reminded']];
+    // Less than a day away when it's made: the evening before becomes 2 hours before, and 24 hours before has passed.
+    var soon = !!st.soon || f.ds === TODAY || (f.ds === TODAY + 1 && f.s < NOW);
+    var cur = f.remind || 'evening', passed = !!st.passed || (cur === '24h' && soon) || (cur === '2h' && f.ds === TODAY && f.s - 2 < NOW);
+    var at = cur === 'evening' ? (soon ? null : dayLbl(f.ds - 1) + ' at 6:00 PM') : cur === '24h' ? dayLbl(f.ds - 1) + ' at ' + tLbl(f.s) : cur === '2h' ? dayLbl(f.ds) + ' at ' + tLbl(f.s - 2) : null;
+    var line = cur === 'none' ? '' : passed ? '<div class="warn-line evf-remwarn">' + I('circle-alert', 16) + '<span>That time has passed, so no reminder goes out. Choose 2 hours before, or another time.</span></div>'
+      : '<div class="evf-help">' + (at ? 'Goes out ' + at + (f.rep !== 'none' ? ' for this date. Each date’s reminder goes out at its own time.' : '.') : 'Goes out 2 hours before, at ' + tLbl(f.s - 2) + ': this event is less than a day away.') + '</div>';
+    return '<div class="field"><div class="f-hint">Everyone signed up gets it, as their notification settings say.</div>' + selCtl(ctx, st, 'remind', items, cur, { aria: 'Reminder', cls: 'evf-remsel' }) + line + '</div>';
   }
 
   /* ---------- Find a time: the free-time map you can pick on (Components › Heat map › Picking a time) ---------- */
@@ -332,7 +373,7 @@
     st = st || {};
     var edit = st.mode === 'edit', d = isD(ctx), phone = ctx.size === 'phone', sz = d ? 'md' : 'lg', f = formState(st);
     var title = edit ? 'Edit event' : 'New event';
-    // st.suggest: the person has "Suggest events (needs approval)", not "Create events" (Kingsley, 2026-12-09): the same form, and
+    // st.suggest: the person has "Suggest events (needs approval)" and can't edit the calendar (Kingsley, 2026-12-09): the same form, and
     // the green button submits it for approval. Editing a suggestion that's waiting keeps "Save changes"; a declined one resubmits.
     var sug = !!st.suggest;
     var green = sug && (!edit || st.suggest === 'declined') ? 'Submit for approval' : edit ? 'Save changes' : 'Create event', busy = st.uploading ? 'Uploading…' : null;
@@ -340,6 +381,13 @@
     var head = '<div class="ph' + (edit ? '' : ' c') + '"><div style="flex:1;min-width:0"><h1 class="t-page">' + title + '</h1>' + (edit && st.changed ? '<div class="ph-sub">' + U.lbl('', 'Changed for this date only') + '</div>' : '') + '</div>' + acts + '</div>';
     var back = edit ? 'Beach cleanup at Mission Bay' : 'Events';
     var bar = U.btn(busy || green, { v: 'primary', size: 'bar', cls: 'grow', act: 'ev:fsave', disabled: !!busy }) + U.btn('Cancel', { v: 'invisible', size: 'bar', act: 'ev:ov:leave' });
+    // Can't edit (Kingsley, 2026-12-17: edit access is per calendar): no calendar to add events to (st.cals 'none', on New event), or
+    // the edit link opened by someone who can't edit this event (st.noEdit). The page empty state takes the form's place.
+    if ((st.cals === 'none' && !edit) || (st.noEdit && edit)) {
+      var none = !edit, hd = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">' + title + '</h1></div></div>';
+      return { nav: 'events', back: back, body: hd + U.box({ body: U.empty(none ? { icon: 'calendar-x', title: 'You can’t add events yet', text: 'Each calendar’s editors add its events. Ask the President or a calendar’s editor to share one with you.', btn: U.btn('Back to Events', { size: sz, go: 'events' }) }
+        : { icon: 'lock', title: 'You can’t edit this event', text: 'Only people who can edit the Service calendar change its events.', btn: U.btn('Back to the event', { size: sz, go: 'event:e1' }) }) }) };
+    }
     if (st.loading) {
       var sk = function () { return '<div class="ev-skf"><span class="skel" style="width:30%"></span><span class="ev-skin"></span></div>'; };
       return { nav: 'events', back: back, body: head + '<div class="form" aria-busy="true">' + sk() + sk() + sk() + '<div class="form-section">' + sk() + sk() + '</div></div>' };
@@ -400,17 +448,29 @@
     var checkin = fld('Check-in opens', selCtl(ctx, st, 'opens', [['30 minutes before the start (' + tLbl(f.s - 0.5) + ')', 'before'], ['At the start (' + tLbl(f.s) + ')', 'start']], cerr ? 'start' : f.opens, { aria: 'Check-in opens' })) +
       fld('Check-in closes', selCtl(ctx, st, 'closes', closeItems, closesCur, { aria: 'Check-in closes', err: cerr, act: phone ? 'ev:ov:closes' : null }), { id: 'ev-checkin', err: cerr ? 'Check-in has to be open for at least 30 minutes. Choose a later time.' : null }) +
       (cerr ? '' : '<div class="t-small muted">Members can check in from ' + tLbl(open0) + ' to ' + tLbl(closeAt) + '. You can check people in by hand at any time, even after it closes.</div>');
+    // The typed code (Kingsley, 2026-12-17): ticked to start when every location is a call link; the organiser decides for a hybrid event.
+    var kinds = f.locs.map(function (l, i) { return linkKind(typed('loc' + i, l.v)); }), filled = f.locs.filter(function (l, i) { return String(typed('loc' + i, l.v)).trim(); }).length;
+    var calls = kinds.filter(function (k) { return k && k[1] === 'video'; }).length, onlineOnly = filled > 0 && calls === filled, hybrid = calls > 0 && calls < filled;
+    var codeOn = f.code != null ? f.code === true || f.code === 'true' : onlineOnly;
+    var codeNote = hybrid ? '<div class="t-small muted evf-codesub">This event is in person and online. Tick it so people on the call can check in.</div>'
+      : onlineOnly && !codeOn ? '<div class="warn-line evf-codewarn">' + I('circle-alert', 16) + '<span>Nobody can scan a code over a call. Without the typed code, you check people in by hand.</span></div>' : '';
+    if (st.codeOff !== true) checkin += '<div class="field evf-code">' + U.check(codeOn, 'Members can type the code', 'For members who can’t scan the QR code, like those joining a call. The check-in screen shows a 6-character code for them to type.', 'ev:set:code:' + !codeOn) + codeNote + '</div>';
     // Calendar (Kingsley, 2026-12-09): the main requirement's calendar, or one of the chapter's own. A calendar for some people
     // caps who can see the event; one that isn't a requirement's makes credit optional.
     var mainReq = (f.credit && f.credit[0] && f.credit[0].r) || 'Service';
     var chapCals = ['Socials', 'Potential New Member program', 'Exec board'];
     var onChap = chapCals.indexOf(f.cal) >= 0, calLimit = (D.calRestricted || {})[f.cal];
-    var calCtl = fld('Calendar', selCtl(ctx, st, 'cal', [[mainReq + ' (the main requirement’s)', 'Service']].concat(chapCals.map(function (c) { return [c, c]; })), onChap ? f.cal : 'Service', { aria: 'Calendar',
-      help: !onChap ? 'Shows on the ' + mainReq + ' calendar.' : calLimit ? 'Shows on ' + f.cal + '. Only the executive board can see it.' : 'Shows on ' + f.cal + '. Everyone in the chapter can see it.' }));
+    // Only the calendars the member can edit (Kingsley, 2026-12-17). st.cals 'few': Alex Kim, the Secretary, edits Chapter meetings and Exec board.
+    var few = st.cals === 'few';
+    if (few) chapCals = ['Exec board'];
+    var calErr = few && !onChap && !!(f.credit[0] && f.credit[0].r) && mainReq !== 'Chapter meetings';
+    var calCtl = fld('Calendar', selCtl(ctx, st, 'cal', [[mainReq + ' (the main requirement’s)', 'Service']].concat(chapCals.map(function (c) { return [c, c]; })), onChap ? f.cal : 'Service', { aria: 'Calendar', err: calErr,
+      help: calErr ? null : !onChap ? 'Shows on the ' + mainReq + ' calendar.' : calLimit ? 'Shows on ' + f.cal + '. Only the executive board can see it.' : 'Shows on ' + f.cal + '. Everyone in the chapter can see it.' }),
+      { err: calErr ? 'You can’t add events to the ' + mainReq + ' calendar. Choose another calendar, or a main requirement whose calendar you can edit.' : null });
     var details = locField(ctx, st, f) + rte(ctx, f) + files +
       sec('Credit', credRows(ctx, st, f, 'credit', 'Credit for attending', onChap ? f.cal + ' isn’t a requirement’s calendar, so credit is optional. The first row is the main requirement.' : 'The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.') +
-        credRows(ctx, st, f, 'extra', 'Extra credit for running it', 'The organiser and chairs get this on top of the event’s credit when it closes.') +
-        (st.carpools === 'off' ? '' : credRows(ctx, st, f, 'drivers', 'Credit for drivers', 'Members who drive in a carpool get this on top. Shown only while carpools are on.'))) +
+        (st.carpools === 'off' ? '' : credRows(ctx, st, f, 'drivers', 'Credit for drivers', 'Members who drive in a carpool get this on top. Shown only while carpools are on.')) +
+        (st.chairSet ? chairRows(ctx, st, f) : '')) +
       sec('Check-in', checkin) + sec('Linked events', linked);
 
     // The right column on desktop (after the details on phones and tablets)
@@ -423,10 +483,12 @@
     var side = sec('Who can see and sign up', calCtl + fld('Who can see it', selCtl(ctx, st, 'see', [[calLimit ? 'Everyone who can see ' + f.cal : 'Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? (calLimit ? 'Only the people you choose from the executive board.' : 'Only the account types, groups and positions you choose.') : calLimit ? 'Covers 11 members.' : 'Every member can see it and its details.' })) + (someSee ? picker(AUD, 'Covers 58 members') : '') +
         fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers 70 members.' })) + signPick) +
       sec('Organiser and chairs', fld('Organiser', st.orgClear ? U.input({ icon: 'search', ph: 'Search members' }) : '<div class="inp ev-one">' + U.av(org, 24) + '<span class="v"><span class="vt">' + esc(U.name(org)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear', act: 'ev:set:orgClear:true' }) + '</div>') +
-        fld('Event chairs', U.input({ icon: 'search', ph: 'Search members' }) + (f.chairs.length ? '<div class="box" style="margin-top:8px">' + f.chairs.map(function (c) { return U.chosen({ lead: U.av(D.member(c), d ? 24 : 32), name: U.name(D.member(c)), meta: 'Member' }); }).join('') + '</div>' : ''), { opt: true, hint: 'Chairs can edit the event, run check-in, add guests and close it.' }) + peopleExtras(ctx, st)) +
+        fld('Event chairs', U.input({ icon: 'search', ph: 'Search members' }) + (f.chairs.length ? '<div class="box" style="margin-top:8px">' + f.chairs.map(function (c) { return U.chosen({ lead: U.av(D.member(c), d ? 24 : 32), name: U.name(D.member(c)), meta: 'Member', act: 'ev:fchairrm:' + c }); }).join('') + '</div>' : ''),
+          { opt: true, hint: st.chairsEdit ? 'Chairs can edit the event, run check-in, add guests and close it.' : 'Chairs run check-in, add guests and close the event.' }) + peopleExtras(ctx, st)) +
       sec('Sign-up limit and lock', fld('Attendance limit', liveIn('limit', f.limit, { ph: 'No limit', suffix: 'people', w: 136, cls: 'ev-num', aria: 'Attendance limit', num: true }), { opt: true, hint: 'Guests count toward it. When it’s full, members join the waiting list.' }) +
         fld('Sign-ups open', '<div class="evf-dt">' + dateCtl(ctx, st, 'dso', f.dso, { aria: 'Sign-ups open, date' }) + timeCtl(ctx, st, 'tso', f.tso, { aria: 'Sign-ups open, time', r: true }) + '</div>', { opt: true, hint: 'Leave it empty to open them as soon as you save.' }) +
-        fld('Sign-ups lock', '<div class="evf-dt">' + dateCtl(ctx, st, 'dsl', f.dsl != null ? f.dsl : f.dslD, { aria: 'Sign-ups lock, date' }) + timeCtl(ctx, st, 'tsl', f.tsl != null ? f.tsl : f.tslD, { aria: 'Sign-ups lock, time', r: true }) + '</div>', { hint: 'After this, members can’t sign up or cancel. You can still change the list.' }));
+        fld('Sign-ups lock', '<div class="evf-dt">' + dateCtl(ctx, st, 'dsl', f.dsl != null ? f.dsl : f.dslD, { aria: 'Sign-ups lock, date' }) + timeCtl(ctx, st, 'tsl', f.tsl != null ? f.tsl : f.tslD, { aria: 'Sign-ups lock, time', r: true }) + '</div>', { hint: 'After this, members can’t sign up or cancel. You can still change the list.' })) +
+      sec('Reminder', reminder(ctx, st, f));
 
     var tab = st.tab === 'find' ? 'find' : 'details';
     var tabs = U.tabs([{ t: 'Event details', cur: tab === 'details', act: 'ev:set:tab:details' }, { t: 'Find a time', cur: tab === 'find', act: 'ev:set:tab:find' }], 'evf-tabs');
@@ -567,7 +629,7 @@
     var e = findEvent(st.id || 'e1'), d = isD(ctx), org = !!st.org, tab = ctx.size === 'tablet', big = !!(d || tab);
     // st.fresh: an event just created: nobody signed up or driving yet; its fields (title, date, time, lock) override the sample's.
     if (st.fresh) e = mix(e, { signed: 0, waiting: 0, carpools: e.carpools ? CAR_ROW.none : null }, st.fresh);
-    // A suggested event (Kingsley, 2026-12-09): st.suggested 'waiting' | 'declined'; st.approver: seen by someone with "Create events"
+    // A suggested event (Kingsley, 2026-12-09): st.suggested 'waiting' | 'declined'; st.approver: seen by an editor of the calendar it would go on
     // (the suggestion is Jordan Lee's), otherwise by the person who suggested it. Off the calendar, and nobody can sign up, until approved.
     var sug = st.suggested || null, appr = !!st.approver && sug === 'waiting';
     if (sug) e = mix(e, SUGGESTED, { org: appr ? 'jl' : D.me }, st.fresh || {});
@@ -579,7 +641,7 @@
     var who = '<div class="t-small muted" style="margin-top:4px">Organiser <b style="color:var(--fg-default)">' + esc(U.name(orgM)) + '</b>, ' + esc(orgM.pos || 'Member') + '</div><div class="t-small muted">Event chair <b style="color:var(--fg-default)">' + esc(U.name(chair)) + '</b></div>';
     if (sug) who = '<div class="t-small muted" style="margin-top:4px">Organiser <b style="color:var(--fg-default)">' + esc(U.name(orgM)) + '</b></div>';
     // A suggestion's state is said by the action box or bar (the status line), not by a label under the title.
-    var status = (my === 'cancelled' ? U.lbl('danger', 'Cancelled') : my === 'closed' ? U.lbl('done', 'Closed') : '') + (st.changed ? U.lbl('', 'Changed for this date only') : '');
+    var status = (my === 'cancelled' ? U.lbl('danger', 'Cancelled') : my === 'closed' ? U.lbl('done', 'Closed') : my === 'close-wait' ? U.lbl('attention', 'Waiting for approval') : '') + (st.changed ? U.lbl('', 'Changed for this date only') : '');
     var credit = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="muted">Credit</span>' + e.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>';
     var sugBy = esc(U.name(orgM));
     var cancelledFlash = sug === 'declined' ? U.flash('attention', '<b>Diego Flores</b> declined this event on Tue, Mar 16.', (st.noReason ? '' : '“We already have a social that night. Could it move to Saturday?” ') + 'Edit it and submit it again, or delete it.')
@@ -630,14 +692,20 @@
     var notes = { jl: ['I’ll bring extra gloves and the grabbers.', 'org'] };
     var pub = people.filter(function (x) { return x.id !== 'jl' && x.id !== D.me; })[1]; if (pub) notes[pub.id] = ['I can drive two people from campus.', 'all'];
     if (st.note) notes[D.me] = [st.note, st.noteWho || 'org'];
+    // Changing the list (Kingsley, 2026-12-17): anyone with edit access to the event adds people and takes them off, at any time.
+    var canList = org && !st.noEdit && !sug && my !== 'cancelled';
     var listRows = guests.map(function (g, i) { return guestRow(ctx, g, org, i, st.overlay === 'guestmenu' && i === 0); }).join('') + people.map(function (x) {
       var nt = notes[x.id], n = nt && (org || x.id === D.me || (nt[1] === 'all' && mine)) ? '<div class="row-meta ev-notel">“' + esc(nt[0]) + '”</div>' : '';
-      return U.row({ lead: U.av(x, d ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), extra: n, right: x.id === D.me ? U.lbl('accent', 'You') : '' });
+      var you = x.id === D.me ? U.lbl('accent', 'You') : '';
+      var more = canList ? anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(x), size: d ? 'md' : 'lg', act: 'ev:ov:membermenu' }), st.overlay === 'membermenu' && x.id === 'jl', [{ t: 'Take off the list…', danger: true, act: 'ev:ov:takeoff' }]) : '';
+      return U.row({ lead: U.av(x, d ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), extra: n, right: more ? '<span class="ev-right">' + you + more + '</span>' : you });
     }).join('');
+    var addBtn = canList ? (big ? U.btn('Add people', { icon: 'user-plus', size: 'sm', act: 'ev:ov:addpeople' }) : '') : '';
+    var addRow = canList && !big ? '<div class="row">' + U.btn('Add people', { icon: 'user-plus', size: 'lg', full: true, act: 'ev:ov:addpeople' }) + '</div>' : '';
     var noone = !signedN && !guests.length;
     // Guests first, so the organiser's guest menu opens near the top of the scrolling list.
-    var list = noone ? U.box({ title: 'Sign-up list', counter: 0, body: '<div class="row-empty">No one has signed up yet.' + (org ? ' <a href="#" data-act="ev:ov:share">Share event</a>' : '') + '</div>' }) // Nobody yet (2026-12-08): the organiser gets Share event
-      : SCR.signupList(ctx, { cls: st.overlay === 'guestmenu' ? 'ev-ovf' : '', title: 'Sign-up list', counter: signedN + guests.length, aside: guests.length ? signedN + ' members · ' + guests.length + ' guests' : '', body: listRows });
+    var list = noone ? U.box({ title: 'Sign-up list', counter: 0, aside: addBtn, body: '<div class="row-empty">No one has signed up yet.' + (org ? ' <a href="#" data-act="ev:ov:share">Share event</a>' : '') + '</div>' + addRow }) // Nobody yet (2026-12-08): the organiser gets Share event
+      : SCR.signupList(ctx, { cls: st.overlay === 'guestmenu' || st.overlay === 'membermenu' ? 'ev-ovf' : '', title: 'Sign-up list', counter: signedN + guests.length, aside: (guests.length ? '<span class="t-small muted">' + signedN + ' members · ' + guests.length + ' guests</span>' : '') + addBtn, body: listRows + addRow });
     var listBlock = sug ? '' : '<div style="margin-top:24px">' + list + '</div>';
 
     // The primary action, by state
@@ -663,6 +731,17 @@
       // Closed: the bar holds the page's status; Reopen goes where Delete goes (Sticky action bar › Not for something destructive).
       case 'closed': bar = U.lbl('done', 'Closed') + '<span class="note">' + esc(closedLine(e)) + '</span>';
         top = '<div class="ev-closed">' + U.lbl('done', 'Closed') + '<div class="t-small muted">' + esc(closedLine(e)) + '</div></div>'; break;
+      // Closed while closing needs a second approval (Kingsley, 2026-12-17): the organiser and chairs reach the Close event page;
+      // a member on the list (st.member) sees their hours wait for the approval.
+      case 'close-wait':
+        if (st.member) {
+          bar = SCR.myStatus('clock', 'attention', 'Closed, waiting for approval');
+          top = SCR.myStatus('clock', 'attention', 'Closed, waiting for approval', 'Your hours and credit count once the close is approved.');
+        } else {
+          bar = SCR.myStatus('clock', 'attention', 'Waiting for approval') + '<span class="grow"></span>' + U.btn('Open closing', { size: sz, go: 'close:p1' });
+          top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Closed Sat, Mar 13 by Priya Raman', { box: U.btn('Open closing', { size: 'lg', full: true, go: 'close:p1' }) });
+        }
+        break;
       case 'ended': top = bar = U.btn('Submit attendance', o2({ v: 'primary', act: 'ev:ov:attend' })); break;
       // Check-in time: the organiser's action is Open check-in.
       case 'organiser-live': top = bar = U.btn('Open check-in', o2({ v: 'primary', icon: 'qr-code', go: 'checkin-screen' })); break;
@@ -681,6 +760,12 @@
     var moreItems = my === 'cancelled' ? [{ t: 'Delete event…', icon: 'trash-2', danger: true, act: 'ev:ov:delete' }]
       : [{ t: 'Add guests', icon: 'user-plus', act: 'ev:ov:guests' }, '-', { t: 'Cancel event…', icon: 'calendar-x', danger: true, act: 'ev:ov:cancel' }, { t: 'Delete event…', icon: 'trash-2', danger: true, act: 'ev:ov:delete' }];
     if (past && my !== 'cancelled') moreItems = [{ t: 'Delete event…', icon: 'trash-2', danger: true, act: 'ev:ov:delete' }];
+    // Cancelling after the start, while the chapter allows it (st.lateCancel; Chapter settings › Events).
+    if (past && my !== 'cancelled' && st.lateCancel) moreItems = [{ t: 'Cancel event…', icon: 'calendar-x', danger: true, act: 'ev:ov:cancel' }].concat(moreItems);
+    // An organiser or chair who can't edit the event (st.noEdit: no edit access to its calendar, and the chapter's "Chairs can edit
+    // their events" is off) keeps Add guests but gets no Edit, Cancel or Delete.
+    var noEdit = !!st.noEdit;
+    if (noEdit) moreItems = moreItems.filter(function (x) { return x !== '-' && !x.danger; });
     var moreOpen = st.overlay === 'more';
     var phoneRow, sideBtns;
     if (sug) {
@@ -692,11 +777,11 @@
       // action box on desktop and the sticky bar on tablets, so only More actions stays here.
       sideBtns = (appr ? U.btn('Edit event', { v: 'invisible', icon: 'pencil', act: 'ev:sugedit:' + (appr ? 'approver' : sug) }) : '') + (appr ? '' : anchor(U.btn('More actions', { v: 'invisible', icon: 'ellipsis', act: 'ev:ov:more' }), moreOpen, delItems));
     } else if (org) {
-      phoneRow = U.btn('Edit', { icon: 'pencil', go: 'event-form', act: 'ev:edit' }) + U.btn('Share', { icon: 'share', act: 'ev:ov:share' }) + anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More actions', size: 'lg', act: 'ev:ov:more' }), moreOpen, moreItems);
+      phoneRow = (noEdit ? '' : U.btn('Edit', { icon: 'pencil', go: 'event-form', act: 'ev:edit' })) + U.btn('Share', { icon: 'share', act: 'ev:ov:share' }) + (noEdit && !moreItems.length ? '' : anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More actions', size: 'lg', act: 'ev:ov:more' }), moreOpen, moreItems));
       sideBtns = (d && (my === 'none' || my === 'signed') ? U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'ev:ov:note' }) : '') +
-        U.btn('Edit event', { v: 'invisible', icon: 'pencil', act: 'ev:edit' }) + U.btn('Share', { v: 'invisible', icon: 'share', act: 'ev:ov:share' }) +
+        (noEdit ? '' : U.btn('Edit event', { v: 'invisible', icon: 'pencil', act: 'ev:edit' })) + U.btn('Share', { v: 'invisible', icon: 'share', act: 'ev:ov:share' }) +
         (my === 'cancelled' || past ? '' : U.btn('Add guests', { v: 'invisible', icon: 'user-plus', act: 'ev:ov:guests' })) +
-        anchor(U.btn('More actions', { v: 'invisible', icon: 'ellipsis', act: 'ev:ov:more' }), moreOpen, my === 'cancelled' || past ? moreItems : moreItems.slice(2));
+        (noEdit ? '' : anchor(U.btn('More actions', { v: 'invisible', icon: 'ellipsis', act: 'ev:ov:more' }), moreOpen, my === 'cancelled' || past ? moreItems : moreItems.slice(2)));
     } else {
       phoneRow = U.btn('Share', { icon: 'share', act: 'ev:ov:share' });
       sideBtns = U.btn('Share', { v: 'invisible', icon: 'share', act: 'ev:ov:share' }) + (d && (my === 'none' || my === 'signed') ? U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'ev:ov:note' }) : '');
@@ -753,11 +838,26 @@
           (ctx.size === 'phone' ? '<div style="margin-top:16px">' + U.btn('Share with another app', { icon: 'share', full: true, size: 'lg', act: 'toast:Opens the phone’s share sheet.' }) + '</div>' : '');
         return SCR.modal(ctx, { title: 'Share event', body: b2 });
       }
+      // Add people (Kingsley, 2026-12-17): members only, several at once. st.overlay addpeople | addpeople-picked | addpeople-over.
+      case 'addpeople': case 'addpeople-picked': case 'addpeople-over': {
+        var picked = ov !== 'addpeople', pk = ['gl', 'en'];
+        var results = picked ? '' : '<div class="box cl-pick">' + ['gl', 'en', 'lp', 'zm'].map(function (id) {
+          var m = D.member(id);
+          return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: esc(m.cls), link: false, act: 'ev:ov:addpeople-picked' });
+        }).join('') + '</div>';
+        var chosen = picked ? '<div class="box" style="margin-top:8px">' + pk.map(function (id) { var m = D.member(id); return U.chosen({ lead: U.av(m, d ? 24 : 32), name: U.name(m), meta: m.cls }); }).join('') + '</div>' : '';
+        var over = ov === 'addpeople-over' ? '<div class="warn-line ev-overl">' + I('circle-alert', 16) + '<span>This puts the event over its limit: 22 of 20 spots. Nobody on the waiting list is moved.</span></div>' : '';
+        var ab = U.field({ label: 'Members', input: U.input({ icon: 'search', ph: 'Search members', state: picked ? '' : 'focus' }) }) + results + chosen + over;
+        return SCR.modal(ctx, { title: 'Add people', body: ab, foot: foot(ctx, green(picked ? 'Add 2 people' : 'Add people', 'ev:toast:Added 2 people. They were told.', { disabled: !picked }), cancelBtn()), stack: true });
+      }
+      case 'takeoff':
+        return confirmBox(ctx, { title: 'Take Jordan Lee off the list?', text: 'They’re told. Their spot goes to the next person on the waiting list.', danger: dangerB('Take off list', 'ev:toast:Jordan Lee is off the list.'), cancel: cancelBtn() });
       case 'cancel': {
         var told = mlist(['jl', 'nw', 'gl']);
         var aff = U.box({ title: (e.signed + guests.length || 16) + ' people are told', body: told.map(function (m) { return U.row({ lead: U.av(m, 32), title: esc(U.name(m)) }); }).join('') +
           U.row({ lead: U.av(null, 32, { icon: 'mail' }), title: 'Sam Rivera', meta: 'Guest. Google sends their update.' }) + '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show 12 more</div></a>' });
-        return confirmBox(ctx, { title: 'Cancel this event?', text: 'It stays in HQ, marked cancelled, and never counts toward anyone’s progress. Everyone signed up gets an email.',
+        return confirmBox(ctx, { title: 'Cancel this event?', text: 'It stays in HQ, marked cancelled, and never counts toward anyone’s progress. Everyone signed up gets an email.' +
+            (st.lateCancel ? '</p><p style="margin-top:12px">It has already started, so the credit it gave is taken back: 18 members lose Service 3h.' : ''),
           extra: '<div style="margin-top:16px">' + U.field({ label: 'Message', opt: true, hint: 'Added to the email.', input: ta('High surf warning for Thursday. We’ll pick a new date soon.') }) + '</div>' +
             (st.repeat ? '<div style="margin-top:16px">' + radios('', [U.radio(true, 'This event'), U.radio(false, 'This and following events'), U.radio(false, 'All events')]) + '</div>' : ''),
           affected: aff, danger: dangerB('Cancel event', 'ev:cancelled'), cancel: cancelBtn('Keep event') });
@@ -813,7 +913,7 @@
   var OWN = { note: 1, attend: 1, attendedit: 1, share: 1, linked: 1 };
   S.event = function (ctx, st) {
     st = st || {};
-    if (st.org || st.cancelled || st.my === 'ended' || st.my === 'sent' || st.files || st.guests || st.suggested) return evPage(ctx, st);
+    if (st.org || st.cancelled || st.my === 'ended' || st.my === 'sent' || st.my === 'close-wait' || st.files || st.guests || st.suggested) return evPage(ctx, st);
     var r = baseEvent(ctx, st);
     // Share opens its sheet everywhere.
     r.body = r.body.replace(/<button class="btn( invisible)?" type="button">(<svg[\s\S]*?<\/svg>)<span class="lt">Share<\/span>/g, '<button class="btn$1" type="button" data-act="ev:ov:share">$2<span class="lt">Share</span>');
@@ -888,13 +988,19 @@
     var mineN = rows.filter(function (q) { return q.mine; }).length;
     if (tab === 'mine') rows = rows.filter(function (q) { return q.mine; });
     if (st.empty) rows = [];
-    // Suggested events waiting for approval (Kingsley, 2026-12-09), for people with "Create events": one box above the closing list,
+    // Suggested events waiting for approval (Kingsley, 2026-12-09), for editors of the calendars they'd go on: one box above the closing list,
     // oldest first, shown only while something waits. Each row opens the event page with Approve and Decline….
     var SUGQ = [['Movie night on the lawn', 'Fri, Mar 26 · 7:00 PM · Suggested by Jordan Lee 2 days ago', ['Fellowship 1']], ['Beach volleyball social', 'Sat, Apr 3 · 2:00 PM · Suggested by Maya Chen today', ['Fellowship 1']]];
     var sugBox = st.sug && !st.loading && !st.failed ? U.box({ title: 'Waiting for approval', counter: SUGQ.length, body: SUGQ.map(function (q) {
       return U.row({ title: esc(q[0]), meta: esc(q[1]), link: true, go: 'ev-approve', extra: '<div class="labels row-labels">' + q[2].map(function (c) { return U.reqLbl(c); }).join('') + '</div>' });
     }).join('') }) + '<div style="height:24px"></div>' : '';
-    var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Closing queue</h1></div></div>' + sugBox +
+    // Closed events to approve (Kingsley, 2026-12-17; st.approve): while closing needs a second approval, for people who can approve a
+    // close, oldest close first. The event someone closed themselves isn't theirs to approve, so it isn't listed for them.
+    var APQ = [['Beach cleanup at Mission Bay', 'Closed Sat, Mar 13 by Priya Raman · 18 approved, 2 rejected', ['Service 3h', 'Fellowship 1']], ['Study night', 'Closed Mon, Mar 15 by Hannah Park · 9 approved', ['Fellowship 1']]];
+    var apBox = st.approve && !st.loading && !st.failed ? U.box({ title: 'Closed events to approve', counter: APQ.length, body: APQ.map(function (q) {
+      return U.row({ title: esc(q[0]), meta: esc(q[1]), link: true, act: 'rsm:close:wait=approver|overlay=', extra: '<div class="labels row-labels">' + q[2].map(function (c) { return U.reqLbl(c); }).join('') + '</div>' });
+    }).join('') }) + '<div style="height:24px"></div>' : '';
+    var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Closing queue</h1></div></div>' + sugBox + apBox +
       (st.only ? '' : '<div class="bleed">' + U.tabs([{ t: 'Mine', n: st.empty ? 0 : mineN, cur: tab === 'mine', act: 'ev:qtab:mine' }, { t: 'All', n: st.empty ? 0 : QUEUE.length - (st.p1closed ? 1 : 0), cur: tab === 'all', act: 'ev:qtab:all' }]) + '</div><div style="height:16px"></div>');
     var go = function (q) { return 'close:' + (ctx.size === 'phone' ? 'p1' : q.id); }; // every row's page is drawn from p1's placeholder data
     var body;
@@ -1009,7 +1115,7 @@
   // Fills in what the form hasn't changed yet from its defaults, so lists and rows can change in place.
   function ensure(rs) {
     var def = formDefaults(rs.mode === 'edit');
-    ['locs', 'credit', 'extra', 'drivers'].forEach(function (k) { if (!rs[k]) rs[k] = JSON.parse(JSON.stringify(def[k])); });
+    ['locs', 'credit', 'extra', 'drivers', 'chairCr', 'chairs'].forEach(function (k) { if (!rs[k]) rs[k] = JSON.parse(JSON.stringify(def[k])); });
     ['ds', 'de', 's', 'e', 'allDay', 'rep'].forEach(function (k) { if (rs[k] == null) rs[k] = k === 'rep' && rs.repeat ? REP_OLD[rs.repeat] || rs.repeat : def[k]; });
   }
   // What's typed into the location and amount fields goes into the rows before rows are added or removed (and the typed copies go).
@@ -1020,6 +1126,7 @@
     ensure(rs);
     var val = /^-?\d+(\.\d+)?$/.test(String(v)) ? +v : v;
     if (key.indexOf('cr.') === 0) { var q = key.split('.'); syncAmts(rs, q[1]); if (rs[q[1]] && rs[q[1]][+q[2]]) rs[q[1]][+q[2]].r = val; }
+    else if (key.indexOf('cc.') === 0) { var qc = key.split('.'); syncAmts(rs, 'chairCr'); if (rs.chairCr[+qc[2]]) rs.chairCr[+qc[2]][qc[1]] = val; }
     else if (key === 'ds') { rs.de = Math.max(val, rs.de + (val - rs.ds)); rs.ds = val; }
     else if (key === 's') { var len = rs.e - rs.s + (rs.de - rs.ds) * 24; rs.s = val; rs.e = val + len; rs.de = rs.ds; while (rs.e >= 24) { rs.e -= 24; rs.de++; } }
     else if (key === 'e') { rs.e = val; rs.de = rs.ds; while (rs.e >= 24) { rs.e -= 24; rs.de++; } }
@@ -1036,7 +1143,7 @@
     var p = v.split(':'), k = p[0], a = p[1], b = p.slice(2).join(':');
     var routeSt = function () { var r = Sd.route === 'event' ? 'ev-' + (Sd.params.id || 'e1') : Sd.route; if (r === '__proto__' || r === 'constructor' || r === 'prototype') return {}; if (!Object.prototype.hasOwnProperty.call(Sd.rs, r)) Sd.rs[r] = {}; return Sd.rs[r]; };
     switch (k) {
-      case 'ov': Sd.overlay = Sd.overlay === 'ev-' + a && (a === 'more' || a === 'guestmenu' || a === 'drivermenu') ? null : 'ev-' + a; break;
+      case 'ov': Sd.overlay = Sd.overlay === 'ev-' + a && (a === 'more' || a === 'guestmenu' || a === 'membermenu' || a === 'drivermenu') ? null : 'ev-' + a; break;
       case 'set': if (a === '__proto__' || a === 'constructor' || a === 'prototype') break; routeSt()[a] = b; break;
       case 'toast': Sd.overlay = null; api.toast(p.slice(1).join(':')); break;
       case 'saved': Sd.overlay = null; api.toast(p.slice(1).join(':')); break;
@@ -1057,7 +1164,10 @@
       case 'floc': { var rg = routeSt(), sg = SUG[+b]; ensure(rg); if (rg.locs[+a] && sg) { rg.locs[+a].v = sg[0] + ', ' + sg[1]; FT['loc' + a] = rg.locs[+a].v; } break; }
       case 'flocadd': { var rn = routeSt(); ensure(rn); syncLocs(rn); rn.locs.push({ v: '', note: '' }); break; }
       case 'flocrm': { var rr = routeSt(); ensure(rr); syncLocs(rr); rr.locs.splice(+a, 1); break; }
-      case 'fcradd': { var rc = routeSt(); ensure(rc); syncAmts(rc, a); rc[a].push({ r: null, a: '' }); break; }
+      // A new chair credit row starts on the chair of the row above, so a second requirement for one chair is one more row.
+      case 'fcradd': { var rc = routeSt(); ensure(rc); syncAmts(rc, a); var up = rc[a][rc[a].length - 1]; rc[a].push(a === 'chairCr' ? { c: up ? up.c : rc.chairs[0], r: null, a: '' } : { r: null, a: '' }); break; }
+      // Taking a chair off the event takes their chair credit rows with them; the form says so until it's saved or left.
+      case 'fchairrm': { var rh = routeSt(); ensure(rh); syncAmts(rh, 'chairCr'); rh.chairs = rh.chairs.filter(function (c) { return c !== a; }); rh.chairCr = rh.chairCr.filter(function (r) { return r.c !== a; }); rh.chairGone = a; break; }
       case 'fcrrm': { var rx = routeSt(); ensure(rx); syncAmts(rx, a); rx[a].splice(+b, 1); break; }
       case 'fpick': { var rp = routeSt(), pq = b.split(':'); ensure(rp); rp.ds = rp.de = +a; rp.s = 7 + pq[0] / 2; rp.e = 7 + pq[1] / 2; rp.allDay = false; rp.terr = null; rp.open = null; break; }
       case 'pview': routeSt().photo = a; routeSt().pmenu = ''; Sd.overlay = 'ev-photo'; break;

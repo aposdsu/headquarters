@@ -2388,6 +2388,24 @@
 .app-ui .evf-crrow > .sel-anchor.grow { flex: 1; min-width: 0; }
 .app-ui .inp.ev-num.evf-amt { width: 136px; }
 .app-ui .evf-help { margin-top: 4px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+/* Extra credit for chairs, the typed code and the reminder on the event form */
+.app-ui .evf-crrow > .sel-anchor.evf-ccchair { flex: none; width: 160px; }
+.app-ui .evf-ccrow { display: flex; flex-direction: column; gap: 8px; }
+.app-ui.sz-phone .evf-ccs { gap: 16px; }
+.app-ui.sz-phone .evf-ccrow > .sel-anchor.evf-ccchair { width: 100%; }
+.app-ui .evf-ccgone, .app-ui .evf-ccnone { margin: 8px 0 0; }
+.app-ui .evf-code { margin-top: 16px; }
+.app-ui .evf-codesub { margin: 4px 0 0 28px; }
+.app-ui .warn-line.evf-remwarn { margin-left: 0; margin-top: 4px; }
+.app-ui:not(.sz-phone) .evf-remsel { display: block; max-width: 320px; }
+.app-ui .menu-item.evf-dis { cursor: default; color: var(--fg-muted); }
+.app-ui .ci-typedh { margin: 0 0 4px; font-weight: 600; }
+/* Add people: the past-the-limit line sits under the chosen list, not indented */
+.app-ui .warn-line.ev-overl { margin-left: 0; }
+
+.app-ui .sel-t.evf-st { display: flex; flex-direction: column; white-space: normal; }
+.app-ui .menu-item.evf-two { height: auto; min-height: 32px; padding-top: 6px; padding-bottom: 6px; align-items: flex-start; }
+.app-ui .menu-item.evf-two .sel-ck { margin-top: 2px; }
 .app-ui .evf-dt { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; }
 .app-ui .evf-dt .evf-anchor { display: block; }
 .app-ui .evf-dt .inp { width: 100%; }
@@ -3318,6 +3336,21 @@
 .app-ui .row-meta.mono { font-family: var(--mono); font-size: var(--fs-mono); }
 .app-ui .cl-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .cl-bad { color: var(--attention-fg); }
+/* Who can edit (a calendar's editors) */
+.app-ui .cl-edits { margin-top: 24px; }
+.app-ui .cl-gap { height: 24px; }
+.app-ui .cl-edlead { padding: 12px 16px; border-bottom: 1px solid var(--border-muted); }
+.app-ui .row.cl-ed { min-height: 56px; align-items: center; }
+.app-ui .row.cl-ed .row-title .lbl { margin-left: 8px; vertical-align: 1px; }
+.app-ui .row.cl-all .row-title, .app-ui .row.cl-all .row-meta { color: var(--fg-muted); }
+.app-ui .row.cl-addrow { padding: 12px 16px; }
+.app-ui .cl-pick { margin-top: 8px; }
+.app-ui .cl-pickh { padding: 8px 16px 4px; font-weight: 600; }
+.app-ui .cl-noedit { margin: 24px 0 0; }
+/* A warning line under a checkbox's hint (Chapter settings › Events) */
+.app-ui .warn-line { display: flex; gap: 8px; margin: 8px 0 0 28px; color: var(--attention-fg); font-size: 12px; line-height: 18px; }
+.app-ui .warn-line svg { flex: none; margin-top: 1px; }
+.app-ui.sz-desktop .row.cl-ed { min-height: 48px; }
 .app-ui .cl-code .row-meta { color: var(--fg-default); }
 .app-ui .cl-desc { margin: 12px 0 0; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
 .app-ui .cl-desc.all { display: block; -webkit-line-clamp: unset; line-clamp: unset; }
