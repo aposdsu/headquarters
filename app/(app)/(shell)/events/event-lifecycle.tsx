@@ -405,9 +405,12 @@ export type GuestsOffer = {
  */
 export function MoreActions({
   event,
+  editable = true,
   guests = null,
 }: {
   event: LifecycleEvent;
+  /** False for an organiser or chair without edit access: no danger items. */
+  editable?: boolean;
   guests?: GuestsOffer | null;
 }) {
   const { ask, busy, dialog } = useEventLifecycle(event);
@@ -429,10 +432,10 @@ export function MoreActions({
                 <UserPlus aria-hidden />
                 Add guests
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
+              {editable && <DropdownMenuSeparator />}
             </>
           )}
-          {!event.cancelled && event.cancellable && (
+          {editable && !event.cancelled && event.cancellable && (
             <DropdownMenuItem
               className="text-danger-fg [&_svg]:text-danger-fg"
               onSelect={() => void ask("cancel")}
@@ -441,13 +444,15 @@ export function MoreActions({
               Cancel event…
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            className="text-danger-fg [&_svg]:text-danger-fg"
-            onSelect={() => void ask("delete")}
-          >
-            <Trash2 aria-hidden />
-            Delete event…
-          </DropdownMenuItem>
+          {editable && (
+            <DropdownMenuItem
+              className="text-danger-fg [&_svg]:text-danger-fg"
+              onSelect={() => void ask("delete")}
+            >
+              <Trash2 aria-hidden />
+              Delete event…
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog}

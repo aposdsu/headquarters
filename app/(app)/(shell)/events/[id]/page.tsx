@@ -140,7 +140,8 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // Editing (Edit event, Cancel, Delete) follows the calendar; the organiser
   // and chairs always run it: its contacts, files and check-in.
   const editable = canEditEvent(access, event);
-  const manages = editable || runsEvent(access, event);
+  const runs = runsEvent(access, event);
+  const manages = editable || runs;
   const [
     { timeZone, cancelAfterStart },
     names,
@@ -185,6 +186,8 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // While the switch is off the list shows no guests, but they still take spots.
   const guestsOn = await isOn(db, "guests", access);
   const guests = guestsOn ? event.guests : [];
+  // The organiser and chairs add guests, with or without edit access.
+  const addsGuests = guestsOn && runs && event.cancelled === null;
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const cancelledBy = event.cancelled?.byId
     ? names.get(event.cancelled.byId)
@@ -372,6 +375,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // Under the facts on desktop, as the page's other actions.
   const actions = (canVolunteer ||
     editable ||
+    addsGuests ||
     addButton ||
     addMenu ||
     reopen) && (
@@ -387,8 +391,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           Edit event
         </Link>
       )}
-      {editable && (
+      {(editable || addsGuests) && (
         <MoreActions
+          editable={editable}
           event={{
             id: event.id,
             day: time(event.starts, "EEE, MMM d"),
@@ -397,7 +402,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             cancellable: cancelAfterStart || now() < event.starts,
           }}
           guests={
-            guestsOn
+            addsGuests
               ? {
                   calendarName: calendar?.name ?? null,
                   spotsLeft:
