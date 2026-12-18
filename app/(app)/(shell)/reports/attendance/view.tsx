@@ -180,9 +180,7 @@ export function AttendanceView({
           />
         </div>
         {/* The phone's sheet says it itself, so it's only ever on screen once. */}
-        {wrongWay && !filtering && (
-          <div className="basis-full">{wrongWay}</div>
-        )}
+        {wrongWay && !filtering && <div className="basis-full">{wrongWay}</div>}
       </div>
       <div className="md:hidden [&_button]:w-full">
         <TablePanel
