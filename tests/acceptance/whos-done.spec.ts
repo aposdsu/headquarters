@@ -35,7 +35,9 @@ import {
 needsDatabase();
 
 const main = (page: Page) => page.getByRole("main");
-const DAY = /\b[A-Z][a-z]{2} \d{1,2}\b/;
+// A day like "Mar 4". A row's text runs its cells together ("DoneMar 4Task type"), so no word boundary
+// can be relied on on either side.
+const DAY = /[A-Z][a-z]{2} \d{1,2}(?!\d)/;
 const FILE_DAY = String.raw`\d{4}-\d{2}-\d{2}`;
 
 const tab = (page: Page, name: string) =>
