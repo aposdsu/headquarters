@@ -79,6 +79,7 @@ export function FilePreview({
 }) {
   const { file, position, previous, next } = opened;
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const content = useRef<HTMLDivElement>(null);
 
   // The arrow keys move through the list, unless a field has the keys.
   useEffect(() => {
@@ -147,7 +148,14 @@ export function FilePreview({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
         <DialogPrimitive.Content
+          ref={content}
           aria-describedby={undefined}
+          // Focus starts on the preview itself, not on its first button, whose
+          // tooltip would open and take the first Escape.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            content.current?.focus();
+          }}
           // Nothing opened it as a trigger would, so the list puts focus back.
           onCloseAutoFocus={(e) => {
             e.preventDefault();

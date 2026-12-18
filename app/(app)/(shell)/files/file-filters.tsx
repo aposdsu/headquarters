@@ -355,7 +355,6 @@ export function Chips({
         <button
           key={chip.field}
           type="button"
-          aria-label={`Remove filter: ${chip.field} ${chip.value}`}
           onClick={() => onChange(chip.remove)}
           className={cn(
             "relative inline-flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default py-0 pr-2.5 pl-3 hover:bg-control-hover",
@@ -364,7 +363,8 @@ export function Chips({
             TYPE.small,
           )}
         >
-          <span className="text-fg-muted">{chip.field}</span>
+          <span className="sr-only">Remove filter: </span>
+          <span className="text-fg-muted">{chip.field}</span>{" "}
           <span className="font-semibold text-fg-default">{chip.value}</span>
           <X aria-hidden className="ml-1 size-3 text-fg-muted" />
         </button>

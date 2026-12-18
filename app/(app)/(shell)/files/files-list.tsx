@@ -2,7 +2,13 @@
 
 import { Folder, LayoutGrid, List, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
@@ -85,6 +91,9 @@ export function FilesList({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  // What the member has asked for, shown and built on at once while the
+  // server answers, so a second choice made before the first has arrived keeps it.
+  const [asked, ask] = useOptimistic(address);
   const desktop = useMedia(DESKTOP, false);
   const tablet = useMedia(TABLET_UP, false);
   const { total, rows, adders, anyFiles, opened } = screen;
@@ -116,9 +125,11 @@ export function FilesList({
   /** Moves to another address; whatever it doesn't name stays as it is, but no file is open. */
   const go = (change: Change, how: "push" | "replace" = "replace") => {
     const q = change.q ?? takeTyped();
-    start(() =>
-      router[how](addressHref(path, { ...address, q, file: "", ...change })),
-    );
+    const next = { ...asked, q, file: "", ...change };
+    start(() => {
+      ask({ ...next, view: next.view || asked.view });
+      router[how](addressHref(path, next));
+    });
   };
   /** A change to what the list holds starts it over from its first rows. */
   const reshape = (change: Change) =>
@@ -146,8 +157,8 @@ export function FilesList({
     reshape({
       sort,
       dir:
-        sort === address.sort
-          ? address.dir === "asc"
+        sort === asked.sort
+          ? asked.dir === "asc"
             ? "desc"
             : "asc"
           : firstDirection(sort),
@@ -163,7 +174,7 @@ export function FilesList({
     start(async () => {
       // Kept first, so leaving the page right after still keeps it.
       await saveView?.(view).catch(() => {});
-      router.replace(addressHref(path, { ...address, q, file: "", view }));
+      router.replace(addressHref(path, { ...asked, q, file: "", view }));
     });
   }
 
@@ -234,7 +245,7 @@ export function FilesList({
     files: visible,
     path,
     // Opening a file keeps the search as typed, even before its pause is over.
-    address: { ...address, q: typed },
+    address: { ...asked, q: typed },
     manage,
     onOpen: (slug: string) => {
       openedHere.current = true;
@@ -273,25 +284,25 @@ export function FilesList({
         {desktop ? (
           <>
             <DesktopFilters
-              address={address}
+              address={asked}
               adders={adders}
               onChange={reshape}
             />
-            <SortMenu address={address} iconOnly={false} onSort={sortTo} />
+            <SortMenu address={asked} iconOnly={false} onSort={sortTo} />
           </>
         ) : (
           <>
-            <SortMenu address={address} iconOnly={!tablet} onSort={sortTo} />
+            <SortMenu address={asked} iconOnly={!tablet} onSort={sortTo} />
             {tablet ? (
               <FilterPopover
-                address={address}
+                address={asked}
                 adders={adders}
                 onChange={reshape}
                 onClear={clearFilters}
               />
             ) : (
               <FilterSheet
-                address={address}
+                address={asked}
                 adders={adders}
                 total={total}
                 open={panel}
@@ -304,7 +315,7 @@ export function FilesList({
         )}
       </div>
       <Chips
-        address={address}
+        address={asked}
         adders={adders}
         onChange={reshape}
         onClear={clearFilters}
