@@ -542,7 +542,7 @@ Each is a place where two tickets, or a ticket and the code, imply different mod
 1. **Does an account type reach the types that build on it?** Permissions (`server/permissions/check.ts`) and tasks (`server/tasks.ts`) said yes; event audiences (`server/events.ts`, `lib/audience.ts`), free time (`server/free-time.ts`) and announcements (#136) said no. **Answered:** "builds on" is standard inheritance and overriding, which Kingsley confirmed on 2026-12-17. Every audience includes the types that build on the one picked; dues amounts inherit like required amounts; a type can override any inherited value, 0 included, but never drop what it inherits, so roles stay additive and a requirement set to 0 still applies, owing 0. The audience resolver enabler builds the chain once and moves events, announcements and free time onto it. Picking a type always includes the types that build on it, as a base type includes its subtypes; leaving one out for a single item isn't offered (an officer picks groups or members instead).
 2. **Five audience resolvers, three storage shapes.** See [Audiences](#a-audiences-who-something-is-for). Announcements (#136) brought a third shape (a tagged union with members) while tasks (#91) used rows. Proposed: new audiences are row tables; one resolver; #129 and #142 are the first to use it. #136/#193 could keep their jsonb but resolve through it.
 3. **Who drove (#97 vs #112).** #97, due in milestone 2, gives driving credit and shows "Drove · +1h", but carpools (#112) that would say who drove are in milestone 4. Proposed: #97 records `drove` on the closing decision, ticked by the closer; #112 only pre-fills it. Neither keeps a second "drove" record.
-4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/events.ts`, which check-in uses too.
+4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/closing.ts`, which check-in uses too, with `canApproveClose` beside it.
 5. **"The exec member responsible for a task" (#147, #149, glossary "Task") isn't modelled.** `DESIGN.md`'s task form answers it: "Who approves" picks one person among those with "Approve form answers", starting on the task's maker. Kingsley confirmed on 2026-12-17 that anyone with "Approve form answers" can approve, while only the named person is told of new answers. The Data and API sections add `tasks.approver_member_id`.
 6. **Guests and the glossary.** The glossary says a guest is added "by email or through a shared link"; #121 drops sign-up by link ("a guest form or 'ask to join' dropped") and adds name-only guests. The glossary needs updating with #121.
 7. **Calendars' "Who can see it", subscribed calendars, and shared-file folders and stars have no open ticket.** The roadmap puts them in launch, so they're [tickets to write](#tickets-to-write), designed in full.
@@ -772,6 +772,16 @@ Answered already, so not asked: whether choosing an account type includes the ty
 - **Queries** (`server/closing.ts`): `canCloseEvent(access, event)`: the organiser, a chair, or anyone with close-events; check-in's `canRunCheckIn` calls it. `canApproveClose(access, event)`: the organiser or anyone with close-events, and never the person in `closed_by_member_id`. It's a separate rule, so a chair without close-events can close an event but can't approve it.
 - **Routes:** none.
 
+#### #444 Update members in bulk by importing HQ's member export (switch `invitations`, as the APOonline import)
+
+Officers fill in missing sign-in emails, or fix other details, by downloading HQ's member list, editing it in a spreadsheet and importing it back (Kingsley, 2026-12-17). HQ never asks members for an email, because a member without one can't sign in.
+
+- **Tables read:** `members`, `profile_answers`, `invitations`, `audit_log`.
+- **Tables added:** none.
+- **Server functions:** a members-import action next to `server/actions/import-people.ts` · manage-the-roster: a preview step that reads the file, matches rows by HQ ID (never by name) and returns every change row by row, flagging a changed sign-in email for a member who has signed in, without saving; and a confirm step that applies them in one transaction with one audit entry, queues the invitation for a member who gained an email, and skips and lists unknown IDs and fields the importer may not edit. Importing the same file twice finds no differences and writes nothing. It never adds a member.
+- **Queries:** the members CSV download (`server/members/`) gains the HQ ID column.
+- **Routes:** `/members/update` ("Update members from HQ's list" in Membership's Import menu), beside the APOonline import at `/members/import`.
+
 ### Data and API: milestone 2
 
 #### #97 Closing and reopening an event (switch `events`)
@@ -861,11 +871,11 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 #### #123 Clash marks and event suggestions (switch `calendar-reading`)
 
-- **Tables read:** `events`, `event_sign_ups`, `member_busy_times`, `credits`, `requirement_targets`.
+- **Tables read:** `events`, `event_sign_ups`, `event_credits`, `credits`, `requirement_targets` (through `memberProgress`).
 - **Tables added:** none.
 - **Server functions:** none.
-- **Queries:** `clashes(db, access, range)` in `server/free-time.ts`: chapter events overlapping the member's shown Google calendars' events (read live, as the calendar views do; copies of chapter events don't count, per #119). `suggestedEvents(db, access)`: events the member may join, not full, in the next 4 weeks, that fit their busy times, ordered by how far behind they are on each event's requirements (`memberProgress`), Service first in the ticket's example.
-- **Routes:** the marks in `/events` views; suggestions in the "Fits your free time" box from #119; not connected shows the connect invitation.
+- **Queries:** in `server/calendar-view.ts`, `loadCalendarView` (from #119) marks each chapter event that overlaps a busy event in the member's shown Google calendars (read live, as the calendar views do; copies of chapter events don't count) and says which one (`clashWith`: the first by start). `lists.fits` (the Fits your free time box, its count and its Show) is every upcoming event from today on that the member may sign up for, that isn't full and doesn't clash, ordered by what the member is behind on: the rows of `memberProgress` for the current term with status behind, most behind first. Events giving credit for attending to the most behind requirement come first, then the next, then the rest, each group by start time, and `fitsFirst` names the requirement it leads with. `clashWith(db, memberId, event, deps?)` in `server/free-time.ts` is the same read for one event, for the event page's flash. Both are empty while `calendar-reading` is off or Google Calendar isn't connected. The ticket said the next 4 weeks; the design says from today on, which is what #119 built and what the counters use, so it stays.
+- **Routes:** the marks in `/events` views; suggestions, with the line saying why they're in that order, in the "Fits your free time" box and in List with Show on Fits your free time; the flash on `/events/[id]`; not connected shows the connect invitation.
 
 #### #398 Cancelled marks, and Attended or Didn't attend (switch `month-calendar`)
 

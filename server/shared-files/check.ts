@@ -9,25 +9,21 @@ import {
   sharedFiles,
 } from "../db/schema.ts";
 import { Forbidden } from "../actions/define.ts";
-import { readLinkOpens, type LinkOpens } from "../links/check.ts";
-import { readLinkPreview } from "../links/preview.ts";
+import {
+  checkLinkedFile,
+  whyNotOpening,
+  type LinkedFile,
+} from "../links/check.ts";
 import { takeRead } from "../links/previews.ts";
 import { readableUrl } from "../links/reader.ts";
 import { memberName } from "../members/name.ts";
 import { termForToday } from "../terms.ts";
-import {
-  driveFileId,
-  readDriveFile,
-  readSignedInAddress,
-  type DriveAccess,
-  type DriveFile,
-} from "./drive.ts";
-import { kindOfMimeType, kindOfPath, type FileKind } from "./kinds.ts";
+import { driveFileId, readSignedInAddress } from "./drive.ts";
+import type { FileKind } from "./kinds.ts";
 
-// What the Add file dialog finds out about a link before "Add file" turns on:
-// it opens the link as a stranger would, signed in to nothing, and for a
-// Drive file reads its details. The same check runs again when the file is
-// added, so nothing the browser says is taken on trust.
+// What the Add file dialog finds out about a link before "Add file" turns on,
+// through the link check every linked file uses. The same check runs again
+// when the file is added, so nothing the browser says is taken on trust.
 
 /** A file as the check found it, and as it's saved. */
 export type CheckedFile = {
@@ -94,30 +90,6 @@ export async function positionAccountsOf(
   );
 }
 
-const hostOf = (url: URL) => url.hostname.toLowerCase().replace(/^www\./, "");
-
-/** The title a file's path gives, such as "Pledge handbook" from /Pledge%20handbook.pdf. */
-function titleFromPath(url: URL): string | null {
-  const last = url.pathname.split("/").filter(Boolean).at(-1);
-  if (!last) return null;
-  try {
-    return (
-      decodeURIComponent(last)
-        .replace(/\.[a-z0-9]{2,5}$/i, "")
-        .trim() || null
-    );
-  } catch {
-    return null;
-  }
-}
-
-const failure: Record<LinkOpens, LinkCheck | null> = {
-  public: null,
-  "sign-in": { status: "sign-in" },
-  "not-found": { status: "not-found" },
-  unreachable: { status: "unreachable" },
-};
-
 /**
  * Checks a link for a member who may add files. `accessToken` is Google's
  * short-lived permission from the file picker, sent only for a file the member
@@ -176,84 +148,41 @@ export async function checkLink(
     return { status: "unreachable" };
   }
 
-  const reach = await readLinkOpens(url.href);
-  const base = { url: url.href, key, site: hostOf(url) };
-
-  if (driveId) {
-    const access: DriveAccess | null = token
-      ? { token }
-      : process.env.GOOGLE_API_KEY
-        ? { key: process.env.GOOGLE_API_KEY }
-        : null;
-    const resourceKey = url.searchParams.get("resourcekey");
-    const found = access
-      ? await readDriveFile(driveId, access, resourceKey)
-      : "unavailable";
-    // The API key sees only files anyone can open, so for it "not found" can
-    // also be a private file: the page decides which. A picked file is one the
-    // member can reach, so for the token it means the file is gone.
-    if (found === "not-found" && token) return { status: "not-found" };
-    const details: DriveFile | null =
-      found === "unavailable" || found === "not-found" ? null : found;
-    // A file Google doesn't answer for, picked by someone who just signed in
-    // to it, is Google not answering.
-    if (token && !details) return { status: "unreachable" };
-
-    const preview =
-      details || reach.opens !== "public"
-        ? null
-        : await readLinkPreview(url.href);
-    const file: CheckedFile = {
-      ...base,
-      title: details?.name ?? preview?.title ?? "Drive file",
-      kind:
-        (details && kindOfMimeType(details.mimeType)) ??
-        kindFromDrivePath(url) ??
-        "file",
-      driveFileId: driveId,
-      resourceKey: details?.resourceKey ?? resourceKey,
-      createdAt: details?.createdAt?.toISOString() ?? null,
-      modifiedAt: details?.modifiedAt?.toISOString() ?? null,
-    };
-    if (reach.opens === "sign-in" && token && details) {
-      return { status: "not-shared", file };
-    }
-    const refused = failure[reach.opens];
-    if (refused) return refused;
-    const domain = settings.workspaceDomain?.toLowerCase();
-    const owner = details?.owner?.toLowerCase();
+  const checked = await checkLinkedFile(db, url.href, { accessToken: token });
+  if (checked.opens === "yes") {
     return {
       status: "passed",
-      file,
+      file: savedAs(checked.file, key),
       outsideDrive: Boolean(
-        domain && owner && owner.split("@").at(-1) !== domain,
+        settings.workspaceDomain &&
+        checked.file.owner &&
+        !checked.file.inChapterDrive,
       ),
     };
   }
-
-  const refused = failure[reach.opens];
-  if (refused) return refused;
-  const preview = await readLinkPreview(url.href);
-  return {
-    status: "passed",
-    file: {
-      ...base,
-      title: preview?.title ?? titleFromPath(url) ?? hostOf(url),
-      kind:
-        kindOfMimeType(reach.contentType) ?? kindOfPath(url.pathname) ?? "page",
-      driveFileId: null,
-      resourceKey: null,
-      createdAt: null,
-      modifiedAt: null,
-    },
-    outsideDrive: false,
-  };
+  // A picked file only some people can open: HQ can offer to turn on link sharing.
+  if (
+    checked.opens === "no" &&
+    checked.why === "sign-in" &&
+    token &&
+    checked.file
+  ) {
+    return { status: "not-shared", file: savedAs(checked.file, key) };
+  }
+  return { status: whyNotOpening(checked) };
 }
 
-/** The kind a Docs address says it is, for a file Google gave no details of. */
-function kindFromDrivePath(url: URL): FileKind | null {
-  if (url.pathname.startsWith("/document/")) return "doc";
-  if (url.pathname.startsWith("/spreadsheets/")) return "sheet";
-  if (url.pathname.startsWith("/presentation/")) return "slides";
-  return null;
+/** The file as the dialog shows it and the list saves it. */
+function savedAs(file: LinkedFile, key: string): CheckedFile {
+  return {
+    url: file.url,
+    key,
+    title: file.title,
+    kind: file.kind,
+    site: file.site,
+    driveFileId: file.driveFileId,
+    resourceKey: file.resourceKey,
+    createdAt: file.createdAt?.toISOString() ?? null,
+    modifiedAt: file.modifiedAt?.toISOString() ?? null,
+  };
 }
