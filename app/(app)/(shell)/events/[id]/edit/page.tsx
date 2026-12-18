@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import { listEventFiles } from "@/server/event-files";
 import { canEditEvent, getEvent } from "@/server/events";
@@ -28,9 +30,10 @@ export default async function EditEventPage({
       </Page>
     );
   }
-  const [data, { files, photos }] = await Promise.all([
+  const [data, { files, photos }, { cancelAfterStart }] = await Promise.all([
     loadFormData(db, access, event),
     listEventFiles(db, event.id),
+    getChapterSettings(db),
   ]);
   return (
     <EventForm
@@ -39,6 +42,7 @@ export default async function EditEventPage({
         id: event.id,
         title: event.title,
         cancelled: event.cancelled !== null,
+        cancellable: cancelAfterStart || now() < event.starts,
       }}
       files={[...files, ...photos]}
     />

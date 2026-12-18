@@ -204,7 +204,7 @@ async function world({ guestsOn = true, waitingListOn = false } = {}) {
   const organiser = await member();
   const chair = await member();
   const outsider = await member();
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const eventInput = (over: Row = {}) => ({
     title: "Beach cleanup",
     starts: "2027-03-02T14:00",

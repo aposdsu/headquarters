@@ -43,7 +43,7 @@ beforeAll(async () => {
     .values({ name: "Events" })
     .returning();
   await t.db.insert(rolePermissions).values([
-    { roleId: role!.id, permission: "create-events" },
+    { roleId: role!.id, permission: "edit-all-calendars" },
     { roleId: role!.id, permission: "set-requirements" },
   ]);
   await t.db

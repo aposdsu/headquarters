@@ -150,7 +150,7 @@ describe("Timeline notes", () => {
     const admin = await w.admin();
     const subject = await w.member();
     const plain = await w.member();
-    const otherPermission = await w.grantedOnly("create-events");
+    const otherPermission = await w.grantedOnly("edit-all-calendars");
     const former = await w.grantedOnly("manage-the-roster", w.last.id);
 
     expect((await w.add(officer.id, subject.id)).ok).toBe(true);
@@ -173,7 +173,7 @@ describe("Timeline notes", () => {
     const w = await world();
     const officer = await w.officer();
     const subject = await w.member();
-    const otherPermission = await w.grantedOnly("create-events");
+    const otherPermission = await w.grantedOnly("edit-all-calendars");
     const former = await w.grantedOnly("manage-the-roster", w.last.id);
 
     for (const who of [subject, otherPermission, former]) {

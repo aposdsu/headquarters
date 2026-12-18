@@ -104,7 +104,7 @@ async function world(pinned = new Date("2027-03-02T12:00:00Z")) {
       { name: "Service", kind: "hours" },
     )
   ).data.id as string;
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const made = await events.createEvent(
     db,
     { memberId: creator.id },

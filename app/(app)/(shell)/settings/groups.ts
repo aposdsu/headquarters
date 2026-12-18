@@ -1,3 +1,4 @@
+import { isNull } from "drizzle-orm";
 import { getAccountSettings } from "@/server/account-settings";
 import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
@@ -5,12 +6,18 @@ import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
 import { calendars } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
+import type { Database } from "@/server/db";
+import { listSubscribedCalendars } from "@/server/subscribed-calendars";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
-import { can } from "@/server/permissions/check";
+import {
+  can,
+  canEditCalendar,
+  editsACalendar,
+} from "@/server/permissions/check";
 import { memberRecordsVisits } from "@/server/recording";
 import { leaders } from "@/server/setup";
 import { getRequestAccess } from "@/server/request";
@@ -222,23 +229,44 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       summary: venmo ? `Venmo ${venmo}` : "No Venmo account",
     });
   }
-  if (on("month-calendar") && can(access, "manage-calendars")) {
+  // A calendar's editors see the group too, with only their calendars, while
+  // events, which editing belongs to, is on.
+  if (
+    on("month-calendar") &&
+    (can(access, "manage-calendars") ||
+      (on("events") && editsACalendar(access)))
+  ) {
+    // An editor counts only the calendars they can edit, never a subscribed
+    // one, which nobody edits in HQ.
+    const editorSummary = async () => {
+      const ids = await db
+        .select({ id: calendars.id })
+        .from(calendars)
+        .where(isNull(calendars.subscribedGoogleId));
+      const shown = ids.filter((c) => canEditCalendar(access, c.id));
+      return { summary: plural(shown.length, "calendar") };
+    };
     groups.push({
       slug: "calendars",
       section: "Chapter",
       label: "Calendars",
       href: "/settings/chapter/calendars",
       icon: "calendar-days",
-      summary: plural(await db.$count(calendars), "calendar"),
+      ...(can(access, "manage-calendars")
+        ? await calendarsSummary(db, on("subscribed-calendars"))
+        : await editorSummary()),
     });
   }
   if (on("events") && can(access, "change-chapter-settings")) {
     const { askFirst } = await getWaitlistSettings(db);
-    // The settings that are on, by short name, in the page's order.
+    // The settings that are on, by short name, in the page's order, then
+    // late cancels.
     const turnedOn = [
+      settings.chairsCanEditEvents && "Chairs can edit",
       settings.chairCredit && "Chair credit",
       on("waiting-list") && askFirst && "Ask me first",
       settings.closeNeedsApproval && "Closing needs approval",
+      settings.cancelAfterStart && "Late cancels",
       settings.closeTaskTo === "everyone-who-can-close" &&
         "Close task to everyone who can close",
     ].filter(Boolean);
@@ -278,6 +306,25 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   return groups;
+}
+
+// "7 calendars · 1 subscribed", or one HQ can't read in attention.
+async function calendarsSummary(
+  db: Database,
+  subscribedOn: boolean,
+): Promise<{ summary: string; tone?: "attention" }> {
+  const theirs = await listSubscribedCalendars(db);
+  const total =
+    (await db.$count(calendars)) - (subscribedOn ? 0 : theirs.length);
+  if (!subscribedOn || theirs.length === 0) {
+    return { summary: plural(total, "calendar") };
+  }
+  const unread = theirs.find((c) => c.readFailedAt);
+  return unread
+    ? { summary: `${unread.name} can't be read`, tone: "attention" }
+    : {
+        summary: `${plural(total, "calendar")} · ${theirs.length} subscribed`,
+      };
 }
 
 // "Both accounts connected", or "Sending account disconnected" in danger. The

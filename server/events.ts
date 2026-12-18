@@ -41,7 +41,7 @@ import {
   type EventAudience,
 } from "./db/schema.ts";
 import { rosterVisibility } from "./members/roster.ts";
-import { can, type Access } from "./permissions/check.ts";
+import { canEditCalendar, type Access } from "./permissions/check.ts";
 import { profileViewer } from "./profile-fields.ts";
 import type { Kind } from "./requirements.ts";
 import { signDownload } from "./storage/client.ts";
@@ -147,6 +147,8 @@ export type EventDetail = {
    * requirement's.
    */
   calendarId: string | null;
+  /** The calendar its organiser picked; null while it follows its main requirement's. */
+  pickedCalendarId: string | null;
   /** Who can see that calendar; the event's own Who can see it narrows it. */
   calendarWhoCanSee: "everyone" | AudienceRow[];
   attendCredit: CreditRow[];
@@ -320,6 +322,7 @@ export async function getEvent(
     descriptionHtml: event.description,
     mainRequirementId,
     calendarId,
+    pickedCalendarId: event.calendarId,
     calendarWhoCanSee: calendarRows.length ? calendarRows : "everyone",
     attendCredit,
     runCredit: rows("running"),
@@ -356,15 +359,29 @@ export async function seriesSummary(
   return { events: row!.events, lastStarts: row!.lastStarts! };
 }
 
-/** The organiser, the event's chairs and anyone who can create events may edit it. */
-export function canEditEvent(
+/** Whether they're the event's organiser or one of its chairs, who run check-in, add guests and close it. */
+export function runsEvent(
   access: Access,
   event: Pick<EventDetail, "organiserId" | "chairIds">,
 ): boolean {
   return (
     event.organiserId === access.memberId ||
-    event.chairIds.includes(access.memberId) ||
-    can(access, "create-events")
+    event.chairIds.includes(access.memberId)
+  );
+}
+
+/**
+ * Whether they may change, cancel and delete the event: its calendar's
+ * editors and whoever has Edit all calendars, and its organiser and chairs
+ * while the chapter lets them.
+ */
+export function canEditEvent(
+  access: Access,
+  event: Pick<EventDetail, "calendarId" | "organiserId" | "chairIds">,
+): boolean {
+  return (
+    canEditCalendar(access, event.calendarId) ||
+    (access.chairsCanEdit && runsEvent(access, event))
   );
 }
 
@@ -418,7 +435,7 @@ export function isFull(
  * Whether the member may see the event at all: they see its calendar, and
  * its own Who can see it includes them, so an event can only narrow its
  * calendar's audience. Someone signed up keeps seeing it when its calendar
- * stops being for them. Those who run it, and anyone who can create events,
+ * stops being for them. Those who run it, and anyone who can edit it,
  * always can.
  */
 export function canSeeEvent(
@@ -426,6 +443,7 @@ export function canSeeEvent(
   event: Pick<
     EventDetail,
     | "whoCanSee"
+    | "calendarId"
     | "calendarWhoCanSee"
     | "organiserId"
     | "chairIds"
@@ -433,6 +451,7 @@ export function canSeeEvent(
   >,
 ): boolean {
   return (
+    runsEvent(access, event) ||
     canEditEvent(access, event) ||
     ((canSeeCalendar(access, { audience: event.calendarWhoCanSee }) ||
       event.signedUpIds.includes(access.memberId)) &&
@@ -446,6 +465,7 @@ export function mayJoinEvent(
   event: Pick<
     EventDetail,
     | "whoCanSee"
+    | "calendarId"
     | "calendarWhoCanSee"
     | "whoCanSignUp"
     | "organiserId"
@@ -456,11 +476,7 @@ export function mayJoinEvent(
   if (!canSeeEvent(access, event)) return false;
   if (event.whoCanSignUp === "everyone-who-can-see") return true;
   // The organiser and chairs run it, so they can always join it.
-  return (
-    event.organiserId === access.memberId ||
-    event.chairIds.includes(access.memberId) ||
-    reachesMember(access, event.whoCanSignUp)
-  );
+  return runsEvent(access, event) || reachesMember(access, event.whoCanSignUp);
 }
 
 /** Whether there's room for one more volunteer chair. */

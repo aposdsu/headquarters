@@ -5,6 +5,7 @@ import {
   Check,
   CircleAlert,
   IdCard,
+  KeyRound,
   Search,
   Users,
   X,
@@ -41,13 +42,16 @@ export type PickableMember = {
   disabled?: boolean;
 };
 
-export type PickableKind = "account-type" | "group" | "position" | "member";
+export type PickableKind =
+  "account-type" | "group" | "position" | "role" | "member";
 
-// The results' headings, in their order, when a picker offers more than members.
+// The results' headings, in their order unless a picker gives its own, when a
+// picker offers more than members.
 const KINDS: { kind: PickableKind; heading: string }[] = [
   { kind: "account-type", heading: "Account types" },
   { kind: "group", heading: "Groups" },
   { kind: "position", heading: "Positions" },
+  { kind: "role", heading: "Roles" },
   { kind: "member", heading: "Members" },
 ];
 const kindOf = (m: PickableMember) => m.kind ?? "member";
@@ -78,7 +82,9 @@ function PickAvatar({
           ? Briefcase
           : kind === "account-type"
             ? IdCard
-            : Users
+            : kind === "role"
+              ? KeyRound
+              : Users
       }
       size={small ? 24 : 32}
       className={small ? undefined : "lg:size-6"}
@@ -102,6 +108,7 @@ export function MemberSearch({
   onOpen,
   onClose,
   floating = false,
+  order,
   single = false,
   placeholder = "Search members",
   noMatch = (search) => `No members match "${search}".`,
@@ -128,6 +135,8 @@ export function MemberSearch({
   onClose?: () => void;
   /** Results in a popover under the field rather than in the flow. */
   floating?: boolean;
+  /** The headings' order, when it isn't account types, groups, positions, roles, members. */
+  order?: readonly PickableKind[];
 }) {
   const [search, setSearch] = useState("");
   const [active, setActive] = useState(0);
@@ -145,8 +154,11 @@ export function MemberSearch({
     : members;
   // Grouped under their headings, in the headings' order.
   const grouped = members.some((m) => m.kind);
+  const kinds = order
+    ? order.map((kind) => KINDS.find((k) => k.kind === kind)!)
+    : KINDS;
   const matches = grouped
-    ? KINDS.flatMap((k) => found.filter((m) => kindOf(m) === k.kind))
+    ? kinds.flatMap((k) => found.filter((m) => kindOf(m) === k.kind))
     : found;
   const shown = matches.slice(0, MAX_SHOWN);
   const optionId = (i: number) => `${listId}-${i}`;

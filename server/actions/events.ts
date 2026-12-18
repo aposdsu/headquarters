@@ -32,7 +32,7 @@ import {
 } from "../../lib/repeat.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
 import { scheduleAttendanceNotices } from "../attendance-notices.ts";
-import { queueEventSync } from "../calendars.ts";
+import { eventsWithCalendar, queueEventSync } from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { recomputeLinkedCredit } from "../closing.ts";
@@ -42,6 +42,7 @@ import type { Database } from "../db/index.ts";
 import {
   accountTypes,
   calendars,
+  credits,
   eventAttendance,
   eventChairCredits,
   eventChairs,
@@ -85,7 +86,7 @@ import {
 } from "../notifications/event-changed.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { loadAccess } from "../permissions/check.ts";
+import { canEditCalendar, loadAccess } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { termForToday, termOnDay } from "../terms.ts";
 import { fillSpot, leaveForSignUpList } from "../waitlist.ts";
@@ -648,6 +649,19 @@ function columns(
 const shifted = (wall: string, days: number) =>
   `${addDays(wall.slice(0, 10), days)}${wall.slice(10)}`;
 
+/** The calendar of the event's main requirement, if it has one. */
+async function requirementCalendarId(
+  tx: Database,
+  requirementId: string | undefined,
+): Promise<string | null> {
+  if (!requirementId) return null;
+  const [calendar] = await tx
+    .select({ id: calendars.id })
+    .from(calendars)
+    .where(eq(calendars.requirementId, requirementId));
+  return calendar?.id ?? null;
+}
+
 /**
  * The calendar column for the calendar the form picked: null for the main
  * requirement's own, so the event follows its main requirement.
@@ -661,7 +675,9 @@ async function pickedCalendar(
   const [calendar] = await tx
     .select({ id: calendars.id, requirementId: calendars.requirementId })
     .from(calendars)
-    .where(eq(calendars.id, calendarId));
+    .where(
+      and(eq(calendars.id, calendarId), isNull(calendars.subscribedGoogleId)),
+    );
   if (!calendar) throw new NotFound("That calendar");
   return calendar.requirementId && calendar.requirementId === mainRequirementId
     ? null
@@ -686,9 +702,16 @@ export const createEvent = withCheckedLinks(
           });
         }
       }),
-    permission: "create-events",
+    // Edit access to the calendar it goes on, checked in `run`.
+    permission: "any-member",
     feature: FEATURE,
     run: async ({ tx, actor, input }) => {
+      const goesOn =
+        input.calendarId ??
+        (await requirementCalendarId(tx, input.attendCredit[0]?.requirementId));
+      if (!canEditCalendar(await loadAccess(tx, actor.memberId), goesOn)) {
+        throw new Forbidden();
+      }
       const id = input.id ?? randomUUID();
       const [existing] = await tx
         .select({ id: events.id })
@@ -837,6 +860,13 @@ async function otherDates(
     .for("update");
   if (!others.length) return others;
   const access = await loadAccess(tx, actor.memberId);
+  const ids = others.map((o) => o.id);
+  const calendarOf = new Map(
+    (await eventsWithCalendar(tx).where(inArray(events.id, ids))).map((r) => [
+      r.eventId,
+      r.calendarId,
+    ]),
+  );
   const chairs = await tx
     .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
     .from(eventChairs)
@@ -850,7 +880,14 @@ async function otherDates(
     const chairIds = chairs
       .filter((c) => c.eventId === other.id)
       .map((c) => c.memberId);
-    if (!canEditEvent(access, { organiserId: other.organiserId, chairIds })) {
+    const calendarId = calendarOf.get(other.id) ?? null;
+    if (
+      !canEditEvent(access, {
+        calendarId,
+        organiserId: other.organiserId,
+        chairIds,
+      })
+    ) {
       throw new Forbidden();
     }
   }
@@ -891,7 +928,7 @@ export const updateEvent = withCheckedLinks(
         files: newEventFiles.default([]),
       })
       .superRefine(checkFields),
-    // The organiser, the event's chairs and anyone who can create events; checked
+    // Whoever can edit the event, and every date it reaches; checked
     // against the event in `run`.
     permission: "any-member",
     feature: FEATURE,
@@ -923,6 +960,21 @@ export const updateEvent = withCheckedLinks(
               input.calendarId,
               input.attendCredit[0]?.requirementId,
             );
+
+      // Moving it to another calendar, by picking one or by changing the main
+      // requirement whose calendar it follows, needs edit access to both.
+      const movesTo =
+        picked ??
+        (await requirementCalendarId(tx, input.attendCredit[0]?.requirementId));
+      if (movesTo !== event.calendarId) {
+        const access = await loadAccess(tx, actor.memberId);
+        if (
+          !canEditCalendar(access, event.calendarId) ||
+          !canEditCalendar(access, movesTo)
+        ) {
+          throw new Forbidden();
+        }
+      }
 
       // The other dates the change reaches, each keeping what it wasn't
       // changed in: only what the organiser changed on this date is changed there.
@@ -1479,7 +1531,7 @@ export const cancelEvent = defineAction({
     applyTo,
     message: z.string().trim().max(1000).optional(),
   }),
-  // The organiser, the event's chairs and anyone who can create events; checked
+  // Whoever can edit the event, and every date it reaches; checked
   // against each date in `run`.
   permission: "any-member",
   feature: FEATURE,
@@ -1491,9 +1543,25 @@ export const cancelEvent = defineAction({
       input.applyTo,
     );
     // A date already cancelled keeps who, when and what was said.
-    const ids = dates.filter((d) => !d.cancelledAt).map((d) => d.id);
+    // Once a date has started it can be cancelled only while the chapter
+    // allows it; a series' started dates are left as they are otherwise.
+    const at = now();
+    const late = (await getChapterSettings(tx)).cancelAfterStart;
+    if (!late && !event.cancelled && event.starts <= at) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "It has started, so it can't be cancelled.");
+    }
+    const open = dates.filter(
+      (d) => !d.cancelledAt && (late || d.startsAt > at),
+    );
+    const ids = open.map((d) => d.id);
+    if (late && ids.length) {
+      // A started date gave its credit as if it happened: take back what
+      // closing, linked events and chairs got from it. Credit added by hand
+      // has no event, so stays.
+      await tx.delete(credits).where(inArray(credits.eventId, ids));
+    }
     if (ids.length) {
-      const at = now();
       await tx
         .update(events)
         .set({
@@ -1540,7 +1608,12 @@ export const describeEventCancel = defineRead({
   feature: FEATURE,
   run: async ({ db, actor, input }) => {
     const { dates } = await datesInScope(db, actor, input.id, input.applyTo);
-    const open = dates.filter((d) => !d.cancelledAt);
+    // The dates cancelling reaches: started ones only while late cancels are on.
+    const at = now();
+    const late = (await getChapterSettings(db)).cancelAfterStart;
+    const open = dates.filter(
+      (d) => !d.cancelledAt && (late || d.startsAt > at),
+    );
     const { signUps } = await whatDeletingTakes(
       db,
       open.map((d) => d.id),

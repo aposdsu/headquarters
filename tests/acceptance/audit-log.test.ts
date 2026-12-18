@@ -199,7 +199,7 @@ describe("who is refused", () => {
     const admin = await w.admin();
     await w.entry(admin.id, "2027-02-01T18:00:00Z", "Secret");
     const plain = await w.member();
-    const other = await w.grantedOnly("create-events");
+    const other = await w.grantedOnly("edit-all-calendars");
 
     for (const who of [plain, other]) {
       const r = await w.list({ memberId: who.id });

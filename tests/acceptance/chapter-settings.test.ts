@@ -49,6 +49,8 @@ const KEYS = [
   "sendingEmail",
   "calendarEmail",
   "senderName",
+  "chairsCanEditEvents",
+  "cancelAfterStart",
   "closeNeedsApproval",
   "closeTaskTo",
   "chairCredit",
@@ -247,7 +249,7 @@ describe("Permission", () => {
       "@root/server/chapter-settings.ts",
     );
     const plain = await w.member();
-    const other = await w.grantedOnly("create-events");
+    const other = await w.grantedOnly("edit-all-calendars");
 
     for (const who of [plain, other]) {
       const result = await changeChapterSettings(

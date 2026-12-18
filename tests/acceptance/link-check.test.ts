@@ -557,7 +557,7 @@ async function organiser() {
   const role = await insert(s.roles, { name: `Role ${member.id}` });
   await insert(s.rolePermissions, {
     roleId: role.id,
-    permission: "create-events",
+    permission: "edit-all-calendars",
   });
   await insert(s.grants, {
     roleId: role.id,

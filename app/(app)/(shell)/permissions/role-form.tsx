@@ -25,10 +25,10 @@ const LABEL = new Map<string, string>(
 );
 
 const HELP: Record<string, string> = {
-  "create-events":
-    "Straight onto the calendar. Also approves or declines suggested events in the Closing queue's Waiting for approval box.",
+  "edit-all-calendars":
+    "Every calendar's events, and who edits each one, without being listed as an editor. Also approves or declines suggested events.",
   "suggest-events":
-    "Their events wait in the Closing queue until someone with Create events approves them.",
+    "Their events wait in the Closing queue until an editor of the calendar approves them.",
   "download-csvs":
     "Every Download CSV in HQ, on top of the page's own permission.",
   "manage-the-store":

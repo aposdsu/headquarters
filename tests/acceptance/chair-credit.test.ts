@@ -111,7 +111,7 @@ async function world({ chairCredit = true } = {}) {
     .delete(s.requirementTerms)
     .where(eq(s.requirementTerms.requirementId, elsewhere));
 
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const actor = { memberId: creator.id };
   const base = (over: Record<string, unknown> = {}) => ({
     title: "Beach cleanup",

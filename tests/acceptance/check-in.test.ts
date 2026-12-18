@@ -110,7 +110,7 @@ async function world(pinned = new Date(`${DAY}T14:30:00Z`)) {
       { name: "Service", kind: "hours" },
     )
   ).data.id as string;
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const actor = { memberId: creator.id };
   const base = (over: Record<string, unknown> = {}) => ({
     title: "Beach cleanup",
@@ -507,6 +507,15 @@ describe("Scanning the current code", () => {
       passes.set(m.id, read.pass);
     }
 
+    // The event has started, so cancelling it needs the chapter's setting.
+    const late = await (
+      await load("@root/server/actions/chapter-settings.ts")
+    ).changeChapterSettings(
+      w.db,
+      { memberId: (await w.grantedOnly("change-chapter-settings")).id },
+      { cancelAfterStart: true },
+    );
+    expect(late.ok, messages(late)).toBe(true);
     const cancelled = await w.actions.cancelEvent(w.db, w.actor, { id: w.id });
     expect(cancelled.ok, messages(cancelled)).toBe(true);
 

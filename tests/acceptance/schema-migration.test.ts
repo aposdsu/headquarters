@@ -261,6 +261,16 @@ describe("The migration that adds the remaining tables", () => {
     });
     const sharedFile = await make.sharedFile(db);
 
+    // Read before migrating: the latest migration removes create-events.
+    const holders = (
+      await rows(
+        db,
+        "select rp.role_id from role_permissions rp join roles r on r.id = rp.role_id where rp.permission = 'create-events' and r.name <> 'Chair'",
+      )
+    )
+      .map((r) => r.role_id)
+      .sort();
+
     await applyAll(client);
 
     expect(
@@ -280,16 +290,15 @@ describe("The migration that adds the remaining tables", () => {
     // Every calendar that isn't read from Google starts with one editor row
     // for each role that holds the permission to create events, except the
     // role named Chair, whose members edit only their own events.
-    const holders = (
-      await rows(
-        db,
-        "select rp.role_id from role_permissions rp join roles r on r.id = rp.role_id where rp.permission = 'create-events' and r.name <> 'Chair'",
-      )
-    )
-      .map((r) => r.role_id)
-      .sort();
     expect(holders).toContain(editorRole);
     expect(holders).not.toContain(chairRole);
+    // No role holds create-events any more; calendar editors replaced it.
+    expect(
+      await rows(
+        db,
+        "select 1 from role_permissions where permission = 'create-events'",
+      ),
+    ).toHaveLength(0);
     for (const calendar of [editorCalendar, otherCalendar]) {
       const editors = await rows(
         db,
