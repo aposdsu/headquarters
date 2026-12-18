@@ -1058,7 +1058,7 @@ describe("Who can see and sign up for an event", () => {
     const w = await audienceWorld();
     const [meetings] = await w.db
       .insert(w.s.calendars)
-      .values({ name: "Meetings", color: "blue" })
+      .values({ name: `Meetings ${randomUUID()}`, color: "blue" })
       .returning();
     const [serviceCalendar] = await w.db
       .select()
@@ -1084,7 +1084,7 @@ describe("Who can see and sign up for an event", () => {
     const w = await audienceWorld();
     const [other] = await w.db
       .insert(w.s.calendars)
-      .values({ name: "Meetings", color: "blue" })
+      .values({ name: `Meetings ${randomUUID()}`, color: "blue" })
       .returning();
     const [serviceCalendar] = await w.db
       .select()
@@ -2733,10 +2733,17 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     name: string,
     eventIds: string[],
   ) {
-    const googleCalendarId = `gcal-${randomUUID()}`;
-    await w.db
-      .insert(w.s.calendars)
-      .values({ name, color: "blue", googleCalendarId });
+    // Calendar names are unique ignoring case, so a second copy on the same
+    // calendar reuses it.
+    const [known] = await w.db
+      .select()
+      .from(w.s.calendars)
+      .where(eq(w.s.calendars.name, name));
+    const googleCalendarId = known?.googleCalendarId ?? `gcal-${randomUUID()}`;
+    if (!known)
+      await w.db
+        .insert(w.s.calendars)
+        .values({ name, color: "blue", googleCalendarId });
     if (eventIds.length)
       await w.db
         .insert(w.s.googleEventCopies)
@@ -3020,7 +3027,8 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
         .sort(),
     );
 
-    // The chair could delete the one date they chair.
+    // With the chapter setting on, the chair can delete the one date they chair.
+    await w.allowChairs();
     const again = await w.series();
     await w.db
       .insert(w.s.eventChairs)

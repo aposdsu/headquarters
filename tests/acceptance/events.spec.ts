@@ -8,6 +8,7 @@ import { expect as quick } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendars,
+  calendarEditors,
   events,
   eventSignUps,
   googleEventCopies,
@@ -528,19 +529,23 @@ test("Confirm a member who can sign up sees Volunteer to chair on an event that 
   }
 });
 
-test("Confirm a member who can't edit any calendar has no New event button and the new event page refuses them", async ({
+test("Confirm a member who can't edit any calendar has no New event button and the new event page says they can't add events yet", async ({
   context,
   page,
 }) => {
   await signIn(context, SEEDED.plain);
   await page.goto("/events");
   await expect(control(page, "New event")).toHaveCount(0);
-  const res = await page.goto("/events/new");
-  const text = (await page.locator("body").innerText()).toLowerCase();
-  const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
-  expect(refused, "/events/new refuses this member").toBe(true);
+  await page.goto("/events/new");
+  await expect(page.getByText("You can't add events yet")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Each calendar's editors add its events. Ask the President or a calendar's editor to share one with you.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Back to Events" }),
+  ).toBeVisible();
   await expect(page.getByLabel("Title")).toHaveCount(0);
 });
 
@@ -2635,10 +2640,21 @@ test.describe("Cancelling and deleting an event", () => {
 
   /** A Google calendar HQ knows by name, holding a copy of each of these events. */
   async function copiesOn(name: string, eventIds: string[]) {
-    const googleCalendarId = `gcal-${randomUUID()}`;
-    await getDb()
-      .insert(calendars)
-      .values({ name, color: "blue", googleCalendarId });
+    // Calendar names are unique ignoring case, so reuse one already named.
+    const [known] = await getDb()
+      .select()
+      .from(calendars)
+      .where(eq(calendars.name, name));
+    const googleCalendarId = known?.googleCalendarId ?? `gcal-${randomUUID()}`;
+    if (!known)
+      await getDb()
+        .insert(calendars)
+        .values({ name, color: "blue", googleCalendarId });
+    else if (!known.googleCalendarId)
+      await getDb()
+        .update(calendars)
+        .set({ googleCalendarId })
+        .where(eq(calendars.id, known.id));
     await getDb()
       .insert(googleEventCopies)
       .values(eventIds.map((eventId) => ({ eventId, googleCalendarId })));
@@ -2829,7 +2845,7 @@ test.describe("Cancelling and deleting an event", () => {
     expect(await read(ids[1]!)).toBeNull();
   });
 
-  test("Confirm a member who isn't the organiser, a chair or an admin never sees Cancel event… or Delete event…, and an event's chair does", async ({
+  test("Confirm a member who isn't the organiser, a chair or an admin never sees Cancel event… or Delete event…, and an event's chair who edits its calendar does", async ({
     browser,
   }, testInfo) => {
     const chairMember = await makeMember({
@@ -2837,6 +2853,16 @@ test.describe("Cancelling and deleting an event", () => {
       signIn: true,
     });
     const ev = await makeEventWith({ going: 1, chairIds: [chairMember.id] });
+    // Chairs cancel and delete only while a chapter setting is on, which a
+    // shared run can't turn on, so this chair reaches them as an editor of the
+    // event's calendar.
+    const [serviceCalendar] = await getDb()
+      .select()
+      .from(calendars)
+      .where(eq(calendars.name, `Service ${ev.t}`));
+    await getDb()
+      .insert(calendarEditors)
+      .values({ calendarId: serviceCalendar!.id, memberId: chairMember.id });
     const stranger = await asNewMember(browser, { lastName: `Plain${ev.t}` });
     const chairContext = await browser.newContext();
     await signIn(chairContext, chairMember.email);

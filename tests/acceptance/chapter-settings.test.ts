@@ -49,6 +49,8 @@ const KEYS = [
   "sendingEmail",
   "calendarEmail",
   "senderName",
+  "chairsCanEditEvents",
+  "cancelAfterStart",
 ].sort();
 
 async function world() {
