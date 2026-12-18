@@ -252,7 +252,7 @@ export function attendedWords(r: {
   attendance?: Attendance;
 }): string {
   const a = r.attendance!;
-  if (a.total === 0 && r.status === "met") return "No events this term";
+  if (a.total === 0 && a.ended) return "No events this term";
   if (a.soFar) {
     return a.done === 0
       ? "None so far"
@@ -281,7 +281,7 @@ function barWords(r: ProgressRow): string {
   if (a ? a.percent === 0 : r.target === 0) return "met, 0 required";
   if (a && a.total === 0) {
     const none =
-      r.status === "met"
+      a.ended
         ? "no events this term"
         : a.soFar
           ? "none so far"

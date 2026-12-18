@@ -388,7 +388,7 @@ export function ProgressTable({
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap tabular-nums lg:px-4">
                       {m.attendance
-                        ? m.attendance.total === 0
+                        ? m.attendance.total === 0 || m.attendance.percent === 0
                           ? `${m.attendance.percent}%`
                           : `${m.attendance.percent}% (${m.target})`
                         : m.target === null
