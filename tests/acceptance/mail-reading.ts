@@ -6,10 +6,12 @@ function unquote(body: string, encoding: string): string {
   const e = encoding.toLowerCase();
   if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
   if (e === "quoted-printable") {
+    // Each =XX is one byte, and a character such as a dash takes several, so a
+    // run of them is decoded together as UTF-8.
     return body
       .replace(/=\r?\n/g, "")
-      .replace(/=([0-9A-F]{2})/gi, (_, h) =>
-        String.fromCharCode(parseInt(h, 16)),
+      .replace(/(?:=[0-9A-F]{2})+/gi, (run) =>
+        Buffer.from(run.replaceAll("=", ""), "hex").toString("utf8"),
       );
   }
   return body;

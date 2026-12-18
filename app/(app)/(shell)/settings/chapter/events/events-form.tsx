@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { parseDuration } from "@/lib/duration";
@@ -35,6 +36,7 @@ type Fields = {
   end: number;
   closeNeedsApproval: boolean;
   chairCredit: boolean;
+  closeTaskTo: "organiser-and-chairs" | "everyone-who-can-close";
 };
 /** A question asked before saving; several are asked one after another. */
 type Ask = "on" | "off" | "chair-off";
@@ -109,6 +111,7 @@ export function EventsForm({
           cancelAfterStart: fields.cancelAfterStart,
           closeNeedsApproval: fields.closeNeedsApproval,
           chairCredit: fields.chairCredit,
+          closeTaskTo: fields.closeTaskTo,
         }),
       );
       if (!result.ok && result.error === "invalid-input") {
@@ -285,8 +288,27 @@ export function EventsForm({
         )}
         <section>
           <h2 className={TYPE.sectionTitle}>Closing events</h2>
+          <div className="mt-2">
+            <RadioGroup
+              label="Who gets the Close task"
+              value={fields.closeTaskTo}
+              onChange={(closeTaskTo) => set({ closeTaskTo })}
+              options={[
+                {
+                  value: "organiser-and-chairs",
+                  label: "The event's organiser and chairs",
+                  hint: "Others who can close events still can, from the Closing queue.",
+                },
+                {
+                  value: "everyone-who-can-close",
+                  label: "Everyone who can close the event",
+                  hint: "Each of them gets the task, and it's done for everyone once one of them closes the event.",
+                },
+              ]}
+            />
+          </div>
           <CheckboxRow
-            className="mt-2"
+            className="mt-4"
             checked={fields.closeNeedsApproval}
             onCheckedChange={(on) => set({ closeNeedsApproval: on })}
             detail="After someone closes an event, the organiser or anyone else who can close events approves it. Members' hours and credit count from the approval. Whoever closed it can't approve it."

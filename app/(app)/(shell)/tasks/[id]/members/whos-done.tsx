@@ -1,14 +1,22 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useState } from "react";
 import { StatusLabel } from "@/components/ui/status-label";
 import { fieldClass } from "@/components/ui/field";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn } from "@/lib/utils";
+import {
+  inTab,
+  matchesSearch,
+  STATE_WORD,
+  type WhoState,
+  type WhoTab,
+} from "@/lib/whos-done";
+import { useWhosDoneFilter } from "./whos-done-filter";
 
 // Who's done: everyone a task is for, filtered by the tabs (All, Not yet due
-// or Overdue, Done) and a search by name.
+// or Overdue, Waiting for approval for a form task, Done) and a search by
+// name.
 
 export type WhoRowView = {
   id: string;
@@ -17,46 +25,43 @@ export type WhoRowView = {
   memberStatus: string | null;
   /** "Mar 4", or null while not done. */
   doneOn: string | null;
+  state: WhoState;
 };
 
-type TabValue = "all" | "waiting" | "done";
+const VARIANT: Record<WhoState, "done" | "attention" | "danger" | "default"> = {
+  done: "done",
+  "waiting-for-approval": "attention",
+  "sent-back": "danger",
+  overdue: "danger",
+  "not-yet-due": "default",
+};
 
-const EMPTY: Record<TabValue, string> = {
+const EMPTY: Record<WhoTab, string> = {
   // Placeholder copy, not yet worded by the designer.
   all: "No one is covered by this task.",
-  waiting: "",
+  "not-yet-due": "Everyone has done it.",
+  overdue: "No one is overdue.",
+  "waiting-for-approval": "Nothing is waiting for approval.",
   done: "No one has done it yet.",
 };
 
 export function WhosDone({
   rows,
   overdue,
+  hasForm,
 }: {
   rows: WhoRowView[];
   /** The due date has passed, so those not done are overdue. */
   overdue: boolean;
+  /** A form task, whose answers wait for approval. */
+  hasForm: boolean;
 }) {
-  const [tab, setTab] = useState<TabValue>("all");
-  const [search, setSearch] = useState("");
-  const notDone = rows.filter((r) => !r.doneOn);
-  const done = rows.filter((r) => r.doneOn);
-  const inTab = tab === "all" ? rows : tab === "done" ? done : notDone;
-  const needle = search.trim().toLowerCase();
-  const shown = inTab.filter((r) => r.name.toLowerCase().includes(needle));
-  const empty =
-    tab === "waiting"
-      ? overdue
-        ? "No one is overdue."
-        : "Everyone has done it."
-      : EMPTY[tab];
-  const status = (r: WhoRowView) =>
-    r.doneOn ? (
-      <StatusLabel variant="done">Done</StatusLabel>
-    ) : overdue ? (
-      <StatusLabel variant="danger">Overdue</StatusLabel>
-    ) : (
-      <StatusLabel>Not yet due</StatusLabel>
-    );
+  const [{ tab, search }, set] = useWhosDoneFilter();
+  const pending: WhoTab = overdue ? "overdue" : "not-yet-due";
+  const count = (t: WhoTab) => rows.filter((r) => inTab(t, r.state)).length;
+  const shown = rows.filter(
+    (r) => inTab(tab, r.state) && matchesSearch(r.name, search),
+  );
 
   return (
     <>
@@ -65,14 +70,23 @@ export function WhosDone({
         tabs={[
           { value: "all", label: "All", count: rows.length },
           {
-            value: "waiting",
+            value: pending,
             label: overdue ? "Overdue" : "Not yet due",
-            count: notDone.length,
+            count: count(pending),
           },
-          { value: "done", label: "Done", count: done.length },
+          ...(hasForm
+            ? [
+                {
+                  value: "waiting-for-approval" as const,
+                  label: "Waiting for approval",
+                  count: count("waiting-for-approval"),
+                },
+              ]
+            : []),
+          { value: "done", label: "Done", count: count("done") },
         ]}
         value={tab}
-        onChange={setTab}
+        onChange={(value) => set({ tab: value })}
         className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
       />
       <div className="relative mb-4 md:w-[320px]">
@@ -85,7 +99,7 @@ export function WhosDone({
           aria-label="Search members"
           placeholder="Search members"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => set({ search: e.target.value })}
           className={cn(fieldClass(), "pl-9")}
         />
       </div>
@@ -113,10 +127,10 @@ export function WhosDone({
             {shown.length === 0 ? (
               <tr className="border-t border-border-muted">
                 <td colSpan={4} className="px-4 py-3 text-fg-muted">
-                  {needle
+                  {search.trim()
                     ? // Placeholder copy, not yet worded by the designer.
                       "No one matches this search."
-                    : empty}
+                    : EMPTY[tab]}
                 </td>
               </tr>
             ) : (
@@ -125,7 +139,11 @@ export function WhosDone({
                   <td className="sticky left-0 bg-canvas px-4 py-2 whitespace-nowrap">
                     {r.name}
                   </td>
-                  <td className="px-4 py-2">{status(r)}</td>
+                  <td className="px-4 py-2">
+                    <StatusLabel variant={VARIANT[r.state]}>
+                      {STATE_WORD[r.state]}
+                    </StatusLabel>
+                  </td>
                   <td className="px-4 py-2 tabular-nums">
                     {r.doneOn ?? <span className="text-fg-muted">–</span>}
                   </td>

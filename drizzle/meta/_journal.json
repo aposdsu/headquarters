@@ -453,8 +453,22 @@
     {
       "idx": 64,
       "version": "7",
-      "when": 1797595756676,
-      "tag": "0064_calendar_edit_access",
+      "when": 1797596937212,
+      "tag": "0064_transition_steps",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797616433854,
+      "tag": "0065_subscribed_public",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797619742913,
+      "tag": "0066_calendar_edit_access",
       "breakpoints": true
     }
   ]

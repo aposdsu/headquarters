@@ -1,5 +1,5 @@
 {
-  "id": "619333f8-738e-4de1-b353-279460db3968",
+  "id": "f5d298e1-1ad4-4f40-b4d2-e9d07849b841",
   "prevId": "07ff3008-9c77-4a31-8942-55646d25a5e8",
   "version": "7",
   "dialect": "postgresql",
@@ -1243,23 +1243,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "calendars_name_unique": {
-          "name": "calendars_name_unique",
-          "columns": [
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "calendars_requirement_id_requirements_id_fk": {
           "name": "calendars_requirement_id_requirements_id_fk",
@@ -6677,6 +6661,73 @@
         "position_overrides_effect": {
           "name": "position_overrides_effect",
           "value": "\"position_overrides\".\"effect\" in ('add', 'take-away')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.position_transition_steps": {
+      "name": "position_transition_steps",
+      "schema": "",
+      "columns": {
+        "transition_id": {
+          "name": "transition_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "done_by_member_id": {
+          "name": "done_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "done_at": {
+          "name": "done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "position_transition_steps_transition_id_position_transitions_id_fk": {
+          "name": "position_transition_steps_transition_id_position_transitions_id_fk",
+          "tableFrom": "position_transition_steps",
+          "tableTo": "position_transitions",
+          "columnsFrom": ["transition_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "position_transition_steps_done_by_member_id_members_id_fk": {
+          "name": "position_transition_steps_done_by_member_id_members_id_fk",
+          "tableFrom": "position_transition_steps",
+          "tableTo": "members",
+          "columnsFrom": ["done_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "position_transition_steps_transition_id_step_pk": {
+          "name": "position_transition_steps_transition_id_step_pk",
+          "columns": ["transition_id", "step"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "position_transition_steps_step": {
+          "name": "position_transition_steps_step",
+          "value": "\"position_transition_steps\".\"step\" in ('backup-phone', 'backup-email', 'two-step', 'password', 'outgoing', 'incoming')"
         }
       },
       "isRLSEnabled": false

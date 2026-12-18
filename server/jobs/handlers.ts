@@ -1,3 +1,4 @@
+import { attendanceNoticeHandlers } from "../attendance-notices.ts";
 import { backupOverdueHandlers, checkBackupAge } from "../backups.ts";
 import {
   checkDatabaseHours,
@@ -45,7 +46,12 @@ import {
 } from "../google/calendar-sync.ts";
 import { memberCopyHandlers } from "../google/member-copies.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
+import { createCloseReminderTask } from "../notifications/close-reminders.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
+import {
+  EVENT_CHANGED_KIND,
+  sendEventChangedNotices,
+} from "../notifications/event-changed.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
 import {
   FILE_THUMBNAIL_KIND,
@@ -57,6 +63,11 @@ import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
 import type { Handlers } from "./outbox.ts";
 import { getQStashSchedules, type QStashClient } from "./qstash.ts";
 import { createSweepScheduleHandler } from "./sweep-schedule.ts";
+import {
+  readSubscribedCalendar,
+  readSubscribedCalendarsDaily,
+  SUBSCRIBED_READ_KIND,
+} from "../subscribed-calendars.ts";
 import { addLateFees } from "../late-fees.ts";
 import { HOLD_KIND, passOnHold } from "../waitlist.ts";
 
@@ -66,6 +77,8 @@ import { HOLD_KIND, passOnHold } from "../waitlist.ts";
 /** What carries out each kind of outbox row and scheduled job, by `kind`. */
 export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
+  // The "New task" notice when an event ends without a member's attendance.
+  ...attendanceNoticeHandlers(),
   // A member disconnected Google Calendar.
   "google-calendar-revoke": revokeGoogleCalendar(),
   // The Sunday email of the coming week's events.
@@ -91,6 +104,8 @@ export const handlers: Handlers = {
   [CHANGED_KIND]: sendChangedEmail(),
   // An event was cancelled: one email to each member signed up.
   [EVENT_CANCELLED_KIND]: sendEventCancelledEmails(),
+  // An event's time or place changed: everyone signed up is told.
+  [EVENT_CHANGED_KIND]: sendEventChangedNotices(),
   // 30 minutes after a batch of email: read Gmail's failure notices.
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.
@@ -109,6 +124,8 @@ export const handlers: Handlers = {
   [POST_KIND]: postScheduled,
   // The end of a spot held on a waiting list: unanswered, it goes to the next.
   [HOLD_KIND]: passOnHold,
+  // The events of a calendar HQ only reads.
+  [SUBSCRIBED_READ_KIND]: readSubscribedCalendar(),
 };
 
 export type DailyTask = (ctx: {
@@ -134,6 +151,11 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await refreshAllBusyTimes(db)),
   // Anything changed in the chapter's Google calendars, put back.
   checkGoogleCalendarsDaily(),
+
+  // Every subscribed calendar, read again.
+  readSubscribedCalendarsDaily(),
+  // Events nobody has closed, the day after and again on day 5.
+  createCloseReminderTask(),
 
   // The coming Sunday's email of the week's events, scheduled.
   createWeeklyEventsTask(),

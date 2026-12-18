@@ -262,6 +262,8 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
   const rows = await db
     .select(summary)
     .from(calendars)
+    // Subscribed calendars are listed apart (server/subscribed-calendars.ts).
+    .where(isNull(calendars.subscribedGoogleId))
     .orderBy(asc(calendars.name));
   const audiences = await loadCalendarAudiences(db);
   const upcoming = await eventsWithCalendar(db).where(
@@ -282,9 +284,14 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
 export async function getCalendar(
   db: Database,
   id: string,
-): Promise<Omit<CalendarSummary, "upcomingEvents"> | null> {
+): Promise<
+  | (Omit<CalendarSummary, "upcomingEvents"> & {
+      subscribedGoogleId: string | null;
+    })
+  | null
+> {
   const [found] = await db
-    .select(summary)
+    .select({ ...summary, subscribedGoogleId: calendars.subscribedGoogleId })
     .from(calendars)
     .where(eq(calendars.id, id));
   if (!found) return null;

@@ -46,6 +46,7 @@ import {
   canRunCheckIn,
   getCheckInSettings,
   memberCheckIn,
+  waysIn,
 } from "@/server/check-in";
 import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
@@ -305,8 +306,12 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     return formatChapterTime(d, timeZone, pattern);
   }
   const sent = event.attendance.find((a) => a.memberId === access.memberId);
+  // Checking in already says they came, so there's nothing to send.
   const attendance =
-    signedUp && !event.closedAt && loadedAt >= event.ends
+    signedUp &&
+    !event.closedAt &&
+    loadedAt >= event.ends &&
+    !(await memberCheckIn(db, event.id, access.memberId))
       ? {
           sent: sent ?? null,
           defaults: event.allDay
@@ -632,11 +637,18 @@ async function checkInAction(
   }
   const checkedIn = await memberCheckIn(db, event.id, access.memberId);
   if (checkedIn) return { kind: "done", time: clock(checkedIn) };
-  return window.state === "open" &&
-    settings.qr &&
-    (signedUp || settings.withoutSignUp)
-    ? { kind: "scan" }
-    : null;
+  if (window.state !== "open" || !(signedUp || settings.withoutSignUp)) {
+    return null;
+  }
+  // At an event that only meets on a call, the code on the organiser's screen
+  // isn't pointed at with a camera: the sheet offers only the typed code.
+  const ways = waysIn(settings, event);
+  return {
+    kind: "scan",
+    scan: ways.scan && !ways.online,
+    typed: ways.typed,
+    photo: ways.photo,
+  };
 }
 
 /**

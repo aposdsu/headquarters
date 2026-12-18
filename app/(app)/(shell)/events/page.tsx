@@ -13,6 +13,8 @@ import {
   type ViewName,
 } from "@/server/calendar-period";
 import { loadCalendarView, type Show } from "@/server/calendar-view";
+import { deliverSoon } from "@/server/jobs/outbox";
+import { queueStaleReads } from "@/server/subscribed-calendars";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
@@ -137,6 +139,18 @@ async function EventsBody({ searchParams }: Props) {
   // Opening Events is using HQ: keep the busy times behind the free-time heat
   // map up to date.
   if (reading) after(() => refreshBusyTimes(db, access.memberId));
+  // Subscribed calendars show HQ's copy at once; an old one is read again in
+  // the background.
+  const theirs = data.calendars.filter((c) => c.subscribed && !c.hidden);
+  if (theirs.length) {
+    after(async () => {
+      const queued = await queueStaleReads(
+        db,
+        theirs.map((c) => c.id),
+      );
+      if (queued) await deliverSoon();
+    });
+  }
 
   const colorable = (requirementId: boolean) =>
     months &&
@@ -163,7 +177,7 @@ async function EventsBody({ searchParams }: Props) {
       entries={viewEntries(
         chapter
           ? data.entries
-          : data.entries.filter((e) => e.kind === "google"),
+          : data.entries.filter((e) => e.kind !== "chapter"),
         timeZone,
       )}
       lists={{
@@ -179,6 +193,7 @@ async function EventsBody({ searchParams }: Props) {
         color: c.color,
         hidden: c.hidden,
         canColor: colorable(requirementCalendars.has(c.id)),
+        subscribed: c.subscribed,
       }))}
       google={data.google}
       googleCalendars={data.googleCalendars}

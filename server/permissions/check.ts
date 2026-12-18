@@ -1,4 +1,18 @@
-import { and, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  not,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -12,6 +26,7 @@ import {
   positionHolders,
   positionOverrides,
   positions,
+  positionTransitions,
   rolePermissions,
   roles,
   terms,
@@ -75,12 +90,14 @@ export type Access = {
 /**
  * Reads a member's access for today (in the chapter's time zone). The term
  * whose dates include today decides everything, not the term marked current:
- * a position counts from its term's first day to its last (transitions, which
- * can move that earlier, come later), and every grant, whatever it's given
- * to, counts only during its term. Between terms only admins have
- * permissions. Grants that need approval aren't used yet. Overrides on a
- * position they hold come last: one that adds gives the permission, and one
- * that takes away removes it whatever else gives it, except from admins.
+ * a position counts from its term's first day to its last, unless its
+ * transition to next term finished sooner: from then on it counts for next
+ * term's holders instead (someone holding it in both keeps it). Every grant,
+ * whatever it's given to, counts only during its term. Between terms only
+ * admins have permissions. Grants that need approval aren't used yet.
+ * Overrides on a position they hold come last: one that adds gives the
+ * permission, and one that takes away removes it whatever else gives it,
+ * except from admins.
  */
 export async function loadAccess(
   db: Database,
@@ -89,6 +106,28 @@ export async function loadAccess(
   const settings = await getChapterSettings(db);
   const today = chapterToday(settings.timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+  // The position's finished transition from this holding's term, or into it
+  // from today's term.
+  const fromTerms = alias(terms, "from_terms");
+  const handedOver = (side: "from" | "to") =>
+    db
+      .select({ one: sql`1` })
+      .from(positionTransitions)
+      .innerJoin(fromTerms, eq(fromTerms.id, positionTransitions.fromTermId))
+      .where(
+        and(
+          eq(positionTransitions.positionId, positionHolders.positionId),
+          eq(
+            side === "from"
+              ? positionTransitions.fromTermId
+              : positionTransitions.toTermId,
+            positionHolders.termId,
+          ),
+          isNotNull(positionTransitions.completedAt),
+          lte(fromTerms.startsOn, today),
+          gte(fromTerms.endsOn, today),
+        ),
+      );
 
   const [admin, held, accountType] = await Promise.all([
     db
@@ -117,7 +156,10 @@ export async function loadAccess(
       .where(
         and(
           eq(positionHolders.memberId, memberId),
-          termToday,
+          or(
+            and(termToday, not(exists(handedOver("from")))),
+            exists(handedOver("to")),
+          ),
           // A deleted position gives nothing; its rows stay for past terms.
           isNull(positions.deletedAt),
         ),

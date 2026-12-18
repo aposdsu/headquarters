@@ -52,7 +52,9 @@ const KEYS = [
   "chairsCanEditEvents",
   "cancelAfterStart",
   "closeNeedsApproval",
+  "closeTaskTo",
   "chairCredit",
+  "progressSoFar",
 ].sort();
 
 async function world() {

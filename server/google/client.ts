@@ -7,6 +7,7 @@ import {
   readRefreshToken,
   type GoogleAccount,
 } from "./tokens.ts";
+import { googleUrl } from "./urls.ts";
 
 // The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
@@ -28,6 +29,8 @@ export type GoogleDeps = {
   errors?: ErrorClient;
   env?: Env;
   timeoutMs?: number;
+  /** How often a 429 or 5xx is tried again; none while a page is waiting. */
+  retries?: number;
 };
 
 /** Google kept answering 429 or 5xx after every retry. */
@@ -48,7 +51,11 @@ export class GoogleTimeout extends Error {
 
 /** Google answered with an error HQ doesn't retry, such as 400 or 404. */
 export class GoogleRequestFailed extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** Google's machine-readable reason, such as "rateLimitExceeded". */
+    readonly reason?: string,
+  ) {
     super(`Google answered ${status}.`);
     this.name = "GoogleRequestFailed";
   }
@@ -113,7 +120,7 @@ export async function googleRequest<T>(
   // ponytail: a new access token for every request; cache it until it
   // expires if token calls ever show up in Google's quota.
   const tokenResponse = await call(
-    TOKEN_URL,
+    googleUrl(TOKEN_URL, env),
     {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -186,7 +193,7 @@ async function call(
     }
     if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
     if (answer.status !== 429 && answer.status < 500) return answer;
-    if (attempt === RETRIES) {
+    if (attempt === (deps.retries ?? RETRIES)) {
       const error = new GoogleUnavailable(answer.status);
       errors.captureException(error);
       throw error;
@@ -217,6 +224,9 @@ function isRevoked({ status, json }: Answer): boolean {
 // sending)" or reads "Daily user sending limit exceeded"; the project's daily
 // quota is a 403 with reason dailyLimitExceeded
 // (developers.google.com/workspace/gmail/api/guides/handle-errors).
+const reasonOf = (json: unknown) =>
+  ErrorAnswer.safeParse(json).data?.error.errors?.[0]?.reason;
+
 const ErrorAnswer = z.object({
   error: z.object({
     message: z.string().optional(),
@@ -238,7 +248,8 @@ function isDailyLimit({ status, json }: Answer): boolean {
 }
 
 function checked<T>({ status, json }: Answer, schema: z.ZodType<T>): T {
-  if (status < 200 || status > 299) throw new GoogleRequestFailed(status);
+  if (status < 200 || status > 299)
+    throw new GoogleRequestFailed(status, reasonOf(json));
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new GoogleBadResponse(parsed.error.issues);
   return parsed.data;

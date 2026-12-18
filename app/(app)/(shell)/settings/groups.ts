@@ -1,3 +1,4 @@
+import { isNull } from "drizzle-orm";
 import { getAccountSettings } from "@/server/account-settings";
 import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
@@ -5,6 +6,8 @@ import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
 import { calendars } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
+import type { Database } from "@/server/db";
+import { listSubscribedCalendars } from "@/server/subscribed-calendars";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
 import { FEATURES, type Feature } from "@/server/features/list";
@@ -233,17 +236,25 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     (can(access, "manage-calendars") ||
       (on("events") && editsACalendar(access)))
   ) {
-    const ids = await db.select({ id: calendars.id }).from(calendars);
-    const shown = can(access, "manage-calendars")
-      ? ids
-      : ids.filter((c) => canEditCalendar(access, c.id));
+    // An editor counts only the calendars they can edit, never a subscribed
+    // one, which nobody edits in HQ.
+    const editorSummary = async () => {
+      const ids = await db
+        .select({ id: calendars.id })
+        .from(calendars)
+        .where(isNull(calendars.subscribedGoogleId));
+      const shown = ids.filter((c) => canEditCalendar(access, c.id));
+      return { summary: plural(shown.length, "calendar") };
+    };
     groups.push({
       slug: "calendars",
       section: "Chapter",
       label: "Calendars",
       href: "/settings/chapter/calendars",
       icon: "calendar-days",
-      summary: plural(shown.length, "calendar"),
+      ...(can(access, "manage-calendars")
+        ? await calendarsSummary(db, on("subscribed-calendars"))
+        : await editorSummary()),
     });
   }
   if (on("events") && can(access, "change-chapter-settings")) {
@@ -256,6 +267,8 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       on("waiting-list") && askFirst && "Ask me first",
       settings.closeNeedsApproval && "Closing needs approval",
       settings.cancelAfterStart && "Late cancels",
+      settings.closeTaskTo === "everyone-who-can-close" &&
+        "Close task to everyone who can close",
     ].filter(Boolean);
     groups.push({
       slug: "events",
@@ -293,6 +306,25 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   return groups;
+}
+
+// "7 calendars · 1 subscribed", or one HQ can't read in attention.
+async function calendarsSummary(
+  db: Database,
+  subscribedOn: boolean,
+): Promise<{ summary: string; tone?: "attention" }> {
+  const theirs = await listSubscribedCalendars(db);
+  const total =
+    (await db.$count(calendars)) - (subscribedOn ? 0 : theirs.length);
+  if (!subscribedOn || theirs.length === 0) {
+    return { summary: plural(total, "calendar") };
+  }
+  const unread = theirs.find((c) => c.readFailedAt);
+  return unread
+    ? { summary: `${unread.name} can't be read`, tone: "attention" }
+    : {
+        summary: `${plural(total, "calendar")} · ${theirs.length} subscribed`,
+      };
 }
 
 // "Both accounts connected", or "Sending account disconnected" in danger. The

@@ -4,9 +4,13 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { eventSignUps, events, members } from "../db/schema.ts";
+import { isOn } from "../features/check.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { wants } from "../notifications/preferences.ts";
+import { sendNotification } from "../notifications/send.ts";
+import { loadAccess } from "../permissions/check.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
 // The email to everyone signed up when an event is cancelled: one outbox row
@@ -103,9 +107,10 @@ export function eventCancelledEmail(input: {
 }
 
 /**
- * Emails everyone signed up (a cancelled sign-up doesn't count) to the dates
- * of one cancellation. One step per person, so a retry after a failure emails
- * only the people not yet reached.
+ * Tells everyone signed up (a cancelled sign-up doesn't count) to the dates
+ * of one cancellation: a notification in HQ for each of their dates, and one
+ * email, unless they've turned that email off. One step per person, so a
+ * retry after a failure emails only the people not yet reached.
  */
 export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
   return async ({ payload, step, db }) => {
@@ -155,8 +160,30 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
     }
 
     for (const [memberId, person] of people) {
+      const mine = dates.filter((d) => person.ids.has(d.id));
+      for (const date of mine) {
+        await sendNotification(db, {
+          key: `event-cancelled:${date.id}:${memberId}`,
+          memberId,
+          category: "events",
+          kind: "event-cancelled",
+          icon: "calendar-x",
+          text: [
+            { text: date.title, bold: true },
+            { text: ` on ${dayOf(date.startsAt, timeZone)} is cancelled.` },
+          ],
+          href: `/events/${date.id}`,
+        });
+      }
       if (!person.address) continue;
       const address = person.address;
+      // The choice is only theirs to make once they have notifications.
+      if (
+        !(await wants(db, memberId, "event-cancelled", "email")) &&
+        (await isOn(db, "notifications", await loadAccess(db, memberId)))
+      ) {
+        continue;
+      }
       await step(`email:${memberId}`, () =>
         send({
           db,
@@ -164,7 +191,7 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
           emails: [
             eventCancelledEmail({
               to: { name: person.name, address },
-              dates: dates.filter((d) => person.ids.has(d.id)),
+              dates: mine,
               timeZone,
               cancelledBy,
               message,

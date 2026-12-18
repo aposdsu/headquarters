@@ -47,6 +47,7 @@ export default async function EventSettingsPage() {
         cancelAfterStart: settings.cancelAfterStart,
         closeNeedsApproval: settings.closeNeedsApproval,
         chairCredit: settings.chairCredit,
+        closeTaskTo: settings.closeTaskTo,
       }}
       waitingList={waitingList}
       waiting={waiting}
