@@ -84,6 +84,7 @@ import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { pickerMembers } from "@/server/groups";
+import { getLinkedSet, type LinkedSet } from "@/server/linked-events";
 import { profileViewer } from "@/server/profile-fields";
 import {
   closesSoon,
@@ -110,6 +111,7 @@ import {
 } from "./sign-up-actions";
 import { ReopenEvent } from "./close/reopen-event";
 import { FilesSection } from "./files-section";
+import { LinkedEventsFact } from "./linked-events-fact";
 import { VolunteerButton } from "./volunteer-button";
 
 // An event's page: who runs it, what it gives, when and where, what it's
@@ -206,6 +208,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // The member's own Google Calendar: whether the event is in it, and how
   // it gets there once they've signed up.
   const reading = await isOn(db, "calendar-reading", access);
+  const linked = (await isOn(db, "linked-events", access))
+    ? await getLinkedSet(db, event.id, access)
+    : null;
   const connection = reading
     ? await getCalendarConnection(db, access.memberId)
     : null;
@@ -566,6 +571,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             guests={guests.filter((g) => g.answer !== "no").length}
             waiting={waiting?.count ?? 0}
             heldUntil={waiting?.heldUntil ?? null}
+            linked={linked}
           />
         </aside>
 
@@ -750,9 +756,12 @@ function Facts({
   guests,
   waiting,
   heldUntil,
+  linked,
 }: {
   /** How many guests take a spot; 0 while guests are off. */
   guests: number;
+  /** The linked set the event is in, if any. */
+  linked: LinkedSet | null;
   /** How many are on the waiting list. */
   waiting: number;
   /** When the spot held for the member ends, while one is. */
@@ -791,6 +800,9 @@ function Facts({
             {repeats.until}
           </span>
         </Fact>
+      )}
+      {linked && linked.total > 1 && (
+        <LinkedEventsFact eventId={event.id} set={linked} />
       )}
       {event.locations.map((l, i) => {
         const Icon = locationIcon(l.label);

@@ -25,6 +25,7 @@ import {
 } from "@/server/events";
 import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
+import { getLinkedSet, linkChoices } from "@/server/linked-events";
 import { loadMemberNames } from "@/server/members/name";
 import { weekRange } from "@/server/free-time";
 import { calendarsToEdit, listCalendars } from "@/server/calendars";
@@ -339,6 +340,22 @@ export async function loadFormData(
   const findTime =
     reading && editsACalendar(access) ? { firstWeek, lastWeek } : null;
 
+  // Linking needs the event saved first, so only the edit form has it; a
+  // cancelled event is no longer a part of anything.
+  const linked =
+    event && !event.cancelled && (await isOn(db, "linked-events", access))
+      ? {
+          here: {
+            id: event.id,
+            title: event.title,
+            date: formatChapterTime(event.starts, timeZone, "EEE, MMM d"),
+            at: event.starts.getTime(),
+          },
+          set: await getLinkedSet(db, event.id, access),
+          choices: await linkChoices(db, access, event.id),
+        }
+      : null;
+
   return {
     initial,
     defaultEnds,
@@ -363,6 +380,7 @@ export async function loadFormData(
     timeZoneLabel: timeZoneSummary(timeZone),
     uploadSettings,
     checkIn,
+    linked,
     // What the reminder's line is worked out from: now, and when the event
     // was made (now, for a new one).
     reminderClock: {

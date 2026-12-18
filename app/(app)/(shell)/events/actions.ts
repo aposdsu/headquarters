@@ -7,16 +7,18 @@ import {
   cancelEvent,
   cancelEventSignUp,
   createEvent,
+  declineSpot,
   deleteEvent,
   describeEventCancel,
   describeEventDelete,
-  declineSpot,
   joinWaitlist,
   leaveWaitlist,
+  linkEvents,
   removeFromEventList,
   saveSignUpNote,
   signUpForEvent,
   submitAttendance,
+  unlinkEvent,
   updateEvent,
   volunteerToChair,
 } from "@/server/actions/events";
@@ -91,6 +93,16 @@ export async function create(input: unknown) {
 /** Saves the event form's changes. */
 export async function update(input: unknown) {
   return updateEvent(getDb(), await getRequestActor(), input);
+}
+
+/** Links events into a set, or adds them to one, from the event form. */
+export async function link(input: unknown) {
+  return linkEvents(getDb(), await getRequestActor(), input);
+}
+
+/** Takes an event out of its linked set, from the event form. */
+export async function unlink(input: unknown) {
+  return unlinkEvent(getDb(), await getRequestActor(), input);
 }
 
 /** Who cancelling would tell, for the cancel confirmation. */

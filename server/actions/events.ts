@@ -5,6 +5,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   ne,
   notInArray,
@@ -35,6 +36,7 @@ import { scheduleAttendanceNotices } from "../attendance-notices.ts";
 import { eventsWithCalendar, queueEventSync } from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
+import { recomputeLinkedCredit } from "../closing.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -46,6 +48,7 @@ import {
   eventChairCredits,
   eventChairs,
   eventCredits,
+  eventLinks,
   events,
   eventSeries,
   eventSignUps,
@@ -1589,6 +1592,10 @@ export const cancelEvent = defineAction({
           updatedAt: at,
         })
         .where(inArray(events.id, ids));
+      // A cancelled part no longer counts, so its set may be complete now.
+      for (const linkId of await setsOf(tx, ids)) {
+        await recomputeLinkedCredit(tx, linkId);
+      }
       await queueSideEffect(tx, {
         key: eventCancelledKey(ids),
         kind: EVENT_CANCELLED_KIND,
@@ -1749,6 +1756,10 @@ export const deleteEvent = defineAction({
         "Its event was deleted",
       );
     }
+    const sets = await setsOf(
+      tx,
+      dates.map((d) => d.id),
+    );
     // Sign-ups, credit and chairs go with the event.
     await tx.delete(events).where(
       inArray(
@@ -1756,6 +1767,8 @@ export const deleteEvent = defineAction({
         dates.map((d) => d.id),
       ),
     );
+    // The sets it was part of are smaller now, so they may be complete.
+    for (const linkId of sets) await recomputeLinkedCredit(tx, linkId);
     // Each date's Google copy goes with it.
     for (const date of dates) await queueEventSync(tx, date.id);
     return {
@@ -1772,4 +1785,154 @@ export const deleteEvent = defineAction({
       recordId: d.id,
       recordName: d.title,
     })),
+});
+
+/** The linked sets the events are parts of. */
+async function setsOf(tx: Database, ids: string[]): Promise<string[]> {
+  const rows = await tx
+    .selectDistinct({ linkId: events.linkId })
+    .from(events)
+    .where(and(inArray(events.id, ids), isNotNull(events.linkId)));
+  return rows.map((r) => r.linkId!);
+}
+
+/**
+ * The parts of a set, locked one by one in a fixed order (before the set
+ * itself, as closing does), refusing anyone who can't edit every one, and
+ * refused once one has closed: its credit may already count.
+ */
+async function forLinking(tx: Database, actor: Actor, ids: string[]) {
+  const sorted = [...new Set(ids)].sort();
+  for (const id of sorted) await forEditing(tx, actor, id);
+  const parts = await tx
+    .select({ id: events.id, linkId: events.linkId, closedAt: events.closedAt })
+    .from(events)
+    .where(inArray(events.id, sorted));
+  if (parts.some((p) => p.closedAt)) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "",
+      "A part of this set has closed, so its parts can't change.",
+    );
+  }
+  return parts;
+}
+
+/**
+ * Makes a set of linked events, or with `linkId` adds events to one. A
+ * member then gets the parts' credit only once they've attended every part.
+ */
+export const linkEvents = defineAction({
+  name: "events.link",
+  input: z.object({
+    eventIds: z.array(z.uuid()).min(1).max(50),
+    name: z.string().trim().min(1).max(200),
+    linkId: z.uuid().optional(),
+  }),
+  // Whoever can edit every part; checked against each event in `run`.
+  permission: "any-member",
+  feature: "linked-events",
+  run: async ({ tx, actor, input }) => {
+    const already = input.linkId
+      ? await tx
+          .select({ id: events.id })
+          .from(events)
+          .where(eq(events.linkId, input.linkId))
+      : [];
+    const parts = await forLinking(tx, actor, [
+      ...input.eventIds,
+      ...already.map((p) => p.id),
+    ]);
+    let set: { id: string; name: string | null } | undefined;
+    if (input.linkId) {
+      [set] = await tx
+        .select({ id: eventLinks.id, name: eventLinks.name })
+        .from(eventLinks)
+        .where(eq(eventLinks.id, input.linkId))
+        .for("update");
+      if (!set) throw new NotFound("That set of linked events");
+    }
+    // Placeholder copy, not yet worded by the designer.
+    if (parts.length < 2) {
+      throw new InvalidInput("eventIds", "Choose another event to link.");
+    }
+    if (parts.some((p) => p.linkId && p.linkId !== set?.id)) {
+      throw new InvalidInput("eventIds", "That event is already linked.");
+    }
+    if (!set) {
+      [set] = await tx
+        .insert(eventLinks)
+        .values({ name: input.name, createdByMemberId: actor.memberId })
+        .returning({ id: eventLinks.id, name: eventLinks.name });
+    }
+    await tx
+      .update(events)
+      .set({ linkId: set!.id })
+      .where(
+        inArray(
+          events.id,
+          parts.map((p) => p.id),
+        ),
+      );
+    await recomputeLinkedCredit(tx, set!.id);
+    return { id: set!.id, name: set!.name ?? input.name };
+  },
+  audit: (_input, set) => ({
+    summary: "Linked events",
+    recordType: "event-link",
+    recordId: set.id,
+    recordName: set.name,
+  }),
+});
+
+/**
+ * Takes an event out of its linked set. A set needs two parts, so taking
+ * out the last but one ends it.
+ */
+export const unlinkEvent = defineAction({
+  name: "events.unlink",
+  input: z.object({ eventId: z.uuid() }),
+  // Whoever can edit every part; checked against each event in `run`.
+  permission: "any-member",
+  feature: "linked-events",
+  run: async ({ tx, actor, input }) => {
+    const [event] = await tx
+      .select({ title: events.title, linkId: events.linkId })
+      .from(events)
+      .where(eq(events.id, input.eventId));
+    if (!event) throw new NotFound("That event");
+    if (!event.linkId) {
+      await forEditing(tx, actor, input.eventId);
+      return { id: input.eventId, title: event.title, changed: false };
+    }
+    const parts = await tx
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.linkId, event.linkId));
+    await forLinking(
+      tx,
+      actor,
+      parts.map((p) => p.id),
+    );
+    const left = parts.filter((p) => p.id !== input.eventId);
+    if (left.length < 2) {
+      await tx.delete(eventLinks).where(eq(eventLinks.id, event.linkId));
+    } else {
+      await tx
+        .update(events)
+        .set({ linkId: null })
+        .where(eq(events.id, input.eventId));
+      await recomputeLinkedCredit(tx, event.linkId);
+    }
+    return { id: input.eventId, title: event.title, changed: true };
+  },
+  audit: (_input, event) =>
+    event.changed
+      ? {
+          summary: "Took an event out of its linked set",
+          recordType: "event",
+          recordId: event.id,
+          recordName: event.title,
+        }
+      : null,
 });

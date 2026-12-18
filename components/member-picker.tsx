@@ -11,10 +11,16 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { Dialog as SheetPrimitive } from "radix-ui";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -114,12 +120,15 @@ export function MemberSearch({
   single = false,
   placeholder = "Search members",
   noMatch = (search) => `No members match "${search}".`,
+  avatars = true,
   summary,
   initialSearch = "",
 }: {
   /** A line pinned to the bottom of the popover, such as what's chosen covers. */
   summary?: string;
   members: PickableMember[];
+  /** Events are rows of words, their title and then their date and credit. */
+  avatars?: boolean;
   chosen: string[];
   onToggle: (id: string) => void;
   /** Choosing one: no checkboxes. */
@@ -270,7 +279,7 @@ export function MemberSearch({
                   )}
                 </span>
               )}
-              <PickAvatar m={m} />
+              {avatars && <PickAvatar m={m} />}
               <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:gap-2">
                 <span className={cn(TYPE.itemTitle, "block truncate")}>
                   {m.name}
@@ -702,5 +711,100 @@ export function PickOne({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * Choosing one, opened from a button ("Add an event"): on tablet and desktop
+ * a 360px popover under the button, from its left edge, with the search at
+ * its top already focused; on phones a sheet with only its handle above the
+ * search. Choosing one closes it.
+ */
+export function PickFromButton({
+  items,
+  onPick,
+  label,
+  placeholder,
+  noMatch,
+  avatars,
+  children,
+}: {
+  items: PickableMember[];
+  onPick: (id: string) => void;
+  avatars?: boolean;
+  /** The search field's accessible name, and the phone sheet's. */
+  label: string;
+  placeholder?: string;
+  noMatch?: (search: string) => string;
+  /** The button's contents. */
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState<"popover" | "sheet" | null>(null);
+  const pick = (id: string) => {
+    onPick(id);
+    setOpen(null);
+  };
+  const search = (
+    <MemberSearch
+      members={items}
+      chosen={[]}
+      onToggle={pick}
+      label={label}
+      single
+      autoFocus
+      placeholder={placeholder}
+      noMatch={noMatch}
+      avatars={avatars}
+      onClose={() => setOpen(null)}
+    />
+  );
+  return (
+    <>
+      <Popover
+        open={open === "popover"}
+        onOpenChange={(o) => !o && setOpen(null)}
+      >
+        <PopoverTrigger asChild>
+          <Button
+            className="w-full md:w-auto"
+            onClick={(e) => {
+              e.preventDefault();
+              setOpen(window.matchMedia(PHONE).matches ? "sheet" : "popover");
+            }}
+          >
+            {children}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="flex max-h-[360px] w-[360px] flex-col md:max-lg:max-h-[400px]"
+        >
+          {search}
+        </PopoverContent>
+      </Popover>
+      <SheetPrimitive.Root
+        open={open === "sheet"}
+        onOpenChange={(o) => !o && setOpen(null)}
+      >
+        <SheetPrimitive.Portal>
+          <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop" />
+          <SheetPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed inset-x-0 bottom-0 z-50 flex h-[90dvh] flex-col rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-4 shadow-overlay"
+          >
+            <span
+              aria-hidden
+              className="mx-auto h-1 w-8 shrink-0 rounded-full bg-border-default"
+            />
+            <SheetPrimitive.Title className="sr-only">
+              {label}
+            </SheetPrimitive.Title>
+            <div className="flex min-h-0 flex-1 flex-col p-4 pt-2">
+              {search}
+            </div>
+          </SheetPrimitive.Content>
+        </SheetPrimitive.Portal>
+      </SheetPrimitive.Root>
+    </>
   );
 }
