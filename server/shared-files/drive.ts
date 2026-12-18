@@ -34,6 +34,8 @@ export type DriveFile = {
   resourceKey: string | null;
   /** The owner's address, when Google tells it. */
   owner: string | null;
+  /** The shared drive it's in; null for a file in someone's own Drive. */
+  sharedDriveId: string | null;
   createdAt: Date | null;
   modifiedAt: Date | null;
 };
@@ -43,6 +45,7 @@ const File = z.object({
   mimeType: z.string(),
   resourceKey: z.string().optional(),
   owners: z.array(z.object({ emailAddress: z.string().optional() })).optional(),
+  driveId: z.string().optional(),
   createdTime: z.string().optional(),
   modifiedTime: z.string().optional(),
   trashed: z.boolean().optional(),
@@ -70,7 +73,7 @@ export async function readDriveFile(
   const url = new URL(googleUrl(`${DRIVE}/${encodeURIComponent(id)}`));
   url.searchParams.set(
     "fields",
-    "name,mimeType,resourceKey,owners(emailAddress),createdTime,modifiedTime,trashed",
+    "name,mimeType,resourceKey,owners(emailAddress),driveId,createdTime,modifiedTime,trashed",
   );
   url.searchParams.set("supportsAllDrives", "true");
   const headers: Record<string, string> = {};
@@ -94,6 +97,7 @@ export async function readDriveFile(
       mimeType: file.mimeType,
       resourceKey: file.resourceKey ?? null,
       owner: file.owners?.[0]?.emailAddress ?? null,
+      sharedDriveId: file.driveId ?? null,
       createdAt: date(file.createdTime),
       modifiedAt: date(file.modifiedTime),
     };

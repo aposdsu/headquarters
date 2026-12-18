@@ -765,6 +765,7 @@ test("Confirm editing a scheduled announcement from its row keeps it scheduled w
   await click(
     page.getByRole("button", { name: /^(Schedule for|Save changes)/ }),
   );
+  await expect(said(page, /^Scheduled for /)).toBeVisible();
   await page.goto("/announcements/manage");
   await click(tab(page, /^Scheduled\s*1$/));
   await expect(rowOf(page, `${text} changed`)).toBeVisible();
