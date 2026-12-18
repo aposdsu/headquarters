@@ -39,7 +39,7 @@ export default async function GroupEmailPage() {
         when: formatChapterTime(e.sentAt, timeZone, "EEE, MMM d, h:mm a"),
         covered: e.recipients + e.skippedCount,
         sent: e.sent,
-        sending: e.sent < e.recipients,
+        sending: e.sending,
         skipped: e.skippedCount,
       }))}
     />

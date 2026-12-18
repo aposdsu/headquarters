@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  sql,
 } from "drizzle-orm";
 import { z } from "zod";
 import { audienceReader } from "./audience.ts";
@@ -21,6 +22,7 @@ import {
   groupEmails,
   groups,
   members,
+  outbox,
   positions,
   savedFilters,
 } from "./db/schema.ts";
@@ -35,7 +37,8 @@ import { termForToday } from "./terms.ts";
 // was sent and to whom it couldn't go. Sending is in actions/group-email.ts,
 // and each copy in email/group-email.ts.
 
-export const groupEmailKey = (id: string) => `group-email:${id}`;
+const GROUP_EMAIL_KEY = "group-email:";
+export const groupEmailKey = (id: string) => GROUP_EMAIL_KEY + id;
 
 const ids = z.array(z.uuid()).max(200).default([]);
 
@@ -313,7 +316,7 @@ async function sentCounts(db: Database, emailIds: string[]) {
     )
     .groupBy(emailSends.jobKey);
   return new Map(
-    rows.map((r) => [r.jobKey.slice("group-email:".length), r.sent]),
+    rows.map((r) => [r.jobKey.slice(GROUP_EMAIL_KEY.length), r.sent]),
   );
 }
 
@@ -326,6 +329,12 @@ export type SentEmail = {
   /** Copies to send, and how many have gone. */
   recipients: number;
   sent: number;
+  /**
+   * Its job isn't done yet. Not `sent < recipients`: the job leaves out
+   * anyone removed or newly bouncing since Send was pressed, so the count
+   * may never catch up.
+   */
+  sending: boolean;
   /** Members left out because their email bounces. */
   skippedCount: number;
 };
@@ -350,9 +359,15 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
+      queued: outbox.id,
+      doneAt: outbox.doneAt,
     })
     .from(groupEmails)
     .leftJoin(members, eq(members.id, groupEmails.sentByMemberId))
+    .leftJoin(
+      outbox,
+      eq(outbox.key, sql`${GROUP_EMAIL_KEY} || ${groupEmails.id}`),
+    )
     .where(id ? eq(groupEmails.id, id) : undefined)
     .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
   const emailIds = rows.map((r) => r.id);
@@ -377,6 +392,7 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       to: to.get(r.id)!,
       recipients: r.recipients,
       sent: sent.get(r.id) ?? 0,
+      sending: r.queued !== null && r.doneAt === null,
       skippedCount: r.skipped,
     };
   });

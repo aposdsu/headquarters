@@ -54,7 +54,10 @@ export function emailText(body: string): string {
       .replace(/<\/(li|tr)>/g, "\n")
       .replace(/<\/(th|td)>/g, "  ")
       .replace(/<\/(p|h3|ul|ol|table)>/g, "\n\n")
-      .replace(/<[^>]*>/g, ""),
+      .replace(/<[^>]*>/g, "")
+      // The saved message escapes every < and > in its text, so any left
+      // now are pieces of a broken tag.
+      .replace(/[<>]/g, ""),
   )
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")

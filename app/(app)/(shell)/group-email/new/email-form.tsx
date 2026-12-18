@@ -107,7 +107,19 @@ export function EmailForm(props: {
   data: GroupEmailFormData;
   memberId: string;
 }) {
-  if (!useHydrated()) return <Page title="New email" width="form" />;
+  if (!useHydrated()) {
+    return (
+      <Page title="New email" width="form">
+        <noscript>
+          {/* Placeholder copy, not yet worded by the designer. */}
+          <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+            Group email needs JavaScript. Turn it on in your browser to write
+            and send an email.
+          </p>
+        </noscript>
+      </Page>
+    );
+  }
   return <Form {...props} />;
 }
 
@@ -136,6 +148,8 @@ function Form({
   } | null>(null);
   const [confirm, setConfirm] = useState<Coverage | null>(null);
   const [sending, setSending] = useState(false);
+  // Send and Preview count the audience first, which can take a moment.
+  const [counting, setCounting] = useState<"send" | "preview" | null>(null);
   const [failed, setFailed] = useState(false);
   const sent = useRef(false);
 
@@ -157,7 +171,9 @@ function Form({
     if (!chosenKey) return;
     let live = true;
     const ids = chosenKey.split(",");
-    cover(audienceOf(data.choices.filter((c) => ids.includes(c.id)))).then(
+    within15s(
+      cover(audienceOf(data.choices.filter((c) => ids.includes(c.id)))),
+    ).then(
       (result) => live && setCoverage({ of: chosenKey, result }),
       () => {},
     );
@@ -205,6 +221,7 @@ function Form({
     if (message) found.body = message;
     setErrors(found);
     if (Object.keys(found).length) return;
+    setCounting("send");
     try {
       setFailed(false);
       setConfirm(await within15s(cover(audienceOf(chosen))));
@@ -212,6 +229,7 @@ function Form({
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't count who it goes to. Try again.");
     }
+    setCounting(null);
   }
 
   async function sendNow() {
@@ -256,11 +274,13 @@ function Form({
   async function openPreview() {
     let sample: Recipient[] = [];
     if (chosen.length) {
+      setCounting("preview");
       try {
         sample = (await within15s(cover(audienceOf(chosen)))).sample;
       } catch {
         // The preview shows the officer's own name instead.
       }
+      setCounting(null);
     }
     setPreview({ sample, at: 0 });
   }
@@ -403,11 +423,18 @@ function Form({
           <Button
             type="submit"
             variant="primary"
+            busy={counting === "send"}
+            disabled={counting !== null}
             className="max-lg:h-11 max-md:flex-1"
           >
             Send
           </Button>
-          <Button onClick={() => void openPreview()} className="max-lg:h-11">
+          <Button
+            busy={counting === "preview"}
+            disabled={counting !== null}
+            onClick={() => void openPreview()}
+            className="max-lg:h-11"
+          >
             <Eye aria-hidden />
             Preview
           </Button>

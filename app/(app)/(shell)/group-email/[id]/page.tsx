@@ -45,8 +45,8 @@ export default async function GroupEmailDetailPage({
   ]);
   if (!email) notFound();
 
-  const sending = email.sent < email.recipients;
-  const left = email.recipients - email.sent;
+  const sending = email.sending;
+  const left = Math.max(0, email.recipients - email.sent);
   const sentAt = formatChapterTime(
     email.sentAt,
     timeZone,
@@ -128,7 +128,7 @@ export default async function GroupEmailDetailPage({
                       <div
                         className="h-full bg-accent-emphasis"
                         style={{
-                          width: `${(email.sent / email.recipients) * 100}%`,
+                          width: `${Math.min(100, (email.sent / Math.max(1, email.recipients)) * 100)}%`,
                         }}
                       />
                     </div>
