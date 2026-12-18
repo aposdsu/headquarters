@@ -693,11 +693,9 @@ export const clearFilters = (page: Page) =>
  * found by that and not by the file's name, which changes with it.
  */
 export const previewOf = (page: Page) =>
-  page
-    .getByRole("dialog")
-    .filter({
-      has: page.getByRole("button", { name: "Previous", exact: true }),
-    });
+  page.getByRole("dialog").filter({
+    has: page.getByRole("button", { name: "Previous", exact: true }),
+  });
 
 /** Which file the address names (`?file=`), or null. */
 export const fileInAddress = (page: Page) =>
