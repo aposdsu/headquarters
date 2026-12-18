@@ -236,6 +236,7 @@ export async function getEvent(
     chairIds: chairs.map((c) => c.memberId),
     volunteerIds: chairs.filter((c) => c.volunteered).map((c) => c.memberId),
     signedUpIds,
+    // The table's check keeps the answer to the four words.
     guests: guests as Guest[],
     spotsTaken: countSpots(
       signedUpIds.length,

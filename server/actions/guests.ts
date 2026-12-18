@@ -28,10 +28,10 @@ import {
 const FEATURE = "guests";
 
 // Placeholder copy, not yet worded by the designer.
-export const EVENT_FULL =
+const EVENT_FULL =
   "The event is full. Raise the attendance limit to add guests.";
-export const EVENT_CANCELLED = "This event was cancelled.";
-export const EMAIL_TAKEN = "That email is already on the list.";
+const EVENT_CANCELLED = "This event was cancelled.";
+const EMAIL_TAKEN = "That email is already on the list.";
 
 /** The event, locked for the change, refusing anyone who may not edit it. */
 async function editable(

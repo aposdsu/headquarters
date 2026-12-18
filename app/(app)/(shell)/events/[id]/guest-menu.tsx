@@ -138,9 +138,7 @@ export function GuestMenu({
               </Button>
             </>
           }
-        >
-          {null}
-        </DialogContent>
+        />
       </Dialog>
     </>
   );
