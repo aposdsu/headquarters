@@ -26,7 +26,7 @@ import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields, profileViewer } from "../profile-fields.ts";
 import { defineAction, defineRead, Forbidden, type Actor } from "./define.ts";
 import { writeAnswers } from "./members.ts";
-import { writePositions, writeStatus } from "./officer-table.ts";
+import { writeStatus } from "./officer-table.ts";
 
 // Updating members from HQ's own member list: an officer downloads it, fixes
 // emails or other details in a spreadsheet, and imports it back. The browser
@@ -125,7 +125,7 @@ export const updateMembers = defineAction({
   input: memberFileUpdate,
   permission: "manage-the-roster",
   feature: "invitations",
-  // A position or status can carry "Change permissions".
+  // A status can carry "Change permissions".
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
     const { plan, table } = await planFor(tx, actor, input);
@@ -142,13 +142,6 @@ export const updateMembers = defineAction({
         switch (detail.column) {
           case "status":
             await writeStatus(tx, change.memberId, value);
-            break;
-          case "position":
-            await writePositions(
-              tx,
-              change.memberId,
-              value ? value.split(",") : [],
-            );
             break;
           case "email":
             if (detail.sets === "sign-in-link") {

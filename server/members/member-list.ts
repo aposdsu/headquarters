@@ -36,7 +36,7 @@ export const headingKey = (heading: string) =>
     .replace(/\s+/g, " ")
     .toLowerCase();
 
-export type ReadCell = { value: string } | { problem: string };
+export type ReadCell = { value: string } | { label: string; problem: string };
 
 const MONTH_KEYS = MONTHS.map((m) => m.toLowerCase());
 
@@ -117,10 +117,15 @@ function optionFor(column: Column, cell: string) {
   return column.options?.find((o) => o.label.trim().toLowerCase() === key);
 }
 
+/** "A, B or C". */
+const orList = (words: string[]) =>
+  words.length > 1
+    ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`
+    : (words[0] ?? "");
+
 /**
- * A cell as the value the table stores for its column ("" for empty), or why
- * it can't be. Placeholder copy in the problems, not yet worded by the
- * designer.
+ * A cell as the value the table stores for its column ("" for empty), or the
+ * skipped row's label and reason when it can't be.
  */
 export function readCell(column: Column, cell: string): ReadCell {
   const text = cell.trim();
@@ -128,36 +133,35 @@ export function readCell(column: Column, cell: string): ReadCell {
   switch (column.type) {
     case "choice": {
       const option = optionFor(column, text);
-      return option
-        ? { value: option.value }
-        : {
-            problem: `“${text}” isn't one of the choices for ${column.label}.`,
-          };
-    }
-    case "positions": {
-      const ids: string[] = [];
-      for (const name of text
-        .split(",")
-        .map((n) => n.trim())
-        .filter(Boolean)) {
-        const option = optionFor(column, name);
-        if (!option)
-          return { problem: `“${name}” isn't one of HQ's positions.` };
-        ids.push(option.value);
+      if (option) return { value: option.value };
+      if (column.id === "status") {
+        const types = (column.editOptions ?? column.options ?? []).map(
+          (o) => o.label,
+        );
+        return {
+          label: "Bad status",
+          problem: `“${text}” isn't a status in HQ. Use ${orList(types)}.`,
+        };
       }
-      return { value: [...new Set(ids)].sort().join(",") };
+      return {
+        label: "Bad choice",
+        problem: `“${text}” isn't one of ${column.label}'s choices.`,
+      };
     }
     case "birthday": {
       const value = readBirthday(text);
-      return value
-        ? { value }
-        : { problem: `“${text}” isn't a month and a day.` };
+      return value ? { value } : badDate(text);
     }
     case "date": {
       const value = readDate(text);
-      return value ? { value } : { problem: `“${text}” isn't a date.` };
+      return value ? { value } : badDate(text);
     }
     default:
       return { value: text };
   }
 }
+
+const badDate = (text: string) => ({
+  label: "Bad date",
+  problem: `“${text}” isn't a date.`,
+});

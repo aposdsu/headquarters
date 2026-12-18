@@ -120,6 +120,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   ).length;
   const links = details.filter((d) => d.sets === "sign-in-link").length;
   const changing = checked?.changes.length ?? 0;
+  const skippedRows = byRow(checked?.skipped ?? []);
 
   // Each step has its own address, so the browser's back button works. The
   // file isn't kept, so an address past step 1 only works while the page is.
@@ -296,10 +297,10 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
               <p className="mt-3 tabular-nums">
                 <strong>{changing}</strong>{" "}
                 {changing === 1 ? "member changes" : "members change"}
-                {checked.skipped.length > 0 && (
+                {skippedRows.length > 0 && (
                   <span className="font-semibold text-danger-fg">
                     {" "}
-                    · {plural(checked.skipped.length, "row", "rows")} skipped
+                    · {plural(skippedRows.length, "row", "rows")} skipped
                   </span>
                 )}
               </p>
@@ -316,7 +317,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
                 {
                   value: "skipped",
                   label: "Skipped",
-                  count: checked.skipped.length,
+                  count: skippedRows.length,
                 },
               ]}
               value={tab}
@@ -339,10 +340,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
                 <ChangesList changes={checked.changes} />
               ))}
             {tab === "skipped" && (
-              <SkippedList
-                skipped={checked.skipped}
-                leftOut={checked.leftOut}
-              />
+              <SkippedList skipped={skippedRows} leftOut={checked.leftOut} />
             )}
             {changing > 0 && (
               <form
@@ -517,12 +515,26 @@ function ChangesList({ changes }: { changes: Change[] }) {
   );
 }
 
+type Skipped = { row: number; name: string; problems: SkippedRow[] };
+
+/** Each skipped row once, with every problem HQ found in it. */
+function byRow(skipped: SkippedRow[]) {
+  const rows: Skipped[] = [];
+  for (const problem of skipped) {
+    const last = rows.at(-1);
+    if (last?.row === problem.row) last.problems.push(problem);
+    else
+      rows.push({ row: problem.row, name: problem.name, problems: [problem] });
+  }
+  return rows;
+}
+
 /** The rows HQ won't use, then the columns it won't change. */
 function SkippedList({
   skipped,
   leftOut,
 }: {
-  skipped: SkippedRow[];
+  skipped: Skipped[];
   leftOut: LeftOut[];
 }) {
   return (
@@ -534,20 +546,31 @@ function SkippedList({
         {skipped.length === 0 && (
           <li className="px-4 py-3 text-fg-muted">Nothing was skipped.</li>
         )}
-        {skipped.map((r, i) => (
+        {skipped.map((r) => (
           <li
-            key={i}
+            key={r.row}
             className="border-border-muted px-4 py-3 not-first:border-t"
           >
             <div className="flex items-start justify-between gap-2">
               <p className={cn("min-w-0 break-words", TYPE.itemTitle)}>
                 {r.name}
               </p>
-              <StatusLabel variant="danger">{r.label}</StatusLabel>
+              <div className="flex flex-col items-end gap-1">
+                {r.problems.map((p, i) => (
+                  <StatusLabel key={i} variant="danger">
+                    {p.label}
+                  </StatusLabel>
+                ))}
+              </div>
             </div>
-            <p className={cn("mt-1 break-words text-fg-muted", TYPE.small)}>
-              {r.reason}
-            </p>
+            {r.problems.map((p, i) => (
+              <p
+                key={i}
+                className={cn("mt-1 break-words text-fg-muted", TYPE.small)}
+              >
+                {p.reason}
+              </p>
+            ))}
           </li>
         ))}
       </ul>

@@ -51,7 +51,13 @@ export type MemberChange = {
   values: Record<string, string>;
 };
 
-export type SkippedRow = { name: string; label: string; reason: string };
+export type SkippedRow = {
+  /** The row's place among the file's rows, so its problems show together. */
+  row: number;
+  name: string;
+  label: string;
+  reason: string;
+};
 export type LeftOut = { column: string; reason: string };
 
 export type UpdatePlan = {
@@ -86,29 +92,29 @@ export const memberFile = z
 export const memberFileUpdate = z
   .object({ id: z.uuid(), ...fileFields })
   .refine((file) => hasHqId(file.columns), noHqIdError);
-const NAMES = "Names are changed on each member's profile.";
 const HQ_KEEPS = "HQ keeps these itself.";
 const UNKNOWN_COLUMN = "Not one of HQ's columns.";
+const FAMILY_TREE_HEADINGS = new Set(["family", "bigs", "littles"]);
 
 /**
  * Why a column the importer may not change is left out. Placeholder copy for
- * Full first name, PNM class, Position, and a field only an import fills, not
- * yet worded by the designer.
+ * a field only an import fills, not yet worded by the designer.
  */
 function leftOutReason(column: Column, field: ProfileField | undefined) {
   switch (column.id) {
     case "name":
     case "full-first-name":
-      return NAMES;
+      return "Names are changed on each member's profile.";
+    case "pnm-class":
+      return "It comes from when each member joined, so it isn't changed here.";
+    case "position":
+      return "Positions aren't member details. Change them in Groups and positions.";
     case "last-signed-in":
     case "two-step":
     case "email-bounces":
-    case "pnm-class":
       return HQ_KEEPS;
     case "status":
       return "Needs Change a member's status.";
-    case "position":
-      return "Needs Manage groups and positions.";
   }
   return field?.whoEdits === "nobody" ? HQ_KEEPS : UNKNOWN_COLUMN;
 }
@@ -204,12 +210,14 @@ async function openInvitations(db: Database, ids: string[]) {
   return new Map(rows.map((r) => [r.memberId, r.id]));
 }
 
+type Problem = { label: string; reason: string };
+
+/** Why HQ won't use a row: one problem, or one for each bad cell. */
 class Skip extends Error {
-  constructor(
-    readonly label: string,
-    readonly reason: string,
-  ) {
+  readonly problems: Problem[];
+  constructor(label: string | Problem[], reason = "") {
     super(reason);
+    this.problems = typeof label === "string" ? [{ label, reason }] : label;
   }
 }
 
@@ -241,13 +249,19 @@ export async function planMemberUpdate(
     seen.add(headings[at]);
     const column = byHeading.get(headings[at]);
     // Who may change an email depends on the member, so each row decides.
-    if (column?.editable || column?.id === "email") {
+    // Positions belong to Groups and positions, not to members' details.
+    if (
+      column?.id === "email" ||
+      (column?.editable && column.id !== "position")
+    ) {
       used.push({ at, column });
       return;
     }
-    const reason = column
-      ? leftOutReason(column, fields.get(column.fieldId ?? ""))
-      : UNKNOWN_COLUMN;
+    const reason = FAMILY_TREE_HEADINGS.has(headings[at])
+      ? "Changed on the family tree."
+      : column
+        ? leftOutReason(column, fields.get(column.fieldId ?? ""))
+        : UNKNOWN_COLUMN;
     leftOut.push({
       column: column?.label ?? heading.replace(/^\uFEFF/, "").trim(),
       reason,
@@ -356,7 +370,52 @@ export async function planMemberUpdate(
     leftOut,
     unchanged: 0,
   };
-  for (const row of file.rows) {
+  /**
+   * What one cell changes and the value to save, or null for nothing; throws
+   * when HQ can't use it.
+   */
+  async function cellChange(
+    member: TableMember,
+    who: Known,
+    column: Column,
+    cell: string,
+  ): Promise<{ detail: Detail; value: string } | null> {
+    if (column.id === "email") {
+      const detail = await emailDetail(member, who, cell);
+      return detail && { detail, value: detail.now! };
+    }
+    const read = readCell(column, cell);
+    if ("problem" in read) throw new Skip(read.label, read.problem);
+    // Every member has a status, so a blank one changes nothing.
+    if (column.id === "status" && !read.value) return null;
+    const before = rawValue(member, column.id);
+    if (read.value === before) return null;
+    const field = fields.get(column.fieldId ?? "");
+    const problem = field && read.value && checkAnswer(field, read.value);
+    // A spreadsheet can cut a number short, so a phone needs 7 digits too.
+    if (
+      field?.key === "phone" &&
+      read.value &&
+      (problem || read.value.replace(/\D/g, "").length < 7)
+    ) {
+      throw new Skip("Bad phone", `“${read.value}” isn't a phone number.`);
+    }
+    // Placeholder label, not yet worded by the designer: the other answers
+    // HQ checks (pronouns, birth year) have none of their own.
+    if (problem) throw new Skip("Bad value", `${column.label}: ${problem}`);
+    return {
+      detail: {
+        column: column.id,
+        label: column.label,
+        was: shownRaw(column, before) || null,
+        now: shownRaw(column, read.value) || null,
+        sets: null,
+      },
+      value: read.value,
+    };
+  }
+
+  for (const [n, row] of file.rows.entries()) {
     const id = idOf(row);
     const who = known.get(id);
     const member = onTable.get(id);
@@ -387,35 +446,25 @@ export async function planMemberUpdate(
       }
       const details: Detail[] = [];
       const values: Record<string, string> = {};
+      // Every bad cell is listed, and one is enough to skip the row.
+      const problems: Problem[] = [];
       for (const { at, column } of used) {
-        const cell = fromCsvCell(row[at] ?? "");
-        if (column.id === "email") {
-          const detail = await emailDetail(member, who, cell);
-          if (detail) {
-            details.push(detail);
-            values.email = detail.now!;
-          }
-          continue;
+        try {
+          const change = await cellChange(
+            member,
+            who,
+            column,
+            fromCsvCell(row[at] ?? ""),
+          );
+          if (!change) continue;
+          details.push(change.detail);
+          values[column.id] = change.value;
+        } catch (error) {
+          if (!(error instanceof Skip)) throw error;
+          problems.push(...error.problems);
         }
-        const read = readCell(column, cell);
-        // Placeholder label, not yet worded by the designer.
-        if ("problem" in read) throw new Skip("Bad value", read.problem);
-        // Every member has a status, so a blank one changes nothing.
-        if (column.id === "status" && !read.value) continue;
-        const before = rawValue(member, column.id);
-        if (read.value === before) continue;
-        const field = fields.get(column.fieldId ?? "");
-        const problem = field && read.value && checkAnswer(field, read.value);
-        if (problem) throw new Skip("Bad value", `${column.label}: ${problem}`);
-        values[column.id] = read.value;
-        details.push({
-          column: column.id,
-          label: column.label,
-          was: shownRaw(column, before) || null,
-          now: shownRaw(column, read.value) || null,
-          sets: null,
-        });
       }
+      if (problems.length > 0) throw new Skip(problems);
       if (details.length === 0) {
         plan.unchanged++;
         continue;
@@ -436,11 +485,13 @@ export async function planMemberUpdate(
       });
     } catch (error) {
       if (!(error instanceof Skip)) throw error;
-      plan.skipped.push({
-        name: shownName,
-        label: error.label,
-        reason: error.reason,
-      });
+      for (const problem of error.problems) {
+        plan.skipped.push({
+          row: n,
+          name: shownName,
+          ...problem,
+        });
+      }
     }
   }
   return plan;

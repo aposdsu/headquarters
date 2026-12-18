@@ -117,46 +117,6 @@ export const setMemberStatus = defineAction({
   }),
 });
 
-/**
- * Makes the positions a member holds this term exactly these, with no audit
- * entry: for actions that write their own.
- */
-export async function writePositions(
-  tx: Database,
-  memberId: string,
-  positionIds: readonly string[],
-) {
-  const term = await currentTerm(tx);
-  const ids = [...new Set(positionIds)];
-  const live = await tx
-    .select({ id: positions.id })
-    .from(positions)
-    .where(isNull(positions.deletedAt));
-  const liveIds = live.map((p) => p.id);
-  if (!ids.every((id) => liveIds.includes(id))) {
-    throw new NotFound("That position");
-  }
-  // Deleted positions keep their holders; only live ones are replaced.
-  if (liveIds.length) {
-    await tx
-      .delete(positionHolders)
-      .where(
-        and(
-          eq(positionHolders.memberId, memberId),
-          eq(positionHolders.termId, term.id),
-          inArray(positionHolders.positionId, liveIds),
-        ),
-      );
-  }
-  if (ids.length) {
-    await tx
-      .insert(positionHolders)
-      .values(
-        ids.map((positionId) => ({ positionId, memberId, termId: term.id })),
-      );
-  }
-}
-
 /** Makes the positions a member holds this term exactly these. */
 export const setMemberPositions = defineAction({
   name: "members.set-positions",
@@ -169,7 +129,37 @@ export const setMemberPositions = defineAction({
   lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const member = await named(tx, input.memberId);
-    await writePositions(tx, member.id, input.positionIds);
+    const term = await currentTerm(tx);
+    const ids = [...new Set(input.positionIds)];
+    const live = await tx
+      .select({ id: positions.id })
+      .from(positions)
+      .where(isNull(positions.deletedAt));
+    const liveIds = live.map((p) => p.id);
+    if (!ids.every((id) => liveIds.includes(id))) {
+      throw new NotFound("That position");
+    }
+    // Deleted positions keep their holders; only live ones are replaced.
+    if (liveIds.length) {
+      await tx
+        .delete(positionHolders)
+        .where(
+          and(
+            eq(positionHolders.memberId, member.id),
+            eq(positionHolders.termId, term.id),
+            inArray(positionHolders.positionId, liveIds),
+          ),
+        );
+    }
+    if (ids.length) {
+      await tx.insert(positionHolders).values(
+        ids.map((positionId) => ({
+          positionId,
+          memberId: member.id,
+          termId: term.id,
+        })),
+      );
+    }
     return member;
   },
   audit: (_input, member) => ({
