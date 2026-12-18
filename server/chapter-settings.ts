@@ -30,6 +30,13 @@ export type ChapterSettings = {
   calendarEmail: string | null;
   /** The name app email is sent from, or null for the app's name. */
   senderName: string | null;
+  /**
+   * Closing an event needs a second person's approval before members get
+   * their credit.
+   */
+  closeNeedsApproval: boolean;
+  /** Organisers can give chosen chairs extra credit, given at the close. */
+  chairCredit: boolean;
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
@@ -44,6 +51,8 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   sendingEmail: null,
   calendarEmail: null,
   senderName: null,
+  closeNeedsApproval: false,
+  chairCredit: false,
 };
 
 export type ChapterSettingName = keyof ChapterSettings;
@@ -59,6 +68,8 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   sendingEmail: "sending account",
   calendarEmail: "calendar account",
   senderName: "sender name",
+  closeNeedsApproval: "second approval for closing events",
+  chairCredit: "extra credit for chairs",
 };
 
 function isTimeZone(value: string): boolean {
@@ -99,6 +110,8 @@ export const chapterSettingsSchema = z.object({
   sendingEmail: email.nullable(),
   calendarEmail: email.nullable(),
   senderName: z.string().trim().min(1).max(80).nullable(),
+  closeNeedsApproval: z.boolean(),
+  chairCredit: z.boolean(),
 }) satisfies z.ZodType<ChapterSettings>;
 
 /** The chapter's settings, with the default for each one it hasn't saved. */
@@ -108,9 +121,12 @@ export async function getChapterSettings(
   const rows = await db.select().from(chapterSettings);
   const settings: ChapterSettings = { ...CHAPTER_SETTING_DEFAULTS };
   for (const { name, value } of rows) {
-    if (name in settings) {
-      (settings as Record<string, string | null>)[name] = value;
-    }
+    if (!(name in settings)) continue;
+    // Each value is saved as text; a yes-or-no setting as "true" or "false".
+    (settings as Record<string, string | boolean | null>)[name] =
+      typeof CHAPTER_SETTING_DEFAULTS[name as ChapterSettingName] === "boolean"
+        ? value === "true"
+        : value;
   }
   return settings;
 }

@@ -1,0 +1,293 @@
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { getDb } from "../../server/db/index.ts";
+import {
+  createStoreItem,
+  markOrderPaid,
+  placeOrder,
+} from "../../server/actions/store.ts";
+import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
+import { THIS_TERM, makeMember, makeTreasurer, tag } from "./dues-helpers";
+import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+
+// The chapter store, in the browser at phone and desktop width. What each
+// action does is in store.test.ts.
+//
+// Names the screens must carry (the Treasurer here is anyone who can manage the
+// store, a permission that is separate from managing dues and fees): "Store" in the menu, leading to /store. The store page has the item
+// tiles (each a link named for the item) and, for the Treasurer, "New item" and
+// the tabs "Items" and "Orders". An item page has "Size" (choices named by size,
+// as radios or buttons), a "Quantity" field and an "Order" button. Placing an
+// order opens the order page with the heading "Order <number> placed" and the
+// labelled facts "Pay", "To" and "Note". The Treasurer's Orders tab has a "Show"
+// select ("Not paid", "Paid", "Picked up", "All", each with a count) and table
+// rows holding the member's name, the item and size, the status and a "Mark
+// paid" or "Mark picked up" button. The item form has "Name", "Description",
+// "Size" and "Price" fields per size, "Add size", "One size only" and
+// "Create item". The order page of an unpaid order
+// has a "Cancel order" button (assumed copy, matched loosely) that opens a confirm
+// dialog with its own "Cancel order" button; a paid order's page has none.
+//
+// Manual check: the photo field on the item form (needs a real upload).
+
+needsDatabase();
+
+/** A member with a sign-in whose only grant is "Manage the store", this term. */
+async function makeStoreManager(lastName: string) {
+  const db = getDb();
+  const manager = await makeMember({ lastName, signIn: true });
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Store ${tag()}` })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "manage-the-store" });
+  await db
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: manager.id });
+  return manager;
+}
+
+/** Picks a "Show" option by its stable value, since the label's count changes when an order is marked. */
+async function show(
+  page: import("@playwright/test").Page,
+  value: "not-paid" | "paid" | "picked-up" | "all",
+) {
+  await page.getByLabel("Show").selectOption(value);
+}
+
+async function seedItem(treasurerId: string, name: string) {
+  const r = await createStoreItem(
+    getDb(),
+    { memberId: treasurerId },
+    {
+      name,
+      sizes: [
+        { size: "M", price: "35.00" },
+        { size: "XL", price: "40.00" },
+      ],
+    },
+  );
+  if (!r.ok) throw new Error(`createStoreItem: ${JSON.stringify(r)}`);
+  return r.data.id as string;
+}
+
+test("Confirm the Treasurer adds an item with sizes and prices and a member then sees it in the store", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Shopper${t}`, signIn: true });
+  const name = `Zebra scarf ${t}`;
+
+  await signIn(context, treasurer.email);
+  await page.goto("/store");
+  await click(
+    page
+      .getByRole("link", { name: "New item" })
+      .or(page.getByRole("button", { name: "New item" }))
+      .first(),
+  );
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Description").fill("Warm and striped.");
+  await page.getByLabel("Size").first().fill("S");
+  await page.getByLabel("Price").first().fill("20");
+  await click(page.getByRole("button", { name: "Add size" }));
+  await page.getByLabel("Size").nth(1).fill("L");
+  await page.getByLabel("Price").nth(1).fill("25");
+  await click(page.getByRole("button", { name: "Create item" }));
+  await expect(page.getByText("Item created.")).toBeVisible();
+
+  await context.clearCookies();
+  await signIn(context, member.email);
+  await page.goto("/store");
+  const tile = page.getByRole("link", { name: new RegExp(name) });
+  await expect(tile).toBeVisible();
+  await expect(tile).toContainText("$20.00");
+  await expect(tile).toContainText("$25.00");
+  await shot(page, testInfo, "store-item-added");
+});
+
+test("Confirm a member orders an item in a size, the order is unpaid, and the order page shows how to pay on Venmo without taking a payment", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Buyer${t}`, signIn: true });
+  const name = `Hoodie ${t}`;
+  await seedItem(treasurer.id, name);
+
+  await signIn(context, member.email);
+  await page.goto("/store");
+  await click(page.getByRole("link", { name: new RegExp(name) }));
+  await click(
+    page
+      .getByRole("radio", { name: "XL" })
+      .or(page.getByRole("button", { name: "XL", exact: true })),
+  );
+  await page.getByLabel("Quantity").fill("2");
+  await click(page.getByRole("button", { name: /^Order/ }));
+
+  const heading = page.getByRole("heading", { name: /^Order \d+ placed$/ });
+  await expect(heading).toBeVisible();
+  const number = /\d+/.exec((await heading.textContent()) ?? "")![0];
+  await expect(page.getByText("Pay for it on Venmo.")).toBeVisible();
+  await expect(page.getByText("$80.00").first()).toBeVisible();
+  await expect(page.getByText(`Order ${number}`).first()).toBeVisible();
+  await expect(page.getByLabel(/card number/i)).toHaveCount(0);
+  await shot(page, testInfo, "store-order-placed");
+
+  await page.goto("/store");
+  const mine = page.getByRole("listitem").filter({ hasText: name });
+  await expect(mine).toContainText("Not paid");
+  await expect(mine).toContainText("XL");
+});
+
+test("Confirm ordering without choosing a size asks for one and saves nothing", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Undecided${t}`, signIn: true });
+  const name = `Cap ${t}`;
+  await seedItem(treasurer.id, name);
+
+  await signIn(context, member.email);
+  await page.goto("/store");
+  await click(page.getByRole("link", { name: new RegExp(name) }));
+  await click(page.getByRole("button", { name: /^Order/ }));
+  await expect(page.getByText("Choose a size.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /placed$/ })).toHaveCount(0);
+});
+
+test("Confirm the Treasurer marks an order paid, the member is notified and sees it paid, and the Treasurer then marks it picked up", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Jordan",
+    lastName: `Payer${t}`,
+    signIn: true,
+  });
+  const name = `Tote ${t}`;
+  const itemId = await seedItem(treasurer.id, name);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId: member.id },
+    { itemId, size: "M", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(JSON.stringify(placed));
+
+  await signIn(context, treasurer.email);
+  await page.goto("/store");
+  await click(page.getByRole("tab", { name: /^Orders/ }));
+  const ownRow = () => page.getByRole("row").filter({ hasText: `Payer${t}` });
+  await expect(ownRow()).toContainText(name);
+  await expect(ownRow()).toContainText("M");
+  await expect(ownRow()).toContainText("$35.00");
+  await expect(ownRow()).toContainText("Not paid");
+  await shot(page, testInfo, "store-orders-list");
+  await click(ownRow().getByRole("button", { name: "Mark paid" }));
+  await expect(page.getByText(/^Marked paid\./)).toBeVisible();
+
+  await show(page, "paid");
+  await expect(ownRow()).toContainText("Paid");
+  await click(ownRow().getByRole("button", { name: "Mark picked up" }));
+  await show(page, "picked-up");
+  await expect(ownRow()).toContainText("Picked up");
+
+  await context.clearCookies();
+  await signIn(context, member.email);
+  await page.goto("/notifications");
+  await expect(
+    page.getByRole("main").getByRole("listitem").filter({ hasText: /paid/i }),
+  ).toBeVisible();
+  await page.goto("/store");
+  await expect(
+    page.getByRole("listitem").filter({ hasText: name }),
+  ).toContainText("Picked up");
+});
+
+test("Confirm a member sees the Store in the menu and a plain member has no orders tab", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const member = await makeMember({ lastName: `Plain${t}`, signIn: true });
+  await signIn(context, member.email);
+  await page.goto("/");
+  const menu = await openMenu(page);
+  await expect(
+    menu.getByRole("link", { name: "Store", exact: true }),
+  ).toBeVisible();
+  await page.goto("/store");
+  await expect(page.getByRole("tab", { name: /^Orders/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New item" })).toHaveCount(0);
+});
+
+test("Confirm a member cancels their own unpaid order from the order page and it leaves Your orders, and a paid order has no cancel button", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Changer${t}`, signIn: true });
+  const name = `Beanie ${t}`;
+  const itemId = await seedItem(treasurer.id, name);
+  const mk = async () => {
+    const r = await placeOrder(
+      getDb(),
+      { memberId: member.id },
+      { itemId, size: "M", quantity: 1 },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.data.id as string;
+  };
+  const doomed = await mk();
+  const paid = await mk();
+  await markOrderPaid(getDb(), { memberId: treasurer.id }, { orderId: paid });
+
+  await signIn(context, member.email);
+  await page.goto("/store");
+  const rows = page.getByRole("listitem").filter({ hasText: name });
+  await expect(rows).toHaveCount(2);
+
+  await page.goto(`/store/orders/${paid}`);
+  await expect(page.getByRole("button", { name: /Cancel order/ })).toHaveCount(
+    0,
+  );
+
+  await page.goto(`/store/orders/${doomed}`);
+  await click(page.getByRole("button", { name: /Cancel order/ }));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await shot(page, testInfo, "store-cancel-order");
+  await click(dialog.getByRole("button", { name: /Cancel order/ }));
+  await expect(page.getByText(/^Order \d+ cancelled\.$/)).toBeVisible();
+
+  await page.goto("/store");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Paid");
+  await page.goto(`/store/orders/${doomed}`);
+  await expect(
+    page.getByRole("heading", { name: /no longer available/i }),
+  ).toBeVisible();
+});
+
+test("Confirm someone with Manage dues and fees but not Manage the store has no Orders tab or New item and can't open the orders list", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const duesOnly = await makeTreasurer(`DuesOnly${t}`);
+  await signIn(context, duesOnly.email);
+  await page.goto("/store");
+  await expect(page.getByRole("tab", { name: /^Orders/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New item" })).toHaveCount(0);
+});

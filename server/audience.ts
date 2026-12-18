@@ -12,7 +12,7 @@ import {
   positionHolders,
   positions,
 } from "./db/schema.ts";
-import type { Access } from "./permissions/check.ts";
+import { can, type Access } from "./permissions/check.ts";
 
 // Who an audience reaches: the one place HQ works it out, for every shape an
 // audience is stored in. In a term, a group reaches the holders of its live
@@ -84,12 +84,23 @@ function chosen(audience: Audience): Chosen | "everyone" {
   }
 }
 
+/** What `reachesMember` reads of a member's access. */
+export type Reacher = Pick<
+  Access,
+  | "memberId"
+  | "isAdmin"
+  | "onExecutiveBoard"
+  | "accountTypeIds"
+  | "groupIds"
+  | "positionIds"
+>;
+
 /**
  * Whether an audience reaches the member today. Their access already holds
  * their type and every type it builds on, so a type chosen anywhere up their
  * chain reaches them.
  */
-export function reachesMember(access: Access, audience: Audience): boolean {
+export function reachesMember(access: Reacher, audience: Audience): boolean {
   const a = chosen(audience);
   if (a === "everyone") return true;
   const any = (ids: string[], theirs: string[]) =>
@@ -100,6 +111,19 @@ export function reachesMember(access: Access, audience: Audience): boolean {
     any(a.accountTypeIds, access.accountTypeIds) ||
     any(a.groupIds, access.groupIds) ||
     any(a.positionIds, access.positionIds)
+  );
+}
+
+/**
+ * Whether the member sees a calendar and its events. People with "Manage
+ * calendars" see every calendar, so they can look after it.
+ */
+export function canSeeCalendar(
+  access: Access,
+  calendar: { audience: "everyone" | AudienceRow[] },
+): boolean {
+  return (
+    can(access, "manage-calendars") || reachesMember(access, calendar.audience)
   );
 }
 

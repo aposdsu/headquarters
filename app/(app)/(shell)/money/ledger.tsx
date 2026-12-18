@@ -13,13 +13,20 @@ import { dayDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
 import { TablePanel } from "../members/manage/table-panel";
 import { downloadLedger } from "./actions";
-import { EntryDialog, type LedgerEntryRow } from "./entry-dialog";
+import {
+  EntryDialog,
+  type BudgetOption,
+  type LedgerEntryRow,
+} from "./entry-dialog";
 
 // The Ledger tab: money in and out, filtered by dates and category, with the
 // totals and net over everything the filters match. The filters are in the
 // address, so the server reads what's shown and Back keeps them.
 
-export type ShownEntry = LedgerEntryRow & { recordedBy: string };
+export type ShownEntry = LedgerEntryRow & {
+  recordedBy: string;
+  budgetName: string | null;
+};
 
 export type LedgerView = {
   entries: ShownEntry[];
@@ -43,11 +50,14 @@ const ALL = "\u0000all";
 export function Ledger({
   view: v,
   categories,
+  budgets,
   canDownload,
   today,
 }: {
   view: LedgerView;
   categories: string[];
+  /** This term's budgets. */
+  budgets: BudgetOption[];
   canDownload: boolean;
   today: string;
 }) {
@@ -250,6 +260,7 @@ export function Ledger({
                   <Th>What</Th>
                   <Th className="text-right lg:hidden">Amount</Th>
                   <Th>Category</Th>
+                  <Th>Budget</Th>
                   <Th className="text-right max-lg:hidden">In</Th>
                   <Th className="text-right max-lg:hidden">Out</Th>
                   <Th className="max-lg:hidden">Recorded by</Th>
@@ -285,6 +296,9 @@ export function Ledger({
                       <td className="px-3 py-2 whitespace-nowrap lg:px-4">
                         {e.category}
                       </td>
+                      <td className="px-3 py-2 whitespace-nowrap lg:px-4">
+                        {e.budgetName ?? "–"}
+                      </td>
                       <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
                         {out ? "–" : money(e.amountCents)}
                       </td>
@@ -308,6 +322,7 @@ export function Ledger({
                   <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums lg:hidden">
                     {money(v.netCents)}
                   </td>
+                  <td className="px-3 py-2 lg:px-4" />
                   <td className="px-3 py-2 lg:px-4" />
                   <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
                     {money(v.inCents)}
@@ -350,6 +365,7 @@ export function Ledger({
           onOpenChange={(o) => !o && setOpen(null)}
           categories={categories}
           today={today}
+          budgets={withOwn(budgets, open)}
           entry={open}
         />
       )}
@@ -411,4 +427,14 @@ function Th({
       {children}
     </th>
   );
+}
+
+/** This term's budgets, plus the entry's own when it's from another term. */
+function withOwn(budgets: BudgetOption[], e: ShownEntry): BudgetOption[] {
+  if (!e.budgetId || budgets.some((b) => b.id === e.budgetId)) return budgets;
+  // Its figures aren't loaded, so it never warns of going over.
+  return [
+    ...budgets,
+    { id: e.budgetId, name: e.budgetName!, cents: Infinity, spentCents: 0 },
+  ];
 }

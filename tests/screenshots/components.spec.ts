@@ -54,6 +54,18 @@ test("money: money field", async ({ page }) => {
   );
 });
 
+test("money: budgets", async ({ page }) => {
+  await page.goto("/test/components/money");
+  await expect(page.getByTestId("budgets")).toHaveScreenshot("budgets.png");
+});
+
+for (const id of ["store-items", "store-your-orders"]) {
+  test(`store: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/store");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
 test("events: time picker's list", async ({ page }) => {
   await page.goto("/test/components/events");
   await page.getByRole("combobox", { name: "Start time" }).click();
@@ -174,6 +186,7 @@ for (const part of [
   "row-checkboxes",
   "cell-editors",
   "table-filters",
+  "multi-combobox",
   "table-columns",
   "timeline",
 ]) {
@@ -184,6 +197,14 @@ for (const part of [
     );
   });
 }
+
+// The combobox with search, closed and then open under its field.
+test("members: combobox with search, open", async ({ page }) => {
+  await page.goto("/test/components/members");
+  const example = page.getByTestId("multi-combobox");
+  await example.getByRole("combobox", { name: "Position" }).click();
+  await expect(example).toHaveScreenshot("members-multi-combobox-open.png");
+});
 
 // Google connection: the settings group in its states, and the admins'
 // warning banner.

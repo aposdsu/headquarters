@@ -124,7 +124,7 @@
     ['sg', [['Phone', '', '(858) 555-0173']]]
   ];
   // [name in the file, label, reason]
-  var UP_SKIPPED = [['Sam Ortiz', 'Unknown HQ ID', 'No member has HQ ID 3f9c27d1.'], ['Maya Chen', 'Bad email', '“maya.chen@gmail” isn’t an email address.'], ['Noah Williams', 'Email in use', 'Grace Liu already uses this address.']];
+  var UP_SKIPPED = [['Sam Ortiz', 'Unknown HQ ID', 'No member has HQ ID 3f9c27d1.'], ['Maya Chen', 'Bad email', '“maya.chen@gmail” isn’t an email address.'], ['Ethan Brooks', 'Bad phone', '“619-555” isn’t a phone number.'], ['Noah Williams', 'Email in use', 'Grace Liu already uses this address.']];
   var UP_NOTE = { inv: 'Their invitation goes out.', reinv: 'A new invitation goes to this address.' };
   function upNote(c, mm) {
     if (c[3] === 'flag') return '<div class="up-flag">' + U.lbl('attention', 'Signs in with this') + '<div class="row-meta">' + esc(mm.first) + ' signs in with ' + esc(c[1]) + '. HQ emails a link to the new address, and the email changes once ' + esc(mm.first) + ' opens it.</div></div>';
@@ -152,7 +152,7 @@
       var tabs = '<div class="bleed">' + U.tabs([{ t: 'Changes', n: nC, cur: tab === 'changes', act: 'rs:' + R2 + ':tab:changes' }, { t: 'Skipped', n: nS, cur: tab === 'skipped', act: 'rs:' + R2 + ':tab:skipped' }]) + '</div><div style="height:16px"></div>';
       var inner;
       if (tab === 'skipped') {
-        var left = [['Name', 'Names are changed on each member’s profile.'], ['Last signed in, Two-step sign-in, Email bounces', 'HQ keeps these itself.']].concat(st.noStatus ? [['Status', 'Needs Change a member’s status.']] : [], [['Shoe size', 'Not one of HQ’s columns.']]);
+        var left = [['Name, Full first name', 'Names are changed on each member’s profile.'], ['PNM class', 'It comes from when each member joined, so it isn’t changed here.'], ['Position', 'Positions aren’t member details. Change them in Groups and positions.'], ['Family, Bigs, Littles', 'Changed on the family tree.'], ['Last signed in, Two-step sign-in, Email bounces', 'HQ keeps these itself.']].concat(st.noStatus ? [['Status', 'Needs Change a member’s status.']] : [], [['Shoe size', 'Not one of HQ’s columns.']]);
         inner = U.box({ body: nS ? '<ul class="im-list" aria-label="Rows skipped">' + UP_SKIPPED.map(function (r) {
           return '<li class="row" style="display:block"><div class="im-top"><span class="row-title">' + esc(r[0]) + '</span>' + U.lbl('danger', r[1]) + '</div><div class="row-meta im-warn">' + esc(r[2]) + '</div></li>';
         }).join('') + '</ul>' : U.emptyRow('Nothing was skipped.') }) + '<div style="height:16px"></div>' +
@@ -929,7 +929,7 @@
     if (ov === 'menu' || ov === 'menu-google') return ''; // drawn under its button (S.memberProfile)
     if (ov === 'remove' || ov === 'remove-none') {
       var rows = ov === 'remove-none' ? U.emptyRow('No positions, upcoming sign-ups or open tasks.') :
-        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Sat, Mar 20, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Pay spring dues, Spring transcript');
+        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Sat, Mar 20, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Pay Spring 2027 dues, Spring transcript');
       return modal(ctx, { title: 'Remove ' + name + ' from the chapter?', body: '<p>They’re signed out and can’t sign in. Their history stays for reports, and you can restore them later.</p><div style="margin-top:16px">' + whatChanges(rows) + '</div>',
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }

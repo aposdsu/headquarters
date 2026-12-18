@@ -3,6 +3,7 @@ import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
+import { calendars } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
@@ -11,10 +12,13 @@ import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
 import { memberRecordsVisits } from "@/server/recording";
+import { leaders } from "@/server/setup";
 import { getRequestAccess } from "@/server/request";
+import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
+import { getWaitlistSettings } from "@/server/waitlist";
 
 // Which Settings groups the signed-in member can open, with each one's
 // summary line. Groups added later go here, before Google connection, each
@@ -32,6 +36,10 @@ export type SettingsGroup = {
     | "account-types"
     | "profile-fields"
     | "check-in"
+    | "money"
+    | "calendars"
+    | "events"
+    | "positions"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -48,10 +56,14 @@ export type SettingsGroup = {
     | "users"
     | "id-card"
     | "qr-code"
+    | "banknote"
+    | "calendar-days"
+    | "calendar-check"
+    | "briefcase"
     | "link-2";
   summary: string;
-  /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
-  tone?: "danger";
+  /** Set when the group needs attention, as Google connection does when an account is disconnected. */
+  tone?: "danger" | "attention";
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -197,6 +209,58 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
         ? named.join(", ").replace(/^./, (c) => c.toUpperCase())
         : // Placeholder copy, not yet worded by the designer.
           "Turned off",
+    });
+  }
+  if ((on("dues") || on("store")) && can(access, "change-chapter-settings")) {
+    const venmo = await getVenmoAccount(db);
+    groups.push({
+      slug: "money",
+      section: "Chapter",
+      label: "Money",
+      href: "/settings/chapter/money",
+      icon: "banknote",
+      summary: venmo ? `Venmo ${venmo}` : "No Venmo account",
+    });
+  }
+  if (on("month-calendar") && can(access, "manage-calendars")) {
+    groups.push({
+      slug: "calendars",
+      section: "Chapter",
+      label: "Calendars",
+      href: "/settings/chapter/calendars",
+      icon: "calendar-days",
+      summary: plural(await db.$count(calendars), "calendar"),
+    });
+  }
+  if (on("events") && can(access, "change-chapter-settings")) {
+    const { askFirst } = await getWaitlistSettings(db);
+    // The settings that are on, by short name, in the page's order.
+    const turnedOn = [
+      on("waiting-list") && askFirst && "Ask me first",
+      settings.closeNeedsApproval && "Closing needs approval",
+    ].filter(Boolean);
+    groups.push({
+      slug: "events",
+      section: "Chapter",
+      label: "Events",
+      href: "/settings/chapter/events",
+      icon: "calendar-check",
+      summary: turnedOn.join(" · ") || "Nothing extra turned on",
+    });
+  }
+  if (can(access, "change-permissions")) {
+    const { treasurer, president } = await leaders(db);
+    groups.push({
+      slug: "positions",
+      section: "Chapter",
+      label: "Treasurer and President",
+      href: "/settings/chapter/positions",
+      icon: "briefcase",
+      ...(treasurer
+        ? {
+            summary: `${treasurer.name} · ${president?.name ?? "No President chosen"}`,
+          }
+        : { summary: "No Treasurer chosen", tone: "attention" as const }),
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

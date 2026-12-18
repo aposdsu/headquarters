@@ -82,7 +82,12 @@ const ROWS = [
     label: "Your sign-up is confirmed, or a spot opens for you",
     push: true,
     email: false,
-    happenings: ["sign-up-confirmed", "spot-opened"],
+    happenings: [
+      "sign-up-confirmed",
+      "spot-opened",
+      "driver-stopped",
+      "taken-off-list",
+    ],
     about: "your sign-ups and open spots",
     feature: "events",
   },
@@ -253,6 +258,19 @@ const ROWS = [
     about: "suggested events",
     feature: "events",
     permission: "create-events",
+  },
+  {
+    id: "event-to-approve",
+    group: "officers",
+    label: "A closed event is waiting for your approval",
+    push: true,
+    email: false,
+    happenings: ["event-to-approve"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "closed events waiting for your approval",
+    feature: "events",
+    // Also shown to anyone who organises an event.
+    permission: "close-events",
   },
 ] as const satisfies readonly Row[];
 

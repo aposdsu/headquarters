@@ -138,10 +138,16 @@ export const FEATURES = [
     label: "Invitations",
     covers:
       "Inviting by email, importing a spreadsheet, and accepting an invitation",
-    // The first two sit under the roster's "/members"; the longer path wins.
+    // The first three sit under the roster's "/members"; the longer path wins.
     // The other two are the invited person's: the link's page, which they
     // open signed out, and onboarding.
-    paths: ["/members/invitations", "/members/import", "/invite", "/welcome"],
+    paths: [
+      "/members/invitations",
+      "/members/import",
+      "/members/update",
+      "/invite",
+      "/welcome",
+    ],
     signedOut: true,
   },
   {
@@ -199,9 +205,9 @@ export const FEATURES = [
     // Placeholder copy, not yet worded by the designer.
     covers:
       "Creating and editing chapter events, each event's page, and volunteering to chair",
-    // The Events page itself is always there; the pages under it are this
-    // feature's.
-    paths: ["/events/*"],
+    // The Events page itself is always there; the pages under it and the
+    // chapter's Events settings are this feature's.
+    paths: ["/events/*", "/settings/chapter/events"],
   },
   {
     name: "check-in",
@@ -217,14 +223,33 @@ export const FEATURES = [
     signedOut: true,
   },
   {
+    name: "carpools",
+    label: "Carpools",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Offering to drive to an event and taking a seat in a member's car",
+    // The page under each event; the longer path wins over Events'.
+    paths: ["/events/*/carpools"],
+  },
+  {
+    name: "waiting-list",
+    label: "Waiting lists",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Joining the waiting list of a full event, spots held for members who ask first, and adding or taking people off an event's list",
+    // No pages of its own: parts of the event page and a row on Chapter
+    // settings › Events, which each leave them out.
+    paths: [],
+  },
+  {
     name: "month-calendar",
     label: "Calendar views",
     // Placeholder copy, not yet worded by the designer.
     covers:
       "Day, Week and Month on the Events page, Filter, the summary boxes and calendar colors",
     // The Events page and its List view are always there; /calendar opens it
-    // in the member's last view.
-    paths: ["/calendar"],
+    // in the member's last view. Chapter calendars and who sees each come
+    // with it.
+    paths: ["/calendar", "/settings/chapter/calendars"],
   },
   {
     name: "google-calendars",
@@ -244,6 +269,16 @@ export const FEATURES = [
       "Adding the events members sign up for to their own Google Calendar, once Google approves the permission",
     // It works on top of "google-calendars" and has no pages of its own.
     // It's chapter-wide: only "Everyone" turns it on.
+    paths: [],
+  },
+  {
+    name: "member-filters",
+    label: "Member filters",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Saving filters on the officer table to use again, and filtering the Members page",
+    // Parts of the Members page and the officer table, which each leave them
+    // out.
     paths: [],
   },
   {
@@ -280,8 +315,18 @@ export const FEATURES = [
     label: "Ledger",
     // Placeholder copy, not yet worded by the designer.
     covers: "The Money page's ledger: money in and out, and its CSV",
-    // Its tab is on the Money page, which the dues switch covers.
-    paths: [],
+    // The Ledger tab is on the Money page, which the dues switch covers.
+    paths: ["/money/budgets"],
+  },
+  {
+    name: "store",
+    label: "Store",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The chapter store: items, ordering, cancelling, and marking orders paid and picked up",
+    // The store, each item and order. Settings › Money, with the Venmo
+    // account, shows while dues or the store is on, so neither owns it.
+    paths: ["/store"],
   },
 ] as const satisfies readonly Entry[];
 

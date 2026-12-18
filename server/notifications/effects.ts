@@ -1,4 +1,11 @@
+import { InvalidInput } from "../actions/define.ts";
 import type { Database } from "../db/index.ts";
+import {
+  eventOfOffer,
+  giveUpPlace,
+  lockEvent,
+  takeHeldSpot,
+} from "../waitlist.ts";
 import type { NotificationAction } from "./model.ts";
 
 // What a row's buttons do besides recording that they were used. The
@@ -13,4 +20,32 @@ export type Effect = (ctx: {
   notification: { id: string; kind: string; href: string | null };
 }) => Promise<void>;
 
-export const effects: Partial<Record<NotificationAction, Effect>> = {};
+/**
+ * The event a spot offer is about, locked. Every offer links to its event;
+ * a row that doesn't holds no spot, so its button only records the answer.
+ */
+async function offeredEvent(tx: Database, href: string | null) {
+  const eventId = eventOfOffer(href);
+  if (eventId) await lockEvent(tx, eventId);
+  return eventId;
+}
+
+export const effects: Partial<Record<NotificationAction, Effect>> = {
+  "accept-spot": async ({ tx, memberId, notification }) => {
+    const eventId = await offeredEvent(tx, notification.href);
+    if (!eventId) return;
+    if (!(await takeHeldSpot(tx, eventId, memberId, "notification"))) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "This spot isn't held for you anymore.");
+    }
+  },
+  "decline-spot": async ({ tx, memberId, notification }) => {
+    const eventId = await offeredEvent(tx, notification.href);
+    if (!eventId) return;
+    const { was } = await giveUpPlace(tx, eventId, memberId, "notification");
+    if (was !== "held") {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "No spot is held for you.");
+    }
+  },
+};

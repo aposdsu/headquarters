@@ -317,7 +317,10 @@ export function MemberPicker({
   chosenDetail = false,
   placeholder,
   errors,
+  inDialog = false,
 }: {
+  /** In a dialog: no second sheet on phones, the results open under the field. */
+  inDialog?: boolean;
   /** A chosen one that's a problem, by id, shown on its row. */
   errors?: Record<string, string>;
   members: PickableMember[];
@@ -356,7 +359,7 @@ export function MemberPicker({
         ref={box}
         // On phones the field opens the sheet instead of a popover.
         onPointerDownCapture={(e) => {
-          if (window.matchMedia(PHONE).matches) {
+          if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
             setSheet(true);
           }
@@ -370,7 +373,9 @@ export function MemberPicker({
           noMatchHint={noMatchHint}
           placeholder={placeholder}
           open={open}
-          onOpen={() => !window.matchMedia(PHONE).matches && setOpen(true)}
+          onOpen={() =>
+            (inDialog || !window.matchMedia(PHONE).matches) && setOpen(true)
+          }
           onClose={() => setOpen(false)}
           floating
         />

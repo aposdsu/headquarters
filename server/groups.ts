@@ -268,11 +268,14 @@ export type PickerMember = MemberName & { detail: string };
 
 /**
  * The people the holders picker offers: everyone with an HQ account, by
- * name, each with their PNM class and status ("Fall 2025 · Active").
+ * name, each with their PNM class and status ("Fall 2025 · Active"). With
+ * `withoutAccount`, everyone on the roster, as an organiser signing people
+ * up offers.
  */
 export async function pickerMembers(
   db: Database,
   viewer: ProfileViewer,
+  { withoutAccount = false } = {},
 ): Promise<PickerMember[]> {
   const [roster, withAccount] = await Promise.all([
     loadRoster(db, viewer),
@@ -285,7 +288,7 @@ export async function pickerMembers(
   // ponytail: no "Alumni" heading yet: HQ can't tell who's an alum without the
   // graduation order, and never decides from an account type's name.
   return roster.members
-    .filter((m) => ids.has(m.id))
+    .filter((m) => withoutAccount || ids.has(m.id))
     .map((m) => ({
       id: m.id,
       name: m.name,

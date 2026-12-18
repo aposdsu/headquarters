@@ -1,5 +1,8 @@
 import {
   CalendarDays,
+  Car,
+  ChevronRight,
+  Clock,
   ExternalLink,
   Pencil,
   Repeat,
@@ -12,6 +15,7 @@ import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
 import { LinkPreviewCard } from "@/components/link-preview-card";
 import { RICH_TEXT } from "@/components/rich-text-style";
+import type { PickableMember } from "@/components/member-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
@@ -19,14 +23,22 @@ import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
-import { formatDuration } from "@/lib/duration";
+import { durationInWords, formatDuration } from "@/lib/duration";
 import { checkInWindow } from "@/lib/check-in-times";
 import { linkHref } from "@/lib/locations";
 import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
+import { clockWords } from "@/lib/waking-hours";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
 import { getCalendar } from "@/server/calendars";
+import {
+  droppedBy,
+  listCars,
+  standingLine,
+  standingOf,
+} from "@/server/carpools";
 import { getChapterSettings } from "@/server/chapter-settings";
+import { canCloseEvent, closeState, membersCredited } from "@/server/closing";
 import {
   anyWayOn,
   canRunCheckIn,
@@ -54,6 +66,7 @@ import {
 } from "@/server/events";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { clashWith } from "@/server/free-time";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import {
   addingSettings,
@@ -65,6 +78,15 @@ import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { pickerMembers } from "@/server/groups";
+import { profileViewer } from "@/server/profile-fields";
+import {
+  closesSoon,
+  getWaitlistSettings,
+  loadWaitlist,
+  standingOf as waitlistStanding,
+  waitlistClosesAt,
+} from "@/server/waitlist";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
 import { MoreActions } from "../event-lifecycle";
@@ -73,11 +95,14 @@ import {
   AddToCalendarMenu,
   AddToGoogleCalendarButton,
 } from "./google-calendar-actions";
+import { AddPeople, RowMenu } from "./list-changes";
 import {
   SignUpActions,
   type CheckInAction,
   type SignUpState,
+  type WaitlistView,
 } from "./sign-up-actions";
+import { ReopenEvent } from "./close/reopen-event";
 import { FilesSection } from "./files-section";
 import { VolunteerButton } from "./volunteer-button";
 
@@ -122,6 +147,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     loadMemberNames(db, [
       ...(event.organiserId ? [event.organiserId] : []),
       ...(event.cancelled?.byId ? [event.cancelled.byId] : []),
+      ...(event.closedById ? [event.closedById] : []),
       ...event.chairIds,
       ...listed,
     ]),
@@ -147,12 +173,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     event.signedUpIds.includes(access.memberId),
     (d) => formatChapterTime(d, timeZone, "h:mm a"),
   );
+  const carpools = await carpoolsLine(db, access, event.id);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const cancelledBy = event.cancelled?.byId
     ? names.get(event.cancelled.byId)
     : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
   const loadedAt = now();
+  // Closing: those who can close it get Close event once it ends, then
+  // Reopen event… once it's closed.
+  const closing = closeState(event);
+  const closer = !event.cancelled && canCloseEvent(access, event);
+  const credited =
+    closer && closing !== "open" ? await membersCredited(db, event.id) : 0;
   const window = signUpWindow(event, loadedAt);
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
   const signedUp = event.signedUpIds.includes(access.memberId);
@@ -165,15 +198,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   const connection = reading
     ? await getCalendarConnection(db, access.memberId)
     : null;
-  const [adding, inGoogle] = connection
+  const [adding, inGoogle, clash] = connection
     ? await Promise.all([
         addingSettings(db, access.memberId),
         eventInGoogleCalendar(db, access.memberId, event.id, {
           // Past this the page shows without the "In your Google Calendar" line.
           timeoutMs: MEMBER_WAIT_MS,
         }),
+        // A clash matters only for an event still to come.
+        !event.cancelled && event.ends > loadedAt
+          ? clashWith(db, access.memberId, event, { timeoutMs: MEMBER_WAIT_MS })
+          : null,
       ])
-    : [null, null];
+    : [null, null, null];
   // Adding events (`calendar-adding`) is how a connected member's events
   // reach Google; without it, or without a connection, they save it
   // themselves.
@@ -190,13 +227,44 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // Someone already on the list keeps their spot, and can still leave it,
   // after who can sign up changes.
   const mayJoin = mayJoinEvent(access, event);
+  const closedBy = event.closedById ? names.get(event.closedById) : null;
   const state: SignUpState = event.closedAt
-    ? { window: "closed" }
+    ? {
+        window: "closed",
+        waiting: closing === "waiting",
+        under:
+          closing === "closed"
+            ? `Closed ${time(event.closedAt, "EEE, MMM d")}${closedBy ? ` by ${closedBy.name}` : ""}`
+            : signedUp && !closer
+              ? "Your hours and credit count once the close is approved."
+              : null,
+      }
     : !mayJoin && !signedUp
       ? { window: "not-allowed" }
       : window.state === "not-open"
         ? { window: "not-open", opens }
         : { window: window.state, signedUp, full: isFull(event) };
+  const waiting = await waitingList(db, access, event, loadedAt, (d) =>
+    time(d, "h:mm a EEE, MMM d"),
+  );
+  // Anyone who can edit the event changes its list, at any time until it
+  // closes.
+  const changeable =
+    editable && waiting !== null && !event.cancelled && !event.closedAt;
+  const addable = changeable
+    ? (
+        await profileViewer(db, access).then((viewer) =>
+          pickerMembers(db, viewer, { withoutAccount: true }),
+        )
+      )
+        .filter((m) => !event.signedUpIds.includes(m.id))
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          initials: m.initials,
+          detail: m.detail,
+        }))
+    : [];
   const canVolunteer =
     !event.cancelled &&
     mayJoin &&
@@ -250,6 +318,17 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       ? `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "h:mm a")}`
       : `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "EEE, MMM d, h:mm a")}`;
 
+  // "3:00–5:20 PM": the am or pm once, at the end, when both ends share it.
+  const clashTimes = (c: NonNullable<typeof clash>) => {
+    if (c.allDay) return "";
+    const day = time(c.starts, "yyyy-MM-dd") === time(c.ends, "yyyy-MM-dd");
+    if (!day) {
+      return `, ${time(c.starts, "EEE, MMM d, h:mm a")} – ${time(c.ends, "EEE, MMM d, h:mm a")}`;
+    }
+    const shared = time(c.starts, "a") === time(c.ends, "a");
+    return `, ${time(c.starts, shared ? "h:mm" : "h:mm a")}–${time(c.ends, "h:mm a")}`;
+  };
+
   const look = (variant: "default" | "invisible") => ({
     variant,
     className: variant === "default" ? "lg:hidden" : "hidden lg:flex",
@@ -272,8 +351,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     ) : null,
   );
 
+  const reopen = closer && closing !== "open" && (
+    <ReopenEvent
+      eventId={event.id}
+      closed={closing === "closed"}
+      credited={credited}
+    />
+  );
   // Under the facts on desktop, as the page's other actions.
-  const actions = (canVolunteer || editable || addButton || addMenu) && (
+  const actions = (canVolunteer ||
+    editable ||
+    addButton ||
+    addMenu ||
+    reopen) && (
     <div className="flex flex-col gap-2 lg:order-3">
       {calendarActions}
       {canVolunteer && <VolunteerButton id={event.id} title={event.title} />}
@@ -296,6 +386,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           }}
         />
       )}
+      {/* Where Delete goes: last of the actions on desktop, under the
+          page's last box elsewhere. */}
+      {reopen && <div className="hidden lg:contents">{reopen}</div>}
     </div>
   );
 
@@ -315,10 +408,13 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       title={event.title}
       width="list"
       sub={
-        (event.cancelled || event.changedAlone) && (
+        (event.cancelled || event.changedAlone || closing === "closed") && (
           <>
             {event.cancelled && (
               <StatusLabel variant="danger">Cancelled</StatusLabel>
+            )}
+            {closing === "closed" && (
+              <StatusLabel variant="done">Closed</StatusLabel>
             )}
             {event.changedAlone && (
               <StatusLabel>Changed for this date only</StatusLabel>
@@ -385,8 +481,29 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
               )}
             </Flash>
           )}
+          {clash && (
+            <Flash variant="attention">
+              <span className="block">
+                {`Clashes with ${clash.title}${clashTimes(clash)}`}
+              </span>
+              <span className="block">From your Google Calendar</span>
+            </Flash>
+          )}
+          {waiting?.heldUntil && (
+            // On desktop the action box says it.
+            <Flash variant="attention" icon={Clock} className="lg:hidden">
+              <strong className="block font-semibold">
+                A spot opened for you.
+              </strong>
+              <span className="block">
+                Accept it by {waiting.heldUntil}, or it goes to the next person
+                on the waiting list.
+              </span>
+            </Flash>
+          )}
           {!event.cancelled && (
             <SignUpActions
+              waitlist={waiting?.view ?? null}
               id={event.id}
               state={state}
               attendance={attendance}
@@ -395,6 +512,16 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
                 forEveryone: mine?.noteForEveryone ?? false,
               }}
               checkIn={checkIn}
+              closing={
+                !closer
+                  ? null
+                  : closing === "waiting"
+                    ? "open-closing"
+                    : closing === "open" && loadedAt >= event.ends
+                      ? "close"
+                      : null
+              }
+              riders={carpools?.riders ?? 0}
             />
           )}
           {actions}
@@ -407,6 +534,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             opens={opens}
             locks={at}
             repeats={repeats}
+            carpools={carpools?.line ?? null}
+            waiting={waiting?.count ?? 0}
+            heldUntil={waiting?.heldUntil ?? null}
           />
         </aside>
 
@@ -439,12 +569,14 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             viewer={access.memberId}
             editable={editable}
             contacts={contacts}
+            addable={changeable ? addable : null}
           />
           <FilesSection
             eventId={event.id}
             editable={editable}
             started={now() >= event.starts}
           />
+          {reopen && <div className="lg:hidden">{reopen}</div>}
         </div>
       </div>
       {/* The sticky bar's room at the end of the page. */}
@@ -482,6 +614,91 @@ async function checkInAction(
     : null;
 }
 
+/**
+ * The event's waiting list as the member sees it: how many are on it, the
+ * spot held for them, and, while it's open (until sign-ups lock, or the
+ * start), where they stand and what joining offers. Null while the
+ * waiting list is switched off.
+ */
+async function waitingList(
+  db: ReturnType<typeof getDb>,
+  access: Access,
+  event: EventDetail,
+  at: Date,
+  when: (d: Date) => string,
+): Promise<{
+  count: number;
+  heldUntil: string | null;
+  view: WaitlistView | null;
+} | null> {
+  if (!(await isOn(db, "waiting-list", access))) return null;
+  const [list, settings] = await Promise.all([
+    loadWaitlist(db, event.id),
+    getWaitlistSettings(db),
+  ]);
+  const open =
+    !event.cancelled && !event.closedAt && at < waitlistClosesAt(event);
+  if (!open) return { count: list.length, heldUntil: null, view: null };
+  const standing = waitlistStanding(list, access.memberId);
+  const heldUntil =
+    standing.kind === "held" && standing.holdUntil > at
+      ? when(standing.holdUntil)
+      : null;
+  const hours = durationInWords(Math.round(settings.holdHours * 60));
+  const counting = `counting only ${clockWords(settings.waking.start)} to ${clockWords(settings.waking.end)}`;
+  return {
+    count: list.length,
+    heldUntil,
+    view: {
+      standing: heldUntil
+        ? {
+            kind: "held",
+            acceptBy: `Accept it by ${heldUntil}, or it goes to the next person on the waiting list.`,
+          }
+        : standing.kind === "waiting"
+          ? {
+              kind: "waiting",
+              place: standing.place,
+              how: closesSoon(event, at)
+                ? "Sign-ups close soon, so the next spot is yours at once."
+                : standing.askFirst && settings.askFirst
+                  ? "HQ asks you first when a spot opens."
+                  : "You get the next spot at once.",
+            }
+          : { kind: "none", nextPlace: list.length + 1 },
+      askFirstHint: settings.askFirst
+        ? `HQ holds the spot for you for ${hours}, ${counting}. In the last 3 hours before sign-ups close, you're moved in at once.`
+        : null,
+    },
+  };
+}
+
+/**
+ * The Carpools row's second line, where the member stands, and how many ride
+ * with them; null while carpools are off.
+ */
+async function carpoolsLine(
+  db: ReturnType<typeof getDb>,
+  access: Access,
+  eventId: string,
+): Promise<{ line: string; riders: number } | null> {
+  if (!(await isOn(db, "carpools", access))) return null;
+  const [cars, dropped] = await Promise.all([
+    listCars(db, eventId),
+    droppedBy(db, eventId, access.memberId),
+  ]);
+  const standing = standingOf(cars, access.memberId, dropped);
+  const driver =
+    standing.kind === "riding"
+      ? (await loadMemberNames(db, [standing.driverId])).get(standing.driverId)
+      : null;
+  const own = cars.find((c) => c.driverId === access.memberId);
+  return {
+    line: standingLine(standing, driver?.name ?? null),
+    riders: own?.riderIds.length ?? 0,
+  };
+}
+
 /** The facts box: when, where, and how many are signed up. */
 function Facts({
   when,
@@ -492,8 +709,17 @@ function Facts({
   opens,
   locks,
   repeats,
+  carpools,
+  waiting,
+  heldUntil,
 }: {
+  /** How many are on the waiting list. */
+  waiting: number;
+  /** When the spot held for the member ends, while one is. */
+  heldUntil: string | null;
   repeats: { words: string; until: string } | null;
+  /** The Carpools row's second line, or null while carpools are off. */
+  carpools: string | null;
   when: string;
   event: EventDetail;
   calendar: { name: string; color: string } | null;
@@ -505,9 +731,10 @@ function Facts({
 }) {
   const count = event.spotsTaken;
   const spots =
-    event.attendanceLimit === null
+    (event.attendanceLimit === null
       ? `${count} signed up`
-      : `${count} of ${event.attendanceLimit} signed up`;
+      : `${count} of ${event.attendanceLimit} signed up`) +
+    (waiting > 0 ? ` · ${waiting} waiting` : "");
   const when2 =
     window.state === "locked"
       ? "Sign-ups are locked"
@@ -577,10 +804,35 @@ function Facts({
       })}
       <Fact icon={<Users aria-hidden className="size-4" />}>
         <span className="block">{spots}</span>
+        {heldUntil && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            Held for you until {heldUntil}
+          </span>
+        )}
         {when2 && (
           <span className={cn("block text-fg-muted", TYPE.small)}>{when2}</span>
         )}
       </Fact>
+      {carpools && (
+        <li>
+          <Link
+            href={`/events/${event.id}/carpools`}
+            className="-m-1 flex items-start gap-3 rounded-md p-1 hover:bg-control-hover"
+          >
+            <Car aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+            <span className="min-w-0 flex-1">
+              <span className="block">Carpools</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {carpools}
+              </span>
+            </span>
+            <ChevronRight
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-fg-muted"
+            />
+          </Link>
+        </li>
+      )}
       {calendar && (
         <Fact
           icon={
@@ -626,7 +878,10 @@ function SignUpList({
   viewer,
   editable,
   contacts,
+  addable,
 }: {
+  /** Who can be added, for someone changing the list; null for everyone else. */
+  addable: PickableMember[] | null;
   event: EventDetail;
   names: Map<string, MemberName>;
   photos: Map<string, string>;
@@ -646,7 +901,17 @@ function SignUpList({
         <h2 className={TYPE.sectionTitle}>Sign-up list</h2>
         <Counter>{event.signedUpIds.length}</Counter>
         {editable && (
-          <span className="ml-auto">
+          <span className="ml-auto flex items-center gap-2">
+            {addable && (
+              <span className="hidden md:contents">
+                <AddPeople
+                  eventId={event.id}
+                  members={addable}
+                  limit={event.attendanceLimit}
+                  taken={event.spotsTaken}
+                />
+              </span>
+            )}
             <CopyContacts emails={contacts.emails} phones={contacts.phones} />
           </span>
         )}
@@ -693,9 +958,27 @@ function SignUpList({
                   </p>
                 )}
               </div>
+              {addable && !s.cancelled && (
+                <RowMenu
+                  eventId={event.id}
+                  memberId={s.memberId}
+                  name={name.name}
+                />
+              )}
             </li>
           );
         })}
+        {addable && (
+          <li className="border-t border-border-muted px-4 py-3 md:hidden">
+            <AddPeople
+              eventId={event.id}
+              members={addable}
+              limit={event.attendanceLimit}
+              taken={event.spotsTaken}
+              row
+            />
+          </li>
+        )}
       </ul>
     </section>
   );

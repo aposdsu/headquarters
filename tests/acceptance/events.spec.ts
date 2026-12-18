@@ -1238,8 +1238,15 @@ const putOnList = (eventId: string, memberId: string) =>
 const attendance = async (eventId: string) =>
   (await getEvent(getDb(), eventId))!.attendance;
 
-const close = (eventId: string) =>
-  getDb().update(events).set({ closedAt: now() }).where(eq(events.id, eventId));
+// Closing with the chapter's second approval off sets both at once; a close
+// with only closed_at set is still waiting for approval, not Closed.
+const close = (eventId: string) => {
+  const at = now();
+  return getDb()
+    .update(events)
+    .set({ closedAt: at, closeApprovedAt: at })
+    .where(eq(events.id, eventId));
+};
 
 test("Confirm a member on an ended event's list submits a short summary, sees it waiting for approval, and can edit it", async ({
   browser,
@@ -1441,8 +1448,15 @@ test("Confirm a closed event shows Closed and no way to send or edit attendance"
     expect(sent.ok, JSON.stringify(sent)).toBe(true);
     await close(ev.id);
     await page.goto(`/events/${ev.id}`);
+    // The done label shows under the title and again with the event details.
+    const labels = MAIN(page)
+      .getByText("Closed", { exact: true })
+      .filter({ visible: true });
+    await expect(labels).toHaveCount(2);
     await expect(
-      MAIN(page).getByText("Closed", { exact: true }).filter({ visible: true }),
+      page
+        .getByRole("complementary", { name: "Event details" })
+        .getByText("Closed", { exact: true }),
     ).toBeVisible();
     await expect(control(page, "Submit attendance")).toHaveCount(0);
     await expect(control(page, "Edit attendance")).toHaveCount(0);
@@ -1455,11 +1469,11 @@ test("Confirm a closed event shows Closed and no way to send or edit attendance"
 // ---- attendance limits --------------------------------------------------------
 //
 // An event's attendance limit caps its list. The page says how many spots are
-// taken, turns "Sign up" into a full state when none are left, and a sign-up
-// that loses the race for the last spot is refused in words that say the event
-// is full. The waiting list is a later feature, so these tests don't look for
-// it. The server rules (numbers, notes, raising the limit) are in
-// events.test.ts.
+// taken, replaces "Sign up" with "Join waiting list" when none are left, and a
+// sign-up that loses the race for the last spot is refused in words that say
+// the event is full. The waiting list's own rules are tested in the
+// waiting-list files. The server rules (numbers, notes, raising the limit) are
+// in events.test.ts.
 
 const FULL = /\bfull\b/i;
 const visible = (l: Locator) => l.filter({ visible: true }).first();
@@ -1479,7 +1493,7 @@ const newPeople = (t: string, count: number) =>
     ),
   );
 
-test("Confirm an event with spots left shows how many are taken and lets a member sign up, and once it is full the page says so and offers no Sign up", async ({
+test("Confirm an event with spots left shows how many are taken and lets a member sign up, and once it is full the page offers Join waiting list and no Sign up", async ({
   browser,
 }, testInfo) => {
   const ev = await makeSignUpEvent({ attendanceLimit: 2 });
@@ -1499,7 +1513,7 @@ test("Confirm an event with spots left shows how many are taken and lets a membe
     await signUpAll(ev.id, [last!.id]);
     await page.reload();
     await expect(visible(page.getByText("2 of 2 signed up"))).toBeVisible();
-    await expect(visible(page.getByText(FULL))).toBeVisible();
+    await expect(visible(control(page, "Join waiting list"))).toBeVisible();
     await expect(
       control(page, "Sign up").filter({ visible: true }),
     ).toHaveCount(0);
@@ -1554,7 +1568,9 @@ test("Confirm a member who cancels from a full event frees a spot, and the next 
     await signUpAll(ev.id, [other!.id]);
 
     await next.page.goto(`/events/${ev.id}`);
-    await expect(visible(next.page.getByText(FULL))).toBeVisible();
+    await expect(
+      visible(control(next.page, "Join waiting list")),
+    ).toBeVisible();
     await expect(
       control(next.page, "Sign up").filter({ visible: true }),
     ).toHaveCount(0);

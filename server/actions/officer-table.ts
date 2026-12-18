@@ -44,6 +44,53 @@ async function currentTerm(tx: Database) {
   return term;
 }
 
+/** Records a member's status for the current term, and the day it changed. */
+export async function recordStatus(
+  tx: Database,
+  memberId: string,
+  accountTypeId: string,
+) {
+  const term = await currentTerm(tx);
+  const [before] = await tx
+    .select({ accountTypeId: memberAccountTypes.accountTypeId })
+    .from(memberAccountTypes)
+    .where(
+      and(
+        eq(memberAccountTypes.memberId, memberId),
+        eq(memberAccountTypes.termId, term.id),
+      ),
+    );
+  await tx
+    .insert(memberAccountTypes)
+    .values({
+      memberId,
+      termId: term.id,
+      accountTypeId,
+    })
+    .onConflictDoUpdate({
+      target: [memberAccountTypes.memberId, memberAccountTypes.termId],
+      set: { accountTypeId },
+    });
+  // The timeline shows the day a type changed part way through a term.
+  const today = chapterToday((await getChapterSettings(tx)).timeZone);
+  if (
+    before &&
+    before.accountTypeId !== accountTypeId &&
+    today > (await getTerm(tx, term.id))!.startsOn
+  ) {
+    await tx
+      .insert(memberAccountTypeChanges)
+      .values({ memberId, termId: term.id, changedOn: today })
+      .onConflictDoUpdate({
+        target: [
+          memberAccountTypeChanges.memberId,
+          memberAccountTypeChanges.termId,
+        ],
+        set: { changedOn: today },
+      });
+  }
+}
+
 /** Sets a member's status (their account type) for the current term. */
 export const setMemberStatus = defineAction({
   name: "members.set-status",
@@ -63,45 +110,7 @@ export const setMemberStatus = defineAction({
         ),
       );
     if (!type) throw new NotFound("That account type");
-    const term = await currentTerm(tx);
-    const [before] = await tx
-      .select({ accountTypeId: memberAccountTypes.accountTypeId })
-      .from(memberAccountTypes)
-      .where(
-        and(
-          eq(memberAccountTypes.memberId, member.id),
-          eq(memberAccountTypes.termId, term.id),
-        ),
-      );
-    await tx
-      .insert(memberAccountTypes)
-      .values({
-        memberId: member.id,
-        termId: term.id,
-        accountTypeId: type.id,
-      })
-      .onConflictDoUpdate({
-        target: [memberAccountTypes.memberId, memberAccountTypes.termId],
-        set: { accountTypeId: type.id },
-      });
-    // The timeline shows the day a type changed part way through a term.
-    const today = chapterToday((await getChapterSettings(tx)).timeZone);
-    if (
-      before &&
-      before.accountTypeId !== type.id &&
-      today > (await getTerm(tx, term.id))!.startsOn
-    ) {
-      await tx
-        .insert(memberAccountTypeChanges)
-        .values({ memberId: member.id, termId: term.id, changedOn: today })
-        .onConflictDoUpdate({
-          target: [
-            memberAccountTypeChanges.memberId,
-            memberAccountTypeChanges.termId,
-          ],
-          set: { changedOn: today },
-        });
-    }
+    await recordStatus(tx, member.id, type.id);
     return member;
   },
   audit: (_input, member) => ({
@@ -304,37 +313,19 @@ export async function saveMemberRows(
   return result;
 }
 
-const filterSchema = z.record(z.string(), z.unknown());
-
-/** Remembers an officer's columns, rows per page and saved filters. */
+/** Remembers an officer's columns and rows per page. */
 export const saveOfficerTableView = defineAction({
   name: "members.save-officer-table-view",
   input: z.object({
     columns: z.array(z.string().max(64)).max(200).nullable().optional(),
     rowsPerPage: z.enum(["25", "50", "100", "All"]).optional(),
-    filter: z
-      .object({
-        name: z.string().trim().min(1).max(80),
-        filter: filterSchema,
-      })
-      .optional(),
   }),
   permission: "any-member",
   feature: "roster",
   run: async ({ tx, actor, input }) => {
-    const [view] = await tx
-      .select({ filters: officerTableViews.filters })
-      .from(officerTableViews)
-      .where(eq(officerTableViews.memberId, actor.memberId));
     const set = {
       ...(input.columns !== undefined && { columns: input.columns }),
       ...(input.rowsPerPage && { rowsPerPage: input.rowsPerPage }),
-      ...(input.filter && {
-        filters: [
-          ...(view?.filters ?? []).filter((f) => f.name !== input.filter!.name),
-          input.filter,
-        ],
-      }),
     };
     if (!Object.keys(set).length) return;
     await tx

@@ -1,0 +1,859 @@
+// Acceptance tests for the chapter's calendars and who can see each one, server
+// side (Vitest + PGlite, a fake Google at the fetch edge). The screens are in
+// calendar-settings.spec.ts.
+//
+// The interface these tests build to (written before any code):
+//   server/actions/calendars.ts   (permission "manage-calendars", feature "month-calendar")
+//     createCalendar(db, actor, { id?, name, color?, audience? }) -> data { id, name }
+//       audience is announcements' shape, "everyone" to start:
+//         { kind: "everyone" } | { kind: "executive-board" }
+//         | { kind: "account-types", accountTypeIds }
+//         | { kind: "custom", accountTypeIds, groupIds, positionIds, memberIds }
+//       stored as calendar_audiences rows: none for everyone, one row for the
+//       executive board group (is_executive_board) for the executive board.
+//       Errors, on "audience": "Choose at least one account type." and
+//       "Choose who can see it."; on "name": "Give the calendar a name.",
+//       "Keep the name to 40 characters or fewer." and "There's already a
+//       calendar called Exec board." (any case, any calendar). The maker gets a
+//       calendar_editors row. In Google a calendar for everyone is public (the
+//       default reader rule) and any other has no default rule.
+//     updateCalendar(db, actor, { calendarId, name, color, audience }) -> data { id, name }
+//       only a chapter calendar (a requirement's is not-found); renames in Google
+//       when the name changed; replaces the audience rows; everyone -> some people
+//       removes Google's default rule (DELETE .../acl/default), some -> everyone
+//       adds it back
+//     describeCalendarAudienceChange(db, actor, { calendarId, audience })
+//       -> data { lose: { memberId, name }[], signedUp: { memberId, name }[],
+//                 google: "private" | "public" | null }
+//       who could see it and won't (live members, by name), which of them have an
+//       un-cancelled sign-up for an upcoming event on it, and whether Google changes
+//     describeCalendarDelete(db, actor, { id }) gains everyEventHasRequirement: boolean
+//     deleteCalendar(db, actor, { id, moveTo? })  moveTo is another chapter calendar's id;
+//       null or left out sends each event to its main requirement's calendar, and with
+//       an event that has none that is invalid-input on "moveTo", "Choose where its
+//       events go."; nothing but the calendar is deleted and nobody is notified
+//   server/actions/requirements.ts   create and update refuse a name a calendar that
+//       isn't the requirement's own has: field "name", "There's already a calendar called Meetings."
+//   server/calendars.ts   listCalendars(db) also returns audience: "everyone" | AudienceRow[]
+//       and upcomingEvents: number (starting from now; an event with no calendar of its
+//       own counts on its main requirement's)
+//   server/audience.ts   canSeeCalendar(access, { audience }) -> boolean: everyone, anyone the
+//       rows reach (as reachesMember), and always people with "manage-calendars"
+//   server/events.ts   getEvent's detail has calendarWhoCanSee (its calendar's audience, its
+//       own pick or its main requirement's); canSeeEvent needs the calendar AND the event's own
+//       audience, except for the organiser, chairs and people with "create-events"
+//   server/calendar-view.ts   loadCalendarView leaves out events on calendars the member
+//       can't see, and those calendars from its `calendars`
+import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createFakeCalendarApi,
+  type FakeCalendarApi,
+} from "./fake-google-calendar-api.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function load(specifier: string): Promise<any> {
+  const target = specifier.startsWith("@root/")
+    ? "../../" + specifier.slice("@root/".length)
+    : specifier;
+  return import(/* @vite-ignore */ target);
+}
+
+type Opened = { db: any; close: () => Promise<void> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+let savedSwitches: string | undefined;
+beforeEach(() => {
+  savedSwitches = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+});
+const open: Opened[] = [];
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = savedSwitches;
+  try {
+    (await load("@root/server/clock.ts")).unpinClock();
+  } catch {
+    /* the test itself reports the missing module */
+  }
+  while (open.length) await open.pop()!.close();
+});
+
+const PINNED = new Date("2027-02-10T20:00:00Z");
+const REFRESH = "calendar-refresh-token";
+
+async function world() {
+  (await load("@root/server/clock.ts")).pinClock(PINNED);
+  const env = {
+    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
+    GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
+  };
+  for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+  const api: FakeCalendarApi = createFakeCalendarApi();
+  vi.stubGlobal("fetch", api.fetch);
+
+  const { createTestDb } = await load("@root/tests/support/db.ts");
+  const s = await load("@root/server/db/schema.ts");
+  const t: Opened = await createTestDb();
+  open.push(t);
+  const db = t.db;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const insert = async (table: unknown, values: any) =>
+    (await db.insert(table).values(values).returning())[0] as { id: string };
+
+  const term = await insert(s.terms, {
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: true,
+  });
+  // Potential New Member <- Active (Active builds on it), and Outsider apart.
+  const type = (name: string, sortOrder: number, buildsOnId?: string) =>
+    insert(s.accountTypes, {
+      name,
+      pluralName: `${name}s`,
+      sortOrder,
+      buildsOnId: buildsOnId ?? null,
+    });
+  const pnm = await type("Potential New Member", 1);
+  const active = await type("Active", 2, pnm.id);
+  const outsider = await type("Outsider", 3);
+  const board = await insert(s.groups, {
+    name: "Executive board",
+    isExecutiveBoard: true,
+  });
+  const president = await insert(s.positions, {
+    groupId: board.id,
+    name: "President",
+  });
+
+  const person = async (firstName: string, typeId?: string) => {
+    const m = await insert(s.members, {
+      firstName,
+      lastName: "Tester",
+      email: `${firstName.toLowerCase()}@example.test`,
+    });
+    if (typeId)
+      await insert(s.memberAccountTypes, {
+        memberId: m.id,
+        termId: term.id,
+        accountTypeId: typeId,
+      });
+    return m;
+  };
+  const granted = async (name: string, ...permissions: string[]) => {
+    const m = await person(name, outsider.id);
+    const role = await insert(s.roles, { name: `Role ${m.id}` });
+    for (const permission of permissions)
+      await insert(s.rolePermissions, { roleId: role.id, permission });
+    await insert(s.grants, {
+      roleId: role.id,
+      termId: term.id,
+      memberId: m.id,
+    });
+    return m;
+  };
+  for (const name of ["requirements", "events", "month-calendar"])
+    await insert(s.featureSwitches, { name, state: "everyone" });
+  await insert(s.featureSwitches, {
+    name: "google-calendars",
+    state: "everyone",
+  });
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  await load("@root/server/google/tokens.ts").then((tokens) =>
+    tokens.saveGoogleConnection(
+      db,
+      {
+        account: "calendar",
+        email: "calendar@example.test",
+        refreshToken: REFRESH,
+        scopes: ["https://www.googleapis.com/auth/calendar"],
+      },
+      env,
+    ),
+  );
+
+  const reqActions = await load("@root/server/actions/requirements.ts");
+  const cal = await load("@root/server/actions/calendars.ts");
+  const evActions = await load("@root/server/actions/events.ts");
+  const { listCalendars } = await load("@root/server/calendars.ts");
+  const { getEvent, canSeeEvent } = await load("@root/server/events.ts");
+  const audience = await load("@root/server/audience.ts");
+  const check = await load("@root/server/permissions/check.ts");
+  const outbox = await load("@root/server/jobs/outbox.ts");
+  const { loadCalendarView } = await load("@root/server/calendar-view.ts");
+
+  const setter = await granted("Setter", "set-requirements");
+  const manager = await granted("Manager", "manage-calendars");
+  const creator = await granted("Creator", "create-events");
+  const as = { memberId: manager.id };
+  const requirement = async (name: string) =>
+    (
+      await reqActions.createRequirement(
+        db,
+        { memberId: setter.id },
+        { name, kind: "hours" },
+      )
+    ).data.id as string;
+  const make = (name: string, audienceInput?: unknown, extra = {}) =>
+    cal.createCalendar(db, as, {
+      name,
+      ...(audienceInput ? { audience: audienceInput } : {}),
+      ...extra,
+    });
+  const makeId = async (name: string, audienceInput?: unknown) => {
+    const r = await make(name, audienceInput);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data.id as string;
+  };
+  const event = async (requirementId: string, over = {}) => {
+    const r = await evActions.createEvent(
+      db,
+      { memberId: creator.id },
+      {
+        title: "Beach cleanup",
+        starts: "2027-03-02T14:00",
+        ends: "2027-03-02T16:00",
+        attendCredit: [{ requirementId, credit: "2h" }],
+        ...over,
+      },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data.id as string;
+  };
+  const deliver = async () => {
+    const { handlers } = await load("@root/server/jobs/handlers.ts");
+    return outbox.processOutbox(db, handlers);
+  };
+  const rowsOf = async (calendarId: string) =>
+    (await db
+      .select()
+      .from(s.calendarAudiences)
+      .where(eq(s.calendarAudiences.calendarId, calendarId))) as Record<
+      string,
+      any // eslint-disable-line @typescript-eslint/no-explicit-any
+    >[];
+  const listed = async (name: string) =>
+    ((await listCalendars(db)) as any[]).find((c) => c.name === name); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const accessOf = (id: string) => check.loadAccess(db, id);
+  const custom = (over = {}) => ({
+    kind: "custom",
+    accountTypeIds: [],
+    groupIds: [],
+    positionIds: [],
+    memberIds: [],
+    ...over,
+  });
+
+  return {
+    ...t,
+    s,
+    api,
+    insert,
+    term,
+    types: { pnm, active, outsider },
+    board,
+    president,
+    person,
+    granted,
+    reqActions,
+    cal,
+    evActions,
+    audience,
+    getEvent,
+    canSeeEvent,
+    loadCalendarView,
+    setter,
+    manager,
+    creator,
+    as,
+    requirement,
+    make,
+    makeId,
+    event,
+    deliver,
+    rowsOf,
+    listed,
+    accessOf,
+    custom,
+  };
+}
+
+describe("Making a calendar for some people", () => {
+  it("Confirm a calendar for everyone has no audience rows, a public Google calendar and its maker as an editor", async () => {
+    const w = await world();
+    const r = await w.make("Meetings");
+    expect(r.ok).toBe(true);
+    expect(r.data).toEqual({ id: expect.any(String), name: "Meetings" });
+    expect(await w.rowsOf(r.data.id)).toEqual([]);
+    expect((await w.listed("Meetings")).audience).toBe("everyone");
+
+    const editors = await w.db
+      .select()
+      .from(w.s.calendarEditors)
+      .where(eq(w.s.calendarEditors.calendarId, r.data.id));
+    expect(editors).toEqual([
+      expect.objectContaining({ memberId: w.manager.id }),
+    ]);
+
+    await w.deliver();
+    expect(w.api.calendar("Meetings").acl).toEqual([
+      expect.objectContaining({ role: "reader", scope: { type: "default" } }),
+    ]);
+  });
+
+  it("Confirm a calendar for the executive board, account types or any mix is saved as audience rows and is private in Google", async () => {
+    const w = await world();
+    const exec = await w.makeId("Exec board", { kind: "executive-board" });
+    expect(await w.rowsOf(exec)).toEqual([
+      expect.objectContaining({
+        groupId: w.board.id,
+        accountTypeId: null,
+        positionId: null,
+        memberId: null,
+      }),
+    ]);
+
+    const pnm = await w.makeId("PNM", {
+      kind: "account-types",
+      accountTypeIds: [w.types.pnm.id],
+    });
+    expect(await w.rowsOf(pnm)).toEqual([
+      expect.objectContaining({ accountTypeId: w.types.pnm.id }),
+    ]);
+
+    const someone = await w.person("Dana");
+    const mix = await w.makeId(
+      "Committee",
+      w.custom({
+        accountTypeIds: [w.types.outsider.id],
+        positionIds: [w.president.id],
+        memberIds: [someone.id],
+      }),
+    );
+    const rows = await w.rowsOf(mix);
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.memberId).filter(Boolean)).toEqual([someone.id]);
+    expect((await w.listed("Committee")).audience).toHaveLength(3);
+
+    await w.deliver();
+    for (const name of ["Exec board", "PNM", "Committee"]) {
+      expect(w.api.calendar(name), name).toBeDefined();
+      expect(w.api.calendar(name).acl, name).toEqual([]);
+    }
+  });
+
+  it("Confirm a calendar with nobody chosen, a missing, too long or taken name, or no permission is refused and nothing is saved", async () => {
+    const w = await world();
+    await w.requirement("Service");
+    await w.makeId("Exec board");
+    const before = ((await w.db.select().from(w.s.calendars)) as unknown[])
+      .length;
+
+    const types = await w.make("A", {
+      kind: "account-types",
+      accountTypeIds: [],
+    });
+    expect(types.error).toBe("invalid-input");
+    expect(types.fieldErrors.audience).toEqual([
+      "Choose at least one account type.",
+    ]);
+    const nobody = await w.make("B", w.custom());
+    expect(nobody.fieldErrors.audience).toEqual(["Choose who can see it."]);
+
+    expect((await w.make("  ")).fieldErrors.name).toEqual([
+      "Give the calendar a name.",
+    ]);
+    expect((await w.make("x".repeat(41))).fieldErrors.name).toEqual([
+      "Keep the name to 40 characters or fewer.",
+    ]);
+    expect((await w.make("exec BOARD")).fieldErrors.name).toEqual([
+      "There's already a calendar called exec BOARD.",
+    ]);
+    expect((await w.make("service")).fieldErrors.name).toEqual([
+      "There's already a calendar called service.",
+    ]);
+
+    const outsider = await w.granted("Nobody", "create-events");
+    expect(
+      await w.cal.createCalendar(
+        w.db,
+        { memberId: outsider.id },
+        { name: "C" },
+      ),
+    ).toEqual({ ok: false, error: "forbidden" });
+    expect(
+      ((await w.db.select().from(w.s.calendars)) as unknown[]).length,
+    ).toBe(before);
+  });
+
+  it("Confirm a requirement can't be made or renamed to a name another calendar has", async () => {
+    const w = await world();
+    await w.makeId("Meetings");
+    const as = { memberId: w.setter.id };
+    const made = await w.reqActions.createRequirement(w.db, as, {
+      name: "Meetings",
+      kind: "hours",
+    });
+    expect(made.error).toBe("invalid-input");
+    expect(made.fieldErrors.name).toEqual([
+      "There's already a calendar called Meetings.",
+    ]);
+
+    const id = await w.requirement("Service");
+    const renamed = await w.reqActions.updateRequirement(w.db, as, {
+      id,
+      name: "Meetings",
+      kind: "hours",
+    });
+    expect(renamed.fieldErrors.name).toEqual([
+      "There's already a calendar called Meetings.",
+    ]);
+    // Keeping its own name is fine.
+    const same = await w.reqActions.updateRequirement(w.db, as, {
+      id,
+      name: "Service",
+      kind: "hours",
+    });
+    expect(same.ok).toBe(true);
+  });
+});
+
+describe("Changing a calendar", () => {
+  it("Confirm saving renames it in Google, replaces who can see it, and refuses a requirement's calendar", async () => {
+    const w = await world();
+    const id = await w.makeId("Meetings");
+    await w.deliver();
+    const r = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId: id,
+      name: "Chapter meetings",
+      color: "red",
+      audience: { kind: "account-types", accountTypeIds: [w.types.pnm.id] },
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data).toEqual({ id, name: "Chapter meetings" });
+    expect(await w.listed("Chapter meetings")).toMatchObject({ color: "red" });
+    expect(await w.rowsOf(id)).toEqual([
+      expect.objectContaining({ accountTypeId: w.types.pnm.id }),
+    ]);
+    await w.cal.updateCalendar(w.db, w.as, {
+      calendarId: id,
+      name: "Chapter meetings",
+      color: "red",
+      audience: { kind: "executive-board" },
+    });
+    expect(await w.rowsOf(id)).toEqual([
+      expect.objectContaining({ groupId: w.board.id }),
+    ]);
+    await w.deliver();
+    expect(w.api.calendar("Chapter meetings")).toBeDefined();
+    expect(w.api.calendar("Meetings")).toBeUndefined();
+
+    const service = await w.requirement("Service");
+    const own = (await w.db.select().from(w.s.calendars)).find(
+      (c: { requirementId: string | null }) => c.requirementId === service,
+    );
+    expect(
+      await w.cal.updateCalendar(w.db, w.as, {
+        calendarId: own.id,
+        name: "Service",
+        color: "red",
+        audience: { kind: "everyone" },
+      }),
+    ).toEqual({ ok: false, error: "not-found" });
+  });
+
+  it("Confirm going from everyone to some people takes the public rule off the Google calendar, and going back puts it on again", async () => {
+    const w = await world();
+    const id = await w.makeId("Meetings");
+    await w.deliver();
+    const save = (audience: unknown) =>
+      w.cal.updateCalendar(w.db, w.as, {
+        calendarId: id,
+        name: "Meetings",
+        color: "blue",
+        audience,
+      });
+
+    await save({ kind: "executive-board" });
+    await w.deliver();
+    expect(w.api.calendar("Meetings").acl).toEqual([]);
+    expect(
+      w.api
+        .changes()
+        .some((c) => c.method === "DELETE" && c.path.endsWith("/acl/default")),
+    ).toBe(true);
+
+    await save({ kind: "account-types", accountTypeIds: [w.types.pnm.id] });
+    await w.deliver();
+    expect(w.api.calendar("Meetings").acl).toEqual([]);
+
+    await save({ kind: "everyone" });
+    await w.deliver();
+    expect(w.api.calendar("Meetings").acl).toEqual([
+      expect.objectContaining({ role: "reader", scope: { type: "default" } }),
+    ]);
+  });
+
+  it("Confirm the confirmation lists who loses it, which of them are signed up for an upcoming event on it, and what changes in Google", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const ann = await w.person("Ann", w.types.pnm.id);
+    const bob = await w.person("Bob", w.types.active.id);
+    const cy = await w.person("Cy", w.types.outsider.id);
+    const dee = await w.person("Dee", w.types.pnm.id);
+    const gone = await w.person("Gone", w.types.pnm.id);
+    await w.db
+      .update(w.s.members)
+      .set({ removedAt: new Date("2027-02-01T00:00:00Z") })
+      .where(eq(w.s.members.id, gone.id));
+    const id = await w.makeId("Meetings");
+    const coming = await w.event(service, { calendarId: id });
+    const past = await w
+      .event(service, {
+        calendarId: id,
+        starts: "2027-02-01T14:00",
+        ends: "2027-02-01T16:00",
+      })
+      .catch(() => null);
+    const up = (event: string, who: { id: string }) =>
+      w.evActions.signUpForEvent(w.db, { memberId: who.id }, { id: event });
+    await up(coming, ann);
+    await up(coming, bob);
+    await up(coming, dee);
+    await w.evActions.cancelEventSignUp(
+      w.db,
+      { memberId: dee.id },
+      { id: coming },
+    );
+    if (past) await up(past, cy).catch(() => null);
+
+    const said = await w.cal.describeCalendarAudienceChange(w.db, w.as, {
+      calendarId: id,
+      audience: {
+        kind: "account-types",
+        accountTypeIds: [w.types.outsider.id],
+      },
+    });
+    expect(said.ok, JSON.stringify(said)).toBe(true);
+    const lose = said.data.lose.map((m: { name: string }) => m.name);
+    expect(lose).toEqual(
+      expect.arrayContaining(["Ann Tester", "Bob Tester", "Dee Tester"]),
+    );
+    expect(lose).not.toContain("Cy Tester");
+    expect(lose).not.toContain("Gone Tester");
+    expect(lose).toEqual([...lose].sort((a, b) => a.localeCompare(b)));
+    expect(said.data.lose).toContainEqual({
+      memberId: ann.id,
+      name: "Ann Tester",
+    });
+    expect(said.data.signedUp).toEqual([
+      { memberId: ann.id, name: "Ann Tester" },
+      { memberId: bob.id, name: "Bob Tester" },
+    ]);
+    expect(said.data.google).toBe("private");
+
+    // Pnm reaches Actives too, so only Cy and the others outside lose it.
+    const narrower = await w.cal.describeCalendarAudienceChange(w.db, w.as, {
+      calendarId: id,
+      audience: { kind: "account-types", accountTypeIds: [w.types.pnm.id] },
+    });
+    const names = narrower.data.lose.map((m: { name: string }) => m.name);
+    expect(names).toContain("Cy Tester");
+    expect(names).not.toContain("Ann Tester");
+    expect(names).not.toContain("Bob Tester");
+    expect(narrower.data.signedUp).toEqual([]);
+
+    const same = await w.cal.describeCalendarAudienceChange(w.db, w.as, {
+      calendarId: id,
+      audience: { kind: "everyone" },
+    });
+    expect(same.data).toEqual({ lose: [], signedUp: [], google: null });
+  });
+
+  it("Confirm the confirmation says Google becomes public going back to everyone, and nothing when the audience only narrows", async () => {
+    const w = await world();
+    const id = await w.makeId("Exec board", { kind: "executive-board" });
+    const toEveryone = await w.cal.describeCalendarAudienceChange(w.db, w.as, {
+      calendarId: id,
+      audience: { kind: "everyone" },
+    });
+    expect(toEveryone.data).toEqual({
+      lose: [],
+      signedUp: [],
+      google: "public",
+    });
+    const narrower = await w.cal.describeCalendarAudienceChange(w.db, w.as, {
+      calendarId: id,
+      audience: { kind: "account-types", accountTypeIds: [w.types.pnm.id] },
+    });
+    expect(narrower.data.google).toBeNull();
+  });
+});
+
+describe("Who sees a calendar and its events", () => {
+  it("Confirm a calendar is seen by everyone it reaches and always by people with Manage calendars", async () => {
+    const w = await world();
+    const act = await w.person("Act", w.types.active.id);
+    const out = await w.person("Out", w.types.outsider.id);
+    const aud = [
+      {
+        accountTypeId: w.types.pnm.id,
+        groupId: null,
+        positionId: null,
+        memberId: null,
+      },
+    ];
+    const sees = async (id: string, audience: unknown) =>
+      w.audience.canSeeCalendar(await w.accessOf(id), { audience });
+    expect(await sees(out.id, "everyone")).toBe(true);
+    expect(await sees(act.id, aud)).toBe(true);
+    expect(await sees(out.id, aud)).toBe(false);
+    expect(await sees(w.manager.id, aud)).toBe(true);
+    expect(await sees(w.creator.id, aud)).toBe(false);
+  });
+
+  it("Confirm an event is seen only with its calendar and its own audience, except by its organiser and people who create events", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const pnmOnly = await w.makeId("PNM", {
+      kind: "account-types",
+      accountTypeIds: [w.types.pnm.id],
+    });
+    const ann = await w.person("Ann", w.types.pnm.id);
+    const cy = await w.person("Cy", w.types.outsider.id);
+    const onPnm = await w.event(service, { calendarId: pnmOnly });
+    const onService = await w.event(service, { title: "On Service" });
+
+    const detail = await w.getEvent(w.db, onPnm);
+    expect(detail.calendarWhoCanSee).toEqual([
+      expect.objectContaining({ accountTypeId: w.types.pnm.id }),
+    ]);
+    expect((await w.getEvent(w.db, onService)).calendarWhoCanSee).toBe(
+      "everyone",
+    );
+
+    const sees = async (event: string, who: { id: string }) =>
+      w.canSeeEvent(await w.accessOf(who.id), await w.getEvent(w.db, event));
+    expect(await sees(onPnm, ann)).toBe(true);
+    expect(await sees(onPnm, cy)).toBe(false);
+    expect(await sees(onPnm, w.creator)).toBe(true);
+    expect(await sees(onPnm, w.manager)).toBe(true);
+    expect(await sees(onService, cy)).toBe(true);
+
+    // The event's own audience only narrows what the calendar allows.
+    await w.db
+      .update(w.s.events)
+      .set({
+        whoCanSee: {
+          accountTypeIds: [w.types.outsider.id],
+          groupIds: [],
+          positionIds: [],
+        },
+      })
+      .where(eq(w.s.events.id, onPnm));
+    expect(await sees(onPnm, ann)).toBe(false);
+    expect(await sees(onPnm, cy)).toBe(false);
+  });
+
+  it("Confirm the Events page leaves out events on calendars a member can't see, and those calendars", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const pnmOnly = await w.makeId("PNM", {
+      kind: "account-types",
+      accountTypeIds: [w.types.pnm.id],
+    });
+    const ann = await w.person("Ann", w.types.pnm.id);
+    const cy = await w.person("Cy", w.types.outsider.id);
+    await w.event(service, { title: "PNM social", calendarId: pnmOnly });
+    await w.event(service, { title: "Open to all" });
+    const march = {
+      from: new Date("2027-03-01T00:00:00Z"),
+      to: new Date("2027-04-01T00:00:00Z"),
+    };
+    const look = async (who: { id: string }) =>
+      (await w.loadCalendarView(w.db, who.id, march, {})) as {
+        entries: { title: string }[];
+        calendars: { name: string }[];
+      };
+    const forAnn = await look(ann);
+    expect(forAnn.entries.map((e) => e.title).sort()).toEqual([
+      "Open to all",
+      "PNM social",
+    ]);
+    expect(forAnn.calendars.map((c) => c.name)).toContain("PNM");
+    const forCy = await look(cy);
+    expect(forCy.entries.map((e) => e.title)).toEqual(["Open to all"]);
+    expect(forCy.calendars.map((c) => c.name)).not.toContain("PNM");
+    expect((await look(w.manager)).calendars.map((c) => c.name)).toContain(
+      "PNM",
+    );
+  });
+
+  it("Confirm the calendar list counts upcoming events, including those on a requirement's calendar by default, and not cancelled ones", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const meetings = await w.makeId("Meetings");
+    await w.event(service);
+    await w.event(service, { calendarId: meetings });
+    await w.event(service, {
+      calendarId: meetings,
+      starts: "2027-03-09T14:00",
+      ends: "2027-03-09T16:00",
+    });
+    const cancelled = await w.event(service, { calendarId: meetings });
+    await w.evActions.cancelEvent(
+      w.db,
+      { memberId: w.creator.id },
+      { id: cancelled },
+    );
+    expect((await w.listed("Service")).upcomingEvents).toBe(1);
+    expect((await w.listed("Meetings")).upcomingEvents).toBe(2);
+    expect((await w.listed("Meetings")).audience).toBe("everyone");
+  });
+});
+
+describe("Deleting a calendar and choosing where its events go", () => {
+  it("Confirm the confirmation says whether every event has a requirement, and moving to another calendar moves them, deletes nothing and notifies nobody", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const from = await w.makeId("Old");
+    const to = await w.makeId("New");
+    const id = await w.event(service, { calendarId: from });
+    const notes = async () =>
+      ((await w.db.select().from(w.s.notifications)) as unknown[]).length;
+    const before = await notes();
+
+    const said = await w.cal.describeCalendarDelete(w.db, w.as, { id: from });
+    expect(said.data).toMatchObject({
+      name: "Old",
+      eventCount: 1,
+      everyEventHasRequirement: true,
+    });
+
+    const r = await w.cal.deleteCalendar(w.db, w.as, { id: from, moveTo: to });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect((await w.getEvent(w.db, id)).calendarId).toBe(to);
+    expect(await w.listed("Old")).toBeUndefined();
+    expect(await notes()).toBe(before);
+    await w.deliver();
+    expect(w.api.find(id.replaceAll("-", ""))?.calendar).toBe("New");
+  });
+
+  it("Confirm without a main requirement the events can't go back to one: it asks where they go, and moving to another calendar works", async () => {
+    const w = await world();
+    const from = await w.makeId("Old");
+    const to = await w.makeId("New");
+    // The action insists on a main requirement, so one that has lost it
+    // (its requirement deleted) is made by removing the credit row.
+    const orphan = await w.event(await w.requirement("Service"), {
+      calendarId: from,
+    });
+    await w.db
+      .delete(w.s.eventCredits)
+      .where(eq(w.s.eventCredits.eventId, orphan));
+
+    const said = await w.cal.describeCalendarDelete(w.db, w.as, { id: from });
+    expect(said.data.everyEventHasRequirement).toBe(false);
+
+    for (const input of [{ id: from }, { id: from, moveTo: null }]) {
+      const refused = await w.cal.deleteCalendar(w.db, w.as, input);
+      expect(refused.error).toBe("invalid-input");
+      expect(refused.fieldErrors.moveTo).toEqual([
+        "Choose where its events go.",
+      ]);
+    }
+    expect(await w.listed("Old")).toBeDefined();
+
+    const r = await w.cal.deleteCalendar(w.db, w.as, { id: from, moveTo: to });
+    expect(r.ok).toBe(true);
+    expect((await w.getEvent(w.db, orphan)).calendarId).toBe(to);
+  });
+});
+
+describe("Moving events keeps who can see them", () => {
+  for (const [where, moveTo] of [
+    ["another calendar for everyone", "calendar"],
+    ["their main requirement's calendar", null],
+  ] as const) {
+    it(`Confirm deleting a calendar for some people and moving its events to ${where} shows them to nobody new`, async () => {
+      const w = await world();
+      const service = await w.requirement("Service");
+      const everyone = await w.makeId("Open");
+      const narrow = await w.makeId("PNM", {
+        kind: "account-types",
+        accountTypeIds: [w.types.pnm.id],
+      });
+      const ann = await w.person("Ann", w.types.pnm.id);
+      const bob = await w.person("Bob", w.types.active.id);
+      const cy = await w.person("Cy", w.types.outsider.id);
+      const open = await w.event(service, {
+        title: "Open event",
+        calendarId: narrow,
+      });
+      const own = await w.event(service, {
+        title: "Own audience",
+        calendarId: narrow,
+      });
+      // Actives build on Potential New Members, so this choice is inside both.
+      await w.db
+        .update(w.s.events)
+        .set({
+          whoCanSee: {
+            accountTypeIds: [w.types.active.id],
+            groupIds: [],
+            positionIds: [],
+          },
+        })
+        .where(eq(w.s.events.id, own));
+      const sees = async (event: string, who: { id: string }) =>
+        w.canSeeEvent(await w.accessOf(who.id), await w.getEvent(w.db, event));
+      expect(await sees(open, ann)).toBe(true);
+      expect(await sees(open, cy)).toBe(false);
+
+      const r = await w.cal.deleteCalendar(w.db, w.as, {
+        id: narrow,
+        ...(moveTo ? { moveTo: everyone } : { moveTo: null }),
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+
+      expect(await sees(open, ann)).toBe(true);
+      expect(await sees(open, bob)).toBe(true);
+      expect(await sees(open, cy)).toBe(false);
+      expect(await sees(own, bob)).toBe(true);
+      expect(await sees(own, ann)).toBe(false);
+      expect(await sees(own, cy)).toBe(false);
+    });
+  }
+
+  it("Confirm a member signed up for an event keeps seeing it when its calendar is narrowed away from them, and one who isn't signed up doesn't", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const id = await w.makeId("Meetings");
+    const event = await w.event(service, { calendarId: id });
+    const signed = await w.person("Sam", w.types.outsider.id);
+    const other = await w.person("Otto", w.types.outsider.id);
+    const r = await w.evActions.signUpForEvent(
+      w.db,
+      { memberId: signed.id },
+      { id: event },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+
+    const saved = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId: id,
+      name: "Meetings",
+      color: "blue",
+      audience: { kind: "account-types", accountTypeIds: [w.types.pnm.id] },
+    });
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+
+    const sees = async (who: { id: string }) =>
+      w.canSeeEvent(await w.accessOf(who.id), await w.getEvent(w.db, event));
+    expect(await sees(signed)).toBe(true);
+    expect(await sees(other)).toBe(false);
+  });
+});

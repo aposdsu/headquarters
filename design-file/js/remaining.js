@@ -76,6 +76,7 @@
 
   // The check-in page (the link in the code), in the sign-in layout.
   // st.state: ask | checking | ok | already | walkin | far | noloc | old | notsigned | closed | code | codebad | photo | photochosen | photosent
+  // The typed-code page (/check-in, no event until the code is typed): typed | typedchecking | typedshort | typedbad | typednone | typedok
   function result(icon, tone, title, line, action) {
     return '<div class="ci-res">' + '<span class="ci-ic ' + tone + '">' + I(icon, 48) + '</span><h1>' + esc(title) + '</h1><p class="ci-line">' + line + '</p>' + (action ? '<div class="ci-act">' + action + '</div>' : '') + '</div>';
   }
@@ -98,6 +99,14 @@
         inner = U.mark(48) + '<h1>Check in to ' + ONLINE + '</h1><p class="ci-line">Type the code from the organiser’s screen.</p><div class="ci-act">' +
           U.field({ label: 'Code', inp: { mono: true, value: s === 'codebad' ? 'K7Q2XA' : '', ph: '6 letters and numbers', state: s === 'codebad' ? 'error' : '' }, err: s === 'codebad' ? 'That code has expired. Type the one on the organiser’s screen now.' : null }) +
           '<div style="margin-top:16px">' + U.btn('Check in', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:ok' }) + '</div></div>'; break;
+      case 'typed': case 'typedchecking': case 'typedshort': case 'typedbad': case 'typednone': {
+        var terr = { typedshort: 'Type all 6 characters of the code.', typedbad: 'That code has expired. Type the one on the organiser’s screen now.', typednone: 'No event has check-in open right now. Check the time on the event page, or ask the organiser.' }[s];
+        var tval = { typed: '', typedchecking: 'K7Q2XA', typedshort: 'K7Q', typedbad: 'K7Q2XA', typednone: 'K7Q2XA' }[s];
+        inner = U.mark(48) + '<h1>Check in</h1><p class="ci-line">Type the code from the organiser’s screen.</p><div class="ci-act">' +
+          U.field({ label: 'Code', inp: { mono: true, value: tval, ph: '6 letters and numbers', state: terr ? 'error' : '' }, err: terr || null }) +
+          '<div style="margin-top:16px">' + U.btn('Check in', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:typedok', loading: s === 'typedchecking', loadingText: 'Checking…' }) + '</div></div>'; break;
+      }
+      case 'typedok': inner = result('circle-check', 'ok', 'You’re checked in', ONLINE + ', 7:04 PM', back); break;
       case 'photo': case 'photochosen':
         inner = U.mark(48) + '<h1>Check in with a photo</h1><p class="ci-line">Take a photo that shows you’re there, like the place or the group. The organiser reviews it, and it’s deleted when the event closes.</p><div class="ci-act">' +
           (s === 'photo' ? U.btn(isD(ctx) ? 'Choose a photo' : 'Take a photo', { icon: 'camera', full: true, size: 'lg', act: 'rs:checkin-photo:state:photochosen' })
@@ -611,10 +620,11 @@
       body = '<div class="stack">' + U.box({ title: 'Missing fields', counter: pf.miss.length, aside: pf.miss.length ? (d ? showF + fix : fix) : '', body: missBody }) + U.box({ title: 'Email bounces', counter: pf.bounce.length, aside: pf.bounce.length ? fix : '', body: bBody }) + '</div>';
     } else {
       var ready = [['Attendance across events', 'Who came to each event this term'], ['Who owes what', 'Dues, fees and store orders not paid'], ['Member details', 'Contact details and profile fields you can see']].filter(function (r) { return !(lim && r[0] === 'Who owes what'); });
+      // Attendance across events opens its own page, now and once the report view exists; the other two open in the report view.
       // Saved reports (Kingsley, 2026-12-17: whoever saves one chooses private or shared): [name, kind, saved by ('' = you), date, shared].
       // st.admin: the viewer is an admin (they get the "…" on others' shared reports); st.menu: the row whose menu is open.
       var saved = TDg('reports.saved', SAVED_REPORTS);
-      body = '<div class="stack">' + U.box({ title: 'Ready-made', body: ready.map(function (r) { return U.row({ title: r[0], meta: r[1], link: true, go: 'report' }); }).join('') }) +
+      body = '<div class="stack">' + U.box({ title: 'Ready-made', body: ready.map(function (r) { return U.row({ title: r[0], meta: r[1], link: true, go: r[0] === 'Attendance across events' ? 'report-attendance' : 'report' }); }).join('') }) +
         U.box({ title: 'Saved reports', counter: saved.length, cls: st.menu != null && st.menu !== '' ? 'ev-ovf' : '', body: saved.length ? saved.map(function (r, i) { return savedRow(ctx, st, r, i); }).join('') : U.emptyRow('No saved reports yet.') }) + '</div>';
     }
     return { nav: 'reports', width: tab === 'custom' ? '' : 'full', body: hd + body, overlay: tab === 'custom' ? savedOverlay(ctx, st) : '', toast: st.toast };
@@ -746,6 +756,66 @@
     return { nav: 'reports', back: 'Reports', width: d ? 'full' : '', body: head(ctx, name, who, actions) + selects + (sumBox ? SCR.summaryCols(ctx, tools + box, [sumBox], hid) : tools + box), actionBar: bar, overlay: overlay, toast: st.toast };
   };
 
-  var NAMES = { 'checkin-screen': 'checkinScreen', 'checkin-page': 'checkinPage', 'checkin-photo': 'checkinPhoto', 'chapter-group': 'chapterGroup', 'form-editor': 'formEditor', 'form-answer': 'formAnswer', 'task-form': 'taskForm', submission: 'submission', store: 'store', 'store-item': 'storeItem', 'store-order': 'storeOrder', 'store-orders': 'storeOrders', 'store-item-form': 'storeItemForm', reports: 'reports', report: 'report' };
+  /* ================= Reports › Attendance across events (DESIGN.md › Reports › Attendance across events) ================= */
+  // Closed events in the range, newest first: [name, date, main requirement, event id for the header's link].
+  var AT_EVENTS = [['Chapter meeting', 'Mar 14', 'Chapter meetings', 'e4'], ['Coffee social', 'Mar 10', 'Fellowship', 'p2'], ['Chapter meeting', 'Mar 7', 'Chapter meetings', 'e4'], ['Park cleanup at Balboa', 'Mar 6', 'Service', 'p3'],
+    ['Leadership workshop', 'Mar 3', 'Leadership', 'e5'], ['Chapter meeting', 'Feb 28', 'Chapter meetings', 'e4'], ['Food bank sorting shift', 'Feb 27', 'Service', 'e2'], ['Beach cleanup at Mission Bay', 'Feb 20', 'Service', 'e1']];
+  // One letter per cell: a Attended, n Didn't attend, x Excused, . blank (never signed up, or cancelled).
+  var AT_GRID = ['aaaaa.aa', 'a.n.aaa.', 'aa.anan.', 'x..aaaa.', '.a.a..an', 'aaa.xa.a', 'n.a..aaa', 'a.ana..a', 'aa.aaa.n', '.na.a.a.'];
+  var AT_CELL = { a: ['done', 'Attended'], n: ['', 'Didn’t attend'], x: ['', 'Excused'] };
+  // st.req: a requirement chosen (Service) ; st.dates: dates changed (Feb 1 – Feb 28) ; st.empty: no closed events this term ;
+  // st.nomatch: filters changed and nothing matches ; st.loading ; st.failed ; st.err: To before From ; st.overlay: filter (phones)
+  S.attendanceReport = function (ctx, st) {
+    st = st || {};
+    var d = isD(ctx), p = isP(ctx), sz = bsz(ctx);
+    var req = st.req || '', dates = !!st.dates, changed = !!(req || dates);
+    var csv = 'attendance-' + (req ? req.toLowerCase() + '-' : '') + '2027-01-19-to-2027-05-14.csv';
+    var idx = [], evs = AT_EVENTS.filter(function (e, i) { var on = (!req || e[2] === req) && (!dates || e[1].indexOf('Feb') === 0); if (on) idx.push(i); return on; });
+    var none = st.empty || st.nomatch || st.loading || st.failed;
+    // Download CSV as on Member progress: the header's right end; a 40px icon button on phones. Not there while no events show.
+    var dl = none ? '' : p ? U.btn('', { v: 'icon', icon: 'download', aria: 'Download CSV', size: 'lg', act: 'toast:Downloaded ' + csv + '.' }) : U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + csv + '.' });
+    var hd = head(ctx, 'Attendance across events', null, dl ? '<div class="btn-row ph-acts">' + dl + '</div>' : '');
+    // The Ledger's filter row with Requirement in place of Category: From, To (this term to start), Requirement.
+    var from = dates ? 'Mon, Feb 1' : 'Tue, Jan 19', to = st.err ? 'Fri, Jan 15' : dates ? 'Sun, Feb 28' : 'Fri, May 14';
+    var tools;
+    if (!p) {
+      tools = '<div class="mn-ltools' + (st.err ? ' at-err' : '') + '">' + U.field({ label: 'From', inp: { value: from } }) + U.field({ label: 'To', inp: { value: to, state: st.err ? 'error' : '' } }) + U.field({ label: 'Requirement', inp: { value: req || 'All requirements', select: true } }) + '</div>' +
+        (st.err ? '<div class="f-err at-rowerr" role="alert">' + I('circle-alert', 16) + '<span>Choose a To date on or after the From date.</span></div>' : '');
+    } else {
+      var n = (req ? 1 : 0) + (dates ? 1 : 0);
+      tools = '<div class="mn-ptools"><button type="button" class="btn lg" data-act="rs:report-attendance:overlay:filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (n ? U.counter(n) : '') + '</button></div>' +
+        (changed ? '<div class="chips">' + (dates ? '<button type="button" class="chip" aria-label="Remove filter: Dates Feb 1 – Feb 28" data-act="rsm:report-attendance:dates=|nomatch=">Dates <b>Feb 1 – Feb 28</b>' + I('x', 16) + '</button>' : '') +
+          (req ? '<button type="button" class="chip" aria-label="Remove filter: Requirement ' + esc(req) + '" data-act="rsm:report-attendance:req=|nomatch=">Requirement <b>' + esc(req) + '</b>' + I('x', 16) + '</button>' : '') +
+          '<a href="#" data-act="rsm:report-attendance:req=|dates=|nomatch=">Clear filters</a></div>' : '');
+    }
+    var box;
+    var ms = people(10).slice().sort(function (a, b) { return U.name(a) < U.name(b) ? -1 : 1; });
+    if (st.loading) box = U.box({ head: '<h2 class="t-section">Members</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th><th class="r">Attended</th></tr></thead></table></div>' + U.skelRows(5) });
+    else if (st.failed) box = U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: sz, act: 'rs:report-attendance:failed:' }) + '</div>' });
+    else if (st.empty) box = U.box({ body: U.empty({ icon: 'calendar-check', title: 'No closed events this term', text: 'Events show here once they’re closed. Change the dates to see earlier terms.' }) });
+    else if (st.nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: sz, act: 'rsm:report-attendance:req=|dates=|nomatch=' }) }) });
+    else {
+      var rows = ms.map(function (m, i) { return { m: m, c: idx.map(function (j) { return AT_GRID[i % AT_GRID.length].charAt(j); }) }; }).filter(function (r) { return r.c.some(function (x) { return x !== '.'; }); });
+      var cnt = function (cs) { var a = 0, e = 0; cs.forEach(function (x) { if (x === 'a') a++; if (x === 'a' || x === 'n') e++; }); return [a, e]; };
+      var th = '<th class="sticky-col" scope="col"><button class="sort on" type="button">Member ' + I('arrow-up', 16) + '</button></th><th class="r" scope="col"><button class="sort" type="button">Attended ' + I('arrow-up-down', 16) + '</button></th>' +
+        evs.map(function (e) { return '<th scope="col" class="at-ev"><a href="#" class="at-evn" data-go="event:' + e[3] + '" title="' + esc(e[0]) + '">' + esc(e[0]) + '</a><span class="at-evd tnum">' + e[1] + '</span></th>'; }).join('');
+      var tr = rows.map(function (r) {
+        var k = cnt(r.c);
+        return '<tr class="link" data-go="profile:' + r.m.id + '"><td class="sticky-col at-who"><span class="who">' + U.av(r.m, 24) + '<span class="strong">' + esc(U.name(r.m)) + '</span></span></td><td class="r tnum nw">' + k[0] + ' of ' + k[1] + '</td>' +
+          r.c.map(function (x) { return x === '.' ? '<td><span class="sr-only">Not signed up</span></td>' : '<td class="nw">' + U.lbl(AT_CELL[x][0], AT_CELL[x][1]) + '</td>'; }).join('') + '</tr>';
+      }).join('');
+      var all = cnt([].concat.apply([], rows.map(function (r) { return r.c; })));
+      var tot = '<tr class="tot"><td class="sticky-col strong">Total</td><td class="r tnum strong nw">' + all[0] + ' of ' + all[1] + '</td>' + evs.map(function (e, j) { var k = cnt(rows.map(function (r) { return r.c[j]; })); return '<td class="tnum strong nw">' + k[0] + ' of ' + k[1] + '</td>'; }).join('') + '</tr>';
+      var cap = '<caption class="sr-only">Attendance across events, ' + (dates ? 'Feb 1 to Feb 28, 2027' : 'Jan 19 to May 14, 2027') + ', ' + (req ? esc(req) : 'all requirements') + '</caption>';
+      box = U.box({ head: '<h2 class="t-section">' + rows.length + ' members</h2>', aside: '<span class="t-small muted">' + evs.length + (evs.length === 1 ? ' event' : ' events') + '</span>',
+        body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl at-tbl">' + cap + '<thead><tr>' + th + '</tr></thead><tbody>' + tr + tot + '</tbody></table></div>' + (evs.length > 4 || p ? '<span class="fade-edge"></span>' : '') + '</div>' });
+    }
+    var ov = '';
+    if (p && st.overlay === 'filter') ov = SCR.sheet(ctx, { title: 'Filter attendance', body: '<div class="form">' + U.field({ label: 'From', inp: { value: 'Mon, Feb 1' } }) + U.field({ label: 'To', inp: { value: 'Sun, Feb 28' } }) + U.field({ label: 'Requirement', inp: { value: 'Service', select: true } }) + '</div>',
+      foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:report-attendance:req=|dates=|overlay=' }) + U.btn('Show 2 events', { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:report-attendance:req=Service|dates=true|overlay=', attrs: { style: 'flex:1' } }) });
+    return { nav: 'reports', back: 'Reports', width: d ? 'full' : '', body: hd + tools + box, overlay: ov, toast: st.toast };
+  };
+
+  var NAMES = { 'report-attendance': 'attendanceReport', 'checkin-screen': 'checkinScreen', 'checkin-page': 'checkinPage', 'checkin-photo': 'checkinPhoto', 'chapter-group': 'chapterGroup', 'form-editor': 'formEditor', 'form-answer': 'formAnswer', 'task-form': 'taskForm', submission: 'submission', store: 'store', 'store-item': 'storeItem', 'store-order': 'storeOrder', 'store-orders': 'storeOrders', 'store-item-form': 'storeItemForm', reports: 'reports', report: 'report' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();

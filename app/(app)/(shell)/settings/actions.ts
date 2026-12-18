@@ -7,6 +7,7 @@ import {
   setChapterLogo,
 } from "@/server/actions/chapter-settings";
 import { saveCheckInSettings } from "@/server/actions/check-in";
+import { saveWaitlistSettings } from "@/server/actions/waitlist";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import {
   createAccountType,
@@ -35,6 +36,7 @@ import {
   editProfileField,
   moveProfileField,
 } from "@/server/actions/profile-fields";
+import { setVenmoAccount } from "@/server/actions/store";
 import { getDb } from "@/server/db";
 import { getTerm } from "@/server/terms";
 import { isOn } from "@/server/features/check";
@@ -61,6 +63,13 @@ class Refused extends Error {
   }
 }
 
+/** Runs one step of a save, throwing its refusal to undo the whole save. */
+async function step<T>(result: Promise<ActionResult<T>>) {
+  const r = await result;
+  if (!r.ok) throw new Refused(r);
+  return r;
+}
+
 /**
  * Saves General: the chapter's settings fields, then the logo when it
  * changed (`logoFileId` is a new upload, or null to remove the logo). One
@@ -78,11 +87,6 @@ export async function saveGeneral(input: unknown) {
   ) {
     return { ok: false, error: "not-found" } as const;
   }
-  const step = async <T>(result: Promise<ActionResult<T>>) => {
-    const r = await result;
-    if (!r.ok) throw new Refused(r);
-    return r;
-  };
   let saved: ActionResult<unknown>;
   try {
     saved = await db.transaction(async (tx) => {
@@ -196,3 +200,41 @@ export const removeField = async (input: unknown) =>
 export async function saveCheckIn(input: unknown) {
   return saveCheckInSettings(getDb(), await getRequestActor(), input);
 }
+
+/**
+ * Saves Chapter settings › Events: the waiting list's settings when the page
+ * sends them (only while its switch is on), then whether closing needs a
+ * second approval. One transaction, so a refused hold saves nothing.
+ * changeChapterSettings isn't behind the events switch, so this screen's
+ * save checks it itself, and passes on only this screen's setting.
+ */
+export async function saveEvents(input: unknown) {
+  const { waitlist, closeNeedsApproval } = (input ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const db = getDb();
+  const actor = await getRequestActor();
+  if (
+    actor &&
+    !(await isOn(db, "events", await loadAccess(db, actor.memberId)))
+  ) {
+    return { ok: false, error: "not-found" } as const;
+  }
+  let saved: ActionResult<unknown>;
+  try {
+    saved = await db.transaction(async (tx) => {
+      if (waitlist !== undefined) {
+        await step(saveWaitlistSettings(tx, actor, waitlist));
+      }
+      return step(changeChapterSettings(tx, actor, { closeNeedsApproval }));
+    });
+  } catch (error) {
+    if (error instanceof Refused) return error.result;
+    throw error;
+  }
+  refresh();
+  return saved;
+}
+
+export const saveVenmo = async (input: unknown) => run(setVenmoAccount, input);

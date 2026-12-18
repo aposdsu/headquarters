@@ -56,9 +56,12 @@ import {
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
-import { saveRows, saveView } from "./actions";
+import { saveFilter as saveFilterAction, saveRows, saveView } from "./actions";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
+import { DownloadCsvButton } from "@/components/download-csv-button";
+import { ImportMenu } from "../import-menu";
+import { downloadList } from "../update/actions";
 import { ColumnsPanel } from "./columns-panel";
 import { FilterPanel, signedInLabel } from "./filter-panel";
 import { GraduateDialog } from "./graduate-dialog";
@@ -79,6 +82,8 @@ export function OfficerTableView({
   invitations,
   removed,
   now,
+  canUpdate,
+  canDownload,
 }: {
   table: OfficerTable;
   /** The officer's own member id. */
@@ -94,6 +99,9 @@ export function OfficerTableView({
   removed: number | null;
   /** The server's time, for "in the last 30 days". */
   now: number;
+  /** Whether "Update members from HQ's list" is offered. */
+  canUpdate: boolean;
+  canDownload: boolean;
 }) {
   const router = useRouter();
   const tablet = useMedia(TABLET_UP);
@@ -115,6 +123,7 @@ export function OfficerTableView({
   const [savedFilters, setSavedFilters] = useState(table.filters);
   const [open, setOpen] = useState<"filter" | "columns" | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
+  const [savingFilter, setSavingFilter] = useState(false);
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [failures, setFailures] = useState<Failure[]>([]);
@@ -258,18 +267,29 @@ export function OfficerTableView({
   }
 
   async function saveFilter(name: string) {
-    const next = { name: name.trim(), filter };
-    setNaming(null);
-    const result = await saveView({ filter: next });
-    if (!result.ok) {
+    if (savingFilter) return;
+    setSavingFilter(true);
+    try {
+      const result = await within15s(
+        saveFilterAction({ name: name.trim(), filter }),
+      );
+      if (!result.ok) throw new Error("refused");
+      setNaming(null);
+      // Saving under a name already kept replaces that filter, ignoring case.
+      const { id, name: saved } = result.data;
+      setSavedFilters((all) =>
+        [...all.filter((f) => f.id !== id), { id, name: saved, filter }].sort(
+          (a, b) =>
+            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+        ),
+      );
+    } catch {
+      // The dialog stays open with the name, so there's something to retry.
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the filter. Try again.");
-      return;
+    } finally {
+      setSavingFilter(false);
     }
-    setSavedFilters((all) => [
-      ...all.filter((f) => f.name !== next.name),
-      next,
-    ]);
   }
 
   const chips = chipList(filter, byId);
@@ -455,46 +475,46 @@ export function OfficerTableView({
       <h2 className={TYPE.sectionTitle}>
         {found.length === 1 ? "1 member" : `${found.length} members`}
       </h2>
-      {canEdit && tablet && (
-        <Button
-          className="ml-auto"
-          onClick={() => {
-            setSelected(new Set());
-            setEditing(true);
-          }}
-        >
-          <Pencil aria-hidden />
-          Edit table
-        </Button>
-      )}
+      <div className="ml-auto flex gap-2">
+        {canDownload && tablet && (
+          <DownloadCsvButton
+            download={() =>
+              downloadList({
+                memberIds: found.map((m) => m.id),
+                columns: chosen,
+              })
+            }
+          />
+        )}
+        {canEdit && tablet && (
+          <Button
+            onClick={() => {
+              setSelected(new Set());
+              setEditing(true);
+            }}
+          >
+            <Pencil aria-hidden />
+            Edit table
+          </Button>
+        )}
+      </div>
     </>
   );
 
-  const actions = invitations && (
+  const actions = (invitations || canUpdate) && (
     <>
-      <Link
-        href="/members/import"
-        aria-label="Import"
-        className={cn(buttonClass("default", "icon"), "md:hidden")}
-      >
-        <Upload aria-hidden />
-      </Link>
-      <Link
-        href="/members/import"
-        className={cn(buttonClass("default"), "hidden md:inline-flex")}
-      >
-        <Upload aria-hidden />
-        Import
-      </Link>
-      <Button
-        variant="primary"
-        aria-label="Invite someone"
-        onClick={() => setInviting(true)}
-        className="max-md:size-10 max-md:px-0"
-      >
-        <UserPlus aria-hidden className="md:hidden" />
-        <span className="max-md:hidden">Invite someone</span>
-      </Button>
+      <ImportMenu add={!!invitations} update={canUpdate} />
+      {invitations && (
+        <Button
+          variant="primary"
+          aria-label="Invite someone"
+          onClick={() => setInviting(true)}
+          className="max-md:size-10 max-md:px-0"
+        >
+          <UserPlus aria-hidden className="md:hidden" />
+          <span className="max-md:hidden">Invite someone</span>
+        </Button>
+      )}
     </>
   );
 
@@ -572,7 +592,7 @@ export function OfficerTableView({
             columns={table.columns}
             filter={filter}
             onChange={narrow}
-            saved={savedFilters}
+            saved={table.canSaveFilters ? savedFilters : null}
             onSave={() => {
               setOpen(null);
               setNaming("");
@@ -862,7 +882,7 @@ export function OfficerTableView({
               </DialogClose>
               <Button
                 variant="primary"
-                disabled={!naming?.trim()}
+                disabled={!naming?.trim() || savingFilter}
                 onClick={() => void saveFilter(naming!)}
               >
                 Save filter

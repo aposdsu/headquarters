@@ -1,5 +1,14 @@
 import { TZDate } from "@date-fns/tz";
-import { and, asc, count, eq, inArray, isNull, max } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  max,
+} from "drizzle-orm";
 import {
   checkInClosesAt,
   checkInOpensAt,
@@ -10,9 +19,10 @@ import { linkKind, type LinkKind } from "../lib/locations.ts";
 import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
-import { reachesMember } from "./audience.ts";
+import { canSeeCalendar, reachesMember, type AudienceRow } from "./audience.ts";
 import type { Database } from "./db/index.ts";
 import {
+  calendarAudiences,
   calendars,
   eventAttendance,
   eventChairs,
@@ -20,6 +30,7 @@ import {
   events,
   eventSeries,
   eventSignUps,
+  eventWaitlist,
   members,
   requirements,
   storedFiles,
@@ -87,6 +98,11 @@ export type EventDetail = {
   signUps: SignUp[];
   /** Spots in use against the attendance limit: members signed up, and guests. */
   spotsTaken: number;
+  /**
+   * Spots held for members on the waiting list who were asked first: taken
+   * for everyone else until they answer.
+   */
+  heldSpots: number;
   /** Room for this many volunteer chairs; null when members can't volunteer. */
   volunteerChairs: number | null;
   attendanceLimit: number | null;
@@ -97,6 +113,9 @@ export type EventDetail = {
   checkInOpensAt: Date;
   checkInClosesAt: Date;
   closedAt: Date | null;
+  closedById: string | null;
+  /** When the close was approved: with the close itself when no second approval was needed. */
+  closeApprovedAt: Date | null;
   /** What members sent for the closer, the latest version of each. */
   attendance: SentAttendance[];
   locations: { text: string; note: string | null; label: LinkKind | null }[];
@@ -107,6 +126,8 @@ export type EventDetail = {
    * requirement's.
    */
   calendarId: string | null;
+  /** Who can see that calendar; the event's own Who can see it narrows it. */
+  calendarWhoCanSee: "everyone" | AudienceRow[];
   attendCredit: CreditRow[];
   runCredit: CreditRow[];
   driverCredit: CreditRow[];
@@ -175,6 +196,18 @@ export async function getEvent(
           .select({ id: calendars.id })
           .from(calendars)
           .where(eq(calendars.requirementId, mainRequirementId));
+  const calendarId = event.calendarId ?? mainCalendar?.id ?? null;
+  const calendarRows = calendarId
+    ? await db
+        .select({
+          accountTypeId: calendarAudiences.accountTypeId,
+          groupId: calendarAudiences.groupId,
+          positionId: calendarAudiences.positionId,
+          memberId: calendarAudiences.memberId,
+        })
+        .from(calendarAudiences)
+        .where(eq(calendarAudiences.calendarId, calendarId))
+    : [];
   return {
     id: event.id,
     title: event.title,
@@ -199,6 +232,10 @@ export async function getEvent(
     signedUpIds,
     // Guests join this count once they can be added.
     spotsTaken: countSpots(signedUpIds.length, []),
+    heldSpots: await db.$count(
+      eventWaitlist,
+      and(eq(eventWaitlist.eventId, id), isNotNull(eventWaitlist.holdUntil)),
+    ),
     signUps: signUps.map((s) => ({
       memberId: s.memberId,
       note: s.note,
@@ -220,6 +257,8 @@ export async function getEvent(
       event.checkInCloses as CheckInCloses,
     ),
     closedAt: event.closedAt,
+    closedById: event.closedByMemberId,
+    closeApprovedAt: event.closeApprovedAt,
     attendance,
     locations: event.locations.map((l) => ({
       text: l.text,
@@ -228,7 +267,8 @@ export async function getEvent(
     })),
     descriptionHtml: event.description,
     mainRequirementId,
-    calendarId: event.calendarId ?? mainCalendar?.id ?? null,
+    calendarId,
+    calendarWhoCanSee: calendarRows.length ? calendarRows : "everyone",
     attendCredit,
     runCredit: rows("running"),
     driverCredit: rows("driving"),
@@ -294,27 +334,43 @@ export function countSpots(
   return signedUp + guests.filter((g) => !g.declined).length;
 }
 
-/** Whether the attendance limit is reached. With no limit, never. */
+/**
+ * Whether the attendance limit is reached, counting spots held for members
+ * on the waiting list. With no limit, never.
+ */
 export function isFull(
-  event: Pick<EventDetail, "attendanceLimit" | "spotsTaken">,
+  event: Pick<EventDetail, "attendanceLimit" | "spotsTaken"> &
+    Partial<Pick<EventDetail, "heldSpots">>,
 ): boolean {
   return (
-    event.attendanceLimit !== null && event.spotsTaken >= event.attendanceLimit
+    event.attendanceLimit !== null &&
+    event.spotsTaken + (event.heldSpots ?? 0) >= event.attendanceLimit
   );
 }
 
 /**
- * Whether the member may see the event at all. Those who run it, and anyone
- * who can create events, always can.
+ * Whether the member may see the event at all: they see its calendar, and
+ * its own Who can see it includes them, so an event can only narrow its
+ * calendar's audience. Someone signed up keeps seeing it when its calendar
+ * stops being for them. Those who run it, and anyone who can create events,
+ * always can.
  */
 export function canSeeEvent(
   access: Access,
-  event: Pick<EventDetail, "whoCanSee" | "organiserId" | "chairIds">,
+  event: Pick<
+    EventDetail,
+    | "whoCanSee"
+    | "calendarWhoCanSee"
+    | "organiserId"
+    | "chairIds"
+    | "signedUpIds"
+  >,
 ): boolean {
   return (
-    event.whoCanSee === "everyone" ||
     canEditEvent(access, event) ||
-    reachesMember(access, event.whoCanSee)
+    ((canSeeCalendar(access, { audience: event.calendarWhoCanSee }) ||
+      event.signedUpIds.includes(access.memberId)) &&
+      reachesMember(access, event.whoCanSee))
   );
 }
 
@@ -323,7 +379,12 @@ export function mayJoinEvent(
   access: Access,
   event: Pick<
     EventDetail,
-    "whoCanSee" | "whoCanSignUp" | "organiserId" | "chairIds"
+    | "whoCanSee"
+    | "calendarWhoCanSee"
+    | "whoCanSignUp"
+    | "organiserId"
+    | "chairIds"
+    | "signedUpIds"
   >,
 ): boolean {
   if (!canSeeEvent(access, event)) return false;
