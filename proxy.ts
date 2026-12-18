@@ -119,7 +119,6 @@ export const config = {
     "/owe/:path*",
     "/money/:path*",
     "/store/:path*",
-    "/settings/chapter/money/:path*",
     "/files/:path*",
     "/leaderboards/:path*",
     "/tasks/:path+",

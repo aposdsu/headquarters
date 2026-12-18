@@ -33,6 +33,8 @@ import {
   getVenmoAccount,
   listMyOrders,
   listOrders,
+  listUnpaidOrders,
+  unpaidOrderTotals,
 } from "@/server/store.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
@@ -291,20 +293,42 @@ it("shows an order only to the member who placed it and the Treasurer", async ()
   expect(await getOrder(t.db, avery, a.id)).toBeNull();
 });
 
-it("lets the Treasurer set and clear the Venmo account, starting with @", async () => {
-  expect(
-    (await setVenmoAccount(t.db, treasurer, { venmoAccount: "apo-sdsu" })).ok,
-  ).toBe(false);
-  expect(
-    (await setVenmoAccount(t.db, jordan, { venmoAccount: "@apo-sdsu" })).ok,
-  ).toBe(false);
-  await setVenmoAccount(t.db, treasurer, { venmoAccount: "@apo-sdsu" });
+it("lets whoever changes chapter settings set and clear the Venmo account, starting with @", async () => {
+  const [term] = await t.db.select().from(terms);
+  const [role] = await t.db
+    .insert(roles)
+    .values({ name: "Settings" })
+    .returning();
+  await t.db
+    .insert(rolePermissions)
+    .values({ roleId: role.id, permission: "change-chapter-settings" });
+  await t.db
+    .insert(grants)
+    .values({ roleId: role.id, termId: term.id, memberId: avery.memberId });
+  const set = (who: { memberId: string }, venmoAccount: string | null) =>
+    setVenmoAccount(t.db, who, { venmoAccount });
+
+  expect(await set(treasurer, "@apo-sdsu")).toMatchObject({
+    error: "forbidden",
+  });
+  expect(await set(avery, "apo-sdsu")).toMatchObject({
+    error: "invalid-input",
+  });
+  expect((await set(avery, "@apo-sdsu")).ok).toBe(true);
   expect(await getVenmoAccount(t.db)).toBe("@apo-sdsu");
-  const id = await hoodie();
-  const a = await order(jordan, id);
+  const a = await order(jordan, await hoodie());
   expect((await getOrder(t.db, jordan, a.id))?.venmoAccount).toBe("@apo-sdsu");
-  await setVenmoAccount(t.db, treasurer, { venmoAccount: null });
+  expect((await set(avery, null)).ok).toBe(true);
   expect(await getVenmoAccount(t.db)).toBeNull();
+
+  // With neither dues nor the store on, there's nothing to pay by Venmo.
+  await t.db.delete(featureSwitches);
+  await t.db.insert(featureSwitches).values([
+    { name: "store", state: "off" },
+    { name: "dues", state: "off" },
+  ]);
+  clearSwitchCache();
+  expect(await set(avery, "@apo-sdsu")).toMatchObject({ error: "not-found" });
 });
 
 it("cancels an unpaid order once, with one audit entry, and hides others' orders from members", async () => {
@@ -329,4 +353,30 @@ it("cancels an unpaid order once, with one audit entry, and hides others' orders
   ]);
   expect((await cancelOrder(t.db, treasurer, { id: theirs.id })).ok).toBe(true);
   expect(await listMyOrders(t.db, avery)).toEqual([]);
+});
+
+it("shows a member's unpaid orders as owed to them and money officers only, and totals them for dues managers", async () => {
+  const item = await hoodie();
+  const first = await order(jordan, item);
+  const second = await order(jordan, item, "L");
+  await markOrderPaid(t.db, treasurer, { orderId: first.id });
+  const [term] = await t.db.select().from(terms);
+  const [dues] = await t.db.insert(roles).values({ name: "Dues" }).returning();
+  await t.db
+    .insert(rolePermissions)
+    .values({ roleId: dues.id, permission: "manage-dues-and-fees" });
+  await t.db
+    .insert(grants)
+    .values({ roleId: dues.id, termId: term.id, memberId: avery.memberId });
+
+  for (const reader of [jordan, treasurer, avery]) {
+    const owed = await listUnpaidOrders(t.db, reader, jordan.memberId);
+    expect(owed.map((o) => o.id)).toEqual([second.id]);
+  }
+  expect(await listUnpaidOrders(t.db, jordan, avery.memberId)).toEqual([]);
+  expect(await unpaidOrderTotals(t.db, avery)).toEqual(
+    new Map([[jordan.memberId, 4000]]),
+  );
+  // Running the store shows no one's dues, so no totals for Who owes what.
+  expect(await unpaidOrderTotals(t.db, treasurer)).toEqual(new Map());
 });

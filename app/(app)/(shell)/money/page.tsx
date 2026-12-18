@@ -11,6 +11,7 @@ import { ledgerHasEntries, listCategories, listLedger } from "@/server/ledger";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { unpaidOrderTotals } from "@/server/store";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
@@ -92,8 +93,20 @@ export default async function MoneyPage({ searchParams }: Props) {
   const href = (t: MoneyTerm) =>
     `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
   // Who owes what's counter shows on every tab, so its table loads with them.
-  const rows = dues ? await loadOwesTable(db, term.id) : [];
-  const owing = rows.filter((r) => r.owedCents > 0).length;
+  const [rows, store] = dues
+    ? await Promise.all([
+        loadOwesTable(db, term.id),
+        // Store orders not paid, which Owes counts; null with the store off.
+        isOn(db, "store", access).then((on) =>
+          on ? unpaidOrderTotals(db, { memberId: access.memberId }) : null,
+        ),
+      ])
+    : [[], null];
+  const table = rows.map((r) => {
+    const storeCents = store?.get(r.memberId) ?? 0;
+    return { ...r, storeCents, owedCents: r.owedCents + storeCents };
+  });
+  const owing = table.filter((r) => r.owedCents > 0).length;
   const tabs = [
     ...(dues
       ? [
@@ -187,7 +200,7 @@ export default async function MoneyPage({ searchParams }: Props) {
       <NeedsJavaScript />
       <MoneyTabs value={tab} tabs={tabs} />
       {tab === "who-owes" ? (
-        <WhoOwes rows={rows} today={day} />
+        <WhoOwes rows={table} store={store !== null} today={day} />
       ) : (
         <Suspense key={term.id} fallback={<TabSkeleton />}>
           <DuesAndFees term={term} />

@@ -16,7 +16,7 @@ import {
 import { can, loadAccess } from "../permissions/check.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { removeStoredFile } from "../storage/files.ts";
-import { VENMO_ACCOUNT } from "../store.ts";
+import { setsVenmo, VENMO_ACCOUNT } from "../store.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // The chapter store: whoever has "Manage the store" (the Treasurer, to
@@ -547,8 +547,10 @@ export const cancelOrder = defineAction({
         can(await loadAccess(tx, actor.memberId), MANAGER));
     if (!allowed) throw new NotFound("That order");
     if (order.status !== "not-paid") {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("", "A paid order can't be cancelled.");
+      throw new InvalidInput(
+        "",
+        `Order ${order.number} is already paid, so it can't be cancelled.`,
+      );
     }
     await tx.delete(storeOrders).where(eq(storeOrders.id, order.id));
     return order;
@@ -579,9 +581,12 @@ export const setVenmoAccount = defineAction({
       )
       .nullable(),
   }),
-  permission: MANAGER,
-  feature: FEATURE,
-  run: async ({ tx, input: { venmoAccount } }) => {
+  permission: "change-chapter-settings",
+  run: async ({ tx, actor, input: { venmoAccount } }) => {
+    // Dues and the store both pay by it, so either switch opens it.
+    if (!(await setsVenmo(tx, await loadAccess(tx, actor.memberId)))) {
+      throw new NotFound("That setting");
+    }
     if (venmoAccount) {
       await tx
         .insert(chapterSettings)

@@ -1,10 +1,17 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
@@ -24,11 +31,12 @@ import {
   markPaid,
   markPickedUp,
 } from "./actions";
+import { CancelOrderDialog } from "./cancel-order";
 
 // The store manager's Orders tab: every order with who placed it, what for and
 // whether it's paid, "Show" picking which, and a button per row (or for the
 // selected rows) to mark them paid, then picked up. Each mark can be undone
-// from its toast.
+// from its toast. An unpaid order's "…" cancels it, one at a time.
 
 export type Show = OrderStatus | "all";
 
@@ -75,6 +83,7 @@ export function OrdersTable({
   const [size, setSize] = useState<PageSize>("50");
   const [page, setPage] = useState(0);
   const [phoneShown, setPhoneShown] = useState(STEP);
+  const [cancelling, setCancelling] = useState<OrderRow | null>(null);
 
   const all = counts["not-paid"] + counts.paid + counts["picked-up"];
   const per = size === "All" ? orders.length || 1 : Number(size);
@@ -195,7 +204,35 @@ export function OrdersTable({
         </StatusLabel>
       </td>
     );
-    const button = <td className="px-4 py-2 text-right">{rowButton(o)}</td>;
+    const button = (
+      <td className="px-4 py-2">
+        <span className="flex items-center justify-end gap-1">
+          {rowButton(o)}
+          {o.status === "not-paid" && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild disabled={busy !== null}>
+                <Button
+                  variant="invisible"
+                  size="icon"
+                  aria-label={`More for order ${o.number}`}
+                  className="-mr-2"
+                >
+                  <Ellipsis aria-hidden className="text-fg-muted" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onSelect={() => setCancelling(o)}
+                  className="text-danger-fg"
+                >
+                  Cancel order…
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </span>
+      </td>
+    );
     return wide ? (
       <>
         {member}
@@ -395,6 +432,18 @@ export function OrdersTable({
             </span>
           )}
         </div>
+      )}
+      {cancelling && (
+        <CancelOrderDialog
+          order={cancelling}
+          open
+          onOpenChange={(open) => !open && setCancelling(null)}
+          title={`Cancel ${cancelling.memberName}'s order ${cancelling.number}?`}
+          description={`It's removed from the orders, and ${cancelling.memberName} won't owe its ${money(cancelling.totalCents)}.`}
+          done={() =>
+            setSelected((s) => s.filter((id) => id !== cancelling.id))
+          }
+        />
       )}
     </div>
   );

@@ -23,7 +23,10 @@ import { StoreTabs } from "./tabs";
 // "New item" and the Orders tab, where orders are marked paid and picked up.
 export const instant = false;
 
-type Props = { searchParams: Promise<{ tab?: string; show?: string }> };
+type Props = {
+  // order: one order's id, as a member's money account links to it.
+  searchParams: Promise<{ tab?: string; show?: string; order?: string }>;
+};
 
 const SHOWS: readonly Show[] = ["not-paid", "paid", "picked-up", "all"];
 
@@ -34,7 +37,7 @@ export default async function StorePage({ searchParams }: Props) {
   const actor = { memberId: access.memberId };
   const db = getDb();
   const treasurer = runsStore(access);
-  const { tab: askedTab, show: askedShow } = await searchParams;
+  const { tab: askedTab, show: askedShow, order } = await searchParams;
   const tab = treasurer && askedTab === "orders" ? "orders" : "items";
   const [items, mine, counts] = await Promise.all([
     listStoreItems(db, actor),
@@ -49,21 +52,25 @@ export default async function StorePage({ searchParams }: Props) {
 
   let body;
   if (tab === "orders") {
-    const show = SHOWS.find((s) => s === askedShow) ?? "not-paid";
+    const show = order
+      ? "all"
+      : (SHOWS.find((s) => s === askedShow) ?? "not-paid");
     const [orders, { timeZone }] = await Promise.all([
       listOrders(db, actor, { status: show === "all" ? undefined : show }),
       getChapterSettings(db),
     ]);
-    const rows = orders.map((o) => ({
-      id: o.id,
-      number: o.number,
-      memberName: o.memberName,
-      itemName: o.itemName,
-      size: o.size,
-      totalCents: o.totalCents,
-      status: o.status,
-      ordered: formatChapterTime(o.orderedAt, timeZone, "MMM d"),
-    }));
+    const rows = orders
+      .filter((o) => !order || o.id === order)
+      .map((o) => ({
+        id: o.id,
+        number: o.number,
+        memberName: o.memberName,
+        itemName: o.itemName,
+        size: o.size,
+        totalCents: o.totalCents,
+        status: o.status,
+        ordered: formatChapterTime(o.orderedAt, timeZone, "MMM d"),
+      }));
     body = <OrdersTable orders={rows} show={show} counts={counts} />;
   } else if (items.length === 0) {
     body = (

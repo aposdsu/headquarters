@@ -12,7 +12,7 @@ import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
 import { memberRecordsVisits } from "@/server/recording";
 import { getRequestAccess } from "@/server/request";
-import { getVenmoAccount, runsStore } from "@/server/store";
+import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
@@ -202,7 +202,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
           "Turned off",
     });
   }
-  if (on("store") && runsStore(access)) {
+  if ((on("dues") || on("store")) && can(access, "change-chapter-settings")) {
     const venmo = await getVenmoAccount(db);
     groups.push({
       slug: "money",

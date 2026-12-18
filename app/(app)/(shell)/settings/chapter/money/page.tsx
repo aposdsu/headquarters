@@ -1,17 +1,22 @@
 import { getDb } from "@/server/db";
-import { requireFeature } from "@/server/features/page";
+import { isOn } from "@/server/features/check";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { getRequestAccess } from "@/server/request";
-import { getVenmoAccount, runsStore } from "@/server/store";
+import { getVenmoAccount, setsVenmo } from "@/server/store";
 import { NoPermission } from "../../frame";
 import { MoneyForm } from "./money-form";
 
 // Settings › Chapter › Money: the chapter's Venmo account, which members pay
-// store orders to.
+// store orders and dues to. It shows while either switch is on.
 export const instant = false;
 
 export default async function MoneySettingsPage() {
-  await requireFeature("store");
-  const access = await getRequestAccess();
-  if (!access || !runsStore(access)) return <NoPermission />;
-  return <MoneyForm saved={(await getVenmoAccount(getDb())) ?? ""} />;
+  await connection();
+  const [db, access] = [getDb(), await getRequestAccess()];
+  if (!access) notFound();
+  if (!(await isOn(db, "dues", access)) && !(await isOn(db, "store", access)))
+    notFound();
+  if (!(await setsVenmo(db, access))) return <NoPermission />;
+  return <MoneyForm saved={(await getVenmoAccount(db)) ?? ""} />;
 }

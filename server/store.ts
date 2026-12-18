@@ -65,6 +65,17 @@ export async function getVenmoAccount(db: Database): Promise<string | null> {
   return row?.value ?? null;
 }
 
+/**
+ * Whether the chapter's Venmo account can be set: by someone who can change
+ * chapter settings, while dues or the store is on, since both pay by it.
+ */
+export async function setsVenmo(db: Database, access: Access) {
+  return (
+    can(access, "change-chapter-settings") &&
+    ((await isOn(db, "dues", access)) || (await isOn(db, "store", access)))
+  );
+}
+
 /** Whether this member runs the store: adds items and marks orders. */
 export function runsStore(access: Access): boolean {
   return can(access, "manage-the-store");
@@ -242,6 +253,55 @@ export async function listMyOrders(
       sql`(${storeOrders.pickedUpAt} is null or ${storeOrders.pickedUpAt} >= ${since})`,
     ),
   );
+}
+
+/** Whether the reader may see this member's unpaid orders as money owed. */
+function seesOwed(access: Access, memberId: string) {
+  return (
+    memberId === access.memberId ||
+    runsStore(access) ||
+    can(access, "manage-dues-and-fees")
+  );
+}
+
+/**
+ * A member's orders not paid yet, oldest first, for What I owe and their
+ * money account: the reader's own, or anyone's for someone with Manage the
+ * store or Manage dues and fees. Empty while the store is off for the reader.
+ */
+export async function listUnpaidOrders(
+  db: Database,
+  actor: Actor | null,
+  memberId: string,
+): Promise<StoreOrder[]> {
+  const access = await storeAccess(db, actor);
+  if (!access || !seesOwed(access, memberId)) return [];
+  const orders = await loadOrders(
+    db,
+    and(eq(storeOrders.memberId, memberId), eq(storeOrders.status, "not-paid")),
+  );
+  return orders.reverse();
+}
+
+/**
+ * What each member owes on orders not paid, in cents, for Who owes what.
+ * Empty while the store is off for the reader or they can't see dues.
+ */
+export async function unpaidOrderTotals(
+  db: Database,
+  actor: Actor | null,
+): Promise<Map<string, number>> {
+  const access = await storeAccess(db, actor);
+  if (!access || !can(access, "manage-dues-and-fees")) return new Map();
+  const rows = await db
+    .select({
+      memberId: storeOrders.memberId,
+      cents: sql<number>`sum(${storeOrders.totalCents})::int`,
+    })
+    .from(storeOrders)
+    .where(eq(storeOrders.status, "not-paid"))
+    .groupBy(storeOrders.memberId);
+  return new Map(rows.map((r) => [r.memberId, r.cents]));
 }
 
 /**

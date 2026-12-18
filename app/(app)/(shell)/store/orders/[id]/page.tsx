@@ -13,7 +13,7 @@ import { getRequestActor } from "@/server/request";
 import { getOrder } from "@/server/store";
 import { Page } from "../../../../_shell/page-frame";
 import { OrderStatusLabel } from "../../parts";
-import { CancelOrder } from "./cancel-order";
+import { CancelOrder } from "../../cancel-order";
 
 // An order: how to pay for it on Venmo while it's unpaid (HQ never takes the
 // payment), then that it's paid and waiting to be picked up.
@@ -83,11 +83,11 @@ export default async function StoreOrderPage({ params }: Props) {
           </div>
           <p className="mt-1">
             {order.status === "paid"
-              ? "Pick it up from the Treasurer."
+              ? "Pick it up from whoever runs the store."
               : order.status === "picked-up"
                 ? null
                 : venmo
-                  ? "Pay for it on Venmo. The Treasurer marks it paid, and you’ll get a notification."
+                  ? "Pay for it on Venmo. You’ll get a notification when it’s marked paid."
                   : "Pay the Treasurer the way the chapter asks."}
           </p>
           {venmo && (
@@ -106,17 +106,18 @@ export default async function StoreOrderPage({ params }: Props) {
                   label="Copy the note"
                 />
                 <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-                  So the Treasurer can match your payment.
+                  So your payment can be matched to the order.
                 </p>
               </Fact>
             </dl>
           )}
-          {unpaid && <CancelOrder orderId={order.id} />}
           <p className="mt-4 lg:hidden">{back}</p>
+          {unpaid && <CancelOrder order={order} className="mt-6 lg:hidden" />}
         </div>
         <div className="hidden flex-col gap-4 lg:flex">
           {openVenmo(false)}
           <p>{back}</p>
+          {unpaid && <CancelOrder order={order} />}
         </div>
       </div>
       {venmo && (

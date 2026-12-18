@@ -288,10 +288,10 @@ export const FEATURES = [
     label: "Store",
     // Placeholder copy, not yet worded by the designer.
     covers:
-      "The chapter store: items, ordering, marking orders paid and picked up, and the chapter's Venmo account",
-    // The store, each item and order, and the Money group in chapter
-    // settings, which holds only the Venmo account members pay orders to.
-    paths: ["/store", "/settings/chapter/money"],
+      "The chapter store: items, ordering, cancelling, and marking orders paid and picked up",
+    // The store, each item and order. Settings › Money, with the Venmo
+    // account, shows while dues or the store is on, so neither owns it.
+    paths: ["/store"],
   },
 ] as const satisfies readonly Entry[];
 
