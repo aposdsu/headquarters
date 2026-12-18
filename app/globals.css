@@ -87,6 +87,7 @@
   /* Attention amber (waiting, due soon, warnings) and the attention flash's
      border. */
   --attention-fg: #9a6700;
+  --attention-subtle-fg: #7d4e00;
   --attention-muted: #fff8c5;
   --attention-border: #d4a72c66;
   --counter-bg: #eff1f3;
@@ -205,6 +206,7 @@
     --danger-muted: #25171c;
     --danger-border: #f8514966;
     --attention-fg: #d29922;
+    --attention-subtle-fg: #d29922;
     --attention-muted: #272115;
     --attention-border: #bb800966;
     --counter-bg: #1f232a;
@@ -308,6 +310,7 @@
   --color-danger-muted: var(--danger-muted);
   --color-danger-border: var(--danger-border);
   --color-attention-fg: var(--attention-fg);
+  --color-attention-subtle-fg: var(--attention-subtle-fg);
   --color-attention-muted: var(--attention-muted);
   --color-attention-border: var(--attention-border);
   --color-counter-bg: var(--counter-bg);
@@ -448,6 +451,31 @@ body {
 }
 .reading-text tr + tr td {
   border-top: 1px solid var(--border-muted);
+}
+
+/* The help page: a section reached from "On this page" or from another page's
+   link stops clear of the app bar, and on phones "On this page" is a box of
+   44px link rows, so neighbouring links never overlap under a finger. */
+.help-text h2 {
+  scroll-margin-top: 72px;
+}
+@media (max-width: 767px) {
+  .help-text > ul:first-of-type {
+    padding-left: 0;
+    list-style: none;
+    border: 1px solid var(--border-default);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .help-text > ul:first-of-type li + li {
+    border-top: 1px solid var(--border-muted);
+  }
+  .help-text > ul:first-of-type a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 16px;
+  }
 }
 
 /* Small type in fg-muted: phone 13/18, tablet 14/20, desktop 12/18. */

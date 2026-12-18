@@ -1,4 +1,13 @@
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import {
   budgetAudiences,
@@ -11,44 +20,115 @@ import {
   positions,
   terms,
 } from "./db/schema.ts";
-import { can, type Access } from "./permissions/check.ts";
-import { chairRoleId, TREASURER_ROW } from "./setup.ts";
+import { loadMemberNames } from "./members/name.ts";
+import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { chairRoleId, PRESIDENT_ROW, TREASURER_ROW } from "./setup.ts";
 import { termForToday } from "./terms.ts";
 
 // Budgets: what a group or a position may spend in a term, and who sees each
 // one. What's spent is the ledger's "out" entries against it. Changes go
 // through server/actions/budgets.ts. Amounts are whole cents.
 
+/** The positions whose holders see every budget, as the chapter picked them. */
+export type EveryBudgetPositions = {
+  treasurerPositionId: string | null;
+  presidentPositionId: string | null;
+};
+
+async function chosenPositions(db: Database): Promise<EveryBudgetPositions> {
+  const found = await db
+    .select()
+    .from(chapterSettings)
+    .where(inArray(chapterSettings.name, [TREASURER_ROW, PRESIDENT_ROW]));
+  const value = (name: string) =>
+    found.find((r) => r.name === name)?.value ?? null;
+  return {
+    treasurerPositionId: value(TREASURER_ROW),
+    presidentPositionId: value(PRESIDENT_ROW),
+  };
+}
+
+/** Who holds any of these positions in the current term. */
+async function holdersToday(
+  db: Database,
+  positionIds: (string | null)[],
+): Promise<Set<string>> {
+  const ids = positionIds.filter((id): id is string => id !== null);
+  const term = ids.length ? await termForToday(db) : null;
+  if (!term) return new Set();
+  const held = await db
+    .select({ memberId: positionHolders.memberId })
+    .from(positionHolders)
+    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+    .where(
+      and(
+        eq(positionHolders.termId, term.id),
+        inArray(positionHolders.positionId, ids),
+        isNull(positions.deletedAt),
+      ),
+    );
+  return new Set(held.map((h) => h.memberId));
+}
+
+/** Whether this member holds the chapter's President position this term. */
+export async function isPresident(
+  db: Database,
+  memberId: string,
+): Promise<boolean> {
+  const { presidentPositionId } = await chosenPositions(db);
+  return (await holdersToday(db, [presidentPositionId])).has(memberId);
+}
+
 /**
  * Whether this member sees every budget, whatever each one's "Who can see
  * this" says: anyone with "Manage the ledger", and whoever holds the position
- * the chapter picked as Treasurer in the current term.
+ * the chapter picked as Treasurer or President in the current term.
  */
 export async function seesEveryBudget(
   db: Database,
   access: Access,
 ): Promise<boolean> {
   if (can(access, "manage-the-ledger")) return true;
-  const term = await termForToday(db);
-  if (!term) return false;
-  const [held] = await db
-    .select({ id: positionHolders.positionId })
-    .from(positionHolders)
-    .innerJoin(
-      chapterSettings,
-      and(
-        eq(chapterSettings.name, TREASURER_ROW),
-        sql`${chapterSettings.value} = ${positionHolders.positionId}::text`,
-      ),
-    )
-    .where(
-      and(
-        eq(positionHolders.termId, term.id),
-        eq(positionHolders.memberId, access.memberId),
-      ),
-    )
-    .limit(1);
-  return Boolean(held);
+  const chosen = await chosenPositions(db);
+  const holders = await holdersToday(db, [
+    chosen.treasurerPositionId,
+    chosen.presidentPositionId,
+  ]);
+  return holders.has(access.memberId);
+}
+
+export type AccessChange = { memberId: string; name: string };
+
+/**
+ * Who would stop, and who would start, seeing every budget this term if these
+ * were the chosen positions. "Manage the ledger" doesn't come from either
+ * choice, so whoever has it is never listed.
+ */
+export async function budgetAccessChanges(
+  db: Database,
+  next: EveryBudgetPositions,
+): Promise<{ lose: AccessChange[]; gain: AccessChange[] }> {
+  const current = await chosenPositions(db);
+  const [before, after] = await Promise.all(
+    [current, next].map((p) =>
+      holdersToday(db, [p.treasurerPositionId, p.presidentPositionId]),
+    ),
+  );
+  const changed = async (from: Set<string>, to: Set<string>) => {
+    const ids: string[] = [];
+    for (const id of from) {
+      if (to.has(id)) continue;
+      if (!can(await loadAccess(db, id), "manage-the-ledger")) ids.push(id);
+    }
+    const names = await loadMemberNames(db, ids);
+    return ids
+      .map((memberId) => ({ memberId, name: names.get(memberId)?.name ?? "" }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  };
+  return {
+    lose: await changed(before, after),
+    gain: await changed(after, before),
+  };
 }
 
 export type BudgetSummary = {

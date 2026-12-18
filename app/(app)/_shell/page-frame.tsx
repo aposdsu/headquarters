@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { InfoButton } from "@/components/ui/info-button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { featureForPath } from "@/server/features/list";
 import { parentOf } from "@/server/menu";
@@ -124,7 +125,16 @@ export function PageFrame({
             {title}
           </h1>
           {period}
-          {testing && <StatusLabel>Testing</StatusLabel>}
+          {testing && (
+            <>
+              <StatusLabel>Testing</StatusLabel>
+              <InfoButton term="Testing">
+                {
+                  "Only some people see this page for now. It isn't out for everyone yet."
+                }
+              </InfoButton>
+            </>
+          )}
           {actions && (
             <div
               className={cn(

@@ -24,7 +24,11 @@ export async function holdSetupState(testInfo: TestInfo) {
   return () => client.end();
 }
 
-const CHOICES = ["treasurerPositionId", "setupFinishedAt"];
+const CHOICES = [
+  "treasurerPositionId",
+  "presidentPositionId",
+  "setupFinishedAt",
+];
 /** The roles finishing can make in the seeded chapter, which has "Executive board". */
 const MADE = [
   "Executive board 2",
@@ -118,4 +122,52 @@ export async function unfinishSetup(): Promise<Unfinished> {
       );
     },
   };
+}
+
+const POSITIONS = ["treasurerPositionId", "presidentPositionId"] as const;
+
+/**
+ * Sets the chapter's Treasurer and President positions for one test (null
+ * leaves none chosen) and returns how to put back what was there. Call it only
+ * while holding the lock.
+ */
+export async function setPositions(
+  treasurer: string | null,
+  president: string | null,
+): Promise<() => Promise<void>> {
+  const { $client } = getDb();
+  const saved = (
+    await $client.query(
+      "select name, value from chapter_settings where name = any($1)",
+      [POSITIONS],
+    )
+  ).rows as { name: string; value: string }[];
+  const write = async (rows: { name: string; value: string | null }[]) => {
+    await $client.query("delete from chapter_settings where name = any($1)", [
+      POSITIONS,
+    ]);
+    for (const row of rows) {
+      if (row.value === null) continue;
+      await $client.query(
+        "insert into chapter_settings (name, value) values ($1, $2)",
+        [row.name, row.value],
+      );
+    }
+  };
+  await write([
+    { name: POSITIONS[0], value: treasurer },
+    { name: POSITIONS[1], value: president },
+  ]);
+  return () => write(saved);
+}
+
+/** The position saved under this setting, or null. */
+export async function savedPosition(
+  name: (typeof POSITIONS)[number],
+): Promise<string | null> {
+  const { rows } = await getDb().$client.query(
+    "select value from chapter_settings where name = $1",
+    [name],
+  );
+  return (rows as { value: string }[])[0]?.value ?? null;
 }

@@ -367,23 +367,39 @@ function ScrollingList({
   );
 }
 
+/** Where Help is (the system admin has its own, in its own shell) and whether it's open. */
+function useHelp() {
+  const { systemAdmin } = useShell();
+  const pathname = usePathname();
+  return {
+    href: systemAdmin ? "/system/help" : "/help",
+    current: /^\/(system\/)?help(\/|$)/.test(pathname),
+  };
+}
+
 function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
   const { bugReports } = useShell();
   const reportBug = useReportBug();
+  const help = useHelp();
   return (
     <div className="pb-4">
       {iconsOnly ? (
         <IconButton
           label="Help"
-          href="/help"
+          href={help.href}
           icon={CircleQuestionMark}
+          current={help.current}
           className="h-8 w-10"
           side="right"
         />
       ) : (
         <Link
-          href="/help"
-          className="flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-control-hover"
+          href={help.href}
+          aria-current={help.current ? "page" : undefined}
+          className={cn(
+            "flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-control-hover",
+            help.current && "bg-control-hover font-semibold",
+          )}
         >
           <CircleQuestionMark aria-hidden className="size-4 text-fg-muted" />
           Help
@@ -646,6 +662,7 @@ function AccountGroup({
   const signOut = useSignOut(onClose);
   const { profileOn, permissionsHref, systemAdmin, bugReports } = useShell();
   const reportBug = useReportBug();
+  const help = useHelp();
   const item = cn(
     "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
     itemClass,
@@ -672,7 +689,12 @@ function AccountGroup({
           Your permissions
         </Link>
       )}
-      <Link href="/help" className={item} onClick={onClose}>
+      <Link
+        href={help.href}
+        aria-current={help.current ? "page" : undefined}
+        className={cn(item, help.current && "bg-control-hover font-semibold")}
+        onClick={onClose}
+      >
         <CircleQuestionMark aria-hidden className={icon} />
         Help
       </Link>
