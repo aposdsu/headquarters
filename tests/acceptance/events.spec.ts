@@ -59,7 +59,7 @@ import { seedGroups } from "../../server/db/seed.ts";
 //   and "End date" (the date fields show "Thu, Mar 18", the time fields
 //   "2:00 PM"), and the title field is labelled "Title";
 // - each credit list is a group named by its label ("Credit for attending",
-//   "Extra credit for running it", "Credit for drivers"); inside it a row has
+//   "Credit for drivers"); inside it a row has
 //   a requirement select (a native select, or a button or combobox listing
 //   options by name) labelled "Requirement" and a number field labelled
 //   "Credit";
@@ -201,10 +201,10 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   await expect(attend.getByLabel("Requirement")).toHaveCount(1);
   await expect(attend.getByText("Main", { exact: true })).toBeVisible();
   await expect(attend.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
-  for (const name of ["Extra credit for running it", "Credit for drivers"]) {
-    await expect(list(page, name).getByLabel("Requirement")).toHaveCount(0);
-  }
-  await expect(page.getByRole("button", { name: "Add credit" })).toHaveCount(3);
+  await expect(
+    list(page, "Credit for drivers").getByLabel("Requirement"),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add credit" })).toHaveCount(2);
 
   // Right-column sections and the volunteer checkbox, whatever the width.
   for (const heading of [
@@ -315,18 +315,14 @@ test("Confirm credit rows are added and removed, a main requirement is needed, a
   await page.getByLabel("Title").fill(`No main ${tag()}`);
 
   // Add one row under each list; an empty row shows its messages on save.
-  for (const name of [
-    "Credit for attending",
-    "Extra credit for running it",
-    "Credit for drivers",
-  ]) {
+  for (const name of ["Credit for attending", "Credit for drivers"]) {
     await click(list(page, name).getByRole("button", { name: "Add credit" }));
   }
   await expect(
     list(page, "Credit for attending").getByLabel("Requirement"),
   ).toHaveCount(2);
   await expect(
-    list(page, "Extra credit for running it").getByLabel("Requirement"),
+    list(page, "Credit for drivers").getByLabel("Requirement"),
   ).toHaveCount(1);
   await click(page.getByRole("button", { name: "Create event" }));
   await expect(page).toHaveURL(/\/events\/new$/);
@@ -334,7 +330,7 @@ test("Confirm credit rows are added and removed, a main requirement is needed, a
   await expect(page.getByText("Enter the credit, or 0.").first()).toBeVisible();
 
   // The x removes an extra row; the main row has "Main" instead of one.
-  const extra = list(page, "Extra credit for running it");
+  const extra = list(page, "Credit for drivers");
   await click(extra.getByRole("button", { name: /^Remove/ }));
   await expect(extra.getByLabel("Requirement")).toHaveCount(0);
   const attend = list(page, "Credit for attending");
@@ -377,7 +373,7 @@ test("Confirm an organiser creates an event with locations, a formatted descript
   await click(page.getByRole("button", { name: "Bulleted list" }));
   await description.pressSequentially("Gloves");
 
-  // Credit: a main requirement, an extra one with zero, running and driving.
+  // Credit: a main requirement, an extra one with zero, and driving.
   await fillRow(page, "Credit for attending", 0, service, "2h");
   await click(
     list(page, "Credit for attending").getByRole("button", {
@@ -385,12 +381,6 @@ test("Confirm an organiser creates an event with locations, a formatted descript
     }),
   );
   await fillRow(page, "Credit for attending", 1, meetings, "0");
-  await click(
-    list(page, "Extra credit for running it").getByRole("button", {
-      name: "Add credit",
-    }),
-  );
-  await fillRow(page, "Extra credit for running it", 0, service, "1h");
   await click(
     list(page, "Credit for drivers").getByRole("button", {
       name: "Add credit",
