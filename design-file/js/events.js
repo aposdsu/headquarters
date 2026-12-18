@@ -417,13 +417,12 @@
     var PICK = [['Trail restoration, part 2', 'Sat, Apr 10 · Service 4h'], ['Canyon cleanup', 'Sat, Apr 3 · Service 3h'], ['Food bank sorting shift', 'Sat, Mar 20 · Service 3h']];
     var pickRows = PICK.map(function (x) { return '<div class="pick-row" role="option" data-act="close-overlay">' + U.av(null, d ? 24 : 32, { icon: 'calendar' }) + '<div style="min-width:0">' + (d ? '<span class="nm">' + esc(x[0]) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span>' : '<div class="nm">' + esc(x[0]) + '</div><div class="t-small muted">' + esc(x[1]) + '</div>') + '</div></div>'; }).join('');
     var pickPop = st.overlay === 'picker' && !phone ? '<div class="popover menu open-in ev-pickpop' + (d ? ' pick-pop' : '') + '" role="listbox" aria-label="Events"><div style="padding:8px">' + U.input({ icon: 'search', ph: 'Search events', state: 'focus' }) + '</div><div class="pick-h">Events</div>' + pickRows + '</div>' : '';
-    var many = st.parts === 3 || !!st.linkErr;
-    var parts = many ? [['Trail restoration at Mission Trails', 'Sat, Mar 27 · This event', 40], ['Trail restoration, part 2', 'Sat, Apr 10', 30], ['Trail restoration, part 3', 'Sat, Apr 24', st.linkErr ? 20 : 30]] : [];
-    var linked = '<p class="f-hint" style="margin:0 0 8px">A member gets the credit only after attending every part. Each part gives its share.</p>' +
+    var many = st.parts === 3;
+    var parts = many ? [['Trail restoration at Mission Trails', 'Sat, Mar 27 · This event'], ['Trail restoration, part 2', 'Sat, Apr 10'], ['Trail restoration, part 3', 'Sat, Apr 24']] : [];
+    var linked = '<p class="f-hint" style="margin:0 0 8px">Each part gives its own credit. A member gets every part’s credit once they’ve attended every part that still exists. An excused part counts as attended.</p>' +
       (many ? U.box({ body: parts.map(function (pp, i) {
-        return '<div class="row ev-req"><div class="row-main"><div class="row-title">' + esc(pp[0]) + '</div><div class="row-meta">' + esc(pp[1]) + '</div></div>' + num(String(pp[2]), '%', { w: 72, state: st.linkErr ? 'error' : '' }) + (i ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + pp[0], size: sz }) : '<span class="ev-xsp"></span>') + '</div>';
-      }).join('') + '<div class="row ev-req ev-total"><div class="row-main">Total</div><span class="tnum">' + (st.linkErr ? '90%' : '100%') + '</span><span class="ev-xsp"></span></div>' }) +
-        (st.linkErr ? pairErr('Shares add up to 90%. Make them add up to 100%.') : '') : '') +
+        return '<div class="row ev-req"><div class="row-main"><div class="row-title">' + esc(pp[0]) + '</div><div class="row-meta">' + esc(pp[1]) + '</div></div>' + (i ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + pp[0], size: sz }) : '<span class="ev-xsp"></span>') + '</div>';
+      }).join('') }) : '') +
       '<div style="margin-top:' + (many ? 12 : 0) + 'px"><span class="menu-anchor">' + U.btn('Add an event', { icon: 'plus', size: sz, act: 'ev:ov:picker' }) + pickPop + '</span></div>';
     var sec = function (t, inner, id) { return '<div class="form-section"' + (id ? ' id="' + id + '"' : '') + '><h2 class="t-section">' + esc(t) + '</h2>' + inner + '</div>'; };
     var pickerSheet = st.overlay === 'picker' && phone ? SCR.sheet(ctx, { body: U.input({ icon: 'search', ph: 'Search events', state: 'focus' }) + '<div style="margin:12px -16px 0"><div class="pick-h">Events</div>' + pickRows + '</div>', cls: 'tall' }) : '';
@@ -501,7 +500,6 @@
     if (serr && f.rep !== 'none') probs.push(['#', 'Ends: pick an end date after the first one.']);
     if (cerr) probs.push(['#ev-checkin', 'Check-in closes: keep check-in open for at least 30 minutes.']);
     if (st.audErr && someSign) probs.push(['#', 'Who can sign up: PNMs can’t see this event.']);
-    if (st.linkErr) probs.push(['#', 'Linked events: make the shares add up to 100%.']);
     var errN = probs.length;
     var errFlash = st.errors && errN > 1 ? U.flash('danger', 'Fix ' + errN + ' problems before saving.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
     var sugFlash = sug && !edit ? U.flash('info', 'An officer approves new events before they go on the calendar.', 'Until then, only you and the officers who approve events can see it.') + '<div style="height:16px"></div>' : '';
