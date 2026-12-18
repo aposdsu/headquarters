@@ -120,6 +120,7 @@ export const config = {
     "/announcements/:path*",
     "/owe/:path*",
     "/money/:path*",
+    "/money/budgets/:path*",
     "/store/:path*",
     "/files/:path*",
     "/leaderboards/:path*",
