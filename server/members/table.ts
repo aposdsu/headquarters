@@ -339,7 +339,7 @@ export async function loadOfficerTable(
     chosen,
     rowsPerPage: view?.rowsPerPage ?? "50",
     canSaveFilters: filtersOn && manages,
-    filters: saved,
+    filters: filtersOn ? saved : [],
     termName: roster.term?.name ?? null,
     graduation:
       graduationOn && changesStatus

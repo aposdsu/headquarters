@@ -115,6 +115,7 @@ export function OfficerTableView({
   const [savedFilters, setSavedFilters] = useState(table.filters);
   const [open, setOpen] = useState<"filter" | "columns" | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
+  const [savingFilter, setSavingFilter] = useState(false);
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [failures, setFailures] = useState<Failure[]>([]);
@@ -258,14 +259,19 @@ export function OfficerTableView({
   }
 
   async function saveFilter(name: string) {
-    const next = { name: name.trim(), filter };
-    setNaming(null);
-    const result = await saveFilterAction(next);
+    if (savingFilter) return;
+    setSavingFilter(true);
+    const result = await saveFilterAction({
+      name: name.trim(),
+      filter,
+    }).finally(() => setSavingFilter(false));
     if (!result.ok) {
+      // The dialog stays open with the name, so there's something to retry.
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the filter. Try again.");
       return;
     }
+    setNaming(null);
     // Saving under a name already kept replaces that filter, ignoring case.
     const { id, name: saved } = result.data;
     setSavedFilters((all) =>
@@ -866,7 +872,7 @@ export function OfficerTableView({
               </DialogClose>
               <Button
                 variant="primary"
-                disabled={!naming?.trim()}
+                disabled={!naming?.trim() || savingFilter}
                 onClick={() => void saveFilter(naming!)}
               >
                 Save filter
