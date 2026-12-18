@@ -62,6 +62,10 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import {
+  queueEventChanged,
+  timesAndPlaces,
+} from "../notifications/event-changed.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -789,6 +793,11 @@ export const updateEvent = withCheckedLinks(
       // The other dates the change reaches, each keeping what it wasn't
       // changed in: only what the organiser changed on this date is changed there.
       const others = await otherDates(tx, actor, event, input.applyTo);
+      // Read before anything is written, to tell what the save moved.
+      const before = await timesAndPlaces(tx, [
+        input.id,
+        ...others.map((o) => o.id),
+      ]);
 
       const wallOf = (at: Date) =>
         formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
@@ -937,6 +946,7 @@ export const updateEvent = withCheckedLinks(
         if (anyChange) for (const other of others) await fillSpot(tx, other.id);
       }
       await attachEventFiles(tx, actor, input.id, input.files, null);
+      await queueEventChanged(tx, input.id, before, submitted.updatedAt);
       await queueEventSync(tx, input.id);
       if (anyChange) {
         for (const other of others) await queueEventSync(tx, other.id);
