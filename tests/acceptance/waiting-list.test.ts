@@ -720,6 +720,133 @@ describe("Asking first", () => {
   });
 });
 
+describe("The waiting-list chapter settings", () => {
+  // server/actions/waitlist.ts saveWaitlistSettings(db, actor, { askFirst, holdHours?, waking?: { start, end } })
+  // (action "chapter-settings.waiting-list", permission "change-chapter-settings", behind
+  // the "waiting-list" switch). Failures are { ok: false, error: "invalid-input", fieldErrors }.
+  const settingRows = async (w: Awaited<ReturnType<typeof world>>) =>
+    Object.fromEntries(
+      (
+        (await w.db.select().from(w.s.chapterSettings)) as {
+          name: string;
+          value: string;
+        }[]
+      ).map((r) => [r.name, r.value]),
+    );
+  const save = async (
+    w: Awaited<ReturnType<typeof world>>,
+    actor: { memberId: string },
+    input: Record<string, unknown>,
+  ) =>
+    (await load("@root/server/actions/waitlist.ts")).saveWaitlistSettings(
+      w.db,
+      actor,
+      input,
+    );
+
+  it("Confirm an admin saves a hold of 1.5 hours and waking hours of 9:00 to 17:00, and the next hold uses them", async () => {
+    const w = await world();
+    const admin = await w.grantedOnly("change-chapter-settings");
+    const r = await save(
+      w,
+      { memberId: admin.id },
+      {
+        askFirst: true,
+        holdHours: 1.5,
+        waking: { start: "09:00", end: "17:00" },
+      },
+    );
+    expect(r.ok, text(r)).toBe(true);
+    expect(await settingRows(w)).toMatchObject({
+      waitlistAskFirst: "true",
+      waitlistHoldHours: "1.5",
+      wakingHoursStart: "09:00",
+      wakingHoursEnd: "17:00",
+    });
+
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    const [holder] = await w.fill(id, 1);
+    const [asker] = await w.join(id, [true]);
+    w.at("2027-02-10T18:00:00Z"); // 10:00 am
+    await w.actions.cancelEventSignUp(w.db, holder!.actor, { id });
+    const [row] = await w.waiting(id);
+    expect(row!.holdUntil).toEqual(new Date("2027-02-10T19:30:00Z")); // 11:30 am
+    expect((await w.job(id, asker!.id))!.runAt).toEqual(
+      new Date("2027-02-10T19:30:00Z"),
+    );
+  });
+
+  it("Confirm a hold under 1 hour or over 48, and an end time at or before the start, are refused with the field's message and nothing is saved", async () => {
+    const w = await world();
+    const admin = await w.grantedOnly("change-chapter-settings");
+    const actor = { memberId: admin.id };
+    const before = await settingRows(w);
+    for (const holdHours of [0.5, 0, 49]) {
+      const r = await save(w, actor, { askFirst: true, holdHours });
+      expect(r.ok).toBe(false);
+      expect(r.error).toBe("invalid-input");
+      expect(r.fieldErrors.holdHours).toEqual([
+        "Enter a hold from 1 to 48 hours.",
+      ]);
+    }
+    for (const waking of [
+      { start: "17:00", end: "09:00" },
+      { start: "09:00", end: "09:00" },
+    ]) {
+      const r = await save(w, actor, { askFirst: true, waking });
+      expect(r.ok).toBe(false);
+      expect(r.error).toBe("invalid-input");
+      expect(r.fieldErrors.waking).toEqual([
+        "Enter an end time after the start time.",
+      ]);
+    }
+    expect(await settingRows(w)).toEqual(before);
+  });
+
+  it("Confirm a member without Change chapter settings is refused saving the waiting-list settings, and nothing is saved", async () => {
+    const w = await world();
+    const other = await w.grantedOnly("change-the-menu");
+    const before = await settingRows(w);
+    const r = await save(
+      w,
+      { memberId: other.id },
+      {
+        askFirst: true,
+        holdHours: 2,
+      },
+    );
+    expect(r).toEqual({ ok: false, error: "forbidden" });
+    expect(await settingRows(w)).toEqual(before);
+  });
+
+  it("Confirm a changed hold length applies only to holds that start after the save, so a spot already held keeps its deadline", async () => {
+    const w = await world();
+    const admin = await w.grantedOnly("change-chapter-settings");
+    await w.setSetting("waitlistAskFirst", "true");
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    const [holder] = await w.fill(id, 1);
+    const [asker] = await w.join(id, [true]);
+    w.at(NINE_PM);
+    await w.actions.cancelEventSignUp(w.db, holder!.actor, { id });
+    const [held] = await w.waiting(id);
+    expect(held!.holdUntil).toEqual(new Date(TEN_AM_NEXT));
+    const runAt = (await w.job(id, asker!.id))!.runAt;
+
+    const r = await save(
+      w,
+      { memberId: admin.id },
+      {
+        askFirst: true,
+        holdHours: 1,
+      },
+    );
+    expect(r.ok, text(r)).toBe(true);
+    const [after] = await w.waiting(id);
+    expect(after!.holdUntil).toEqual(new Date(TEN_AM_NEXT));
+    expect((await w.job(id, asker!.id))!.runAt).toEqual(runAt);
+  });
+});
+
 describe("Changing the list as someone who can edit the event", () => {
   it("Confirm the organiser adds and removes members after sign-ups have locked, the people added are told, and a member who can't edit the event is refused", async () => {
     const w = await world();

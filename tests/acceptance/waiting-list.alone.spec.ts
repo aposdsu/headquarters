@@ -112,7 +112,7 @@ test("Confirm an admin turns on Members can choose Ask me first from Chapter set
     await expect(box).not.toBeChecked();
     await expect(
       MAIN(page).getByText(
-        "Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and anyone who chose Ask me first has 3 hours to take the spot, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups close, everyone is moved in at once.",
+        /^Off: when a spot opens, the next person waiting gets it at once and is told\./,
       ),
     ).toBeVisible();
     await shot(page, testInfo, "events-settings-off");
@@ -223,6 +223,181 @@ test("Confirm a hold length and waking hours an admin changed show in the dialog
     ).toBeVisible();
   } finally {
     await context.close();
+    await putBack(kept);
+  }
+});
+
+test("Confirm a hold length of 1.5 hours is written in the dialog as 1 hour 30 minutes", async ({
+  browser,
+}) => {
+  const kept = await readRows();
+  const ev = await fullEventWith();
+  const me = await makeMember({ lastName: `Half${ev.t}`, signIn: true });
+  const context = await browser.newContext();
+  try {
+    await setRows({
+      waitlistAskFirst: "true",
+      waitlistHoldHours: "1.5",
+      wakingHoursStart: "09:00",
+      wakingHoursEnd: "17:00",
+    });
+    await signIn(context, me.email);
+    const page = await context.newPage();
+    await page.goto(`/events/${ev.id}`);
+    await click(visible(control(page, "Join waiting list")));
+    await expect(
+      page
+        .getByRole("dialog", { name: "Join waiting list" })
+        .getByText(
+          /HQ holds the spot for you for 1 hour 30 minutes, counting only 9 AM to 5 PM\./,
+        ),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+    await putBack(kept);
+  }
+});
+
+const HOLD = /^Hold a spot for$/;
+const holdField = (page: Page) =>
+  MAIN(page).getByRole("textbox", { name: HOLD });
+const wakingGroup = (page: Page) =>
+  MAIN(page).getByRole("group", { name: "Waking hours" });
+const startPicker = (page: Page) =>
+  MAIN(page).getByRole("combobox", { name: "Waking hours start" });
+const endPicker = (page: Page) =>
+  MAIN(page).getByRole("combobox", { name: "Waking hours end" });
+async function pick(page: Page, picker: Locator, time: string) {
+  await picker.click();
+  await page.getByRole("option", { name: time, exact: true }).click();
+}
+async function openSettings(
+  context: Parameters<typeof signIn>[0],
+  page: Page,
+  rows: Record<string, string> | null,
+) {
+  await putBack(
+    rows ? Object.entries(rows).map(([name, value]) => ({ name, value })) : [],
+  );
+  await signIn(context, SEEDED.admin);
+  await page.goto("/settings/chapter/events");
+}
+
+test("Confirm the hold length and waking hours fields show only while Members can choose Ask me first is ticked, starting at 3h and 8:00 AM to 10:00 PM", async ({
+  context,
+  page,
+}) => {
+  const kept = await readRows();
+  try {
+    await openSettings(context, page, null);
+    const box = MAIN(page).getByRole("checkbox", { name: SETTING });
+    await expect(box).not.toBeChecked();
+    await expect(holdField(page)).toHaveCount(0);
+    await expect(wakingGroup(page)).toHaveCount(0);
+
+    await box.check();
+    await expect(holdField(page)).toHaveValue("3h");
+    await expect(
+      MAIN(page).getByText("3 hours", { exact: true }),
+    ).toBeVisible();
+    await expect(wakingGroup(page)).toBeVisible();
+    await expect(startPicker(page)).toContainText("8:00 AM");
+    await expect(endPicker(page)).toContainText("10:00 PM");
+  } finally {
+    await putBack(kept);
+  }
+});
+
+test("Confirm an admin ticks Ask me first, sets a hold of 1h 30m and waking hours of 9:00 AM to 5:00 PM, saves, sees them on reload, and the settings are saved as 1.5, 09:00 and 17:00", async ({
+  context,
+  page,
+}) => {
+  const kept = await readRows();
+  try {
+    await openSettings(context, page, null);
+    await MAIN(page).getByRole("checkbox", { name: SETTING }).check();
+    await holdField(page).fill("1h 30m");
+    await pick(page, startPicker(page), "9:00 AM");
+    await pick(page, endPicker(page), "5:00 PM");
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(page.getByText("Saved.").first()).toBeVisible();
+
+    await page.reload();
+    await expect(holdField(page)).toHaveValue("1h 30m");
+    await expect(startPicker(page)).toContainText("9:00 AM");
+    await expect(endPicker(page)).toContainText("5:00 PM");
+    const saved = Object.fromEntries(
+      (await readRows()).map((r) => [r.name, r.value]),
+    );
+    expect(saved).toMatchObject({
+      waitlistAskFirst: "true",
+      waitlistHoldHours: "1.5",
+      wakingHoursStart: "09:00",
+      wakingHoursEnd: "17:00",
+    });
+  } finally {
+    await putBack(kept);
+  }
+});
+
+test("Confirm saving a hold of 49, an end time at or before the start, or a hold that can't be read shows the field's message and saves nothing", async ({
+  context,
+  page,
+}) => {
+  const kept = await readRows();
+  try {
+    await openSettings(context, page, null);
+    await MAIN(page).getByRole("checkbox", { name: SETTING }).check();
+    const save = page.getByRole("button", { name: "Save changes" });
+
+    await holdField(page).fill("49");
+    await click(save);
+    await expect(
+      MAIN(page).getByText("Enter a hold from 1 to 48 hours."),
+    ).toBeVisible();
+
+    await holdField(page).fill("abc");
+    await click(save);
+    await expect(
+      MAIN(page).getByText("Enter a length of time, like 1:30 or 1h 30m."),
+    ).toBeVisible();
+
+    await holdField(page).fill("3h");
+    await pick(page, startPicker(page), "10:00 AM");
+    await pick(page, endPicker(page), "9:00 AM");
+    await click(save);
+    await expect(
+      MAIN(page).getByText("Enter an end time after the start time."),
+    ).toBeVisible();
+
+    await pick(page, endPicker(page), "10:00 AM");
+    await click(save);
+    await expect(
+      MAIN(page).getByText("Enter an end time after the start time."),
+    ).toBeVisible();
+
+    expect(await readRows()).toEqual([]);
+  } finally {
+    await putBack(kept);
+  }
+});
+
+test("Confirm unticking Ask me first hides the hold length and waking hours and keeps what they hold, so ticking it again brings back 2h", async ({
+  context,
+  page,
+}) => {
+  const kept = await readRows();
+  try {
+    await openSettings(context, page, null);
+    const box = MAIN(page).getByRole("checkbox", { name: SETTING });
+    await box.check();
+    await holdField(page).fill("2h");
+    await box.uncheck();
+    await expect(holdField(page)).toHaveCount(0);
+    await expect(wakingGroup(page)).toHaveCount(0);
+    await box.check();
+    await expect(holdField(page)).toHaveValue("2h");
+  } finally {
     await putBack(kept);
   }
 });
