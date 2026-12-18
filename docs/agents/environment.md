@@ -4,8 +4,12 @@ Which tools, accounts and machines the agency works with on this project, and wh
 
 ## Machine
 
-- **A desktop, not a laptop:** Intel i7-6700K (4 cores, 8 threads) and 32 GB of RAM. Heavy checks still run one at a time through `run_checks.py`.
-- **Windows 10.** Shells are PowerShell 5.1 and Git Bash. `docs/agents/windows.md` has the quirks agents hit.
+Two desktops, not laptops. Both run ticket sessions. Landing (the landing script that queues ready PRs) stays on the first.
+
+- **First computer:** Intel i7-6700K (4 cores, 8 threads), 32 GB of RAM, Windows 10.
+- **Second computer:** Intel i5-12600K (10 cores, 16 threads), 32 GB of RAM, Windows 11 Pro. Node 26 there has no `corepack`, so run `pnpm` directly (`pnpm install --frozen-lockfile`).
+- **Heavy checks** run one at a time on each computer, through `run_checks.py`.
+- **Shells** are PowerShell 5.1 and Git Bash on both. `docs/agents/windows.md` has the quirks agents hit.
 - **Long paths:** `git worktree remove --force` fails on long `node_modules` paths ("Filename too long"). It still unregisters the worktree. Delete the folder that's left with `Remove-Item -LiteralPath "\\?\C:\full\path" -Recurse -Force`.
 - **Parallel work:** sessions run side by side in their own git worktrees, through the Claude desktop app. Auto-fix can watch a PR and wake its session on CI failures, conflicts and review comments.
 

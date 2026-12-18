@@ -1,4 +1,5 @@
-import { Lock, Wallet } from "lucide-react";
+import { ChevronRight, Lock, Wallet } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -62,6 +63,7 @@ export function MoneyRow({
   amount,
   menu,
   below,
+  href,
 }: {
   title: string;
   label?: ReactNode;
@@ -71,9 +73,11 @@ export function MoneyRow({
   menu?: ReactNode;
   /** A third line, such as a private note. */
   below?: ReactNode;
+  /** Makes the row a link, with a chevron. */
+  href?: string;
 }) {
-  return (
-    <li className="flex min-h-14 items-center gap-3 border-border-muted px-4 py-3 not-first:border-t">
+  const body = (
+    <>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={TYPE.itemTitle}>{title}</span>
@@ -86,9 +90,39 @@ export function MoneyRow({
       </span>
       <span className="tabular-nums">{amount}</span>
       {menu}
+    </>
+  );
+  const row = "flex min-h-14 items-center gap-3 px-4 py-3";
+  return (
+    <li className={cn("border-border-muted not-first:border-t", !href && row)}>
+      {href ? (
+        <Link
+          href={href}
+          prefetch={false}
+          className={cn(row, "hover:bg-control-hover")}
+        >
+          {body}
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
+        </Link>
+      ) : (
+        body
+      )}
     </li>
   );
 }
+
+/** Something owed that isn't a charge, such as a store order not paid. */
+export type OwedRow = {
+  key: string;
+  title: string;
+  meta: string;
+  amountCents: number;
+  href?: string;
+};
+
+/** What's owed in all: dues and fees, and the other rows. */
+export const owedTotal = (account: Account, others: OwedRow[] = []) =>
+  others.reduce((sum, r) => sum + r.amountCents, account.owedCents);
 
 export function MutedRow({ children }: { children: ReactNode }) {
   return (
@@ -132,22 +166,23 @@ export function chargeMeta(c: Charge): string {
  */
 export function ToPayBox({
   account,
+  others = [],
   today,
   menu,
 }: {
   account: Account;
+  /** Rows after the charges, such as store orders not paid. */
+  others?: OwedRow[];
   today: string;
   /** The officer's "…" for a fee row. */
   menu?: (c: Charge) => ReactNode;
 }) {
   const rows = unpaid(account);
+  const count = rows.length + others.length;
+  const total = money(owedTotal(account, others));
   return (
-    <MoneyBox
-      title="To pay"
-      count={rows.length}
-      total={money(account.owedCents)}
-    >
-      {rows.length === 0 ? (
+    <MoneyBox title="To pay" count={count} total={total}>
+      {count === 0 ? (
         <li className="flex flex-col items-center gap-2 p-8 text-center">
           <Wallet aria-hidden className="size-6 text-fg-muted" />
           <p className="text-base leading-6 font-semibold">
@@ -159,21 +194,32 @@ export function ToPayBox({
           </p>
         </li>
       ) : (
-        rows.map((c) => (
-          <MoneyRow
-            key={`${c.kind}-${c.id}`}
-            title={c.name}
-            label={<DueLabel dueOn={c.dueOn} today={today} />}
-            meta={chargeMeta(c)}
-            amount={money(c.amountCents - c.paidCents)}
-            menu={c.kind === "fee" ? menu?.(c) : undefined}
-          />
-        ))
+        <>
+          {rows.map((c) => (
+            <MoneyRow
+              key={`${c.kind}-${c.id}`}
+              title={c.name}
+              label={<DueLabel dueOn={c.dueOn} today={today} />}
+              meta={chargeMeta(c)}
+              amount={money(c.amountCents - c.paidCents)}
+              menu={c.kind === "fee" ? menu?.(c) : undefined}
+            />
+          ))}
+          {others.map((r) => (
+            <MoneyRow
+              key={r.key}
+              title={r.title}
+              meta={r.meta}
+              amount={money(r.amountCents)}
+              href={r.href}
+            />
+          ))}
+        </>
       )}
-      {rows.length > 1 && (
+      {count > 1 && (
         <li className="flex min-h-11 items-center border-t border-border-muted bg-canvas-subtle px-4 py-3 font-semibold">
           <span className="flex-1">Total</span>
-          <span className="tabular-nums">{money(account.owedCents)}</span>
+          <span className="tabular-nums">{total}</span>
         </li>
       )}
     </MoneyBox>

@@ -17,6 +17,7 @@ import {
 } from "@/server/permissions/check";
 import { memberRecordsVisits } from "@/server/recording";
 import { getRequestAccess } from "@/server/request";
+import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
@@ -37,6 +38,7 @@ export type SettingsGroup = {
     | "account-types"
     | "profile-fields"
     | "check-in"
+    | "money"
     | "calendars"
     | "events"
     | "google";
@@ -55,6 +57,7 @@ export type SettingsGroup = {
     | "users"
     | "id-card"
     | "qr-code"
+    | "banknote"
     | "calendar-days"
     | "calendar-check"
     | "link-2";
@@ -206,6 +209,17 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
         ? named.join(", ").replace(/^./, (c) => c.toUpperCase())
         : // Placeholder copy, not yet worded by the designer.
           "Turned off",
+    });
+  }
+  if ((on("dues") || on("store")) && can(access, "change-chapter-settings")) {
+    const venmo = await getVenmoAccount(db);
+    groups.push({
+      slug: "money",
+      section: "Chapter",
+      label: "Money",
+      href: "/settings/chapter/money",
+      icon: "banknote",
+      summary: venmo ? `Venmo ${venmo}` : "No Venmo account",
     });
   }
   // A calendar's editors see the group too, with only their calendars.

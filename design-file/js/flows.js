@@ -253,7 +253,7 @@
         st('setup', {}, 'Steps, 3 of 5 done', 'The next required step has the green button.', 'Taps <b>Add groups</b>', 'Add groups'),
         st('groups', {}, 'Groups and positions', null, 'Adds them, comes back'),
         st('setup', { state: 'four' }, 'Steps, 4 of 5 done', 'Executive board and Treasurer is next. It waits until there’s a group with a position.', 'Taps <b>Choose them</b>', 'Choose them'),
-        st('setup-exec', {}, 'Executive board and Treasurer', 'A group and a position.', 'Taps <b>Save</b>', 'Save'),
+        st('setup-exec', {}, 'Executive board and Treasurer', 'A group and a position, and the President if the chapter wants.', 'Taps <b>Save</b>', 'Save'),
         st('setup', { state: 'ready' }, 'All required done', null, 'Taps <b>Finish setup</b>', 'Finish setup', { full: true }),
         st('setup', { state: 'ready', overlay: 'confirm' }, 'Finish setup?', 'Lists the permissions it gives.', 'Taps <b>Finish setup</b>', 'Finish setup'),
         st('setup', { state: 'done' }, 'Finished', null)] }] },
