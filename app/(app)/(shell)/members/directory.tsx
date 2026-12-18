@@ -28,7 +28,7 @@ import type { Roster, RosterMember } from "@/server/members/roster";
 import {
   DirectoryChips,
   DirectoryFilterButton,
-  filterMembers,
+  filterDirectory,
   NO_DIRECTORY_FILTER,
   type DirectoryChoices,
   type DirectoryFilter,
@@ -130,7 +130,7 @@ export function MembersDirectory({
     window.history.replaceState(null, "", `/members?${next}`);
   }, [tab, query, view, tabs, filter]);
 
-  const inTab = filterMembers(
+  const inTab = filterDirectory(
     roster.members.filter((m) =>
       tab === OFFICERS ? m.isOfficer : m.status?.id === tab,
     ),

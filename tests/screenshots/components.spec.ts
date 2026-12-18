@@ -189,10 +189,9 @@ for (const part of [
 // The combobox with search, closed and then open under its field.
 test("members: combobox with search, open", async ({ page }) => {
   await page.goto("/test/components/members");
-  await page.getByRole("combobox", { name: "Position" }).click();
-  await expect(page.getByTestId("multi-combobox")).toHaveScreenshot(
-    "members-multi-combobox-open.png",
-  );
+  const example = page.getByTestId("multi-combobox");
+  await example.getByRole("combobox", { name: "Position" }).click();
+  await expect(example).toHaveScreenshot("members-multi-combobox-open.png");
 });
 
 // Google connection: the settings group in its states, and the admins'

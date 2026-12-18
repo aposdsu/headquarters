@@ -40,7 +40,7 @@ export type DirectoryChoices = {
 export const directoryFilterCount = (f: DirectoryFilter) =>
   f.pnmClass.length + f.position.length + (f.family ? 1 : 0);
 
-export function filterMembers(
+export function filterDirectory(
   members: RosterMember[],
   filter: DirectoryFilter,
   familyOf: Record<string, string>,

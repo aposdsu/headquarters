@@ -7,11 +7,11 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 
 // A combobox with search that chooses several, for a long or growing list
-// (PNM classes, positions, statuses). Written to the WAI-ARIA combobox pattern:
-// the field is a text input, the choices are a listbox that opens over what's under it, and
-// each choice is a checkbox row. It stays open while the member chooses, and
-// closes when focus leaves it; where it sits in a popover or a sheet, that
-// closes it with Escape.
+// (PNM classes, positions, statuses). It follows the WAI-ARIA combobox
+// pattern: the field is a text input, the choices are a listbox that opens
+// over what's under it, and each choice is a checkbox row. It stays open
+// while the member chooses and closes when focus leaves it; inside a popover
+// or a sheet, Escape closes that.
 
 export type MultiOption = { value: string; label: string };
 

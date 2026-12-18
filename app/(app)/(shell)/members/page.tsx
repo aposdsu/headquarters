@@ -31,12 +31,13 @@ export default async function MembersPage({
     isOn(getDb(), "family-tree", access),
     isOn(getDb(), "member-filters", access),
   ]);
-  const families = familyTree
-    ? await loadMemberFamilies(
-        getDb(),
-        roster.members.map((m) => m.id),
-      )
-    : null;
+  const families =
+    filtersOn && familyTree
+      ? await loadMemberFamilies(
+          getDb(),
+          roster.members.map((m) => m.id),
+        )
+      : null;
   // Newest class first: by year, then Fall before Spring.
   const year = (c: string) => Number(c.split(" ").at(-1));
   const choices = filtersOn
