@@ -21,6 +21,8 @@ import { execFileSync } from "node:child_process";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { addChairRoleAsSystemAdmin } from "../server/actions/setup.ts";
+import * as schema from "../server/db/schema.ts";
 
 const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!url) {
@@ -45,8 +47,14 @@ try {
     );
     console.log("Wiped the preview database.");
   }
-  await migrate(drizzle({ client }), { migrationsFolder: "drizzle" });
+  const db = drizzle({ client, schema });
+  await migrate(db, { migrationsFolder: "drizzle" });
   console.log("Migrations applied.");
+  // A chapter set up before setup saved its starter Chair role gets it once.
+  // Remove this once every database has it.
+  const chair = await addChairRoleAsSystemAdmin(db, {});
+  if (chair.ok && chair.data.added)
+    console.log("Added the starter Chair role.");
 } finally {
   await client.end();
 }

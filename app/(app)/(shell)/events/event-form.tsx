@@ -282,8 +282,12 @@ type FormProps = {
   /** How many members "Everyone in the chapter" is. */
   covers: number;
   audienceChoices: AudienceChoice[];
-  /** Who each choice reaches today, and each position's group. */
-  reach: { members: Record<string, string[]>; groupOf: Record<string, string> };
+  /** Who each choice reaches today, each position's group, and the type each type builds on. */
+  reach: {
+    members: Record<string, string[]>;
+    groupOf: Record<string, string>;
+    buildsOn: Record<string, string>;
+  };
   /** Everyone signed up now, when editing. */
   signedUp: SignedUp[];
   /** The chapter's today, "yyyy-mm-dd". */
@@ -434,6 +438,7 @@ function FormBody({
         Object.entries(reachData.members).map(([k, ids]) => [k, new Set(ids)]),
       ),
       groupOf: new Map(Object.entries(reachData.groupOf)),
+      buildsOn: new Map(Object.entries(reachData.buildsOn)),
     }),
     [reachData],
   );

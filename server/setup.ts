@@ -20,6 +20,8 @@ import { timeZoneSummary } from "../lib/time-zones.ts";
 /** chapter_settings rows the checklist keeps: the Treasurer position's id, and when setup was finished (ISO 8601). */
 export const TREASURER_ROW = "treasurerPositionId";
 export const FINISHED_ROW = "setupFinishedAt";
+/** chapter_settings row holding the starter Chair role's id, since admins can rename or delete roles. */
+export const CHAIR_ROW = "chairRoleId";
 
 export type StepKey =
   | "chapter"
@@ -61,6 +63,21 @@ async function row(db: Database, name: string): Promise<string | undefined> {
 /** Whether setup has been finished; the menu and home page need only this. */
 export async function setupFinished(db: Database): Promise<boolean> {
   return (await row(db, FINISHED_ROW)) !== undefined;
+}
+
+/**
+ * The starter Chair role, which an admin grants to each chair position: null
+ * before it's saved, or once an admin deletes it. Found by the id setup saved,
+ * so renaming it changes nothing.
+ */
+export async function chairRoleId(db: Database): Promise<string | null> {
+  const id = await row(db, CHAIR_ROW);
+  if (id === undefined) return null;
+  const [found] = await db
+    .select({ id: roles.id })
+    .from(roles)
+    .where(eq(roles.id, id));
+  return found?.id ?? null;
 }
 
 /**
@@ -185,7 +202,8 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
 /**
  * The roles finishing makes, and who each is given to. Admins have every
  * permission already, and the starter Event organiser role already holds
- * "Create events", so neither gets anything here.
+ * "Create events", so neither gets anything here. Finishing also saves the
+ * starter Chair role, which it grants to nobody.
  */
 export const STARTING_ROLES: readonly {
   name: string;

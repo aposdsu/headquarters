@@ -177,7 +177,7 @@ window.QA = (function () {
     ['edge', 'Service: Credit tab on a phone', 'A note with no spaces, 1,280h of hand credit, a 90-character event title.', 'req', { rs: { req: { tab: 'credit' } } }, 'phone'],
     ['edge', 'What I owe', 'Amounts over $1,000, a 70-character fee name (its due date stays on one line), a −$1,000.00 payment.', 'owe', null, 'desktop'],
     ['edge', 'Money: Who owes what', '$2,695.00 owed by one member, a $1,180.50 store order, $0.01 owed.', 'money', null, 'desktop'],
-    ['edge', 'Record payment for more than is owed', 'Refused under the amount: HQ never records a credit, so there’s no negative balance.', 'money-member', { rs: { 'money-member': { overlay: 'payover' } } }],
+    ['edge', 'Record payment for more than is left on its charge', 'Refused under the amount, naming the charge, even though Jordan owes more on another: HQ never records a credit, so there’s no negative balance.', 'money-member', { rs: { 'money-member': { overlay: 'payover' } } }],
     ['edge', 'Edit Service: a duration typed every way', '600m, 15:30, 15.5h, 1.5 and “12 hours 30 min”, each read in words under its field.', 'req-form-edit', null, 'phone'],
     ['edge', 'Leaderboards', 'A 40-character name, everyone at 0h sharing one rank, a 60-character board tab.', 'leaderboards', null, 'phone'],
     ['new', 'Requirements', '“You don’t owe any requirements this term.” with no summary, and “No tasks right now.”', 'tasks'],
