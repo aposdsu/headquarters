@@ -22,8 +22,12 @@ test("Confirm someone with Manage calendars makes a calendar, sees it listed for
   await signIn(context, SEEDED.admin);
   await page.goto(CALENDARS);
   const m = main(page);
-  await expect(m.getByText("Requirement calendars")).toBeVisible();
-  await expect(m.getByText("Chapter calendars")).toBeVisible();
+  await expect(
+    m.getByRole("heading", { name: "Requirement calendars" }),
+  ).toBeVisible();
+  await expect(
+    m.getByRole("heading", { name: "Chapter calendars" }),
+  ).toBeVisible();
 
   await click(m.getByRole("link", { name: /New calendar/ }).first());
   await expect(page).toHaveURL(/\/settings\/chapter\/calendars\/new$/);
@@ -31,12 +35,15 @@ test("Confirm someone with Manage calendars makes a calendar, sees it listed for
   await expect(
     main(page).getByText(
       "People with Manage calendars always see every calendar.",
+      { exact: true },
     ),
   ).toBeVisible();
   await click(page.getByRole("button", { name: "Create calendar" }));
   await expect(page).toHaveURL(/\/settings\/chapter\/calendars$/);
   await expect(
-    page.getByText("Calendar created. Organisers can put events on it now."),
+    page
+      .getByText("Calendar created. Organisers can put events on it now.")
+      .first(),
   ).toBeVisible();
   const row = main(page).getByRole("link", { name: new RegExp(name) });
   await expect(row).toContainText("Everyone in the chapter");
@@ -53,8 +60,12 @@ test("Confirm someone with Manage calendars makes a calendar, sees it listed for
   await page.goto(CALENDARS);
   await click(main(page).getByRole("link", { name: new RegExp(name) }));
   await click(page.getByRole("button", { name: "Delete calendar…" }));
-  await expect(dialog(page).getByText(`Delete ${name}?`)).toBeVisible();
-  await expect(dialog(page).getByText("It has no events.")).toBeVisible();
+  await expect(
+    dialog(page).getByText(`Delete ${name}?`, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog(page).getByText("It has no events.", { exact: true }),
+  ).toBeVisible();
   await click(dialog(page).getByRole("button", { name: "Delete calendar" }));
   await expect(page).toHaveURL(/\/settings\/chapter\/calendars$/);
   await expect(
@@ -70,7 +81,7 @@ test("Confirm a member without Manage calendars gets the no-permission state at 
   for (const path of [CALENDARS, `${CALENDARS}/new`]) {
     await page.goto(path);
     await expect(
-      page.getByText(/don.t have permission|no permission/i),
+      page.getByText(/don.t have permission|no permission/i).first(),
     ).toBeVisible();
     await expect(page.getByLabel("Name")).toHaveCount(0);
   }
