@@ -33,7 +33,7 @@ To read a calendar it didn't create, the calendar account needs one more permiss
   - in full when it's added;
   - when someone opens the Events page and the copy is more than 15 minutes old, as a background job through the outbox, so the page never waits on Google and shows the copy it has;
   - in the daily sweep.
-  Each read after the first uses the sync token, so it brings only what changed.
+  Each read after the first uses the sync token, so it brings only what changed, except the daily sweep's, which reads the whole window again: a sync token never reports an unchanged event that has only now come inside the 6 months (added 2026-12-18).
 - **Read-only in HQ:** a subscribed event has no sign-ups, credit, check-in, guests, sharing or notifications. It isn't an HQ event, so it isn't in Search, the Sunday email, Your sign-ups, Fits your free time or the heat map, and it never counts as a clash.
 - **Its name:** the name in HQ is HQ's own. Renaming it never changes the calendar in Google, and HQ never writes to a subscribed calendar.
 - **When reading fails** (the owner stops sharing it, makes it private or deletes it): HQ keeps the last copy, marks the calendar "Can't read" on Settings › Chapter › Calendars with how to fix it, and tells the people with "Manage calendars" once in HQ's notifications. It doesn't retry on every visit, only on the next scheduled read or when an officer presses "Try again".

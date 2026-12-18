@@ -46,6 +46,7 @@ export default async function GooglePage({ searchParams }: Props) {
       ? formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")
       : null,
     waiting: a.waiting,
+    reconnect: a.missingAccess,
   }));
   const account =
     query.account === "sending" || query.account === "calendar"

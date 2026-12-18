@@ -282,6 +282,15 @@ export const FEATURES = [
     paths: ["/calendar", "/settings/chapter/calendars"],
   },
   {
+    name: "subscribed-calendars",
+    label: "Subscribed calendars",
+    covers: "Adding calendars other chapters share, and their events on Events",
+    paths: [
+      "/settings/chapter/calendars/subscribe",
+      "/settings/chapter/calendars/subscribed",
+    ],
+  },
+  {
     name: "google-calendars",
     label: "Google calendars",
     // Placeholder copy, not yet worded by the designer.

@@ -1,0 +1,1 @@
+ALTER TABLE "calendars" ADD COLUMN "subscribed_public" boolean DEFAULT false NOT NULL;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { TYPE } from "@/components/ui/type";
 import { COLOR_NAMES, type RequirementColor } from "@/lib/requirement-colors";
@@ -31,6 +31,9 @@ export default async function CalendarPage({
   const db = getDb();
   const calendar = await getCalendar(db, id);
   if (!calendar) notFound();
+  if (calendar.subscribedGoogleId) {
+    redirect(`/settings/chapter/calendars/subscribed/${id}`);
+  }
   const color = calendar.color as RequirementColor;
 
   if (calendar.requirementId) {
