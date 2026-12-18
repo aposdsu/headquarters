@@ -54,6 +54,8 @@ export type PayableMember = PickableMember & {
   owedCents: number;
   /** Their dues and fees with something left, which a payment can be for. */
   charges: PayableCharge[];
+  /** Whether they have a store order not paid, which Record payment can't pay. */
+  storeOrder?: boolean;
 };
 
 /** A recorded payment, as Edit payment and Remove payment… read it. */
@@ -391,7 +393,7 @@ export function PaymentDialog({
                     ? // A payment from before payments had a charge.
                       `${who.firstName} owes ${money(most)} in dues and fees. Store orders are marked paid in the store.`
                     : chosen
-                      ? `${who.firstName} owes ${money(chosen.amountCents - chosen.paidCents)} on ${chosen.name}.`
+                      ? `${who.firstName} owes ${money(chosen.amountCents - chosen.paidCents)} on ${chosen.name}.${who.storeOrder ? " Store orders are marked paid in the store." : ""}`
                       : undefined
             }
             error={errors.amount}

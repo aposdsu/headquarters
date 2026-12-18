@@ -4,6 +4,7 @@ import { Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { actionBar, actionBarButton, sideButton } from "../../../groups/parts";
@@ -19,6 +20,7 @@ export function AccountSide({
   profile,
   today,
   changeable,
+  storeCents = 0,
 }: {
   member: PayableMember;
   email: string | null;
@@ -28,6 +30,8 @@ export function AccountSide({
   today: string;
   /** Dues not paid in full, which "Change dues…" can lower. */
   changeable: ChangeableDues[];
+  /** Store orders not paid, which Owes counts but Record payment can't pay. */
+  storeCents?: number;
 }) {
   const [paying, setPaying] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -51,8 +55,17 @@ export function AccountSide({
       >
         <div className="flex justify-between gap-2 py-1">
           <dt className="text-fg-muted">Owes</dt>
-          <dd className="font-semibold tabular-nums">
-            {money(member.owedCents)}
+          <dd className="text-right">
+            <span className="block font-semibold tabular-nums">
+              {money(member.owedCents + storeCents)}
+            </span>
+            {storeCents > 0 && (
+              <span
+                className={cn("block text-fg-muted tabular-nums", TYPE.small)}
+              >
+                {money(member.owedCents)} in dues and fees
+              </span>
+            )}
           </dd>
         </div>
         {status && (
