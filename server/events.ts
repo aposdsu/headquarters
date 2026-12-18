@@ -98,6 +98,9 @@ export type EventDetail = {
   checkInOpensAt: Date;
   checkInClosesAt: Date;
   closedAt: Date | null;
+  closedById: string | null;
+  /** When the close was approved: with the close itself when no second approval was needed. */
+  closeApprovedAt: Date | null;
   /** What members sent for the closer, the latest version of each. */
   attendance: SentAttendance[];
   locations: { text: string; note: string | null; label: LinkKind | null }[];
@@ -235,6 +238,8 @@ export async function getEvent(
       event.checkInCloses as CheckInCloses,
     ),
     closedAt: event.closedAt,
+    closedById: event.closedByMemberId,
+    closeApprovedAt: event.closeApprovedAt,
     attendance,
     locations: event.locations.map((l) => ({
       text: l.text,

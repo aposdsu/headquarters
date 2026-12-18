@@ -82,6 +82,7 @@ export async function listCredits(
       addedById: credits.addedByMemberId,
       note: credits.note,
       createdAt: credits.createdAt,
+      source: credits.source,
     })
     .from(credits)
     .leftJoin(requirementParts, eq(requirementParts.id, credits.partId))
@@ -101,9 +102,8 @@ export async function listCredits(
       ),
     ),
   ]);
-  // Every credit is added by hand until credit can come from events; then a
-  // credit with an event is event credit.
-  const shaped = rows.map((r) => ({ ...r, fromEvent: false }));
+  // Credit from closing an event or a linked set always counts in full.
+  const shaped = rows.map((r) => ({ ...r, fromEvent: r.source !== "hand" }));
   const counted = new Map<string, number>();
   for (const memberId of new Set(rows.map((r) => r.memberId))) {
     const own = shaped.filter((r) => r.memberId === memberId);
