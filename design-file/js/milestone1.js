@@ -136,7 +136,7 @@
     var main, side = '', bar = null;
     if (s === 'done') {
       main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
-        '<p class="t-small muted" style="margin-top:8px">Changing a step later doesn’t change anyone’s permissions. Change those in <a href="#" style="text-decoration:underline" data-go="permissions">Permissions</a>.</p>';
+        '<p class="t-small muted" style="margin-top:8px">Changing a step later doesn’t change anyone’s permissions, but the Treasurer and President decide who sees every budget. Change permissions in <a href="#" style="text-decoration:underline" data-go="permissions">Permissions</a>.</p>';
     } else {
       main = progress(n) + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>';
       if (d) side = U.box({ title: 'Finishing gives', body: grantRows() }) + '<div style="margin-top:16px">' + finishBtn + '</div>' + (finishLine ? '<p class="t-small muted" style="margin-top:8px">' + finishLine + ' You can change these permissions later in Permissions.</p>' : '');
@@ -161,7 +161,7 @@
     if (st.none) return { nav: 'setup', back: 'Set up APO HQ', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' +
       U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' }) };
     var form = '<div class="form">' + U.field({ label: 'Executive board', hint: 'Members holding a position in this group are officers.', inp: { value: 'Executive Board', select: true } }) +
-      U.field({ label: 'Treasurer', hint: 'This position manages dues and fees.', inp: { value: 'Treasurer', select: true } }) +
+      U.field({ label: 'Treasurer', hint: 'Whoever holds it this term is who members pay, and sees every budget.', inp: { value: 'Treasurer', select: true } }) +
       U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: 'Not chosen', select: true } }) + '</div>';
     var green = function (sz, cls) { return U.btn('Save', { v: 'primary', size: sz, cls: cls, act: 'rsm:setup:toast=Saved.' }); };
     var cancel = function (sz) { return U.btn('Cancel', { v: 'invisible', size: sz, go: 'setup' }); };

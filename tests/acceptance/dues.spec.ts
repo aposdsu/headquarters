@@ -12,6 +12,7 @@ import { test, expect } from "../support/test";
 import {
   THIS_TERM,
   arrangeDues,
+  arrangeFee,
   makeAccountType,
   makeMember,
   makeTreasurer,
@@ -37,7 +38,8 @@ import { click, needsDatabase, shot } from "./shell-helpers";
 // the member filled in) and the dues form, reached from the Dues and fees tab
 // by "Set dues" (or "Edit" once dues are set). Fields are found by their labels:
 // "Due date" and one money field per account type, named by the type;
-// "Amount" and "Date paid" in Record payment; "What it's for" and "Amount" in Add fee.
+// "What it's for" (a select, shown when two or more charges have something left), "Amount" and
+// "Date paid" in Record payment; "What it's for" and "Amount" in Add fee.
 
 needsDatabase();
 
@@ -105,7 +107,7 @@ test("Confirm recording a payment on a member's account lowers what they owe, an
   await dialog.getByRole("textbox", { name: "Amount" }).fill("100.00");
   await click(dialog.getByRole("button", { name: "Record payment" }));
   await expect(
-    dialog.getByText("Jordan owes $95.00. Enter $95.00 or less."),
+    dialog.getByText("Fall 2026 dues has $95.00 left. Enter $95.00 or less."),
   ).toBeVisible();
   await shot(page, testInfo, "payment over what is owed is refused");
 
@@ -169,7 +171,12 @@ test("Confirm Who owes what lists every member with a balance and the amount, an
   const paid = await recordPayment(
     getDb(),
     { memberId: treasurer.id },
-    { memberId: paidUp.id, amount: "85.00", paidOn: "2026-12-01" },
+    {
+      memberId: paidUp.id,
+      charge: { kind: "dues", termId: THIS_TERM },
+      amount: "85.00",
+      paidOn: "2026-12-01",
+    },
   );
   expect(paid.ok).toBe(true);
 
@@ -213,6 +220,139 @@ test("Confirm What I owe shows a member their own dues, fees and payments and no
   await expect(page.locator("body")).not.toContainText("$118.00");
 });
 
+test("Confirm Record payment with one charge left names it, with no choice to make", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`One charge ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Jordan",
+    lastName: `Single${t}`,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${member.id}`);
+  await click(page.getByRole("button", { name: "Record payment" }).first());
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText(/Fall 2026 dues · \$85\.00 left/),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("combobox", { name: "What it's for" }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "record payment with one charge");
+});
+
+test("Confirm a member with dues and a fee chooses which charge a payment is for, sees what's left on each, and the payment is saved against that one charge", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Two charges ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Jordan",
+    lastName: `Pays${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  const feeName = `Retreat fee ${t}`;
+  await arrangeFee(treasurer, {
+    name: feeName,
+    amount: "20.00",
+    memberIds: [member.id],
+  });
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${member.id}`);
+  await click(page.getByRole("button", { name: "Record payment" }).first());
+  const dialog = page.getByRole("dialog");
+  const what = dialog.getByRole("combobox", { name: "What it's for" });
+  await expect(what).toContainText("Choose what it's for");
+
+  // Nothing is chosen to start, so a payment never lands on a charge by default.
+  await dialog.getByRole("textbox", { name: "Amount" }).fill("5.00");
+  await click(dialog.getByRole("button", { name: "Record payment" }));
+  await expect(
+    dialog.getByText("Choose what this payment is for."),
+  ).toBeVisible();
+
+  await click(what);
+  await expect(
+    page.getByRole("option", { name: /Fall 2026 dues/ }),
+  ).toContainText("$85.00 left");
+  await expect(
+    page.getByRole("option", { name: new RegExp(feeName) }),
+  ).toContainText("$20.00 left");
+  await click(page.getByRole("option", { name: new RegExp(feeName) }));
+  await expect(
+    dialog.getByText(`Jordan owes $20.00 on ${feeName}.`),
+  ).toBeVisible();
+  await shot(page, testInfo, "record payment choosing a charge");
+
+  // Over what's left on the fee is refused naming the fee, though $85 more is owed on the dues.
+  await dialog.getByRole("textbox", { name: "Amount" }).fill("25.00");
+  await click(dialog.getByRole("button", { name: "Record payment" }));
+  await expect(
+    dialog.getByText(`${feeName} has $20.00 left. Enter $20.00 or less.`),
+  ).toBeVisible();
+
+  await click(dialog.getByRole("button", { name: "Use $20.00" }));
+  await expect(dialog.getByRole("textbox", { name: "Amount" })).toHaveValue(
+    /^20(\.00)?$/,
+  );
+  await click(dialog.getByRole("button", { name: "Record payment" }));
+  await expect(dialog).toBeHidden();
+  await expect(main(page).getByText("$85.00").first()).toBeVisible();
+
+  // The member sees the payment under the charge it was for, and the dues untouched.
+  await context.clearCookies();
+  await signIn(context, member.email);
+  await page.goto("/owe");
+  await expect(main(page).getByText("−$20.00").first()).toBeVisible();
+  await expect(main(page).getByText(feeName).first()).toBeVisible();
+  await expect(main(page).getByText("Fall 2026 dues").first()).toBeVisible();
+  await expect(main(page).getByText("$85.00").first()).toBeVisible();
+  await shot(page, testInfo, "member sees payment toward the fee");
+});
+
+test("Confirm Record payment from Who owes what asks for a member first, then what the payment is for", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Header type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Jordan",
+    lastName: `Header${t}`,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await arrangeFee(treasurer, {
+    name: `Formal ${t}`,
+    amount: "20.00",
+    memberIds: [member.id],
+  });
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await click(page.getByRole("button", { name: "Record payment" }).first());
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("combobox", { name: "What it's for" }),
+  ).toBeDisabled();
+  await expect(
+    dialog.getByRole("combobox", { name: "What it's for" }),
+  ).toContainText("Choose a member first");
+  await shot(page, testInfo, "record payment before choosing a member");
+});
+
 // ---------------------------------------------------------------------------
 // Who owes what: download and copy
 // ---------------------------------------------------------------------------
@@ -241,11 +381,17 @@ async function addFeeFor(
   expect(r.ok, JSON.stringify(r)).toBe(true);
 }
 
+/** A payment toward this term's dues. */
 async function payFor(by: { id: string }, memberId: string, amount: string) {
   const r = await recordPayment(
     getDb(),
     { memberId: by.id },
-    { memberId, amount, paidOn: "2026-12-01" },
+    {
+      memberId,
+      charge: { kind: "dues", termId: THIS_TERM },
+      amount,
+      paidOn: "2026-12-01",
+    },
   );
   expect(r.ok, JSON.stringify(r)).toBe(true);
 }

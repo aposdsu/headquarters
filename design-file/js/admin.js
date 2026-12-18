@@ -385,7 +385,7 @@
     var tErr = st.noTreasurer && st.err ? 'Choose a position.' : null;
     var body = st.none ? U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' })
       : '<p class="set-lead ad-lead">The executive board is marked on its group, in <a href="#" data-go="groups">Groups and positions</a>.</p><div class="form ad-form">' +
-        U.field({ label: 'Treasurer', hint: 'This position manages dues and fees.', inp: st.noTreasurer ? { ph: 'Choose a position', select: true, style: w, state: tErr ? 'error' : '' } : { value: 'Treasurer', select: true, style: w }, err: tErr }) +
+        U.field({ label: 'Treasurer', hint: 'Whoever holds it this term is who members pay, and sees every budget.', inp: st.noTreasurer ? { ph: 'Choose a position', select: true, style: w, state: tErr ? 'error' : '' } : { value: 'Treasurer', select: true, style: w }, err: tErr }) +
         U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: st.president || 'Not chosen', select: true, style: w } }) +
         '<p class="t-small muted" style="margin-top:16px">These choices decide who sees every budget and who What I owe tells members to pay. A position keeps any permissions it was given. Change those in <a href="#" data-go="permissions">Permissions</a>.</p></div>';
     var done = 'rsm:' + R + ':overlay=|toast=Saved.';
@@ -393,13 +393,13 @@
     // Placeholder people: Diego Flores holds President; Grace Liu holds the position chosen before.
     var overlay = st.overlay === 'change' ? confirmIt(ctx, { title: 'Change the President?', green: true, go: 'Save changes', act: done,
       text: 'The Treasurer and the President see every budget, and the President can change who sees each one.',
-      extra: '<div style="margin-top:16px">' + U.box({ body: U.row({ title: '<b>Diego Flores</b> starts seeing every budget' }) + U.row({ title: '<b>Grace Liu</b> stops seeing every budget' }) }) + '</div>' }) : '';
+      extra: '<div style="margin-top:16px">' + U.box({ body: U.row({ title: '<b>Grace Liu</b> stops seeing every budget' }) + U.row({ title: '<b>Diego Flores</b> starts seeing every budget' }) }) + '</div>' }) : '';
     var fl = st.noTreasurer && !st.none ? U.flash('attention', 'No position is the Treasurer.', 'Choose one so What I owe tells members who to pay.') : null;
     return frame(ctx, CH, 'positions', 'Treasurer and President', body, { flash: fl, bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
   /* ================= Google connection ================= */
-  // st.send, st.cal, st.files: connected | broken | none | connecting ; st.flash: wrong | cancelled
+  // st.send, st.cal, st.files: connected | broken | wrong (connected as another account) | none | connecting ; st.flash: wrong | cancelled
   // The three accounts: [icon, name, address, what it's for, what waits while it's broken]
   var G_ACC = {
     send: ['mail', 'Sending account', SEND, 'Sends HQ’s emails and reads bounces.', '37 emails are waiting to go out.'],
@@ -409,11 +409,11 @@
   function gAccount(ctx, kind, state, ro) {
     var d = isD(ctx), acc = G_ACC[kind];
     var addr = acc[2], title = acc[1], what = acc[3];
-    var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), none: U.lbl('', 'Not connected'), connecting: '' }[state];
-    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : '';
-    var waiting = state === 'broken' ? '<div class="row-meta ad-bad">' + acc[4] + '</div>' : '';
+    var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), wrong: U.lbl('danger', 'Wrong account'), none: U.lbl('', 'Not connected'), connecting: '' }[state];
+    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : state === 'wrong' ? 'Connected as priya.raman@aposdsu.org, not ' + addr + '.' : '';
+    var waiting = state === 'broken' || state === 'wrong' ? '<div class="row-meta ad-bad">' + acc[4] + '</div>' : '';
     var gbtn = function (text, busy) { return '<button type="button" class="btn ' + (d ? 'md' : 'lg') + '"' + (busy ? ' disabled aria-busy="true"' : ' data-act="rs:ch-google:' + kind + ':connecting"') + '>' + (busy ? I('loader-circle', 16, 'spin') : window.GOOGLE_G) + '<span class="lt">' + text + '</span></button>'; };
-    var btn = ro ? '' : state === 'none' ? gbtn('Continue with Google') : state === 'connecting' ? gbtn('Connecting…', true) : state === 'broken' ? gbtn('Reconnect') : '';
+    var btn = ro ? '' : state === 'none' ? gbtn('Continue with Google') : state === 'connecting' ? gbtn('Connecting…', true) : state === 'broken' || state === 'wrong' ? gbtn('Reconnect') : '';
     var meta = '<div class="row-meta">' + addr + '</div>' + (ro ? '' : '<div class="row-meta">' + what + '</div>') + (line ? '<div class="row-meta">' + line + '</div>' : '') + waiting;
     if (d) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + title + '</div>' + meta + '</div><div class="ad-gright">' + label + btn + '</div></div>';
     // Phones and tablets: the state label on the first line, beside the account's name; the button under the text.
@@ -428,9 +428,9 @@
     return frame(ctx, CH, 'google', 'Google connection', body, { lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
   };
 
-  // The admins' warning, on every page. st.which: send | cal | files | both (sending and calendar) | two (the files account and one other) | all
+  // The admins' warning, on every page. st.which: send | cal | files | fileswrong | both (sending and calendar) | two (the files account and one other) | all
   function gWarn(which) {
-    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts.'] }[which || 'send'];
+    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off.'], fileswrong: ['HQ can’t upload files.', 'The files account is connected as the wrong Google account.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts.'] }[which || 'send'];
     // An admin warning is a banner under the page header, with no x: it stays until the connection is fixed (Components › Banner).
     return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1] + ' <a href="#" data-go="ch-google">Reconnect</a>');
   }

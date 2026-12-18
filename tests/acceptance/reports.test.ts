@@ -795,11 +795,17 @@ async function progressWorld(
     );
     expect(r.ok, JSON.stringify(r)).toBe(true);
   };
+  /** A payment toward the term's dues. */
   const pay = async (memberId: string, amount: string) => {
     const r = await duesActions.recordPayment(
       db,
       { memberId: treasurer.id },
-      { memberId, amount, paidOn: "2027-03-10" },
+      {
+        memberId,
+        charge: { kind: "dues", termId: term.id },
+        amount,
+        paidOn: "2027-03-10",
+      },
     );
     expect(r.ok, JSON.stringify(r)).toBe(true);
   };

@@ -1261,7 +1261,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 | Terms | Add the current term with its start and end dates. | Spring 2027 · current | Add a term | Terms |
 | Account types | The kinds of member you have, such as Potential New Member, Active and Alumni. | Potential New Member, Active, Alumni | Add account types | Account types |
 | Groups and positions | Your executive board, committees and the positions in each. | 6 groups · 24 positions | Add groups | Groups and positions |
-| Executive board and Treasurer | Choose which group is your executive board, and which position is the Treasurer. | Executive board · Treasurer | Choose them | A form page with three selects: "Executive board" (groups, hint "Members holding a position in this group are officers."), "Treasurer" (positions, hint "This position manages dues and fees.") and "President" (Optional; positions, hint "Whoever holds it this term sees every budget and can change who sees each one.") |
+| Executive board and Treasurer | Choose which group is your executive board, and which position is the Treasurer. | Executive board · Treasurer | Choose them | A form page with three selects: "Executive board" (groups, hint "Members holding a position in this group are officers."), "Treasurer" (positions, hint "Whoever holds it this term is who members pay, and sees every budget.") and "President" (Optional; positions, hint "Whoever holds it this term sees every budget and can change who sees each one.") |
 | Roles (Optional) | Look over the starting roles, such as Event organiser, and add your own. | 3 roles | Review roles | Permissions, on its Roles tab |
 | Invite members (Optional) | Invite people one at a time, or import a spreadsheet. | 68 invited | Invite members | Membership |
 
@@ -1285,7 +1285,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - **Finished:**
   - A success flash at the top of the page: "**Setup is finished.**", and on its second line "Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then."
   - Every step shows its check and summary, and still opens its page.
-  - The Finish section is replaced by one line in small `fg-muted`: "Changing a step later doesn't change anyone's permissions. Change those in Permissions." (the last word a link).
+  - The Finish section is replaced by one line in small `fg-muted`: "Changing a step later doesn't change anyone's permissions, but the Treasurer and President decide who sees every budget. Change permissions in Permissions." (the last word a link).
   - The home page box is gone.
 - **Loading:** the progress line and bar as skeletons, and the steps box with 7 skeleton rows. **Failed to load:** the page error flash.
 
@@ -1670,7 +1670,7 @@ Designed 2026-12-04. Members check in by scanning a QR code on the organiser's p
 - **The typed-code page** (`/check-in`, the address the organiser's check-in screen gives with the typed code): for members on a call, or anyone who can't scan. It doesn't know the event until the code is typed. Nothing in the menu links to it.
   - **Layout:** the check-in page's (the sign-in page's layout: no app shell, the 340px centred column, the 48px logo mark and a 24/32 heading). A member who isn't signed in signs in first, then lands back here, as on `/check-in/{code}`.
   - **To start:** the heading "Check in", the line "Type the code from the organiser's screen.", then the Code field (as Typing the code, focused) and a full-width green "Check in" ("Checking…" while HQ checks).
-  - **On Check in,** HQ finds the event whose check-in is open now and whose typed code is the one typed (the code before it still counts for 10 seconds, as with a scan). There's no location check, as with the code typed on the event page. The column then shows the result from the table above, for that event, with its "Back to the event": Checked in, Already checked in, Added and checked in, or Not signed up. Too far away, No location and Old code don't happen here, and a code from an event whose check-in has closed counts as a wrong code.
+  - **On Check in,** HQ finds the event whose check-in is open now and whose typed code is the one typed (the code before it still counts for 10 seconds, as with a scan). There's no location check, as with the code typed on the event page. The column then shows the result from the table above, for that event, with its "Back to the event": Checked in, Already checked in, Added and checked in, or Not signed up. Too far away, No location and Old code don't happen here, and a code from an event whose check-in has closed counts as a wrong code. So does the code of an event that doesn't offer the typed code: this page skips the location check, so the QR code of an event without the typed code (in a photo of it, say) never checks anyone in here.
   - **Errors,** under the field, which keeps what was typed, gets the error border and takes focus again:
     - fewer than 6 characters: "Type all 6 characters of the code.";
     - wrong or expired (an event has check-in open, but not with this code): "That code has expired. Type the one on the organiser's screen now.", as on the event page;
@@ -2480,10 +2480,10 @@ A group added later goes before Google connection. There is no group for renamin
 
 **Treasurer and President** (2026-12-17). Which positions HQ treats as the Treasurer and the President. HQ never decides it from a position's name. A form with the setup checklist's two position selects (same labels, hints and options), saved with the group's "Save changes" (Saving).
 - **Above the fields,** small `fg-muted`: "The executive board is marked on its group, in Groups and positions." ("Groups and positions" a link to it).
-- **"Treasurer"**, hint "This position manages dues and fees." Required: with none chosen, "Choose a position." on save.
+- **"Treasurer"**, hint "Whoever holds it this term is who members pay, and sees every budget." Required: with none chosen, "Choose a position." on save.
 - **"President"** (Optional), "Not chosen" first, hint "Whoever holds it this term sees every budget and can change who sees each one." Choosing "Not chosen" clears it, and budgets go back to the Treasurer and Manage the ledger.
 - **Under the fields,** small `fg-muted`: "These choices decide who sees every budget and who What I owe tells members to pay. A position keeps any permissions it was given. Change those in Permissions." (the last word a link).
-- **Saving a change to who sees every budget** (2026-12-17) shows who's affected first, as Changing the executive board does: "Save changes" opens the confirmation pattern, with a green button since nothing is deleted. "Change the President?" ("Change the Treasurer?", or "Change the Treasurer and President?" with both changed), "The Treasurer and the President see every budget, and the President can change who sees each one." The affected box has a row for each person whose access changes this term, those gaining it first: "**Diego Flores** starts seeing every budget", "**Grace Liu** stops seeing every budget". Anyone who still sees every budget another way (Manage the ledger, or holding the other position) isn't listed. Green "Save changes" ("Saving…") and "Cancel". With nobody gaining or losing it (the positions have no holders this term, or their holders have Manage the ledger), it saves without asking. Once setup is finished, the setup step's "Save" asks the same.
+- **Saving a change to who sees every budget** (2026-12-17) shows who's affected first, as Changing the executive board does: "Save changes" opens the confirmation pattern, with a green button since nothing is deleted. "Change the President?" ("Change the Treasurer?", or "Change the Treasurer and President?" with both changed), "The Treasurer and the President see every budget, and the President can change who sees each one." The affected box has a row for each person whose access changes this term, those losing it first, as on Changing the executive board: "**Grace Liu** stops seeing every budget", "**Diego Flores** starts seeing every budget". Anyone who still sees every budget another way (Manage the ledger, or holding the other position) isn't listed. Green "Save changes" ("Saving…") and "Cancel". With nobody gaining or losing it (the positions have no holders this term, or their holders have Manage the ledger), it saves without asking. Once setup is finished, the setup step's "Save" asks the same.
 - **No positions yet:** the attention flash "Add groups and positions first." with a "Groups and positions" link, in place of the form, and no "Save changes".
 - **A chosen position deleted:** its select shows "Choose a position" (Treasurer, then as No Treasurer chosen) or "Not chosen" (President) until another is chosen.
 - **No Treasurer chosen** (2026-12-17; before the setup step is done, or after the Treasurer's position is deleted in Groups and positions), while the chapter has positions: an attention flash above the fields, "No position is the Treasurer.", second line "Choose one so What I owe tells members who to pay." The Treasurer select shows "Choose a position". The group's summary line is "No Treasurer chosen" in `attention-fg`, as Calendars' problem summary is, whatever the President.
@@ -2615,6 +2615,7 @@ Designed 2026-12-04, following ADR 0006. A group in Chapter settings, for people
 | Connecting (back from Google) | | | the button disabled, "Connecting…" |
 | Connected | success "Connected" | "Connected Mar 2 by Priya Raman" | none |
 | Broken | danger "Disconnected" | "Google ended HQ's access on Mar 14 at 9:20 AM." then, in `danger-fg` 600, "37 emails are waiting to go out." (or "5 calendar changes are waiting.", or for the files account "Uploads to shared files are off.") | default "Reconnect" (Google's G) |
+| Wrong account (connected as another Google account) | danger "Wrong account" | "Connected as priya.raman@aposdsu.org, not files@app.aposdsu.org." then, in `danger-fg` 600, what stops, as for Broken ("Uploads to shared files are off.") | default "Reconnect" (Google's G), which signs in again as the right account |
 
 - **Flashes** above the box (16px), from Google's return:
   - the wrong account: danger, "You signed in as priya.raman@aposdsu.org. Sign in as notifications@app.aposdsu.org to connect the sending account.", with a "Try again" button;
@@ -2623,11 +2624,11 @@ Designed 2026-12-04, following ADR 0006. A group in Chapter settings, for people
 - **No green button.** Connecting is a default button with Google's G, as Google's branding asks.
 
 **The admins' warning** (Components › Banner): an attention banner under the page header, on every page, for everyone with "Manage HQ's Google connection", until it's reconnected. Not dismissible, and not shown on the Google connection page itself.
-- Sending account: "**HQ can't send email.** Google ended its access to the sending account. 37 emails are waiting." and a "Reconnect" link to the Google connection page.
-- Calendar account: "**HQ can't update calendars.** Google ended its access to the calendar account. 5 changes are waiting." and "Reconnect".
-- Files account: "**HQ can't upload files.** Google ended its access to the files account. Uploads to shared files are off." and "Reconnect".
+- Sending account: "**HQ can't send email.** Google ended its access to the sending account. 37 emails are waiting." and a "Reconnect" link to the Google connection page. Connected as the wrong account: "**HQ can't send email.** The sending account is connected as the wrong Google account. 37 emails are waiting." and "Reconnect".
+- Calendar account: "**HQ can't update calendars.** Google ended its access to the calendar account. 5 changes are waiting." and "Reconnect". Connected as the wrong account: "**HQ can't update calendars.** The calendar account is connected as the wrong Google account. 5 changes are waiting." and "Reconnect".
+- Files account: "**HQ can't upload files.** Google ended its access to the files account. Uploads to shared files are off." and "Reconnect". Connected as the wrong account: "**HQ can't upload files.** The files account is connected as the wrong Google account." and "Reconnect".
 - Sending and calendar accounts: "**HQ lost its Google connection.** Email and calendar changes are waiting until it's reconnected." and "Reconnect".
-- The files account with either of the others, or all three: "**HQ lost its Google connection.** Google ended its access to 2 of HQ's accounts." (or "to all 3 of HQ's accounts.") and "Reconnect".
+- The files account with either of the others, or all three: "**HQ lost its Google connection.** Google ended its access to 2 of HQ's accounts." (or "to all 3 of HQ's accounts.") and "Reconnect". When any of them is connected as the wrong account rather than disconnected, the line is "**HQ lost its Google connection.** 2 of HQ's accounts need reconnecting." (or "All 3 of HQ's accounts need reconnecting."). The sending and calendar accounts' line above keeps its words either way.
 
 **Don't**
 - Don't send the admins' warning by email. Email may be what's broken.
@@ -4078,7 +4079,7 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 | Variant | Words |
 |---|---|
 | success | On pace, Approved, Paid, Sent, Accepted, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Limit reached, Bad email, Bad status, Bad phone, Bad choice, Bad date, Missing name, Duplicate, Email bounces, Banner (an Urgent banner, on Manage announcements) |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Wrong account, Over budget, Runs out early, Limit reached, Bad email, Bad status, Bad phone, Bad choice, Bad date, Missing name, Duplicate, Email bounces, Banner (an Urgent banner, on Manage announcements) |
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Over the free limit, Not paid, To review, Clash, Missing fields, Important (an announcement), Banner (a Warning banner, on Manage announcements) |
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current, Public (a blog post), Featured (a blog post), Banner (a Notice banner, on Manage announcements) |
@@ -4687,7 +4688,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Attendance or credit changes | Credit added or removed by hand | `circle-check` | **Priya Raman** added **Service 2h**: Book drive. (Or "removed".) | Credit added: Service 2h | My progress, at that requirement |
 | Falling behind | A requirement turns Behind | `circle-alert` | You're behind on **Service**: 6h of the 10h 56m needed by now. | You're behind on Service | My progress, at that requirement |
 | Task added | With a due date | `list-checks` | New task: **Pay spring dues**, due Fri, Mar 19. | New task: Pay spring dues | The task |
-| Task added | Without a due date (tasks HQ adds, such as Submit attendance) | `list-checks` | New task: **Submit attendance for Beach cleanup at Mission Bay**. | New task: Submit attendance for Beach cleanup at Mission Bay | What the task opens (Requirements, credit and tasks › Tasks HQ adds) |
+| Task added | Without a due date, such as Submit attendance (the Close task sends no "New task" notice) | `list-checks` | New task: **Submit attendance for Beach cleanup at Mission Bay**. | New task: Submit attendance for Beach cleanup at Mission Bay | What the task opens (Requirements, credit and tasks › Tasks HQ adds) |
 | Task coming due | 3 days before it's due | `clock` | **Pay spring dues** is due in 3 days (Fri, Mar 19). | Pay spring dues is due Fri, Mar 19 | The task |
 | Task overdue | The day after it was due | `circle-alert` | **Fill out the PNM mentor form** was due Fri, Mar 12. | Overdue: Fill out the PNM mentor form | The task |
 | Form approved or sent back | Approved | `circle-check` | Your **Risk waiver** was approved. | Risk waiver approved | The task |
