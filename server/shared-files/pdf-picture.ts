@@ -13,11 +13,17 @@ export const PICTURE_WIDTH = 480;
 const MAX_HEIGHT_RATIO = 2;
 export const DRAW_TIMEOUT_MS = 15_000;
 
-/** Where PDF.js reads the fourteen standard fonts a PDF may use without embedding them. */
+/**
+ * Where PDF.js reads the fourteen standard fonts a PDF may use without
+ * embedding them. Looked up from the app's folder, not this file's: the
+ * browser tests load server code as CommonJS, where `import.meta` doesn't parse.
+ */
 function standardFonts(): string | undefined {
   try {
     const root = path.dirname(
-      createRequire(import.meta.url).resolve("pdfjs-dist/package.json"),
+      createRequire(path.join(process.cwd(), "package.json")).resolve(
+        "pdfjs-dist/package.json",
+      ),
     );
     return `${pathToFileURL(path.join(root, "standard_fonts")).href}/`;
   } catch {
