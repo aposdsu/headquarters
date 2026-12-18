@@ -759,13 +759,13 @@ export async function giveCredit(
  * comes when every part that isn't cancelled is closed and approved, to each
  * member who attended all of them: one row for each part's credit, from each
  * part they were approved for. An excused part counts as attended but gives
- * nothing of its own. Returns the members whose linked credit was taken
- * away.
+ * nothing of its own. Returns the linked credit taken away from members
+ * who no longer have it.
  */
 export async function recomputeLinkedCredit(
   tx: Database,
   linkId: string,
-): Promise<Set<string>> {
+): Promise<NewCredit[]> {
   await tx
     .select({ id: eventLinks.id })
     .from(eventLinks)
@@ -784,11 +784,14 @@ export async function recomputeLinkedCredit(
             ),
           ),
         )
-        .returning({ memberId: creditTable.memberId })
+        .returning({
+          memberId: creditTable.memberId,
+          requirementId: creditTable.requirementId,
+          amount: creditTable.amount,
+        })
     : [];
-  const lost = new Set(taken.map((t) => t.memberId));
   const counted = parts.filter((p) => !p.cancelledAt);
-  if (!counted.length || counted.some((p) => !p.closeApprovedAt)) return lost;
+  if (!counted.length || counted.some((p) => !p.closeApprovedAt)) return taken;
 
   const decided: { part: EventRow; decisions: DecisionRow[] }[] = [];
   for (const part of counted) {
@@ -817,6 +820,5 @@ export async function recomputeLinkedCredit(
       "linked",
     );
   }
-  for (const memberId of attendedEvery) lost.delete(memberId);
-  return lost;
+  return taken.filter((t) => !attendedEvery.has(t.memberId));
 }

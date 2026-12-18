@@ -25,6 +25,11 @@ import {
   storedFiles,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
+import {
+  amountOf,
+  tellAttendance,
+  tellCreditChanged,
+} from "../notifications/credit.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
@@ -278,6 +283,7 @@ export const closeEvent = defineAction({
     if (settings.chairCredit) await giveChairCredit(tx, closed);
     const approved = waiting ? 0 : await giveAttendanceCredit(tx, closed);
     if (waiting) await tellApprovers(tx, closed, actor.memberId);
+    else await tellAttendance(tx, closed, await onTheList(tx, closed.id));
 
     // Photos sent to check in are kept only until the event closes, the ones
     // whose check-in never went through included.
@@ -345,6 +351,7 @@ export const approveClose = defineAction({
       .where(eq(events.id, event.id))
       .returning();
     const count = await giveAttendanceCredit(tx, approved);
+    await tellAttendance(tx, approved, await onTheList(tx, approved.id));
     return { id: event.id, title: event.title, approved: count };
   },
   audit: (_input, event) => ({
@@ -376,7 +383,11 @@ export const reopenEvent = defineAction({
     const taken = await tx
       .delete(credits)
       .where(and(eq(credits.eventId, event.id), eq(credits.source, "event")))
-      .returning({ memberId: credits.memberId });
+      .returning({
+        memberId: credits.memberId,
+        requirementId: credits.requirementId,
+        amount: credits.amount,
+      });
     await tx
       .update(events)
       .set({
@@ -386,14 +397,38 @@ export const reopenEvent = defineAction({
         closeApprovedByMemberId: null,
       })
       .where(eq(events.id, event.id));
-    // A part open again means nobody has attended every part yet.
-    const lost = event.linkId
-      ? await recomputeLinkedCredit(tx, event.linkId)
-      : new Set<string>();
+    // A part open again means nobody has attended every part yet, so the
+    // set's linked credit goes too.
+    const removed = [
+      ...taken,
+      ...(event.linkId ? await recomputeLinkedCredit(tx, event.linkId) : []),
+    ];
+    // Before the close was approved nobody was told of any credit.
+    if (event.closeApprovedAt) {
+      for (const memberId of new Set(removed.map((t) => t.memberId))) {
+        const totals = new Map<string, number>();
+        for (const row of removed.filter((t) => t.memberId === memberId)) {
+          const total = totals.get(row.requirementId) ?? 0;
+          totals.set(row.requirementId, row.amount + total);
+        }
+        const amounts = [];
+        for (const [requirementId, amount] of totals) {
+          amounts.push(await amountOf(tx, requirementId, amount));
+        }
+        await tellCreditChanged(tx, {
+          key: `reopened:${event.id}:${event.closedAt.toISOString()}`,
+          memberId,
+          actorId: actor.memberId,
+          verb: "removed",
+          amounts,
+          why: event.title,
+        });
+      }
+    }
     return {
       id: event.id,
       title: event.title,
-      members: new Set([...taken.map((t) => t.memberId), ...lost]).size,
+      members: new Set(removed.map((r) => r.memberId)).size,
     };
   },
   audit: (_input, event) => ({

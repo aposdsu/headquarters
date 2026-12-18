@@ -11,6 +11,7 @@ import {
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { currentTerm } from "../requirements.ts";
+import { amountOf, tellCreditChanged } from "../notifications/credit.ts";
 import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
 
 // Credit added by hand: an officer with "Add credit by hand" adds or deletes
@@ -181,6 +182,14 @@ export const addCredit = defineAction({
       r.cap === null
         ? amount
         : Math.min(amount, Math.max(0, r.cap - handSoFar));
+    await tellCreditChanged(tx, {
+      key: `credit-added:${saved.id}`,
+      memberId: input.memberId,
+      actorId: actor.memberId,
+      verb: "added",
+      amounts: [await amountOf(tx, r.id, amount)],
+      why: input.note,
+    });
     return added(saved.id, amount, counted);
   },
   audit: (_input, added) =>
@@ -224,8 +233,21 @@ export const deleteCredit = defineAction({
           eq(credits.source, "hand"),
         ),
       )
-      .returning({ id: credits.id, memberId: credits.memberId });
+      .returning({
+        id: credits.id,
+        memberId: credits.memberId,
+        amount: credits.amount,
+        note: credits.note,
+      });
     if (!deleted) throw new NotFound("That credit in the current term");
+    await tellCreditChanged(tx, {
+      key: `credit-removed:${deleted.id}`,
+      memberId: deleted.memberId,
+      actorId: actor.memberId,
+      verb: "removed",
+      amounts: [await amountOf(tx, found.requirementId, deleted.amount)],
+      why: deleted.note ?? r.name,
+    });
     const memberName =
       (await loadMemberNames(tx, [deleted.memberId])).get(deleted.memberId)
         ?.name ?? "";
