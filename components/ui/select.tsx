@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
+import { Fragment } from "react";
 import { cn } from "@/lib/utils";
 import { fieldClass, type FieldControlProps } from "./field";
 import { TYPE } from "./type";
@@ -16,6 +17,8 @@ export type Option = {
   description?: string;
   /** Listed but can't be chosen yet. */
   disabled?: boolean;
+  /** A divider above it, setting it and those after it apart. */
+  dividerBefore?: boolean;
 };
 
 export function Select({
@@ -66,24 +69,30 @@ export function Select({
         >
           <SelectPrimitive.Viewport className="p-1">
             {options.map((o) => (
-              <SelectPrimitive.Item
-                key={o.value}
-                value={o.value}
-                disabled={o.disabled}
-                className="relative flex cursor-default rounded-md py-2 pr-3 pl-8 outline-none select-none data-[disabled]:text-fg-muted data-[highlighted]:bg-control-hover"
-              >
-                <SelectPrimitive.ItemIndicator className="absolute top-2.5 left-2">
-                  <Check aria-hidden className="size-4" />
-                </SelectPrimitive.ItemIndicator>
-                <span className="flex flex-col">
-                  <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
-                  {o.description && (
-                    <span className={cn("text-fg-muted", TYPE.small)}>
-                      {o.description}
-                    </span>
-                  )}
-                </span>
-              </SelectPrimitive.Item>
+              <Fragment key={o.value}>
+                {o.dividerBefore && (
+                  <SelectPrimitive.Separator className="-mx-1 my-1 h-px bg-border-muted" />
+                )}
+                <SelectPrimitive.Item
+                  value={o.value}
+                  disabled={o.disabled}
+                  className="relative flex cursor-default rounded-md py-2 pr-3 pl-8 outline-none select-none data-[disabled]:text-fg-muted data-[highlighted]:bg-control-hover"
+                >
+                  <SelectPrimitive.ItemIndicator className="absolute top-2.5 left-2">
+                    <Check aria-hidden className="size-4" />
+                  </SelectPrimitive.ItemIndicator>
+                  <span className="flex flex-col">
+                    <SelectPrimitive.ItemText>
+                      {o.label}
+                    </SelectPrimitive.ItemText>
+                    {o.description && (
+                      <span className={cn("text-fg-muted", TYPE.small)}>
+                        {o.description}
+                      </span>
+                    )}
+                  </span>
+                </SelectPrimitive.Item>
+              </Fragment>
             ))}
           </SelectPrimitive.Viewport>
         </SelectPrimitive.Content>
