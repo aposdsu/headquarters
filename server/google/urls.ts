@@ -31,10 +31,13 @@ export function googleScriptOrigins(env: Env = process.env): string {
     : "https://apis.google.com https://accounts.google.com https://www.gstatic.com";
 }
 
-/** The frames the file picker opens: Google's, or the fake Google's. */
+/**
+ * The frames the file picker opens and the file preview shows (Google's
+ * viewer for Drive files and PDFs): Google's, or the fake Google's.
+ */
 export function googleFrameOrigins(env: Env = process.env): string {
   const fake = fakeGoogle(env);
   return fake
     ? new URL(fake).origin
-    : "https://docs.google.com https://accounts.google.com";
+    : "https://docs.google.com https://drive.google.com https://accounts.google.com";
 }

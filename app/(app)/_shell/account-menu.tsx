@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
 import { cn } from "@/lib/utils";
 import { useShell } from "./nav";
 
@@ -37,6 +38,8 @@ export function useSignOut(onFail?: () => void) {
       });
       return;
     }
+    // The next sign-in is a new visit, so the news window may open again.
+    sessionStorage.removeItem(POPUPS_SHOWN_KEY);
     router.replace(systemAdmin ? "/system/sign-in" : "/");
     router.refresh();
   };

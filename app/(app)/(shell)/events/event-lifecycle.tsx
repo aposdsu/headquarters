@@ -7,6 +7,7 @@ import {
   Ellipsis,
   Paperclip,
   Trash2,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -19,12 +20,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
+import { AddGuestsDialog } from "./[id]/add-guests-dialog";
 import { cancel, describeCancel, describeDelete, remove } from "./actions";
 
 // Cancelling and deleting an event: each asks first what it changes, and a
@@ -387,9 +390,26 @@ function DeleteChanges({ info }: { info: DeleteInfo }) {
   );
 }
 
-/** The event page's More actions menu: Cancel event… and Delete event…. */
-export function MoreActions({ event }: { event: LifecycleEvent }) {
+/** What the Add guests dialog needs; null while the guests switch is off. */
+export type GuestsOffer = {
+  calendarName: string | null;
+  /** Spots under the attendance limit; null when there is no limit. */
+  spotsLeft: number | null;
+};
+
+/**
+ * The event page's More actions menu: Add guests, Cancel event… and Delete
+ * event….
+ */
+export function MoreActions({
+  event,
+  guests = null,
+}: {
+  event: LifecycleEvent;
+  guests?: GuestsOffer | null;
+}) {
   const { ask, busy, dialog } = useEventLifecycle(event);
+  const [adding, setAdding] = useState(false);
   return (
     <>
       {/* Not modal: a modal menu hides the rest of the page from screen readers. */}
@@ -401,6 +421,15 @@ export function MoreActions({ event }: { event: LifecycleEvent }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {guests && !event.cancelled && (
+            <>
+              <DropdownMenuItem onSelect={() => setAdding(true)}>
+                <UserPlus aria-hidden />
+                Add guests
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {!event.cancelled && (
             <DropdownMenuItem
               className="text-danger-fg [&_svg]:text-danger-fg"
@@ -420,6 +449,15 @@ export function MoreActions({ event }: { event: LifecycleEvent }) {
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog}
+      {guests && (
+        <AddGuestsDialog
+          open={adding}
+          onOpenChange={setAdding}
+          eventId={event.id}
+          calendarName={guests.calendarName}
+          spotsLeft={guests.spotsLeft}
+        />
+      )}
     </>
   );
 }
