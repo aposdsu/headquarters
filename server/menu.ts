@@ -113,6 +113,8 @@ type Entry = MenuItem & {
   /** Shown to an admin the system admin gave "Change feature switches". */
   switches?: true;
   feature?: Feature;
+  /** Also shown to someone who can see a budget, while budgets are on. */
+  orBudgets?: true;
   /** Left out while this feature is on: a stand-in for when it's off. */
   unless?: Feature;
 };
@@ -191,6 +193,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         icon: "banknote",
         anyOf: ["manage-dues-and-fees"],
         orWith: { anyOf: ["manage-the-ledger"], feature: "ledger" },
+        orBudgets: true,
         feature: "dues",
       },
       {
@@ -315,6 +318,8 @@ export type MenuAccess = {
   setupPending?: boolean;
   /** They can edit at least one calendar. */
   editsCalendars?: boolean;
+  /** There is a budget this member may see. */
+  seesBudgets?: boolean;
 };
 
 /**
@@ -343,7 +348,8 @@ export function buildMenu(
             (!!e.orEditor && !!access.editsCalendars) ||
             (!!e.orWith &&
               access.isOn(e.orWith.feature) &&
-              e.orWith.anyOf.some(access.can))),
+              e.orWith.anyOf.some(access.can)) ||
+            (!!e.orBudgets && access.isOn("ledger") && !!access.seesBudgets)),
       )
       .map(({ label, href, icon }) => ({ label, href, icon })),
   }));
@@ -493,7 +499,7 @@ const SETTINGS_FORMS: readonly Page[] = [
  */
 const WAY_BACK: readonly { from: string | RegExp; to: Page }[] = [
   {
-    from: "/members/import",
+    from: /^\/members\/(import|update)$/,
     to: { label: "Membership", href: "/members/manage" },
   },
   // Officers make and follow tasks from Manage requirements, not from the

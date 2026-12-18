@@ -37,6 +37,7 @@ import {
 } from "./calendars.ts";
 import { canSeeEvent } from "./events.ts";
 import { FEATURES, type Feature } from "./features/list.ts";
+import { seesAnyBudget } from "./budgets.ts";
 import { buildMenu, type MenuIcon } from "./menu.ts";
 import { termForToday } from "./terms.ts";
 import {
@@ -593,6 +594,7 @@ async function findPages(
     can: (p) => can(access, p),
     isOn: (f) => on.has(f),
     editsCalendars: on.has("events") && editsACalendar(access),
+    seesBudgets: on.has("ledger") && (await seesAnyBudget(db, access)),
   });
   const pages = [
     ...menu.flatMap((g) =>

@@ -38,15 +38,17 @@ export function AccountSide({
   const [changing, setChanging] = useState(false);
   return (
     <>
-      <div className={actionBar}>
-        <Button
-          variant="primary"
-          className={actionBarButton}
-          onClick={() => setPaying(true)}
-        >
-          Record payment
-        </Button>
-      </div>
+      {member.charges.length > 0 && (
+        <div className={actionBar}>
+          <Button
+            variant="primary"
+            className={actionBarButton}
+            onClick={() => setPaying(true)}
+          >
+            Record payment
+          </Button>
+        </div>
+      )}
       <dl
         aria-label="Account"
         className="rounded-md border border-border-default bg-canvas px-4 py-2"
