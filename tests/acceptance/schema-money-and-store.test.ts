@@ -85,12 +85,9 @@ describe("Payments for one charge", () => {
     params: [id],
   });
 
-  it("Confirm a payment with no charge is still accepted", async () => {
+  it("Confirm a payment with no charge can't be inserted", async () => {
     const { member } = await owing();
-    const row = await insert(c, "dues_payments", payment(member));
-    expect(row.dues_term_id).toBeNull();
-    expect(row.fee_id).toBeNull();
-    expect(row.late_fee_term_id).toBeNull();
+    expect(await tryInsert(c, "dues_payments", payment(member))).toBe(CHECK);
   });
 
   it("Confirm a payment can be for a term's dues, a fee or a late fee the member has", async () => {
