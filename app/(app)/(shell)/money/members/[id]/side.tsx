@@ -39,7 +39,7 @@ export function AccountSide({
   return (
     <>
       {member.charges.length > 0 && (
-        <div className={actionBar}>
+        <div data-bottom-bar className={actionBar}>
           <Button
             variant="primary"
             className={actionBarButton}
