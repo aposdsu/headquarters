@@ -355,7 +355,6 @@ export function BannerSection({
           poster={poster}
           execBoard={execBoard}
           text={shownText || "Banner text"}
-          readItHref="#"
           onClose={() => {}}
         />
       </Preview>

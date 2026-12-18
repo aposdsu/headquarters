@@ -3,10 +3,11 @@
 import { X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import {
+  useCallback,
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent,
 } from "react";
 import { toast } from "sonner";
 import {
@@ -85,10 +86,25 @@ function PopupWindow({
   const popup = shown[at]!;
   const several = shown.length > 1;
 
-  const go = (to: number) => {
-    setAt(Math.min(shown.length - 1, Math.max(0, to)));
-    body.current?.scrollTo({ top: 0 });
-  };
+  const step = useCallback(
+    (by: number) => {
+      setAt((i) => Math.min(shown.length - 1, Math.max(0, i + by)));
+      body.current?.scrollTo({ top: 0 });
+    },
+    [shown.length],
+  );
+
+  // The arrow keys page from anywhere in the window, including after a button
+  // that has just been disabled at the end of the list lost the focus.
+  useEffect(() => {
+    if (!open || !several) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "ArrowLeft") step(-1);
+      if (e.key === "ArrowRight") step(1);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, several, step]);
 
   async function close() {
     onOpenChange(false);
@@ -103,12 +119,6 @@ function PopupWindow({
     // Placeholder copy, not yet worded by the designer.
     toast.error("Couldn't save that you've seen the news. It may show again.");
   }
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (!several) return;
-    if (e.key === "ArrowLeft") go(at - 1);
-    if (e.key === "ArrowRight") go(at + 1);
-  };
 
   return (
     <Dialog.Root
@@ -126,7 +136,6 @@ function PopupWindow({
             e.preventDefault();
             title.current?.focus();
           }}
-          onKeyDown={onKeyDown}
           className={cn(
             "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-lg border border-border-default bg-canvas text-[15px] leading-[22px] shadow-overlay duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
             "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-[calc(50%+48px)] md:w-[min(560px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[560px] lg:text-sm lg:leading-5",
@@ -152,8 +161,8 @@ function PopupWindow({
                 ? {
                     at: at + 1,
                     of: shown.length,
-                    onPrevious: () => go(at - 1),
-                    onNext: () => go(at + 1),
+                    onPrevious: () => step(-1),
+                    onNext: () => step(1),
                   }
                 : undefined
             }

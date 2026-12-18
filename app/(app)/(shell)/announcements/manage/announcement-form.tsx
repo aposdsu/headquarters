@@ -171,10 +171,16 @@ export function AnnouncementForm({
   // "Show from" starts as now, on the quarter hour just gone.
   const today = chapterWhen(data.nowIso, data.timeZone);
   const startNow: When = { ...today, time: today.time - (today.time % 15) };
-  const savedWindow = (w: { from: string; until: string } | undefined) => ({
-    from: w ? chapterWhen(w.from, data.timeZone) : startNow,
-    until: w ? chapterWhen(w.until, data.timeZone) : null,
-  });
+  // A start left out when posting is the posting time, which the quarter-hour
+  // list can't show, so the form restores it on its quarter hour: the action
+  // moves it back up to when the announcement posted.
+  const savedWindow = (w: { from: string; until: string } | undefined) => {
+    const from = w ? chapterWhen(w.from, data.timeZone) : startNow;
+    return {
+      from: { ...from, time: from.time - (from.time % 15) },
+      until: w ? chapterWhen(w.until, data.timeZone) : null,
+    };
+  };
   const [banner, setBanner] = useState<BannerState>(() => ({
     on: Boolean(draft?.banner),
     text: draft?.banner?.text ?? "",

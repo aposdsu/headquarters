@@ -40,8 +40,8 @@ export function AnnouncementBannerStrip({
   poster: string;
   execBoard: boolean;
   text: string;
-  /** Where "Read it" goes: Announcements at this announcement. */
-  readItHref: string;
+  /** Where "Read it" goes: Announcements at this announcement. Left out, it's text only, as in the form's preview. */
+  readItHref?: string;
   /** With several banners live, which one this is and how to move. */
   position?: BannerPosition;
   onClose: () => void;
@@ -55,9 +55,13 @@ export function AnnouncementBannerStrip({
       onDismiss={onClose}
       paging={position && <Paging {...position} />}
       action={
-        <Link href={readItHref} className="font-medium text-link">
-          Read it
-        </Link>
+        readItHref ? (
+          <Link href={readItHref} className="font-medium text-link">
+            Read it
+          </Link>
+        ) : (
+          <span className="font-medium text-link">Read it</span>
+        )
       }
       className={className}
     >
