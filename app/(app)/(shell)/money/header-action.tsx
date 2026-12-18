@@ -70,7 +70,7 @@ export function HeaderAction({
         <PaymentDialog
           open={open}
           onOpenChange={setOpen}
-          members={members.filter((m) => m.owedCents > 0)}
+          members={members.filter((m) => m.charges.length > 0)}
           today={today}
         />
       ) : (
