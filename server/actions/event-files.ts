@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { eventFiles, events, storedFiles } from "../db/schema.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
-import { canEditEvent, getEvent } from "../events.ts";
+import { canEditEvent, getEvent, runsEvent } from "../events.ts";
 import { checkLinkToAdd, recheckLinkToAdd } from "../links/previews.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { removeStoredFile } from "../storage/files.ts";
@@ -45,7 +45,7 @@ export function withCheckedLinks<T>(action: Action<T>): Action<T> {
   };
 }
 
-/** The event, locked for the change, refusing anyone who may not edit it. */
+/** The event, locked for the change, refusing anyone who neither runs nor may edit it. */
 async function editable(tx: Database, actor: Actor, id: string) {
   await tx
     .select({ id: events.id })
@@ -54,7 +54,8 @@ async function editable(tx: Database, actor: Actor, id: string) {
     .for("update");
   const event = await getEvent(tx, id);
   if (!event) throw new NotFound("That event");
-  if (!canEditEvent(await loadAccess(tx, actor.memberId), event)) {
+  const access = await loadAccess(tx, actor.memberId);
+  if (!runsEvent(access, event) && !canEditEvent(access, event)) {
     throw new Forbidden();
   }
   return event;

@@ -50,10 +50,19 @@ describe("buildMenu", () => {
   });
 
   it("hides a page whose feature is off for the member", () => {
-    const officer = member(["create-events"], {
+    const editor = member([], {
+      editsCalendars: true,
       isOn: (f) => f !== "calendar-reading",
     });
-    expect(labels(officer)[2]).toEqual(["Officer", ["Closing queue"]]);
+    expect(labels(editor)[2]).toEqual(["Officer", ["Closing queue"]]);
+  });
+
+  it("shows Closing queue and Free time to a calendar's editors", () => {
+    expect(labels(member([], { editsCalendars: true }))[2]).toEqual([
+      "Officer",
+      ["Closing queue", "Free time"],
+    ]);
+    expect(labels(member())[2]?.[0]).not.toBe("Officer");
   });
 
   it("shows the Setup checklist to admins only", () => {

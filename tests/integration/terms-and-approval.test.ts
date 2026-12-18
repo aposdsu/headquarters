@@ -55,12 +55,12 @@ it("gives nothing from a grant that needs approval, until approvals exist", asyn
     .returning();
   await t.db
     .insert(rolePermissions)
-    .values({ roleId: role.id, permission: "create-events" });
+    .values({ roleId: role.id, permission: "edit-all-calendars" });
   await t.db.insert(grants).values({
     roleId: role.id,
     termId: term.id,
     memberId: member.id,
     needsApproval: true,
   });
-  expect(can(await loadAccess(t.db, member.id), "create-events")).toBe(false);
+  expect(can(await loadAccess(t.db, member.id), "edit-all-calendars")).toBe(false);
 });

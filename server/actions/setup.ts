@@ -32,8 +32,8 @@ import {
 import { markExecutiveBoard } from "./groups.ts";
 
 // The setup checklist's changes. Finishing adds roles and grants once, and
-// takes "Create events" from the starter Chair role: after that they're
-// ordinary ones, and HQ never puts back what an admin changes or removes.
+// saves the starter Chair role: after that they're ordinary ones, and HQ
+// never puts back what an admin changes or removes.
 
 // Both decide who gets permissions.
 const PERMISSION = "change-permissions";
@@ -102,9 +102,9 @@ async function newRole(
 /**
  * Saves which role is the starter Chair, granted to nobody, once. Every
  * database already has a role named "Chair", made by a migration, so that one
- * is taken, without "Create events": chairs edit events through calendars
- * instead. With none, it's made. Returns the role, or null when it was
- * already saved, even if an admin has since deleted it.
+ * is taken: chairs edit events through calendars instead. With none, it's
+ * made. Returns the role, or null when it was already saved, even if an admin
+ * has since deleted it.
  */
 async function saveChairRole(tx: Database): Promise<Named | null> {
   const [named] = await tx
@@ -120,17 +120,7 @@ async function saveChairRole(tx: Database): Promise<Named | null> {
     .onConflictDoNothing()
     .returning({ name: chapterSettings.name });
   if (!first) return null;
-  if (named) {
-    await tx
-      .delete(rolePermissions)
-      .where(
-        and(
-          eq(rolePermissions.roleId, id),
-          eq(rolePermissions.permission, "create-events"),
-        ),
-      );
-    return named;
-  }
+  if (named) return named;
   const made = await newRole(tx, "Chair", id);
   await tx.insert(rolePermissions).values(
     defaultPermissions("chair").map((permission) => ({

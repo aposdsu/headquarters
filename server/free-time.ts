@@ -28,7 +28,7 @@ import {
   type MemberGoogleDeps,
 } from "./google/member-calendar.ts";
 import { isOn } from "./features/check.ts";
-import { can, loadAccess } from "./permissions/check.ts";
+import { editsACalendar, loadAccess } from "./permissions/check.ts";
 import { termIncludingToday } from "./terms.ts";
 
 // The free-time heat map: for each half hour of
@@ -148,7 +148,7 @@ export type FreeTimeAnswer = {
  * How many of the chosen people are free in each half hour of a week, from
  * those who connected Google Calendar. Reads only what HQ
  * kept, never Google, and returns counts: no member and no event. Needs
- * "create events" and the `calendar-reading` switch. A connected member
+ * edit access to a calendar and the `calendar-reading` switch. A connected member
  * whose busy times haven't been read yet counts as free.
  */
 export async function getFreeTime(
@@ -173,7 +173,7 @@ export async function getFreeTime(
       },
     };
   }
-  if (!can(access, "create-events")) return { ok: false, error: "forbidden" };
+  if (!editsACalendar(access)) return { ok: false, error: "forbidden" };
 
   const input = parsed.data;
   const memberIds = await resolveAudience(db, input);

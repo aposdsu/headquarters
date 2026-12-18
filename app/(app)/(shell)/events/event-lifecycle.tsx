@@ -52,6 +52,8 @@ export type LifecycleEvent = {
   /** The event belongs to a series, so the dialogs ask which dates. */
   inSeries: boolean;
   cancelled: boolean;
+  /** It hasn't started, or the chapter lets an event be cancelled once it has. */
+  cancellable: boolean;
 };
 
 const list = (words: string[]) =>
@@ -254,7 +256,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
           }
         >
           <DeleteChanges info={deleteInfo} />
-          {!event.cancelled && (
+          {!event.cancelled && event.cancellable && (
             <div className="mt-4">
               <p className={cn("text-fg-muted", TYPE.small)}>
                 To keep it in HQ and email everyone signed up, cancel it
@@ -401,7 +403,7 @@ export function MoreActions({ event }: { event: LifecycleEvent }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {!event.cancelled && (
+          {!event.cancelled && event.cancellable && (
             <DropdownMenuItem
               className="text-danger-fg [&_svg]:text-danger-fg"
               onSelect={() => void ask("cancel")}
@@ -429,7 +431,7 @@ export function LifecycleButtons({ event }: { event: LifecycleEvent }) {
   const { ask, busy, dialog } = useEventLifecycle(event, `/events/${event.id}`);
   return (
     <>
-      {!event.cancelled && (
+      {!event.cancelled && event.cancellable && (
         <Button
           variant="danger-outline"
           busy={busy === "cancel"}

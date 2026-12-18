@@ -24,7 +24,7 @@ import {
 import { getMenuSettings } from "@/server/menu-settings";
 import { invitationsOpen } from "@/server/onboarding";
 import { newCount } from "@/server/notifications/read";
-import { can } from "@/server/permissions/check";
+import { can, editsACalendar } from "@/server/permissions/check";
 import { setupFinished } from "@/server/setup";
 import {
   memberChangesSwitches,
@@ -112,6 +112,7 @@ export async function loadShell(): Promise<Shell | null> {
         isAdmin: access.isAdmin,
         can: (p) => can(access, p),
         isOn: (f) => on.has(f),
+        editsCalendars: editsACalendar(access),
         canSeeSystemPage:
           access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
         canChangeSwitches:

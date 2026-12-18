@@ -22,11 +22,11 @@ export const changeChapterSettings = defineAction({
   run: async ({ tx, input }) => {
     const entries = Object.entries(input) as [
       ChapterSettingName,
-      string | null,
+      string | boolean | null,
     ][];
     const cleared = entries.filter(([, v]) => v === null).map(([k]) => k);
     const saved = entries.flatMap(([name, value]) =>
-      value === null ? [] : [{ name, value }],
+      value === null ? [] : [{ name, value: String(value) }],
     );
     if (cleared.length) {
       await tx

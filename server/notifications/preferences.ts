@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { eventChairs, events, notificationChoices } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
-import { can, type Access } from "../permissions/check.ts";
+import { can, editsACalendar, type Access } from "../permissions/check.ts";
 import {
   CHANNELS,
   SETTING_KINDS,
@@ -103,9 +103,9 @@ export async function shownKinds(
     if (k.feature && !featureOn[k.feature]) return false;
     if (!k.permission || can(access, k.permission)) return true;
     // Whoever can close an event: also its organiser and chairs, and anyone
-    // who creates events, since they organise them.
+    // who can edit a calendar, since they organise its events.
     return (
-      k.id === "event-to-close" && (runsAnEvent || can(access, "create-events"))
+      k.id === "event-to-close" && (runsAnEvent || editsACalendar(access))
     );
   }).map((k) => k.id);
 }

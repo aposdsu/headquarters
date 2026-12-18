@@ -5,6 +5,7 @@ import type { Database } from "../db/index.ts";
 import {
   accountTypes,
   admins,
+  calendarEditors,
   grants,
   groups,
   memberAccountTypes,
@@ -55,6 +56,15 @@ export type Access = {
   accountTypeIds: string[];
   permissions: Map<Permission, Source[]>;
   /**
+   * Roles granted this term to them or to a group, position or account type
+   * of theirs, whatever the roles hold: a calendar's editors can be a role.
+   */
+  roleIds: string[];
+  /** Calendars whose editors include them, by role, group, position or name. */
+  editsCalendarIds: ReadonlySet<string>;
+  /** The chapter lets an event's organiser and chairs change, cancel and delete it. */
+  chairsCanEdit: boolean;
+  /**
    * What an override on a position they hold takes away, with the override.
    * It beats every role and grant, so these aren't in `permissions`. Admins
    * keep everything, so theirs is always empty.
@@ -76,7 +86,8 @@ export async function loadAccess(
   db: Database,
   memberId: string,
 ): Promise<Access> {
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const settings = await getChapterSettings(db);
+  const today = chapterToday(settings.timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
 
   const [admin, held, accountType] = await Promise.all([
@@ -156,8 +167,23 @@ export async function loadAccess(
     .from(grants)
     .innerJoin(terms, eq(terms.id, grants.termId))
     .innerJoin(roles, eq(roles.id, grants.roleId))
-    .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+    // A role holding no permission still makes its holders a calendar's editors.
+    .leftJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
     .where(and(termToday, eq(grants.needsApproval, false), or(...reaches)));
+  const roleIds = unique(granted.map((g) => g.roleId));
+
+  const editorReaches: SQL[] = [eq(calendarEditors.memberId, memberId)];
+  if (roleIds.length) editorReaches.push(inArray(calendarEditors.roleId, roleIds));
+  if (groupIds.length) {
+    editorReaches.push(inArray(calendarEditors.groupId, groupIds));
+  }
+  if (positionIds.length) {
+    editorReaches.push(inArray(calendarEditors.positionId, positionIds));
+  }
+  const editing = await db
+    .select({ calendarId: calendarEditors.calendarId })
+    .from(calendarEditors)
+    .where(or(...editorReaches));
 
   const permissions = new Map<Permission, Source[]>();
   const add = (permission: Permission, source: Source) =>
@@ -171,7 +197,7 @@ export async function loadAccess(
   }
   for (const g of granted) {
     // A name dropped from the list in code no longer means anything.
-    if (!isPermission(g.permission)) continue;
+    if (!g.permission || !isPermission(g.permission)) continue;
     const base = { roleId: g.roleId, roleName: g.roleName, termId: g.termId };
     if (g.groupId)
       add(g.permission, { kind: "group", ...base, groupId: g.groupId });
@@ -220,6 +246,9 @@ export async function loadAccess(
     accountTypeId,
     accountTypeIds,
     permissions,
+    roleIds,
+    editsCalendarIds: new Set(editing.map((e) => e.calendarId)),
+    chairsCanEdit: settings.chairsCanEditEvents,
     takenAway,
   };
 }
@@ -247,6 +276,26 @@ async function withBuiltOn(db: Database, id: string): Promise<string[]> {
 /** Whether the member may take an action that needs this permission. */
 export function can(access: Access, permission: Permission): boolean {
   return access.permissions.has(permission);
+}
+
+/**
+ * Whether they may create, change, cancel and delete the calendar's events
+ * and choose its editors. An event on no calendar (no main requirement and
+ * none picked) is left to whoever has Edit all calendars.
+ */
+export function canEditCalendar(
+  access: Access,
+  calendarId: string | null,
+): boolean {
+  return (
+    can(access, "edit-all-calendars") ||
+    (calendarId !== null && access.editsCalendarIds.has(calendarId))
+  );
+}
+
+/** Whether they can edit at least one calendar, and so may make events. */
+export function editsACalendar(access: Access): boolean {
+  return can(access, "edit-all-calendars") || access.editsCalendarIds.size > 0;
 }
 
 /** Every permission the member has, in HQ's list order, with where each comes from. */

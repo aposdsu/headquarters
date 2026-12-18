@@ -46,6 +46,7 @@ import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import {
   canEditEvent,
+  runsEvent,
   canSeeEvent,
   descriptionForReading,
   getEvent,
@@ -93,8 +94,8 @@ import { VolunteerButton } from "./volunteer-button";
 // An event's page: who runs it, what it gives, when and where, what it's
 // about, and who's signed up. Members sign up, with a note if they like, and
 // cancel while sign-ups are open; after it ends, those on the list send their
-// attendance until it's closed. Organisers, chairs and anyone who can
-// create events get Edit event and copy everyone's emails or phone numbers;
+// attendance until it's closed. Whoever can edit the event gets Edit event,
+// and they, the organiser and chairs copy everyone's emails or phone numbers;
 // a member gets Volunteer to chair while there's room. Files and photos come
 // later.
 export const instant = false;
@@ -116,9 +117,12 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     ...event.driverCredit,
   ];
   const listed = event.signUps.map((s) => s.memberId);
+  // Editing (Edit event, Cancel, Delete) follows the calendar; the organiser
+  // and chairs always run it: its contacts, files and check-in.
   const editable = canEditEvent(access, event);
+  const manages = editable || runsEvent(access, event);
   const [
-    { timeZone },
+    { timeZone, cancelAfterStart },
     names,
     requirements,
     description,
@@ -144,7 +148,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     loadPhotoUrls(db, listed, "small"),
     // Only the organisers copy contacts, so only they load them, and only
     // the ones each member lets them see.
-    editable && event.signedUpIds.length > 0
+    manages && event.signedUpIds.length > 0
       ? signUpContacts(db, access, event.signedUpIds)
       : { emails: [], phones: [] },
     event.seriesId ? seriesSummary(db, event.seriesId) : null,
@@ -318,6 +322,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             day: time(event.starts, "EEE, MMM d"),
             inSeries: event.seriesId !== null,
             cancelled: event.cancelled !== null,
+            cancellable: cancelAfterStart || now() < event.starts,
           }}
         />
       )}
@@ -472,12 +477,12 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             names={names}
             photos={photos}
             viewer={access.memberId}
-            editable={editable}
+            editable={manages}
             contacts={contacts}
           />
           <FilesSection
             eventId={event.id}
-            editable={editable}
+            editable={manages}
             started={now() >= event.starts}
           />
         </div>

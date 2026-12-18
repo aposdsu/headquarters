@@ -202,7 +202,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
 /**
  * The roles finishing makes, and who each is given to. Admins have every
  * permission already, and the starter Event organiser role already holds
- * "Create events", so neither gets anything here. Finishing also saves the
+ * "Edit all calendars", so neither gets anything here. Finishing also saves the
  * starter Chair role, which it grants to nobody.
  */
 export const STARTING_ROLES: readonly {
@@ -231,7 +231,7 @@ const NAMED_FIRST: Permission[] = [
   "delete-an-account",
   "set-requirements",
   "create-tasks",
-  "create-events",
+  "edit-all-calendars",
   "manage-shared-files",
   "download-csvs",
 ];
@@ -269,7 +269,11 @@ export function startingGrants(chosen: {
         ),
       ),
     },
-    { name: "Event organiser", kind: "Starting role", what: "Create events" },
+    {
+      name: "Event organiser",
+      kind: "Starting role",
+      what: inWords(defaultPermissions("event-organiser")),
+    },
     {
       name: chosen.treasurer?.name ?? "Treasurer",
       kind: "Position",
