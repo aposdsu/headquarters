@@ -105,6 +105,7 @@ test("Confirm an officer downloads HQ's member list, fixes it in a spreadsheet a
     email: `ben-${t}@example.test`,
   });
   const ann = await makeMember({
+    firstName: "Ann",
     lastName: `Archer${t}`,
     email: `ann-${t}@example.test`,
   });
@@ -175,8 +176,12 @@ test("Confirm an officer downloads HQ's member list, fixes it in a spreadsheet a
   );
   expect(
     (await memberWithName("Pat", `Archer${t}`)).length,
-    "names are left alone",
+    "the file's name is not used",
   ).toBe(0);
+  expect(
+    (await memberWithName("Ann", `Archer${t}`)).length,
+    "Ann keeps her own name",
+  ).toBe(1);
   expect(
     (await queuedKindsFor(nia.id)).length,
     "Nia's invitation is queued",
