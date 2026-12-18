@@ -32,7 +32,9 @@ const AFTER = new Date("2027-12-20T00:00:00Z");
 
 const words = (html: string) =>
   html
-    .replace(/<[^>]*>/g, "")
+    // The text between the tags.
+    .split(/<[^>]*>/)
+    .join("")
     .replaceAll("&#x27;", "'")
     .replace(/\s+/g, " ")
     .trim();
