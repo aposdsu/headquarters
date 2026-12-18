@@ -16,15 +16,18 @@ import {
   CHAIR_ROW,
   FINISHED_ROW,
   leaders,
+  PRESIDENT_ROW,
   setupFinished,
   setupProgress,
   STARTING_ROLES,
   TREASURER_ROW,
   type Named,
 } from "../setup.ts";
+import { budgetAccessChanges } from "../budgets.ts";
 import { termForToday } from "../terms.ts";
 import {
   defineAction,
+  defineRead,
   defineSystemAction,
   InvalidInput,
   NotFound,
@@ -39,13 +42,53 @@ import { markExecutiveBoard } from "./groups.ts";
 const PERMISSION = "change-permissions";
 const FEATURE = "chapter-setup";
 
-/** Marks the executive board and remembers which position is the Treasurer. */
+const treasurerId = z.uuid({ error: "Choose a position." });
+const presidentId = z.uuid({ error: "Choose a position." }).nullable();
+
+/** A position the chapter still has, by id. */
+async function livePosition(tx: Database, id: string): Promise<Named> {
+  const [position] = await tx
+    .select({ id: positions.id, name: positions.name })
+    .from(positions)
+    .where(and(eq(positions.id, id), isNull(positions.deletedAt)));
+  if (!position) throw new NotFound("That position");
+  return position;
+}
+
+async function saveSetting(tx: Database, name: string, value: string) {
+  await tx
+    .insert(chapterSettings)
+    .values({ name, value })
+    .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
+}
+
+/** Saves the Treasurer's position and the President's: null clears the President, undefined leaves it. */
+async function savePositions(
+  tx: Database,
+  treasurer: string,
+  president: string | null | undefined,
+): Promise<string> {
+  const names = [(await livePosition(tx, treasurer)).name];
+  await saveSetting(tx, TREASURER_ROW, treasurer);
+  if (president) {
+    names.push((await livePosition(tx, president)).name);
+    await saveSetting(tx, PRESIDENT_ROW, president);
+  } else if (president === null) {
+    await tx
+      .delete(chapterSettings)
+      .where(eq(chapterSettings.name, PRESIDENT_ROW));
+  }
+  return names.join(" · ");
+}
+
+/** Marks the executive board and remembers which positions are the Treasurer and President. */
 export const chooseLeaders = defineAction({
   name: "setup.choose-leaders",
   input: z
     .object({
       groupId: z.uuid({ error: "Choose a group." }),
-      positionId: z.uuid({ error: "Choose a position." }),
+      positionId: treasurerId,
+      presidentPositionId: presidentId.optional(),
     })
     .strict(),
   permission: PERMISSION,
@@ -57,29 +100,64 @@ export const chooseLeaders = defineAction({
       .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
       .for("update");
     if (!group) throw new NotFound("That group");
-    const [position] = await tx
-      .select({ id: positions.id, name: positions.name })
-      .from(positions)
-      .where(
-        and(eq(positions.id, input.positionId), isNull(positions.deletedAt)),
-      );
-    if (!position) throw new NotFound("That position");
     await markExecutiveBoard(tx, group.id);
-    await tx
-      .insert(chapterSettings)
-      .values({ name: TREASURER_ROW, value: position.id })
-      .onConflictDoUpdate({
-        target: chapterSettings.name,
-        set: { value: position.id },
-      });
-    return { name: `${group.name} · ${position.name}` };
+    const chosen = await savePositions(
+      tx,
+      input.positionId,
+      input.presidentPositionId,
+    );
+    return { name: `${group.name} · ${chosen}` };
   },
-  audit: (_input, chosen) => ({
-    summary: "Chose the executive board and Treasurer",
+  audit: (input, chosen) => ({
+    summary:
+      input.presidentPositionId === undefined
+        ? "Chose the executive board and Treasurer"
+        : "Chose the executive board, Treasurer and President",
     recordType: "chapter-settings",
     recordId: "chapter",
     recordName: chosen.name,
   }),
+});
+
+/** The Treasurer and President group in Chapter settings. */
+export const choosePositions = defineAction({
+  name: "setup.choose-positions",
+  input: z
+    .object({ positionId: treasurerId, presidentPositionId: presidentId })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => ({
+    name: await savePositions(tx, input.positionId, input.presidentPositionId),
+  }),
+  audit: (_input, chosen) => ({
+    summary: "Chose the Treasurer and President",
+    recordType: "chapter-settings",
+    recordId: "chapter",
+    recordName: chosen.name,
+  }),
+});
+
+/** Who saving these choices would stop or start seeing every budget, to confirm first. */
+export const previewPositions = defineRead({
+  input: z
+    .object({
+      positionId: treasurerId,
+      presidentPositionId: presidentId.optional(),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ db, input }) => {
+    const { president } = await leaders(db);
+    return budgetAccessChanges(db, {
+      treasurerPositionId: input.positionId,
+      presidentPositionId:
+        input.presidentPositionId === undefined
+          ? (president?.id ?? null)
+          : input.presidentPositionId,
+    });
+  },
 });
 
 /** A new role under this name, or "name 2" when the chapter already has one: its roles are never changed. */

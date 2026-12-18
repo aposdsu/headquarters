@@ -5,6 +5,7 @@ import { getDb } from "../../server/db/index.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import {
   holdSetupState,
+  savedPosition,
   unfinishSetup,
   type Unfinished,
 } from "./setup-checklist-helpers";
@@ -208,7 +209,10 @@ test("Confirm following a step's button and completing it ticks the step off and
     shown(page, "Members holding a position in this group are officers."),
   ).toBeVisible();
   await expect(
-    shown(page, "This position manages dues and fees."),
+    shown(
+      page,
+      "Whoever holds it this term is who members pay, and sees every budget.",
+    ),
   ).toBeVisible();
 
   const choose = async (label: RegExp, option: string) => {
@@ -292,7 +296,10 @@ test("Confirm finishing setup asks first with the permissions it gives, then sho
   await expect(shown(page, "All done")).toBeVisible();
   await expect(finishButton(page)).toHaveCount(0);
   await expect(
-    shown(page, /Changing a step later doesn't change anyone's permissions\./),
+    shown(
+      page,
+      /Changing a step later doesn't change anyone's permissions, but the Treasurer and President decide who sees every budget\./,
+    ),
   ).toBeVisible();
   await expect(
     main(page).getByRole("link", { name: "Permissions", exact: true }),
@@ -371,4 +378,46 @@ test("Confirm someone who isn't an admin sees no setup box and no permission for
   } finally {
     await $client.query("delete from roles where id = $1", [role.id]);
   }
+});
+
+test("Confirm setup asks which position is the President beside the Treasurer, as an optional choice, and saves it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const name = `Chief ${tag()}`;
+  const { rows } = await getDb().$client.query(
+    `insert into positions (group_id, name)
+       select group_id, $2 from positions where id = $1 returning id`,
+    [chapter!.position.id, name],
+  );
+  const chiefId = (rows as { id: string }[])[0]!.id;
+
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup/leaders");
+  const select = (label: RegExp) => page.getByRole("combobox", { name: label });
+  const president = select(/^President/);
+  await expect(president).toBeVisible();
+  await expect(main(page).getByText("Optional").first()).toBeVisible();
+  await expect(president.locator("option").first()).toHaveText("Not chosen");
+  await expect(president.locator("option:checked")).toHaveText("Not chosen");
+  await expect(
+    shown(
+      page,
+      "Whoever holds it this term sees every budget and can change who sees each one.",
+    ),
+  ).toBeVisible();
+
+  const board = await select(/Executive board/)
+    .locator("option", { hasText: "Executive Board" })
+    .getAttribute("value");
+  await select(/Executive board/).selectOption(board!);
+  await select(/^Treasurer/).selectOption(chapter!.position.id);
+  await president.selectOption(chiefId);
+  await shot(page, testInfo, "leaders-form-president");
+  await press(page.getByRole("button", { name: /^Save/ }));
+  await expect.poll(() => savedPosition("presidentPositionId")).toBe(chiefId);
+  expect(await savedPosition("treasurerPositionId")).toBe(chapter!.position.id);
+
+  await page.goto("/setup/leaders");
+  await expect(president.locator("option:checked")).toHaveText(name);
 });

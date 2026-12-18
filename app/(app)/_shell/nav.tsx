@@ -91,6 +91,8 @@ export function useCurrentHref(): string | null {
   const all = useShell()
     .menu.flatMap((g) => g.items)
     .map((i) => i.href);
+  // The system admin's Help is below System's address but isn't System.
+  if (pathname === "/system/help") return null;
   // Membership's other pages aren't below its address, but they are part of
   // it, not of Members.
   const path =
