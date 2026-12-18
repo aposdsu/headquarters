@@ -1,0 +1,450 @@
+import { randomUUID } from "node:crypto";
+import type { Browser, Locator, Page } from "@playwright/test";
+import { and, eq } from "drizzle-orm";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { getDb } from "../../server/db/index.ts";
+import {
+  eventSignUps,
+  eventWaitlist,
+  notifications,
+} from "../../server/db/schema.ts";
+import {
+  cancelEventSignUp,
+  createEvent,
+  signUpForEvent,
+} from "../../server/actions/events.ts";
+import * as eventActions from "../../server/actions/events.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
+import { execMemberId } from "./events-helpers";
+import { makeMember } from "./roster-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
+
+// The waiting list, screens: joining the waiting list of a full event, being
+// on it, moving in, a spot held for the member, and the organiser changing the
+// list. Server rules (holds, waking hours, order, the switch) are in
+// waiting-list.test.ts; the chapter setting and the choice it adds to the
+// dialog are in waiting-list.alone.spec.ts; with the switch off,
+// waiting-list.switches-off.spec.ts.
+//
+// SHARED STATE: every test makes its own event (a title with its own tag, 2
+// spots) and its own members; the seeded executive board member is only the
+// person who can edit them. The chapter setting "ask me first" stays off here:
+// the tests that turn it on are in the .alone file.
+//
+// What the tests expect that the design gives no exact accessible name for:
+// - the dialog (a sheet on phones) is a role "dialog" named "Join waiting list",
+//   its confirming button is also named "Join waiting list";
+// - "Add people" opens a role "dialog" named "Add people" with a combobox named
+//   "Search members" whose options are the members' names, and a confirming
+//   button named "Add 1 person" or "Add 2 people";
+// - on each member row of the sign-up list the "…" button is named
+//   "More for <first name> <last name>", its menu item "Take off the list…", and
+//   the confirmation is a dialog titled "Take <name> off the list?" with the
+//   buttons "Take off list" and "Cancel";
+// - toasts are found by their words.
+
+needsDatabase();
+
+// The waiting-list actions don't exist yet, so they are read off the module
+// instead of imported by name, which would stop the type check before the code
+// is written.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { joinWaitlist } = eventActions as any as {
+  joinWaitlist: (
+    db: ReturnType<typeof getDb>,
+    actor: { memberId: string },
+    input: { eventId: string; askFirst: boolean },
+  ) => Promise<{ ok: boolean }>;
+};
+
+const tag = () => randomUUID().replace(/-/g, "").slice(0, 8);
+const MAIN = (page: Page) => page.getByRole("main");
+const visible = (l: Locator) => l.filter({ visible: true }).first();
+const dialog = (page: Page, name: string | RegExp) =>
+  page.getByRole("dialog", { name });
+
+/** A 2030 event with 2 spots and nobody signed up, made by the executive board member. */
+async function makeLimitedEvent(limit = 2) {
+  const t = tag();
+  const db = getDb();
+  const actor = { memberId: await execMemberId() };
+  const requirement = await createRequirement(db, actor, {
+    name: `Service ${t}`,
+    kind: "hours",
+  });
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const made = await createEvent(db, actor, {
+    title: `Waiting ${t}`,
+    starts: "2030-03-02T14:00",
+    ends: "2030-03-02T16:00",
+    attendanceLimit: limit,
+    attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  return { id: made.data.id as string, title: `Waiting ${t}`, t };
+}
+
+async function people(t: string, count: number, prefix = "Wl") {
+  return Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      makeMember({ lastName: `${prefix}${t}${i}` }),
+    ),
+  );
+}
+
+async function signUpAll(eventId: string, memberIds: string[]) {
+  for (const memberId of memberIds) {
+    const r = await signUpForEvent(getDb(), { memberId }, { id: eventId });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+  }
+}
+
+/** A full event: its spots taken by new members. Returns them. */
+async function fullEvent(limit = 2) {
+  const ev = await makeLimitedEvent(limit);
+  const holders = await people(ev.t, limit, "Holder");
+  await signUpAll(
+    ev.id,
+    holders.map((h) => h.id),
+  );
+  return { ...ev, holders };
+}
+
+/** Puts members on the waiting list through the real action, one after the other. */
+async function waitList(eventId: string, memberIds: string[]) {
+  for (const memberId of memberIds) {
+    const r = await joinWaitlist(
+      getDb(),
+      { memberId },
+      { eventId, askFirst: false },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r));
+  }
+}
+
+async function asNewMember(browser: Browser, lastName: string) {
+  const member = await makeMember({ lastName, signIn: true });
+  const context = await browser.newContext();
+  await signIn(context, member.email);
+  return { member, context, page: await context.newPage() };
+}
+
+const waitingIds = async (eventId: string) =>
+  (
+    await getDb()
+      .select({ memberId: eventWaitlist.memberId })
+      .from(eventWaitlist)
+      .where(eq(eventWaitlist.eventId, eventId))
+      .orderBy(eventWaitlist.joinedAt)
+  ).map((r) => r.memberId);
+
+const activeIds = async (eventId: string) =>
+  (
+    await getDb()
+      .select({
+        memberId: eventSignUps.memberId,
+        cancelledAt: eventSignUps.cancelledAt,
+      })
+      .from(eventSignUps)
+      .where(eq(eventSignUps.eventId, eventId))
+  )
+    .filter((r) => r.cancelledAt === null)
+    .map((r) => r.memberId);
+
+test("Confirm a member of a full event sees how many are waiting, joins the waiting list from a dialog that gives their place and no choice, then sees their place with a way to leave", async ({
+  browser,
+}, testInfo) => {
+  const ev = await fullEvent(2);
+  const [early] = await people(ev.t, 1, "Early");
+  await waitList(ev.id, [early!.id]);
+  const me = await asNewMember(browser, `Joiner${ev.t}`);
+  try {
+    const page = me.page;
+    await page.goto(`/events/${ev.id}`);
+    await expect(
+      visible(page.getByText("2 of 2 signed up · 1 waiting")),
+    ).toBeVisible();
+    await expect(
+      control(page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "full-event-join-waiting-list");
+
+    await click(visible(control(page, "Join waiting list")));
+    const d = dialog(page, "Join waiting list");
+    await expect(d).toBeVisible();
+    await expect(d.getByText("You'd be 2nd in line.")).toBeVisible();
+    await expect(
+      d.getByText(
+        "When a spot opens, you get it at once and HQ tells you. If you can't go anymore, leave the waiting list.",
+      ),
+    ).toBeVisible();
+    // The chapter hasn't let members choose, so there is nothing to choose.
+    await expect(d.getByRole("radio")).toHaveCount(0);
+    await expect(d.getByText("Ask me first")).toHaveCount(0);
+    await shot(page, testInfo, "join-waiting-list-dialog");
+
+    await click(d.getByRole("button", { name: "Join waiting list" }));
+    await expect(page.getByText("You're 2nd in line.").first()).toBeVisible();
+    await expect(d).toHaveCount(0);
+    await expect(
+      visible(page.getByText(/^You're 2nd (in line|on the waiting list)$/)),
+    ).toBeVisible();
+    await expect(visible(control(page, "Leave waiting list"))).toBeVisible();
+    if (!isPhone(page)) {
+      await expect(
+        page.getByText("You get the next spot at once.", { exact: true }),
+      ).toBeVisible();
+    }
+    expect(await waitingIds(ev.id)).toEqual([early!.id, me.member.id]);
+    await shot(page, testInfo, "on-the-waiting-list");
+
+    await click(visible(control(page, "Leave waiting list")));
+    await expect(visible(control(page, "Join waiting list"))).toBeVisible();
+    expect(await waitingIds(ev.id)).toEqual([early!.id]);
+  } finally {
+    await me.context.close();
+  }
+});
+
+test("Confirm an event with spots left offers Sign up and no waiting list", async ({
+  browser,
+}) => {
+  const ev = await makeLimitedEvent(3);
+  const me = await asNewMember(browser, `Roomy${ev.t}`);
+  try {
+    await me.page.goto(`/events/${ev.id}`);
+    await expect(visible(control(me.page, "Sign up"))).toBeVisible();
+    await expect(
+      control(me.page, "Join waiting list").filter({ visible: true }),
+    ).toHaveCount(0);
+  } finally {
+    await me.context.close();
+  }
+});
+
+test("Confirm a member waiting is moved in and told at once when a member cancels, and the event page then says they're signed up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await fullEvent(2);
+  const me = await asNewMember(browser, `Next${ev.t}`);
+  try {
+    await waitList(ev.id, [me.member.id]);
+    await me.page.goto(`/events/${ev.id}`);
+    await expect(
+      visible(me.page.getByText(/^You're 1st (in line|on the waiting list)$/)),
+    ).toBeVisible();
+
+    const r = await cancelEventSignUp(
+      getDb(),
+      { memberId: ev.holders[0]!.id },
+      { id: ev.id },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+
+    await me.page.reload();
+    await expect(me.page.getByText("You're signed up").first()).toBeVisible();
+    await expect(visible(me.page.getByText("2 of 2 signed up"))).toBeVisible();
+    await expect(
+      control(me.page, "Leave waiting list").filter({ visible: true }),
+    ).toHaveCount(0);
+    expect(await waitingIds(ev.id)).toEqual([]);
+    const told = await getDb()
+      .select()
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.memberId, me.member.id),
+          eq(notifications.kind, "sign-up-confirmed"),
+        ),
+      );
+    expect(told).toHaveLength(1);
+    await shot(me.page, testInfo, "moved-in");
+  } finally {
+    await me.context.close();
+  }
+});
+
+/** A spot held for the member, as the server leaves it after a spot opens for them. */
+async function holdSpot(eventId: string, memberId: string) {
+  await getDb()
+    .insert(eventWaitlist)
+    .values({
+      eventId,
+      memberId,
+      askFirst: true,
+      offeredAt: new Date("2030-02-28T12:00:00Z"),
+      holdUntil: new Date("2030-03-01T12:00:00Z"),
+    });
+}
+
+test("Confirm a member with a spot held for them is told so with the date they must answer by, and accepting signs them up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeLimitedEvent(2);
+  const [other] = await people(ev.t, 1, "Other");
+  await signUpAll(ev.id, [other!.id]);
+  const me = await asNewMember(browser, `Held${ev.t}`);
+  try {
+    await holdSpot(ev.id, me.member.id);
+    const page = me.page;
+    await page.goto(`/events/${ev.id}`);
+    if (isPhone(page)) {
+      await expect(page.getByText("A spot opened for you.")).toBeVisible();
+    }
+    await expect(
+      visible(
+        page.getByText(
+          /Accept it by .*Mar 1.*, or it goes to the next person on the waiting list\./,
+        ),
+      ),
+    ).toBeVisible();
+    await expect(
+      visible(page.getByText(/Held for you until .*Mar 1/)),
+    ).toBeVisible();
+    await expect(visible(control(page, "Accept spot"))).toBeVisible();
+    await expect(visible(control(page, "Decline"))).toBeVisible();
+    await shot(page, testInfo, "spot-held");
+
+    await click(visible(control(page, "Accept spot")));
+    await expect(page.getByText("You're signed up").first()).toBeVisible();
+    await expect(
+      control(page, "Accept spot").filter({ visible: true }),
+    ).toHaveCount(0);
+    expect((await activeIds(ev.id)).sort()).toEqual(
+      [other!.id, me.member.id].sort(),
+    );
+    expect(await waitingIds(ev.id)).toEqual([]);
+    await shot(page, testInfo, "spot-accepted");
+  } finally {
+    await me.context.close();
+  }
+});
+
+test("Confirm declining a held spot takes the member off the waiting list and gives the spot to the next member waiting", async ({
+  browser,
+}) => {
+  const ev = await makeLimitedEvent(1);
+  const me = await asNewMember(browser, `Decl${ev.t}`);
+  const [behind] = await people(ev.t, 1, "Behind");
+  try {
+    await holdSpot(ev.id, me.member.id);
+    await getDb()
+      .insert(eventWaitlist)
+      .values({
+        eventId: ev.id,
+        memberId: behind!.id,
+        joinedAt: new Date(Date.now() + 60_000),
+      });
+    await me.page.goto(`/events/${ev.id}`);
+    await click(visible(control(me.page, "Decline")));
+    await expect(visible(control(me.page, "Join waiting list"))).toBeVisible();
+    await expect(
+      control(me.page, "Accept spot").filter({ visible: true }),
+    ).toHaveCount(0);
+    expect(await waitingIds(ev.id)).not.toContain(me.member.id);
+    expect(await activeIds(ev.id)).toEqual([behind!.id]);
+  } finally {
+    await me.context.close();
+  }
+});
+
+test("Confirm the organiser adds two members to a full event past its limit with a warning that nobody is moved in, takes one off the list, and the members are told", async ({
+  context,
+  page,
+}, testInfo) => {
+  const ev = await fullEvent(2);
+  const [waiter] = await people(ev.t, 1, "Waits");
+  await waitList(ev.id, [waiter!.id]);
+  const [a, b] = await people(ev.t, 2, "Added");
+  await signIn(context, SEEDED.exec);
+  await page.goto(`/events/${ev.id}`);
+
+  await click(visible(control(page, "Add people")));
+  const d = dialog(page, "Add people");
+  await expect(d).toBeVisible();
+  for (const m of [a!, b!]) {
+    await d.getByRole("combobox", { name: "Search members" }).fill(m.lastName);
+    await click(d.getByRole("option", { name: new RegExp(m.lastName) }));
+  }
+  await expect(
+    d.getByText(
+      "This puts the event over its limit: 4 of 2 spots. Nobody on the waiting list is moved.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "add-people-over-limit");
+  await click(d.getByRole("button", { name: "Add 2 people" }));
+  await expect(
+    page.getByText("Added 2 people. They were told.").first(),
+  ).toBeVisible();
+  expect((await activeIds(ev.id)).sort()).toEqual(
+    [...ev.holders.map((h) => h.id), a!.id, b!.id].sort(),
+  );
+  expect(await waitingIds(ev.id)).toEqual([waiter!.id]);
+  await expect(visible(page.getByText("4 of 2 signed up"))).toBeVisible();
+
+  const name = `Pat ${a!.lastName}`;
+  await click(visible(page.getByRole("button", { name: `More for ${name}` })));
+  await click(page.getByRole("menuitem", { name: "Take off the list…" }));
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await expect(confirm.getByText(`Take ${name} off the list?`)).toBeVisible();
+  await expect(
+    confirm.getByText(
+      "They're told. Their spot goes to the next person on the waiting list.",
+    ),
+  ).toBeVisible();
+  await click(confirm.getByRole("button", { name: "Take off list" }));
+  await expect(
+    page.getByText(`${name} is off the list.`).first(),
+  ).toBeVisible();
+  expect(await activeIds(ev.id)).not.toContain(a!.id);
+  // Still over its limit (3 of 2), so nobody was moved in.
+  expect(await waitingIds(ev.id)).toEqual([waiter!.id]);
+  await shot(page, testInfo, "taken-off-the-list");
+});
+
+test("Confirm a member without edit access to the event sees no Add people and no menu to take anyone off the list", async ({
+  browser,
+}) => {
+  const ev = await fullEvent(2);
+  const me = await asNewMember(browser, `Plain${ev.t}`);
+  try {
+    await me.page.goto(`/events/${ev.id}`);
+    await expect(
+      MAIN(me.page).getByRole("button", { name: "Add people" }),
+    ).toHaveCount(0);
+    await expect(
+      me.page.getByRole("button", { name: /^More for / }),
+    ).toHaveCount(0);
+  } finally {
+    await me.context.close();
+  }
+});
+
+test("Confirm two members cancelling the last two spots at the same moment on the real database move exactly two of three waiting members in, never past the limit", async () => {
+  for (let round = 0; round < 4; round++) {
+    const ev = await fullEvent(2);
+    const waiters = await people(`${ev.t}r${round}`, 3, "Race");
+    await waitList(
+      ev.id,
+      waiters.map((w) => w.id),
+    );
+    const results = await Promise.all(
+      ev.holders.map((h) =>
+        cancelEventSignUp(getDb(), { memberId: h.id }, { id: ev.id }),
+      ),
+    );
+    for (const r of results) expect(r.ok, JSON.stringify(results)).toBe(true);
+    const inside = await activeIds(ev.id);
+    expect(inside, `round ${round}`).toHaveLength(2);
+    expect(inside.sort()).toEqual([waiters[0]!.id, waiters[1]!.id].sort());
+    expect(await waitingIds(ev.id)).toEqual([waiters[2]!.id]);
+  }
+});

@@ -17,8 +17,11 @@ type Result = { ok: true; data: CsvFile } | { ok: false; error: string };
  */
 export function DownloadCsvButton({
   download,
+  label,
 }: {
   download: () => Promise<Result>;
+  /** Words for a button that keeps them on phones too. */
+  label?: string;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -48,13 +51,15 @@ export function DownloadCsvButton({
 
   return (
     <Button
-      aria-label="Download CSV"
+      aria-label={label ?? "Download CSV"}
       busy={busy}
       onClick={save}
-      className="max-md:size-10 max-md:p-0"
+      className={label ? undefined : "max-md:size-10 max-md:p-0"}
     >
       {!busy && <Download aria-hidden />}
-      <span className="max-md:sr-only">Download CSV</span>
+      <span className={label ? undefined : "max-md:sr-only"}>
+        {label ?? "Download CSV"}
+      </span>
     </Button>
   );
 }

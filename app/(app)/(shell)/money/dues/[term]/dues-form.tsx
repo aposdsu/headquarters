@@ -8,6 +8,7 @@ import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { resolveTargets } from "@/lib/targets";
 import { dayDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
@@ -15,17 +16,20 @@ import { Affected } from "../../../groups/parts";
 import { setDues } from "../../actions";
 import { Confirm } from "../../dialogs";
 
-// The dues form: the term's due date and an amount per account type, empty
-// for a type that pays none. Saving confirms first, because it changes what
-// many people owe. Only the types whose amount changed are sent, so an
-// officer saving at the same time doesn't have their change undone.
+// The dues form: the term's due date and an amount per account type. An empty
+// field takes the amount of the type it builds on, shown as its placeholder.
+// Saving confirms first, because it changes what many people owe. Only the
+// types whose own amount changed are sent, so an officer saving at the same
+// time doesn't have their change undone.
 
 type Type = {
   id: string;
   name: string;
   plural: string;
   members: number;
+  /** What's set on the type itself. */
   cents: number | null;
+  buildsOnId: string | null;
 };
 
 const DUE_ERROR = "Enter a due date.";
@@ -53,13 +57,26 @@ export function DuesForm({
 
   const read = (id: string) => {
     const typed = amounts[id] ?? "";
-    return typed.trim() ? readMoney(typed) : null;
+    return typed.trim() ? readMoney(typed, { allowZero: true }) : null;
   };
   const changed = types.filter((t) => {
     const r = read(t.id);
     return typeof r !== "object" || r === null ? r !== t.cents : true;
   });
   const isNew = savedDue === null || types.every((t) => t.cents === null);
+
+  // What each type pays, as saved and as typed.
+  const resolve = (own: (t: Type) => unknown) => {
+    const set = new Map<string, number>();
+    for (const t of types) {
+      const cents = own(t);
+      if (typeof cents === "number") set.set(t.id, cents);
+    }
+    return new Map(resolveTargets(types, set).map((r) => [r.accountTypeId, r]));
+  };
+  const before = resolve((t) => t.cents);
+  const after = resolve((t) => read(t.id));
+  const byId = new Map(types.map((t) => [t.id, t]));
 
   function check() {
     const found: Record<string, string | undefined> = {
@@ -71,7 +88,9 @@ export function DuesForm({
     }
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
-    setConfirming(true);
+    // Everything this changes is for types nobody is in: nothing to confirm.
+    if (affected.length && !listed.length) void save();
+    else setConfirming(true);
   }
 
   async function save() {
@@ -105,19 +124,34 @@ export function DuesForm({
     setSaving(false);
   }
 
-  const listed = (
-    isNew ? types.filter((t) => read(t.id) !== null) : changed
-  ).map((t) => {
-    const r = read(t.id);
-    const now = typeof r === "number" ? money(r) : null;
+  // Every type whose dues this sets or changes, those that follow another
+  // type included. A type with no dues isn't one.
+  const affected = types.flatMap((t) => {
+    const was = isNew ? null : (before.get(t.id)?.amount ?? null);
+    const { amount: cents = null, fromAccountTypeId } = after.get(t.id) ?? {};
+    if (cents === null || cents === was) return [];
     const who = `${t.members} ${t.plural.toLocaleLowerCase()}`;
-    if (!now) return { label: `${who} don't pay dues` };
-    return {
-      label:
-        isNew || t.cents === null
-          ? `${who} owe ${now}`
-          : `${who} owe ${now}, not ${money(t.cents)}`,
-    };
+    let label = `${who} owe ${money(cents)}`;
+    if (was !== null) label += `, not ${money(was)}`;
+    const from = byId.get(fromAccountTypeId ?? "");
+    if (from) label += `, as ${from.plural}`;
+    if (was === null && cents === 0) label += ", so they're paid in full";
+    return [{ label, members: t.members }];
+  });
+  // What the confirmation lists: a type nobody is in owes nothing.
+  const listed = affected.filter((a) => a.members > 0);
+
+  const rows = types.map((t) => {
+    const base = byId.get(t.buildsOnId ?? "");
+    const inherited = base ? (after.get(base.id)?.amount ?? null) : null;
+    const typed = read(t.id);
+    const reading =
+      typed === null
+        ? base && `Same as ${base.name}`
+        : typed === 0
+          ? "Dues of $0"
+          : null;
+    return { t, base, inherited, typed, reading };
   });
 
   return (
@@ -149,15 +183,17 @@ export function DuesForm({
       <div>
         <p className="font-semibold">Amounts</p>
         <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-          Leave an amount empty for account types that don&apos;t pay dues.
+          Leave one empty to use the account type it builds on. A type that
+          builds on nothing and has no amount doesn&apos;t pay dues. Enter 0.00
+          for dues of $0.
         </p>
-        <ul className="mt-2 overflow-hidden rounded-md border border-border-default bg-canvas">
-          {types.map((t) => (
+        <ul className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(120px,max-content)] overflow-hidden rounded-md border border-border-default bg-canvas">
+          {rows.map(({ t, base, inherited, typed, reading }) => (
             <li
               key={t.id}
-              className="flex min-h-14 items-center gap-3 border-border-muted px-4 py-2 not-first:border-t"
+              className="col-span-2 grid min-h-14 grid-cols-subgrid items-center gap-x-3 border-border-muted px-4 py-2 not-first:border-t"
             >
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0">
                 <label
                   htmlFor={`dues-${t.id}`}
                   className={cn("block", TYPE.itemTitle)}
@@ -166,6 +202,11 @@ export function DuesForm({
                 </label>
                 <span className={cn("block text-fg-muted", TYPE.small)}>
                   {t.members} {t.members === 1 ? "member" : "members"}
+                  {base && ` · Builds on ${base.name}`}
+                  {inherited !== null &&
+                    typeof typed === "number" &&
+                    typed !== inherited &&
+                    ` · overrides its ${money(inherited)}`}
                 </span>
                 {errors[t.id] && (
                   <FieldError id={`dues-${t.id}-error`}>
@@ -173,17 +214,37 @@ export function DuesForm({
                   </FieldError>
                 )}
               </span>
-              <MoneyInput
-                id={`dues-${t.id}`}
-                inRow
-                placeholder="No dues"
-                aria-invalid={errors[t.id] ? true : undefined}
-                aria-describedby={
-                  errors[t.id] ? `dues-${t.id}-error` : undefined
-                }
-                value={amounts[t.id] ?? ""}
-                onChange={(v) => setAmounts((a) => ({ ...a, [t.id]: v }))}
-              />
+              <span className="flex flex-col gap-1">
+                <MoneyInput
+                  id={`dues-${t.id}`}
+                  inRow
+                  placeholder={
+                    inherited === null ? "No dues" : money(inherited)
+                  }
+                  aria-invalid={errors[t.id] ? true : undefined}
+                  aria-describedby={
+                    [
+                      reading && `dues-${t.id}-reading`,
+                      errors[t.id] && `dues-${t.id}-error`,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
+                  value={amounts[t.id] ?? ""}
+                  onChange={(v) => setAmounts((a) => ({ ...a, [t.id]: v }))}
+                />
+                {reading && (
+                  <span
+                    id={`dues-${t.id}-reading`}
+                    className={cn(
+                      "whitespace-nowrap text-fg-muted",
+                      TYPE.small,
+                    )}
+                  >
+                    {reading}
+                  </span>
+                )}
+              </span>
             </li>
           ))}
         </ul>

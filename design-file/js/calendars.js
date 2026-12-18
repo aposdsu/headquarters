@@ -46,7 +46,7 @@
   }
   // The confirmation pattern: a 480px dialog on tablet and desktop, a sheet with stacked buttons on phones.
   function confirmIt(ctx, o) {
-    var body = '<p>' + o.text + '</p>' + (o.extra || '');
+    var body = (o.top || '') + '<p>' + o.text + '</p>' + (o.extra || '');
     var main = U.btn(o.go, { v: o.green ? 'primary' : 'danger', size: bsz(ctx), act: o.act, disabled: o.disabled });
     var cancel = U.btn('Cancel', { size: bsz(ctx), act: o.cancel, attrs: { 'data-autofocus': '' } });
     return isP(ctx) ? SCR.sheet(ctx, { title: o.title, body: body, foot: main + cancel, stack: true }) : SCR.dialog(ctx, { title: o.title, body: body, foot: cancel + main });
@@ -55,7 +55,7 @@
   function addBelow(ctx, text, go) { return isP(ctx) ? '<div style="margin-top:12px">' + U.btn(text, { size: 'lg', icon: 'plus', full: true, go: go }) + '</div>' : ''; }
   var lockIc = '<span class="cl-lockm">' + I('lock', 16) + '</span>';
   // HQ's calendar account as a code to copy (Components › Codes).
-  function codeRow(ctx) { return '<div class="row cl-code"><div class="row-main"><div class="row-meta mono">' + CALA + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy ' + CALA, size: bsz(ctx), act: 'toast:Copied.' }) + '</div>'; }
+  function codeRow(ctx) { return '<div class="row cl-code"><div class="row-main"><div class="row-meta mono">' + CALA + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy HQ’s calendar address', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>'; }
 
   /* ---------- Who can see it: announcements' four-option select, with a calendar's words ---------- */
   // The account types and what builds on what are U.ATYPES (ui.js); the checkboxes are the announcement form's (screens.js › typeChecks).
@@ -136,7 +136,8 @@
 
   /* ================= The Calendars group ================= */
   // st.loading ; st.empty (no chapter or subscribed calendars) ; st.cant (HQ can't read the subscribed calendar) ; st.noSub (the
-  // subscribed-calendars switch is off) ; st.gone (a calendar deleted: exec | sub) ; st.added (a new chapter calendar or subscribed one: chap | sub)
+  // subscribed-calendars switch is off) ; st.gone (a calendar deleted: exec | sub) ; st.added (a new chapter calendar or subscribed one: chap | sub) ;
+  // st.notread (HQ hasn't read the subscribed calendar yet) ; st.never (with st.cant: HQ never could)
   S['ch-calendars'] = function (ctx, st) {
     st = st || {};
     var dot = function (n) { return '<span class="cl-dot">' + U.calDot(n, true) + '</span>'; };
@@ -149,8 +150,9 @@
     var subs = st.empty || st.gone === 'sub' ? [] : [SUB].concat(st.added === 'sub' ? [NEWSUB] : []);
     var subRows = st.loading ? U.skelRows(2) : subs.length ? subs.map(function (s, i) {
       var cant = st.cant && i === 0;
-      var meta = esc(s.google) + ' in Google · Everyone in the chapter · ' + (cant ? 'Last read Mon, Mar 15' : s.added ? 'Updated just now' : 'Updated 10 minutes ago');
-      return U.row({ lead: dot(s.name), title: esc(s.name), meta: meta, right: cant ? U.lbl('attention', 'Can’t read') : '', link: true, act: 'rsm:ch-subcal:cant=' + !!cant + '|overlay=' });
+      var never = cant && st.never, notread = st.notread && i === 0;
+      var meta = esc(s.google) + ' in Google · Everyone in the chapter · ' + (never ? 'Never read' : cant ? 'Last read Mon, Mar 15' : notread ? 'Not read yet' : s.added ? 'Updated just now' : 'Updated 10 minutes ago');
+      return U.row({ lead: dot(s.name), title: esc(s.name), meta: meta, right: cant ? U.lbl('attention', 'Can’t read') : '', link: true, act: 'rsm:ch-subcal:cant=' + !!cant + '|never=' + !!never + '|notread=' + !!notread + '|err=|overlay=' });
     }).join('') : U.emptyRow('No subscribed calendars. Add one another chapter shares with you.');
     // An editor without Manage calendars sees only the calendars they can edit (Alex Kim, the Secretary: Exec board and Chapter meetings).
     if (st.editor) {
@@ -251,26 +253,33 @@
   };
 
   /* ================= A subscribed calendar's page ================= */
-  // st.cant (HQ can't read it) ; st.updating ; st.overlay remove ; st.who ; st.color
+  // st.cant (HQ can't read it) ; st.never (with st.cant: HQ never could) ; st.notread (added, not read yet) ; st.updating ;
+  // st.err update (Update now failed) | still (Try again, and HQ still can't read it) ; st.overlay remove | remove-failed ; st.who ; st.color
   S['ch-subcal'] = function (ctx, st) {
     st = st || {};
-    var R = 'ch-subcal', cant = !!st.cant;
-    var upd = U.btn(st.updating ? 'Updating…' : 'Update now', { size: 'sm', icon: 'refresh-cw', loading: !!st.updating, loadingText: 'Updating…', act: 'toast:Updated.' });
+    var R = 'ch-subcal', cant = !!st.cant, never = cant && !!st.never;
+    // Update now waits a few seconds: read by then, "Updated."; still reading (as the first read after adding often is), the other toast.
+    var upd = U.btn(st.updating ? 'Updating…' : 'Update now', { size: 'sm', icon: 'refresh-cw', loading: !!st.updating, loadingText: 'Updating…', act: st.notread ? 'toast:Update started. Check back in a minute.' : 'toast:Updated.' });
+    var updated = cant ? '<span class="cl-bad">' + (never ? 'Never read' : 'Last read Mon, Mar 15') + '</span>' : st.notread ? 'Not read yet' : '10 minutes ago';
     var facts = U.box({ body:
       U.row({ title: 'In Google', meta: esc(SUB.google) }) +
-      '<div class="row"><div class="row-main"><div class="row-title">Calendar ID</div><div class="row-meta mono cl-id">' + SUB.id + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy the calendar ID', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>' +
+      '<div class="row"><div class="row-main"><div class="row-title">Calendar ID</div><div class="row-meta mono cl-id">' + SUB.id + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy calendar ID', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>' +
       U.row({ title: 'Shared', meta: 'Public' }) +
-      U.row({ title: 'Updated', meta: cant ? '<span class="cl-bad">Last read Mon, Mar 15</span>' : '10 minutes ago', right: upd }) });
-    var flash = cant ? U.flash('attention', 'HQ can’t read this calendar anymore. Its owner may have stopped sharing it with HQ or made it private. Members still see the events HQ read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'toast:Still can’t read it. Ask its owner to share it with ' + CALA + '.' }) + '</div>' }) : null;
+      U.row({ title: 'Updated', meta: updated, right: cant ? '' : upd }) });
+    var flash = cant ? U.flash('attention', never ? 'HQ can’t read this calendar. Its owner may have stopped sharing it with HQ or made it private. Its events show on Events once HQ can read it.'
+      : 'HQ can’t read this calendar anymore. Its owner may have stopped sharing it with HQ or made it private. Members still see the events HQ read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
+    var errToast = { update: 'Couldn’t update ' + SUB.name + '. Try again.', still: 'Still can’t read it. Ask its owner to share it with ' + CALA + '.' }[st.err];
     var form = facts +
       U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
       colorField(ctx, R, SUB.name, st.color || 'gray', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Save changes', 'Saving…', 'rsm:ch-calendars:toast=Saved.', false);
     var del = '<div class="ad-del">' + U.btn('Remove calendar…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:remove' }) + '</div>';
-    var overlay = st.overlay === 'remove' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + ' from HQ?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave everyone’s calendar in HQ. Nothing changes in Google.' }) : '';
+    // Removing failed: the dialog stays open with a danger flash at the top of its body, never a toast behind it.
+    var overlay = st.overlay === 'remove' || st.overlay === 'remove-failed' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + ' from HQ?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave everyone’s calendar in HQ. Nothing changes in Google.',
+      top: st.overlay === 'remove-failed' ? U.flash('danger', 'Couldn’t remove ' + SUB.name + '. Try again.') + '<div style="height:16px"></div>' : '' }) : '';
     var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them in HQ.</p>';
-    return frame(ctx, SUB.name, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : noEdit + del), { back: 'Calendars', flash: flash, bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? noEdit + del : ''), overlay: overlay, toast: st.toast });
+    return frame(ctx, SUB.name, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : noEdit + del), { back: 'Calendars', flash: flash, bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? noEdit + del : ''), overlay: overlay, toast: errToast ? U.toast(errToast, 'error') : st.toast });
   };
 
   window.CALS = { SUB: SUB };

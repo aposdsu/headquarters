@@ -1,0 +1,98 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { toast } from "sonner";
+import { within15s } from "@/lib/utils";
+import { FormButtons } from "../../../members/form-buttons";
+import { savePositions } from "../../../setup/actions";
+import {
+  PositionFields,
+  useBudgetAccessConfirm,
+  type PositionGroup,
+  type Positions,
+} from "../../../setup/leaders/positions";
+
+export function PositionsForm({
+  groups,
+  saved,
+}: {
+  groups: PositionGroup[];
+  saved: Positions;
+}) {
+  const [chosen, setChosen] = useState(saved);
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+
+  function failed() {
+    // Placeholder copy, not yet worded by the designer.
+    toast.error("Couldn't save your changes. Try again.");
+  }
+
+  async function write() {
+    try {
+      const result = await within15s(
+        savePositions({
+          positionId: chosen.treasurer,
+          presidentPositionId: chosen.president || null,
+        }),
+      );
+      if (!result.ok) throw new Error(result.error);
+      toast.success("Saved.");
+    } catch {
+      failed();
+    }
+  }
+
+  const access = useBudgetAccessConfirm(write);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    setError(chosen.treasurer ? undefined : "Choose a position.");
+    if (!chosen.treasurer) {
+      document.getElementById("positionId")?.focus();
+      return;
+    }
+    setSaving(true);
+    try {
+      await access.ask(chosen, saved);
+    } catch {
+      failed();
+    }
+    setSaving(false);
+  }
+
+  return (
+    <form noValidate onSubmit={submit}>
+      <div className="flex flex-col gap-4">
+        <PositionFields
+          groups={groups}
+          value={chosen}
+          onChange={setChosen}
+          error={error}
+          width="md:w-80"
+        />
+        <p className="text-sm text-fg-muted">
+          These choices decide who sees every budget and who What I owe tells
+          members to pay. A position keeps any permissions it was given. Change
+          those in{" "}
+          <Link href="/permissions" className="text-link underline">
+            Permissions
+          </Link>
+          .
+        </p>
+      </div>
+      <FormButtons
+        submit="Save changes"
+        busy={saving}
+        busyLabel="Saving…"
+        onCancel={() => {
+          setChosen(saved);
+          setError(undefined);
+        }}
+      />
+      {access.dialog}
+    </form>
+  );
+}

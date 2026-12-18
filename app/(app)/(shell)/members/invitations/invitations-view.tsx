@@ -20,6 +20,7 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { InvitationState } from "@/server/invitations";
 import { resend } from "./actions";
+import { ImportMenu } from "../import-menu";
 import { EmailDialog } from "./email-dialog";
 import { InviteDialog } from "./invite-dialog";
 
@@ -80,6 +81,7 @@ export function InvitationsView({
   profilesOn,
   members,
   removed,
+  canUpdate,
 }: {
   items: InvitationItem[];
   statuses: { id: string; name: string }[];
@@ -89,6 +91,8 @@ export function InvitationsView({
   members: number | null;
   /** The Removed tab's count, or null for someone who doesn't see it. */
   removed: number | null;
+  /** Whether "Update members from HQ's list" is offered. */
+  canUpdate: boolean;
 }) {
   const router = useRouter();
   const [show, setShow] = useState<Show>("not-accepted");
@@ -211,20 +215,7 @@ export function InvitationsView({
 
   const invite = (
     <>
-      <Link
-        href="/members/import"
-        className={cn(buttonClass("default"), "hidden md:inline-flex")}
-      >
-        <Upload aria-hidden />
-        Import
-      </Link>
-      <Link
-        href="/members/import"
-        aria-label="Import"
-        className={cn(buttonClass("default", "icon"), "md:hidden")}
-      >
-        <Upload aria-hidden />
-      </Link>
+      <ImportMenu add update={canUpdate} />
       <Button
         variant="primary"
         onClick={() => setInviting(true)}
