@@ -4,6 +4,7 @@ import {
   asc,
   count,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -20,11 +21,13 @@ import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
 import { canSeeCalendar, reachesMember, type AudienceRow } from "./audience.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   calendarAudiences,
   calendars,
   eventAttendance,
+  eventChairCredits,
   eventChairs,
   eventCredits,
   eventGuests,
@@ -102,6 +105,8 @@ export type EventDetail = {
   whoCanSignUp: "everyone-who-can-see" | EventAudience;
   organiserId: string | null;
   chairIds: string[];
+  /** Extra credit chosen for chairs, in each requirement's unit. */
+  chairCredits: ChairCredit[];
   /** The chairs who volunteered, among chairIds. */
   volunteerIds: string[];
   /** Everyone who has signed up and not cancelled. */
@@ -147,6 +152,13 @@ export type EventDetail = {
   driverCredit: CreditRow[];
 };
 
+/** Extra credit an organiser chose for one chair, in the requirement's unit. */
+export type ChairCredit = {
+  memberId: string;
+  requirementId: string;
+  amount: number;
+};
+
 /** One event with its credit, chairs and sign-ups, or null when there's none. */
 export async function getEvent(
   db: Database,
@@ -170,6 +182,14 @@ export async function getEvent(
     .select()
     .from(eventChairs)
     .where(eq(eventChairs.eventId, id));
+  const chairCredits = await db
+    .select({
+      memberId: eventChairCredits.memberId,
+      requirementId: eventChairCredits.requirementId,
+      amount: eventChairCredits.amount,
+    })
+    .from(eventChairCredits)
+    .where(eq(eventChairCredits.eventId, id));
   const signUps = await db
     .select({
       memberId: eventSignUps.memberId,
@@ -252,6 +272,7 @@ export async function getEvent(
     whoCanSignUp: event.whoCanSignUp ?? "everyone-who-can-see",
     organiserId: event.organiserMemberId,
     chairIds: chairs.map((c) => c.memberId),
+    chairCredits,
     volunteerIds: chairs.filter((c) => c.volunteered).map((c) => c.memberId),
     signedUpIds,
     // The table's check keeps the answer to the four words.
@@ -301,6 +322,20 @@ export async function getEvent(
     runCredit: rows("running"),
     driverCredit: rows("driving"),
   };
+}
+
+/** Events still to come with chair credit chosen, soonest first. */
+export async function upcomingWithChairCredit(db: Database) {
+  return db
+    .selectDistinct({
+      id: events.id,
+      title: events.title,
+      startsAt: events.startsAt,
+    })
+    .from(events)
+    .innerJoin(eventChairCredits, eq(eventChairCredits.eventId, events.id))
+    .where(and(gt(events.startsAt, now()), isNull(events.cancelledAt)))
+    .orderBy(asc(events.startsAt), asc(events.id));
 }
 
 /** Put in the `where` of anything that adds up events: a cancelled one never counts. */

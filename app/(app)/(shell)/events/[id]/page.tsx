@@ -130,11 +130,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   const event = await getEvent(db, id);
   // An event the member may not see answers as if it didn't exist.
   if (!event || !canSeeEvent(access, event)) notFound();
-  const credits = [
-    ...event.attendCredit,
-    ...event.runCredit,
-    ...event.driverCredit,
-  ];
+  const credits = [...event.attendCredit, ...event.driverCredit];
   const listed = event.signUps.map((s) => s.memberId);
   const editable = canEditEvent(access, event);
   const [
@@ -478,7 +474,6 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           )}
           <div className="flex flex-col gap-2">
             {creditLine("Credit", event.attendCredit)}
-            {creditLine("Extra credit for running it", event.runCredit)}
             {creditLine("Credit for drivers", event.driverCredit)}
           </div>
         </div>

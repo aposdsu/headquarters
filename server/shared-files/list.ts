@@ -1,54 +1,186 @@
-import { desc, eq } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { members, sharedFiles } from "../db/schema.ts";
-import { memberName } from "../members/name.ts";
+import {
+  memberInitials,
+  memberName,
+  memberNameColumns,
+  memberNameSql,
+} from "../members/name.ts";
+import type { FilesAddress } from "./address.ts";
 import { isFileKind, type FileKind } from "./kinds.ts";
 
 /** One file as the list shows it. Dates are already worded in the chapter's time zone. */
 export type SharedFileRow = {
   id: string;
+  /** What the address names it: its slug, or its id for a file with none. */
+  slug: string;
   name: string;
+  /** What the file called itself when it was added ("Name in Drive"). */
+  title: string;
   url: string;
   kind: FileKind;
   site: string;
+  addedById: string;
   addedBy: string;
+  addedByInitials: string;
   /** "Mar 2" */
   addedOn: string;
   /** A Drive file's last change in Drive, "Mar 10"; null for any other link. */
   updatedOn: string | null;
+  /** The daily check found it no longer opens for anyone. */
+  unavailable: boolean;
+  driveFileId: string | null;
+  resourceKey: string | null;
+  /** HQ made a picture of its first page. */
+  hasPicture: boolean;
 };
 
-/** Every shared file, the newest first. */
-export async function listSharedFiles(db: Database): Promise<SharedFileRow[]> {
-  const { timeZone } = await getChapterSettings(db);
-  const rows = await db
-    .select({
-      id: sharedFiles.id,
-      name: sharedFiles.name,
-      url: sharedFiles.url,
-      kind: sharedFiles.kind,
-      site: sharedFiles.site,
-      addedAt: sharedFiles.addedAt,
-      modifiedAt: sharedFiles.fileModifiedAt,
-      firstName: members.firstName,
-      preferredFirstName: members.preferredFirstName,
-      lastName: members.lastName,
-    })
+export type FilesQuery = Pick<
+  FilesAddress,
+  "q" | "kind" | "by" | "status" | "sort" | "dir"
+>;
+
+const columns = {
+  id: sharedFiles.id,
+  slug: sharedFiles.slug,
+  name: sharedFiles.name,
+  title: sharedFiles.title,
+  url: sharedFiles.url,
+  kind: sharedFiles.kind,
+  site: sharedFiles.site,
+  addedAt: sharedFiles.addedAt,
+  modifiedAt: sharedFiles.fileModifiedAt,
+  unavailableAt: sharedFiles.unavailableAt,
+  driveFileId: sharedFiles.driveFileId,
+  resourceKey: sharedFiles.resourceKey,
+  thumbnailFileId: sharedFiles.thumbnailFileId,
+  addedById: members.id,
+  firstName: members.firstName,
+  preferredFirstName: members.preferredFirstName,
+  lastName: members.lastName,
+};
+
+const selectRows = (db: Database) =>
+  db
+    .select(columns)
     .from(sharedFiles)
-    .innerJoin(members, eq(members.id, sharedFiles.addedByMemberId))
-    .orderBy(desc(sharedFiles.addedAt), desc(sharedFiles.id));
-  return rows.map((r) => ({
+    .innerJoin(members, eq(members.id, sharedFiles.addedByMemberId));
+type Row = Awaited<ReturnType<typeof selectRows>>[number];
+
+function toRow(r: Row, timeZone: string): SharedFileRow {
+  return {
     id: r.id,
+    slug: r.slug ?? r.id,
     name: r.name,
+    title: r.title,
     url: r.url,
     kind: isFileKind(r.kind) ? r.kind : "file",
     site: r.site,
+    addedById: r.addedById,
     addedBy: memberName(r),
+    addedByInitials: memberInitials(r),
     addedOn: formatChapterTime(r.addedAt, timeZone, "MMM d"),
     updatedOn: r.modifiedAt
       ? formatChapterTime(r.modifiedAt, timeZone, "MMM d")
       : null,
-  }));
+    unavailable: r.unavailableAt !== null,
+    driveFileId: r.driveFileId,
+    resourceKey: r.resourceKey,
+    hasPicture: r.thumbnailFileId !== null,
+  };
+}
+
+/** The words as a pattern that matches them anywhere, with no wildcard of their own. */
+const containing = (text: string) =>
+  `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+function order(query: Pick<FilesQuery, "sort" | "dir">): SQL[] {
+  const way = query.dir === "asc" ? asc : desc;
+  const byName = sql`lower(${sharedFiles.name})`;
+  const tail = [asc(byName), asc(sharedFiles.id)];
+  switch (query.sort) {
+    case "name":
+      return [way(byName), asc(sharedFiles.id)];
+    case "updated":
+      // A link has no date of its own: it comes after every file with one.
+      return [
+        sql`${sharedFiles.fileModifiedAt} ${sql.raw(query.dir)} nulls last`,
+        ...tail,
+      ];
+    default:
+      return [way(sharedFiles.addedAt), ...tail];
+  }
+}
+
+/** Every shared file that matches the search and filters, in the sort's order. */
+export async function listSharedFiles(
+  db: Database,
+  query: FilesQuery,
+): Promise<SharedFileRow[]> {
+  const { timeZone } = await getChapterSettings(db);
+  const where: (SQL | undefined)[] = [
+    query.q
+      ? or(
+          ilike(sharedFiles.name, containing(query.q)),
+          ilike(sharedFiles.title, containing(query.q)),
+          ilike(sharedFiles.site, containing(query.q)),
+        )
+      : undefined,
+    query.kind ? eq(sharedFiles.kind, query.kind) : undefined,
+    query.by ? eq(sharedFiles.addedByMemberId, query.by) : undefined,
+    query.status === "opens" ? isNull(sharedFiles.unavailableAt) : undefined,
+    query.status === "gone" ? isNotNull(sharedFiles.unavailableAt) : undefined,
+  ];
+  const rows = await selectRows(db)
+    .where(and(...where))
+    .orderBy(...order(query));
+  return rows.map((r) => toRow(r, timeZone));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The file an address names, by its slug (or its id, for a file with no slug). */
+export async function sharedFileBySlug(
+  db: Database,
+  slug: string,
+): Promise<SharedFileRow | null> {
+  const { timeZone } = await getChapterSettings(db);
+  const [row] = await selectRows(db).where(
+    UUID.test(slug)
+      ? or(eq(sharedFiles.slug, slug), eq(sharedFiles.id, slug))
+      : eq(sharedFiles.slug, slug),
+  );
+  return row ? toRow(row, timeZone) : null;
+}
+
+/** The members who added files, for the "Added by" filter, by name. */
+export async function sharedFileAdders(
+  db: Database,
+): Promise<{ id: string; name: string }[]> {
+  const rows = await db
+    .select(memberNameColumns)
+    .from(members)
+    .where(
+      inArray(
+        members.id,
+        db.select({ id: sharedFiles.addedByMemberId }).from(sharedFiles),
+      ),
+    )
+    .orderBy(asc(memberNameSql));
+  return rows.map((r) => ({ id: r.id, name: memberName(r) }));
 }

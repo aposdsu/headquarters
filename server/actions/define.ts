@@ -62,10 +62,17 @@ export class NotFound extends Error {
  */
 export class InvalidInput extends Error {
   readonly field: string;
-  constructor(field: string, message: string) {
+  /** Every field's messages; just this one's unless the work found several. */
+  readonly fieldErrors: Record<string, string[]>;
+  constructor(
+    field: string,
+    message: string,
+    fieldErrors?: Record<string, string[]>,
+  ) {
     super(message);
     this.name = "InvalidInput";
     this.field = field;
+    this.fieldErrors = fieldErrors ?? { [field]: [message] };
   }
 }
 
@@ -271,7 +278,7 @@ async function perform<S extends z.ZodType, T>(
       return {
         ok: false,
         error: "invalid-input",
-        fieldErrors: { [error.field]: [error.message] },
+        fieldErrors: error.fieldErrors,
       };
     }
     throw error;

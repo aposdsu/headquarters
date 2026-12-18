@@ -210,10 +210,8 @@ export async function saveCheckIn(input: unknown) {
  * save checks it itself, and passes on only this screen's setting.
  */
 export async function saveEvents(input: unknown) {
-  const { waitlist, closeNeedsApproval, closeTaskTo } = (input ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const { waitlist, closeNeedsApproval, chairCredit, closeTaskTo } = (input ??
+    {}) as Record<string, unknown>;
   const db = getDb();
   const actor = await getRequestActor();
   if (
@@ -229,7 +227,11 @@ export async function saveEvents(input: unknown) {
         await step(saveWaitlistSettings(tx, actor, waitlist));
       }
       return step(
-        changeChapterSettings(tx, actor, { closeNeedsApproval, closeTaskTo }),
+        changeChapterSettings(tx, actor, {
+          closeNeedsApproval,
+          chairCredit,
+          closeTaskTo,
+        }),
       );
     });
   } catch (error) {

@@ -1,0 +1,557 @@
+import type { Browser, Page, TestInfo } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { pick } from "./feature-switches-page-helpers";
+import { makeMember } from "./roster-helpers";
+import {
+  byId,
+  inDays,
+  insertSubmission,
+  makeFormTask,
+  makeOfficer,
+  newAudience,
+  readQuestions,
+  readSubmissions,
+  sendAnswers,
+  setSubmissionState,
+  type Question,
+} from "./task-forms-helpers";
+import { click, control, needsDatabase, shot } from "./shell-helpers";
+
+// Forms on tasks, screens: "A form" in the task form's "How it's done", the form
+// editor (/tasks/{id}/form), the member's form (/tasks/{id}/answer) and the task
+// page after sending. The rules (what is refused, one submission per member,
+// when editing stops) are in task-forms.test.ts; with every switch off, the pages
+// are in task-forms.switches-off.spec.ts.
+//
+// Every test makes its own officer, members and task with names no other test
+// uses. Forms and answers are seeded with the actions the screens call
+// (task-forms-helpers.ts), except the one test that builds a form on screen.
+// Approval comes with a later feature, so "approved" is set in the database,
+// and a closed task is one in the seeded Spring 2026 term, because the clock
+// can't be moved in the browser.
+//
+// What the tests expect on screen (the words come from the design):
+// - the task form's "How it's done" select has the option "A form"; with it chosen
+//   the green button reads "Next: build the form" and opens /tasks/{id}/form,
+//   whose page title is "Form for <task title>";
+// - the editor has a green "Save form", default buttons "Add question" and "Add
+//   option", and one question open at a time: its "Question" text field, its
+//   "Type" select (Short answer, Paragraph, Multiple choice, Checkboxes,
+//   Dropdown, Date), its option text fields named "Option 1", "Option 2" and a
+//   "Required" switch. A closed question is a link row "1. Full name". A new form
+//   has no questions until "Add question";
+// - when members have answered, the editor shows "12 members have sent answers.
+//   Changing a question changes it for them too, and removing one removes their
+//   answers to it.", with their number;
+// - the task page of a form task has the green "Fill in the form" (a link or
+//   button) which opens /tasks/{id}/answer; the questions there are fields named
+//   by the question, a choice question's options are radios, a checkboxes
+//   question's are checkboxes, a dropdown is a select, a date is a date field;
+//   "Send answers" sends them and goes back to the task page;
+// - an empty required question says "Answer this question." under it, and two or
+//   more also say "Answer 2 questions before sending.";
+// - after sending, the task page says "Waiting for approval", shows a "Your
+//   answers" box and the default button "Edit answers"; once approved it says
+//   "Approved" and shows the answers with no way to edit; once closed it says
+//   "Closed" with "This task closed on Fri, May 15, so the answers can't change.".
+
+needsDatabase();
+
+const MAIN = (page: Page) => page.getByRole("main");
+
+const FORM_QUESTIONS: Question[] = [
+  { kind: "short", label: "Full name", required: true },
+  { kind: "paragraph", label: "Notes" },
+  {
+    kind: "choice",
+    label: "Shirt size",
+    required: true,
+    options: [{ label: "S" }, { label: "M" }, { label: "L" }],
+  },
+];
+
+/** A page for another member, in a context of its own; close the context when done. */
+async function asMember(
+  browser: Browser,
+  testInfo: TestInfo,
+  email: string,
+  path: string,
+) {
+  const context = await browser.newContext(testInfo.project.use);
+  const page = await context.newPage();
+  await signIn(context, email);
+  await page.goto(path);
+  return { context, page };
+}
+
+/** Adds a question in the editor and fills it in. */
+async function addQuestion(
+  page: Page,
+  q: {
+    type?: string;
+    label: string;
+    required?: boolean;
+    options?: string[];
+  },
+) {
+  await click(page.getByRole("button", { name: "Add question" }));
+  const field = page.getByRole("textbox", { name: "Question", exact: true });
+  await expect(field).toBeVisible();
+  await field.fill(q.label);
+  if (q.type) {
+    await page
+      .getByRole("combobox", { name: "Type", exact: true })
+      .selectOption({ label: q.type });
+  }
+  for (const option of q.options ?? []) {
+    await click(page.getByRole("button", { name: "Add option" }));
+    await page
+      .getByRole("textbox", { name: /^Option \d+$/ })
+      .last()
+      .fill(option);
+  }
+  if (q.required) {
+    await click(page.getByRole("switch", { name: "Required" }));
+  }
+}
+
+test("Confirm an officer creates a task done by a form, builds questions of every type with some required, and the form is saved with the task", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const title = `Transcript ${a.t}`;
+  await signIn(context, officer.email);
+  await page.goto("/tasks/new");
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Due date").fill(inDays(5));
+  const picker = page.getByRole("combobox", {
+    name: /Search account types, groups, positions and members/,
+  });
+  await pick(page, picker, a.type.name, new RegExp(a.type.name));
+  await expect(MAIN(page).getByText(/Covers 1 members?/)).toBeVisible();
+
+  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  await expect(
+    MAIN(page).getByText(
+      "Members fill in a form you build next, and someone approves it.",
+    ),
+  ).toBeVisible();
+  // The person who approves starts on the person making the task.
+  await expect(MAIN(page).getByText("Who approves")).toBeVisible();
+  await expect(
+    MAIN(page).getByText(new RegExp(officer.lastName)).first(),
+  ).toBeVisible();
+  await click(page.getByRole("button", { name: "Next: build the form" }));
+
+  await expect(page).toHaveURL(/\/tasks\/[^/]+\/form$/);
+  const taskId = page.url().split("/").at(-2)!;
+  await expect(
+    page.getByRole("heading", { name: `Form for ${title}`, level: 1 }),
+  ).toBeVisible();
+
+  await addQuestion(page, { label: "Full name", required: true });
+  await addQuestion(page, { type: "Paragraph", label: "Notes" });
+  await addQuestion(page, {
+    type: "Multiple choice",
+    label: "Shirt size",
+    required: true,
+    options: ["S", "M", "L"],
+  });
+  await addQuestion(page, {
+    type: "Checkboxes",
+    label: "Days you can come",
+    options: ["Mon", "Tue"],
+  });
+  await addQuestion(page, {
+    type: "Dropdown",
+    label: "Home chapter",
+    options: ["Alpha", "Beta"],
+  });
+  await addQuestion(page, { type: "Date", label: "Graduation date" });
+  await shot(page, testInfo, "form-editor");
+  await click(page.getByRole("button", { name: "Save form" }));
+
+  await expect
+    .poll(async () =>
+      (await readQuestions(taskId)).map(({ kind, label, required }) => ({
+        kind,
+        label,
+        required,
+      })),
+    )
+    .toEqual([
+      { kind: "short", label: "Full name", required: true },
+      { kind: "paragraph", label: "Notes", required: false },
+      { kind: "choice", label: "Shirt size", required: true },
+      { kind: "checkboxes", label: "Days you can come", required: false },
+      { kind: "dropdown", label: "Home chapter", required: false },
+      { kind: "date", label: "Graduation date", required: false },
+    ]);
+
+  // The member the task is for gets that form, with each question as its own
+  // kind of field.
+  const member = await asMember(
+    browser,
+    testInfo,
+    a.member.email,
+    `/tasks/${taskId}/answer`,
+  );
+  try {
+    const mp = member.page;
+    await expect(mp.getByLabel("Full name")).toBeVisible();
+    await expect(mp.getByLabel("Notes")).toBeVisible();
+    for (const size of ["S", "M", "L"]) {
+      await expect(
+        mp.getByRole("radio", { name: size, exact: true }),
+      ).toBeVisible();
+    }
+    for (const day of ["Mon", "Tue"]) {
+      await expect(
+        mp.getByRole("checkbox", { name: day, exact: true }),
+      ).toBeVisible();
+    }
+    await expect(
+      mp.getByRole("combobox", { name: /Home chapter/ }).getByRole("option", {
+        name: "Beta",
+      }),
+    ).toHaveCount(1);
+    await expect(mp.getByLabel("Graduation date")).toBeVisible();
+    await shot(mp, testInfo, "form-for-member");
+  } finally {
+    await member.context.close();
+  }
+});
+
+test("Confirm a member opens the task, fills in the form, is stopped and told which required questions are empty, then sends and sees it waiting for approval", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}`);
+  await expect(
+    page.getByRole("heading", { name: task.title, level: 1 }),
+  ).toBeVisible();
+  await click(control(page, "Fill in the form").first());
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+
+  // Nothing filled in: both required questions say so, and so does the page.
+  await expect(page.getByLabel("Full name")).toBeVisible();
+  await expect(MAIN(page).getByText(/Optional/)).toBeVisible();
+  await click(page.getByRole("button", { name: "Send answers" }));
+  await expect(MAIN(page).getByText("Answer this question.")).toHaveCount(2);
+  await expect(
+    page.getByText("Answer 2 questions before sending."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Full name")).toHaveAccessibleDescription(
+    /Answer this question\./,
+  );
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+  await shot(page, testInfo, "form-required-errors");
+
+  // One answered: only the other one is named.
+  await page.getByLabel("Full name").fill("Alex Kim");
+  await click(page.getByRole("button", { name: "Send answers" }));
+  await expect(MAIN(page).getByText("Answer this question.")).toHaveCount(1);
+  await expect(
+    page.getByText("Answer 2 questions before sending."),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Full name")).not.toHaveAccessibleDescription(
+    /Answer this question\./,
+  );
+
+  await click(page.getByRole("radio", { name: "M", exact: true }));
+  await page.getByLabel("Notes").fill("Allergic to cats.");
+  await click(page.getByRole("button", { name: "Send answers" }));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  const main = MAIN(page);
+  await expect(main.getByText("Waiting for approval").first()).toBeVisible();
+  await expect(main.getByText("Your answers", { exact: true })).toBeVisible();
+  await expect(main.getByText("Alex Kim")).toBeVisible();
+  await expect(main.getByText("Allergic to cats.")).toBeVisible();
+  await expect(control(page, "Edit answers").first()).toBeVisible();
+  await shot(page, testInfo, "form-sent");
+
+  // One submission, the member's, holding what they sent.
+  const [row, ...others] = await readSubmissions(task.id);
+  expect(others).toEqual([]);
+  expect(row.memberId).toBe(a.member.id);
+  expect(row.state).toBe("submitted");
+  expect(Object.values(row.answers as Record<string, string>)).toEqual(
+    expect.arrayContaining(["Alex Kim", "M", "Allergic to cats."]),
+  );
+});
+
+test("Confirm a member edits their answers after sending, the form shows what they sent, and the latest answers replace the earlier ones in their one submission", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, {
+      "Full name": "Alex Kim",
+      Notes: "First draft.",
+      "Shirt size": "S",
+    }),
+  );
+
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}`);
+  const main = MAIN(page);
+  await expect(main.getByText("First draft.")).toBeVisible();
+  await click(control(page, "Edit answers").first());
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+  // What they sent is already in the form.
+  await expect(page.getByLabel("Full name")).toHaveValue("Alex Kim");
+  await expect(page.getByLabel("Notes")).toHaveValue("First draft.");
+  await expect(
+    page.getByRole("radio", { name: "S", exact: true }),
+  ).toBeChecked();
+
+  await page.getByLabel("Notes").fill("Second draft.");
+  await click(page.getByRole("radio", { name: "L", exact: true }));
+  await click(page.getByRole("button", { name: "Send answers" }));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await expect(main.getByText("Second draft.")).toBeVisible();
+  await expect(main.getByText("First draft.")).toHaveCount(0);
+  await expect(main.getByText("Waiting for approval").first()).toBeVisible();
+  await shot(page, testInfo, "form-edited");
+
+  const rows = await readSubmissions(task.id);
+  expect(rows).toHaveLength(1);
+  expect(Object.values(rows[0].answers as Record<string, string>)).toEqual(
+    expect.arrayContaining(["Second draft.", "L"]),
+  );
+  expect(
+    Object.values(rows[0].answers as Record<string, string>),
+  ).not.toContain("First draft.");
+});
+
+test("Confirm once the answers are approved the member sees them read only, with no way to edit or send again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, { "Full name": "Alex Kim", "Shirt size": "M" }),
+  );
+  await setSubmissionState(task.id, a.member, "approved");
+
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}`);
+  const main = MAIN(page);
+  await expect(
+    main.getByText("Approved", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(main.getByText("Alex Kim")).toBeVisible();
+  await expect(main.getByText("Waiting for approval")).toHaveCount(0);
+  await expect(control(page, "Edit answers")).toHaveCount(0);
+  await expect(control(page, "Fill in the form")).toHaveCount(0);
+  await shot(page, testInfo, "form-approved");
+
+  // Opening the form by its address doesn't offer sending either.
+  await page.goto(`/tasks/${task.id}/answer`);
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send answers" })).toHaveCount(
+    0,
+  );
+});
+
+test("Confirm once the task has closed the member sees their answers read only with the closing day, and can't edit them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+    closed: true,
+  });
+  await insertSubmission(
+    task.id,
+    a.member,
+    byId(task.questions, { "Full name": "Alex Kim", "Shirt size": "M" }),
+  );
+
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}`);
+  const main = MAIN(page);
+  await expect(main.getByText("Closed", { exact: true }).first()).toBeVisible();
+  await expect(
+    main.getByText(
+      /This task closed on \w{3}, \w{3} \d+, so the answers can't change\./,
+    ),
+  ).toBeVisible();
+  await expect(main.getByText("Alex Kim")).toBeVisible();
+  await expect(control(page, "Edit answers")).toHaveCount(0);
+  await expect(control(page, "Fill in the form")).toHaveCount(0);
+  await shot(page, testInfo, "form-closed");
+
+  await page.goto(`/tasks/${task.id}/answer`);
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send answers" })).toHaveCount(
+    0,
+  );
+});
+
+test("Confirm an officer opening a form that members have answered sees the warning, and saving a change keeps the answers to the questions that stay", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience("Ann");
+  const b = await makeMember({
+    firstName: "Bea",
+    lastName: `Second${a.t}`,
+    signIn: true,
+    typeId: a.type.id,
+  });
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member, b],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, { "Full name": "Ann Lee", "Shirt size": "M" }),
+  );
+  await sendAnswers(
+    task.id,
+    b,
+    byId(task.questions, { "Full name": "Bea Fox", "Shirt size": "S" }),
+  );
+
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${task.id}/form`);
+  await expect(
+    page.getByText(
+      /2 members have sent answers\. Changing a question changes it for them too, and removing one removes their answers to it\./,
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "form-editor-with-answers");
+
+  // Rename the first question and save: the change goes through.
+  const field = page.getByRole("textbox", { name: "Question", exact: true });
+  const row = control(page, /1\. Full name/);
+  await expect(field.or(row).first()).toBeVisible();
+  if (!(await field.isVisible())) await click(row.first());
+  await expect(field).toHaveValue("Full name");
+  await field.fill("Legal name");
+  await click(page.getByRole("button", { name: "Save form" }));
+
+  await expect
+    .poll(async () => (await readQuestions(task.id)).map((q) => q.label))
+    .toEqual(["Legal name", "Notes", "Shirt size"]);
+  // The question is the same one, so everyone's answer to it is still theirs.
+  const nameId = task.questions.find((q) => q.label === "Full name")!.id;
+  expect((await readQuestions(task.id)).map((q) => q.id)).toContain(nameId);
+  const answers = (await readSubmissions(task.id)).map(
+    (r) => (r.answers as Record<string, string>)[nameId],
+  );
+  expect(answers.sort()).toEqual(["Ann Lee", "Bea Fox"]);
+});
+
+test("Confirm a form nobody has answered shows no warning when an officer opens it", async ({
+  context,
+  page,
+}) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${task.id}/form`);
+  await expect(page.getByRole("button", { name: "Save form" })).toBeVisible();
+  await expect(page.getByText(/have sent answers/)).toHaveCount(0);
+});
+
+test("Confirm a member without Create tasks can't open the form editor", async ({
+  context,
+  page,
+}) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await signIn(context, a.member.email);
+  const response = await page.goto(`/tasks/${task.id}/form`);
+  const text = (await page.locator("body").innerText()).toLowerCase();
+  const refused =
+    [403, 404].includes(response?.status() ?? 0) ||
+    /not found|don.t have permission|no permission/.test(text);
+  expect(refused, "the form editor refuses this member").toBe(true);
+  await expect(page.getByRole("button", { name: "Save form" })).toHaveCount(0);
+});
+
+test("Confirm a member the task isn't for can't open its form to fill in", async ({
+  context,
+  page,
+}) => {
+  const a = await newAudience();
+  const stranger = await makeMember({
+    firstName: "Sam",
+    lastName: `Stranger${a.t}`,
+    signIn: true,
+  });
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await signIn(context, stranger.email);
+  const response = await page.goto(`/tasks/${task.id}/answer`);
+  const text = (await page.locator("body").innerText()).toLowerCase();
+  const refused =
+    [403, 404].includes(response?.status() ?? 0) ||
+    /not found|don.t have permission|no permission/.test(text);
+  expect(refused, "the form refuses a member it isn't for").toBe(true);
+  await expect(page.getByRole("button", { name: "Send answers" })).toHaveCount(
+    0,
+  );
+});
