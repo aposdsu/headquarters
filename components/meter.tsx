@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { InfoButton } from "@/components/ui/info-button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -61,11 +62,20 @@ export function Meter({
     <div className="border-t border-border-muted px-4 py-4 first:border-t-0">
       <div className="flex items-center justify-between gap-2">
         <span className={TYPE.itemTitle}>{name}</span>
-        <StatusLabel
-          variant={danger ? "danger" : attention ? "attention" : "success"}
-        >
-          {status}
-        </StatusLabel>
+        <span className="flex items-center gap-1">
+          <StatusLabel
+            variant={danger ? "danger" : attention ? "attention" : "success"}
+          >
+            {status}
+          </StatusLabel>
+          {status === "Runs out early" && (
+            <InfoButton term="Runs out early">
+              {
+                "At this month's pace, the free limit runs out before it resets."
+              }
+            </InfoButton>
+          )}
+        </span>
       </div>
       <div
         role="meter"
