@@ -191,7 +191,7 @@ export function ToPayBox({
   const count = rows.length + others.length;
   const total = money(owedTotal(account, others));
   return (
-    <MoneyBox title="To pay" count={count} total={total}>
+    <MoneyBox title="To pay" count={count} total={count ? total : undefined}>
       {count === 0 ? (
         <li className="flex flex-col items-center gap-2 p-8 text-center">
           <Wallet aria-hidden className="size-6 text-fg-muted" />
