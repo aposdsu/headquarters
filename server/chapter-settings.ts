@@ -37,6 +37,8 @@ export type ChapterSettings = {
   closeNeedsApproval: boolean;
   /** Organisers can give chosen chairs extra credit, given at the close. */
   chairCredit: boolean;
+  /** How many days before the term ends members who are behind get the "You're behind" email. */
+  behindEmailDays: number;
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
@@ -53,6 +55,7 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   senderName: null,
   closeNeedsApproval: false,
   chairCredit: false,
+  behindEmailDays: 14,
 };
 
 export type ChapterSettingName = keyof ChapterSettings;
@@ -70,6 +73,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   senderName: "sender name",
   closeNeedsApproval: "second approval for closing events",
   chairCredit: "extra credit for chairs",
+  behindEmailDays: "days before the term ends for the behind email",
 };
 
 function isTimeZone(value: string): boolean {
@@ -112,6 +116,12 @@ export const chapterSettingsSchema = z.object({
   senderName: z.string().trim().min(1).max(80).nullable(),
   closeNeedsApproval: z.boolean(),
   chairCredit: z.boolean(),
+  behindEmailDays: z
+    .number()
+    // Placeholder copy, not yet worded by the designer.
+    .int("Enter a whole number of days.")
+    .min(1, "Enter at least 1 day.")
+    .max(60, "Enter 60 days or fewer."),
 }) satisfies z.ZodType<ChapterSettings>;
 
 /** The chapter's settings, with the default for each one it hasn't saved. */
@@ -122,11 +132,14 @@ export async function getChapterSettings(
   const settings: ChapterSettings = { ...CHAPTER_SETTING_DEFAULTS };
   for (const { name, value } of rows) {
     if (!(name in settings)) continue;
-    // Each value is saved as text; a yes-or-no setting as "true" or "false".
-    (settings as Record<string, string | boolean | null>)[name] =
-      typeof CHAPTER_SETTING_DEFAULTS[name as ChapterSettingName] === "boolean"
+    // Each value is saved as text: a yes-or-no setting as "true" or "false", a number as its digits.
+    const kind = typeof CHAPTER_SETTING_DEFAULTS[name as ChapterSettingName];
+    (settings as Record<string, string | boolean | number | null>)[name] =
+      kind === "boolean"
         ? value === "true"
-        : value;
+        : kind === "number"
+          ? Number(value)
+          : value;
   }
   return settings;
 }

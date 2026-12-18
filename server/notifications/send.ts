@@ -36,8 +36,11 @@ export type NewNotification = {
   actions?: NotificationAction[];
   /** For an announcement: how its row is styled. */
   announcement?: AnnouncementStyle;
-  /** Its email's subject, sent if the member has this kind's email on. */
-  email?: { subject: string };
+  /**
+   * Its email's subject, sent if the member has this kind's email on, and the
+   * lines of small type under the sentence, such as an event's time and place.
+   */
+  email?: { subject: string; details?: string[] };
   /** When it happened; now unless a test or a backfill says otherwise. */
   createdAt?: Date;
 };
@@ -83,7 +86,11 @@ export async function sendNotification(
     await queueSideEffect(tx, {
       key: `notification-email:${row.id}`,
       kind: "notification-email",
-      payload: { notificationId: row.id, subject: n.email.subject },
+      payload: {
+        notificationId: row.id,
+        subject: n.email.subject,
+        details: n.email.details,
+      },
     });
   }
   return { id: row.id, created: true };
@@ -134,7 +141,11 @@ export async function sendNotificationToMembers(
     await queueSideEffect(tx, {
       key: `notification-email:${row.id}`,
       kind: "notification-email",
-      payload: { notificationId: row.id, subject: email.subject },
+      payload: {
+        notificationId: row.id,
+        subject: email.subject,
+        details: email.details,
+      },
     });
   }
 }

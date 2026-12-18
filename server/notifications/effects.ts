@@ -1,4 +1,5 @@
 import { InvalidInput } from "../actions/define.ts";
+import { tickTaskDone } from "../actions/tasks.ts";
 import type { Database } from "../db/index.ts";
 import {
   eventOfOffer,
@@ -30,7 +31,17 @@ async function offeredEvent(tx: Database, href: string | null) {
   return eventId;
 }
 
+/** The task a reminder is about, from its link. */
+function taskOfReminder(href: string | null): string | null {
+  return /^\/tasks\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1] ?? null;
+}
+
 export const effects: Partial<Record<NotificationAction, Effect>> = {
+  "mark-done": async ({ tx, memberId, notification }) => {
+    // A row that doesn't link to a task has nothing to tick.
+    const taskId = taskOfReminder(notification.href);
+    if (taskId) await tickTaskDone(tx, taskId, memberId);
+  },
   "accept-spot": async ({ tx, memberId, notification }) => {
     const eventId = await offeredEvent(tx, notification.href);
     if (!eventId) return;

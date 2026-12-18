@@ -18,12 +18,13 @@ import { unsubscribeUrls } from "./unsubscribe.ts";
 const payload = z.object({
   notificationId: z.uuid(),
   subject: z.string().min(1).max(200),
+  details: z.array(z.string().min(1).max(500)).max(4).optional(),
 });
 
 /** The handler for "notification-email" rows; tests pass the fake Google's `deps`. */
 export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
   return async ({ payload: raw, db }) => {
-    const { notificationId, subject } = payload.parse(raw);
+    const { notificationId, subject, details = [] } = payload.parse(raw);
     const [row] = await db
       .select({
         memberId: notifications.memberId,
@@ -63,8 +64,12 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
               address: row.address,
             },
             subject,
-            text: `${plainText(parts)}\n\nOpen in ${name}: ${open}`,
-            html: `<p style="margin:0 0 16px">${parts.map(html).join("")}</p><p style="margin:0"><a href="${escapeHtml(open)}" style="color:#0969DA;text-decoration:underline">Open in ${escapeHtml(name)}</a></p>`,
+            text: `${plainText(parts)}\n\n${details.map((d) => `${d}\n`).join("")}${details.length ? "\n" : ""}Open in ${name}: ${open}`,
+            html: `<p style="margin:0 0 16px">${parts.map(html).join("")}</p>${
+              details.length
+                ? `<p style="margin:0 0 16px;font-size:13px;line-height:18px;color:#59636E">${details.map(escapeHtml).join("<br>")}</p>`
+                : ""
+            }<p style="margin:0"><a href="${escapeHtml(open)}" style="color:#0969DA;text-decoration:underline">Open in ${escapeHtml(name)}</a></p>`,
             ...(setting && {
               unsubscribe: unsubscribeUrls(row.memberId, setting.id),
             }),

@@ -15,6 +15,7 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "../lib/check-in-times.ts";
+import type { EventReminder } from "../lib/event-reminder.ts";
 import { linkKind, type LinkKind } from "../lib/locations.ts";
 import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
@@ -108,6 +109,9 @@ export type EventDetail = {
   attendanceLimit: number | null;
   signUpsOpenAt: Date | null;
   signUpsLockAt: Date | null;
+  /** When members signed up are reminded; see lib/event-reminder.ts. */
+  reminder: EventReminder;
+  createdAt: Date;
   checkInOpens: CheckInOpens;
   checkInCloses: CheckInCloses;
   checkInOpensAt: Date;
@@ -246,6 +250,8 @@ export async function getEvent(
     attendanceLimit: event.attendanceLimit,
     signUpsOpenAt: event.signUpsOpenAt,
     signUpsLockAt: event.signUpsLockAt,
+    reminder: event.reminder as EventReminder,
+    createdAt: event.createdAt,
     checkInOpens: event.checkInOpens as CheckInOpens,
     checkInCloses: event.checkInCloses as CheckInCloses,
     checkInOpensAt: checkInOpensAt(

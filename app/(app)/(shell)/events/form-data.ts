@@ -3,6 +3,7 @@ import { formatDuration } from "@/lib/duration";
 import { addDays, repeatWords } from "@/lib/repeat";
 import { timeZoneSummary } from "@/lib/time-zones";
 import { DEFAULT_CHECK_IN_OPENS } from "@/lib/check-in-times";
+import { DEFAULT_EVENT_REMINDER } from "@/lib/event-reminder";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
@@ -209,6 +210,7 @@ export async function loadFormData(
       whoCanSignUp: event.whoCanSignUp,
       checkInOpens: event.checkInOpens,
       checkInCloses: event.checkInCloses,
+      reminder: event.reminder,
     };
   } else {
     // Today, from the next whole hour, for an hour; sign-ups lock the day
@@ -248,6 +250,7 @@ export async function loadFormData(
       whoCanSignUp: "everyone-who-can-see",
       checkInOpens: DEFAULT_CHECK_IN_OPENS,
       checkInCloses: null,
+      reminder: DEFAULT_EVENT_REMINDER,
     };
   }
 
@@ -293,5 +296,11 @@ export async function loadFormData(
     timeZoneLabel: timeZoneSummary(timeZone),
     uploadSettings,
     checkIn,
+    // What the reminder's line is worked out from: now, and when the event
+    // was made (now, for a new one).
+    reminderClock: {
+      now: now().getTime(),
+      madeAt: (event?.createdAt ?? now()).getTime(),
+    },
   };
 }

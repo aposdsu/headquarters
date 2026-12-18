@@ -1,0 +1,136 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { addDays, dayDate } from "../lib/term-dates.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday } from "./chapter-time.ts";
+import type { Database } from "./db/index.ts";
+import { memberAccountTypes, members } from "./db/schema.ts";
+import { deliverSoon, queuedWorkIn } from "./jobs/outbox.ts";
+import type { DailyTask } from "./jobs/handlers.ts";
+import type { TextPart } from "./notifications/model.ts";
+import { sendNotification } from "./notifications/send.ts";
+import { withNotificationsOn } from "./notifications/switch.ts";
+import { memberProgress } from "./progress.ts";
+import { getTerm, termIncludingToday } from "./terms.ts";
+
+// Telling members they're behind, from the daily sweep: a summary once a week
+// of everything they're behind on, and one "You're behind" email some days
+// before the term ends. A key per member and week (or term) makes a second
+// run of the sweep send nothing.
+
+const SUBJECT_MAX = 200;
+/** No summary until the term is this many days old: nobody is behind yet. */
+const QUIET_DAYS = 21;
+
+/** "Service", "Service and Meetings", "Service, Meetings and Fundraising". */
+function listed(names: string[]): string {
+  return names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/** Each name bold, with the words between them plain. */
+function boldNames(names: string[]): TextPart[] {
+  return names.flatMap((name, i): TextPart[] => {
+    const before = i === 0 ? "" : i === names.length - 1 ? " and " : ", ";
+    return [...(before ? [{ text: before }] : []), { text: name, bold: true }];
+  });
+}
+
+/** The Sunday on or before a "yyyy-mm-dd" day. */
+function weekStart(day: string): string {
+  return addDays(day, -new Date(`${day}T00:00:00Z`).getUTCDay());
+}
+
+/** The sweep's task: the weekly summary, and the email before the term ends. */
+export function createBehindNoticesTask(): DailyTask {
+  return async ({ db }) => {
+    const current = await termIncludingToday(db);
+    const term = current && (await getTerm(db, current.id));
+    if (!term) return;
+    const { timeZone, behindEmailDays } = await getChapterSettings(db);
+    const day = chapterToday(timeZone);
+    const weekly = day >= addDays(term.startsOn, QUIET_DAYS);
+    const emailDay = day === addDays(term.endsOn, -behindEmailDays);
+    if (!weekly && !emailDay) return;
+
+    const holders = await db
+      .select({ id: memberAccountTypes.memberId })
+      .from(memberAccountTypes)
+      .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+      .where(
+        and(eq(memberAccountTypes.termId, term.id), isNull(members.removedAt)),
+      );
+    const memberIds = await withNotificationsOn(
+      db,
+      holders.map((h) => h.id),
+    );
+
+    const queued = await db.transaction(async (tx) => {
+      for (const memberId of memberIds) {
+        const behind = (await memberProgress(tx, { memberId, termId: term.id }))
+          .filter((r) => r.status === "behind")
+          .map((r) => r.name);
+        if (behind.length === 0) continue;
+        if (weekly) await sendSummary(tx, term.id, memberId, day, behind);
+        if (emailDay) {
+          await sendEndOfTermEmail(tx, term, memberId, behindEmailDays, behind);
+        }
+      }
+      return queuedWorkIn(tx);
+    });
+    if (queued) await deliverSoon();
+  };
+}
+
+async function sendSummary(
+  tx: Database,
+  termId: string,
+  memberId: string,
+  day: string,
+  behind: string[],
+) {
+  await sendNotification(tx, {
+    key: `behind-week:${termId}:${memberId}:${weekStart(day)}`,
+    memberId,
+    category: "attendance",
+    kind: "falling-behind",
+    icon: "circle-alert",
+    // Placeholder copy, not yet worded by the designer.
+    text: [{ text: "You're behind on " }, ...boldNames(behind), { text: "." }],
+    href: "/requirements",
+    email: {
+      subject: `You're behind on ${listed(behind)}`.slice(0, SUBJECT_MAX),
+    },
+  });
+}
+
+async function sendEndOfTermEmail(
+  tx: Database,
+  term: { id: string; name: string; endsOn: string },
+  memberId: string,
+  days: number,
+  behind: string[],
+) {
+  await sendNotification(tx, {
+    key: `behind-email:${term.id}:${memberId}`,
+    memberId,
+    category: "attendance",
+    kind: "falling-behind",
+    icon: "circle-alert",
+    // Placeholder copy, not yet worded by the designer.
+    text: [
+      {
+        text: `${term.name} ends ${dayDate(term.endsOn)}, and you're behind on `,
+      },
+      ...boldNames(behind),
+      { text: "." },
+    ],
+    href: "/requirements",
+    email: {
+      subject: `You're behind, and ${term.name} ends in ${days} days`.slice(
+        0,
+        SUBJECT_MAX,
+      ),
+    },
+  });
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { addDays, format, parse as parseDate } from "date-fns";
-import { Plus, X } from "lucide-react";
+import { CircleAlert, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -46,6 +46,12 @@ import {
   type Audience,
   type Reach,
 } from "@/lib/audience";
+import {
+  REMINDER_CHOICES,
+  reminderLine,
+  wallInstant,
+  type EventReminder,
+} from "@/lib/event-reminder";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
 import type { UploadSettings } from "@/lib/uploads";
@@ -108,6 +114,7 @@ export type EventValues = {
   checkInOpens: CheckInOpens;
   /** Null while it follows the event's own starting choice. */
   checkInCloses: CheckInCloses | null;
+  reminder: EventReminder;
 };
 type CreditValue = { requirementId: string; credit: string };
 
@@ -297,6 +304,8 @@ type FormProps = {
   uploadSettings: UploadSettings;
   /** Whether the check-in switch is on for this member. */
   checkIn: boolean;
+  /** What the reminder's line is worked out from, in epoch milliseconds: now, and when the event was made. */
+  reminderClock: { now: number; madeAt: number };
   /** The date a new series ends on to start with: the last day of the term. */
   defaultEnds: string;
   /** The weeks the Find a time tab can show; none when the tab isn't offered. */
@@ -332,6 +341,7 @@ function FormBody({
   timeZoneLabel,
   uploadSettings,
   checkIn,
+  reminderClock,
   defaultEnds,
   findTime,
   series,
@@ -390,6 +400,7 @@ function FormBody({
   const [confirming, setConfirming] = useState<SignedUp[] | null>(null);
   const [checkInOpens, setCheckInOpens] = useState(initial.checkInOpens);
   const [chosenCloses, setChosenCloses] = useState(initial.checkInCloses);
+  const [reminder, setReminder] = useState(initial.reminder);
   const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
   // "Change which events?" asks first when a date of a series is saved.
   const [asking, setAsking] = useState(false);
@@ -492,6 +503,22 @@ function FormBody({
   // Until the organiser picks one, closing follows the event's times.
   const checkInCloses = chosenCloses ?? defaultCloses(times, checkInOpens);
   const built = buildRepeat(repeatState, start.date);
+  const goesOut = start.date
+    ? reminderLine(
+        reminder,
+        {
+          starts: wallInstant(
+            start.date,
+            allDay ? 0 : (start.time ?? 0),
+            timeZone,
+          ),
+          madeAt: new Date(reminderClock.madeAt),
+        },
+        new Date(reminderClock.now),
+        timeZone,
+        series !== null || "dates" in built,
+      )
+    : null;
   const values = {
     checkIn: checkIn ? { opens: checkInOpens, closes: checkInCloses } : null,
     title,
@@ -698,6 +725,7 @@ function FormBody({
       whoCanSee,
       whoCanSignUp,
       ...(checkIn && { checkInOpens, checkInCloses }),
+      reminder,
       files: newFiles,
     };
     try {
@@ -1250,6 +1278,55 @@ function FormBody({
                 bad={typos.has("lock")}
                 today={today}
               />
+            </section>
+
+            <section className="flex flex-col gap-4">
+              <h2 className={TYPE.sectionTitle}>Reminder</h2>
+              <Field
+                id="event-reminder"
+                label="Reminder"
+                below={
+                  REMINDER_CHOICES.find((c) => c.value === reminder)!
+                    .description
+                }
+                error={errors.reminder}
+              >
+                {(props) => (
+                  <Select
+                    {...props}
+                    value={reminder}
+                    onChange={(v) => edit(setReminder)(v as EventReminder)}
+                    options={REMINDER_CHOICES.map((c) => ({
+                      value: c.value,
+                      label: c.label,
+                      description: c.description,
+                    }))}
+                    error={errors.reminder}
+                    className="md:max-w-[320px]"
+                  />
+                )}
+              </Field>
+              {goesOut && (
+                <div className={cn("flex flex-col gap-1", TYPE.small)}>
+                  <p
+                    className={cn(
+                      "flex items-start gap-1.5",
+                      goesOut.passed ? "text-attention-fg" : "text-fg-muted",
+                    )}
+                  >
+                    {goesOut.passed && (
+                      <CircleAlert
+                        aria-hidden
+                        className="mt-0.5 size-4 shrink-0"
+                      />
+                    )}
+                    <span>{goesOut.text}</span>
+                  </p>
+                  {goesOut.note && (
+                    <p className="text-fg-muted">{goesOut.note}</p>
+                  )}
+                </div>
+              )}
             </section>
           </div>
 

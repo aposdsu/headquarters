@@ -13,6 +13,7 @@ import { reachedMembers } from "../audience.ts";
 import { currentTerm } from "../requirements.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { notifyTaskAdded } from "../task-notices.ts";
+import { timeTaskReminders } from "../task-reminders.ts";
 import {
   closesOn,
   isTaskFor,
@@ -148,6 +149,11 @@ export const createTask = defineAction({
       { id, title: input.title, dueOn: input.dueOn, how: input.how },
       await reachedMembers(tx, input.audience, input.termId),
     );
+    await timeTaskReminders(tx, {
+      id,
+      dueOn: input.dueOn,
+      how: input.how,
+    });
     return { id, title: input.title, created: true };
   },
   audit: (_input, task) =>
@@ -197,6 +203,7 @@ export const updateTask = defineAction({
         (id) => !reachedBefore.has(id),
       ),
     );
+    await timeTaskReminders(tx, task);
     return { id: task.id, title: task.title };
   },
   audit: (_input, task) => ({
@@ -253,21 +260,28 @@ async function forTicking(tx: Database, taskId: string, memberId: string) {
   return task;
 }
 
+/** Ticks a task off for a member it's for, and says whether that changed anything. */
+export async function tickTaskDone(
+  tx: Database,
+  taskId: string,
+  memberId: string,
+) {
+  const task = await forTicking(tx, taskId, memberId);
+  const added = await tx
+    .insert(taskCompletions)
+    .values({ taskId: task.id, memberId })
+    .onConflictDoNothing()
+    .returning({ taskId: taskCompletions.taskId });
+  return { id: task.id, title: task.title, changed: added.length > 0 };
+}
+
 export const markTaskDone = defineAction({
   name: "tasks.mark-done",
   input: z.object({ id: z.uuid() }),
   // A member the task is for; checked against the task in `run`.
   permission: "any-member",
   feature: FEATURE,
-  run: async ({ tx, actor, input }) => {
-    const task = await forTicking(tx, input.id, actor.memberId);
-    const added = await tx
-      .insert(taskCompletions)
-      .values({ taskId: task.id, memberId: actor.memberId })
-      .onConflictDoNothing()
-      .returning({ taskId: taskCompletions.taskId });
-    return { id: task.id, title: task.title, changed: added.length > 0 };
-  },
+  run: ({ tx, actor, input }) => tickTaskDone(tx, input.id, actor.memberId),
   audit: (_input, task) =>
     task.changed
       ? {
