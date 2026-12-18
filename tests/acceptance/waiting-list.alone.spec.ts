@@ -301,8 +301,8 @@ test("Confirm the hold length and waking hours fields show only while Members ca
       MAIN(page).getByText("3 hours", { exact: true }),
     ).toBeVisible();
     await expect(wakingGroup(page)).toBeVisible();
-    await expect(startPicker(page)).toContainText("8:00 AM");
-    await expect(endPicker(page)).toContainText("10:00 PM");
+    await expect(startPicker(page)).toHaveValue("8:00 AM");
+    await expect(endPicker(page)).toHaveValue("10:00 PM");
   } finally {
     await putBack(kept);
   }
@@ -324,8 +324,8 @@ test("Confirm an admin ticks Ask me first, sets a hold of 1h 30m and waking hour
 
     await page.reload();
     await expect(holdField(page)).toHaveValue("1h 30m");
-    await expect(startPicker(page)).toContainText("9:00 AM");
-    await expect(endPicker(page)).toContainText("5:00 PM");
+    await expect(startPicker(page)).toHaveValue("9:00 AM");
+    await expect(endPicker(page)).toHaveValue("5:00 PM");
     const saved = Object.fromEntries(
       (await readRows()).map((r) => [r.name, r.value]),
     );
