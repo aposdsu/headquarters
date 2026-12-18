@@ -29,7 +29,6 @@ import {
   DirectoryChips,
   DirectoryFilterButton,
   filterDirectory,
-  NO_DIRECTORY_FILTER,
   type DirectoryChoices,
   type DirectoryFilter,
 } from "./directory-filter";
