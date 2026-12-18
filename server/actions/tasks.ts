@@ -588,7 +588,7 @@ export const submitForm = defineAction({
     for (const q of questions) {
       const { options } = readOptions(q.options);
       const answer = cleanAnswer(
-        { kind: q.kind as never, options },
+        { kind: q.kind, options },
         input.answers[q.id],
       );
       if (answer !== null) answers[q.id] = answer;

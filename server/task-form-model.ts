@@ -112,7 +112,7 @@ export function isDay(text: string): boolean {
  * a date that isn't one): such an answer counts as left empty.
  */
 export function cleanAnswer(
-  question: Pick<FormQuestion, "kind" | "options">,
+  question: { kind: string; options: { label: string }[] },
   sent: unknown,
 ): Answer | null {
   const labels = new Set(question.options.map((o) => o.label));

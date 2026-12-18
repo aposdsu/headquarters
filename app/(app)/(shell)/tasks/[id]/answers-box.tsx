@@ -1,5 +1,4 @@
 import { format, parseISO } from "date-fns";
-import type { ReactNode } from "react";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { Answers, FormQuestion } from "@/server/task-form-model";
@@ -26,12 +25,12 @@ export function AnswersBox({
   questions,
   answers,
 }: {
-  title: ReactNode;
+  title: string;
   questions: FormQuestion[];
   answers: Answers;
 }) {
   return (
-    <Box title={String(title)}>
+    <Box title={title}>
       {questions.map((q) => {
         const answer = written(q, answers);
         return (
