@@ -17,6 +17,8 @@ export type Option = {
   description?: string;
   /** Listed but can't be chosen yet. */
   disabled?: boolean;
+  /** A calendar's color, as its 10px dot before the name. */
+  dot?: string;
   /** A divider above it, setting it and those after it apart. */
   dividerBefore?: boolean;
 };
@@ -88,6 +90,13 @@ export function Select({
                   </SelectPrimitive.ItemIndicator>
                   <span className="flex flex-col">
                     <SelectPrimitive.ItemText>
+                      {o.dot && (
+                        <span
+                          aria-hidden
+                          className="mr-2 inline-block size-2.5 rounded-full"
+                          style={{ backgroundColor: `var(--cal-${o.dot})` }}
+                        />
+                      )}
                       {o.label}
                     </SelectPrimitive.ItemText>
                     {o.description && (

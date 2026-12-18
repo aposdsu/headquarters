@@ -246,7 +246,7 @@ export const createRequirement = defineAction({
     .transform(withCap),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, input }): Promise<Saved> => {
+  run: async ({ tx, actor, input }): Promise<Saved> => {
     const termId = await termNow(tx);
     if (input.id) {
       const [made] = await tx
@@ -291,7 +291,7 @@ export const createRequirement = defineAction({
       const own = await readTargets(tx, input.kind, input.targets);
       await saveTargets(tx, saved.id, termId, own);
     }
-    await saveRequirementCalendar(tx, saved.id);
+    await saveRequirementCalendar(tx, saved.id, actor.memberId);
     return saved;
   },
   audit: audit("Created a requirement"),

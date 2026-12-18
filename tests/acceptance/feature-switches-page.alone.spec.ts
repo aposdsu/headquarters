@@ -346,7 +346,7 @@ test("Confirm the Permissions page doesn't offer Change feature switches, even t
   await page.goto("/permissions");
   await click(page.getByRole("main").getByRole("button", { name: "New role" }));
   await expect(
-    page.getByRole("checkbox", { name: /^Create events/ }),
+    page.getByRole("checkbox", { name: /^Edit all calendars/ }),
   ).toBeVisible();
   await expect(page.getByText(/Change feature switches/i)).toHaveCount(0);
   await shot(page, testInfo, "permissions-without-switches");

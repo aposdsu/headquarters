@@ -55,6 +55,8 @@ export type LifecycleEvent = {
   /** The event belongs to a series, so the dialogs ask which dates. */
   inSeries: boolean;
   cancelled: boolean;
+  /** It hasn't started, or the chapter lets an event be cancelled once it has. */
+  cancellable: boolean;
 };
 
 const list = (words: string[]) =>
@@ -257,7 +259,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
           }
         >
           <DeleteChanges info={deleteInfo} />
-          {!event.cancelled && (
+          {!event.cancelled && event.cancellable && (
             <div className="mt-4">
               <p className={cn("text-fg-muted", TYPE.small)}>
                 To keep it in HQ and email everyone signed up, cancel it
@@ -403,9 +405,12 @@ export type GuestsOffer = {
  */
 export function MoreActions({
   event,
+  editable = true,
   guests = null,
 }: {
   event: LifecycleEvent;
+  /** False for an organiser or chair without edit access: no danger items. */
+  editable?: boolean;
   guests?: GuestsOffer | null;
 }) {
   const { ask, busy, dialog } = useEventLifecycle(event);
@@ -427,10 +432,10 @@ export function MoreActions({
                 <UserPlus aria-hidden />
                 Add guests
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
+              {editable && <DropdownMenuSeparator />}
             </>
           )}
-          {!event.cancelled && (
+          {editable && !event.cancelled && event.cancellable && (
             <DropdownMenuItem
               className="text-danger-fg [&_svg]:text-danger-fg"
               onSelect={() => void ask("cancel")}
@@ -439,13 +444,15 @@ export function MoreActions({
               Cancel event…
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            className="text-danger-fg [&_svg]:text-danger-fg"
-            onSelect={() => void ask("delete")}
-          >
-            <Trash2 aria-hidden />
-            Delete event…
-          </DropdownMenuItem>
+          {editable && (
+            <DropdownMenuItem
+              className="text-danger-fg [&_svg]:text-danger-fg"
+              onSelect={() => void ask("delete")}
+            >
+              <Trash2 aria-hidden />
+              Delete event…
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog}
@@ -467,7 +474,7 @@ export function LifecycleButtons({ event }: { event: LifecycleEvent }) {
   const { ask, busy, dialog } = useEventLifecycle(event, `/events/${event.id}`);
   return (
     <>
-      {!event.cancelled && (
+      {!event.cancelled && event.cancellable && (
         <Button
           variant="danger-outline"
           busy={busy === "cancel"}

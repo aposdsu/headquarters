@@ -21,7 +21,7 @@ import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { refreshBusyTimes } from "@/server/google/busy-times";
-import { can } from "@/server/permissions/check";
+import { can, editsACalendar } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../_shell/page-frame";
 import { EventsCalendar } from "./events-calendar";
@@ -47,7 +47,7 @@ export default async function EventsPage({ searchParams }: Props) {
   const access = await getRequestAccess();
   const canCreate =
     !!access &&
-    can(access, "create-events") &&
+    editsACalendar(access) &&
     (await isOn(getDb(), "events", access));
   return (
     <Page

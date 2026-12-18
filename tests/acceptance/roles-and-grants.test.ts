@@ -19,7 +19,7 @@
 //                 exactly one holder; the same role to the same holder for
 //                 the same term twice is refused
 //     removeGrant { grantId }
-//   Permission names are the ones in server/permissions/list.ts ("create-events").
+//   Permission names are the ones in server/permissions/list.ts ("edit-all-calendars").
 //   A role needs a name (not blank) that no other role has, and at least one
 //   permission, every one from that list.
 //
@@ -33,8 +33,8 @@
 //   server/menu.ts: the Permissions page has the feature "roles-and-grants",
 //     so buildMenu leaves it out while the switch is off.
 //
-// A migrated, empty database already has the role "Event organiser" holding
-// "create-events", whether the seed ran or not.
+// A migrated, empty database already has the role "Event organiser", whether
+// the seed ran or not.
 //
 // Manual checks left out: none.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -190,7 +190,7 @@ const names = (xs: { name: string }[]) => xs.map((x) => x.name).sort();
 // ---------------------------------------------------------------------------
 
 describe("the starter role", () => {
-  it("Confirm a new chapter's database already has the role Event organiser with Create events, with no seed needed", async () => {
+  it("Confirm a new chapter's database already has the role Event organiser, with no seed needed and no Create events, which no longer exists", async () => {
     const { createTestDb } = await load("@root/tests/support/db.ts");
     const t: Opened = await createTestDb();
     open.push(t);
@@ -206,13 +206,13 @@ describe("the starter role", () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(
       (rows as { permission: string }[]).map((r) => r.permission),
-    ).toContain("create-events");
+    ).not.toContain("create-events");
 
     const read = await load("@root/server/roles.ts");
     const listed = (await read.listRoles(t.db)).find(
       (r: { name: string }) => r.name === "Event organiser",
     );
-    expect(listed.permissions).toContain("create-events");
+    expect(listed.permissions).not.toContain("create-events");
     expect(listed.grantCount).toBe(0);
   });
 });
@@ -251,7 +251,7 @@ describe("creating and changing roles", () => {
       { name: "No permissions", permissions: [] },
       { name: "Typo", permissions: ["manage-the-ledgr"] },
       { name: "Half right", permissions: ["manage-the-ledger", "fly-a-plane"] },
-      { name: "Money team", permissions: ["create-events"] },
+      { name: "Money team", permissions: ["edit-all-calendars"] },
     ]) {
       const r = await w.actions.createRole(w.db, w.actor, input);
       expect(r, JSON.stringify(input)).toMatchObject({
@@ -265,7 +265,7 @@ describe("creating and changing roles", () => {
 
   it("Confirm changing a role replaces its name and permissions, refuses the same mistakes, and reaches the people it's granted to on their next check", async () => {
     const w = await world();
-    const id = await w.makeRole("Event helpers", ["create-events"]);
+    const id = await w.makeRole("Event helpers", ["edit-all-calendars"]);
     const other = await w.makeRole("Other role", ["view-reports"]);
     const person = await w.member();
     await w.actions.grantRole(w.db, w.actor, {
@@ -273,7 +273,7 @@ describe("creating and changing roles", () => {
       termId: w.spring.id,
       memberId: person.id,
     });
-    expect(await w.has(person.id, "create-events")).toBe(true);
+    expect(await w.has(person.id, "edit-all-calendars")).toBe(true);
     expect(await w.has(person.id, "close-events")).toBe(false);
 
     for (const input of [
@@ -288,7 +288,7 @@ describe("creating and changing roles", () => {
         error: "invalid-input",
       });
     }
-    expect(await w.has(person.id, "create-events")).toBe(true);
+    expect(await w.has(person.id, "edit-all-calendars")).toBe(true);
 
     const r = await w.actions.updateRole(w.db, w.actor, {
       roleId: id,
@@ -307,7 +307,7 @@ describe("creating and changing roles", () => {
     expect(
       listed.find((x: { id: string }) => x.id === other).permissions,
     ).toEqual(["view-reports"]);
-    expect(await w.has(person.id, "create-events")).toBe(false);
+    expect(await w.has(person.id, "edit-all-calendars")).toBe(false);
     expect(await w.has(person.id, "close-events")).toBe(true);
     expect(await w.has(person.id, "share-calendars")).toBe(true);
     // Saving a role under its own name isn't a duplicate.
@@ -324,7 +324,7 @@ describe("creating and changing roles", () => {
 
   it("Confirm deleting a role removes it and its grants, and the people it covered lose its permissions", async () => {
     const w = await world();
-    const id = await w.makeRole("Event helpers", ["create-events"]);
+    const id = await w.makeRole("Event helpers", ["edit-all-calendars"]);
     const keep = await w.makeRole("Keeper", ["view-reports"]);
     const person = await w.member();
     await w.actions.grantRole(w.db, w.actor, {
@@ -337,7 +337,7 @@ describe("creating and changing roles", () => {
       termId: w.spring.id,
       memberId: person.id,
     });
-    expect(await w.has(person.id, "create-events")).toBe(true);
+    expect(await w.has(person.id, "edit-all-calendars")).toBe(true);
 
     const r = await w.actions.deleteRole(w.db, w.actor, { roleId: id });
     expect(r.ok, JSON.stringify(r)).toBe(true);
@@ -349,7 +349,7 @@ describe("creating and changing roles", () => {
         (g: { roleId: string }) => g.roleId,
       ),
     ).not.toContain(id);
-    expect(await w.has(person.id, "create-events")).toBe(false);
+    expect(await w.has(person.id, "edit-all-calendars")).toBe(false);
     expect(await w.has(person.id, "view-reports")).toBe(true);
     expect((await w.actions.deleteRole(w.db, w.actor, { roleId: id })).ok).toBe(
       false,
@@ -360,7 +360,7 @@ describe("creating and changing roles", () => {
 describe("granting a role", () => {
   it("Confirm granting a role to a group, a position, an account type or one member gives exactly the people it covers its permissions for that term only", async () => {
     const w = await world();
-    const role = await w.makeRole("Event helpers", ["create-events"]);
+    const role = await w.makeRole("Event helpers", ["edit-all-calendars"]);
     const [viaGroup, viaPosition, viaType, direct, outsider] = [
       await w.member(),
       await w.member(),
@@ -379,7 +379,7 @@ describe("granting a role", () => {
       accountTypeId: type.id,
     });
     for (const m of [viaGroup, viaPosition, viaType, direct, outsider]) {
-      expect(await w.has(m.id, "create-events")).toBe(false);
+      expect(await w.has(m.id, "edit-all-calendars")).toBe(false);
     }
 
     const holders = [
@@ -399,9 +399,9 @@ describe("granting a role", () => {
       made.push(r.data.id);
     }
     for (const m of [viaGroup, viaPosition, viaType, direct]) {
-      expect(await w.has(m.id, "create-events")).toBe(true);
+      expect(await w.has(m.id, "edit-all-calendars")).toBe(true);
     }
-    expect(await w.has(outsider.id, "create-events")).toBe(false);
+    expect(await w.has(outsider.id, "edit-all-calendars")).toBe(false);
 
     const listed = await w.read.listGrants(w.db, w.spring.id);
     const mine = listed.filter((x: { id: string }) => made.includes(x.id));
@@ -433,7 +433,7 @@ describe("granting a role", () => {
       memberId: past.id,
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
-    expect(await w.has(past.id, "create-events")).toBe(false);
+    expect(await w.has(past.id, "edit-all-calendars")).toBe(false);
 
     const grantAudit = (await w.auditRows()).filter((a) =>
       /^grants\./.test(a.action),
@@ -443,7 +443,7 @@ describe("granting a role", () => {
 
   it("Confirm a grant with no holder or with two holders, or the same role to the same holder for the same term twice, is refused and nothing is saved", async () => {
     const w = await world();
-    const role = await w.makeRole("Event helpers", ["create-events"]);
+    const role = await w.makeRole("Event helpers", ["edit-all-calendars"]);
     const person = await w.member();
     const g = await w.position();
     const first = await w.actions.grantRole(w.db, w.actor, {
@@ -490,7 +490,7 @@ describe("granting a role", () => {
     const probe = () =>
       w.actions.createRole(w.db, actor, {
         name: `Probe ${Math.random()}`,
-        permissions: ["create-events"],
+        permissions: ["edit-all-calendars"],
       });
     expect((await probe()).ok).toBe(true);
     expect(await w.has(person.id, "change-permissions")).toBe(true);
@@ -508,8 +508,8 @@ describe("granting a role", () => {
     ).not.toContain(person.grantId);
 
     // A second grant that gives the same permission keeps it.
-    const a = await w.makeRole("Event helpers", ["create-events"]);
-    const b = await w.makeRole("Event team", ["create-events"]);
+    const a = await w.makeRole("Event helpers", ["edit-all-calendars"]);
+    const b = await w.makeRole("Event team", ["edit-all-calendars"]);
     const m = await w.member();
     const [ga, gb] = [
       await w.actions.grantRole(w.db, w.actor, {
@@ -524,9 +524,9 @@ describe("granting a role", () => {
       }),
     ];
     await w.actions.removeGrant(w.db, w.actor, { grantId: ga.data.id });
-    expect(await w.has(m.id, "create-events")).toBe(true);
+    expect(await w.has(m.id, "edit-all-calendars")).toBe(true);
     await w.actions.removeGrant(w.db, w.actor, { grantId: gb.data.id });
-    expect(await w.has(m.id, "create-events")).toBe(false);
+    expect(await w.has(m.id, "edit-all-calendars")).toBe(false);
     expect(
       (await w.actions.removeGrant(w.db, w.actor, { grantId: gb.data.id })).ok,
     ).toBe(false);
@@ -536,14 +536,17 @@ describe("granting a role", () => {
 describe("who can change roles and grants", () => {
   it("Confirm someone without Change permissions is refused every roles and grants action, and nothing is saved", async () => {
     const w = await world();
-    const role = await w.makeRole("Event helpers", ["create-events"]);
+    const role = await w.makeRole("Event helpers", ["edit-all-calendars"]);
     const target = await w.member();
     const made = await w.actions.grantRole(w.db, w.actor, {
       roleId: role,
       termId: w.spring.id,
       memberId: target.id,
     });
-    const outsider = await w.grantedOnly("create-events", "manage-the-roster");
+    const outsider = await w.grantedOnly(
+      "edit-all-calendars",
+      "manage-the-roster",
+    );
     const actor = { memberId: outsider.id };
     const rolesBefore = await w.read.listRoles(w.db);
     const grantsBefore = await w.read.listGrants(w.db, w.spring.id);
@@ -551,12 +554,12 @@ describe("who can change roles and grants", () => {
     for (const r of [
       await w.actions.createRole(w.db, actor, {
         name: "Nope",
-        permissions: ["create-events"],
+        permissions: ["edit-all-calendars"],
       }),
       await w.actions.updateRole(w.db, actor, {
         roleId: role,
         name: "Nope",
-        permissions: ["create-events"],
+        permissions: ["edit-all-calendars"],
       }),
       await w.actions.deleteRole(w.db, actor, { roleId: role }),
       await w.actions.grantRole(w.db, actor, {
@@ -579,7 +582,7 @@ describe("who can change roles and grants", () => {
     const r = await w.actions.createRole(
       w.db,
       { memberId: person.id },
-      { name: "Made by a grantee", permissions: ["create-events"] },
+      { name: "Made by a grantee", permissions: ["edit-all-calendars"] },
     );
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(names(await w.read.listRoles(w.db))).toContain("Made by a grantee");
@@ -614,7 +617,7 @@ describe("the menu entry", () => {
 describe("the roles-and-grants feature switch", () => {
   it("Confirm every roles and grants action answers not found while the switch is off, even for an admin, and nothing changes", async () => {
     const w = await world();
-    const role = await w.makeRole("Event helpers", ["create-events"]);
+    const role = await w.makeRole("Event helpers", ["edit-all-calendars"]);
     const target = await w.member();
     const made = await w.actions.grantRole(w.db, w.actor, {
       roleId: role,
@@ -632,12 +635,12 @@ describe("the roles-and-grants feature switch", () => {
     for (const r of [
       await w.actions.createRole(w.db, w.actor, {
         name: "Nope",
-        permissions: ["create-events"],
+        permissions: ["edit-all-calendars"],
       }),
       await w.actions.updateRole(w.db, w.actor, {
         roleId: role,
         name: "Nope",
-        permissions: ["create-events"],
+        permissions: ["edit-all-calendars"],
       }),
       await w.actions.deleteRole(w.db, w.actor, { roleId: role }),
       await w.actions.grantRole(w.db, w.actor, {

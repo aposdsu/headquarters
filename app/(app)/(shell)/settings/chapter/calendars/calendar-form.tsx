@@ -71,6 +71,7 @@ export function CalendarForm({
   data,
   others,
   timeZone,
+  editors,
   subscribed,
   footer,
 }: {
@@ -84,6 +85,8 @@ export function CalendarForm({
   /** The other chapter calendars its events can move to. */
   others: { id: string; name: string }[];
   timeZone: string;
+  /** Who can edit it, under the buttons and above Delete calendar. */
+  editors?: ReactNode;
   /** For a subscribed calendar: its name in Google, and what was found when adding it. */
   subscribed?: {
     googleName: string;
@@ -474,6 +477,8 @@ export function CalendarForm({
       >
         {buttons(true)}
       </div>
+
+      {editors}
 
       {!create && !subscribed && (
         <div className="mt-8">

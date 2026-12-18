@@ -225,6 +225,7 @@ async function eventsBetween(
 
 const audienceOf = (e: EventRow) => ({
   whoCanSee: e.whoCanSee ?? ("everyone" as const),
+  calendarId: e.calendarId,
   calendarWhoCanSee: e.calendarWhoCanSee,
   signedUpIds: e.signedUpIds,
   whoCanSignUp: e.whoCanSignUp ?? ("everyone-who-can-see" as const),

@@ -40,7 +40,9 @@ export const PERMISSIONS = [
   ]),
   p("manage-families", "Manage families", "Members", ["executive-board"]),
   // Events
-  p("create-events", "Create events", "Events", [
+  // Every calendar's events and who edits each calendar, without being listed
+  // as one of its editors.
+  p("edit-all-calendars", "Edit all calendars", "Events", [
     "executive-board",
     "event-organiser",
   ]),

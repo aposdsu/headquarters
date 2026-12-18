@@ -12,8 +12,11 @@ import { FormButtons } from "../../../members/form-buttons";
 import { newGrant } from "../../actions";
 import { NeedsJavaScript } from "../../parts";
 
+// A role is never granted to a role.
+type Holder = Exclude<PickableKind, "role">;
+
 export type Choice = {
-  kind: PickableKind;
+  kind: Holder;
   id: string;
   name: string;
   initials: string;
@@ -23,7 +26,7 @@ export type Choice = {
   groupName?: string;
 };
 
-const HOLDER_FIELD: Record<PickableKind, string> = {
+const HOLDER_FIELD: Record<Holder, string> = {
   group: "groupId",
   position: "positionId",
   "account-type": "accountTypeId",
