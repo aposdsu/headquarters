@@ -442,6 +442,53 @@ test("Confirm the Invitations page has an Import button that opens the first ste
   await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
 });
 
+test("Confirm Back from the preview returns to the columns with the match kept, even when the columns' history entry has lost the page's own data", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Backer${t}`);
+  await signIn(context, officer.email);
+  await openImport(page);
+  await chooseFile(
+    page,
+    csvFile(
+      csv([
+        ["Who", "Contact"],
+        [`Back Step${t}`, `back-${t}@example.test`],
+      ]),
+    ),
+  );
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+  await matchColumn(page, "Who", "Name");
+  await matchColumn(page, "Contact", "Email");
+
+  // Next's router rewrites a history entry's data when it finishes a
+  // navigation, keeping only its own keys. Do the same to the columns' entry
+  // (leaving its address as it was) before moving on, so Back has only the
+  // address to say which step it returns to.
+  await page.evaluate(() => {
+    const own = Object.fromEntries(
+      Object.entries(window.history.state ?? {}).filter(([key]) =>
+        key.startsWith("__"),
+      ),
+    );
+    window.history.replaceState(own, "");
+  });
+
+  await next(page, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    previewRow(page, `Back Step${t}`).getByText("Ready", { exact: true }),
+  ).toBeVisible();
+  await next(page, "Back");
+  await expectStep(page, 2, "Match columns");
+  await expect(page).toHaveURL(new RegExp(`${IMPORT}\\?step=2$`));
+  await settledLabel(columnSelect(page, "Who")).toBe("Name");
+  await settledLabel(columnSelect(page, "Contact")).toBe("Email");
+});
+
 test("Confirm a file over 1,000 rows, a file that isn't a CSV and an empty file each show an error on the first step and don't move on", async ({
   context,
   page,
