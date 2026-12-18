@@ -159,6 +159,8 @@ export default async function SettingsExamplePage({
                 text: "Google ended its access to the sending account. 37 emails are waiting.",
               }
             : null,
+        banners: [],
+        popups: [],
       }}
     >
       <SettingsFrame groups={GROUPS}>

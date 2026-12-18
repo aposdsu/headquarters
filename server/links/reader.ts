@@ -18,7 +18,7 @@ import { isPublicAddress } from "./address.ts";
 // - 5 seconds for the whole read, redirects included, and a cap on what it reads;
 // - only the kind of content asked for, and no cookies or credentials, ever.
 
-export type Want = "html" | "image" | "json" | "headers";
+export type Want = "html" | "image" | "json" | "pdf" | "headers";
 
 export type ReadResult =
   | {
@@ -73,11 +73,13 @@ const TYPES: Record<Exclude<Want, "headers">, readonly string[]> = {
     "image/vnd.microsoft.icon",
   ],
   json: ["application/json"],
+  pdf: ["application/pdf"],
 };
 const ACCEPT: Record<Want, string> = {
   html: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
   image: "image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8",
   json: "application/json",
+  pdf: "application/pdf",
   headers: "*/*",
 };
 const USER_AGENT = "Mozilla/5.0 (compatible; HQLinkPreview/1.0)";
