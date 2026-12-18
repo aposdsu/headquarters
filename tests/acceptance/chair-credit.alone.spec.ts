@@ -36,8 +36,8 @@ import { makeMember } from "./roster-helpers";
 //   field labelled "Credit", and an x button named "Remove <Chair's> <Requirement>
 //   credit"; the list's button is "Add chair credit";
 // - selects are native or open a list of options by name; a requirement the event's
-//   term doesn't have, or a percentage, is a disabled option with its reason in its
-//   name;
+//   term doesn't have, or a percentage, is a disabled option named by the
+//   requirement, with its reason as the option's accessible description;
 // - choosing a person already chosen in the "Event chairs" picker takes them off.
 
 needsDatabase();
@@ -333,10 +333,8 @@ test("Confirm the requirement choices leave out a percentage and a requirement t
     page.getByRole("option", { name: new RegExp(percent) }),
   ).toBeDisabled();
   await expect(
-    page.getByRole("option", {
-      name: new RegExp(`${percent}.*A percentage can't be given as credit`),
-    }),
-  ).toBeVisible();
+    page.getByRole("option", { name: new RegExp(percent) }),
+  ).toHaveAccessibleDescription(/A percentage can't be given as credit/);
   await expect(
     page.getByRole("option", { name: new RegExp(good) }).first(),
   ).toBeEnabled();
