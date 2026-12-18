@@ -66,10 +66,12 @@ async function choose(page: Page, label: string, option: string) {
 async function save(page: Page, name: "Create requirement" | "Save changes") {
   await click(page.getByRole("button", { name }));
   const confirm = page.getByRole("button", { name: "Save new amounts" });
-  if (await confirm.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await click(confirm);
-  }
-  await expect(page.getByText("Saved.")).toBeVisible();
+  const saved = page.getByText("Saved.");
+  // Either the confirmation comes up or the save goes straight through; wait
+  // for whichever shows, then accept the confirmation only if that is it.
+  await expect(confirm.or(saved)).toBeVisible();
+  if (await confirm.isVisible()) await click(confirm);
+  await expect(saved).toBeVisible();
 }
 
 async function makeRequirement(
@@ -195,8 +197,12 @@ test("Confirm a change to required amounts shows how many members it affects and
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await page.goto(`/requirements/${id}`);
   await requiredAmountsTab(page);
+  // A whole word, as the amount reads: a name's random tag ending in 18, next
+  // to the word Hours, holds the letters 18h without showing the amount.
   await expect(
-    MAIN(page).getByText("18h").filter({ visible: true }),
+    MAIN(page)
+      .getByText(/\b18h\b/)
+      .filter({ visible: true }),
   ).toHaveCount(0);
 
   await page.goto(`/requirements/${id}/edit`);
@@ -206,7 +212,10 @@ test("Confirm a change to required amounts shows how many members it affects and
   await expect(page.getByText("Saved.")).toBeVisible();
   await requiredAmountsTab(page);
   await expect(
-    MAIN(page).getByText("18h").filter({ visible: true }).first(),
+    MAIN(page)
+      .getByText(/\b18h\b/)
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
 });
 
@@ -230,8 +239,19 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
   await expect(dialog).toBeVisible();
   // On phones the field opens a "Choose a member" sheet with its own search.
   await click(dialog.getByRole("combobox"));
-  await page.getByRole("combobox").last().fill(w.a.lastName);
-  await click(page.getByRole("option", { name: new RegExp(w.a.lastName) }));
+  const option = page.getByRole("option", { name: new RegExp(w.a.lastName) });
+  // The sheet isn't up when the click returns, and text typed before then goes
+  // to the field underneath, so typing and looking for the result repeat
+  // together until the sheet's own search has it (the field underneath is
+  // hidden from the locator once the sheet is up).
+  await expect(async () => {
+    await page
+      .getByRole("combobox", { name: "Member", exact: true })
+      .last()
+      .fill(w.a.lastName);
+    await expect(option).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await click(option);
   await expect(dialog.getByText("Required now: 15h, from")).toBeVisible();
   await dialog.getByLabel("Required this term").fill("1h 30m");
   await dialog.getByLabel("Reason").fill(reason);
