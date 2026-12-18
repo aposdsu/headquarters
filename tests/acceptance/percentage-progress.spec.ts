@@ -121,7 +121,10 @@ test("Confirm the requirement's progress table shows each member's meetings atte
   await expect(row.getByText("3 of 12")).toBeVisible();
   await expect(row.getByText("75% (9)")).toBeVisible();
   await expect(row.getByText("Needs 6 of the 8 left")).toBeVisible();
-  await expect(row.getByText("Behind", { exact: true })).toBeVisible();
+  // The pace label is in the row twice, one column hidden at each width.
+  await expect(
+    row.getByText("Behind", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   await shot(page, testInfo, "percentage-progress-table");
 });
 
@@ -157,9 +160,9 @@ test("Confirm someone with 'set requirements' saves 0% for a type that builds on
   await shot(page, testInfo, "requirement-form-zero-percent");
   await click(page.getByRole("button", { name: "Save changes" }));
   const confirm = page.getByRole("button", { name: "Save new amounts" });
-  if (await confirm.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await click(confirm);
-  }
+  // A member's required amount changes, so HQ always asks first.
+  await expect(confirm).toBeVisible();
+  await click(confirm);
   await expect(page.getByText("Saved.")).toBeVisible();
 
   const saved = await db.select().from(requirementTargets);
