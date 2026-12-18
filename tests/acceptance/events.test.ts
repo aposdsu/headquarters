@@ -525,8 +525,15 @@ describe("Who may create events, and the events switch", () => {
 // ---- editing and chairs -----------------------------------------------------
 
 describe("Editing an event and its chairs", () => {
-  it("Confirm the organiser and the event's chairs can edit it, and another member can't", async () => {
+  it("Confirm, with the chapter allowing it, the organiser and the event's chairs can edit it, and another member can't", async () => {
     const w = await world();
+    const boss = await w.grantedOnly("change-chapter-settings");
+    const allowed = await (
+      await load("@root/server/actions/chapter-settings.ts")
+    ).changeChapterSettings(w.db, { memberId: boss.id }, {
+      chairsCanEditEvents: true,
+    });
+    expect(allowed.ok, JSON.stringify(allowed)).toBe(true);
     const chair = await w.member();
     const stranger = await w.member();
     const r = await w.create({ chairIds: [chair.id] });
@@ -2240,8 +2247,19 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       (await load("@root/server/features/check.ts")).clearSwitchCache();
     };
 
+    // An event's organiser and chairs edit it only while the chapter allows it.
+    const allowChairs = async () => {
+      const r = await changeChapterSettings(
+        db,
+        { memberId: admin.id },
+        { chairsCanEditEvents: true },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+
     return {
       ...w,
+      allowChairs,
       google,
       ok,
       delivered,
@@ -2342,8 +2360,9 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect((await w.get(second)).cancelled.message).toBeNull();
   });
 
-  it("Confirm the organiser, an event's chair and anyone with Edit all calendars may cancel it, and everyone else is refused with nothing changed or queued", async () => {
+  it("Confirm, with the chapter allowing it, the organiser, an event's chair and anyone with Edit all calendars may cancel it, and everyone else is refused with nothing changed or queued", async () => {
     const w = await lifeWorld();
+    await w.allowChairs();
     const chair = await w.person();
     const stranger = await w.person();
     const otherCreator = await w.grantedOnly("edit-all-calendars");
@@ -2601,6 +2620,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
 
   it("Confirm cancelling a series needs permission on every date in scope: a chair of one date can cancel that date only, and nothing changes when it is refused", async () => {
     const w = await lifeWorld();
+    await w.allowChairs();
     const chair = await w.person();
     const a = await w.person();
     const ids = await w.series();
@@ -2896,8 +2916,9 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect(emails.map((r) => r.key)).toEqual([`notification-email:${mine.id}`]);
   });
 
-  it("Confirm the organiser, an event's chair and anyone with Edit all calendars may delete it, and everyone else is refused with nothing changed", async () => {
+  it("Confirm, with the chapter allowing it, the organiser, an event's chair and anyone with Edit all calendars may delete it, and everyone else is refused with nothing changed", async () => {
     const w = await lifeWorld();
+    await w.allowChairs();
     const chair = await w.person();
     const stranger = await w.person();
     const a = await w.person();
