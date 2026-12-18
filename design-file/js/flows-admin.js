@@ -149,14 +149,14 @@
           st('ch-money', {}, 'Money', 'The chapter’s Venmo account. Without one, store orders say to pay the Treasurer the way the chapter asks.', 'Taps <b>Save changes</b>', 'Save changes', { next: '“Saved.”' })] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-google', title: 'Connecting and reconnecting Google', who: ['Admin'], ref: 'Google connection',
-      intro: 'HQ sends email and keeps calendars as two of the chapter’s Google accounts. An admin connects each by signing in as it on Google’s screen. When Google ends access, admins see a warning on every page until it’s reconnected.',
+      intro: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. An admin connects each by signing in as it on Google’s screen. When Google ends access, admins see a warning on every page until it’s reconnected.',
       lanes: [
         { label: 'Connecting the first time', steps: [
-          st('ch-google', { send: 'none', cal: 'none' }, 'Never connected', 'One button per account, with Google’s G.', 'Taps <b>Continue with Google</b>, signs in as the sending account', 'Continue with Google', d('g0')),
-          st('ch-google', { send: 'connecting', cal: 'none' }, 'Connecting', 'Back from Google.', 'Connects the calendar account the same way', 'Continue with Google', D),
-          st('ch-google', {}, 'Both connected', 'Each says when and by whom.', null, null, D)] },
-        { label: 'Signed in as the wrong account', from: 'g0', act: 'Signs in as their own account', steps: [st('ch-google', { send: 'none', cal: 'none', flash: 'wrong' }, 'The wrong account', 'Names the account to sign in as.', 'Taps <b>Try again</b>', 'Try again', D)] },
-        { label: 'Cancelled on Google’s screen', from: 'g0', act: 'Cancels on Google’s screen', steps: [st('ch-google', { send: 'none', cal: 'none', flash: 'cancelled' }, 'Not connected', '“Connect it when you’re ready.”', null, null, D)] },
+          st('ch-google', { send: 'none', cal: 'none', files: 'none' }, 'Never connected', 'One button per account, with Google’s G.', 'Taps <b>Continue with Google</b>, signs in as the sending account', 'Continue with Google', d('g0')),
+          st('ch-google', { send: 'connecting', cal: 'none', files: 'none' }, 'Connecting', 'Back from Google.', 'Connects the calendar and files accounts the same way', 'Continue with Google', D),
+          st('ch-google', {}, 'All three connected', 'Each says when and by whom.', null, null, D)] },
+        { label: 'Signed in as the wrong account', from: 'g0', act: 'Signs in as their own account', steps: [st('ch-google', { send: 'none', cal: 'none', files: 'none', flash: 'wrong' }, 'The wrong account', 'Names the account to sign in as.', 'Taps <b>Try again</b>', 'Try again', D)] },
+        { label: 'Cancelled on Google’s screen', from: 'g0', act: 'Cancels on Google’s screen', steps: [st('ch-google', { send: 'none', cal: 'none', files: 'none', flash: 'cancelled' }, 'Not connected', '“Connect it when you’re ready.”', null, null, D)] },
         { label: 'Google ends HQ’s access', steps: [
           st('google-warn', { which: 'send' }, 'The admins’ warning', 'On every page, for admins who can reconnect. Never sent by email.', 'Taps <b>Reconnect</b>', 'Reconnect', D),
           st('ch-google', { send: 'broken' }, 'Disconnected', '37 emails are waiting to go out.', 'Taps <b>Reconnect</b>, signs in on Google’s screen', 'Reconnect', D),
@@ -363,7 +363,11 @@
         { label: 'An image cap over 5 MB', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('ss-uploads', { err: 'cap' }, 'Refused', '“Enter a cap of 5 MB or less. Bigger images fail on phones.”', null, null, at(SA, 220))] },
         { label: 'Choosing where shared file uploads go', steps: [
           st('ss-uploads', { folder: 'none' }, 'Not set up yet', 'Uploads to shared files are off until a folder is chosen.', 'Taps <b>Choose folder…</b>, picks a folder in Google’s picker', 'Choose folder', at(SA, 520)),
-          st('ss-uploads', { toast: U.toast('Saved.') }, 'HQ shared files', 'Saved at once, with no Save button.', null, null, at(SA, 520))] }
+          st('ss-uploads', { toast: U.toast('Saved.') }, 'HQ shared files', 'Saved at once, with no Save button.', null, null, at(SA, 520))] },
+        { label: 'HQ’s files account isn’t connected', steps: [
+          st('ss-uploads', { files: 'none' }, 'Not connected', 'No Choose folder…: Google’s picker opens as that account. An admin connects it in Chapter settings › Google connection.', null, null, at(SA, 520))] },
+        { label: 'HQ’s files account is the wrong account', steps: [
+          st('ss-uploads', { files: 'wrong' }, 'Connected as the wrong account', 'Names the account connected and the one it should be.', null, null, at(SA, 520))] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-sys-twostep', title: 'Setting two-step sign-in', who: ['System admin'], ref: 'System admin: Admins and Settings › Two-step sign-in',
       intro: 'For admins and for everyone, each Off, Optional or Required. Admins never get less than everyone. The system admin’s own two-step sign-in is always on.',

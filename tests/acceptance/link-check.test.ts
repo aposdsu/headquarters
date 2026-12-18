@@ -52,7 +52,8 @@ async function load(specifier: string): Promise<any> {
 
 // ---- a fake Google Drive ----------------------------------------------------
 
-type Visitor = "open" | "sign-in" | "missing" | "error" | "silent";
+type Visitor =
+  "open" | "unreadable" | "sign-in" | "missing" | "error" | "silent";
 type DriveSetup = {
   /** What a signed-out visitor to the file's page sees. */
   visitor: Visitor;
@@ -115,6 +116,10 @@ async function startFakeDrive(): Promise<FakeDrive> {
         return void res.end(
           "<!doctype html><html><head><title>Drive page</title></head></html>",
         );
+      case "unreadable":
+        // Opens for anyone, but is not a page a preview can be read from.
+        res.writeHead(200, { "content-type": "application/octet-stream" });
+        return void res.end("not a web page");
       case "sign-in":
         res.writeHead(302, {
           location:
@@ -527,44 +532,49 @@ describe("When Google or the site doesn't answer", () => {
 
 // ---- the shared-file and event-file checks go through it ---------------------------
 
+/** An organiser who can add event files, in a fresh database. */
+async function organiser() {
+  const { createTestDb } = await load("@root/tests/support/db.ts");
+  const s = await load("@root/server/db/schema.ts");
+  const t = await createTestDb();
+  open.push(t);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const insert = async (table: unknown, values: any) =>
+    (await t.db.insert(table).values(values).returning())[0] as {
+      id: string;
+    };
+  const term = await insert(s.terms, {
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: true,
+  });
+  const member = await insert(s.members, {
+    firstName: "Test",
+    lastName: "Organiser",
+    email: "organiser@example.test",
+  });
+  const role = await insert(s.roles, { name: `Role ${member.id}` });
+  await insert(s.rolePermissions, {
+    roleId: role.id,
+    permission: "edit-all-calendars",
+  });
+  await insert(s.grants, {
+    roleId: role.id,
+    termId: term.id,
+    memberId: member.id,
+  });
+  await insert(s.featureSwitches, { name: "events", state: "everyone" });
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  return { t, s, actor: { memberId: member.id } };
+}
+
 describe("Event files use the same check", () => {
   it("Confirm an event file's Drive link is named by the Drive file and one only its owner can open needs signing in", async () => {
-    const { createTestDb } = await load("@root/tests/support/db.ts");
-    const s = await load("@root/server/db/schema.ts");
-    const t = await createTestDb();
-    open.push(t);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const insert = async (table: unknown, values: any) =>
-      (await t.db.insert(table).values(values).returning())[0] as {
-        id: string;
-      };
-    const term = await insert(s.terms, {
-      name: "Spring 2027",
-      startsOn: "2027-01-19",
-      endsOn: "2027-05-14",
-      isCurrent: true,
-    });
-    const member = await insert(s.members, {
-      firstName: "Test",
-      lastName: "Organiser",
-      email: "organiser@example.test",
-    });
-    const role = await insert(s.roles, { name: `Role ${member.id}` });
-    await insert(s.rolePermissions, {
-      roleId: role.id,
-      permission: "edit-all-calendars",
-    });
-    await insert(s.grants, {
-      roleId: role.id,
-      termId: term.id,
-      memberId: member.id,
-    });
-    await insert(s.featureSwitches, { name: "events", state: "everyone" });
-    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const { t, actor } = await organiser();
     const { checkEventFileLink } = await load(
       "@root/server/actions/event-files.ts",
     );
-    const actor = { memberId: member.id };
 
     const shared = addFile({ file: { name: "Beach cleanup sign-up sheet" } });
     const r = await checkEventFileLink(t.db, actor, { url: fileUrl(shared) });
@@ -577,5 +587,27 @@ describe("Event files use the same check", () => {
     const p = await checkEventFileLink(t.db, actor, { url: fileUrl(priv) });
     expect(p.ok, JSON.stringify(p)).toBe(true);
     expect(p.data.opens).toBe("sign-in");
+  });
+
+  it("Confirm an event file's Drive link keeps the Drive file's name and drive.google.com as its site when the page can't be read", async () => {
+    const { t, s, actor } = await organiser();
+    const { checkEventFileLink } = await load(
+      "@root/server/actions/event-files.ts",
+    );
+    const id = addFile({
+      visitor: "unreadable",
+      file: { name: "Beach cleanup sign-up sheet" },
+    });
+    const url = fileUrl(id);
+    const r = await checkEventFileLink(t.db, actor, { url });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data.opens).toBe("public");
+    expect(r.data.name).toBe("Beach cleanup sign-up sheet");
+
+    const kept = await t.db.select().from(s.linkPreviews);
+    const row = kept.find((k: { url: string }) => k.url === url);
+    expect(row?.preview?.title).toBe("Beach cleanup sign-up sheet");
+    expect(row?.preview?.title).not.toBe("drive.google.com");
+    expect(row?.preview?.site).toBe("drive.google.com");
   });
 });
