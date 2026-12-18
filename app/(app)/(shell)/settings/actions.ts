@@ -209,7 +209,7 @@ export async function saveCheckIn(input: unknown) {
  * save checks it itself, and passes on only this screen's setting.
  */
 export async function saveEvents(input: unknown) {
-  const { waitlist, closeNeedsApproval } = (input ?? {}) as Record<
+  const { waitlist, closeNeedsApproval, chairCredit } = (input ?? {}) as Record<
     string,
     unknown
   >;
@@ -227,7 +227,9 @@ export async function saveEvents(input: unknown) {
       if (waitlist !== undefined) {
         await step(saveWaitlistSettings(tx, actor, waitlist));
       }
-      return step(changeChapterSettings(tx, actor, { closeNeedsApproval }));
+      return step(
+        changeChapterSettings(tx, actor, { closeNeedsApproval, chairCredit }),
+      );
     });
   } catch (error) {
     if (error instanceof Refused) return error.result;
