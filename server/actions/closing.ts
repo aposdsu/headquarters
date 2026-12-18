@@ -114,9 +114,7 @@ async function onTheList(tx: Database, eventId: string): Promise<Set<string>> {
         .from(eventChairCredits)
         .where(eq(eventChairCredits.eventId, eventId))
     : [];
-  return new Set(
-    [...signedUp, ...checkedIn, ...chairs].map((r) => r.memberId),
-  );
+  return new Set([...signedUp, ...checkedIn, ...chairs].map((r) => r.memberId));
 }
 
 type NewCredit = { memberId: string; requirementId: string; amount: number };
@@ -253,10 +251,7 @@ export const saveDecisions = defineAction({
           memberId: z.uuid(),
           decision: z.enum(DECISIONS),
           amounts: z
-            .record(
-              z.string().max(40),
-              z.number().int().min(0).max(MAX_AMOUNT),
-            )
+            .record(z.string().max(40), z.number().int().min(0).max(MAX_AMOUNT))
             .nullish(),
           drove: z.boolean(),
         }),
@@ -295,7 +290,10 @@ export const saveDecisions = defineAction({
         input.decisions.map((d) => {
           const amounts = d.amounts ?? null;
           if (amounts && Object.keys(amounts).some((k) => !amountsOf.has(k))) {
-            throw new InvalidInput("decisions", "That credit isn't the event's.");
+            throw new InvalidInput(
+              "decisions",
+              "That credit isn't the event's.",
+            );
           }
           // Amounts that are all the event's own are no change.
           const changed =
