@@ -77,9 +77,18 @@ const FILES: ScreenRow[] = [
   },
 ];
 
+// A drawn stand-in for a thumbnail, so the pictures' cropping shows.
+const PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="640"><rect width="480" height="640" fill="#cfe3f5"/><rect y="0" width="480" height="120" fill="#3b82c4"/><rect x="48" y="200" width="384" height="24" fill="#fff"/><rect x="48" y="260" width="300" height="24" fill="#fff"/></svg>',
+)}`;
+const WITH_PICTURES = FILES.map((f) =>
+  f.unavailable ? f : { ...f, picture: PICTURE },
+);
+
 const address = { ...parseAddress({}), view: "list" } as const;
-const screen = (rows: ScreenRow[]): FilesScreen => ({
-  total: rows.length,
+const icons = { ...address, view: "icons" } as const;
+const screen = (rows: ScreenRow[], total = rows.length): FilesScreen => ({
+  total,
   rows,
   adders: [
     { id: "member", name: "Priya Raman" },
@@ -98,6 +107,44 @@ export default async function SharedFilesExamplesPage() {
       <h1>Shared files components</h1>
       <div data-testid="files-list">
         <FilesList {...props} manage={false} screen={screen(FILES)} />
+      </div>
+      <div data-testid="files-pictures">
+        <FilesList {...props} manage={false} screen={screen(WITH_PICTURES)} />
+      </div>
+      <div data-testid="files-tiles">
+        <FilesList
+          {...props}
+          address={icons}
+          manage={false}
+          screen={screen(WITH_PICTURES)}
+        />
+      </div>
+      <div data-testid="files-tiles-manage">
+        <FilesList
+          {...props}
+          address={icons}
+          manage
+          screen={screen(WITH_PICTURES)}
+        />
+      </div>
+      <div data-testid="files-manage">
+        <FilesList {...props} manage screen={screen(FILES)} />
+      </div>
+      <div data-testid="files-filtered">
+        <FilesList
+          {...props}
+          address={{ ...address, kind: "pdf", by: "other" }}
+          manage={false}
+          screen={screen([FILES[1]!])}
+        />
+      </div>
+      <div data-testid="files-no-match">
+        <FilesList
+          {...props}
+          address={{ ...address, q: "retreat" }}
+          manage={false}
+          screen={{ ...screen([]), anyFiles: true }}
+        />
       </div>
       <div data-testid="files-empty">
         <FilesList {...props} manage={false} screen={screen([])} />
