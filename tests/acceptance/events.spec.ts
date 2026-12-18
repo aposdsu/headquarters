@@ -1436,8 +1436,15 @@ test("Confirm a closed event shows Closed and no way to send or edit attendance"
     expect(sent.ok, JSON.stringify(sent)).toBe(true);
     await close(ev.id);
     await page.goto(`/events/${ev.id}`);
+    // The done label shows under the title and again with the event details.
+    const labels = MAIN(page)
+      .getByText("Closed", { exact: true })
+      .filter({ visible: true });
+    await expect(labels).toHaveCount(2);
     await expect(
-      MAIN(page).getByText("Closed", { exact: true }).filter({ visible: true }),
+      page
+        .getByRole("complementary", { name: "Event details" })
+        .getByText("Closed", { exact: true }),
     ).toBeVisible();
     await expect(control(page, "Submit attendance")).toHaveCount(0);
     await expect(control(page, "Edit attendance")).toHaveCount(0);
