@@ -3349,6 +3349,11 @@
 .app-ui .cl-noedit { margin: 24px 0 0; }
 /* A warning line under a checkbox's hint (Chapter settings › Events) */
 .app-ui .warn-line { display: flex; gap: 8px; margin: 8px 0 0 28px; color: var(--attention-fg); font-size: 12px; line-height: 18px; }
+/* Fields that show under a ticked checkbox, lined up with its hint (Chapter settings › Events › Waiting lists) */
+.app-ui .ck-sub { margin: 8px 0 0 28px; }
+.app-ui fieldset.ck-wake { border: 0; padding: 0; min-width: 0; }
+.app-ui fieldset.ck-wake > legend { padding: 0; }
+.app-ui .ck-wake .wake, .app-ui .ck-wake .wake-end { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .app-ui .warn-line svg { flex: none; margin-top: 1px; }
 .app-ui.sz-desktop .row.cl-ed { min-height: 48px; }
 .app-ui .cl-code .row-meta { color: var(--fg-default); }
