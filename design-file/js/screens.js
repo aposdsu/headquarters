@@ -505,7 +505,7 @@ window.SCR = (function () {
     progress: [
       { name: 'Service', status: 'pace', pct: 0, done: '0h of 10h', need: '0h needed by now', aria: '0%, on pace' },
       { name: 'Fellowship', status: 'pace', pct: 0, done: '0 of 4 events', need: '0 needed by now', aria: '0%, on pace' },
-      { name: 'Chapter meetings', status: 'pace', pct: 0, done: '0 of 8 attended', need: 'Needs 6 of the 8 left', aria: '0%, on pace, needs 6 of the 8 left' }
+      { name: 'Chapter meetings', status: 'pace', pct: 0, done: 'No events yet', need: '75% required', aria: '0%, on pace, no events yet', year: 'no events' }
     ],
     tasks: [
       { id: 'n1', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', label: ['attention', 'Due soon'] },
