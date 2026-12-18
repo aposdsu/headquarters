@@ -352,18 +352,34 @@ test("Confirm the Permissions page doesn't offer Change feature switches, even t
   await shot(page, testInfo, "permissions-without-switches");
 });
 
+/**
+ * Changes a switch as a developer's command does, one state after another, and
+ * gives each entry its own time a second after the last, all in the past. The
+ * page lists entries by time and then by a random id, so two written in the
+ * same millisecond would come out in either order.
+ */
+async function developerChanges(name: string, states: string[]) {
+  const first = Date.now() - 60_000;
+  for (const [i, state] of states.entries()) {
+    const since = new Date();
+    await changeSwitch(getDb(), name, state, []);
+    // The earlier entries are already in the past, so the one just written is
+    // the only one at or after `since`.
+    await getDb().$client.query(
+      "update audit_log set at = $3 where record_type = 'feature-switch' and record_id = $1 and at >= $2",
+      [name, since, new Date(first + i * 1000)],
+    );
+  }
+}
+
 test("Confirm a switch's Changes box lists every change, newest first, with who made it", async ({
   page,
   context,
 }, testInfo) => {
-  for (let i = 0; i < 10; i++) {
-    await changeSwitch(
-      getDb(),
-      "backup-overdue-email",
-      i % 2 === 0 ? "everyone" : "off",
-      [],
-    );
-  }
+  await developerChanges(
+    "backup-overdue-email",
+    Array.from({ length: 10 }, (_, i) => (i % 2 === 0 ? "everyone" : "off")),
+  );
   const admin = await signInSwitchAdmin(context);
   await page.goto(at("backup-overdue-email"));
   await click(radio(page, "Some people"));
