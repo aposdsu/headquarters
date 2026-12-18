@@ -30,7 +30,43 @@ describe("markdownToHtml", () => {
   });
 });
 
+describe("markdownToHtml headings", () => {
+  it("takes a heading's anchor from {#id} when it has one", () => {
+    expect(
+      markdownToHtml("## Adding HQ to your home screen {#home-screen}"),
+    ).toBe('<h2 id="home-screen">Adding HQ to your home screen</h2>');
+  });
+
+  it("leaves out HTML comments, whole-line or after text", () => {
+    expect(
+      markdownToHtml(
+        ["<!-- a note -->", "# Help", "Text <!-- inline --> here."].join("\n"),
+      ),
+    ).toBe(['<h1 id="help">Help</h1>', "<p>Text here.</p>"].join("\n"));
+  });
+});
+
 describe("readingPage", () => {
+  it("builds the help page with the anchors the menu and other pages link to", () => {
+    const page = readingPage("help-page.md", {});
+    expect(page.title).toBe("Help");
+    for (const id of [
+      "signing-in",
+      "home-screen",
+      "progress",
+      "signing-up",
+      "checking-in",
+      "attendance",
+      "tasks",
+      "dues",
+      "notifications",
+      "report-a-bug",
+    ]) {
+      expect(page.html).toContain(`<h2 id="${id}">`);
+      expect(page.html).toContain(`<a href="#${id}">`);
+    }
+  });
+
   it("fills in the chapter's name and contact address", () => {
     const page = readingPage("about-page.md", {
       CHAPTER_NAME: "XYZ",

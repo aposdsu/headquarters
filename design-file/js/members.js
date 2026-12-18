@@ -929,7 +929,7 @@
     if (ov === 'menu' || ov === 'menu-google') return ''; // drawn under its button (S.memberProfile)
     if (ov === 'remove' || ov === 'remove-none') {
       var rows = ov === 'remove-none' ? U.emptyRow('No positions, upcoming sign-ups or open tasks.') :
-        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Sat, Mar 20, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Pay spring dues, Spring transcript');
+        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Sat, Mar 20, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Pay Spring 2027 dues, Spring transcript');
       return modal(ctx, { title: 'Remove ' + name + ' from the chapter?', body: '<p>They’re signed out and can’t sign in. Their history stays for reports, and you can restore them later.</p><div style="margin-top:16px">' + whatChanges(rows) + '</div>',
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }
