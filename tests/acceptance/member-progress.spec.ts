@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
@@ -250,6 +251,23 @@ test("Confirm another member's progress is shown only to someone with permission
   await expect(MAIN(page).getByText(/signed up/)).toHaveCount(0);
 });
 
+/**
+ * A day in a past year that no term covers. Terms never overlap, so two tests
+ * holding the same day would refuse each other's term: draw from a wide range
+ * and again while a term covers the day.
+ */
+async function freeDay() {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  for (;;) {
+    const day = `${randomInt(1900, 2019)}-${pad(randomInt(1, 13))}-${pad(randomInt(1, 29))}`;
+    const { rows } = await getDb().$client.query(
+      "select 1 from terms where starts_on <= $1 and ends_on >= $1 limit 1",
+      [day],
+    );
+    if (rows.length === 0) return day;
+  }
+}
+
 // "This year" and "All time": one plain line under every progress row. This
 // year is the terms starting in the same calendar year up to the current one
 // (the seeded Spring 2026 shares Fall 2026's year); all time is every earlier
@@ -262,8 +280,7 @@ async function withEarlierYearTerm(
   run: () => Promise<void>,
 ) {
   const db = getDb();
-  const year = 2000 + Math.floor(Math.random() * 19);
-  const day = `${year}-0${1 + Math.floor(Math.random() * 9)}-1${Math.floor(Math.random() * 9)}`;
+  const day = await freeDay();
   const [term] = await db
     .insert(terms)
     .values({
