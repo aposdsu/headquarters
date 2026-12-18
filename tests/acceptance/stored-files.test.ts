@@ -18,7 +18,8 @@
 //     unrecorded_files, "backup:<key>" for a row of the backups table (size null).
 //     By-kind labels in this order: Profile photos, Announcement images, Images
 //     in descriptions, Event files, Check-in photos, Task uploads, Store photos,
-//     Logo, Backups. kindLabel is the singular ("Event file").
+//     Logo, Shared file pictures, Backups. kindLabel is the singular ("Event file",
+//     "Shared file picture"): the picture HQ draws of a PDF's first page.
 //     deletedBy reads "the system admin" for a deletion made on this page, the
 //     member's name for one a member made, and "HQ" for a timed rule.
 //   server/actions/stored-files.ts
@@ -241,6 +242,7 @@ describe("What the Stored files page lists", () => {
       "Task uploads",
       "Store photos",
       "Logo",
+      "Shared file pictures",
       "Backups",
     ]);
     const kind = (label: string) => r.byKind.find((k) => k.label === label)!;

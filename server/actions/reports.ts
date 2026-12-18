@@ -1,8 +1,15 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import {
+  attendanceTotals,
+  MARK_WORDS,
+  outOf,
+  slugOf,
+} from "../../lib/attendance.ts";
 import { formatDuration } from "../../lib/duration.ts";
 import { moneyText } from "../../lib/money.ts";
 import { filterProgress, PROGRESS_SHOWS } from "../../lib/report-filters.ts";
+import { shortDate } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import { toCsv } from "../csv.ts";
@@ -16,7 +23,11 @@ import {
   type ProgressReportRequirement,
   type Standing,
 } from "../progress.ts";
-import { copyContacts } from "../reports.ts";
+import {
+  attendanceReport,
+  copyContacts,
+  listReportRequirements,
+} from "../reports.ts";
 import { owesFilters } from "./dues.ts";
 import {
   type Action,
@@ -199,3 +210,70 @@ export const copyMemberContacts: Action<string[]> = (db, actor, raw) =>
   (raw as { list?: unknown } | null)?.list === "who-owes"
     ? copyOwesContacts(db, actor, raw)
     : copyProgressContacts(db, actor, raw);
+
+const attendanceInput = z
+  .object({
+    from: z.iso.date(),
+    to: z.iso.date(),
+    requirementId: z.uuid().optional(),
+  })
+  .refine((v) => v.to >= v.from, {
+    path: ["to"],
+    message: "Choose a To date on or after the From date.",
+  });
+
+/** Members against closed events, for those who open Reports. */
+export const viewAttendance = defineRead({
+  input: attendanceInput,
+  permission: "view-reports",
+  feature: "reports",
+  run: async ({ db, actor, input }) =>
+    attendanceReport(db, await loadAccess(db, actor.memberId), input),
+});
+
+/** The attendance report as a CSV file of what the screen shows. */
+export const downloadAttendance = defineAction({
+  name: "reports.download-attendance",
+  input: attendanceInput,
+  permission: "download-csvs",
+  feature: "reports",
+  run: async ({ tx, actor, input }) => {
+    const report = await attendanceReport(
+      tx,
+      await loadAccess(tx, actor.memberId),
+      input,
+    );
+    const requirement = input.requirementId
+      ? (await listReportRequirements(tx)).find(
+          (r) => r.id === input.requirementId,
+        )
+      : undefined;
+    const totals = attendanceTotals(report);
+    const slug = requirement && slugOf(requirement.name);
+    return {
+      fileName: `attendance-${slug ? `${slug}-` : ""}${input.from}-to-${input.to}.csv`,
+      csv: toCsv([
+        [
+          "Member",
+          "Attended",
+          ...report.events.map((e) => `${e.title}, ${shortDate(e.day)}`),
+        ],
+        ...report.rows.map((row) => [
+          row.name,
+          outOf(row.attended, row.expected),
+          ...report.events.map((e) => {
+            const mark = row.marks[e.id];
+            return mark ? MARK_WORDS[mark] : "";
+          }),
+        ]),
+        ["Total", totals.all, ...totals.events],
+      ]),
+    };
+  },
+  audit: () => ({
+    summary: "Downloaded the attendance across events report",
+    recordType: "report",
+    recordId: "attendance",
+    recordName: "Attendance across events",
+  }),
+});

@@ -5,7 +5,8 @@ import { SEEDED, needsDatabase, openMenu } from "./shell-helpers";
 
 // With every feature switch off (second server, port 3101) the Shared files
 // pages answer not found, even for the executive board, and no menu entry or
-// link points to them. The actions refusing is in shared-files.test.ts.
+// link points to them, including a link to a file's preview. The actions
+// refusing is in shared-files.test.ts.
 
 needsDatabase();
 test.use({ baseURL: offURL });
@@ -14,7 +15,13 @@ test("Confirm the Shared files and Manage shared files pages answer not found wh
   context,
 }) => {
   await signIn(context, SEEDED.exec);
-  for (const path of ["/files", "/files/manage", "/files/rush-week"]) {
+  for (const path of [
+    "/files",
+    "/files/manage",
+    "/files/rush-week",
+    "/files?file=rush-week",
+    "/files/manage?file=rush-week",
+  ]) {
     const response = await context.request.get(path);
     expect(response.status(), path).toBe(404);
   }
