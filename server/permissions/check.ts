@@ -6,6 +6,7 @@ import {
   accountTypes,
   admins,
   grants,
+  groups,
   memberAccountTypes,
   positionHolders,
   positionOverrides,
@@ -42,6 +43,8 @@ export type Access = {
   groupIds: string[];
   /** Positions they hold in a term that includes today. */
   positionIds: string[];
+  /** Whether one of those positions is in the group marked the executive board. */
+  onExecutiveBoard: boolean;
   /** Their account type in the term that includes today, if recorded. */
   accountTypeId: string | null;
   /**
@@ -85,6 +88,7 @@ export async function loadAccess(
       .select({
         positionId: positionHolders.positionId,
         groupId: positions.groupId,
+        onBoard: groups.isExecutiveBoard,
         // Each position's overrides come with it, one row each, so they
         // cost no read of their own.
         overrideId: positionOverrides.id,
@@ -93,6 +97,7 @@ export async function loadAccess(
       })
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+      .innerJoin(groups, eq(groups.id, positions.groupId))
       .innerJoin(terms, eq(terms.id, positionHolders.termId))
       .leftJoin(
         positionOverrides,
@@ -211,6 +216,7 @@ export async function loadAccess(
     isAdmin: admin.length > 0,
     groupIds,
     positionIds,
+    onExecutiveBoard: held.some((h) => h.onBoard),
     accountTypeId,
     accountTypeIds,
     permissions,

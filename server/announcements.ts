@@ -7,23 +7,22 @@ import {
   type Priority,
 } from "../lib/announcements.ts";
 import type { Actor } from "./actions/define.ts";
+import { reachedMembers, reachesMember } from "./audience.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
-  admins,
   announcements,
   groups,
-  members,
   positions,
   storedFiles,
 } from "./db/schema.ts";
-import { resolveAudience } from "./free-time.ts";
 import type { LinkPreview } from "./links/preview.ts";
 import { keptPreviews } from "./links/previews.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { signDownload } from "./storage/client.ts";
+import { termIncludingToday } from "./terms.ts";
 
 /** Where an announcement's image is read from, checked for each reader. */
 const imagePath = (id: string) => `/announcements/image/${id}`;
@@ -32,101 +31,12 @@ const imagePath = (id: string) => `/announcements/image/${id}`;
 // read. The audience is checked when it's read, never stored as a list of
 // people, so a member who joins an account type sees what was posted to it.
 
-/** What a member's reach is checked against: their own id, and their account type, groups and positions this term. */
-export type Reader = {
-  ids: Set<string>;
-  /** On this term's executive board, or an admin. */
-  board: boolean;
-};
-
-export async function readerOf(
-  db: Database,
-  memberId: string,
-): Promise<Reader> {
-  const [access, boardId] = await Promise.all([
-    loadAccess(db, memberId),
-    executiveBoardId(db),
-  ]);
-  return {
-    ids: new Set(
-      [
-        memberId,
-        access.accountTypeId,
-        ...access.groupIds,
-        ...access.positionIds,
-      ].filter((id): id is string => id !== null),
-    ),
-    board: access.isAdmin || (!!boardId && access.groupIds.includes(boardId)),
-  };
-}
-
-async function executiveBoardId(db: Database): Promise<string | null> {
-  const [row] = await db
-    .select({ id: groups.id })
-    .from(groups)
-    .where(and(eq(groups.isExecutiveBoard, true), isNull(groups.deletedAt)));
-  return row?.id ?? null;
-}
-
-export function mayRead(reader: Reader, audience: AnnouncementAudience) {
-  switch (audience.kind) {
-    case "everyone":
-      return true;
-    case "executive-board":
-      return reader.board;
-    case "account-types":
-      return audience.accountTypeIds.some((id) => reader.ids.has(id));
-    case "custom":
-      return [
-        ...audience.accountTypeIds,
-        ...audience.groupIds,
-        ...audience.positionIds,
-        ...audience.memberIds,
-      ].some((id) => reader.ids.has(id));
-  }
-}
-
 /** The members an audience reaches today, each once: who is notified when it posts. */
 export async function audienceMembers(
   db: Database,
   audience: AnnouncementAudience,
 ): Promise<string[]> {
-  switch (audience.kind) {
-    case "everyone": {
-      const rows = await db
-        .select({ id: members.id })
-        .from(members)
-        .where(and(isNull(members.removedAt), isNull(members.deletedAt)));
-      return rows.map((r) => r.id);
-    }
-    case "executive-board": {
-      const boardId = await executiveBoardId(db);
-      const [board, admin] = await Promise.all([
-        boardId
-          ? resolveAudience(db, {
-              accountTypeIds: [],
-              groupIds: [boardId],
-              positionIds: [],
-            })
-          : [],
-        db.select({ id: admins.memberId }).from(admins),
-      ]);
-      return [...new Set([...board, ...admin.map((a) => a.id)])];
-    }
-    case "account-types":
-      return resolveAudience(db, {
-        accountTypeIds: audience.accountTypeIds,
-        groupIds: [],
-        positionIds: [],
-      });
-    case "custom":
-      return [
-        ...new Set([
-          ...(await resolveAudience(db, audience)),
-          ...audience.memberIds,
-        ]),
-      ];
-  }
+  return reachedMembers(db, audience, (await termIncludingToday(db))?.id ?? null);
 }
 
 /** What each audience id is called: account types by their plural name, then groups, positions and members. */
@@ -259,7 +169,7 @@ export async function listAnnouncements(
   }: { search?: string; limit?: number; withOwn?: boolean },
 ): Promise<AnnouncementView[]> {
   const [reader, rows] = await Promise.all([
-    readerOf(db, viewerMemberId),
+    loadAccess(db, viewerMemberId),
     // ponytail: every posted announcement is read and checked here; a
     // chapter posts a few hundred a year. Filter in SQL if that grows.
     db
@@ -270,7 +180,7 @@ export async function listAnnouncements(
   ]);
   const readable = rows.filter(
     (r) =>
-      (withOwn && r.postedBy === viewerMemberId) || mayRead(reader, r.audience),
+      (withOwn && r.postedBy === viewerMemberId) || reachesMember(reader, r.audience),
   );
   // Searching needs the names, so only the newest are turned into rows when
   // there's no search.
@@ -290,7 +200,7 @@ export async function listScheduledAnnouncements(
   actor: Actor,
 ): Promise<AnnouncementView[]> {
   const [reader, rows] = await Promise.all([
-    readerOf(db, actor.memberId),
+    loadAccess(db, actor.memberId),
     db
       .select()
       .from(announcements)
@@ -300,7 +210,7 @@ export async function listScheduledAnnouncements(
   return toViews(
     db,
     rows.filter(
-      (r) => r.postedBy === actor.memberId || mayRead(reader, r.audience),
+      (r) => r.postedBy === actor.memberId || reachesMember(reader, r.audience),
     ),
   );
 }
@@ -334,8 +244,8 @@ export async function announcementForEditing(
     .from(announcements)
     .where(eq(announcements.id, id));
   if (!row) return null;
-  const reader = await readerOf(db, actor.memberId);
-  if (row.postedBy !== actor.memberId && !mayRead(reader, row.audience)) {
+  const reader = await loadAccess(db, actor.memberId);
+  if (row.postedBy !== actor.memberId && !reachesMember(reader, row.audience)) {
     return null;
   }
   const [view] = await toViews(db, [row]);
@@ -376,9 +286,9 @@ export async function announcementImageUrl(
     .innerJoin(storedFiles, eq(storedFiles.id, announcements.imageFileId))
     .where(and(eq(announcements.id, id), isNull(storedFiles.deletedAt)));
   if (!row) return null;
-  const reader = await readerOf(db, memberId);
+  const reader = await loadAccess(db, memberId);
   // As on the Scheduled tab, a scheduled one's image shows to whoever may
   // read it once it posts; its id isn't shown anywhere else before then.
-  const readable = row.postedBy === memberId || mayRead(reader, row.audience);
+  const readable = row.postedBy === memberId || reachesMember(reader, row.audience);
   return readable ? signDownload(row.bucket, row.key) : null;
 }
