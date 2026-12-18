@@ -37,6 +37,7 @@ import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
 import { can, type Access } from "./permissions/check.ts";
 import type { Kind } from "./requirements.ts";
+import { amountOf, tellCreditChanged } from "./notifications/credit.ts";
 import { termOnDay } from "./terms.ts";
 import { signDownload } from "./storage/client.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
@@ -820,5 +821,64 @@ export async function recomputeLinkedCredit(
       "linked",
     );
   }
+  await tellLinkedCreditGiven(tx, linkId, counted);
   return taken.filter((t) => !attendedEvery.has(t.memberId));
+}
+
+/**
+ * Tells each member given a complete set's credit what they got, once: the
+ * key follows the approval that completed the set, so working the credit
+ * out again gives no second notice, and completing it again after a
+ * reopening does.
+ */
+async function tellLinkedCreditGiven(
+  tx: Database,
+  linkId: string,
+  counted: EventRow[],
+) {
+  const last = counted.reduce((a, b) =>
+    b.closeApprovedAt! > a.closeApprovedAt! ? b : a,
+  );
+  const given = await tx
+    .select({
+      memberId: creditTable.memberId,
+      requirementId: creditTable.requirementId,
+      amount: creditTable.amount,
+    })
+    .from(creditTable)
+    .where(
+      and(
+        eq(creditTable.source, "linked"),
+        inArray(
+          creditTable.eventId,
+          counted.map((p) => p.id),
+        ),
+      ),
+    );
+  if (!given.length) return;
+  const [set] = await tx
+    .select({ name: eventLinks.name })
+    .from(eventLinks)
+    .where(eq(eventLinks.id, linkId));
+  for (const memberId of new Set(given.map((g) => g.memberId))) {
+    const totals = new Map<string, number>();
+    for (const row of given.filter((g) => g.memberId === memberId)) {
+      totals.set(
+        row.requirementId,
+        (totals.get(row.requirementId) ?? 0) + row.amount,
+      );
+    }
+    const amounts = [];
+    for (const [requirementId, amount] of totals) {
+      amounts.push(await amountOf(tx, requirementId, amount));
+    }
+    await tellCreditChanged(tx, {
+      key: `linked:${linkId}:${last.closeApprovedAt!.toISOString()}`,
+      memberId,
+      actorId: last.closeApprovedByMemberId,
+      verb: "added",
+      amounts,
+      why: set?.name ?? last.title,
+    });
+  }
 }
