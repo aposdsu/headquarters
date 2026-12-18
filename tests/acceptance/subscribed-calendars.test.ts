@@ -494,8 +494,10 @@ describe("Adding a calendar", () => {
       (await attempts({ memberId: w.plain.id })).map((r) => r.error),
     ).toEqual(Array(4).fill("forbidden"));
 
+    // A feature with no switch row is on outside production, so say "off".
     await w.db
-      .delete(w.s.featureSwitches)
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
       .where(eq(w.s.featureSwitches.name, "subscribed-calendars"));
     (await load("@root/server/features/check.ts")).clearSwitchCache();
     expect((await attempts(w.as)).map((r) => r.error)).toEqual(
