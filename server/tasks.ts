@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
 import { audienceReader, reachedMembers, rowsReaching } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
@@ -139,7 +139,10 @@ export async function isTaskFor(
   return (await taskAudience(db, taskId)).includes(memberId);
 }
 
-/** How a task is done: "dues" tasks tick themselves off. */
+/**
+ * How a task is done: "dues" tasks tick themselves off, and a "transition"
+ * is a position's transition, done through its own steps.
+ */
 export type TaskHow = (typeof tasks.$inferSelect)["how"];
 
 export type OwnTask = {
@@ -157,12 +160,13 @@ export type OwnTask = {
 /**
  * A member's tasks in a term, in the Tasks section's three tabs. To do puts
  * overdue first, then soonest due; Done and Closed are newest first. A task
- * the member did stays in Done after it closes.
+ * the member did stays in Done after it closes. Transitions' tasks are left
+ * out unless `transitions` is set.
  */
 export async function listOwnTasks(
   db: Database,
   memberId: string,
-  where: { termId: string },
+  where: { termId: string; transitions?: boolean },
 ): Promise<{ todo: OwnTask[]; done: OwnTask[]; closed: OwnTask[] }> {
   const [reach, today] = await Promise.all([
     rowsReaching(db, memberId, where.termId, taskAudiences),
@@ -187,7 +191,13 @@ export async function listOwnTasks(
         eq(taskCompletions.memberId, memberId),
       ),
     )
-    .where(and(eq(tasks.termId, where.termId), reach));
+    .where(
+      and(
+        eq(tasks.termId, where.termId),
+        reach,
+        where.transitions ? undefined : ne(tasks.how, "transition"),
+      ),
+    );
   const own: OwnTask[] = rows.map((r) => {
     const closes = closesOn(r.dueOn, r.endsOn);
     return {
