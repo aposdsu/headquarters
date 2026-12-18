@@ -8,10 +8,13 @@ import { formatChapterTime } from "../../server/chapter-time.ts";
 import { execId, tag } from "./closing-helpers";
 
 /**
- * An event that ended two days ago, with this organiser, who is also on its
- * list, checked in or not.
+ * An event that ended two days ago, with this organiser. One member is on its
+ * list, checked in or not: the organiser unless another is given.
  */
-export async function pastEvent(organiserId: string, checkedIn = false) {
+export async function pastEvent(
+  organiserId: string,
+  { memberId = organiserId, checkedIn = false } = {},
+) {
   const t = tag();
   const db = getDb();
   const actor = { memberId: await execId() };
@@ -39,11 +42,11 @@ export async function pastEvent(organiserId: string, checkedIn = false) {
   });
   if (!made.ok) throw new Error(JSON.stringify(made));
   const id = made.data.id as string;
-  await db.insert(eventSignUps).values({ eventId: id, memberId: organiserId });
+  await db.insert(eventSignUps).values({ eventId: id, memberId });
   if (checkedIn) {
     await db
       .insert(eventCheckIns)
-      .values({ eventId: id, memberId: organiserId, method: "hand" });
+      .values({ eventId: id, memberId, method: "hand" });
   }
   return { id, title };
 }

@@ -344,6 +344,9 @@ describe("Submit attendance", { timeout: 90_000 }, () => {
   });
 
   it("Confirm a cancelled event gives nobody a Submit attendance or Close task, and no notice", async () => {
+    // The same event, not cancelled, does give the task.
+    const kept = await world();
+    expect(await kept.todo(kept.listed)).toContain(SUBMIT);
     const w = await world();
     w.at(DURING);
     must(
@@ -385,6 +388,10 @@ describe("The notice for Submit attendance", { timeout: 90_000 }, () => {
   });
 
   it("Confirm a member who submits, or is checked in, before the notice goes out isn't told about the task", async () => {
+    // Left alone, the member is told.
+    const left = await world();
+    await left.deliver(AFTER_END);
+    expect(await left.notices()).toHaveLength(1);
     for (const settle of ["submit", "checkInByHand"] as const) {
       const w = await world();
       w.at("2027-03-02T18:01:00Z");

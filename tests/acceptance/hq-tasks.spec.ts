@@ -95,14 +95,19 @@ test("Confirm HQ's tasks show as rows with no checkbox that open the event or it
 test('Confirm on an ended event a member who checked in keeps "Checked in" with no "Submit attendance", and one who did not still gets it', async ({
   browser,
 }, testInfo) => {
+  // Not the organiser, whose ended event offers "Close event" first.
+  const organiser = await officer(`Org${tag()}`);
   const absent = await officer(`Absent${tag()}`);
-  const missed = await pastEvent(absent.id);
+  const missed = await pastEvent(organiser.id, { memberId: absent.id });
   const absentPage = await sessionFor(browser, absent.email);
   await absentPage.goto(`/events/${missed.id}`);
   await expect(control(absentPage, "Submit attendance").first()).toBeVisible();
 
   const member = await officer(`Came${tag()}`);
-  const event = await pastEvent(member.id, true);
+  const event = await pastEvent(organiser.id, {
+    memberId: member.id,
+    checkedIn: true,
+  });
   const page = await sessionFor(browser, member.email);
   await page.goto(`/events/${event.id}`);
   await expect(
