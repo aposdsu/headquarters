@@ -73,6 +73,20 @@ window.SPEC = (function () {
       cell('Row with focus', U.box({ body: U.row({ title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', link: true, cls: 'is-focus', right: U.lbl('attention', 'Due soon') }) }), 420)]);
   };
 
+  // The hand-over task's row (DESIGN.md › Requirements, credit and tasks › The hand-over task's row): no checkbox,
+  // the list-checks lead, and a metadata line saying what's next for the person looking.
+  C.handoverRow = function (ctx) {
+    var row = function (meta, st) { return U.box({ body: window.TASKROW({ id: 't-hand', how: 'handover', title: 'Hand over Treasurer', meta: meta, st: st || 'none', go: 'handover' }) }); };
+    return grid([cell('Incoming, not started', row('Due Sat, May 22 · Start with the account steps'), 420),
+      cell('Incoming, part done, in the last 7 days', row('Due Sat, May 22 · 2 of 4 account steps done', 'due'), 420),
+      cell('Outgoing from the start; incoming once the steps are done (or with no account)', row('Due Sat, May 22 · Tick off your part'), 420),
+      cell('Outgoing, ticked off: waiting for the other side', row('Due Sat, May 22 · Waiting for Grace Liu'), 420),
+      cell('Incoming, ticked off: either outgoing holder can tick', row('Due Sat, May 22 · Waiting for Maya Chen or Ethan Nguyen'), 420),
+      cell('Holds it in both terms: nothing to do', row('Due Sat, May 22 · You keep Treasurer in both terms'), 420),
+      cell('Done, for everyone in it', row('Done Sun, Mar 21', 'done'), 420),
+      cell('The term ended first', row('Closed Sat, May 22', 'closed'), 420)]);
+  };
+
   C.progress = function (ctx) {
     var list = D.progress.concat(D.progressOther);
     var so = { name: 'Chapter meetings', status: 'pace', pct: 75, done: '3 of 4 so far (75%)', need: '3 needed by now', aria: '75%, on pace' };

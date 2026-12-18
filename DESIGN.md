@@ -2047,7 +2047,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - **Desktop:** the same boxes across the page width, no right column. Phone and tablet: the same.
 
 **The hand-over task** (`/tasks/{id}`, detail page)
-- It's a task on both terms' holders' task lists, titled "Hand over Treasurer", due on the term's last day. Its page follows the Task detail page, with this body.
+- It's a task on both terms' holders' task lists, titled "Hand over Treasurer", due on the term's last day. Its page follows the Task detail page, with this body. On those lists its row has no checkbox, since it's done here (Requirements, credit and tasks › The hand-over task's row).
 - **Under the title,** small `fg-muted`: "Spring 2027 to Fall 2027 · due May 22". Labels: default "In progress", attention "Due soon" in the last 7 days, done "Done" when complete.
 - **Who's in it** (facts box): "Outgoing **Maya Chen**", "Incoming **Grace Liu**". Someone in both terms isn't in either list; a third fact says "Ethan Nguyen holds Treasurer in both terms and keeps its permissions."
 - **1. The position account** (only when the position has one). A box, header "First, take over the position account", then a small `fg-muted` line: the address in mono and "· for Fall 2027's holders" (the address stays out of the header so it never squeezes on phones). The checklist rows (see Components › Checklist row), each ticked by an incoming holder:
@@ -2953,6 +2953,7 @@ The progress row (Components) already holds every state. For a percentage target
   - **Ticked off by the member:** a real 16px checkbox with a 44px tap area that's separate from the row's link. Ticking it marks the task done at once, with the toast "Marked done." and "Undo" for 8 seconds. Unticking (until the task closes) reopens it.
   - **A form:** the `file-text` icon, 16px, `fg-muted`.
   - **Done automatically** (the dues task, and tasks HQ adds): the `zap` icon, 16px, `fg-muted`.
+  - **Done on its page** (the hand-over task; 2026-12-18): the `list-checks` icon, 16px, `fg-muted`, and no checkbox. A hand-over is account steps and a tick from each side, all on its own page, so nothing on the row can tick it (The hand-over task's row, below).
   - **Done:** whatever the kind, a 16px `circle-check` in `done-fg`, and the checkbox (for ticked tasks) shows checked.
   - **On Manage requirements › Tasks** (the row's officer form) nobody ticks anything, so a ticked task's lead is the `list-checks` icon instead of a checkbox (the dues task keeps its `zap`), and the metadata line counts: "Due Fri, Apr 2 · For PNMs · 6 of 18 done". The row opens Who's done.
 - **Title** in item title type, wrapping. Done tasks keep `fg-default`; they're never struck through.
@@ -2974,6 +2975,23 @@ The progress row (Components) already holds every state. For a percentage target
 - **Officers reach it** as every task: on Manage requirements › Tasks, the term's dues task is listed for everyone with "Create tasks", whoever saved the dues, as a row in the officer form with its `zap` lead and the counting line ("Due Fri, Mar 19 · For Actives, PNMs · 38 of 70 done"). The row opens Who's done. With the `dues` switch off there's no dues task to list.
 - **It follows the dues, so nobody edits or deletes it:** it has no edit page, no "Edit task" and no "Delete task…". Saving the term's dues again changes its due date and who it's for; it goes when no account type pays that term's dues.
 - **No task notifications:** it never sends Task added, Task coming due or Task overdue. The Dues notification 7 days before the due date, and a late fee's, already tell members, so the same dues are never announced twice (Notification wording).
+
+**The hand-over task's row** (2026-12-18). HQ adds the hand-over task when next term's holders are added (Groups, positions and permissions › The hand-over task). Unlike other tasks HQ adds, the people in it do it themselves, on its own page, so its row has the "Done on its page" lead: no checkbox and no `zap`.
+- **Where it shows:** Requirements › Tasks and home's My tasks, for everyone it's for: this term's holders and next term's. It's never on Manage requirements › Tasks (where `list-checks` marks a task members tick): nobody set it, and admins reach it from the position page's Hand-over box.
+- **Title:** "Hand over Treasurer".
+- **Metadata line:** "Due Sat, May 22 · " and then what's next for the person looking, the first that fits:
+  1. They hold the position in both terms and it asks nothing of them: "You keep Treasurer in both terms".
+  2. Their side has ticked off, by them or by another holder on their side: "Waiting for Grace Liu", or "Waiting for Maya Chen or Ethan Nguyen" when either of two can tick (the task page's words).
+  3. An incoming holder with account steps left: "Start with the account steps" before any is done, then "2 of 4 account steps done".
+  4. Anyone else: "Tick off your part", the words of the page's button.
+  So outgoing holders read "Tick off your part" from the start, then "Waiting for Grace Liu", and never see the steps' count; incoming holders see the steps first. A position with no account has no steps, so its incoming holders start at "Tick off your part".
+- **Status label:** attention "Due soon" in the last 7 days, for everyone in it, whether or not their side has ticked. Never "Overdue": it's due on the term's last day and closes then. The row has no "Not started" or "In progress": the metadata line says how far it's got.
+- **Done:** the done lead (`circle-check` in `done-fg`), "Done Sun, Mar 21" and the done "Done" label, in the Done tab for everyone in it, whether both sides ticked it or someone completed it for them.
+- **The term ended first:** the `list-checks` lead stays, with "Closed Sat, May 22" and the done "Closed" label, in the Closed tab.
+- **Tapping it:** the whole row is one link, lead included, to the hand-over task (`/tasks/{id}`), with the chevron at its right edge. Phones open the full page. Tablet and desktop open it in the details panel, as every task row, with "Tick off my part" in the panel's footer (Components › Details panel).
+- **Accessible name:** the link reads its words in order: "Hand over Treasurer, Due Sat, May 22 · 2 of 4 account steps done, Due soon". The lead is decorative (`aria-hidden`), as every icon lead is, since the metadata line says it in words. There's no "Mark as done" control on the row.
+- **Phone, tablet and desktop:** the task row's layout, nothing extra. The metadata line wraps rather than cutting short. On phones the status label takes its own line under it; on tablet and desktop it sits on the right.
+- **Mark as done never offers it:** not on this row, not on home, and not on a task notification (Bell and notifications: that button is only for tasks members tick off themselves).
 
 **A task** (`/tasks/{id}`): the detail page pattern. A form task's page is in Forms for tasks.
 - **Title,** then its status label, then a small `fg-muted` line: "Due Fri, Mar 19 · From Priya Raman, VP Membership".
