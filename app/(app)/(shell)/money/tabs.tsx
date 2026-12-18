@@ -1,12 +1,12 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 
 // The Money page's tabs, kept in the address (?tab=) so a tab can be shared
 // and survives a reload. With one tab, there's no tab row.
 
-export type MoneyTab = "who-owes" | "dues-and-fees" | "ledger";
+export type MoneyTab = "who-owes" | "dues-and-fees" | "ledger" | "budgets";
 
 export function MoneyTabs({
   tabs,
@@ -16,7 +16,6 @@ export function MoneyTabs({
   value: MoneyTab;
 }) {
   const router = useRouter();
-  const path = usePathname();
   const params = useSearchParams();
   if (tabs.length < 2) return null;
   return (
@@ -26,10 +25,12 @@ export function MoneyTabs({
       value={value}
       onChange={(tab) => {
         const next = new URLSearchParams(params);
-        if (tab === "who-owes") next.delete("tab");
+        // Budgets has an address of its own; the other tabs are Money's.
+        if (tab === "who-owes" || tab === "budgets") next.delete("tab");
         else next.set("tab", tab);
+        const at = tab === "budgets" ? "/money/budgets" : "/money";
         const query = next.toString();
-        router.replace(query ? `${path}?${query}` : path, { scroll: false });
+        router.replace(query ? `${at}?${query}` : at, { scroll: false });
       }}
       className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
     />

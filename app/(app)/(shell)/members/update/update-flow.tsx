@@ -1,0 +1,341 @@
+"use client";
+
+import { Users } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Page } from "@/app/(app)/_shell/page-frame";
+import { DownloadCsvButton } from "@/components/download-csv-button";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import {
+  FileUploadField,
+  type ChosenFile,
+} from "@/components/ui/file-upload-field";
+import { StepIndicator } from "@/components/ui/step-indicator";
+import { TYPE } from "@/components/ui/type";
+import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { cn, within15s } from "@/lib/utils";
+import type { Plan } from "@/server/members/update-plan";
+import { FormButtons } from "../form-buttons";
+import { readFile } from "../import/read-csv";
+import { check, downloadList, runUpdate } from "./actions";
+import { byRow, Changes, Skipped } from "./changes";
+
+// Update members from HQ's list, in three steps. The file is read in this
+// browser and kept only in this page's memory: HQ receives its cells, never
+// the file. Reloading the page starts over at step 1.
+
+/** The most members one file holds (the same limit the server enforces). */
+const MAX_ROWS = 3000;
+
+const TITLE = ["Choose a file", "Check changes", "Done"] as const;
+
+const NO_ID =
+  "This file has no HQ ID column. Download the member list and change that file.";
+
+type Sent = { columns: string[]; rows: string[][] };
+type Checked = Omit<Plan, "writes">;
+type Done = { updated: number; invitations: number; links: number };
+
+const count = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
+  const router = useRouter();
+  const [step, setStep] = useState(1);
+  const [file, setFile] = useState<ChosenFile | null>(null);
+  const [fileError, setFileError] = useState<string>();
+  const [sheet, setSheet] = useState<Sent | null>(null);
+  const [checked, setChecked] = useState<Checked | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [tab, setTab] = useState<"changes" | "skipped">("changes");
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<Done | null>(null);
+  // One id for this update, so a double submit or a retry updates once.
+  const [updateId] = useState(() => crypto.randomUUID());
+
+  // Each step has its own address, so the browser's back button works.
+  const go = useCallback((next: number) => {
+    window.history.pushState(
+      { step: next },
+      "",
+      next === 1 ? "/members/update" : `/members/update?step=${next}`,
+    );
+    setStep(next);
+    requestAnimationFrame(() => document.getElementById("page-title")?.focus());
+  }, []);
+  useEffect(() => {
+    // A reload on a later step lands on step 1: the file is gone.
+    if (window.location.search) {
+      window.history.replaceState(null, "", "/members/update");
+    }
+    const back = (e: PopStateEvent) => setStep(e.state?.step ?? 1);
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+
+  function remove() {
+    setFile(null);
+    setSheet(null);
+    setFileError(undefined);
+    setChecked(null);
+  }
+
+  async function choose(chosen: File) {
+    remove();
+    const read = await readFile(chosen, MAX_ROWS);
+    if ("error" in read) {
+      setFileError(read.error);
+      return;
+    }
+    setFile({
+      name: chosen.name,
+      detail: `CSV · ${count(read.sheet.records.length, "person", "people")}`,
+    });
+    const columns = read.sheet.columns.map((c) => c.name);
+    if (!columns.some((c) => c.trim().toLowerCase() === "hq id")) {
+      setFileError(NO_ID);
+      return;
+    }
+    setSheet({ columns, rows: read.sheet.records });
+  }
+
+  async function toChanges() {
+    if (!sheet || checking) return;
+    setChecking(true);
+    try {
+      const result = await within15s(check(sheet));
+      if (!result.ok) {
+        if (result.error !== "invalid-input") throw new Error(result.error);
+        setFileError(Object.values(result.fieldErrors).flat()[0]);
+        return;
+      }
+      setChecked(result.data);
+      setTab("changes");
+      go(2);
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't check the file. Try again.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const members = checked?.members ?? [];
+  const skippedRows = byRow(checked?.skipped ?? []).length;
+  const details = members.flatMap((m) => m.details);
+  const invitations = details.filter((d) => d.effect).length;
+  const linked = members.filter((m) => m.details.some((d) => d.signsInWith));
+  const update = `Update ${count(members.length, "member")}`;
+  const setsOff = [
+    invitations > 0 &&
+      `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out`,
+    linked.length > 0 &&
+      `${count(linked.length, "member gets", "members get")} a link to confirm a new sign-in email`,
+  ].filter(Boolean);
+
+  async function save() {
+    if (!sheet || saving) return;
+    setSaving(true);
+    try {
+      const result = await within15s(runUpdate({ id: updateId, ...sheet }));
+      if (!result.ok) throw new Error(result.error);
+      // Nothing left to change: an earlier try that timed out had saved it.
+      setDone(
+        result.data.updated > 0
+          ? result.data
+          : { updated: members.length, invitations, links: linked.length },
+      );
+      setConfirming(false);
+      // Nothing of the file stays once it's used.
+      setSheet(null);
+      go(3);
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't update the members. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Page title={TITLE[step - 1]!} width="list" titleInContent>
+      <div className={cn("max-w-[640px]", step === 2 && "max-w-none")}>
+        <div className="max-w-[640px]">
+          <StepIndicator step={step} steps={3} className="mt-4 mb-3" />
+        </div>
+        <h1
+          id="page-title"
+          tabIndex={-1}
+          className="max-w-[640px] text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+        >
+          {TITLE[step - 1]}
+        </h1>
+
+        {step === 1 && (
+          <form
+            className="mt-4 max-w-[640px]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!sheet) {
+                setFileError((error) => error ?? "Choose a CSV file.");
+                return;
+              }
+              void toChanges();
+            }}
+          >
+            <p>
+              Start from HQ&apos;s member list: download it, change what needs
+              fixing, then choose it here.
+            </p>
+            {canDownload && (
+              <div className="mt-3">
+                <DownloadCsvButton
+                  label="Download member list"
+                  download={() => downloadList({})}
+                />
+              </div>
+            )}
+            <div className="mt-4">
+              <FileUploadField
+                id="update-file"
+                label="Choose a file"
+                hint="HQ finds each member by the file's HQ ID column, so leave that column as it is."
+                accept=".csv,text/csv"
+                file={file}
+                error={fileError}
+                onChoose={(f) => void choose(f)}
+                onRemove={remove}
+              />
+            </div>
+            <FormButtons
+              submit="Check changes"
+              busy={checking}
+              busyLabel="Checking…"
+              disabled={!!file && !sheet}
+              cancelLabel="Cancel"
+              quiet
+              onCancel={() => router.push("/members/manage")}
+            />
+          </form>
+        )}
+
+        {step === 2 && checked && (
+          <div className="mt-4">
+            <p className="text-fg-muted">
+              Nothing is saved until you update, and HQ doesn&apos;t keep the
+              file.
+            </p>
+            <p className="mt-3">
+              <strong>{members.length}</strong>{" "}
+              {members.length === 1 ? "member changes" : "members change"}
+              {skippedRows > 0 && (
+                <span className="font-semibold text-danger-fg">
+                  {" "}
+                  · {count(skippedRows, "row")} skipped
+                </span>
+              )}
+            </p>
+            <p className={cn("text-fg-muted", TYPE.small)}>
+              {count(checked.unchanged, "row matches", "rows match")} what HQ
+              has.
+            </p>
+            <UnderlineTabs
+              label="Rows"
+              tabs={[
+                { value: "changes", label: "Changes", count: members.length },
+                {
+                  value: "skipped",
+                  label: "Skipped",
+                  count: skippedRows,
+                },
+              ]}
+              value={tab}
+              onChange={setTab}
+              className="mt-2 border-b border-border-default max-md:-mx-4 max-md:px-4"
+            />
+            {tab === "skipped" ? (
+              <Skipped skipped={checked.skipped} leftOut={checked.leftOut} />
+            ) : members.length > 0 ? (
+              <Changes members={members} />
+            ) : (
+              <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
+                <p className={TYPE.sectionTitle}>Nothing to change</p>
+                <p className="text-fg-muted">Every row matches what HQ has.</p>
+                <Button
+                  onClick={() => {
+                    remove();
+                    window.history.back();
+                  }}
+                >
+                  Choose another file
+                </Button>
+              </div>
+            )}
+            {members.length > 0 && (
+              <form
+                className="max-w-[640px]"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setConfirming(true);
+                }}
+              >
+                <FormButtons
+                  submit={update}
+                  busy={false}
+                  busyLabel="Updating…"
+                  cancelLabel="Back"
+                  onCancel={() => window.history.back()}
+                />
+              </form>
+            )}
+            <Dialog
+              open={confirming}
+              onOpenChange={(next) => !saving && setConfirming(next)}
+            >
+              <DialogContent
+                title={`${update}?`}
+                description={`HQ changes ${count(details.length, "detail")}.${setsOff.length ? ` ${setsOff.join(", and ")}.` : ""}`}
+                footer={
+                  <>
+                    <DialogClose asChild>
+                      <Button disabled={saving}>Cancel</Button>
+                    </DialogClose>
+                    <Button variant="primary" busy={saving} onClick={save}>
+                      {saving ? "Updating…" : update}
+                    </Button>
+                  </>
+                }
+              />
+            </Dialog>
+          </div>
+        )}
+
+        {step === 3 && done && (
+          <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
+            <Users aria-hidden className="size-6 text-fg-muted" />
+            <p className={TYPE.sectionTitle}>
+              {count(done.updated, "member")} updated
+            </p>
+            {(done.invitations > 0 || done.links > 0) && (
+              <p className="text-fg-muted">
+                {done.invitations > 0 &&
+                  "Invitations go out over the next few minutes. "}
+                {linked.length === 1 &&
+                  `${linked[0]!.name}'s sign-in email changes once ${linked[0]!.name.split(" ")[0]} opens the link.`}
+                {linked.length > 1 &&
+                  `${linked.length} sign-in emails change once those members open their links.`}
+              </p>
+            )}
+            <Link href="/members/manage" className={buttonClass("default")}>
+              Back to Membership
+            </Link>
+          </div>
+        )}
+      </div>
+    </Page>
+  );
+}
