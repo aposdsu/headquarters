@@ -1,5 +1,14 @@
 import { TZDate } from "@date-fns/tz";
-import { and, asc, count, eq, inArray, isNull, max } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  max,
+} from "drizzle-orm";
 import {
   checkInClosesAt,
   checkInOpensAt,
@@ -21,6 +30,7 @@ import {
   events,
   eventSeries,
   eventSignUps,
+  eventWaitlist,
   members,
   requirements,
   storedFiles,
@@ -88,6 +98,11 @@ export type EventDetail = {
   signUps: SignUp[];
   /** Spots in use against the attendance limit: members signed up, and guests. */
   spotsTaken: number;
+  /**
+   * Spots held for members on the waiting list who were asked first: taken
+   * for everyone else until they answer.
+   */
+  heldSpots: number;
   /** Room for this many volunteer chairs; null when members can't volunteer. */
   volunteerChairs: number | null;
   attendanceLimit: number | null;
@@ -100,6 +115,9 @@ export type EventDetail = {
   checkInOpensAt: Date;
   checkInClosesAt: Date;
   closedAt: Date | null;
+  closedById: string | null;
+  /** When the close was approved: with the close itself when no second approval was needed. */
+  closeApprovedAt: Date | null;
   /** What members sent for the closer, the latest version of each. */
   attendance: SentAttendance[];
   locations: { text: string; note: string | null; label: LinkKind | null }[];
@@ -216,6 +234,10 @@ export async function getEvent(
     signedUpIds,
     // Guests join this count once they can be added.
     spotsTaken: countSpots(signedUpIds.length, []),
+    heldSpots: await db.$count(
+      eventWaitlist,
+      and(eq(eventWaitlist.eventId, id), isNotNull(eventWaitlist.holdUntil)),
+    ),
     signUps: signUps.map((s) => ({
       memberId: s.memberId,
       note: s.note,
@@ -238,6 +260,8 @@ export async function getEvent(
       event.checkInCloses as CheckInCloses,
     ),
     closedAt: event.closedAt,
+    closedById: event.closedByMemberId,
+    closeApprovedAt: event.closeApprovedAt,
     attendance,
     locations: event.locations.map((l) => ({
       text: l.text,
@@ -313,12 +337,17 @@ export function countSpots(
   return signedUp + guests.filter((g) => !g.declined).length;
 }
 
-/** Whether the attendance limit is reached. With no limit, never. */
+/**
+ * Whether the attendance limit is reached, counting spots held for members
+ * on the waiting list. With no limit, never.
+ */
 export function isFull(
-  event: Pick<EventDetail, "attendanceLimit" | "spotsTaken">,
+  event: Pick<EventDetail, "attendanceLimit" | "spotsTaken"> &
+    Partial<Pick<EventDetail, "heldSpots">>,
 ): boolean {
   return (
-    event.attendanceLimit !== null && event.spotsTaken >= event.attendanceLimit
+    event.attendanceLimit !== null &&
+    event.spotsTaken + (event.heldSpots ?? 0) >= event.attendanceLimit
   );
 }
 

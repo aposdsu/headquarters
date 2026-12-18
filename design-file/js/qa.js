@@ -157,7 +157,7 @@ window.QA = (function () {
     ['edge', 'Reports: Profiles with long names and addresses', 'A 41-character name and a very long email wrap inside their rows; Mai Ng is missing four fields.', 'reports', { rs: { reports: { tab: 'profiles' } } }, 'phone'],
     ['busy', 'Requirements', 'All 12 requirements, Can’t meet and Behind first, the summary adding up to 12; 15 tasks to do with every status.', 'tasks', null, 'desktop'],
     ['busy', 'Requirements on a phone', 'Nothing scrolls sideways (it did by 8px in every set): the tab row scrolls inside its column.', 'tasks', null, 'phone'],
-    ['busy', 'Manage requirements › Tasks', 'Lists 6 tasks you set, each counting “412 of 476 done”; New task is the header’s green button.', 'requirements', { rs: { requirements: { tab: 'tasks' } } }],
+    ['busy', 'Manage requirements › Tasks', 'Lists 6 tasks you set and the term’s dues task, each counting “412 of 476 done”; New task is the header’s green button.', 'requirements', { rs: { requirements: { tab: 'tasks' } } }],
     ['busy', 'Requirements (officer)', '12 requirements; the eight colors repeat; Behind counts in the hundreds.', 'requirements', null, 'desktop'],
     ['busy', 'One requirement: Service', '476 members owe it, 50 a page, least done first; the summary column’s figures in the hundreds.', 'req', null, 'desktop'],
     ['busy', 'Service: Credit tab', '1,912 credits, 50 a page, event credit and hand credit with notes.', 'req', { rs: { req: { tab: 'credit' } } }],

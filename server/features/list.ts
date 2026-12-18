@@ -138,10 +138,16 @@ export const FEATURES = [
     label: "Invitations",
     covers:
       "Inviting by email, importing a spreadsheet, and accepting an invitation",
-    // The first two sit under the roster's "/members"; the longer path wins.
+    // The first three sit under the roster's "/members"; the longer path wins.
     // The other two are the invited person's: the link's page, which they
     // open signed out, and onboarding.
-    paths: ["/members/invitations", "/members/import", "/invite", "/welcome"],
+    paths: [
+      "/members/invitations",
+      "/members/import",
+      "/members/update",
+      "/invite",
+      "/welcome",
+    ],
     signedOut: true,
   },
   {
@@ -199,9 +205,9 @@ export const FEATURES = [
     // Placeholder copy, not yet worded by the designer.
     covers:
       "Creating and editing chapter events, each event's page, and volunteering to chair",
-    // The Events page itself is always there; the pages under it are this
-    // feature's.
-    paths: ["/events/*"],
+    // The Events page itself is always there; the pages under it and the
+    // chapter's Events settings are this feature's.
+    paths: ["/events/*", "/settings/chapter/events"],
   },
   {
     name: "check-in",
@@ -223,6 +229,16 @@ export const FEATURES = [
     covers: "Offering to drive to an event and taking a seat in a member's car",
     // The page under each event; the longer path wins over Events'.
     paths: ["/events/*/carpools"],
+  },
+  {
+    name: "waiting-list",
+    label: "Waiting lists",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Joining the waiting list of a full event, spots held for members who ask first, and adding or taking people off an event's list",
+    // No pages of its own: parts of the event page and a row on Chapter
+    // settings › Events, which each leave them out.
+    paths: [],
   },
   {
     name: "month-calendar",
@@ -299,8 +315,8 @@ export const FEATURES = [
     label: "Ledger",
     // Placeholder copy, not yet worded by the designer.
     covers: "The Money page's ledger: money in and out, and its CSV",
-    // Its tab is on the Money page, which the dues switch covers.
-    paths: [],
+    // The Ledger tab is on the Money page, which the dues switch covers.
+    paths: ["/money/budgets"],
   },
   {
     name: "store",

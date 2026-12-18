@@ -19,8 +19,17 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { TypedCodeForm } from "@/components/typed-code-form";
+import { ordinal } from "@/lib/leaderboard";
 import { cn, within15s } from "@/lib/utils";
-import { cancelSignUp, saveNote, signUp } from "../actions";
+import {
+  acceptHeldSpot,
+  cancelSignUp,
+  declineHeldSpot,
+  joinWaitingList,
+  leaveWaitingList,
+  saveNote,
+  signUp,
+} from "../actions";
 import { AttendanceSheet, type Sent } from "./attendance-sheet";
 
 // Where the member stands on an event and what they can do about it. One set
@@ -37,7 +46,26 @@ export type SignUpState =
   | { window: "not-open"; opens: string }
   /** They can see the event, but it's for others to sign up for. */
   | { window: "not-allowed" }
-  | { window: "closed" };
+  /**
+   * Closed, or closed and waiting for a second approval, with a small line:
+   * who closed it, or what waiting means for a member on the list.
+   */
+  | { window: "closed"; waiting: boolean; under: string | null };
+
+/**
+ * The waiting list, while it's open: where the member stands on it, and
+ * what joining offers.
+ */
+export type WaitlistView = {
+  standing:
+    | { kind: "none"; nextPlace: number }
+    | { kind: "waiting"; place: number; how: string }
+    | { kind: "held"; acceptBy: string };
+  /** The Ask me first choice's sentence, while the chapter lets members choose. */
+  askFirstHint: string | null;
+};
+
+type Busy = "sign-up" | "cancel" | "leave" | "accept" | "decline";
 
 /** Set while the member can send or change their attendance. */
 export type Attendance = {
@@ -63,6 +91,12 @@ export type CheckInAction =
   | { kind: "done"; time: string }
   | null;
 
+/**
+ * Closing's place in the bar, for those who can close the event: "Close
+ * event" once it ends, "Open closing" while the close waits for approval.
+ */
+export type ClosingAction = "close" | "open-closing" | null;
+
 const NOTE_LIMIT = 200;
 
 type Result =
@@ -81,13 +115,18 @@ export function SignUpActions({
   state,
   note: savedNote,
   checkIn = null,
+  closing = null,
   attendance,
   riders = 0,
+  waitlist = null,
 }: {
   id: string;
   state: SignUpState;
+  /** Null while the event has no waiting list to show. */
+  waitlist?: WaitlistView | null;
   note: Note;
   checkIn?: CheckInAction;
+  closing?: ClosingAction;
   attendance: Attendance | null;
   /** How many ride in the member's car, told if they cancel. */
   riders?: number;
@@ -97,7 +136,9 @@ export function SignUpActions({
   // rather than remounting, so the buttons stay the same elements.
   const [justDid, setJustDid] = useState<boolean | null>(null);
   const signedUp = justDid ?? ("signedUp" in state && state.signedUp);
-  const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
+  const [busy, setBusy] = useState<Busy | null>(null);
+  // The place a member joining would get, while the dialog is open.
+  const [joining, setJoining] = useState<number | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -106,7 +147,7 @@ export function SignUpActions({
   const [sheet, setSheet] = useState<Attendance | null>(null);
 
   const run = async (
-    which: "sign-up" | "cancel",
+    which: Busy,
     action: () => Promise<Result>,
     done: () => void,
     fallback: string,
@@ -155,13 +196,74 @@ export function SignUpActions({
       "Couldn't cancel your sign-up. Check your connection and try again.",
     );
 
+  const doLeave = () =>
+    run(
+      "leave",
+      () => leaveWaitingList({ eventId: id }),
+      () => {},
+      // Placeholder copy, not yet worded by the designer.
+      "Couldn't take you off the waiting list. Check your connection and try again.",
+    );
+  const doAccept = () =>
+    run(
+      "accept",
+      () => acceptHeldSpot({ eventId: id }),
+      () => {
+        setJustDid(true);
+        toast.success("You're signed up.");
+      },
+      // Placeholder copy, not yet worded by the designer.
+      "Couldn't take the spot. Check your connection and try again.",
+    );
+  const doDecline = () =>
+    run(
+      "decline",
+      () => declineHeldSpot({ eventId: id }),
+      () => toast.success("Declined. The spot went to the next person."),
+      // Placeholder copy, not yet worded by the designer.
+      "Couldn't decline the spot. Check your connection and try again.",
+    );
+
   let status: ReactNode = null;
   let main: ReactNode = null;
   let noteButton = false;
-  if (state.window === "closed") {
+  if (state.window === "closed" && state.waiting) {
+    status =
+      closing === "open-closing" ? (
+        <Status icon={<Clock aria-hidden className="text-attention-fg" />}>
+          Waiting for approval
+        </Status>
+      ) : (
+        <Status
+          icon={<Clock aria-hidden className="text-attention-fg" />}
+          under={state.under ?? undefined}
+        >
+          Closed, waiting for approval
+        </Status>
+      );
+    if (closing === "open-closing") {
+      main = (
+        <Link
+          href={`/events/${id}/close`}
+          className={buttonClass(
+            "default",
+            "bar",
+            "order-2 lg:h-10 lg:w-full lg:font-medium",
+          )}
+        >
+          Open closing
+        </Link>
+      );
+    }
+  } else if (state.window === "closed") {
     status = (
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
         <StatusLabel variant="done">Closed</StatusLabel>
+        {state.under && (
+          <span className={cn("min-w-0 truncate text-fg-muted", TYPE.small)}>
+            {state.under}
+          </span>
+        )}
       </div>
     );
   } else if (state.window === "not-allowed") {
@@ -233,6 +335,73 @@ export function SignUpActions({
         Sign-ups are locked
       </Status>
     );
+  } else if (waitlist?.standing.kind === "held") {
+    status = (
+      // On phones and tablets the flash at the top of the page says it.
+      <div className="hidden lg:contents">
+        <Status
+          icon={<Clock aria-hidden className="text-attention-fg" />}
+          under={waitlist.standing.acceptBy}
+        >
+          A spot is held for you
+        </Status>
+      </div>
+    );
+    main = (
+      <div className="contents lg:flex lg:flex-col lg:gap-2">
+        <Button
+          variant="primary"
+          size="bar"
+          busy={busy === "accept"}
+          onClick={doAccept}
+          className="flex-1 md:order-2 md:flex-none lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+        >
+          Accept spot
+        </Button>
+        <Button
+          size="bar"
+          busy={busy === "decline"}
+          onClick={doDecline}
+          className="order-1 lg:order-2 lg:h-10 lg:w-full lg:font-medium"
+        >
+          Decline
+        </Button>
+      </div>
+    );
+  } else if (waitlist?.standing.kind === "waiting") {
+    const { place, how } = waitlist.standing;
+    status = (
+      <Status
+        icon={<Clock aria-hidden className="text-attention-fg" />}
+        under={<span className="hidden lg:inline">{how}</span>}
+      >
+        <span className="lg:hidden">{`You're ${ordinal(place)} in line`}</span>
+        <span className="hidden lg:inline">
+          {`You're ${ordinal(place)} on the waiting list`}
+        </span>
+      </Status>
+    );
+    main = (
+      <Button
+        size="bar"
+        busy={busy === "leave"}
+        onClick={doLeave}
+        className="order-2 lg:h-10 lg:w-full lg:font-medium"
+      >
+        Leave waiting list
+      </Button>
+    );
+  } else if (state.full && waitlist?.standing.kind === "none") {
+    const { nextPlace } = waitlist.standing;
+    main = (
+      <Button
+        size="bar"
+        onClick={() => setJoining(nextPlace)}
+        className="flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium"
+      >
+        Join waiting list
+      </Button>
+    );
   } else if (state.full) {
     // Placeholder copy, not yet worded by the designer.
     status = (
@@ -297,6 +466,23 @@ export function SignUpActions({
       >
         Checked in
       </Status>
+    );
+  }
+
+  // Once the event ends, its organiser and chairs close it from here.
+  if (closing === "close") {
+    noteButton = false;
+    main = (
+      <Link
+        href={`/events/${id}/close`}
+        className={buttonClass(
+          "primary",
+          "bar",
+          "order-2 flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium",
+        )}
+      >
+        Close event
+      </Link>
     );
   }
 
@@ -378,6 +564,14 @@ export function SignUpActions({
             />
           </DialogContent>
         </Dialog>
+      )}
+      {joining !== null && (
+        <JoinDialog
+          id={id}
+          place={joining}
+          askFirstHint={waitlist?.askFirstHint ?? null}
+          onClose={() => setJoining(null)}
+        />
       )}
       {sheet && (
         <AttendanceSheet
@@ -462,7 +656,7 @@ function Status({
   children,
 }: {
   icon: ReactNode;
-  under?: string;
+  under?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -473,6 +667,86 @@ function Status({
       </p>
       {under && <p className={cn("pl-6 text-fg-muted", TYPE.small)}>{under}</p>}
     </div>
+  );
+}
+
+/** Joining a full event's waiting list: the member's place, and how a spot comes. */
+function JoinDialog({
+  id,
+  place,
+  askFirstHint,
+  onClose,
+}: {
+  id: string;
+  place: number;
+  askFirstHint: string | null;
+  onClose: () => void;
+}) {
+  const [askFirst, setAskFirst] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    let result: Awaited<ReturnType<typeof joinWaitingList>> | null = null;
+    try {
+      result = await within15s(joinWaitingList({ eventId: id, askFirst }));
+    } catch {
+      // A dropped or slow request: joining again is safe.
+    }
+    setBusy(false);
+    if (result?.ok) {
+      toast.success(`You're ${ordinal(result.data.place)} in line.`);
+      onClose();
+    } else {
+      failed(
+        result,
+        // Placeholder copy, not yet worded by the designer.
+        "Couldn't put you on the waiting list. Check your connection and try again.",
+      );
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        title="Join waiting list"
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button>Cancel</Button>
+            </DialogClose>
+            <Button variant="primary" busy={busy} onClick={submit}>
+              Join waiting list
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <p>{`You'd be ${ordinal(place)} in line.`}</p>
+          {askFirstHint ? (
+            <RadioGroup
+              label="When a spot opens"
+              value={askFirst ? "ask" : "move"}
+              onChange={(v) => setAskFirst(v === "ask")}
+              options={[
+                {
+                  value: "move",
+                  label: "Move me in at once",
+                  hint: "You get the spot and a notification.",
+                },
+                { value: "ask", label: "Ask me first", hint: askFirstHint },
+              ]}
+            />
+          ) : (
+            <p>
+              When a spot opens, you get it at once and HQ tells you. If you
+              can&apos;t go anymore, leave the waiting list.
+            </p>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

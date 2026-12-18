@@ -17,7 +17,7 @@
   var ic = function (name) { return '<span class="set-ic">' + I(name, 16) + '</span>'; };
   var who = function (id) { return D.member(id); };
   var nm = function (id) { return U.name(who(id)); };
-  var SEND = 'notifications@app.aposdsu.org', CALA = 'calendar@app.aposdsu.org';
+  var SEND = 'notifications@app.aposdsu.org', CALA = 'calendar@app.aposdsu.org', FILESA = 'files@app.aposdsu.org';
   function failFlash(ctx) { return U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }); }
   function addBtnHead(text, act) { return U.btn(text, { size: 'sm', icon: 'plus', act: act }); }
   // Tablet and desktop: the small default button in the box header (Layout › Tablets); phones: full width under the box.
@@ -27,7 +27,7 @@
   var CH = { title: 'Settings', nav: 'chapter', home: 'chapter', groups: [
     ['general', 'General', 'settings', 'ch-general'], ['menu', 'Menu', 'panel-left', 'ch-menu'],
     ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'profile-fields'],
-    ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['events', 'Events', 'calendar-check', 'ch-events'], ['google', 'Google connection', 'link-2', 'ch-google']] };
+    ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['events', 'Events', 'calendar-check', 'ch-events'], ['positions', 'Treasurer and President', 'briefcase', 'ch-positions'], ['google', 'Google connection', 'link-2', 'ch-google']] };
   var SYS = { title: 'Settings', nav: 'sysset', home: 'sysset', sys: true, groups: [['alerts', 'Alerts', 'bell', 'ss-alerts'], ['uploads', 'Uploads', 'image', 'ss-uploads'], ['twostep', 'Two-step sign-in', 'key-round', 'ss-twostep']] };
   window.CH_GROUPS = CH.groups; // members.js, remaining.js and requirements.js draw their Chapter settings sub-navigation from this
   // A group shows only to people with its permission: o.only / st.only (group labels, e.g. ['Terms']) keeps just those.
@@ -78,7 +78,7 @@
   }
 
   /* ================= Chapter settings ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
   window.CH_SUM = CH_SUM; // settings.js lists the Chapter group on phones with these
   // /chapter and /chapter/... redirect to /settings and /settings/chapter/... : on phones, the Settings list (You, then Chapter).
   S.chapterSettings = function (ctx, st) {
@@ -270,7 +270,9 @@
     var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + DEL_OF[id] }) + '</div>';
     // Changing what a saved type builds on: the confirmation names what changes for its members (st.overlay: changes).
     var change = confirmIt(ctx, { green: true, title: 'Change what ' + ty[0] + ' builds on?', text: 'Its 3 members get what Active has instead of what Potential New Member has. Amounts set for ' + esc(ty[0]) + ' itself stay.', go: 'Save changes', act: 'rsm:ch-types:overlay=|toast=Saved.',
-      extra: '<div style="margin-top:16px">' + U.box({ body: ['Required amounts: Service 10h → 15h', 'Dues: $120.00 → $85.00', 'Roles: 1 added, 1 no longer given', 'What’s meant for them: 4 announcements, 2 calendars'].map(function (r) { return U.row({ title: esc(r) }); }).join('') }) + '</div>' });
+      extra: '<div style="margin-top:16px">' + U.box({ body: ['Required amounts: Service 10h → 15h', 'Dues: $120.00 → $85.00', 'Roles: 1 added, 1 no longer given', 'What’s meant for them: 4 announcements, 2 calendars'].map(function (r) { return U.row({ title: esc(r) }); }).join('') }) + '</div>' +
+        // Lowering dues below what someone has paid still saves, and says so (Chapter settings › Account types › Builds on).
+        (st.overpaid ? '<div style="margin-top:16px">' + U.flash('attention', 'Ethan Nguyen has paid $120.00 toward Spring 2027 dues, $35.00 more than they’ll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside HQ and change the payment to match.') + '</div>' : '') });
     var overlay = st.overlay === 'changes' ? change : st.overlay ? typeDelete(ctx, st.overlay === 'refuse' ? (id === 'alumni' ? 'alumni' : 'active') : st.overlay === 'builds' ? 'pledge' : id === 'honorary' ? 'honorary' : 'associate') : '';
     return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
   };
@@ -342,10 +344,19 @@
     var sec = function (t, inner, first) { return '<div class="form-section' + (first ? ' ad-first' : '') + '"><h3 class="t-section">' + t + '</h3>' + inner + '</div>'; };
     var late = has('late') ? '<div class="warn-line">' + I('circle-alert', 16) + '<span>Cancelling an event that has started takes back every credit it gave, from closing, chairs and linked events.</span></div>' : '';
     var all = st.closeTo === 'all';
+    // While Ask me first is ticked: how long a spot is held, and the waking hours it counts in (2026-12-17). st.err: hold | wake
+    var wakeErr = st.err === 'wake';
+    var qpick = function (name, v, bad) { return '<span class="tp-a"><button type="button" class="inp select selbtn tp-q' + (bad ? ' error' : '') + '" aria-haspopup="listbox" aria-expanded="false" aria-label="' + name + ', ' + v + '"><span class="v"><span class="vt tnum">' + v + '</span></span>' + I('chevron-down', 16) + '</button></span>'; };
+    var hold = has('ask') ? '<div class="ck-sub">' +
+      U.field({ label: 'Hold a spot for', hint: 'How long someone who chose Ask me first has to accept a spot, from 1 to 48 hours. Only waking hours count.',
+        input: U.duration({ value: st.err === 'hold' ? '72h' : '3h', w: 120, aria: 'Hold a spot for', err: st.err === 'hold' ? 'Enter a hold from 1 to 48 hours.' : null }) }) +
+      '<fieldset class="field ck-wake"><legend class="f-label"><span>Waking hours</span></legend><div class="f-hint">HQ offers held spots and counts their time only between these hours, in the chapter’s time zone, so nobody is woken up to answer.</div>' +
+        '<div class="wake">' + qpick('Waking hours start', wakeErr ? '10:00 PM' : '8:00 AM') + '<span class="wake-end"><span>to</span>' + qpick('Waking hours end', wakeErr ? '8:00 AM' : '10:00 PM', wakeErr) + '</span></div>' +
+        (wakeErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter an end time after the start time.</span></div>' : '') + '</fieldset></div>' : '';
     var form = sec('Editing and cancelling', ck('edit', 'Chairs can edit their events', 'The organiser and chairs of an event can change it, cancel it and delete it, even without edit access to its calendar. Off: only the calendar’s editors can.') +
         ck('late', 'Events can be cancelled after they start', 'Off: an event can be cancelled only before it starts.', late), true) +
       sec('Credit', ck('chair', 'Extra credit for chairs', 'On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It’s given when the event closes, never on its own.')) +
-      sec('Waiting lists', ck('ask', 'Members can choose “Ask me first”', 'Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and anyone who chose Ask me first has 3 hours to take the spot, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups close, everyone is moved in at once.')) +
+      sec('Waiting lists', ck('ask', 'Members can choose “Ask me first”', 'Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups close, everyone is moved in at once.', hold)) +
       sec('Closing events', '<div class="field"><div class="f-label">Who gets the Close task</div><div class="radios">' +
           U.radio(!all, 'The event’s organiser and chairs', 'Others who can close events still can, from the Closing queue.', 'rs:' + R + ':closeTo:org') +
           U.radio(all, 'Everyone who can close the event', 'Each of them gets the task, and it’s done for everyone once one of them closes the event.', 'rs:' + R + ':closeTo:all') + '</div></div>' +
@@ -366,33 +377,63 @@
   };
   S.chMoney = function (ctx, st) { return S.chapterGroup(ctx, { group: 'Money', toast: (st || {}).toast }); };
 
+  /* ================= Treasurer and President (2026-12-17): the setup step's two position selects, after setup ================= */
+  // st.president: the chosen position's name, or none ; st.none: the chapter has no positions yet ;
+  // st.noTreasurer: no position is the Treasurer (before setup's step, or its position deleted) ; st.err: saved with none chosen ;
+  // st.overlay change: who starts and stops seeing every budget, before it saves
+  S.chPositions = function (ctx, st) {
+    st = st || {};
+    var w = ctx.size === 'phone' ? '' : 'max-width:320px', R = 'ch-positions';
+    var tErr = st.noTreasurer && st.err ? 'Choose a position.' : null;
+    var body = st.none ? U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' })
+      : '<p class="set-lead ad-lead">The executive board is marked on its group, in <a href="#" data-go="groups">Groups and positions</a>.</p><div class="form ad-form">' +
+        U.field({ label: 'Treasurer', hint: 'Whoever holds it this term is who members pay, and sees every budget.', inp: st.noTreasurer ? { ph: 'Choose a position', select: true, style: w, state: tErr ? 'error' : '' } : { value: 'Treasurer', select: true, style: w }, err: tErr }) +
+        U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: st.president || 'Not chosen', select: true, style: w } }) +
+        '<p class="t-small muted" style="margin-top:16px">These choices decide who sees every budget and who What I owe tells members to pay. A position keeps any permissions it was given. Change those in <a href="#" data-go="permissions">Permissions</a>.</p></div>';
+    var done = 'rsm:' + R + ':overlay=|toast=Saved.';
+    var b = st.none ? {} : saveBtns(ctx, 'Save changes', 'Saving…', false, 'chapter', st.noTreasurer ? 'rs:' + R + ':err:1' : st.president ? 'rs:' + R + ':overlay:change' : done);
+    // Placeholder people: Diego Flores holds President; Grace Liu holds the position chosen before.
+    var overlay = st.overlay === 'change' ? confirmIt(ctx, { title: 'Change the President?', green: true, go: 'Save changes', act: done,
+      text: 'The Treasurer and the President see every budget, and the President can change who sees each one.',
+      extra: '<div style="margin-top:16px">' + U.box({ body: U.row({ title: '<b>Grace Liu</b> stops seeing every budget' }) + U.row({ title: '<b>Diego Flores</b> starts seeing every budget' }) }) + '</div>' }) : '';
+    var fl = st.noTreasurer && !st.none ? U.flash('attention', 'No position is the Treasurer.', 'Choose one so What I owe tells members who to pay.') : null;
+    return frame(ctx, CH, 'positions', 'Treasurer and President', body, { flash: fl, bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast });
+  };
+
   /* ================= Google connection ================= */
-  // st.send, st.cal: connected | broken | none | connecting ; st.flash: wrong | cancelled
+  // st.send, st.cal, st.files: connected | broken | wrong (connected as another account) | none | connecting ; st.flash: wrong | cancelled
+  // The three accounts: [icon, name, address, what it's for, what waits while it's broken]
+  var G_ACC = {
+    send: ['mail', 'Sending account', SEND, 'Sends HQ’s emails and reads bounces.', '37 emails are waiting to go out.'],
+    cal: ['calendar', 'Calendar account', CALA, 'Keeps the chapter’s calendars and shares them.', '5 calendar changes are waiting.'],
+    files: ['folder', 'Files account', FILESA, 'Uploads files to the chapter’s shared files.', 'Uploads to shared files are off.']
+  };
   function gAccount(ctx, kind, state, ro) {
-    var d = isD(ctx), send = kind === 'send';
-    var addr = send ? SEND : CALA, title = send ? 'Sending account' : 'Calendar account', what = send ? 'Sends HQ’s emails and reads bounces.' : 'Keeps the chapter’s calendars and shares them.';
-    var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), none: U.lbl('', 'Not connected'), connecting: '' }[state];
-    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : '';
-    var waiting = state === 'broken' ? '<div class="row-meta ad-bad">' + (send ? '37 emails are waiting to go out.' : '5 calendar changes are waiting.') + '</div>' : '';
+    var d = isD(ctx), acc = G_ACC[kind];
+    var addr = acc[2], title = acc[1], what = acc[3];
+    var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), wrong: U.lbl('danger', 'Wrong account'), none: U.lbl('', 'Not connected'), connecting: '' }[state];
+    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : state === 'wrong' ? 'Connected as priya.raman@aposdsu.org, not ' + addr + '.' : '';
+    var waiting = state === 'broken' || state === 'wrong' ? '<div class="row-meta ad-bad">' + acc[4] + '</div>' : '';
     var gbtn = function (text, busy) { return '<button type="button" class="btn ' + (d ? 'md' : 'lg') + '"' + (busy ? ' disabled aria-busy="true"' : ' data-act="rs:ch-google:' + kind + ':connecting"') + '>' + (busy ? I('loader-circle', 16, 'spin') : window.GOOGLE_G) + '<span class="lt">' + text + '</span></button>'; };
-    var btn = ro ? '' : state === 'none' ? gbtn('Continue with Google') : state === 'connecting' ? gbtn('Connecting…', true) : state === 'broken' ? gbtn('Reconnect') : '';
+    var btn = ro ? '' : state === 'none' ? gbtn('Continue with Google') : state === 'connecting' ? gbtn('Connecting…', true) : state === 'broken' || state === 'wrong' ? gbtn('Reconnect') : '';
     var meta = '<div class="row-meta">' + addr + '</div>' + (ro ? '' : '<div class="row-meta">' + what + '</div>') + (line ? '<div class="row-meta">' + line + '</div>' : '') + waiting;
-    if (d) return '<div class="row">' + ic(send ? 'mail' : 'calendar') + '<div class="row-main"><div class="row-title">' + title + '</div>' + meta + '</div><div class="ad-gright">' + label + btn + '</div></div>';
+    if (d) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + title + '</div>' + meta + '</div><div class="ad-gright">' + label + btn + '</div></div>';
     // Phones and tablets: the state label on the first line, beside the account's name; the button under the text.
-    return '<div class="row">' + ic(send ? 'mail' : 'calendar') + '<div class="row-main"><div class="row-title ad-gtop"><span>' + title + '</span>' + label + '</div>' + meta + (btn ? '<div class="ad-gunder">' + btn + '</div>' : '') + '</div></div>';
+    return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title ad-gtop"><span>' + title + '</span>' + label + '</div>' + meta + (btn ? '<div class="ad-gunder">' + btn + '</div>' : '') + '</div></div>';
   }
   S.chGoogle = function (ctx, st) {
     st = st || {};
-    var send = st.send || 'connected', cal = st.cal || 'connected';
+    var send = st.send || 'connected', cal = st.cal || 'connected', files = st.files || 'connected';
     var flash = st.flash === 'wrong' ? U.flash('danger', 'You signed in as priya.raman@aposdsu.org. Sign in as ' + SEND + ' to connect the sending account.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' })
       : st.flash === 'cancelled' ? U.flash('attention', 'Google wasn’t connected. Connect it when you’re ready.') : null;
-    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send) + gAccount(ctx, 'cal', cal) });
-    return frame(ctx, CH, 'google', 'Google connection', body, { lead: 'HQ sends email and keeps calendars as two of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
+    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send) + gAccount(ctx, 'cal', cal) + gAccount(ctx, 'files', files) });
+    return frame(ctx, CH, 'google', 'Google connection', body, { lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
   };
 
-  // The admins' warning, on every page. st.which: send | cal | both
+  // The admins' warning, on every page. st.which: send | cal | files | both (sending and calendar) | two (the files account and one other) | all,
+  // and connected as the wrong account: sendwrong | calwrong | fileswrong | twowrong (2 accounts, one or both wrong) | allwrong (all 3, any wrong)
   function gWarn(which) {
-    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'] }[which || 'send'];
+    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off.'], sendwrong: ['HQ can’t send email.', 'The sending account is connected as the wrong Google account. 37 emails are waiting.'], calwrong: ['HQ can’t update calendars.', 'The calendar account is connected as the wrong Google account. 5 changes are waiting.'], fileswrong: ['HQ can’t upload files.', 'The files account is connected as the wrong Google account.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts.'], twowrong: ['HQ lost its Google connection.', '2 of HQ’s accounts need reconnecting.'], allwrong: ['HQ lost its Google connection.', 'All 3 of HQ’s accounts need reconnecting.'] }[which || 'send'];
     // An admin warning is a banner under the page header, with no x: it stays until the connection is fixed (Components › Banner).
     return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1] + ' <a href="#" data-go="ch-google">Reconnect</a>');
   }
@@ -410,7 +451,8 @@
     ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 7, 'Mar 10 by System admin'],
     ['blog', 'Blog', 'Posts, the Blog page and its chapter settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
     ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
-    ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed']];
+    ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
+    ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed']];
   function fswOf(key) { return FSW.filter(function (s) { return s[0] === key; })[0] || FSW[4]; }
   function fswLabel(s, v) { return v === 2 ? U.lbl('success', 'Everyone') : v === 1 ? U.lbl('accent', 'Some people') : U.lbl('', 'Off'); }
   function fswWho(s, v) { return v === 1 ? s[4] + ' · ' + s[5] + ' people' : ''; }
@@ -575,7 +617,7 @@
     boxes.push(U.box({ title: 'File storage', aside: sysadmin ? '<span>Cloudflare R2 free plan</span><a href="#" data-act="' + SF_OPEN + '">Stored files</a>' : 'Cloudflare R2 free plan', body: files + norec }));
     var gb = st.gbroken;
     var waiting = '<div class="row">' + ic('inbox') + '<div class="row-main"><div class="row-title">Waiting to go out</div><div class="row-meta">' + (gb ? '37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM' : 'Nothing waiting') + '</div></div></div>';
-    boxes.push(U.box({ title: 'Google connection', aside: sysadmin ? '' : '<a href="#" data-go="ch-google">Google connection</a>', body: gAccount(ctx, 'send', gb ? 'broken' : 'connected', true) + gAccount(ctx, 'cal', 'connected', true) + waiting + (sysadmin ? '<div class="row t-small muted">An admin reconnects it in Chapter settings.</div>' : '') }));
+    boxes.push(U.box({ title: 'Google connection', aside: sysadmin ? '' : '<a href="#" data-go="ch-google">Google connection</a>', body: gAccount(ctx, 'send', gb ? 'broken' : 'connected', true) + gAccount(ctx, 'cal', 'connected', true) + gAccount(ctx, 'files', 'connected', true) + waiting + (sysadmin ? '<div class="row t-small muted">An admin reconnects it in Chapter settings.</div>' : '') }));
     boxes.push(U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Tue, Mar 16, 3:12 AM' : 'Thu, Mar 18, 3:12 AM'), st.overdue ? '52 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) }));
     var ext = function (t, s) { return '<a href="#" class="row row-link" data-act="toast:Opens ' + t + ' in a new tab.">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', 'Errors and recordings') + ext('Vercel', 'Hosting') }));
@@ -661,6 +703,7 @@
   S.ssAlertOff = function (ctx, st) { st = st || {}; return S.ssAlert(ctx, { off: st.off !== false, err: st.err, toast: st.toast }); };
 
   // Uploads. st.err: quality | cap ; st.folder: 'none' (shared file uploads not set up) ; st.overlay: 'folder' (Google's folder picker, not drawn)
+  // st.files: 'none' (HQ's files account not connected, or Google ended its access) | 'wrong' (connected as another account): no Choose folder…, since the picker opens as that account.
   S.ssUploads = function (ctx, st) {
     st = st || {};
     var e = st.err, num = function (label, v, suffix, hint, err, cls) { return U.field({ label: label, hint: hint, inp: { value: v, suffix: suffix, state: err ? 'error' : '', cls: cls || 'ad-num' }, err: err }); };
@@ -669,9 +712,11 @@
       sec('Graphics', num('Quality', '92', null, 'Flyers and screenshots. 92 to start.') + num('Longest side', '2,048', 'px', '2,048 to start.', null, 'ad-num w')) +
       sec('Size caps', num('Images', e === 'cap' ? '8' : '2', 'MB', '2 MB to start, at most 5.', e === 'cap' ? 'Enter a cap of 5 MB or less. Bigger images fail on phones.' : null) + num('Documents', '10', 'MB', '10 MB to start.')) +
       // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
-      sec('Shared file uploads', (st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
+      sec('Shared file uploads', (st.files === 'none' ? U.box({ body: U.fact('folder', 'HQ shared files', '<span class="ad-attn">HQ’s files account isn’t connected, so uploads to shared files are off. An admin connects it in Chapter settings › Google connection.</span>') })
+        : st.files === 'wrong' ? U.box({ body: U.fact('folder', 'HQ shared files', 'HQ’s files account is connected as priya.raman@aposdsu.org, not files@app.aposdsu.org, so uploads to shared files are off. An admin reconnects it as files@app.aposdsu.org in Chapter settings › Google connection.', { bad: true }) })
+        : (st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
         : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive · as files@app.aposdsu.org') })) +
-        '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>') +
+        '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>')) +
       '<p class="t-small muted" style="margin-top:24px">Changes apply to new uploads. Files already stored don’t change. <a href="#" data-act="toast:Defaults filled in. Save to use them.">Put back the defaults</a></p>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'rs:ss-uploads:err:quality');
     var picker = st.overlay === 'folder' ? '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s folder picker</div><p style="margin-top:8px">Google’s own screen opens here, signed in as files@app.aposdsu.org, to choose the folder uploads go to. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
@@ -801,7 +846,7 @@
     ['hf', 'Hoodie front.jpg', 'store', null, 1.9, '2027-03-02', 'mc', 'unused'], ['sff', 'Spring formal flyer.png', 'ann', ['Announcement by Hannah Park, Mar 14', 'announcements', 'ann'], 1.6, '2027-03-14', 'hp', 'use'],
     ['cw', 'Crewneck front.jpg', 'store', ['Crewneck sweatshirt in the store', 'store-item', 'store'], 1.4, '2027-03-06', 'mc', 'use'], ['bw', 'Balboa cleanup waiver.pdf', 'event', SF_P3, 1.3, '2027-03-01', 'pr', 'use'],
     ['cv', 'Conservancy waiver.pdf', 'event', SF_E1, 1.2, '2027-03-09', 'pr', 'use'], ['ob', 'Old banner.png', 'desc', null, 1.1, '2027-03-02', 'df', 'unused'],
-    ['tm', 'Trivia night map.png', 'desc', ['Trivia night, Fri, Mar 19', 'event:e3', 'event'], 0.8, '2027-03-12', 'hp', 'use'], ['vr', 'Venmo receipt.png', 'task', ['Spring dues task, Jordan Lee', 'submission', 'task'], 0.6, '2027-03-10', 'jl', 'use'],
+    ['tm', 'Trivia night map.png', 'desc', ['Trivia night, Fri, Mar 19', 'event:e3', 'event'], 0.8, '2027-03-12', 'hp', 'use'], ['sw', 'Signed waiver.png', 'task', ['Sign the risk waiver, Jordan Lee', 'submission', 'task'], 0.6, '2027-03-10', 'jl', 'use'],
     ['ak', 'alex-kim.jpg', 'photo', ['Alex Kim’s profile', 'profile:ak', 'profile'], 0.4, '2027-03-07', 'ak', 'use'], ['prold', 'priya-raman.jpg', 'photo', null, 0.4, '2027-03-02', 'pr', 'unused', ['Mar 12', 'HQ']],
     ['jlp', 'jordan-lee.jpg', 'photo', ['Jordan Lee’s profile', 'profile:jl', 'profile'], 0.3, '2027-03-12', 'jl', 'use'], ['logo', 'apo-logo.png', 'logo', ['Chapter settings', 'ch-general', 'logo'], 0.2, '2027-03-01', 'df', 'use'],
     ['tp', 'test.png', 'desc', null, 0.1, '2027-03-12', '', 'norec']
@@ -1041,7 +1086,7 @@
   }, true);
   window.ADMIN_SF = { twelve: SF_TWELVE };
 
-  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-google': 'chGoogle',
+  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions', 'ch-google': 'chGoogle',
     'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();

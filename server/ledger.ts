@@ -1,6 +1,12 @@
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
-import { ledgerEntries, terms } from "./db/schema.ts";
+import {
+  budgets,
+  groups,
+  ledgerEntries,
+  positions,
+  terms,
+} from "./db/schema.ts";
 import { termForToday } from "./terms.ts";
 
 // The ledger: money in and out, recorded by hand. Changes go through
@@ -27,6 +33,9 @@ export type LedgerEntry = {
   category: string;
   note: string;
   recordedById: string | null;
+  budgetId: string | null;
+  /** The group's or position's name, for an entry against a budget. */
+  budgetName: string | null;
 };
 
 export type LedgerFilters = {
@@ -85,8 +94,15 @@ export async function listLedger(
         category: ledgerEntries.category,
         note: ledgerEntries.note,
         recordedById: ledgerEntries.recordedByMemberId,
+        budgetId: ledgerEntries.budgetId,
+        budgetName: sql<
+          string | null
+        >`coalesce(${groups.name}, ${positions.name}, ${budgets.name})`,
       })
       .from(ledgerEntries)
+      .leftJoin(budgets, eq(budgets.id, ledgerEntries.budgetId))
+      .leftJoin(groups, eq(groups.id, budgets.groupId))
+      .leftJoin(positions, eq(positions.id, budgets.positionId))
       .where(where)
       .orderBy(desc(ledgerEntries.enteredOn), desc(ledgerEntries.recordedAt))
       .limit(filters.limit ?? Number.MAX_SAFE_INTEGER)

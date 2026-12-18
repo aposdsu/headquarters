@@ -5,10 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { InfoButton } from "@/components/ui/info-button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { featureForPath } from "@/server/features/list";
 import { parentOf } from "@/server/menu";
 import { useShell } from "./nav";
+import { useNameWayBack } from "./way-back";
 
 // Every page starts at the same left edge; how far it goes depends on what it
 // holds.
@@ -42,6 +44,8 @@ type FrameProps = {
   sub?: ReactNode;
   /** The period shown, right after the title ("‹ Spring 2027 ›"). */
   period?: ReactNode;
+  /** The way back's name, when it's a record's own ("Beach cleanup"). */
+  backLabel?: string;
   children?: ReactNode;
 };
 
@@ -56,10 +60,16 @@ export function Page(props: FrameProps) {
   const pathname = usePathname();
   const { menu, testing } = useShell();
   const feature = featureForPath(pathname);
+  useNameWayBack(pathname, props.backLabel);
+  const parent = parentOf(pathname, menu);
   return (
     <PageFrame
       {...props}
-      parent={parentOf(pathname, menu)}
+      parent={
+        parent && props.backLabel
+          ? { ...parent, label: props.backLabel }
+          : parent
+      }
       testing={feature !== null && testing.includes(feature)}
     />
   );
@@ -115,7 +125,16 @@ export function PageFrame({
             {title}
           </h1>
           {period}
-          {testing && <StatusLabel>Testing</StatusLabel>}
+          {testing && (
+            <>
+              <StatusLabel>Testing</StatusLabel>
+              <InfoButton term="Testing">
+                {
+                  "Only some people see this page for now. It isn't out for everyone yet."
+                }
+              </InfoButton>
+            </>
+          )}
           {actions && (
             <div
               className={cn(
