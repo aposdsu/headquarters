@@ -62,5 +62,7 @@ it("gives nothing from a grant that needs approval, until approvals exist", asyn
     memberId: member.id,
     needsApproval: true,
   });
-  expect(can(await loadAccess(t.db, member.id), "edit-all-calendars")).toBe(false);
+  expect(can(await loadAccess(t.db, member.id), "edit-all-calendars")).toBe(
+    false,
+  );
 });

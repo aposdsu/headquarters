@@ -87,7 +87,11 @@ it("decides which term is today in the chapter's time zone", async () => {
     .insert(grants)
     .values({ roleId: role.id, termId: term.id, memberId: member.id });
 
-  expect(can(await loadAccess(t.db, member.id), "edit-all-calendars")).toBe(false);
+  expect(can(await loadAccess(t.db, member.id), "edit-all-calendars")).toBe(
+    false,
+  );
   await changeChapterSettings(t.db, actor, { timeZone: "Asia/Tokyo" });
-  expect(can(await loadAccess(t.db, member.id), "edit-all-calendars")).toBe(true);
+  expect(can(await loadAccess(t.db, member.id), "edit-all-calendars")).toBe(
+    true,
+  );
 });

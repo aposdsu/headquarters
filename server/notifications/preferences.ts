@@ -104,9 +104,7 @@ export async function shownKinds(
     if (!k.permission || can(access, k.permission)) return true;
     // Whoever can close an event: also its organiser and chairs, and anyone
     // who can edit a calendar, since they organise its events.
-    return (
-      k.id === "event-to-close" && (runsAnEvent || editsACalendar(access))
-    );
+    return k.id === "event-to-close" && (runsAnEvent || editsACalendar(access));
   }).map((k) => k.id);
 }
 

@@ -173,7 +173,8 @@ export async function loadAccess(
   const roleIds = unique(granted.map((g) => g.roleId));
 
   const editorReaches: SQL[] = [eq(calendarEditors.memberId, memberId)];
-  if (roleIds.length) editorReaches.push(inArray(calendarEditors.roleId, roleIds));
+  if (roleIds.length)
+    editorReaches.push(inArray(calendarEditors.roleId, roleIds));
   if (groupIds.length) {
     editorReaches.push(inArray(calendarEditors.groupId, groupIds));
   }
