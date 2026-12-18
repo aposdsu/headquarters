@@ -18,7 +18,7 @@ const at = new Date("2027-03-21T12:00:00Z");
 
 function handOver(
   steps: Transition["steps"] = {},
-  accountEmail: string | null = "treasurer@aposdsu.org",
+  accountEmail: string | null = "treasurer@example.test",
 ): Transition {
   return {
     id: "h",

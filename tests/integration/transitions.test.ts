@@ -166,7 +166,7 @@ it("drops an unfinished transition when its incoming holders are removed", async
 it("moves the position account with the permissions once it finishes", async () => {
   await t.db
     .update(positions)
-    .set({ accountEmail: "president@aposdsu.org" })
+    .set({ accountEmail: "president@example.test" })
     .where(eq(positions.id, ids.position));
   const accounts = async (memberId: string) =>
     positionAccountsOf(t.db, (await loadAccess(t.db, memberId)).positionIds);
@@ -178,7 +178,7 @@ it("moves the position account with the permissions once it finishes", async () 
   });
   expect(done.ok).toBe(true);
   expect(await accounts(ids.grace)).toEqual([
-    { position: "President", account: "president@aposdsu.org" },
+    { position: "President", account: "president@example.test" },
   ]);
   expect(await accounts(ids.maya)).toEqual([]);
 });
@@ -186,7 +186,7 @@ it("moves the position account with the permissions once it finishes", async () 
 it("undoes the steps and tick of an incoming holder who is swapped for someone else", async () => {
   await t.db
     .update(positions)
-    .set({ accountEmail: "president@aposdsu.org" })
+    .set({ accountEmail: "president@example.test" })
     .where(eq(positions.id, ids.position));
   const transition = await start();
   const input = { transitionId: transition.id };
