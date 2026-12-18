@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 // chapter's Venmo account joins the facts once HQ keeps one.
 
 /** Said while a late fee is owed: paying the dues doesn't pay it. */
-const LATE_FEE = "A late fee is paid on its own: paying the dues doesn't cover it.";
+const LATE_FEE =
+  "A late fee is paid on its own: paying the dues doesn't cover it.";
 
 export function HowToPayLine({
   treasurer,
