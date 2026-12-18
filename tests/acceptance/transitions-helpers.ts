@@ -63,7 +63,9 @@ export async function makePosition(options: {
   };
 }
 
-export const memberName = (m: Person) => `${m.firstName} ${m.lastName}`;
+// makeMember leaves first names to the database default ("Pat") unless given.
+export const memberName = (m: Person) =>
+  `${(m as { firstName?: string }).firstName ?? "Pat"} ${m.lastName}`;
 
 /** The hand-over task's address, once adding next term's holders has made it. */
 export async function taskUrl(positionId: string) {
@@ -93,8 +95,12 @@ export async function signInAs(context: BrowserContext, email: string) {
 /** True when Membership opens for whoever is signed in. */
 export async function hasRosterPermission(page: Page) {
   const res = await page.goto("/members/manage");
+  // Without the permission the page still answers 200 at the same path, with a notice.
   return (
-    res?.status() === 200 && new URL(page.url()).pathname === "/members/manage"
+    res?.status() === 200 &&
+    new URL(page.url()).pathname === "/members/manage" &&
+    (await page.getByText("You don't have permission to see this.").count()) ===
+      0
   );
 }
 
