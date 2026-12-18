@@ -266,7 +266,11 @@ test("Confirm Menu has a box per group with Home always first, three phone tabs 
   ];
   let previous = -1;
   for (const label of order) {
-    const row = m.getByText(label, { exact: true }).first();
+    // The settings side nav also lists "Money"; look only at the menu's rows.
+    const row = m
+      .getByText(label, { exact: true })
+      .and(page.locator(":not(nav[aria-label='Settings'] *)"))
+      .first();
     await expect(row, label).toBeVisible();
     const y = (await row.boundingBox())!.y;
     expect(y, `${label} after the one before`).toBeGreaterThan(previous);
