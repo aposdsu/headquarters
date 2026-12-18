@@ -17,16 +17,16 @@
 //     doesn't start a second one. With nobody holding it next term, or
 //     "transitions" off, there is none.
 //   server/actions/transitions.ts, each as action(db, { memberId }, input):
-//     markHandOverStep        { transitionId, step, done }  step is "backup-phone",
+//     markTransitionStep        { transitionId, step, done }  step is "backup-phone",
 //                            "backup-email", "two-step" or "password"; only
 //                            an incoming holder, only when the position has an
 //                            account
-//     tickOffHandOver         { transitionId }  an outgoing holder's or an incoming
+//     tickOffTransition         { transitionId }  an outgoing holder's or an incoming
 //                            holder's tick; an incoming holder's is refused
 //                            ("invalid-input") until all four account steps
 //                            are done, when the position has an account.
 //                            The second side's tick completes it.
-//     completeHandOver        { transitionId }  admins and executive board officers
+//     completeTransition        { transitionId }  admins and executive board officers
 //                            only; completes it at once and writes an audit
 //                            entry whose summary mentions the hand-over.
 //   Anyone not in the hand-over who calls the first two gets "forbidden".
@@ -198,7 +198,7 @@ async function world(
     ).filter((task) => task.how === "transition");
   const doSteps = async (taskId: string, memberId: string) => {
     for (const step of STEPS) {
-      const r = await hand.markHandOverStep(
+      const r = await hand.markTransitionStep(
         db,
         { memberId },
         { transitionId: taskId, step, done: true },
@@ -290,7 +290,7 @@ describe("completing a hand-over", () => {
     expect(await w.allowed(out.id)).toBe(true);
     expect(await w.allowed(inc.id)).toBe(false);
 
-    const tooSoon = await w.hand.tickOffHandOver(
+    const tooSoon = await w.hand.tickOffTransition(
       w.db,
       { memberId: inc.id },
       { transitionId: taskId },
@@ -299,14 +299,14 @@ describe("completing a hand-over", () => {
     // Someone outside the hand-over can't tick anything.
     const stranger = await w.member();
     expect(
-      await w.hand.tickOffHandOver(
+      await w.hand.tickOffTransition(
         w.db,
         { memberId: stranger.id },
         { transitionId: taskId },
       ),
     ).toEqual({ ok: false, error: "forbidden" });
     expect(
-      await w.hand.markHandOverStep(
+      await w.hand.markTransitionStep(
         w.db,
         { memberId: out.id },
         { transitionId: taskId, step: "password", done: true },
@@ -315,7 +315,7 @@ describe("completing a hand-over", () => {
 
     expect(
       (
-        await w.hand.tickOffHandOver(
+        await w.hand.tickOffTransition(
           w.db,
           { memberId: out.id },
           { transitionId: taskId },
@@ -329,7 +329,7 @@ describe("completing a hand-over", () => {
     await w.doSteps(taskId, inc.id);
     expect(
       (
-        await w.hand.tickOffHandOver(
+        await w.hand.tickOffTransition(
           w.db,
           { memberId: inc.id },
           { transitionId: taskId },
@@ -353,7 +353,7 @@ describe("completing a hand-over", () => {
     const taskId = row!.id;
     expect(
       (
-        await w.hand.tickOffHandOver(
+        await w.hand.tickOffTransition(
           w.db,
           { memberId: inc.id },
           { transitionId: taskId },
@@ -362,7 +362,7 @@ describe("completing a hand-over", () => {
     ).toBe(true);
     expect(
       (
-        await w.hand.tickOffHandOver(
+        await w.hand.tickOffTransition(
           w.db,
           { memberId: out.id },
           { transitionId: taskId },
@@ -379,7 +379,7 @@ describe("completing a hand-over", () => {
     await w.hold(w.president.id, officer.id, w.current.id);
     const stranger = await w.member();
     expect(
-      await w.hand.completeHandOver(
+      await w.hand.completeTransition(
         w.db,
         { memberId: stranger.id },
         { transitionId: taskId },
@@ -387,7 +387,7 @@ describe("completing a hand-over", () => {
     ).toEqual({ ok: false, error: "forbidden" });
     // The outgoing holder can't use the override on themselves either.
     expect(
-      await w.hand.completeHandOver(
+      await w.hand.completeTransition(
         w.db,
         { memberId: out.id },
         { transitionId: taskId },
@@ -396,7 +396,7 @@ describe("completing a hand-over", () => {
     expect(await w.allowed(inc.id)).toBe(false);
 
     const before = (await w.db.select().from(w.s.auditLog)).length;
-    const r = await w.hand.completeHandOver(
+    const r = await w.hand.completeTransition(
       w.db,
       { memberId: officer.id },
       { transitionId: taskId },
@@ -428,7 +428,7 @@ describe("completing a hand-over", () => {
     await w.hold(w.treasurer.id, out.id, w.current.id);
     await w.addNext(keeper.id, inc.id);
     const [row] = await w.transitionRows();
-    const r = await w.hand.completeHandOver(
+    const r = await w.hand.completeTransition(
       w.db,
       { memberId: w.root.id },
       { transitionId: row!.id },
@@ -447,7 +447,7 @@ describe("completing a hand-over", () => {
     await w.addNext(inc.id);
     const [row] = await w.transitionRows();
     const before = (await w.db.select().from(w.s.admins)).length;
-    await w.hand.completeHandOver(
+    await w.hand.completeTransition(
       w.db,
       { memberId: w.root.id },
       { transitionId: row!.id },
@@ -490,7 +490,7 @@ describe("a hand-over that never completes", () => {
     await w.addNext(inc.id);
     const [row] = await w.transitionRows();
     await pin("2027-05-15T09:00:00Z");
-    const r = await w.hand.completeHandOver(
+    const r = await w.hand.completeTransition(
       w.db,
       { memberId: w.root.id },
       { transitionId: row!.id },
@@ -516,17 +516,17 @@ describe("the transitions feature switch", () => {
     const audit = (await w.db.select().from(w.s.auditLog)).length;
 
     for (const r of [
-      await w.hand.markHandOverStep(
+      await w.hand.markTransitionStep(
         w.db,
         { memberId: inc.id },
         { transitionId: taskId, step: "password", done: true },
       ),
-      await w.hand.tickOffHandOver(
+      await w.hand.tickOffTransition(
         w.db,
         { memberId: out.id },
         { transitionId: taskId },
       ),
-      await w.hand.completeHandOver(
+      await w.hand.completeTransition(
         w.db,
         { memberId: w.root.id },
         { transitionId: taskId },
