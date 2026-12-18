@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
@@ -20,7 +20,6 @@ import {
   eventAttendanceDecisions,
   eventChairCredits,
   eventChairs,
-  eventCheckIns,
   eventCredits,
   events,
   storedFiles,
@@ -280,19 +279,20 @@ export const closeEvent = defineAction({
     const approved = waiting ? 0 : await giveAttendanceCredit(tx, closed);
     if (waiting) await tellApprovers(tx, closed, actor.memberId);
 
-    // Photos sent to check in are kept only until the event closes.
+    // Photos sent to check in are kept only until the event closes, the ones
+    // whose check-in never went through included.
     const photos = await tx
-      .select({ file: storedFiles })
-      .from(eventCheckIns)
-      .innerJoin(storedFiles, eq(storedFiles.id, eventCheckIns.photoFileId))
+      .select()
+      .from(storedFiles)
       .where(
         and(
-          eq(eventCheckIns.eventId, event.id),
-          isNotNull(eventCheckIns.photoFileId),
+          eq(storedFiles.kind, "check-in-photo"),
+          eq(storedFiles.belongsToType, "event"),
+          eq(storedFiles.belongsToId, event.id),
           isNull(storedFiles.deletedAt),
         ),
       );
-    for (const { file } of photos) {
+    for (const file of photos) {
       await removeStoredFileAfterCommit(
         tx,
         file,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
 import { within15s } from "@/lib/utils";
@@ -22,12 +22,18 @@ export function ScanForm({
   title,
   place,
   pass,
+  online,
+  photo,
   timeZone,
 }: {
   eventId: string;
   title: string;
   place: string | null;
   pass: string;
+  /** The event only meets on a call: there is no location to check. */
+  online: boolean;
+  /** Whether a photo can be sent instead of scanning. */
+  photo: boolean;
   timeZone: string;
 }) {
   const [busy, setBusy] = useState(false);
@@ -39,67 +45,89 @@ export function ScanForm({
       timeZone,
     }).format(at);
 
+  const photoHref = photo ? `/check-in/${eventId}/photo` : null;
+
+  const checkIn = async (coords?: GeolocationCoordinates) => {
+    let answer: Awaited<ReturnType<typeof checkInHere>> | null = null;
+    try {
+      answer = await within15s(
+        checkInHere({
+          eventId,
+          pass,
+          latitude: coords?.latitude,
+          longitude: coords?.longitude,
+        }),
+      );
+    } catch {
+      answer = null;
+    }
+    setBusy(false);
+    if (!answer?.ok) {
+      // Placeholder copy, not yet worded by the designer: a failed
+      // request reads as an old code, since scanning again fixes both.
+      setResult({ kind: "expired" });
+      return;
+    }
+    const { outcome, at, distanceMeters } = answer.data;
+    const time = at ? clock(new Date(at)) : "";
+    switch (outcome) {
+      case "checked-in":
+        return setResult({ kind: "checked-in", title, place, time });
+      case "already":
+        return setResult({ kind: "already", time });
+      case "added":
+        return setResult({ kind: "added" });
+      case "too-far":
+        return setResult({
+          kind: "too-far",
+          distance: distanceWords(distanceMeters ?? 0),
+          place,
+          photoHref,
+        });
+      case "not-signed-up":
+        return setResult({ kind: "not-signed-up" });
+      case "closed":
+        return setResult({ kind: "closed", time });
+      case "expired":
+        return setResult({ kind: "expired" });
+    }
+  };
+
   const share = () => {
     if (busy) return;
     if (!("geolocation" in navigator)) {
-      setResult({ kind: "no-location" });
+      setResult({ kind: "no-location", photoHref });
       return;
     }
     setBusy(true);
     navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        let answer: Awaited<ReturnType<typeof checkInHere>> | null = null;
-        try {
-          answer = await within15s(
-            checkInHere({
-              eventId,
-              pass,
-              latitude: coords.latitude,
-              longitude: coords.longitude,
-            }),
-          );
-        } catch {
-          answer = null;
-        }
-        setBusy(false);
-        if (!answer?.ok) {
-          // Placeholder copy, not yet worded by the designer: a failed
-          // request reads as an old code, since scanning again fixes both.
-          setResult({ kind: "expired" });
-          return;
-        }
-        const { outcome, at, distanceMeters } = answer.data;
-        const time = at ? clock(new Date(at)) : "";
-        switch (outcome) {
-          case "checked-in":
-            return setResult({ kind: "checked-in", title, place, time });
-          case "already":
-            return setResult({ kind: "already", time });
-          case "added":
-            return setResult({ kind: "added" });
-          case "too-far":
-            return setResult({
-              kind: "too-far",
-              distance: distanceWords(distanceMeters ?? 0),
-              place,
-            });
-          case "not-signed-up":
-            return setResult({ kind: "not-signed-up" });
-          case "closed":
-            return setResult({ kind: "closed", time });
-          case "expired":
-            return setResult({ kind: "expired" });
-        }
-      },
+      ({ coords }) => void checkIn(coords),
       () => {
         setBusy(false);
-        setResult({ kind: "no-location" });
+        setResult({ kind: "no-location", photoHref });
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     );
   };
 
+  // With nowhere to be, a fresh scan is all it takes.
+  const scanned = useRef(false);
+  useEffect(() => {
+    if (!online || scanned.current) return;
+    scanned.current = true;
+    void checkIn();
+  });
+
   if (result) return <ScanResult result={result} eventId={eventId} />;
+  if (online) {
+    return (
+      <AuthScreen heading={`Check in to ${title}`}>
+        <Button variant="primary" busy className="mt-4 h-10 w-full lg:h-10">
+          Checking…
+        </Button>
+      </AuthScreen>
+    );
+  }
   return (
     <AuthScreen
       heading={

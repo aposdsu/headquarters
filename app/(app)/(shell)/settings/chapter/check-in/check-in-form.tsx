@@ -86,7 +86,7 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
               checked={fields.typed}
               onCheckedChange={(on) => set("typed", on)}
             >
-              Type the code at online events
+              Type the code (each event chooses)
             </CheckboxRow>
           </div>
           {!fields.qr && !fields.photo && !fields.typed && (

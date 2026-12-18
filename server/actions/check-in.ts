@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
   anyWayOn,
@@ -9,13 +9,22 @@ import {
   getCheckInSettings,
   NEAR_METERS,
   listCheckIns,
+  openTypedEvents,
+  waysIn,
   windowOf,
   type CheckInMethod,
   type CheckInSettings,
 } from "../check-in.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
-import { checkPass, makeCode, nextCodeAt } from "../check-in/codes.ts";
+import {
+  checkPass,
+  codeStep,
+  makeCode,
+  matchTypedCode,
+  nextCodeAt,
+  typedCodes,
+} from "../check-in/codes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -25,7 +34,11 @@ import {
   events,
   eventSignUps,
   members,
+  storedFiles,
 } from "../db/schema.ts";
+import { linkKind } from "../../lib/locations.ts";
+import { canSeeEvent, getEvent, mayJoinEvent } from "../events.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadPhotoUrls } from "../members/photos.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -39,7 +52,8 @@ import {
 } from "./define.ts";
 
 // Checking in to events: the organiser opening check-in, members scanning
-// the code, checking people in by hand, and the chapter's check-in settings.
+// the code, typing it or sending a photo, checking people in by hand, and
+// the chapter's check-in settings.
 
 const FEATURE = "check-in";
 
@@ -87,8 +101,9 @@ async function checkIn(
   tx: Database,
   eventId: string,
   memberIds: string[],
-  method: "qr" | "hand",
+  method: CheckInMethod,
   by: string | null,
+  photoFileId: string | null = null,
 ): Promise<string[]> {
   if (!memberIds.length) return [];
   const at = now();
@@ -108,6 +123,7 @@ async function checkIn(
         method,
         at,
         byMemberId: by,
+        photoFileId,
       })),
     )
     .onConflictDoNothing()
@@ -154,13 +170,42 @@ export type ScanOutcome =
   | "closed"
   | "expired";
 
+/** When the member checked in, if they have. */
+async function checkedInAt(tx: Database, eventId: string, memberId: string) {
+  const [done] = await tx
+    .select({ at: eventCheckIns.at })
+    .from(eventCheckIns)
+    .where(
+      and(
+        eq(eventCheckIns.eventId, eventId),
+        eq(eventCheckIns.memberId, memberId),
+      ),
+    );
+  return done?.at ?? null;
+}
+
+async function onList(tx: Database, eventId: string, memberId: string) {
+  const [signUp] = await tx
+    .select({ cancelledAt: eventSignUps.cancelledAt })
+    .from(eventSignUps)
+    .where(
+      and(
+        eq(eventSignUps.eventId, eventId),
+        eq(eventSignUps.memberId, memberId),
+      ),
+    );
+  return signUp !== undefined && signUp.cancelledAt === null;
+}
+
 /** A member checking in with the pass a fresh code gave them, and their location. */
 export const scanCheckIn = defineAction({
   name: "check-in.scan",
   input: z.object({
     eventId: z.uuid(),
     pass: z.string().trim().max(100),
-    ...place,
+    // Left out at an event that only meets on a call.
+    latitude: place.latitude.optional(),
+    longitude: place.longitude.optional(),
   }),
   // Anyone who scanned a current code; the pass proves it.
   permission: "any-member",
@@ -198,46 +243,35 @@ export const scanCheckIn = defineAction({
       return result("closed", { at: window.closesAt });
     }
 
-    const [done] = await tx
-      .select({ at: eventCheckIns.at })
-      .from(eventCheckIns)
-      .where(
-        and(
-          eq(eventCheckIns.eventId, row.id),
-          eq(eventCheckIns.memberId, actor.memberId),
+    const done = await checkedInAt(tx, row.id, actor.memberId);
+    if (done) return result("already", { at: done });
+
+    if (!waysIn(settings, row).online) {
+      // Codes exist only once the screen has shared where it is, so a genuine
+      // pass always has a place to be near.
+      if (row.latitude === null || row.longitude === null) {
+        return result("expired");
+      }
+      const { latitude, longitude } = input;
+      if (latitude === undefined || longitude === undefined) {
+        throw new InvalidInput("latitude", "Share your location to check in.");
+      }
+      const distance = Math.round(
+        distanceMeters(
+          { latitude: row.latitude, longitude: row.longitude },
+          { latitude, longitude },
         ),
       );
-    if (done) return result("already", { at: done.at });
-
-    // Codes exist only once the screen has shared where it is, so a genuine
-    // pass always has a place to be near.
-    if (row.latitude === null || row.longitude === null) {
-      return result("expired");
-    }
-    const distance = Math.round(
-      distanceMeters(
-        { latitude: row.latitude, longitude: row.longitude },
-        input,
-      ),
-    );
-    if (distance > settings.nearMeters) {
-      // To the nearest 100 m: enough to tell the member how far off they
-      // are, too rough to pin down the organiser by trying again and again.
-      return result("too-far", {
-        distanceMeters: Math.max(100, Math.round(distance / 100) * 100),
-      });
+      if (distance > settings.nearMeters) {
+        // To the nearest 100 m: enough to tell the member how far off they
+        // are, too rough to pin down the organiser by trying again and again.
+        return result("too-far", {
+          distanceMeters: Math.max(100, Math.round(distance / 100) * 100),
+        });
+      }
     }
 
-    const [signUp] = await tx
-      .select({ cancelledAt: eventSignUps.cancelledAt })
-      .from(eventSignUps)
-      .where(
-        and(
-          eq(eventSignUps.eventId, row.id),
-          eq(eventSignUps.memberId, actor.memberId),
-        ),
-      );
-    const signedUp = signUp !== undefined && signUp.cancelledAt === null;
+    const signedUp = await onList(tx, row.id, actor.memberId);
     if (!signedUp && !settings.withoutSignUp) {
       return result("not-signed-up");
     }
@@ -255,6 +289,173 @@ export const scanCheckIn = defineAction({
           recordName: scan.title,
         }
       : null,
+});
+
+export type SelfOutcome =
+  "checked-in" | "already" | "added" | "not-signed-up" | "closed" | "expired";
+
+/**
+ * The event a member is checking themselves in to by photo or typed code,
+ * and why they can't, if they can't.
+ */
+async function selfCheckIn(tx: Database, actor: Actor, eventId: string) {
+  const settings = await getCheckInSettings(tx);
+  const row = await checkInRow(tx, eventId);
+  if (!row) throw new NotFound("That event");
+  const at = now();
+  const window = windowOf(row, at);
+  return {
+    row,
+    at,
+    settings,
+    ways: waysIn(settings, row),
+    closesAt: window.closesAt,
+    closed: row.cancelledAt !== null || window.state !== "open",
+    done: await checkedInAt(tx, row.id, actor.memberId),
+    signedUp: await onList(tx, row.id, actor.memberId),
+  };
+}
+
+type SelfResult = {
+  id: string;
+  title: string;
+  outcome: SelfOutcome;
+  at?: Date;
+};
+
+const selfAudit = (summary: string) => (_input: unknown, result: SelfResult) =>
+  result.outcome === "checked-in" || result.outcome === "added"
+    ? {
+        summary,
+        recordType: "event",
+        recordId: result.id,
+        recordName: result.title,
+      }
+    : null;
+
+/**
+ * A member typing the code from an organiser's screen. The code alone says
+ * which event, among those with check-in open. No location check, so only the
+ * typed code counts here, never what the QR code holds.
+ */
+export const checkInByCode = defineAction({
+  name: "check-in.typed",
+  input: z.object({ code: z.string().trim().max(20) }),
+  // Anyone who can read a current code off an organiser's screen.
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({
+    tx,
+    actor,
+    input,
+  }): Promise<
+    | { outcome: "none-open" | "expired" }
+    | (SelfResult & { place: string | null })
+  > => {
+    const at = now();
+    const open = await openTypedEvents(tx, at);
+    if (!open.length) return { outcome: "none-open" };
+    const eventId = matchTypedCode(input.code, open, at);
+    if (!eventId) return { outcome: "expired" };
+    const found = await selfCheckIn(tx, actor, eventId);
+    const { row } = found;
+    const result = (outcome: SelfOutcome, when?: Date) => ({
+      id: row.id,
+      title: row.title,
+      place: row.locations.find((l) => !linkKind(l.text))?.text ?? null,
+      outcome,
+      at: when,
+    });
+    if (found.done) return result("already", found.done);
+    if (!found.signedUp && !found.settings.withoutSignUp) {
+      return result("not-signed-up");
+    }
+    const added = await checkIn(tx, row.id, [actor.memberId], "typed", null);
+    if (!added.length) return result("already", at);
+    return result(found.signedUp ? "checked-in" : "added", at);
+  },
+  audit: (_input, typed) =>
+    "id" in typed
+      ? selfAudit("Checked in to an event with the typed code")(_input, typed)
+      : null,
+});
+
+/**
+ * A member who couldn't scan checking in with a photo they've uploaded, for
+ * whoever closes the event to review.
+ */
+export const checkInByPhoto = defineAction({
+  name: "check-in.photo",
+  input: z.object({ eventId: z.uuid(), fileId: z.uuid() }),
+  // Anyone on the list, or anyone at all where walk-ins are allowed.
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }): Promise<SelfResult> => {
+    const found = await selfCheckIn(tx, actor, input.eventId);
+    const { row, at } = found;
+    if (!found.ways.photo) throw new NotFound("Photo check-in");
+    let mayWalkIn = false;
+    if (!found.signedUp) {
+      const event = await getEvent(tx, row.id);
+      const access = await loadAccess(tx, actor.memberId);
+      if (!event || !canSeeEvent(access, event)) {
+        throw new NotFound("That event");
+      }
+      mayWalkIn = found.settings.withoutSignUp && mayJoinEvent(access, event);
+    }
+    const [file] = await tx
+      .select()
+      .from(storedFiles)
+      .where(
+        and(
+          eq(storedFiles.id, input.fileId),
+          eq(storedFiles.kind, "check-in-photo"),
+          eq(storedFiles.belongsToType, "event"),
+          eq(storedFiles.belongsToId, row.id),
+          eq(storedFiles.uploadedBy, actor.memberId),
+          isNotNull(storedFiles.confirmedAt),
+          isNull(storedFiles.deletedAt),
+        ),
+      );
+    if (!file) throw new NotFound("That upload");
+    const result = (outcome: SelfOutcome, when?: Date) => ({
+      id: row.id,
+      title: row.title,
+      outcome,
+      at: when,
+    });
+    // A photo that checks no one in isn't kept. One already on their
+    // check-in stays for the closer.
+    const refuse = async (outcome: SelfOutcome, when?: Date) => {
+      const [linked] = await tx
+        .select({ id: eventCheckIns.memberId })
+        .from(eventCheckIns)
+        .where(eq(eventCheckIns.photoFileId, file.id));
+      if (!linked) {
+        await removeStoredFileAfterCommit(
+          tx,
+          file,
+          actor.memberId,
+          "The photo checked no one in",
+        );
+      }
+      return result(outcome, when);
+    };
+    if (found.closed) return refuse("closed", found.closesAt);
+    if (found.done) return refuse("already", found.done);
+    if (!found.signedUp && !mayWalkIn) return refuse("not-signed-up");
+    const added = await checkIn(
+      tx,
+      row.id,
+      [actor.memberId],
+      "photo",
+      null,
+      file.id,
+    );
+    if (!added.length) return refuse("already", at);
+    return result(found.signedUp ? "checked-in" : "added", at);
+  },
+  audit: selfAudit("Sent a check-in photo"),
 });
 
 /** The organiser, a chair or a closer checking members in, whether check-in is open or not. */
@@ -376,21 +577,31 @@ export const checkInScreen = defineRead({
     const clock = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
     // The code shows while check-in is open, once the screen has said where
     // it is: members are checked against that place.
-    const scanning = window.state === "open" && settings.qr;
-    const placed = row.latitude !== null && row.longitude !== null;
+    const open = window.state === "open";
+    const ways = waysIn(settings, row);
+    const scanning = open && ways.scan;
+    // A call has no place to be near, so its code needs none.
+    const placed =
+      ways.online || (row.latitude !== null && row.longitude !== null);
+    const path =
+      scanning && placed ? `/check-in/${makeCode(row.id, row.key, at)}` : null;
+    const typed =
+      open && ways.typed
+        ? (typedCodes(await openTypedEvents(db, at), codeStep(at)).get(
+            row.id,
+          ) ?? null)
+        : null;
     return {
       title: row.title,
       state: window.state,
       opens: clock(window.opensAt),
       closes: clock(window.closesAt),
       scanning,
-      code:
-        scanning && placed
-          ? {
-              path: `/check-in/${makeCode(row.id, row.key, at)}`,
-              msLeft: nextCodeAt(at).getTime() - at.getTime(),
-            }
-          : null,
+      online: ways.online,
+      /** How long until the codes change. */
+      msLeft: nextCodeAt(at).getTime() - at.getTime(),
+      /** What the screen shows: the QR code's link, the code to type, or both. */
+      code: path || typed ? { path, typed } : null,
       rows: checkIns.map((c): ScreenRow => {
         const name = names.get(c.memberId);
         return {

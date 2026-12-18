@@ -171,7 +171,9 @@ export default async function SettingsExamplePage({
               timeZone: "America/Los_Angeles",
               color,
               workspaceDomain: "example.org",
+              progressSoFar: false,
             }}
+            requirements
             accountsOnDomain={0}
             logoUrl={null}
             otherZones={otherTimeZones("America/Los_Angeles")}

@@ -521,7 +521,7 @@ erDiagram
 - **feature switches** (`feature-switches.ts`): `feature-switches.change` · in run (system grant "Change feature switches"); system actions `feature-switches.change`, `feature-switches.allow`, `feature-switches.disallow`.
 - **chapter settings** (`chapter-settings.ts`): `chapter-settings.change` · change-chapter-settings; `chapter-settings.set-logo` · change-chapter-settings (feature `chapter-setup`).
 - **menu** (`menu.ts`, feature `chapter-setup`, permission change-the-menu): `menu.show-page`, `menu.move-page`, `menu.add-link`, `menu.edit-link`, `menu.move-link`, `menu.remove-link`. The menu is one `chapter_settings` row.
-- **reports** (`reports.ts`, feature `reports`): read `viewMemberDetails` · view-reports; `reports.download-member-details` · download-csvs.
+- **reports** (`reports.ts`, feature `reports`): reads `viewMemberDetails`, `viewAttendance` · view-reports; `reports.download-member-details`, `reports.download-attendance` · download-csvs.
 - **system admin**: `system.alert-settings`, `system.advisor-email`.
 
 ## Landing: tables in open pull requests
@@ -808,7 +808,7 @@ Officers fill in missing sign-in emails, or fix other details, by downloading HQ
 - **Tables read:** `requirements`, `requirement_terms`, `requirement_targets`, `requirement_overrides`, `events`, `event_attendance_decisions`, `chapter_settings`.
 - **Tables added:** chapter setting key `progressSoFar` (boolean, default false).
 - **Server functions:** `chapter-settings.change` accepts `progressSoFar` · change-chapter-settings. `requirements.set-targets` accepts 0%: `readAmount` (`lib/targets.ts`) takes 0 to 100 for a percentage, so a type that builds on another can override its parent with 0 and still have the requirement, owing 0 (Kingsley, 2026-12-17: a type overrides values but never drops them).
-- **Queries:** in `server/progress.ts`, `percentageProgress(db, memberId, requirementId, termId)`: counted events are this term's events whose main requirement is the requirement, not cancelled, that the member could sign up for (`server/audience.ts`), minus those where their decision is 'excused'; attended are approved decisions. Returns attended, total, left, needed, `behind` (needs more than half of the events left, as the brief says) and `cantMeet`. `memberProgress` uses it for percentage requirements.
+- **Queries:** in `server/progress.ts`, `percentageProgress(db, memberId, requirementId, termId)`: counted events are this term's events whose main requirement is the requirement, not cancelled, that the member could sign up for (`server/audience.ts`), minus those where their decision is 'excused'; attended are approved decisions. An event is done once its close is approved (`close_approved_at` set, which the close itself does when the chapter needs no second approval), and only then do its approved and excused decisions count; every other counted event is left, including ended ones waiting to be closed or approved, and the "so far" total is the done events. Someone signed up or approved as attending counts as able to sign up. Returns attended, total, left, needed, `behind` (needs more than half of the events left, as the brief says) and `cantMeet`. `memberProgress` uses it for percentage requirements.
 - **Routes:** existing `/requirements`, `/requirements/[id]`, home's My progress; `/settings/chapter/general` gets the setting.
 
 #### #101 Events waiting to be closed (switch `events`)
@@ -825,10 +825,10 @@ Officers fill in missing sign-in emails, or fix other details, by downloading HQ
 - **Tables added:** `event_check_ins.method` check adds 'photo' and 'typed'; `event_check_ins.photo_file_id` → stored_files, null; check `(method = 'photo') = (photo_file_id is not null)`; `events.offers_typed_code` boolean not null default false (Kingsley, 2026-12-17: the organiser chooses).
 - **Server functions** (`check-in.ts`):
   - `check-in.photo({ eventId, fileId })` · any-member, in run: on the list or may join, check-in open, photo allowed in check-in settings, file confirmed with kind check-in-photo → inserts the check-in, puts them on the sign-up list.
-  - `check-in.typed({ eventId, code })` · any-member, in run: the event offers the typed code, the code is current → inserts the check-in, no location check.
+  - `check-in.typed({ code })` · any-member, in run: finds the one event offering the typed code whose check-in is open and whose current code, or the one before it for 10 seconds, matches (no match is a wrong code); inserts the check-in, no location check. Codes are unique among events with check-in open. What a QR code holds never checks anyone in here.
   - `events.create` and `events.update` accept `offersTypedCode`. The form starts it on for an online-only event (every location is a call link, `lib/locations.ts`) and off otherwise, and a hybrid event can turn it on.
 - **Queries:** `checkInScreen` (existing) shows the typed code when the event offers it.
-- **Routes:** existing `/events/[id]/check-in` and `/check-in/[code]`; the photo is uploaded with `files.request-upload`/`files.confirm-upload` first. Closing (#97) deletes the event's check-in photos with reason "event closed".
+- **Routes:** existing `/events/[id]/check-in` and `/check-in/[code]`, new `/check-in` (the code to type) and `/check-in/[eventId]/photo`; the photo is uploaded with `files.request-upload`/`files.confirm-upload` first. Closing (#97) deletes the event's check-in photos with reason "event closed".
 
 #### #118 Find a time (switch `calendar-reading`)
 

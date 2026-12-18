@@ -11,8 +11,14 @@ export type Result =
   | { kind: "checked-in"; title: string; place: string | null; time: string }
   | { kind: "already"; time: string }
   | { kind: "added" }
-  | { kind: "too-far"; distance: string; place: string | null }
-  | { kind: "no-location" }
+  | {
+      kind: "too-far";
+      distance: string;
+      place: string | null;
+      photoHref: string | null;
+    }
+  | { kind: "no-location"; photoHref: string | null }
+  | { kind: "sent" }
   | { kind: "expired" }
   | { kind: "not-signed-up" }
   | { kind: "closed"; time: string }
@@ -39,9 +45,21 @@ export function ScanResult({
       Back to the event
     </Link>
   );
-  // Placeholder copy, not yet worded by the designer: a photo can't be sent
-  // until photo check-in is built, so the line asks for the organiser.
+  // Where a photo can't be sent, the organiser checks them in instead.
   const askOrganiser = "Ask the organiser to check you in.";
+  const sendPhoto = (href: string | null) =>
+    href && (
+      <Link
+        href={href}
+        className={buttonClass(
+          "primary",
+          "control",
+          "mt-4 h-10 w-full lg:h-10",
+        )}
+      >
+        Send a photo instead
+      </Link>
+    );
   switch (result.kind) {
     case "checked-in":
       return (
@@ -78,16 +96,30 @@ export function ScanResult({
         <AuthScreen
           icon={attention(<MapPin aria-hidden />)}
           heading="You seem to be too far away"
-          line={`HQ placed you ${result.distance} from ${result.place ?? "the event"}. ${askOrganiser}`}
-        />
+          line={`HQ placed you ${result.distance} from ${result.place ?? "the event"}. ${result.photoHref ? "If you're there, send a photo instead." : askOrganiser}`}
+        >
+          {sendPhoto(result.photoHref)}
+        </AuthScreen>
       );
     case "no-location":
       return (
         <AuthScreen
           icon={attention(<MapPin aria-hidden />)}
           heading="HQ couldn't get your location"
-          line={`Allow location for this site in your browser's settings and scan again. ${askOrganiser}`}
-        />
+          line={`Allow location for this site in your browser's settings and scan again${result.photoHref ? ", or send a photo instead." : `. ${askOrganiser}`}`}
+        >
+          {sendPhoto(result.photoHref)}
+        </AuthScreen>
+      );
+    case "sent":
+      return (
+        <AuthScreen
+          icon={success}
+          heading="Photo sent"
+          line="The organiser reviews it when they close the event."
+        >
+          {back}
+        </AuthScreen>
       );
     case "expired":
       return (

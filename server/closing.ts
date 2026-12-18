@@ -30,6 +30,7 @@ import {
   eventSignUps,
   requirements,
   requirementTerms,
+  storedFiles,
 } from "./db/schema.ts";
 import { requirementsById } from "./events.ts";
 import { loadMemberNames } from "./members/name.ts";
@@ -37,6 +38,7 @@ import { loadPhotoUrls } from "./members/photos.ts";
 import { can, type Access } from "./permissions/check.ts";
 import type { Kind } from "./requirements.ts";
 import { termOnDay } from "./terms.ts";
+import { signDownload } from "./storage/client.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 
 // Who can close an event, and who can approve a close when the chapter asks
@@ -298,6 +300,8 @@ export type ClosingRow = {
   /** What happened, in words: "Checked in 9:02 AM". */
   happened: string;
   checkIn: { method: string; at: Date } | null;
+  /** A link that opens the photo they checked in with, for an hour. */
+  checkInPhotoUrl: string | null;
   /** What they sent, the latest version. */
   attendance: {
     summary: string | null;
@@ -453,6 +457,25 @@ export async function getClosingList(
       ...chairRows.map((c) => c.memberId),
     ]),
   ];
+  // Closing deletes these, so only an event not yet closed has any.
+  const photoFiles = await db
+    .select({
+      memberId: eventCheckIns.memberId,
+      bucket: storedFiles.bucket,
+      key: storedFiles.key,
+    })
+    .from(eventCheckIns)
+    .innerJoin(storedFiles, eq(storedFiles.id, eventCheckIns.photoFileId))
+    .where(
+      and(eq(eventCheckIns.eventId, eventId), isNull(storedFiles.deletedAt)),
+    );
+  const checkInPhotos = new Map(
+    await Promise.all(
+      photoFiles.map(
+        async (f) => [f.memberId, await signDownload(f.bucket, f.key)] as const,
+      ),
+    ),
+  );
   const names = await loadMemberNames(db, [
     ...listed,
     ...(event.closedByMemberId ? [event.closedByMemberId] : []),
@@ -509,6 +532,7 @@ export async function getClosingList(
         photoUrl: photos.get(memberId) ?? null,
         happened,
         checkIn: checkIn ? { method: checkIn.method, at: checkIn.at } : null,
+        checkInPhotoUrl: checkInPhotos.get(memberId) ?? null,
         attendance: attendance
           ? {
               summary: attendance.summary,

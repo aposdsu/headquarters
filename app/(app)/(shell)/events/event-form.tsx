@@ -73,6 +73,7 @@ import type { EventFile, NewEventFile } from "@/server/event-files";
 import type { LinkChoice, LinkedSet } from "@/server/linked-events";
 import { EventFilesField } from "./event-files-field";
 import { FindATime } from "./find-a-time";
+import { onlineOnly } from "@/lib/locations";
 import { CheckInFields, type WallTimes } from "./check-in-fields";
 import { LinkedEventsField, type Part } from "./linked-events-field";
 import { NeedsJavaScript } from "./needs-javascript";
@@ -114,6 +115,8 @@ export type EventValues = {
   checkInOpens: CheckInOpens;
   /** Null while it follows the event's own starting choice. */
   checkInCloses: CheckInCloses | null;
+  /** Null while it follows the locations: on when every one is a call link. */
+  offersTypedCode: boolean | null;
 };
 type CreditValue = { requirementId: string; credit: string };
 type ChairCreditValue = CreditValue & { memberId: string };
@@ -373,6 +376,8 @@ type FormProps = {
   uploadSettings: UploadSettings;
   /** Whether the check-in switch is on for this member. */
   checkIn: boolean;
+  /** Whether the chapter allows the typed check-in code. */
+  typedCodeAllowed: boolean;
   /** The date a new series ends on to start with: the last day of the term. */
   defaultEnds: string;
   /** The weeks the Find a time tab can show; none when the tab isn't offered. */
@@ -416,6 +421,7 @@ function FormBody({
   timeZoneLabel,
   uploadSettings,
   checkIn,
+  typedCodeAllowed,
   defaultEnds,
   findTime,
   series,
@@ -483,6 +489,7 @@ function FormBody({
   const [confirming, setConfirming] = useState<SignedUp[] | null>(null);
   const [checkInOpens, setCheckInOpens] = useState(initial.checkInOpens);
   const [chosenCloses, setChosenCloses] = useState(initial.checkInCloses);
+  const [chosenTyped, setChosenTyped] = useState(initial.offersTypedCode);
   const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
   // "Change which events?" asks first when a date of a series is saved.
   const [asking, setAsking] = useState(false);
@@ -584,6 +591,8 @@ function FormBody({
   const times = wallTimes(start, end, allDay);
   // Until the organiser picks one, closing follows the event's times.
   const checkInCloses = chosenCloses ?? defaultCloses(times, checkInOpens);
+  const offersTyped =
+    chosenTyped ?? onlineOnly(locations.filter((l) => l.text.trim() !== ""));
   const built = buildRepeat(repeatState, start.date);
   const values = {
     checkIn: checkIn ? { opens: checkInOpens, closes: checkInCloses } : null,
@@ -858,6 +867,7 @@ function FormBody({
       whoCanSee,
       whoCanSignUp,
       ...(checkIn && { checkInOpens, checkInCloses }),
+      ...(checkIn && typedCodeAllowed && { offersTypedCode: offersTyped }),
       files: newFiles,
     };
     try {
@@ -1193,6 +1203,15 @@ function FormBody({
                   closes={checkInCloses}
                   onOpens={edit(setCheckInOpens)}
                   onCloses={edit(setChosenCloses)}
+                  typed={
+                    typedCodeAllowed
+                      ? {
+                          checked: offersTyped,
+                          locations,
+                          onChange: edit(setChosenTyped),
+                        }
+                      : null
+                  }
                   errors={errors}
                 />
               )}
