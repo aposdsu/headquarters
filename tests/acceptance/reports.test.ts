@@ -54,7 +54,8 @@
 //             is behind on none and on pace on at least one; "met" is behind on none, on pace
 //             on none and owes at least one that is met. whos-behind is always the members
 //             behind on at least one requirement, whatever `show` says.
-//           who-owes (the members who owe more than $0, as whoOwesReport lists them):
+//           who-owes (the members who owe more than $0, as whoOwesReport lists them, so
+//             store orders not paid count while the store is on and the viewer manages dues):
 //             { search?: string, accountTypeId?: string, overdueOnly?: boolean }.
 //         Who owes what has emails only. No permission or feature switch check.
 //   server/actions/reports.ts   (switch "reports", unless said)
@@ -1521,6 +1522,46 @@ describe("Copying contacts", () => {
     expect(await copy({ overdueOnly: true, accountTypeId: w.pnm.id })).toEqual(
       [],
     );
+  });
+
+  it("Confirm Who owes what copies the email of a member who owes only an unpaid store order, not one whose order is paid, and only while the store is on", async () => {
+    const w = await progressWorld();
+    const store = await load("@root/server/actions/store.ts");
+    const manager = await w.officer("Sue", "Store", "manage-the-store");
+    const money = await w.officer("Mo", "Money", "manage-dues-and-fees");
+    const shopper = await w.member("Sia", "Shopper");
+    const settled = await w.member("Sol", "Settled");
+    const item = await store.createStoreItem(
+      w.db,
+      { memberId: manager.id },
+      { name: "Chapter hoodie", sizes: [{ size: "M", price: "35.00" }] },
+    );
+    expect(item.ok, JSON.stringify(item)).toBe(true);
+    const order = async (memberId: string) => {
+      const r = await store.placeOrder(
+        w.db,
+        { memberId },
+        { itemId: item.data.id, size: "M", quantity: 1 },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data.id as string;
+    };
+    await order(shopper.id);
+    const paid = await store.markOrderPaid(
+      w.db,
+      { memberId: manager.id },
+      { orderId: await order(settled.id) },
+    );
+    expect(paid.ok, JSON.stringify(paid)).toBe(true);
+    const copied = () => w.copy(money.id, { list: "who-owes" });
+
+    expect(await copied()).toEqual(["sia.shopper@example.test"]);
+
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "store", state: "off" });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(await copied()).toEqual([]);
   });
 
   it("Confirm only the values the viewer may see are copied: a field private to everyone else gives none, a member's own choice is followed, and Manage the roster sees them all", async () => {

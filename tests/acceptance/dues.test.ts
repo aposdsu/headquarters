@@ -33,9 +33,11 @@
 //         the viewer's (loadAccess); it decides only whether the notes on changed dues are in the rows.
 //         It checks no permission and no feature switch. A row:
 //           { memberId, name: "First Last", accountType: string | null (their account type's name that term),
-//             owedCents, duesCents, feesCents, lateFeesCents (what is still owed under each of the three,
-//             in whole cents; owedCents is their sum), nextDue: "YYYY-MM-DD" | null (the earliest unpaid
-//             charge),
+//             owedCents, duesCents, feesCents, lateFeesCents, storeCents (what is still owed under each of
+//             the four, in whole cents; owedCents is their sum, so a member whose only balance is an
+//             unpaid store order is listed. storeCents is the member's store orders not paid, counted
+//             only while the store switch is on for the viewer and the viewer has "manage-dues-and-fees",
+//             and 0 otherwise), nextDue: "YYYY-MM-DD" | null (the earliest unpaid charge),
 //             charges: [{ kind: "dues" | "fee" | "late-fee", name, amountCents, paidCents, leftCents,
 //                         dueOn: string | null,
 //                         payments: [{ paymentId, amountCents, paidOn }] }],
@@ -52,8 +54,8 @@
 //         "who-owes-<term slug>.csv", built with server/csv.ts. `filters` is what the screen has:
 //         { search?: string (part of a name, not case sensitive), accountTypeId?: string,
 //           overdueOnly?: boolean (the earliest unpaid charge is past its due date) }. Columns: Member,
-//         Account type, Owes, Next due, Dues, Fees, Late fees (dollars and cents, "85.00"; Next due
-//         "YYYY-MM-DD"), Payments (each payment toward each charge, as "<charge name>: <amount> ..."),
+//         Account type, Owes, Next due, Dues, Fees, Late fees, Store (only while the store switch is on
+//         for the downloader; dollars and cents, "85.00"; Next due "YYYY-MM-DD"), Payments (each payment toward each charge, as "<charge name>: <amount> ..."),
 //         Changed dues ("<name>: <from> to <to>") and Note. One audit entry that holds no member data
 //         (not the search words either); none for a refusal.
 import Papa from "papaparse";
@@ -646,6 +648,59 @@ async function owedScene(w: ReportWorld) {
   };
 }
 
+/**
+ * A store manager, a hoodie ($35.00 in M, $40.00 in XL) and these members:
+ *   Sia  an Alumni who owes nothing else and has an unpaid $35.00 order
+ *   Cal  an Active with $85.00 of dues and an unpaid $40.00 order
+ *   Pam  an Alumni whose $35.00 order is paid
+ */
+async function storeScene() {
+  const w = await reportWorld();
+  const store = await load("@root/server/actions/store.ts");
+  const manager = await w.officer("Sue", "Store", "manage-the-store");
+  const made = await store.createStoreItem(
+    w.db,
+    { memberId: manager.id },
+    {
+      name: "Chapter hoodie",
+      sizes: [
+        { size: "M", price: "35.00" },
+        { size: "XL", price: "40.00" },
+      ],
+    },
+  );
+  expect(made.ok, JSON.stringify(made)).toBe(true);
+  const order = async (memberId: string, size: string, paid = false) => {
+    const r = await store.placeOrder(
+      w.db,
+      { memberId },
+      { itemId: made.data.id, size, quantity: 1 },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!paid) return;
+    const marked = await store.markOrderPaid(
+      w.db,
+      { memberId: manager.id },
+      { orderId: r.data.id },
+    );
+    expect(marked.ok, JSON.stringify(marked)).toBe(true);
+  };
+  const sia = await w.named("Sia", "Shopper", w.alumni.id);
+  const cal = await w.named("Cal", "Lopez");
+  const pam = await w.named("Pam", "Paidshop", w.alumni.id);
+  await w.setDues([[w.actives.id, "85.00"]]);
+  await order(sia.id, "M");
+  await order(cal.id, "XL");
+  await order(pam.id, "M", true);
+  const storeOff = async () => {
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "store", state: "off" });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+  };
+  return { ...w, sia, cal, pam, storeOff };
+}
+
 describe("The Who owes what report", () => {
   it("Confirm the report lists every member who owes with the largest balance first, and leaves out members who are paid up, owe nothing or were removed, while listWhoOwes still answers as before", async () => {
     const w = await reportWorld();
@@ -840,6 +895,43 @@ describe("The Who owes what report", () => {
     expect(w.rowOf(await w.report(w.quincy), x.cal).changes ?? []).toEqual([]);
   });
 
+  it("Confirm a member whose only balance is an unpaid store order is listed with it as storeCents and in owedCents, one whose order is paid is left out, and the four kinds add up to what is owed", async () => {
+    const x = await storeScene();
+
+    const rows = await x.report(x.quincy);
+
+    expect(rows.map((r) => r.memberId)).toEqual([x.cal.id, x.sia.id]);
+    expect(x.rowOf(rows, x.cal)).toMatchObject({
+      owedCents: 12500,
+      duesCents: 8500,
+      storeCents: 4000,
+    });
+    expect(x.rowOf(rows, x.sia)).toMatchObject({
+      name: "Sia Shopper",
+      owedCents: 3500,
+      duesCents: 0,
+      feesCents: 0,
+      lateFeesCents: 0,
+      storeCents: 3500,
+    });
+    expect(x.rowOf(rows, x.pam)).toBeUndefined();
+    for (const r of rows) {
+      expect(r.duesCents + r.feesCents + r.lateFeesCents + r.storeCents).toBe(
+        r.owedCents,
+      );
+    }
+  });
+
+  it("Confirm store orders are left out of the report while the store is switched off, and a member who owes only an order is no longer listed", async () => {
+    const x = await storeScene();
+    await x.storeOff();
+
+    const rows = await x.report(x.quincy);
+
+    expect(rows.map((r) => r.memberId)).toEqual([x.cal.id]);
+    expect(rows[0]).toMatchObject({ owedCents: 8500, storeCents: 0 });
+  });
+
   it("Confirm the report a money officer opens is for Manage dues and fees only, and answers not found while Dues is switched off", async () => {
     const w = await reportWorld();
     const x = await owedScene(w);
@@ -874,6 +966,7 @@ describe("The Who owes what file", () => {
     "Dues",
     "Fees",
     "Late fees",
+    "Store",
     "Payments",
     "Changed dues",
     "Note",
@@ -902,6 +995,7 @@ describe("The Who owes what file", () => {
       Dues: "85.00",
       Fees: "15.00",
       "Late fees": "10.00",
+      Store: "0.00",
       Payments: "",
       "Changed dues": "",
       Note: "",
@@ -914,6 +1008,39 @@ describe("The Who owes what file", () => {
       "Late fees": "10.00",
     });
     expect(f.row("Ben Ito")).toMatchObject({ Owes: "15.00", Dues: "15.00" });
+  });
+
+  it("Confirm the file has a Store column after Late fees while the store is on, with a member who owes only a store order in it", async () => {
+    const x = await storeScene();
+
+    const f = await x.file(x.quincy);
+
+    expect(f.header).toEqual(HEADER);
+    expect(f.names).toEqual(["Cal Lopez", "Sia Shopper"]);
+    expect(f.row("Sia Shopper")).toMatchObject({
+      "Account type": "Alumni",
+      Owes: "35.00",
+      Dues: "0.00",
+      Fees: "0.00",
+      "Late fees": "0.00",
+      Store: "35.00",
+    });
+    expect(f.row("Cal Lopez")).toMatchObject({
+      Owes: "125.00",
+      Dues: "85.00",
+      Store: "40.00",
+    });
+  });
+
+  it("Confirm the file has no Store column and no store orders in Owes while the store is switched off", async () => {
+    const x = await storeScene();
+    await x.storeOff();
+
+    const f = await x.file(x.quincy);
+
+    expect(f.header).toEqual(HEADER.filter((h) => h !== "Store"));
+    expect(f.names).toEqual(["Cal Lopez"]);
+    expect(f.row("Cal Lopez").Owes).toBe("85.00");
   });
 
   it("Confirm the Payments cell names each charge and the amount paid toward it, and Changed dues and Note show the change and its note", async () => {

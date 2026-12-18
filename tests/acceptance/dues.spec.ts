@@ -4,6 +4,7 @@ import {
   changeDues,
   recordPayment,
 } from "../../server/actions/dues.ts";
+import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
 import { getDb } from "../../server/db/index.ts";
 import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
@@ -336,6 +337,7 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
     "Dues",
     "Fees",
     "Late fees",
+    "Store",
     "Payments",
     "Changed dues",
     "Note",
@@ -348,6 +350,7 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
     Dues: "55.00",
     Fees: "15.00",
     "Late fees": "10.00",
+    Store: "0.00",
     "Changed dues": "",
     Note: "",
   });
@@ -373,6 +376,57 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
   // A row opens the member's account.
   await click(row(owes).getByRole("link").first());
   await expect(page).toHaveURL(new RegExp(`/money/members/${owes.id}$`));
+});
+
+test("Confirm a member who owes only an unpaid store order is in Who owes what, in its CSV under Store and in Copy emails", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const manager = await officerWith("manage-the-store");
+  const shopper = await makeMember({ lastName: `Shopper${t}` });
+  const item = await createStoreItem(
+    getDb(),
+    { memberId: manager.id },
+    { name: `Hoodie ${t}`, sizes: [{ size: "M", price: "35.00" }] },
+  );
+  if (!item.ok) throw new Error(`createStoreItem: ${JSON.stringify(item)}`);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId: shopper.id },
+    { itemId: item.data.id, size: "M", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(`placeOrder: ${JSON.stringify(placed)}`);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  const row = main(page).getByRole("row", {
+    name: new RegExp(shopper.lastName),
+  });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("$35.00");
+  await shot(page, testInfo, "who-owes-store-order");
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadButton(page)),
+  ]);
+  const f = await readCsv(download);
+  expect(f.header).toContain("Store");
+  expect(f.rows).toHaveLength(1);
+  expect(f.row(shopper.lastName)).toMatchObject({
+    Owes: "35.00",
+    Dues: "0.00",
+    Store: "35.00",
+  });
+
+  expect(await copyWith(page, copyEmails(page).first())).toEqual([
+    shopper.email,
+  ]);
+  await expect(page.getByText("Copied 1 email.")).toBeVisible();
 });
 
 test("Confirm a Treasurer without Download CSVs sees Who owes what with no Download CSV button, and a member who may download but not manage dues and fees can't open it", async ({
