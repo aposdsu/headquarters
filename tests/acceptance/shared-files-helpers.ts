@@ -712,6 +712,14 @@ export async function stubGoogleTabs(context: BrowserContext) {
   );
 }
 
+/**
+ * A tab that a click opened, which has the page it came from as its opener. The
+ * accessibility check opens a scratch page in the same context on every page load
+ * and closes it again; that page has no opener, so it never counts as a new tab.
+ */
+export const openedByAClick = async (tab: Page) =>
+  (await tab.opener()) !== null;
+
 /** Whether focus is on the row or tile, or something inside it. */
 export const hasFocusWithin = (item: Locator) =>
   item.evaluate((el) => el.matches(":focus-within"));

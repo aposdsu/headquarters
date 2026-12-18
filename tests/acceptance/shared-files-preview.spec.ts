@@ -12,6 +12,7 @@ import {
   hold,
   makeMember,
   opener,
+  openedByAClick,
   previewOf,
   release,
   searchBox,
@@ -86,7 +87,9 @@ test("Confirm opening a row, a tile or a desktop name opens the preview at /file
   });
   await readerIn(context, t);
   const newTabs: string[] = [];
-  context.on("page", (tab) => newTabs.push(tab.url()));
+  context.on("page", async (tab) => {
+    if (await openedByAClick(tab)) newTabs.push(tab.url());
+  });
   await openList(page, t, 1);
 
   for (const view of ["list", "icons"] as View[]) {
@@ -232,7 +235,7 @@ test("Confirm a Drive file's preview is Google's viewer, shows Loading the previ
     // The button opens the file itself, in a new tab.
     await stubGoogleTabs(context);
     const [tab] = await Promise.all([
-      context.waitForEvent("page"),
+      context.waitForEvent("page", openedByAClick),
       click(control(dialog, "Open in Google Drive").first()),
     ]);
     await expect.poll(() => tab.url()).toBe(doc.url);
@@ -310,7 +313,7 @@ test("Confirm a PDF kept elsewhere is shown in Google's viewer, with Open link i
     }),
   );
   const [tab] = await Promise.all([
-    context.waitForEvent("page"),
+    context.waitForEvent("page", openedByAClick),
     click(control(dialog, "Open link").first()),
   ]);
   await expect.poll(() => tab.url()).toBe(elsewhere.url);
@@ -428,7 +431,10 @@ test("Confirm a web page's preview is its link preview card, one link that opens
       body: `<!doctype html><html lang="en"><head><title>Page</title></head><body><main>Page</main></body></html>`,
     }),
   );
-  const [tab] = await Promise.all([context.waitForEvent("page"), card.click()]);
+  const [tab] = await Promise.all([
+    context.waitForEvent("page", openedByAClick),
+    card.click(),
+  ]);
   await expect.poll(() => tab.url()).toContain("news.test/article");
   await tab.close();
   await click(dialog.getByRole("button", { name: "Close", exact: true }));

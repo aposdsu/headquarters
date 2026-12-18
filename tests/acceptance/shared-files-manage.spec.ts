@@ -12,6 +12,7 @@ import {
   makeOfficer,
   notificationCount,
   opener,
+  openedByAClick,
   previewOf,
   searchBox,
   seedFile,
@@ -418,7 +419,7 @@ test("Confirm on Manage shared files a file that no longer opens says why and wh
   // It opens the file where it lives, in a new tab, for an owner who can still reach it.
   await stubGoogleTabs(context);
   const [tab] = await Promise.all([
-    context.waitForEvent("page"),
+    context.waitForEvent("page", openedByAClick),
     click(driveMenu.getByRole("menuitem", { name: "Open in Google Drive" })),
   ]);
   await expect.poll(() => tab.url()).toBe(drive.url);
