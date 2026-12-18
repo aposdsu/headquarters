@@ -532,7 +532,8 @@
     var main = U.box({ title: 'To pay', counter: items.length, aside: '<span class="tnum strong mn-aside-amt">' + total + '</span>', body: items.map(function (it) { return payRow(it); }).join('') + (items.length > 1 ? totalRow('Total', total) : '') }) + '<div class="mn-gap"></div>' +
       U.box({ title: 'History', body: histRows(hist, true) });
     var labels = '<div class="labels mn-labels">' + U.lbl('', 'Active') + '</div>';
-    var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1>' + labels;
+    // Paid more than they owe, after a change to their account type lowered the dues (DESIGN.md › A member's account).
+    var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1>' + labels + (st.overpaid ? '<div style="margin-bottom:16px">' + U.flash('attention', 'Jordan Lee has paid $35.00 more toward Spring 2027 dues than they owe. Give it back outside HQ, then change the payment to match.') + '</div>' : '');
     var duesBtn = function (v, size) { return paid ? '' : U.btn('Change dues…', { v: v, size: size, icon: v === 'invisible' ? 'pencil' : null, act: 'rs:money-member:overlay:change' }); };
     var ov = '', o = st.overlay;
     var PAYS = { pay: {}, payopen: { open: true }, payerr: { err: true }, paydues: { charge: 'dues' }, payticket: { charge: 'ticket' }, payover: { over: true }, editpay: { edit: true } };
