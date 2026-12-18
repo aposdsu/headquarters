@@ -27,10 +27,14 @@ export function RadioGroup<T extends string>({
   const id = useId();
   return (
     <fieldset>
-      <legend className={hideLabel ? "sr-only" : "font-semibold"}>
+      <legend
+        id={`${id}-label`}
+        className={hideLabel ? "sr-only" : "font-semibold"}
+      >
         {label}
       </legend>
       <RadioPrimitive.Root
+        aria-labelledby={`${id}-label`}
         value={value}
         onValueChange={(v) => onChange(v as T)}
         className={cn("flex flex-col gap-3", !hideLabel && "mt-2")}

@@ -1,0 +1,518 @@
+import { and, asc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { z } from "zod";
+import {
+  isWakingWindow,
+  wakingDeadline,
+  type WakingHours,
+} from "../lib/waking-hours.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { formatChapterTime } from "./chapter-time.ts";
+import { now } from "./clock.ts";
+import type { Database } from "./db/index.ts";
+import {
+  chapterSettings,
+  events,
+  eventSignUps,
+  eventWaitlist,
+  notifications,
+  outbox,
+  scheduledJob,
+} from "./db/schema.ts";
+import { getEvent, type EventDetail } from "./events.ts";
+import { forcedSwitches, switchState } from "./features/check.ts";
+import { queueMemberCopy } from "./google/member-copies.ts";
+import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
+import { getQStash } from "./jobs/qstash.ts";
+import { scheduleJob } from "./jobs/schedule.ts";
+import { slotFor } from "./jobs/slots.ts";
+import { sendNotification } from "./notifications/send.ts";
+
+// The waiting list of a full event. A spot that opens goes to the next member
+// waiting, until sign-ups close. When the chapter lets members choose "Ask me
+// first", a member who chose it is offered the spot instead and holds it for
+// a few waking hours. Every change that frees or takes a spot holds the
+// event's row lock first (lockEvent), so two changes at once can't put the
+// event over its limit. The actions are in server/actions/waitlist.ts.
+
+export type WaitlistSettings = {
+  /** Members joining may choose to be asked before they're moved in. */
+  askFirst: boolean;
+  /** How long a held spot waits for its answer, counting waking hours only. Fractional: 1.5 is 1 hour 30 minutes. */
+  holdHours: number;
+  /** The hours of the day a hold counts, in the chapter's time zone. */
+  waking: WakingHours;
+};
+
+export const WAITLIST_SETTING_DEFAULTS: Readonly<WaitlistSettings> = {
+  askFirst: false,
+  holdHours: 3,
+  waking: { start: "08:00", end: "22:00" },
+};
+
+/** Each setting's row in chapter_settings. */
+export const WAITLIST_SETTING_ROWS = {
+  askFirst: "waitlistAskFirst",
+  holdHours: "waitlistHoldHours",
+  wakingStart: "wakingHoursStart",
+  wakingEnd: "wakingHoursEnd",
+} as const;
+
+/** The longest hold the settings allow, in waking hours. */
+export const MAX_HOLD_HOURS = 48;
+
+export async function getWaitlistSettings(
+  db: Database,
+): Promise<WaitlistSettings> {
+  const rows = new Map(
+    (
+      await db
+        .select()
+        .from(chapterSettings)
+        .where(
+          inArray(chapterSettings.name, Object.values(WAITLIST_SETTING_ROWS)),
+        )
+    ).map((r) => [r.name, r.value]),
+  );
+  const hours = Number(rows.get(WAITLIST_SETTING_ROWS.holdHours));
+  const waking = {
+    start: rows.get(WAITLIST_SETTING_ROWS.wakingStart) ?? "",
+    end: rows.get(WAITLIST_SETTING_ROWS.wakingEnd) ?? "",
+  };
+  return {
+    askFirst: rows.get(WAITLIST_SETTING_ROWS.askFirst) === "true",
+    holdHours:
+      hours >= 1 && hours <= MAX_HOLD_HOURS
+        ? hours
+        : WAITLIST_SETTING_DEFAULTS.holdHours,
+    waking: isWakingWindow(waking) ? waking : WAITLIST_SETTING_DEFAULTS.waking,
+  };
+}
+
+/**
+ * When the waiting list stops moving people in: when sign-ups lock, or the
+ * event's start when it has no lock time.
+ */
+export function waitlistClosesAt(
+  event: Pick<EventDetail, "signUpsLockAt" | "starts">,
+): Date {
+  return event.signUpsLockAt ?? event.starts;
+}
+
+/**
+ * Whether the waiting list closes within 3 hours of `at`, whatever the hold
+ * length. Nobody is asked first then: everyone is moved straight in.
+ */
+export function closesSoon(
+  event: Pick<EventDetail, "signUpsLockAt" | "starts">,
+  at: Date,
+): boolean {
+  return waitlistClosesAt(event).getTime() - at.getTime() <= 3 * 60 * 60 * 1000;
+}
+
+export type WaitlistEntry = {
+  memberId: string;
+  joinedAt: Date;
+  askFirst: boolean;
+  /** When the spot held for them was offered, while one is. */
+  offeredAt: Date | null;
+  /** Until when the spot is held for them, while one is. */
+  holdUntil: Date | null;
+};
+
+/** Everyone waiting for the event, first in line first. */
+export async function loadWaitlist(
+  db: Database,
+  eventId: string,
+): Promise<WaitlistEntry[]> {
+  return db
+    .select({
+      memberId: eventWaitlist.memberId,
+      joinedAt: eventWaitlist.joinedAt,
+      askFirst: eventWaitlist.askFirst,
+      offeredAt: eventWaitlist.offeredAt,
+      holdUntil: eventWaitlist.holdUntil,
+    })
+    .from(eventWaitlist)
+    .where(eq(eventWaitlist.eventId, eventId))
+    .orderBy(asc(eventWaitlist.joinedAt), asc(eventWaitlist.memberId));
+}
+
+/** Where one member stands on an event's waiting list. */
+export type Standing =
+  | { kind: "none" }
+  | { kind: "waiting"; place: number; askFirst: boolean }
+  | { kind: "held"; holdUntil: Date };
+
+export function standingOf(list: WaitlistEntry[], memberId: string): Standing {
+  const i = list.findIndex((w) => w.memberId === memberId);
+  if (i < 0) return { kind: "none" };
+  const entry = list[i]!;
+  if (entry.holdUntil) return { kind: "held", holdUntil: entry.holdUntil };
+  return { kind: "waiting", place: i + 1, askFirst: entry.askFirst };
+}
+
+/** Locks the event's row, so changes to its spots happen one at a time. */
+export async function lockEvent(tx: Database, eventId: string) {
+  await tx
+    .select({ id: events.id })
+    .from(events)
+    .where(eq(events.id, eventId))
+    .for("update");
+}
+
+/** The job that passes on a spot nobody answered for, at the end of its hold. */
+export const HOLD_KIND = "spot-opened";
+
+/** One member's hold job for the event; a new offer replaces the old one. */
+function holdJobKey(eventId: string, memberId: string) {
+  return `waitlist-hold:${eventId}:${memberId}`;
+}
+
+/**
+ * Takes away the member's hold job, and the record of an earlier one, so
+ * the key is free for their next offer. A call QStash still makes for it
+ * finds nothing to do.
+ */
+async function dropHoldJob(tx: Database, eventId: string, memberId: string) {
+  const key = holdJobKey(eventId, memberId);
+  await tx.delete(scheduledJob).where(eq(scheduledJob.key, key));
+  await tx.delete(outbox).where(eq(outbox.key, `job:${key}`));
+}
+
+/** The spot-opened notification for one offer, which carries its buttons. */
+function offerKey(eventId: string, memberId: string, offeredAt: Date) {
+  return `spot-opened:${eventId}:${memberId}:${offeredAt.getTime()}`;
+}
+
+/**
+ * The offer's notification once the offer is over: the button used on the
+ * event page shows as used, and an offer that ran out loses its buttons.
+ */
+async function settleOffer(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+  offeredAt: Date,
+  answer: "accept-spot" | "decline-spot" | null,
+) {
+  await tx
+    .update(notifications)
+    .set(answer ? { actionDone: answer } : { actions: [] })
+    .where(
+      and(
+        eq(notifications.key, offerKey(eventId, memberId, offeredAt)),
+        isNull(notifications.actionDone),
+      ),
+    );
+}
+
+/** Takes the member off the waiting list, if they're on it. */
+export async function removeFromWaitlist(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+): Promise<{ offeredAt: Date | null } | null> {
+  const [gone] = await tx
+    .delete(eventWaitlist)
+    .where(
+      and(
+        eq(eventWaitlist.eventId, eventId),
+        eq(eventWaitlist.memberId, memberId),
+      ),
+    )
+    .returning({ offeredAt: eventWaitlist.offeredAt });
+  return gone ?? null;
+}
+
+/**
+ * Takes a member who got onto the sign-up list another way off the waiting
+ * list: a spot held for them is theirs now, so its job and its buttons go.
+ */
+export async function leaveForSignUpList(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+) {
+  const gone = await removeFromWaitlist(tx, eventId, memberId);
+  if (!gone?.offeredAt) return;
+  await dropHoldJob(tx, eventId, memberId);
+  await settleOffer(tx, eventId, memberId, gone.offeredAt, null);
+}
+
+/** Puts the member on the event's sign-up list as a fresh sign-up, with no note. */
+export async function putOnList(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+) {
+  const values = { note: null, noteForEveryone: false, cancelledAt: null };
+  await tx
+    .insert(eventSignUps)
+    .values({ eventId, memberId, ...values })
+    .onConflictDoUpdate({
+      target: [eventSignUps.eventId, eventSignUps.memberId],
+      set: values,
+    });
+  await queueMemberCopy(tx, eventId, memberId);
+}
+
+/** Moves the member from the waiting list onto the sign-up list and tells them. */
+async function moveIn(
+  tx: Database,
+  event: EventDetail,
+  entry: WaitlistEntry,
+  timeZone: string,
+) {
+  await removeFromWaitlist(tx, event.id, entry.memberId);
+  await putOnList(tx, event.id, entry.memberId);
+  const day = formatChapterTime(event.starts, timeZone, "EEE, MMM d");
+  await sendNotification(tx, {
+    // Each place in line is a new join, so moving in again tells them again.
+    key: `moved-in:${event.id}:${entry.memberId}:${entry.joinedAt.getTime()}`,
+    memberId: entry.memberId,
+    category: "events",
+    kind: "sign-up-confirmed",
+    icon: "circle-check",
+    text: [
+      { text: "A spot opened at " },
+      { text: event.title, bold: true },
+      { text: ` on ${day}, so you're signed up.` },
+    ],
+    href: `/events/${event.id}`,
+    email: { subject: `You're in: ${event.title}, ${day}` },
+  });
+}
+
+/** Offers the member the spot and holds it for them until `holdUntil`. */
+async function hold(
+  tx: Database,
+  event: EventDetail,
+  entry: WaitlistEntry,
+  at: Date,
+  holdUntil: Date,
+  timeZone: string,
+) {
+  await tx
+    .update(eventWaitlist)
+    .set({ offeredAt: at, holdUntil })
+    .where(
+      and(
+        eq(eventWaitlist.eventId, event.id),
+        eq(eventWaitlist.memberId, entry.memberId),
+      ),
+    );
+  await dropHoldJob(tx, event.id, entry.memberId);
+  await scheduleJob(tx, getQStash(), {
+    key: holdJobKey(event.id, entry.memberId),
+    kind: HOLD_KIND,
+    payload: {
+      eventId: event.id,
+      memberId: entry.memberId,
+      offeredAt: at.toISOString(),
+    },
+    timing: "deadline",
+    due: holdUntil,
+  });
+  const by = formatChapterTime(holdUntil, timeZone, "h:mm a EEE, MMM d");
+  await sendNotification(tx, {
+    key: offerKey(event.id, entry.memberId, at),
+    memberId: entry.memberId,
+    category: "events",
+    kind: "spot-opened",
+    icon: "clock",
+    text: [
+      { text: "A spot opened for you at " },
+      { text: event.title, bold: true },
+      { text: `. Accept it by ${by}, or it goes to the next person.` },
+    ],
+    href: `/events/${event.id}`,
+    actions: ["accept-spot", "decline-spot"],
+    email: { subject: `A spot opened for you at ${event.title}` },
+  });
+}
+
+/**
+ * Whether the waiting list moves anyone: not while its switch is off for
+ * everyone. While it's on for some people, the members waiting joined through
+ * it, so they're moved as usual.
+ */
+async function waitlistSwitchedOn(tx: Database): Promise<boolean> {
+  const forced = forcedSwitches();
+  if (forced !== null) return forced;
+  return (await switchState(tx, "waiting-list")) !== "off";
+}
+
+/**
+ * Gives every open spot of the event to the members waiting, first in line
+ * first, until the waiting list closes. A member who chose "Ask me first",
+ * while the chapter allows it and the list isn't about to close, is offered
+ * the spot and holds it; everyone else is moved straight in. Holds that ran
+ * out are passed on first. The caller holds the event's row lock
+ * (lockEvent), so the spots are counted once for the whole change and never
+ * go past the limit.
+ */
+export async function fillSpot(tx: Database, eventId: string): Promise<void> {
+  if (!(await waitlistSwitchedOn(tx))) return;
+  const at = now();
+  // A hold that ran out passes its spot on, whether or not its job has run.
+  const lapsed = await tx
+    .delete(eventWaitlist)
+    .where(
+      and(
+        eq(eventWaitlist.eventId, eventId),
+        isNotNull(eventWaitlist.holdUntil),
+        lte(eventWaitlist.holdUntil, at),
+      ),
+    )
+    .returning({
+      memberId: eventWaitlist.memberId,
+      offeredAt: eventWaitlist.offeredAt,
+    });
+  for (const l of lapsed) {
+    await settleOffer(tx, eventId, l.memberId, l.offeredAt!, null);
+  }
+
+  const event = await getEvent(tx, eventId);
+  if (!event || event.cancelled || event.closedAt) return;
+  const closes = waitlistClosesAt(event);
+  if (at >= closes) return;
+  const list = await loadWaitlist(tx, eventId);
+  if (list.length === 0) return;
+
+  const held = list.filter((w) => w.holdUntil).length;
+  let room =
+    event.attendanceLimit === null
+      ? Infinity
+      : event.attendanceLimit - event.spotsTaken - held;
+  if (room <= 0) return;
+
+  const [settings, { timeZone }] = await Promise.all([
+    getWaitlistSettings(tx),
+    getChapterSettings(tx),
+  ]);
+  const asking = settings.askFirst && !closesSoon(event, at);
+  for (const entry of list) {
+    if (room <= 0) break;
+    if (entry.holdUntil) continue;
+    // Someone an organiser already put on the list needs no spot.
+    if (event.signedUpIds.includes(entry.memberId)) {
+      await removeFromWaitlist(tx, eventId, entry.memberId);
+      continue;
+    }
+    if (asking && entry.askFirst) {
+      // Deadlines run to the slot after, so a hold never ends early, but
+      // never past the slot the list closes in, so its job can still pass
+      // the spot on.
+      const ends = Math.min(
+        slotFor(
+          "deadline",
+          wakingDeadline(at, settings.holdHours, settings.waking, timeZone),
+        ).getTime(),
+        slotFor("reminder", closes).getTime(),
+      );
+      await hold(tx, event, entry, at, new Date(ends), timeZone);
+    } else {
+      await moveIn(tx, event, entry, timeZone);
+    }
+    room--;
+  }
+}
+
+/**
+ * The member takes the spot held for them: off the waiting list, onto the
+ * sign-up list. False when no spot is held for them now. The caller holds
+ * the event's row lock.
+ */
+export async function takeHeldSpot(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+  from: "event-page" | "notification",
+): Promise<boolean> {
+  const [entry] = await tx
+    .select()
+    .from(eventWaitlist)
+    .where(
+      and(
+        eq(eventWaitlist.eventId, eventId),
+        eq(eventWaitlist.memberId, memberId),
+      ),
+    );
+  if (!entry?.holdUntil || entry.holdUntil <= now()) return false;
+  // A cancelled or closed event, or a waiting list switched off since, has no
+  // spot to take.
+  const event = await getEvent(tx, eventId);
+  if (!event || event.cancelled || event.closedAt) return false;
+  if (!(await waitlistSwitchedOn(tx))) return false;
+  await removeFromWaitlist(tx, eventId, memberId);
+  await dropHoldJob(tx, eventId, memberId);
+  await putOnList(tx, eventId, memberId);
+  if (from === "event-page") {
+    await settleOffer(tx, eventId, memberId, entry.offeredAt!, "accept-spot");
+  }
+  return true;
+}
+
+/**
+ * The member leaves the waiting list, or turns down the spot held for them:
+ * a spot they held goes to the next person. Says whether they were on the
+ * list and whether a spot was held for them. The caller holds the event's
+ * row lock.
+ */
+export async function giveUpPlace(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+  from: "event-page" | "notification",
+): Promise<{ was: "none" | "waiting" | "held" }> {
+  const gone = await removeFromWaitlist(tx, eventId, memberId);
+  if (!gone) return { was: "none" };
+  if (!gone.offeredAt) return { was: "waiting" };
+  await dropHoldJob(tx, eventId, memberId);
+  if (from === "event-page") {
+    await settleOffer(tx, eventId, memberId, gone.offeredAt, "decline-spot");
+  }
+  await fillSpot(tx, eventId);
+  return { was: "held" };
+}
+
+/** The event a spot notification is about, from its link. */
+export function eventOfOffer(href: string | null): string | null {
+  return /^\/events\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1] ?? null;
+}
+
+/**
+ * At the end of a hold: if that offer is still unanswered, its member is off
+ * the waiting list and the spot goes to the next person. A hold that was
+ * answered, or offered again since, is left as it is.
+ */
+export const passOnHold: Handler = async ({ payload, db }) => {
+  const { eventId, memberId, offeredAt } = z
+    .object({
+      eventId: z.uuid(),
+      memberId: z.uuid(),
+      offeredAt: z.iso.datetime(),
+    })
+    .parse(payload);
+  let queued = false;
+  await db.transaction(async (tx) => {
+    await lockEvent(tx, eventId);
+    const [entry] = await tx
+      .select({ offeredAt: eventWaitlist.offeredAt })
+      .from(eventWaitlist)
+      .where(
+        and(
+          eq(eventWaitlist.eventId, eventId),
+          eq(eventWaitlist.memberId, memberId),
+        ),
+      );
+    if (entry?.offeredAt?.getTime() !== Date.parse(offeredAt)) return;
+    // QStash may call a moment before the slot, so the job ends the hold
+    // itself rather than leaving it for the time to pass.
+    await removeFromWaitlist(tx, eventId, memberId);
+    await settleOffer(tx, eventId, memberId, entry.offeredAt, null);
+    await fillSpot(tx, eventId);
+    queued = queuedWorkIn(tx);
+  });
+  if (queued) await deliverSoon();
+};
