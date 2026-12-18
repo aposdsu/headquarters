@@ -577,7 +577,7 @@ One pull request, in milestone 1 under the Foundation epic, builds every table, 
 - **Before it starts:** the open pull requests with tables (#395, #402, #404, #407) land first with their own migrations; the schema pull request treats their tables as existing.
 - **Reviewed area by area:** its commits follow the areas above, one commit each, so a reviewer can read one area at a time. It splits into separate pull requests only if review truly can't cope, at the same lines, landed back to back.
 - **The paused branches' tables** (`store_*` from `feat/131-chapter-store`, `event_cars` and `event_car_riders` from `feat/112-carpools`) are copied in as those branches built them. Those slices then drop their own migration and reuse the rest of their branch.
-- **Chapter setting keys** (`progressSoFar`, `venmoAccount`, the waiting-list keys, `sharedFileUploadFolderId`, `closeTaskTo`, `closeNeedsApproval`) are code, not schema: each comes with its slice.
+- **Chapter setting keys** (`progressSoFar`, `venmoAccount`, the waiting-list keys, `sharedFileUploadFolderId`, `closeTaskTo`, `closeNeedsApproval`) are code, not schema: each comes with its slice. The event rules (`chairsCanEditEvents`, `cancelAfterStart`, `chairCredit`, `waitlistAskFirst`, `closeTaskTo`, `closeNeedsApproval`) sit on Chapter settings › Events (`/settings/chapter/events`, change-chapter-settings), as `DESIGN.md` lays it out: the first of their tickets to be built adds that page, and each later one adds its own rows to it.
 - **Client answers:** seven of the answers of 2026-12-17 change tables, and each is its own commit here: each payment is for one charge (`dues_payments`), each event sets its reminder (`events.reminder`), closing can need a second approval (`events.close_approved_*`), edit access is per calendar (`calendar_editors`), chairs' extra credit is chosen per event (`event_chair_credits`), each event chooses whether to offer the typed check-in code (`events.offers_typed_code`), and whoever saves a report chooses whether it's shared (`saved_reports.shared`).
 - **Hand-written SQL at the end of the migration:** an event already closed is approved at its close time, and each calendar that isn't subscribed gets a `calendar_editors` row for every role whose `role_permissions` include 'create-events', except the role named "Chair" (conflict 16).
 
@@ -671,7 +671,7 @@ Like sharing a Google calendar (Kingsley, 2026-12-17): editing a calendar covers
   - `chapter-settings.change` accepts both keys · change-chapter-settings.
   - 'create-events' leaves `server/permissions/list.ts`. The ticket's small migration first runs the schema pull request's editors insert again, adding only rows that don't exist yet, so a role given Create events or a requirement's calendar made since then isn't left out; it skips the starter Chair role (`chairRoleId`, or the role named "Chair" while that's unset). Then it deletes the 'create-events' `role_permissions` rows.
 - **Queries:** `canEditCalendar(access, calendar)`: an editor row reaches the member through `server/audience.ts` (a role row reaches whoever holds the role this term, through any grant), or they have edit-all-calendars. `canEditEvent(access, event)`: `canEditCalendar` on the event's calendar, or, with `chairsCanEditEvents` on, its organiser or a chair. The event form offers only calendars the member can edit, and `listCalendars` shows each calendar's editors.
-- **Routes:** an editors list on `/settings/chapter/calendars/[id]`; the two settings on `/settings/chapter/general`.
+- **Routes:** an editors list on `/settings/chapter/calendars/[id]`; the two settings on `/settings/chapter/events`.
 
 #### Extra credit for chairs (switch `events`)
 
@@ -682,7 +682,7 @@ With the chapter setting `chairCredit` on, the organiser gives chosen chairs ext
 - **Server functions:** `events.create` and `events.update` accept `chairCredits: { memberId, requirementId, amount }[]` with `chairCredit` on → replace the event's rows; refused for a member who isn't a chair, a percentage requirement, or a requirement not set for the event's term. `chapter-settings.change` accepts `chairCredit` · change-chapter-settings. The form's "For running it" list goes; once that has deployed, a small migration deletes `event_credits` rows of kind 'running' and narrows `event_credits_kind` to ('attending', 'driving').
 - **Closing (#97):** with `chairCredit` on, `events.close` writes one `credits` row per `event_chair_credits` row, `source = 'event'`, at the close itself, even when the close waits for approval.
 - **Queries:** the event form and `getClosingList`'s "Chair · +1h" extras read the rows.
-- **Routes:** `/events/new`, `/events/[id]/edit`; the setting on `/settings/chapter/general`.
+- **Routes:** `/events/new`, `/events/[id]/edit`; the setting on `/settings/chapter/events`.
 
 #### Subscribed calendars (switch `subscribed-calendars`)
 
@@ -759,8 +759,8 @@ Answered already, so not asked: whether choosing an account type includes the ty
 
 - **Tables read:** `chapter_settings` (the setup-finished row, `chairRoleId`), `roles`.
 - **Tables added:** none. Writes `roles`, `role_permissions` and the chapter setting key `chairRoleId`.
-- **Server functions:** `STARTING_ROLES` in `server/setup.ts` gains "Chair" with `defaultPermissions("chair")` (Create events, Create tasks and Post announcements) and no grant, so its entries' grant target becomes optional. `setup.finish` makes it with `newRole` like the others and writes `chairRoleId` with its id, in the same transaction. The seed writes `chairRoleId` for its Chair role.
-- **A chapter already set up:** `scripts/migrate.ts`, which Vercel runs before every build, runs one idempotent step after the migrations, so production and the development database get it without anyone signing in. In one transaction: when setup has finished and `chairRoleId` is unset, it takes the role named "Chair" if exactly one exists, otherwise makes Chair as setup does, then writes `chairRoleId` and one audit entry by the system admin ("Added the starter Chair role"). Once the key is set it reads one row and does nothing. It isn't a migration, so the squash doesn't touch it; the launch check removes it once every database has the key.
+- **Server functions:** one step in `server/actions/setup.ts` saves the starter Chair role, granted to nobody. Every database already has a role named "Chair", made by an earlier migration with Create events, Create tasks and Post announcements, so making another would give "Chair 2". When `chairRoleId` is unset, the step takes the role named "Chair" and removes Create events from it. With no role of that name, it makes Chair with `newRole` and `defaultPermissions("chair")` (Create tasks and Post announcements). Then it writes `chairRoleId`. `setup.finish` runs it in the same transaction. The seed writes `chairRoleId` for its Chair role.
+- **A chapter already set up:** `scripts/migrate.ts`, which Vercel runs before every build, runs one idempotent step after the migrations (`addChairRoleAsSystemAdmin`, action `setup.add-chair-role`), so production and the development database get it without anyone signing in. In one transaction, when setup has finished and `chairRoleId` is unset, it runs the same step and writes one audit entry by the system admin ("Added the starter Chair role"). Once the key is set it changes nothing, even if an admin later deletes the role. It isn't a migration, so the squash doesn't touch it; the launch check removes it once every database has the key.
 - **Queries:** `chairRoleId(db)` in `server/setup.ts`, returning the id or null (unset, or the role deleted).
 - **Routes:** none.
 
@@ -771,6 +771,16 @@ Answered already, so not asked: whether choosing an account type includes the ty
 - **Server functions:** none.
 - **Queries** (`server/closing.ts`): `canCloseEvent(access, event)`: the organiser, a chair, or anyone with close-events; check-in's `canRunCheckIn` calls it. `canApproveClose(access, event)`: the organiser or anyone with close-events, and never the person in `closed_by_member_id`. It's a separate rule, so a chair without close-events can close an event but can't approve it.
 - **Routes:** none.
+
+#### #444 Update members in bulk by importing HQ's member export (switch `invitations`, as the APOonline import)
+
+Officers fill in missing sign-in emails, or fix other details, by downloading HQ's member list, editing it in a spreadsheet and importing it back (Kingsley, 2026-12-17). HQ never asks members for an email, because a member without one can't sign in.
+
+- **Tables read:** `members`, `profile_answers`, `invitations`, `audit_log`.
+- **Tables added:** none.
+- **Server functions:** a members-import action next to `server/actions/import-people.ts` · manage-the-roster: a preview step that reads the file, matches rows by HQ ID (never by name) and returns every change row by row, flagging a changed sign-in email for a member who has signed in, without saving; and a confirm step that applies them in one transaction with one audit entry, queues the invitation for a member who gained an email, and skips and lists unknown IDs and fields the importer may not edit. Importing the same file twice finds no differences and writes nothing. It never adds a member.
+- **Queries:** the members CSV download (`server/members/`) gains the HQ ID column.
+- **Routes:** `/members/update` ("Update members from HQ's list" in Membership's Import menu), beside the APOonline import at `/members/import`.
 
 ### Data and API: milestone 2
 
@@ -790,7 +800,7 @@ Answered already, so not asked: whether choosing an account type includes the ty
   - `chapter-settings.change` accepts `closeNeedsApproval` · change-chapter-settings. Turning it off approves nothing that's waiting; those events still need their approval.
   - `events.reopen({ eventId })` · in run `canCloseEvent` → deletes `credits` where `event_id` and `source = 'event'`, and linked credit (#111); clears `closed_at`, `closed_by_member_id` and both approval columns. Decisions stay, so closing again starts from them. Reopening is also how a close waiting for approval goes back, with no credit to take away; there's no separate decline.
 - **Reads** (`server/closing.ts`): `canCloseEvent` and `canApproveClose` (#423); `getClosingList(db, access, eventId)`: everyone signed up (not cancelled) or checked in, with check-in method and time, submitted attendance, saved decision, the event's amounts and "Chair · +1h" (from `event_chair_credits`) / "Drove · +1h" extras. Guests (#121) show without decisions.
-- **Routes:** `/events/[id]/close`, which shows a closed event waiting for approval and its Approve button to whoever `canApproveClose`.
+- **Routes:** `/events/[id]/close`, which shows a closed event waiting for approval and its Approve button to whoever `canApproveClose`; `closeNeedsApproval` on `/settings/chapter/events`.
 
 #### #98 Percentage targets and the "so far" view (switch `requirements`)
 
@@ -902,7 +912,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 - **Tables added:** chapter setting key `closeTaskTo` ('organiser-and-chairs', the default, or 'everyone-who-can-close'). The tasks are worked out when read, from columns the schema pull request adds.
 - **Server functions:** `chapter-settings.change` accepts `closeTaskTo` · change-chapter-settings.
 - **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member checked in, the event ended, no attendance submitted, not closed) and "Close {event}" (the event is waiting to close and the member is its organiser or a chair, or anyone who `canCloseEvent` when `closeTaskTo` is 'everyone-who-can-close'). Each ticks itself off and shows under Done with when and who: Submit attendance once the member's `event_attendance` row exists (its `updated_at`, by them), Close once `events.closed_at` is set (by `closed_by_member_id`). There's no approve task: the Closing queue (#101) and the `event-to-approve` notification (#133) reach whoever can approve. A Submit attendance task whose attendance was decided first ticks itself off the same way, from the member's `event_attendance_decisions` row ("Done ..., when Priya Raman decided it": its `decided_at`, by `decided_by_member_id`).
-- **Routes:** `/tasks`, home's My tasks.
+- **Routes:** `/tasks`, home's My tasks; `closeTaskTo` on `/settings/chapter/events`.
 
 #### #126 The dues task ticks itself off (switch `dues`)
 
@@ -1093,7 +1103,7 @@ Built on the paused branch `feat/103-leaderboards`; the slice reuses it.
   - A spot opening (`events.cancel-sign-up`, an organiser removing someone, the limit raised) runs `fillSpot(tx, eventId)` until sign-ups close (`sign_ups_lock_at`, or the event's start): the next member moves onto the sign-up list at once and is told (Kingsley, 2026-12-17). With `waitlistAskFirst` on, a member who chose ask-me-first instead gets `hold_until` counted in waking hours, never past sign-ups closing, and a `scheduled_job` at that slot (kind spot-opened); inside the last 3 hours before sign-ups close everyone is moved at once. With nobody waiting, the spot is open to anyone allowed to sign up. Guests have no waiting list.
 - **Jobs:** `waitlist-hold:<eventId>:<memberId>` at `hold_until`: unanswered, passes the spot to the next.
 - **Queries:** the event page shows the member's place and any held spot.
-- **Routes:** `/events/[id]`; the settings on `/settings/chapter/general` (admins).
+- **Routes:** `/events/[id]`; the setting on `/settings/chapter/events` (admins).
 
 #### #111 Linked events (switch `linked-events`)
 
