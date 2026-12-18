@@ -1443,11 +1443,11 @@ test("Confirm a closed event shows Closed and no way to send or edit attendance"
 // ---- attendance limits --------------------------------------------------------
 //
 // An event's attendance limit caps its list. The page says how many spots are
-// taken, turns "Sign up" into a full state when none are left, and a sign-up
-// that loses the race for the last spot is refused in words that say the event
-// is full. The waiting list is a later feature, so these tests don't look for
-// it. The server rules (numbers, notes, raising the limit) are in
-// events.test.ts.
+// taken, replaces "Sign up" with "Join waiting list" when none are left, and a
+// sign-up that loses the race for the last spot is refused in words that say
+// the event is full. The waiting list's own rules are tested in the
+// waiting-list files. The server rules (numbers, notes, raising the limit) are
+// in events.test.ts.
 
 const FULL = /\bfull\b/i;
 const visible = (l: Locator) => l.filter({ visible: true }).first();
