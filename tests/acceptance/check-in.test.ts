@@ -1027,3 +1027,146 @@ describe("Check-in photos and closing the event", () => {
     expect((await stored(otherId)).deletedAt).toBeNull();
   });
 });
+
+// What HQ keeps of an uploaded file, after any queued deletions have run.
+async function kept(w: Awaited<ReturnType<typeof openWorld>>, fileId: string) {
+  const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+  const { handlers } = await load("@root/server/jobs/handlers.ts");
+  await processOutbox(w.db, handlers);
+  const [file] = await w.db
+    .select()
+    .from(w.s.storedFiles)
+    .where(eq(w.s.storedFiles.id, fileId));
+  const stored = w.fake.has(file.key);
+  // The record and the object go together.
+  expect(file.deletedAt === null).toBe(stored);
+  return stored;
+}
+
+describe("Check-in photos that aren't needed", () => {
+  it("Confirm closing an event deletes every check-in photo uploaded for it, including ones no check-in uses, and nothing else", async () => {
+    const w = await openWorld();
+    const other = await w.event({ title: "Other event" });
+    const [m, n, o] = [await w.join(), await w.join(), await w.join(other)];
+    const linked = await w.upload(m);
+    expect(accepted(await w.photo(m, linked))).toBe(true);
+    const retried = await w.upload(m);
+    const neverSent = await w.upload(n);
+    const unconfirmed = await w.upload(n, { confirm: false });
+    const eventFile = await w.upload(n, { kind: "event-file" });
+    const elsewhere = await w.upload(o, { id: other });
+
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T17:00:00Z`),
+    );
+    const { closeEvent } = await load("@root/server/actions/closing.ts");
+    const closed = await closeEvent(w.db, w.actor, { eventId: w.eventId });
+    expect(closed.ok, messages(closed)).toBe(true);
+
+    for (const [why, fileId] of [
+      ["the check-in's photo", linked],
+      ["a second upload", retried],
+      ["an upload never sent", neverSent],
+      ["an unfinished upload", unconfirmed],
+    ] as const) {
+      expect(await kept(w, fileId), why).toBe(false);
+    }
+    expect(await kept(w, eventFile), "an event file").toBe(true);
+    expect(await kept(w, elsewhere), "another event's photo").toBe(true);
+  });
+
+  it("Confirm sending another photo when already checked in deletes it, while resending the check-in's own photo keeps it", async () => {
+    const w = await openWorld();
+    const m = await w.join();
+    const first = await w.upload(m);
+    expect(accepted(await w.photo(m, first))).toBe(true);
+
+    const second = await w.upload(m);
+    expect((await w.photo(m, second)).data?.outcome).toBe("already");
+    expect(await kept(w, second)).toBe(false);
+
+    expect((await w.photo(m, first)).data?.outcome).toBe("already");
+    expect(await kept(w, first)).toBe(true);
+    expect(await w.rows()).toHaveLength(1);
+  });
+
+  it("Confirm a photo sent after check-in has closed, or by someone who isn't signed up, is deleted", async () => {
+    const w = await openWorld();
+    const stranger = { memberId: (await w.member()).id };
+    const unwanted = await w.upload(stranger);
+    expect((await w.photo(stranger, unwanted)).data?.outcome).toBe(
+      "not-signed-up",
+    );
+    expect(await kept(w, unwanted)).toBe(false);
+
+    const m = await w.join();
+    const late = await w.upload(m);
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T15:30:00Z`),
+    );
+    expect((await w.photo(m, late)).data?.outcome).toBe("closed");
+    expect(await kept(w, late)).toBe(false);
+    expect(await w.rows()).toEqual([]);
+  });
+});
+
+describe("Who may check in with a photo without being signed up", () => {
+  /** Walk-ins on, an account type, and members inside and outside it. */
+  async function audienceWorld() {
+    const w = await openWorld();
+    expect((await w.save({ withoutSignUp: true })).ok).toBe(true);
+    const type = await w.insert(w.s.accountTypes, { name: "Pledges only" });
+    const only = { accountTypeIds: [type.id] };
+    const member = async (inside: boolean) => {
+      const { id } = await w.member();
+      if (inside) {
+        const [term] = await w.db.select().from(w.s.terms);
+        await w.insert(w.s.memberAccountTypes, {
+          memberId: id,
+          termId: term.id,
+          accountTypeId: type.id,
+        });
+      }
+      return { memberId: id };
+    };
+    const send = async (who: { memberId: string }, id: string) =>
+      w.photo(who, await w.upload(who, { id }), id);
+    const signedUp = async (id: string) => (await w.get(id)).signedUpIds;
+    return { ...w, only, person: member, send, signedUp };
+  }
+
+  it("Confirm with walk-ins on, a member who can see the event but not sign up is told they're not signed up and isn't added", async () => {
+    const w = await audienceWorld();
+    const id = await w.event({ whoCanSignUp: w.only });
+    const outside = await w.person(false);
+    const r = await w.send(outside, id);
+    expect(r.data?.outcome, messages(r)).toBe("not-signed-up");
+    expect(await w.signedUp(id)).not.toContain(outside.memberId);
+    expect(await w.rows(id)).toEqual([]);
+
+    // One who may sign up is added and checked in.
+    const inside = await w.person(true);
+    expect((await w.send(inside, id)).data?.outcome).toBe("added");
+    expect(await w.signedUp(id)).toContain(inside.memberId);
+  });
+
+  it("Confirm with walk-ins on, a member who can't see the event gets not found and isn't added", async () => {
+    const w = await audienceWorld();
+    const id = await w.event({ whoCanSee: w.only });
+    const outside = await w.person(false);
+    expect(await w.send(outside, id)).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    expect(await w.signedUp(id)).not.toContain(outside.memberId);
+    expect(await w.rows(id)).toEqual([]);
+  });
+
+  it("Confirm a member already on the sign-up list may send a photo even when outside who can sign up", async () => {
+    const w = await audienceWorld();
+    const id = await w.event({ whoCanSignUp: w.only });
+    const listed = await w.join(id);
+    expect(accepted(await w.send(listed, id))).toBe(true);
+    expect(await w.rows(id)).toHaveLength(1);
+  });
+});
