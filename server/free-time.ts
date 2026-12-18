@@ -150,13 +150,6 @@ export type FreeTimeAnswer = {
 };
 
 /**
- * How many of the chosen people are free in each half hour of a week, from
- * those who connected Google Calendar. Reads only what HQ
- * kept, never Google, and returns counts: no member and no event. Needs
- * `findsFreeTime` and the `calendar-reading` switch. A connected member
- * whose busy times haven't been read yet counts as free.
- */
-/**
  * Whether they look for free time: Edit all calendars, or a calendar's
  * editors while events, which that edit access belongs to, is on.
  */
@@ -168,6 +161,13 @@ export async function findsFreeTime(
   return editsACalendar(access) && (await isOn(db, "events", access));
 }
 
+/**
+ * How many of the chosen people are free in each half hour of a week, from
+ * those who connected Google Calendar. Reads only what HQ
+ * kept, never Google, and returns counts: no member and no event. Needs
+ * `findsFreeTime` and the `calendar-reading` switch. A connected member
+ * whose busy times haven't been read yet counts as free.
+ */
 export async function getFreeTime(
   db: Database,
   actor: Actor | null,
