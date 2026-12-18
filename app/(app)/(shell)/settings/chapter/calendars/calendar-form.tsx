@@ -40,7 +40,7 @@ type Change = {
 };
 type Deleting = {
   eventCount: number;
-  events: { id: string; title: string; startsAt: Date }[];
+  next: { id: string; title: string; startsAt: Date }[];
   everyEventHasRequirement: boolean;
 };
 
@@ -302,7 +302,6 @@ export function CalendarForm({
           ? "Choose which account types. Types that build on them are included."
           : "Any mix of groups, positions, account types and single members.";
 
-  const soon = deleting?.events.filter((e) => e.startsAt >= new Date()) ?? [];
   const day = (d: Date) => format(new TZDate(d, timeZone), "EEE, MMM d");
   const losing = change?.lose ?? [];
 
@@ -527,9 +526,9 @@ export function CalendarForm({
         >
           {deleting && deleting.eventCount > 0 && (
             <div className="flex flex-col gap-3">
-              {soon.length > 0 && (
+              {deleting.next.length > 0 && (
                 <ul className="overflow-hidden rounded-md border border-border-default">
-                  {soon.slice(0, 5).map((e) => (
+                  {deleting.next.map((e) => (
                     <li
                       key={e.id}
                       className="border-border-muted px-4 py-2 not-first:border-t"
@@ -537,9 +536,9 @@ export function CalendarForm({
                       {e.title} · {day(e.startsAt)}
                     </li>
                   ))}
-                  {deleting.eventCount > Math.min(soon.length, 5) && (
+                  {deleting.eventCount > deleting.next.length && (
                     <li className="border-t border-border-muted px-4 py-2 text-fg-muted">
-                      and {deleting.eventCount - Math.min(soon.length, 5)} more
+                      and {deleting.eventCount - deleting.next.length} more
                     </li>
                   )}
                 </ul>

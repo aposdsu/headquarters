@@ -368,7 +368,8 @@ async function everyHasRequirement(db: Database, eventIds: string[]) {
 
 /**
  * What deleting a calendar changes, for its confirmation: the events on it,
- * and whether each can go back to its main requirement's calendar.
+ * the next five of them, and whether each can go back to its main
+ * requirement's calendar.
  */
 export const describeCalendarDelete = defineRead({
   input: z.object({ id: z.uuid() }),
@@ -381,6 +382,7 @@ export const describeCalendarDelete = defineRead({
       name: calendar.name,
       eventCount: on.length,
       events: on,
+      next: on.filter((e) => e.startsAt >= now()).slice(0, 5),
       everyEventHasRequirement: await everyHasRequirement(
         db,
         on.map((e) => e.id),
