@@ -2,8 +2,10 @@
 
 import { Check, Clock, Ellipsis } from "lucide-react";
 import Link from "next/link";
+import { Dialog as RadixDialog } from "radix-ui";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { FullSizeImage } from "@/components/full-size-image";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -52,6 +54,7 @@ export type Row = {
   photoUrl: string | null;
   happened: string;
   checkedIn: boolean;
+  checkInPhotoUrl: string | null;
   decision: Decision | null;
   amounts: Record<string, number> | null;
   drove: boolean;
@@ -451,6 +454,32 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
 }
 
 /** The confirmation's box of what it affects. */
+/** The photo someone checked in with: a small one that opens it full size. */
+function CheckInPhoto({ row, className }: { row: Row; className?: string }) {
+  if (!row.checkInPhotoUrl) return null;
+  // Placeholder copy, not yet worded by the designer.
+  const label = `View ${row.name}'s photo`;
+  return (
+    <RadixDialog.Root>
+      <RadixDialog.Trigger
+        aria-label={label}
+        className={cn(
+          "block size-10 shrink-0 overflow-hidden rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted",
+          className,
+        )}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage link */}
+        <img
+          src={row.checkInPhotoUrl}
+          alt=""
+          className="size-full object-cover"
+        />
+      </RadixDialog.Trigger>
+      <FullSizeImage url={row.checkInPhotoUrl} description={label} />
+    </RadixDialog.Root>
+  );
+}
+
 function Affected({ lines }: { lines: string[] }) {
   return (
     <ul className="overflow-hidden rounded-md border border-border-default">
@@ -648,6 +677,7 @@ function Attendance({
                     <span className={cn("block text-fg-muted", TYPE.small)}>
                       {row.happened}
                     </span>
+                    <CheckInPhoto row={row} className="mt-1" />
                     {lines(row)}
                   </div>
                   <span className="md:hidden">{more(row)}</span>
@@ -690,7 +720,12 @@ function Attendance({
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-2 text-fg-muted">{row.happened}</td>
+                  <td className="px-4 py-2 text-fg-muted">
+                    <span className="flex items-center gap-2">
+                      {row.happened}
+                      <CheckInPhoto row={row} />
+                    </span>
+                  </td>
                   <td className="px-4 py-2 tabular-nums">
                     {creditWords(
                       amountsFor(row, attending),
