@@ -96,6 +96,16 @@ async function open(page: Page, address = PAGE) {
   await expect(box(page, MOVED, "Push")).toBeVisible();
 }
 
+/**
+ * Opens the page again from the top. A reload keeps the scroll position, and a
+ * row left partly under the sticky header and app bar when the page loads has
+ * checkboxes the accessibility check measures as too small.
+ */
+async function reopen(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await open(page);
+}
+
 async function choices(member: Member) {
   const { loadChoices } =
     await import("../../server/notifications/preferences.ts");
@@ -246,7 +256,7 @@ test("Confirm turning This week's events off is saved and stays off after a relo
     .poll(async () => (await choices(m))["weekly-events"])
     .toEqual({ push: false, email: false });
 
-  await page.reload();
+  await reopen(page);
   await expect(weeklyEmail(page)).not.toBeChecked();
   await expect(box(page, MOVED, "Email")).toBeChecked();
 
@@ -282,7 +292,7 @@ test("Confirm push and email can be turned off for cancellations and money and o
     })
     .toEqual([off, off, off, { push: false, email: true }]);
 
-  await page.reload();
+  await reopen(page);
   for (const kind of [CANCELLED, DELETED, DUES]) {
     await expect(box(page, kind, "Push")).not.toBeChecked();
     await expect(box(page, kind, "Email")).not.toBeChecked();
