@@ -46,7 +46,7 @@ function theMigration() {
       sql: readFileSync(path.join(migrations, file), "utf8"),
     }))
     .filter(({ sql }) =>
-      /delete\s+from\s+"?role_permissions"?[^;]*create-events/is.test(sql),
+      /delete\s+from\s+"?role_permissions"?[^;]*create-events/i.test(sql),
     );
   expect(
     found.map((f) => f.file),

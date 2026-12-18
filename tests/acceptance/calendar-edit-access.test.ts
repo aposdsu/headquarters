@@ -166,7 +166,7 @@ async function world() {
       .where(eq(s.calendars.requirementId, service))
   )[0] as { id: string };
 
-  const editorOf = (calendarId: string, who: Record<string, string>) =>
+  const editorOf = (calendarId: string, who: Who) =>
     insert(s.calendarEditors, { calendarId, ...who });
   const editorRows = async (calendarId: string) =>
     (
@@ -188,7 +188,7 @@ async function world() {
         ),
       )
       .sort();
-  const keys = (...editors: Record<string, string>[]) =>
+  const keys = (...editors: Who[]) =>
     editors.map((e) => JSON.stringify(e)).sort();
 
   const base = (over: Record<string, unknown> = {}) => ({
@@ -283,6 +283,10 @@ async function world() {
 type World = Awaited<ReturnType<typeof world>>;
 
 /** A member the editor row of this kind reaches, and the row. */
+type Who = Partial<
+  Record<"roleId" | "positionId" | "groupId" | "memberId", string>
+>;
+
 async function reachedBy(w: World, kind: string) {
   const m = await w.member();
   if (kind === "position") {
