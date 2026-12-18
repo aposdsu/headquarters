@@ -295,9 +295,10 @@ export async function loadFormData(
   const findTime =
     reading && can(access, "create-events") ? { firstWeek, lastWeek } : null;
 
-  // Linking needs the event saved first, so only the edit form has it.
+  // Linking needs the event saved first, so only the edit form has it; a
+  // cancelled event is no longer a part of anything.
   const linked =
-    event && (await isOn(db, "linked-events", access))
+    event && !event.cancelled && (await isOn(db, "linked-events", access))
       ? {
           here: {
             id: event.id,
