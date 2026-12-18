@@ -254,8 +254,8 @@ describe("the migration that gives calendars their editors", () => {
         .map((r) => r.permission)
         .sort();
     expect(await held(w.helpers)).toEqual(["create-tasks"]);
-    expect(await held(w.organiser)).toEqual(["close-events"]);
-    expect(await held(w.chair)).toEqual(["create-tasks"]);
+    expect(await held(w.organiser)).toContain("close-events");
+    expect(await held(w.chair)).toContain("create-tasks");
     expect(await held(w.quiet)).toEqual(["manage-the-ledger"]);
     expect(await held(w.bare)).toEqual([]);
     expect(

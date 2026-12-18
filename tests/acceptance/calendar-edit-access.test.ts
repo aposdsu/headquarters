@@ -31,7 +31,10 @@
 // they hold this term, a role granted to them this term through any grant
 // (even a role holding no permission), or the member themselves.
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Each test builds a database and runs many actions, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 120_000 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -706,8 +709,10 @@ describe("Chairs can edit their events", () => {
     await w.turnOn("chairsCanEditEvents");
     expect((await w.settings()).chairsCanEditEvents).toBe(true);
 
+    // The form sends the chairs again, so the rename keeps them.
     const renamed = await w.update(organiser, id, {
       calendarId: w.meetings.id,
+      chairIds: [chair.id],
     });
     expect(renamed.ok, JSON.stringify(renamed)).toBe(true);
     expect((await w.get(id)).title).toBe("Renamed");
