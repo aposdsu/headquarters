@@ -2,7 +2,11 @@ import Link from "next/link";
 import { StatusLabel } from "@/components/ui/status-label";
 import { ACCOUNT_STEPS, type Transition } from "@/server/transitions";
 import { Box } from "../../../parts";
-import { completeWords, sideLine } from "../../../../tasks/[id]/transition";
+import {
+  completeWords,
+  sideLine,
+  sides,
+} from "../../../../tasks/[id]/transition";
 import { CompleteForThem } from "../../../../tasks/[id]/transition-parts";
 
 // A position's transition to next term, on its page: where it stands, a link
@@ -30,8 +34,10 @@ export function TransitionBox({
   const rows = [
     h.position.accountEmail &&
       `Account steps · ${ACCOUNT_STEPS.filter((s) => h.steps[s]).length} of ${ACCOUNT_STEPS.length} done`,
-    `Outgoing · ${lower(sideLine(h, "outgoing", timeZone).text)}`,
-    `Incoming · ${lower(sideLine(h, "incoming", timeZone).text)}`,
+    ...sides(h).map(
+      (s) =>
+        `${s === "outgoing" ? "Outgoing" : "Incoming"} · ${lower(sideLine(h, s, timeZone).text)}`,
+    ),
   ].filter((r): r is string => Boolean(r));
   const open = h.state !== "done" && h.state !== "closed";
   return (

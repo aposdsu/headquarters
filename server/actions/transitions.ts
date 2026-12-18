@@ -137,9 +137,13 @@ export const tickOffTransition = defineAction({
       step: side,
       doneByMemberId: actor.memberId,
     });
-    const other = side === "incoming" ? "outgoing" : "incoming";
+    // With nobody leaving, the incoming side's tick is all it needs.
+    const otherDone =
+      side === "incoming"
+        ? h.done.has("outgoing") || h.people.outgoing.length === 0
+        : h.done.has("incoming");
     const finished =
-      h.done.has(other) && (await finishTransition(tx, h, actor.memberId));
+      otherDone && (await finishTransition(tx, h, actor.memberId));
     return { ...named(h), ticked: true, finished };
   },
   audit: (_input, r) =>

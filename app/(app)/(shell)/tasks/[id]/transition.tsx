@@ -81,7 +81,10 @@ export function doneLine(h: Transition): string {
 
 /** The confirmation for completing a transition without the side that hasn't ticked. */
 export function completeWords(h: Transition) {
-  const without = h.steps.outgoing ? h.people.incoming : h.outgoingSide;
+  const without =
+    h.steps.outgoing || h.people.outgoing.length === 0
+      ? h.people.incoming
+      : h.people.outgoing;
   const outgoing = namesOf(h.people.outgoing);
   const incoming = namesOf(h.people.incoming);
   const gets = `${andList(incoming)} ${incoming.length === 1 ? "gets" : "get"}`;
@@ -102,13 +105,17 @@ export function completeWords(h: Transition) {
 const sideIn = (h: Transition, memberId: string): Side | null =>
   h.people.incoming.some((p) => p.id === memberId)
     ? "incoming"
-    : h.outgoingSide.some((p) => p.id === memberId)
+    : h.people.outgoing.some((p) => p.id === memberId)
       ? "outgoing"
       : null;
 
+/** The sides that tick it off: no outgoing one when nobody leaves. */
+export const sides = (h: Transition): Side[] =>
+  h.people.outgoing.length ? ["outgoing", "incoming"] : ["incoming"];
+
 /** "Waiting for Maya Chen or Ethan Nguyen": whoever can tick off that side. */
 const waitingFor = (h: Transition, side: Side) =>
-  `Waiting for ${orList(namesOf(side === "incoming" ? h.people.incoming : h.outgoingSide))}`;
+  `Waiting for ${orList(namesOf(side === "incoming" ? h.people.incoming : h.people.outgoing))}`;
 
 /**
  * What's next for this member, after the due date on the task's row: "You
@@ -267,7 +274,7 @@ export function TransitionTask({
             </Box>
           )}
           <Box title="Hand it over">
-            {(["outgoing", "incoming"] as const).map((s) => {
+            {sides(h).map((s) => {
               const line = sideLine(h, s, timeZone);
               return (
                 <li

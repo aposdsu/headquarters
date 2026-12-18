@@ -40,8 +40,8 @@ import { createTestDb } from "../support/db.ts";
 // A position's transition around the edges the acceptance tests leave: the
 // last person who can change permissions handing over, holders changing after
 // it starts (from the position's page, the officer table or removing someone
-// from the chapter), the position account moving with it, a position whose
-// holders all stay on, and the task actions every other task uses.
+// from the chapter), the position account moving with it, a position nobody
+// leaves, and the task actions every other task uses.
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let ids: {
@@ -250,19 +250,22 @@ it("starts one from Assign positions too, and only once", async () => {
   expect(rows[0].fromTermId).toBe(ids.now);
 });
 
-it("lets a holder who stays on tick off the outgoing side when nobody else is leaving", async () => {
+it("finishes on the incoming tick alone when nobody leaves, and a holder who stays ticks off neither side", async () => {
   await t.db
     .insert(positionHolders)
     .values({ positionId: ids.position, memberId: ids.maya, termId: ids.next });
   const transition = await start();
-  const ticked = await tickOffTransition(t.db, as(ids.maya), {
-    transitionId: transition.id,
+  const input = { transitionId: transition.id };
+  expect(await tickOffTransition(t.db, as(ids.maya), input)).toEqual({
+    ok: false,
+    error: "forbidden",
   });
-  expect(ticked.ok).toBe(true);
-  const steps = await t.db.select().from(positionTransitionSteps);
-  expect(steps.map((s) => [s.step, s.doneByMemberId])).toEqual([
-    ["outgoing", ids.maya],
-  ]);
+
+  expect((await tickOffTransition(t.db, as(ids.grace), input)).ok).toBe(true);
+  const [row] = await t.db.select().from(positionTransitions);
+  expect(row.completedAt).not.toBeNull();
+  const access = await loadAccess(t.db, ids.maya);
+  expect(access.positionIds).toEqual([ids.position]);
 });
 
 it("keeps the task actions every other task uses off a transition's task", async () => {

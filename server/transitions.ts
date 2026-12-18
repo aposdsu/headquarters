@@ -101,16 +101,12 @@ async function peopleIn(
 }
 
 /**
- * Who ticks off the outgoing side: the outgoing holders, or when everyone
- * holding it now stays on, those who stay.
+ * Which side of a transition this member ticks off, if either. Someone
+ * holding the position in both terms keeps it and ticks off neither.
  */
-const outgoingSide = (p: People) =>
-  p.outgoing.length ? p.outgoing : p.staying;
-
-/** Which side of a transition this member ticks off, if either. */
 export function sideOf(people: People, memberId: string): Side | null {
   if (people.incoming.includes(memberId)) return "incoming";
-  return outgoingSide(people).includes(memberId) ? "outgoing" : null;
+  return people.outgoing.includes(memberId) ? "outgoing" : null;
 }
 
 /**
@@ -383,8 +379,6 @@ export type Transition = {
     incoming: MemberName[];
     staying: MemberName[];
   };
-  /** Who ticks off the outgoing side. */
-  outgoingSide: MemberName[];
   /** Each step done, with who did it and when. */
   steps: Partial<Record<Step, { by: MemberName | null; at: Date }>>;
   completedAt: Date | null;
@@ -463,7 +457,6 @@ export async function loadTransition(
       incoming: named(people.incoming),
       staying: named(people.staying),
     },
-    outgoingSide: named(outgoingSide(people)),
     steps: Object.fromEntries(
       [...done].map(([step, d]) => [
         step,

@@ -27,7 +27,6 @@ function handOver(
     from: term,
     to: term,
     people: { outgoing: [maya, ethan], incoming: [grace], staying: [keeper] },
-    outgoingSide: [maya, ethan],
     steps,
     completedAt: null,
     completedBy: null,
