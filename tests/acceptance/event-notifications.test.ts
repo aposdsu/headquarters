@@ -711,6 +711,53 @@ describe(
       ).toHaveLength(2);
     });
 
+    it("Confirm reopening one part of a closed linked set tells a member who held the set's linked credit once, with the credit of both parts added together, and tells a member who never had it nothing", async () => {
+      const w = await world();
+      await w.insert(w.s.featureSwitches, {
+        name: "linked-events",
+        state: "everyone",
+      });
+      await w.clearSwitches();
+      const [kept, rejected] = [await w.member(), await w.member()];
+      const credit = (hours: string) => ({
+        attendCredit: [{ requirementId: w.service, credit: hours }],
+      });
+      const first = await w.create(credit("1h"));
+      const second = await w.create(credit("2h"));
+      const linked = await w.events.linkEvents(w.db, w.as(w.organiser), {
+        eventIds: [first, second],
+        name: "Beach weekend",
+      });
+      expect(linked.ok, JSON.stringify(linked)).toBe(true);
+      w.clock.pinClock(w.at("2027-03-02T20:00"));
+      for (const id of [first, second]) {
+        await w.signUp(id, kept, rejected);
+        await w.decide(w.organiser, id, [
+          [kept, "approved"],
+          [rejected, "rejected"],
+        ]);
+        await w.close(w.organiser, id);
+      }
+      await w.deliver();
+      const held = (await w.db.select().from(w.s.credits)).filter(
+        (c: any) => c.memberId === kept.id && c.source === "linked",
+      );
+      expect(held).toHaveLength(2);
+
+      w.clock.pinClock(w.at("2027-03-03T09:00"));
+      await w.reopen(w.organiser, first);
+      await w.deliver();
+      const [removed, ...more] = ofKind(
+        await w.notificationsOf(kept),
+        "credit-removed",
+      );
+      expect(more).toEqual([]);
+      expect(sentence(removed)).toContain("Service 3h");
+      expect(
+        ofKind(await w.notificationsOf(rejected), "credit-removed"),
+      ).toEqual([]);
+    });
+
     it("Confirm credit added or removed by hand tells the member who it is for, once", async () => {
       const w = await world();
       const officer = await w.granted("add-credit-by-hand", "Priya Raman");
