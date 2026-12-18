@@ -196,3 +196,22 @@ export const removeField = async (input: unknown) =>
 export async function saveCheckIn(input: unknown) {
   return saveCheckInSettings(getDb(), await getRequestActor(), input);
 }
+
+/**
+ * Saves the chapter's Events settings. changeChapterSettings isn't behind
+ * the events switch, so this screen's save checks it itself, and passes on
+ * only this screen's settings.
+ */
+export async function saveEvents(input: unknown) {
+  const db = getDb();
+  const actor = await getRequestActor();
+  if (
+    actor &&
+    !(await isOn(db, "events", await loadAccess(db, actor.memberId)))
+  )
+    return { ok: false, error: "not-found" } as const;
+  const { closeNeedsApproval } = (input ?? {}) as Record<string, unknown>;
+  const result = await changeChapterSettings(db, actor, { closeNeedsApproval });
+  if (result.ok) refresh();
+  return result;
+}

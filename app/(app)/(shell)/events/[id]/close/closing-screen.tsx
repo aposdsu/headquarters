@@ -1,0 +1,833 @@
+"use client";
+
+import { Check, Clock, Ellipsis } from "lucide-react";
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { MemberAvatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { CheckboxRow } from "@/components/ui/checkbox";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Field, fieldClass } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
+import { Counter } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { StatusLabel } from "@/components/ui/status-label";
+import { TYPE } from "@/components/ui/type";
+import {
+  amountWords,
+  creditWords,
+  extraLine,
+  type CreditFor,
+} from "@/lib/closing-words";
+import { readAmount } from "@/lib/targets";
+import { cn, within15s } from "@/lib/utils";
+import type {
+  CloseState,
+  ClosingCredit,
+  ClosingRequirement,
+  Decision,
+} from "@/server/closing";
+import { Page } from "../../../../_shell/page-frame";
+import { approve, close, decide } from "./actions";
+import { ReopenEvent } from "./reopen-event";
+
+// The Close event page: one list of everyone signed up or checked in, each
+// approved, rejected or excused (saved as the closer goes), with their
+// credit changed where it should differ, then Close event. A close waiting
+// for a second approval shows here read-only, with Approve for whoever can
+// give it.
+
+export type Row = {
+  memberId: string;
+  name: string;
+  initials: string;
+  photoUrl: string | null;
+  happened: string;
+  checkedIn: boolean;
+  decision: Decision | null;
+  amounts: Record<string, number> | null;
+  drove: boolean;
+  offeredToDrive: boolean;
+  chairCredit: CreditFor[];
+};
+
+export type ClosingData = {
+  eventId: string;
+  title: string;
+  state: CloseState;
+  /** "Sat, Mar 20 · Credit: Service 3h, Fellowship 1". */
+  dateLine: string;
+  /** "Closed Sat, Mar 13 by Priya Raman", and who approved it. */
+  closedLine: string | null;
+  closedBy: { name: string; day: string } | null;
+  /** Members with credit from the close, for reopening's warning. */
+  credited: number;
+  /** Whether closing now waits for a second approval. */
+  needsApproval: boolean;
+  canClose: boolean;
+  canApprove: boolean;
+  credits: ClosingCredit[];
+  mainRequirementId: string | null;
+  requirements: ClosingRequirement[];
+  rows: Row[];
+};
+
+const DECISION_OPTIONS = [
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+  { value: "excused", label: "Excused" },
+] as const;
+
+type Result =
+  | { ok: true }
+  | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+
+/** The refusal's own words, or a generic failure. */
+function failed(result: Result | null, fallback: string) {
+  toast.error(
+    (result && !result.ok && result.fieldErrors?.[""]?.[0]) || fallback,
+  );
+}
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+export function ClosingScreen({ data }: { data: ClosingData }) {
+  const [rows, setRows] = useState(data.rows);
+  const [changing, setChanging] = useState<Row | null>(null);
+  const [asking, setAsking] = useState<"close" | "approve" | null>(null);
+  const [busy, setBusy] = useState<"close" | "approve" | null>(null);
+  const editable = data.state === "open" && data.canClose;
+  const attending = data.credits.filter((c) => c.kind === "attending");
+  const driving = data.credits.filter((c) => c.kind === "driving");
+  const undecided = rows.filter((r) => !r.decision).length;
+  const count = (d: Decision) => rows.filter((r) => r.decision === d).length;
+
+  /** Saves people's decisions, showing them at once and putting them back if saving fails. */
+  async function save(changed: Row[]) {
+    const before = rows;
+    const byId = new Map(changed.map((r) => [r.memberId, r]));
+    setRows((all) => all.map((r) => byId.get(r.memberId) ?? r));
+    let result: Result | null = null;
+    try {
+      result = await within15s(
+        decide({
+          eventId: data.eventId,
+          decisions: changed.map((r) => ({
+            memberId: r.memberId,
+            // A tick or a credit change before any decision approves them.
+            decision: r.decision ?? "approved",
+            amounts: r.amounts,
+            drove: r.drove,
+          })),
+        }),
+      );
+    } catch {
+      // A dropped or slow request: trying again is safe.
+    }
+    if (result?.ok) return true;
+    setRows(before);
+    // Placeholder copy, not yet worded by the designer.
+    failed(result, "Couldn't save that. Check your connection and try again.");
+    return false;
+  }
+
+  async function act(
+    which: "close" | "approve",
+    action: (input: { eventId: string }) => Promise<Result>,
+    done: string,
+    fallback: string,
+  ) {
+    if (busy) return;
+    setBusy(which);
+    let result: Result | null = null;
+    try {
+      result = await within15s(action({ eventId: data.eventId }));
+    } catch {
+      // A dropped or slow request: the page says where it stands on reload.
+    }
+    setBusy(null);
+    setAsking(null);
+    if (result?.ok) toast.success(done);
+    else failed(result, fallback);
+  }
+
+  const approveEveryone = () => {
+    const checkedIn = rows.filter(
+      (r) => r.checkedIn && r.decision !== "approved",
+    );
+    if (checkedIn.length)
+      void save(checkedIn.map((r) => ({ ...r, decision: "approved" })));
+  };
+
+  const closeButton = (bar: boolean) => (
+    <Button
+      variant="primary"
+      size={bar ? "bar" : "control"}
+      onClick={() => setAsking("close")}
+      busy={busy === "close"}
+      className={bar ? "flex-1 md:flex-none" : undefined}
+    >
+      Close event
+    </Button>
+  );
+  const approveButtons = (bar: boolean) => (
+    <>
+      {data.canClose && (
+        <ReopenEvent
+          eventId={data.eventId}
+          closed={false}
+          credited={0}
+          sendBack
+          size={bar ? "bar" : "control"}
+        />
+      )}
+      <Button
+        variant="primary"
+        size={bar ? "bar" : "control"}
+        onClick={() => setAsking("approve")}
+        busy={busy === "approve"}
+        className={bar ? "flex-1" : undefined}
+      >
+        {busy === "approve" ? "Approving…" : "Approve"}
+      </Button>
+    </>
+  );
+  const waitingLine = (
+    <span className="flex items-center gap-2 font-semibold">
+      <Clock aria-hidden className="size-4 text-attention-fg" />
+      Waiting for approval
+    </span>
+  );
+
+  // Where the page's main action sits: right of the title on desktop, the
+  // sticky bar on phones and tablets.
+  let header: ReactNode = null;
+  let bar: ReactNode = null;
+  if (data.state === "open" && editable) {
+    const left =
+      undecided > 0
+        ? `${plural(undecided, "person has", "people have")} no decision yet.`
+        : null;
+    header = (
+      <div className="flex flex-col items-end gap-1">
+        {closeButton(false)}
+        {left && (
+          <span className={cn("text-fg-muted", TYPE.small)}>{left}</span>
+        )}
+      </div>
+    );
+    bar = closeButton(true);
+  } else if (data.state === "waiting" && data.canApprove) {
+    header = <div className="flex gap-2">{approveButtons(false)}</div>;
+    bar = approveButtons(true);
+  } else if (data.state === "waiting") {
+    header = (
+      <div className="flex max-w-[360px] flex-col items-end gap-1 text-right">
+        {waitingLine}
+        {data.closedBy && (
+          <span className={cn("text-fg-muted", TYPE.small)}>
+            {`Closed ${data.closedBy.day} by ${data.closedBy.name}. The organiser or anyone else who can close events approves it.`}
+          </span>
+        )}
+      </div>
+    );
+    bar = waitingLine;
+  } else if (data.state === "closed") {
+    header = (
+      <div className="flex flex-col items-end gap-1 text-right">
+        <StatusLabel variant="done">Closed</StatusLabel>
+        {data.closedLine && (
+          <span className={cn("text-fg-muted", TYPE.small)}>
+            {data.closedLine}
+          </span>
+        )}
+      </div>
+    );
+    bar = (
+      <span className="flex min-w-0 items-center gap-2">
+        <StatusLabel variant="done">Closed</StatusLabel>
+        {data.closedLine && (
+          <span className={cn("truncate text-fg-muted", TYPE.small)}>
+            {data.closedLine}
+          </span>
+        )}
+      </span>
+    );
+  }
+  // Reopening takes credit back, so it never takes the main place: a
+  // danger button under the list, except for an approver, whose Reopen…
+  // sits beside Approve since nothing has been given yet.
+  const reopenBelow =
+    data.canClose && data.state !== "open" && !data.canApprove;
+
+  return (
+    <Page
+      title="Close event"
+      width="list"
+      backLabel={data.title}
+      actions={header && <div className="hidden lg:block">{header}</div>}
+      sub={
+        <>
+          {data.state !== "open" && (
+            <span className="mb-1 block">
+              {data.state === "waiting" ? (
+                <StatusLabel variant="attention">
+                  Waiting for approval
+                </StatusLabel>
+              ) : (
+                <StatusLabel variant="done">Closed</StatusLabel>
+              )}
+            </span>
+          )}
+          {data.dateLine}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-6">
+        {data.state === "waiting" && data.canApprove && data.closedBy && (
+          <Flash variant="info">
+            <span className="block">
+              <strong className="font-semibold">{data.closedBy.name}</strong>{" "}
+              closed this event on {data.closedBy.day}.
+            </span>
+            <span className="block">
+              Check the decisions, then approve it. Members get their hours and
+              credit when you do.
+            </span>
+          </Flash>
+        )}
+        <Attendance
+          rows={rows}
+          editable={editable}
+          undecided={undecided}
+          attending={attending}
+          driving={driving}
+          data={data}
+          onDecide={(row, decision) => void save([{ ...row, decision }])}
+          onDrove={(row, drove) => void save([{ ...row, drove }])}
+          onChangeCredit={setChanging}
+          onApproveEveryone={approveEveryone}
+        />
+        {reopenBelow && (
+          <div>
+            <ReopenEvent
+              eventId={data.eventId}
+              closed={data.state === "closed"}
+              credited={data.credited}
+            />
+          </div>
+        )}
+      </div>
+      {bar && (
+        <>
+          <div aria-hidden className="h-[69px] lg:hidden" />
+          <div
+            data-bottom-bar
+            className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:hidden"
+          >
+            {bar}
+          </div>
+        </>
+      )}
+      {changing && (
+        <ChangeCredit
+          row={changing}
+          title={data.title}
+          attending={attending}
+          requirements={data.requirements}
+          onClose={() => setChanging(null)}
+          onSave={async (amounts) => {
+            const ok = await save([{ ...changing, amounts }]);
+            if (ok) {
+              setChanging(null);
+              toast.success("Credit changed.");
+            }
+          }}
+        />
+      )}
+      <Dialog
+        open={asking === "close"}
+        onOpenChange={(open) => !open && setAsking(null)}
+      >
+        <DialogContent
+          // Placeholder copy, not yet worded by the designer, except the
+          // counts and the sentence about the second approval.
+          title="Close this event?"
+          description={
+            data.needsApproval
+              ? "Members get their hours and credit once someone else approves it: the organiser, or anyone who can close events."
+              : "Everyone approved gets their hours and credit now."
+          }
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                busy={busy === "close"}
+                onClick={() =>
+                  void act(
+                    "close",
+                    close,
+                    data.needsApproval
+                      ? "Closed. It's waiting for approval."
+                      : // Placeholder copy, not yet worded by the designer.
+                        "Closed.",
+                    // Placeholder copy, not yet worded by the designer.
+                    "Couldn't close the event. Check your connection and try again.",
+                  )
+                }
+              >
+                Close event
+              </Button>
+            </>
+          }
+        >
+          <Affected
+            lines={[
+              `${count("approved")} approved, ${count("rejected")} rejected, ${count("excused")} excused`,
+              ...(undecided > 0
+                ? [
+                    `${plural(undecided, "person has", "people have")} no decision yet.`,
+                  ]
+                : []),
+            ]}
+          />
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={asking === "approve"}
+        onOpenChange={(open) => !open && setAsking(null)}
+      >
+        <DialogContent
+          title="Approve this close?"
+          description={`${plural(count("approved"), "member gets their", "members get their")} hours and credit, and ${count("approved") === 1 ? "is" : "are"} told. ${count("rejected")} rejected and ${count("excused")} excused are told too.`}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                busy={busy === "approve"}
+                onClick={() =>
+                  void act(
+                    "approve",
+                    approve,
+                    "Approved. Members have their credit.",
+                    // Placeholder copy, not yet worded by the designer.
+                    "Couldn't approve it. Check your connection and try again.",
+                  )
+                }
+              >
+                Approve
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
+    </Page>
+  );
+}
+
+/** The confirmation's box of what it affects. */
+function Affected({ lines }: { lines: string[] }) {
+  return (
+    <ul className="overflow-hidden rounded-md border border-border-default">
+      {lines.map((line) => (
+        <li
+          key={line}
+          className="border-t border-border-muted px-4 py-2 first:border-0"
+        >
+          {line}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A person's attending amounts: the closer's own where they changed them. */
+function amountsFor(row: Row, attending: ClosingCredit[]): CreditFor[] {
+  return attending.map((c) => ({
+    requirementId: c.requirementId,
+    amount: row.amounts?.[c.key] ?? c.amount,
+  }));
+}
+
+function Attendance({
+  rows,
+  editable,
+  undecided,
+  attending,
+  driving,
+  data,
+  onDecide,
+  onDrove,
+  onChangeCredit,
+  onApproveEveryone,
+}: {
+  rows: Row[];
+  editable: boolean;
+  undecided: number;
+  attending: ClosingCredit[];
+  driving: ClosingCredit[];
+  data: ClosingData;
+  onDecide: (row: Row, decision: Decision) => void;
+  onDrove: (row: Row, drove: boolean) => void;
+  onChangeCredit: (row: Row) => void;
+  onApproveEveryone: () => void;
+}) {
+  const anyCheckedIn = rows.some((r) => r.checkedIn);
+  const approveAll = (className: string, size: "control" | "small") =>
+    editable &&
+    anyCheckedIn && (
+      <Button size={size} onClick={onApproveEveryone} className={className}>
+        <Check aria-hidden />
+        Approve everyone who checked in
+      </Button>
+    );
+
+  /** What changed and what's extra, under the person's name. */
+  const lines = (row: Row) => {
+    const changed =
+      row.amounts &&
+      attending.some((c) => row.amounts?.[c.key] !== undefined) &&
+      creditWords(
+        attending
+          .filter(
+            (c) =>
+              row.amounts?.[c.key] !== undefined &&
+              row.amounts[c.key] !== c.amount,
+          )
+          .map((c) => ({
+            requirementId: c.requirementId,
+            amount: row.amounts![c.key]!,
+          })),
+        data.requirements,
+      );
+    const chair = extraLine(
+      "Chair",
+      row.chairCredit,
+      data.mainRequirementId,
+      data.requirements,
+    );
+    const drove = extraLine(
+      "Drove",
+      driving.map((c) => ({
+        requirementId: c.requirementId,
+        amount: row.amounts?.[c.key] ?? c.amount,
+      })),
+      data.mainRequirementId,
+      data.requirements,
+    );
+    // The Drove tick shows for everyone who offered to drive or was ticked.
+    const drives = drove && (row.offeredToDrive || row.drove);
+    return (
+      <>
+        {changed && (
+          <span className={cn("block text-attention-fg", TYPE.small)}>
+            Credit changed: {changed}
+          </span>
+        )}
+        {chair && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>{chair}</span>
+        )}
+        {drives &&
+          (editable ? (
+            // Placeholder: the design doesn't say how the closer unticks
+            // someone who offered to drive but didn't.
+            <CheckboxRow
+              checked={row.drove}
+              onCheckedChange={(on) => onDrove(row, on)}
+              className={cn("w-fit text-fg-muted", TYPE.small)}
+            >
+              {drove}
+            </CheckboxRow>
+          ) : (
+            row.drove && (
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {drove}
+              </span>
+            )
+          ))}
+      </>
+    );
+  };
+
+  const decision = (row: Row) => (
+    <SegmentedControl
+      label={`Decision for ${row.name}`}
+      value={row.decision ?? ""}
+      options={DECISION_OPTIONS}
+      onChange={(d) => onDecide(row, d)}
+      disabled={!editable}
+      fill
+    />
+  );
+  const more = (row: Row) => (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="invisible" size="icon" aria-label="More actions">
+          <Ellipsis aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {editable && attending.length > 0 && (
+          <DropdownMenuItem onSelect={() => onChangeCredit(row)}>
+            Change credit…
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem asChild>
+          <Link href={`/members/${row.memberId}`}>View profile</Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  return (
+    <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+        <h2 className={TYPE.sectionTitle}>Attendance</h2>
+        <Counter>{rows.length}</Counter>
+        {editable && undecided > 0 && (
+          <span className={cn("text-fg-muted", TYPE.small)}>
+            {undecided} to decide
+          </span>
+        )}
+        <span className="ml-auto hidden md:flex">
+          {approveAll("hidden md:inline-flex lg:hidden", "control")}
+          {approveAll("hidden lg:inline-flex", "small")}
+        </span>
+      </div>
+      {rows.length === 0 ? (
+        // Placeholder copy, not yet worded by the designer.
+        <p className="px-4 py-3 text-fg-muted">
+          No one signed up or checked in.
+        </p>
+      ) : (
+        <>
+          <ul className="lg:hidden">
+            {editable && anyCheckedIn && (
+              <li className="px-4 py-3 md:hidden">
+                {approveAll("w-full", "control")}
+              </li>
+            )}
+            {rows.map((row) => (
+              <li
+                key={row.memberId}
+                className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:min-h-16 md:flex-row md:items-center md:gap-3"
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <MemberAvatar
+                    initials={row.initials}
+                    size={32}
+                    photoUrl={row.photoUrl}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <span className="block font-semibold">{row.name}</span>
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      {row.happened}
+                    </span>
+                    {lines(row)}
+                  </div>
+                  <span className="md:hidden">{more(row)}</span>
+                </div>
+                <div className="w-full md:w-[300px] md:shrink-0">
+                  {decision(row)}
+                </div>
+                <span className="hidden md:block">{more(row)}</span>
+              </li>
+            ))}
+          </ul>
+          <table className="hidden w-full lg:table">
+            <thead className="bg-canvas-subtle text-left text-fg-muted">
+              <tr className={TYPE.small}>
+                <th className="px-4 py-2 font-semibold">Member</th>
+                <th className="px-4 py-2 font-semibold">What happened</th>
+                <th className="px-4 py-2 font-semibold">Credit</th>
+                <th className="px-4 py-2 font-semibold">Decision</th>
+                <th className="w-12 px-2 py-2">
+                  <span className="sr-only">More actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr
+                  key={row.memberId}
+                  className="border-t border-border-muted align-middle"
+                >
+                  <td className="px-4 py-2">
+                    <div className="flex items-start gap-3">
+                      <MemberAvatar
+                        initials={row.initials}
+                        size={32}
+                        photoUrl={row.photoUrl}
+                      />
+                      <div className="min-w-0">
+                        <span className="block font-semibold">{row.name}</span>
+                        {lines(row)}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-2 text-fg-muted">{row.happened}</td>
+                  <td className="px-4 py-2 tabular-nums">
+                    {creditWords(
+                      amountsFor(row, attending),
+                      data.requirements,
+                    ) || "–"}
+                  </td>
+                  <td className="px-4 py-2">
+                    <div className="w-[300px]">{decision(row)}</div>
+                  </td>
+                  <td className="px-2 py-2">{more(row)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The Change credit sheet: one field per requirement the event gives. */
+function ChangeCredit({
+  row,
+  title,
+  attending,
+  requirements,
+  onClose,
+  onSave,
+}: {
+  row: Row;
+  title: string;
+  attending: ClosingCredit[];
+  requirements: ClosingRequirement[];
+  onClose: () => void;
+  onSave: (amounts: Record<string, number>) => Promise<void>;
+}) {
+  const reqOf = (c: ClosingCredit) =>
+    requirements.find((r) => r.id === c.requirementId);
+  const typedOf = (c: ClosingCredit) => {
+    const req = reqOf(c);
+    const amount = row.amounts?.[c.key] ?? c.amount;
+    // Hours are typed as hours ("2" or "1:30") beside the "hours" suffix.
+    if (req?.kind !== "hours") return String(amount);
+    const minutes = amount % 60;
+    return minutes
+      ? `${Math.floor(amount / 60)}:${String(minutes).padStart(2, "0")}`
+      : String(amount / 60);
+  };
+  const [typed, setTyped] = useState(
+    Object.fromEntries(attending.map((c) => [c.key, typedOf(c)])),
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const amounts: Record<string, number> = {};
+    const found: Record<string, string> = {};
+    for (const c of attending) {
+      const req = reqOf(c);
+      if (!req) continue;
+      const read = readAmount(req.kind, typed[c.key] ?? "");
+      if (typeof read === "number") amounts[c.key] = read;
+      else found[c.key] = read.error;
+    }
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setSaving(true);
+    await onSave(amounts);
+    setSaving(false);
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        title="Change credit"
+        description={`For ${row.name} at ${title}.`}
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button disabled={saving}>Cancel</Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              type="submit"
+              form="change-credit"
+              busy={saving}
+            >
+              Save credit
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="change-credit"
+          onSubmit={submit}
+          noValidate
+          className="flex flex-col gap-4"
+        >
+          {attending.map((c) => {
+            const req = reqOf(c);
+            if (!req) return null;
+            const read = readAmount(req.kind, typed[c.key] ?? "");
+            const changed = typeof read === "number" && read !== c.amount;
+            const unit =
+              req.kind === "hours"
+                ? "hours"
+                : req.kind === "percentage"
+                  ? "events"
+                  : "";
+            return (
+              <Field
+                key={c.key}
+                id={`credit-${c.key}`}
+                label={req.name}
+                error={errors[c.key]}
+                below={
+                  changed
+                    ? `The event gives ${req.name} ${amountWords(req.kind, c.amount)}.`
+                    : undefined
+                }
+              >
+                {(props) => (
+                  <div className="relative w-full md:w-[200px]">
+                    <input
+                      {...props}
+                      value={typed[c.key] ?? ""}
+                      onChange={(e) =>
+                        setTyped((t) => ({ ...t, [c.key]: e.target.value }))
+                      }
+                      inputMode="decimal"
+                      autoComplete="off"
+                      maxLength={20}
+                      className={cn(fieldClass(errors[c.key]), unit && "pr-14")}
+                    />
+                    {unit && (
+                      <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-muted">
+                        {unit}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </Field>
+            );
+          })}
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

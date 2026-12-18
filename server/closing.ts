@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { extraLine } from "../lib/closing-words.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import {
+  credits as creditTable,
   eventAttendance,
   eventAttendanceDecisions,
   eventCars,
@@ -262,11 +263,7 @@ export async function getClosingList(
   const clock = (at: Date) =>
     formatChapterTime(at, settings.timeZone, "h:mm a");
   const twelveHour = (hhmm: string) =>
-    formatChapterTime(
-      new Date(`2000-01-01T${hhmm}:00Z`),
-      "UTC",
-      "h:mm a",
-    );
+    formatChapterTime(new Date(`2000-01-01T${hhmm}:00Z`), "UTC", "h:mm a");
 
   const reqWords = reqs.map((r) => ({ ...r, kind: r.kind as Kind }));
   const mainRequirementId =
@@ -363,4 +360,26 @@ export async function getClosingList(
     canClose,
     canApprove,
   };
+}
+
+/** How many members have credit from closing the event, for reopening's warning. */
+export async function membersCredited(
+  db: Database,
+  eventId: string,
+): Promise<number> {
+  const rows = await db
+    .selectDistinct({ memberId: creditTable.memberId })
+    .from(creditTable)
+    .where(
+      and(eq(creditTable.eventId, eventId), ne(creditTable.source, "hand")),
+    );
+  return rows.length;
+}
+
+/** How many closed events are still waiting for their second approval. */
+export async function waitingCloses(db: Database): Promise<number> {
+  return db.$count(
+    events,
+    and(isNotNull(events.closedAt), isNull(events.closeApprovedAt)),
+  );
 }

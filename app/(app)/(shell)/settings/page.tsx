@@ -4,6 +4,7 @@ import AccountPage from "./account/page";
 import AccountTypesPage from "./chapter/account-types/page";
 import CalendarsPage from "./chapter/calendars/page";
 import CheckInSettingsPage from "./chapter/check-in/page";
+import EventsSettingsPage from "./chapter/events/page";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
 import GooglePage from "./chapter/google/page";
@@ -26,6 +27,7 @@ const PAGES = {
   "profile-fields": ProfileFieldsPage,
   "check-in": CheckInSettingsPage,
   calendars: CalendarsPage,
+  events: EventsSettingsPage,
 };
 
 // Phones list the groups; tablet and desktop open the first one beside the

@@ -34,6 +34,7 @@ export type SettingsGroup = {
     | "profile-fields"
     | "check-in"
     | "calendars"
+    | "events"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -51,6 +52,7 @@ export type SettingsGroup = {
     | "id-card"
     | "qr-code"
     | "calendar-days"
+    | "calendar-check"
     | "link-2";
   summary: string;
   /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
@@ -210,6 +212,18 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       href: "/settings/chapter/calendars",
       icon: "calendar-days",
       summary: plural(await db.$count(calendars), "calendar"),
+    });
+  }
+  if (on("events") && can(access, "change-chapter-settings")) {
+    groups.push({
+      slug: "events",
+      section: "Chapter",
+      label: "Events",
+      href: "/settings/chapter/events",
+      icon: "calendar-check",
+      summary: settings.closeNeedsApproval
+        ? "Closing needs approval"
+        : "Nothing extra turned on",
     });
   }
   if (can(access, "manage-hqs-google-connection")) {
