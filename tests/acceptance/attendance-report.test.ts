@@ -67,6 +67,11 @@ async function world({ reportsOn = true } = {}) {
     });
   }
   (await load("server/features/check.ts")).clearSwitchCache();
+  // Without a saved time zone the chapter is on UTC, and days would be UTC days.
+  await insert(s.chapterSettings, {
+    name: "timeZone",
+    value: "America/Los_Angeles",
+  });
 
   let n = 0;
   const member = (
