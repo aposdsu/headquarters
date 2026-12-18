@@ -210,11 +210,14 @@ test("Confirm the phone's tab bar holds the top group in order, as equal tabs, w
   test.skip(!isPhone(page), "Phone rules");
   await signIn(context, SEEDED.exec);
   await page.goto("/");
-  const height = page.viewportSize()!.height;
   const tabs: { name: string; width: number }[] = [];
-  for (const item of await page.getByRole("link").all()) {
+  // Only the tab bar's own links count, so what Home lists above it cannot
+  // change the result. The side rail shares the label but is hidden on a phone.
+  const tabBar = page.getByRole("navigation", { name: "Main pages" });
+  await expect(tabBar).toHaveCount(1);
+  for (const item of await tabBar.getByRole("link").all()) {
     const box = await item.boundingBox();
-    if (!box || box.y < height - 80) continue;
+    if (!box) continue;
     const name =
       (await item.getAttribute("aria-label")) ??
       ((await item.innerText()) || "");
