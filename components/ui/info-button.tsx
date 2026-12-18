@@ -4,10 +4,14 @@ import { Info } from "lucide-react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { useState, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
-import { TooltipProvider } from "./tooltip";
+import { TOOLTIP_CLASS, TooltipProvider } from "./tooltip";
 
-// The info button after a term that needs explaining: hover or focus shows the
-// text in a tooltip, a tap or Enter keeps it open in a popover.
+// The info button after a term that needs explaining: a 16px info icon in a
+// 24px button (a 44px tap area on phones). Hover or focus shows the text in a
+// tooltip; a tap or Enter opens it in a popover, closed by Escape or a tap
+// outside. The popover opens under the button starting at its left edge, or
+// ending at its right edge for a button in the right half of the screen, so it
+// never crosses the page's padding.
 
 export function InfoButton({
   term,
@@ -39,7 +43,7 @@ export function InfoButton({
                   e.preventDefault();
                   e.currentTarget.click();
                 }}
-                className="relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-muted max-md:after:absolute max-md:after:-inset-2.5"
+                className="relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md align-middle text-fg-muted hover:bg-control-hover max-md:after:absolute max-md:after:-inset-2.5"
               >
                 <Info aria-hidden className="size-4" />
               </span>
@@ -47,8 +51,9 @@ export function InfoButton({
           </TooltipPrimitive.Trigger>
           <TooltipPrimitive.Portal>
             <TooltipPrimitive.Content
+              side="bottom"
               sideOffset={4}
-              className="z-50 max-w-[250px] rounded-md bg-fg-default px-2 py-1 text-xs leading-[18px] text-canvas"
+              className={TOOLTIP_CLASS}
             >
               {children}
             </TooltipPrimitive.Content>

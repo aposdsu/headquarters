@@ -54,6 +54,15 @@ async function route(request: NextRequest): Promise<Response> {
     );
   }
 
+  // `/help` is a static page for everyone, and for a signed-in member the same
+  // text inside the app shell, chosen from the cookie alone so the static page
+  // never needs a database read.
+  if (pathname === "/help" && getSessionCookie(request)) {
+    return NextResponse.rewrite(new URL("/help/in-app", request.url), {
+      request: { headers: withPath(request) },
+    });
+  }
+
   // Test-only pages, switched-off features, the system admin's pages for
   // chapter accounts, a requirement's pages for members who can't set
   // requirements, and an event's pages for members who may not see it answer
@@ -74,10 +83,14 @@ async function route(request: NextRequest): Promise<Response> {
       status: 404,
     });
   }
-  // Overwritten on every request, so a visitor can't supply their own.
+  return NextResponse.next({ request: { headers: withPath(request) } });
+}
+
+/** The request's headers with its path set, overwritten so a visitor can't supply their own. */
+function withPath(request: NextRequest): Headers {
   const forwarded = new Headers(request.headers);
-  forwarded.set(PATH_HEADER, pathname + request.nextUrl.search);
-  return NextResponse.next({ request: { headers: forwarded } });
+  forwarded.set(PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
+  return forwarded;
 }
 
 export const config = {

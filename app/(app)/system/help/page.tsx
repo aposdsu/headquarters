@@ -1,0 +1,7 @@
+import { HelpArticle } from "../../_shell/help-article";
+
+// The same help text in the system admin's shell. Its Help link goes here,
+// since the member pages don't exist for it.
+export default function SystemHelp() {
+  return <HelpArticle />;
+}

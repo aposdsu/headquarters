@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// The reading pages (/about, /privacy) are built from the approved text in
-// content/ when the app is built, so they're static and never touch the
+// The reading pages (/about, /privacy, /help) are built from the approved text
+// in content/ when the app is built, so they're static and never touch the
 // database. The chapter's details come from the environment, never the code.
 
 // ponytail: handles only the Markdown the content files use (headings,
-// paragraphs, - and 1. lists, tables, links, **bold**, `code`). Swap for a
-// Markdown package if the content outgrows it.
+// paragraphs, - and 1. lists, tables, links, **bold**, `code`, and `{#id}` after
+// a heading to name its anchor). Swap for a Markdown package if the content
+// outgrows it.
 
 const escape = (s: string) =>
   s
@@ -17,7 +18,9 @@ const escape = (s: string) =>
     .replaceAll('"', "&quot;");
 
 // GitHub's heading anchors, so links such as
-// /privacy#your-google-calendar-if-you-connect-it keep working.
+// /privacy#your-google-calendar-if-you-connect-it keep working. A heading can
+// name its own anchor (`## Tasks {#tasks}`), so links to it survive a change to
+// its words.
 const slug = (s: string) =>
   s
     .toLowerCase()
@@ -42,18 +45,22 @@ const cells = (row: string) =>
 const LIST = /^(- |\d+\. )/;
 const BLOCK_START = /^(#{1,3} |\||- |\d+\. )/;
 
+// A note to the people who edit the text, not part of it.
+const COMMENT = /[ \t]*<!--[\s\S]*?-->[ \t]*/g;
+
 export function markdownToHtml(md: string): string {
-  const lines = md.split(/\r?\n/);
+  const lines = md.replace(COMMENT, " ").split(/\r?\n/);
   const out: string[] = [];
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    const heading = /^(#{1,3}) (.*)$/.exec(line);
+    const heading = /^(#{1,3}) (.*?)(?: \{#([\w-]+)\})?$/.exec(line);
     if (!line.trim()) {
       i++;
     } else if (heading) {
       const n = heading[1].length;
-      out.push(`<h${n} id="${slug(heading[2])}">${inline(heading[2])}</h${n}>`);
+      const id = heading[3] ?? slug(heading[2]);
+      out.push(`<h${n} id="${id}">${inline(heading[2])}</h${n}>`);
       i++;
     } else if (line.startsWith("|")) {
       const rows: string[] = [];
@@ -105,7 +112,7 @@ export function staticAppName(
 }
 
 export function readingPage(
-  file: "about-page.md" | "privacy-notice.md",
+  file: "about-page.md" | "privacy-notice.md" | "help-page.md",
   env: Record<string, string | undefined> = process.env,
 ): ReadingPage {
   const name = env.CHAPTER_NAME;
@@ -124,7 +131,7 @@ export function readingPage(
 
   return {
     appName: staticAppName(env),
-    title: /^# (.*)$/m.exec(body)?.[1] ?? "",
+    title: /^# (.*?)(?: \{#[\w-]+\})?$/m.exec(body)?.[1] ?? "",
     html: markdownToHtml(body),
     footerHtml: markdownToHtml(footer),
   };
