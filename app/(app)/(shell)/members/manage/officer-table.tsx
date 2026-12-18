@@ -261,25 +261,27 @@ export function OfficerTableView({
   async function saveFilter(name: string) {
     if (savingFilter) return;
     setSavingFilter(true);
-    const result = await saveFilterAction({
-      name: name.trim(),
-      filter,
-    }).finally(() => setSavingFilter(false));
-    if (!result.ok) {
+    try {
+      const result = await within15s(
+        saveFilterAction({ name: name.trim(), filter }),
+      );
+      if (!result.ok) throw new Error("refused");
+      setNaming(null);
+      // Saving under a name already kept replaces that filter, ignoring case.
+      const { id, name: saved } = result.data;
+      setSavedFilters((all) =>
+        [...all.filter((f) => f.id !== id), { id, name: saved, filter }].sort(
+          (a, b) =>
+            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+        ),
+      );
+    } catch {
       // The dialog stays open with the name, so there's something to retry.
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the filter. Try again.");
-      return;
+    } finally {
+      setSavingFilter(false);
     }
-    setNaming(null);
-    // Saving under a name already kept replaces that filter, ignoring case.
-    const { id, name: saved } = result.data;
-    setSavedFilters((all) =>
-      [...all.filter((f) => f.id !== id), { id, name: saved, filter }].sort(
-        (a, b) =>
-          a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-      ),
-    );
   }
 
   const chips = chipList(filter, byId);
