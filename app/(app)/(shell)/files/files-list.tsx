@@ -101,32 +101,44 @@ export function FilesList({
   const openedHere = useRef(false);
   const opener = useRef("");
 
+  // ---- search: the address follows the field a moment after typing stops ----
+  const [query, setQuery] = useState(address.q);
+  const typed = query.trim();
+  const sent = useRef(new Set<string>());
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The search typed so far goes with any other move, so nothing clicked before the pause is lost. */
+  function takeTyped(): string {
+    clearTimeout(wait.current);
+    if (typed !== address.q) sent.current.add(typed);
+    return typed;
+  }
+
   /** Moves to another address; whatever it doesn't name stays as it is, but no file is open. */
-  const go = (change: Change, how: "push" | "replace" = "replace") =>
+  const go = (change: Change, how: "push" | "replace" = "replace") => {
+    const q = change.q ?? takeTyped();
     start(() =>
-      router[how](addressHref(path, { ...address, file: "", ...change })),
+      router[how](addressHref(path, { ...address, q, file: "", ...change })),
     );
+  };
   /** A change to what the list holds starts it over from its first rows. */
   const reshape = (change: Change) =>
     go({ ...change, page: 1, show: PHONE_STEP });
 
-  // ---- search: the address follows the field a moment after typing stops ----
-  const [query, setQuery] = useState(address.q);
-  const sent = useRef(new Set<string>());
   useEffect(() => {
     // An address the member didn't ask for (Back, Clear search) replaces what's typed.
     if (sent.current.has(address.q)) sent.current.clear();
     else setQuery(address.q);
   }, [address.q]);
+  // The pause's timer calls the latest `reshape`, which sees the latest address.
+  const search = useRef(reshape);
   useEffect(() => {
-    const q = query.trim();
-    if (q === address.q) return;
-    const timer = setTimeout(() => {
-      sent.current.add(q);
-      reshape({ q });
-    }, SEARCH_WAIT_MS);
-    return () => clearTimeout(timer);
-    // The address and `go` change with every render; only the typing matters.
+    search.current = reshape;
+  });
+  useEffect(() => {
+    if (typed === address.q) return;
+    wait.current = setTimeout(() => search.current({}), SEARCH_WAIT_MS);
+    return () => clearTimeout(wait.current);
+    // Only the typing restarts the pause.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
@@ -147,10 +159,11 @@ export function FilesList({
     reshape({ q: "" });
   }
   function chooseView(view: View) {
+    const q = takeTyped();
     start(async () => {
       // Kept first, so leaving the page right after still keeps it.
       await saveView?.(view).catch(() => {});
-      router.replace(addressHref(path, { ...address, file: "", view }));
+      router.replace(addressHref(path, { ...address, q, file: "", view }));
     });
   }
 
@@ -220,11 +233,13 @@ export function FilesList({
   const viewProps = {
     files: visible,
     path,
-    address,
+    // Opening a file keeps the search as typed, even before its pause is over.
+    address: { ...address, q: typed },
     manage,
     onOpen: (slug: string) => {
       openedHere.current = true;
       opener.current = slug;
+      takeTyped();
     },
     onAction: setAction,
   };

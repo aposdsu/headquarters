@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis, ExternalLink, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -56,7 +56,7 @@ export function FileMenu({
   className?: string;
 }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -140,7 +140,6 @@ function RenameDialog({
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.select(), []);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -172,6 +171,12 @@ function RenameDialog({
   return (
     <DialogContent
       title="Rename file"
+      onOpenAutoFocus={(e) => {
+        // The name is what an officer came to change.
+        e.preventDefault();
+        input.current?.focus();
+        input.current?.select();
+      }}
       footer={
         <>
           <DialogClose asChild>
@@ -205,7 +210,6 @@ function RenameDialog({
             <input
               {...props}
               ref={input}
-              autoFocus
               value={name}
               maxLength={200}
               onChange={(e) => setName(e.target.value)}

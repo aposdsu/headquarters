@@ -6,6 +6,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
+import { useHydrated } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import {
   addressHref,
@@ -51,17 +52,22 @@ const ADVICE = {
 const adviceFor = (file: ScreenRow) =>
   file.driveFileId ? ADVICE.drive : ADVICE.link;
 
-/** The link that opens a file's preview: named for it, so a screen reader says what pressing it does. */
+/**
+ * The link that opens a file's preview. A screen reader hears what the link
+ * shows, then what pressing it does (and the kind, where the link doesn't show it).
+ */
 function OpenLink({
   file,
   path,
   address,
   onOpen,
   className,
+  saysKind = false,
   children,
 }: Pick<ViewProps, "path" | "address" | "onOpen"> & {
   file: ScreenRow;
   className?: string;
+  saysKind?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -71,7 +77,6 @@ function OpenLink({
       // A long list would ask for a page of every link in it.
       prefetch={false}
       data-opener={file.slug}
-      aria-label={`${file.name}, ${KIND_WORDS[file.kind]}, opens a preview`}
       onClick={(e: MouseEvent) => {
         // A new tab or window opens nothing in this one.
         if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button)) {
@@ -81,6 +86,9 @@ function OpenLink({
       className={className}
     >
       {children}
+      <span className="sr-only">
+        {saysKind ? `, ${KIND_WORDS[file.kind]}` : ""}, opens a preview
+      </span>
     </Link>
   );
 }
@@ -103,13 +111,16 @@ function Menu({
 
 export function Rows(props: ViewProps) {
   const { files, manage } = props;
+  // The server draws rows before it knows the screen is a desktop's, which
+  // shows a table with no pictures: its page would ask for every thumbnail.
+  const hydrated = useHydrated();
   return (
     <ul>
       {files.map((file, i) => {
         const body = (
           <>
             <FilePicture
-              src={file.picture}
+              src={hydrated ? file.picture : null}
               kind={file.kind}
               unavailable={file.unavailable}
             />
@@ -278,6 +289,7 @@ export function Table({
                       <OpenLink
                         {...props}
                         file={file}
+                        saysKind
                         className={cn("text-link", TYPE.itemTitle)}
                       >
                         {file.name}
@@ -384,7 +396,7 @@ export function Tiles(props: ViewProps) {
                 {text}
               </div>
             ) : (
-              <OpenLink {...props} file={file} className="group block">
+              <OpenLink {...props} file={file} saysKind className="group block">
                 {picture}
                 {text}
               </OpenLink>
