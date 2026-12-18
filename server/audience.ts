@@ -84,12 +84,23 @@ function chosen(audience: Audience): Chosen | "everyone" {
   }
 }
 
+/** What `reachesMember` reads of a member's access. */
+export type Reacher = Pick<
+  Access,
+  | "memberId"
+  | "isAdmin"
+  | "onExecutiveBoard"
+  | "accountTypeIds"
+  | "groupIds"
+  | "positionIds"
+>;
+
 /**
  * Whether an audience reaches the member today. Their access already holds
  * their type and every type it builds on, so a type chosen anywhere up their
  * chain reaches them.
  */
-export function reachesMember(access: Access, audience: Audience): boolean {
+export function reachesMember(access: Reacher, audience: Audience): boolean {
   const a = chosen(audience);
   if (a === "everyone") return true;
   const any = (ids: string[], theirs: string[]) =>
