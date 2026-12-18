@@ -55,6 +55,21 @@ const Page = z.object({
   nextSyncToken: z.string().optional(),
 });
 
+// A 403 for one of these says nothing about whether the calendar is shared.
+const NOT_ABOUT_SHARING = new Set([
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+  "quotaExceeded",
+  "insufficientPermissions",
+]);
+
+/** Google saying HQ's account can't see the calendar. */
+export function cannotSee(error: unknown): boolean {
+  if (!(error instanceof GoogleRequestFailed)) return false;
+  if (error.status === 404) return true;
+  return error.status === 403 && !NOT_ABOUT_SHARING.has(error.reason ?? "");
+}
+
 /** The end of the window HQ keeps: six months from `at`. */
 export function sixMonthsFrom(at: Date): Date {
   const end = new Date(at);
@@ -253,10 +268,7 @@ export function readSubscribedCalendar(deps: GoogleDeps = {}): Handler {
         answer = await readTheirEvents(db, googleId, everything, deps);
       }
     } catch (error) {
-      if (
-        error instanceof GoogleRequestFailed &&
-        (error.status === 403 || error.status === 404)
-      ) {
+      if (cannotSee(error)) {
         await markUnreadable(db, calendarId, open);
         return;
       }
@@ -338,14 +350,15 @@ async function markUnreadable(
     await tx
       .update(calendars)
       .set({
-        readFailedAt: calendar.readFailedAt ?? at,
+        // The latest try, so "Try again" can tell that it happened.
+        readFailedAt: at,
         ...(open === null ? {} : { subscribedPublic: open }),
       })
       .where(eq(calendars.id, calendarId));
     if (calendar.readFailedAt) return;
-    const last = calendar.readAt
-      ? ` Members see its events as of ${formatChapterTime(calendar.readAt, timeZone, "EEE, MMM d")}.`
-      : "";
+    const read = calendar.readAt
+      ? formatChapterTime(calendar.readAt, timeZone, "EEE, MMM d")
+      : null;
     await sendNotificationToMembers(
       tx,
       [...(await holdersOf(tx, "manage-calendars"))],
@@ -357,10 +370,16 @@ async function markUnreadable(
         text: [
           { text: "HQ can't read " },
           { text: calendar.name, bold: true },
-          { text: ` anymore.${last}` },
+          {
+            text: read
+              ? ` anymore. Members see its events as of ${read}.`
+              : ". Its events show on Events once HQ can read it.",
+          },
         ],
         href: `/settings/chapter/calendars/subscribed/${calendarId}`,
-        email: { subject: `HQ can't read ${calendar.name} anymore` },
+        email: {
+          subject: `HQ can't read ${calendar.name}${read ? " anymore" : ""}`,
+        },
       },
     );
   });

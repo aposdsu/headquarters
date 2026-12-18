@@ -10,20 +10,27 @@ import { Flash } from "@/components/ui/flash";
 import { within15s } from "@/lib/utils";
 import { unsubscribe, updateNow } from "../../actions";
 
-function useUpdate(calendarId: string) {
+function useUpdate(calendarId: string, name: string, shareWith?: string) {
   const [updating, setUpdating] = useState(false);
   async function update() {
     if (updating) return;
     setUpdating(true);
+    const failed = `Couldn't update ${name}. Try again.`;
     try {
       const result = await within15s(updateNow({ calendarId }));
       if (!result.ok) throw new Error(result.error);
       if (result.done) toast.success("Updated.");
-      // Placeholder copy, not yet worded by the designer.
-      else toast("Not read yet. Check back in a minute.");
+      else if (!result.unreadable) {
+        toast("Update started. Check back in a minute.");
+      } else {
+        toast.error(
+          shareWith
+            ? `Still can't read it. Ask its owner to share it with ${shareWith}.`
+            : failed,
+        );
+      }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't update the calendar. Try again.");
+      toast.error(failed);
     } finally {
       setUpdating(false);
     }
@@ -31,8 +38,14 @@ function useUpdate(calendarId: string) {
   return { updating, update };
 }
 
-export function UpdateNow({ calendarId }: { calendarId: string }) {
-  const { updating, update } = useUpdate(calendarId);
+export function UpdateNow({
+  calendarId,
+  name,
+}: {
+  calendarId: string;
+  name: string;
+}) {
+  const { updating, update } = useUpdate(calendarId, name);
   return (
     <Button size="small" busy={updating} onClick={update}>
       <RefreshCw aria-hidden />
@@ -43,12 +56,16 @@ export function UpdateNow({ calendarId }: { calendarId: string }) {
 
 export function CantRead({
   calendarId,
+  name,
+  shareWith,
   lastRead,
 }: {
   calendarId: string;
+  name: string;
+  shareWith: string;
   lastRead: string | null;
 }) {
-  const { updating, update } = useUpdate(calendarId);
+  const { updating, update } = useUpdate(calendarId, name, shareWith);
   return (
     <Flash
       variant="attention"
@@ -59,9 +76,11 @@ export function CantRead({
         </Button>
       }
     >
-      HQ can&apos;t read this calendar anymore. Its owner may have stopped
-      sharing it with HQ or made it private.
-      {lastRead && ` Members still see the events HQ read on ${lastRead}.`}
+      HQ can&apos;t read this calendar{lastRead && " anymore"}. Its owner may
+      have stopped sharing it with HQ or made it private.{" "}
+      {lastRead
+        ? `Members still see the events HQ read on ${lastRead}.`
+        : "Its events show on Events once HQ can read it."}
     </Flash>
   );
 }
@@ -76,18 +95,19 @@ export function RemoveCalendar({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function remove() {
     if (removing) return;
     setRemoving(true);
+    setFailed(false);
     try {
       const result = await within15s(unsubscribe({ calendarId }));
       if (!result.ok) throw new Error(result.error);
       toast.success("Calendar removed.");
       router.push("/settings/chapter/calendars");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't remove the calendar. Try again.");
+      setFailed(true);
       setRemoving(false);
     }
   }
@@ -111,7 +131,11 @@ export function RemoveCalendar({
               </Button>
             </>
           }
-        />
+        >
+          {failed && (
+            <Flash variant="danger">{`Couldn't remove ${name}. Try again.`}</Flash>
+          )}
+        </DialogContent>
       </Dialog>
     </>
   );

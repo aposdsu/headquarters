@@ -146,7 +146,7 @@ export function FindCalendar({
               Ask its owner to make it public, or to share it with HQ&apos;s
               calendar account with See all event details:
             </p>
-            <CodeToCopy code={shareWith} label="Copy the address" />
+            <CodeToCopy code={shareWith} label="Copy HQ's calendar address" />
           </section>
           <div>
             <Button type="submit" busy={finding} className="w-full md:w-auto">

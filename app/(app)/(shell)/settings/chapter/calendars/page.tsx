@@ -308,10 +308,19 @@ export default async function CalendarsPage() {
                         </span>
                         <span className={cn("block text-fg-muted", TYPE.small)}>
                           {c.googleName ?? c.name} in Google · {whoCanSee(c)}
-                          {c.readAt &&
-                            (c.readFailedAt
-                              ? ` · Last read ${formatChapterTime(c.readAt, timeZone, "EEE, MMM d")}`
-                              : ` · Updated ${timeAgo(c.readAt, now())}`)}
+                          {c.readAt ? (
+                            c.readFailedAt ? (
+                              ` · Last read ${formatChapterTime(c.readAt, timeZone, "EEE, MMM d")}`
+                            ) : (
+                              ` · Updated ${timeAgo(c.readAt, now())}`
+                            )
+                          ) : c.readFailedAt ? (
+                            <span className="text-attention-fg">
+                              {" · Never read"}
+                            </span>
+                          ) : (
+                            " · Not read yet"
+                          )}
                         </span>
                       </span>
                     </Link>

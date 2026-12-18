@@ -93,11 +93,14 @@ export async function updateNow(input: { calendarId: string }) {
     await new Promise((done) => setTimeout(done, 500));
     after = await read();
     if (after?.readAt?.getTime() !== before?.readAt?.getTime()) break;
-    if (after?.failed && !before?.failed) break;
+    if (after?.failed?.getTime() !== before?.failed?.getTime()) break;
   }
   refresh();
+  const done = after?.readAt?.getTime() !== before?.readAt?.getTime();
   return {
     ok: true as const,
-    done: after?.readAt?.getTime() !== before?.readAt?.getTime(),
+    done,
+    /** Google was asked and still won't let HQ read it. */
+    unreadable: !done && after?.failed?.getTime() !== before?.failed?.getTime(),
   };
 }

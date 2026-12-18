@@ -247,7 +247,6 @@ const ROWS = [
   {
     id: "calendar-unreadable",
     group: "officers",
-    // Placeholder copy, not yet worded by the designer.
     label: "A subscribed calendar can't be read",
     push: true,
     email: false,

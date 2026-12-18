@@ -42,7 +42,7 @@ export default async function SubscribedCalendarPage({
   const calendar = row && (await getCalendar(db, id));
   if (!row || !calendar) notFound();
   const data = await loadCalendarFormData(db, access);
-  const { timeZone } = await getChapterSettings(db);
+  const { timeZone, calendarEmail } = await getChapterSettings(db);
   const googleName = row.googleName ?? row.name;
   const day = row.readAt
     ? formatChapterTime(row.readAt, timeZone, "EEE, MMM d")
@@ -53,10 +53,7 @@ export default async function SubscribedCalendarPage({
     {
       label: "Calendar ID",
       value: (
-        <CodeToCopy
-          code={row.subscribedGoogleId!}
-          label="Copy the calendar ID"
-        />
+        <CodeToCopy code={row.subscribedGoogleId!} label="Copy calendar ID" />
       ),
     },
     {
@@ -78,7 +75,7 @@ export default async function SubscribedCalendarPage({
               <span>
                 {row.readAt ? timeAgo(row.readAt, now()) : "Not read yet"}
               </span>
-              <UpdateNow calendarId={id} />
+              <UpdateNow calendarId={id} name={row.name} />
             </>
           )}
         </span>
@@ -89,7 +86,14 @@ export default async function SubscribedCalendarPage({
   return (
     <div>
       <h3 className="mb-4 text-base leading-6 font-semibold">{row.name}</h3>
-      {row.readFailedAt && <CantRead calendarId={id} lastRead={day} />}
+      {row.readFailedAt && (
+        <CantRead
+          calendarId={id}
+          name={row.name}
+          shareWith={calendarEmail ?? ""}
+          lastRead={day}
+        />
+      )}
       <dl className="mb-6 rounded-md border border-border-default bg-canvas">
         {facts.map((f) => (
           <div

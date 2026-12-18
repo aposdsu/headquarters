@@ -51,7 +51,11 @@ export class GoogleTimeout extends Error {
 
 /** Google answered with an error HQ doesn't retry, such as 400 or 404. */
 export class GoogleRequestFailed extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** Google's machine-readable reason, such as "rateLimitExceeded". */
+    readonly reason?: string,
+  ) {
     super(`Google answered ${status}.`);
     this.name = "GoogleRequestFailed";
   }
@@ -220,6 +224,9 @@ function isRevoked({ status, json }: Answer): boolean {
 // sending)" or reads "Daily user sending limit exceeded"; the project's daily
 // quota is a 403 with reason dailyLimitExceeded
 // (developers.google.com/workspace/gmail/api/guides/handle-errors).
+const reasonOf = (json: unknown) =>
+  ErrorAnswer.safeParse(json).data?.error.errors?.[0]?.reason;
+
 const ErrorAnswer = z.object({
   error: z.object({
     message: z.string().optional(),
@@ -241,7 +248,8 @@ function isDailyLimit({ status, json }: Answer): boolean {
 }
 
 function checked<T>({ status, json }: Answer, schema: z.ZodType<T>): T {
-  if (status < 200 || status > 299) throw new GoogleRequestFailed(status);
+  if (status < 200 || status > 299)
+    throw new GoogleRequestFailed(status, reasonOf(json));
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new GoogleBadResponse(parsed.error.issues);
   return parsed.data;

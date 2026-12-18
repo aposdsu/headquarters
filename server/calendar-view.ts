@@ -418,8 +418,7 @@ export async function loadCalendarView(
       calendarId: calendar.id,
       calendarName: calendar.name,
       color: calendar.color,
-      // Placeholder copy for an event with no title.
-      title: e.title ?? "Busy",
+      title: e.title ?? "Untitled event",
       starts: e.startsAt,
       ends: e.endsAt,
       allDay: e.allDay,

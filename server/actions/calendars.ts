@@ -29,8 +29,8 @@ import {
 import { now } from "../clock.ts";
 import { googleCalendarId } from "../../lib/google-calendar-id.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
-import { GoogleRequestFailed } from "../google/client.ts";
 import {
+  cannotSee,
   isPublicCalendar,
   queueRead,
   readTheirEvents,
@@ -574,10 +574,7 @@ export const findSubscribedCalendar = defineRead({
         { retries: 0 },
       );
     } catch (error) {
-      if (
-        error instanceof GoogleRequestFailed &&
-        (error.status === 403 || error.status === 404)
-      ) {
+      if (cannotSee(error)) {
         const { calendarEmail } = await getChapterSettings(db);
         throw new InvalidInput(
           "idOrLink",
