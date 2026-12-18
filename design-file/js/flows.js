@@ -168,6 +168,10 @@
         { label: 'An online event', from: 'ci', act: 'Taps <b>Check in</b>', steps: [
           st('event', { id: 'e1', my: 'checkin', overlay: 'ci-sheet', online: true }, 'Type the code', 'From the organiser’s shared screen.', 'Taps <b>Check in</b>', 'Check in', M),
           st('event', { id: 'e1', my: 'checkedin' }, 'Checked in', null, null, null, M)] },
+        { label: 'On a call, at app.aposdsu.org/check-in', steps: [
+          st('checkin-page', { state: 'typed' }, 'The typed-code page', 'The address on the organiser’s screen. HQ finds the event from the code.', 'Types the code, taps <b>Check in</b>', 'Check in', { role: 'member', id: 'typed' }),
+          st('checkin-page', { state: 'typedok' }, 'You’re checked in', 'The same results as the page the QR code opens, with no location check.', null, null, M)] },
+        { label: 'No event has check-in open', from: 'typed', act: 'Taps <b>Check in</b>', steps: [st('checkin-page', { state: 'typednone' }, 'No open event', 'The field keeps the code.', null, null, M)] },
         { label: 'Check-in has closed', from: 'scan', act: 'Scans after check-in closed', steps: [st('checkin-page', { state: 'closed' }, 'Check-in has closed', 'The organiser can still check them in by hand.', 'Asks the organiser', null, M), st('checkin-screen', { mode: 'closed', overlay: 'manual' }, 'Organiser: check someone in', null)] }
       ] },
     { page: 'Events', id: 'create', title: 'Creating an event', who: ['Officer with “create events”'], ref: 'Layout › The event form; Free time and the create-event form',

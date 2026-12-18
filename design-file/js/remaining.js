@@ -76,6 +76,7 @@
 
   // The check-in page (the link in the code), in the sign-in layout.
   // st.state: ask | checking | ok | already | walkin | far | noloc | old | notsigned | closed | code | codebad | photo | photochosen | photosent
+  // The typed-code page (/check-in, no event until the code is typed): typed | typedchecking | typedshort | typedbad | typednone | typedok
   function result(icon, tone, title, line, action) {
     return '<div class="ci-res">' + '<span class="ci-ic ' + tone + '">' + I(icon, 48) + '</span><h1>' + esc(title) + '</h1><p class="ci-line">' + line + '</p>' + (action ? '<div class="ci-act">' + action + '</div>' : '') + '</div>';
   }
@@ -98,6 +99,14 @@
         inner = U.mark(48) + '<h1>Check in to ' + ONLINE + '</h1><p class="ci-line">Type the code from the organiser’s screen.</p><div class="ci-act">' +
           U.field({ label: 'Code', inp: { mono: true, value: s === 'codebad' ? 'K7Q2XA' : '', ph: '6 letters and numbers', state: s === 'codebad' ? 'error' : '' }, err: s === 'codebad' ? 'That code has expired. Type the one on the organiser’s screen now.' : null }) +
           '<div style="margin-top:16px">' + U.btn('Check in', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:ok' }) + '</div></div>'; break;
+      case 'typed': case 'typedchecking': case 'typedshort': case 'typedbad': case 'typednone': {
+        var terr = { typedshort: 'Type all 6 characters of the code.', typedbad: 'That code has expired. Type the one on the organiser’s screen now.', typednone: 'No event has check-in open right now. Check the time on the event page, or ask the organiser.' }[s];
+        var tval = { typed: '', typedchecking: 'K7Q2XA', typedshort: 'K7Q', typedbad: 'K7Q2XA', typednone: 'K7Q2XA' }[s];
+        inner = U.mark(48) + '<h1>Check in</h1><p class="ci-line">Type the code from the organiser’s screen.</p><div class="ci-act">' +
+          U.field({ label: 'Code', inp: { mono: true, value: tval, ph: '6 letters and numbers', state: terr ? 'error' : '' }, err: terr || null }) +
+          '<div style="margin-top:16px">' + U.btn('Check in', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:typedok', loading: s === 'typedchecking', loadingText: 'Checking…' }) + '</div></div>'; break;
+      }
+      case 'typedok': inner = result('circle-check', 'ok', 'You’re checked in', ONLINE + ', 7:04 PM', back); break;
       case 'photo': case 'photochosen':
         inner = U.mark(48) + '<h1>Check in with a photo</h1><p class="ci-line">Take a photo that shows you’re there, like the place or the group. The organiser reviews it, and it’s deleted when the event closes.</p><div class="ci-act">' +
           (s === 'photo' ? U.btn(isD(ctx) ? 'Choose a photo' : 'Take a photo', { icon: 'camera', full: true, size: 'lg', act: 'rs:checkin-photo:state:photochosen' })
