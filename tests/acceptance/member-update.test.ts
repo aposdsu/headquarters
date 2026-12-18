@@ -1,0 +1,965 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// Acceptance tests for updating members in bulk from HQ's own member list,
+// server side: the download that carries each member's HQ ID, the preview of
+// what a file would change, and the import that makes those changes. Vitest +
+// PGlite. The screens are in member-update.spec.ts (Playwright).
+//
+// The interface these tests build to:
+//   server/actions/member-download.ts
+//     downloadMembers(db, actor, { memberIds?, columns? }) ->
+//       { fileName: "members-YYYY-MM-DD.csv", csv }, audited "members.download".
+//       Needs "download-csvs" and being able to open the officer table; behind
+//       the "roster" switch. `columns` are officer table column ids. Headings:
+//       "HQ ID", "Name", then the column labels.
+//   server/actions/member-update.ts (both need "manage-the-roster", behind the
+//   "invitations" switch)
+//     previewMemberUpdate(db, actor, { columns, rows }) -> { members:
+//       [{ memberId, name, details: [{ column, was, now, effect?,
+//       signsInWith? }] }], skipped: [{ row, name, label, reason }],
+//       leftOut: [{ column, reason }], unchanged }. Saves nothing.
+//     updateMembers(db, actor, { id, columns, rows }) -> { updated,
+//       invitations, links }; action "members.update-from-list", one audit
+//       entry, none when nothing changes.
+//
+// Every person below is made up.
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import Papa from "papaparse";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+async function load(specifier: string): Promise<any> {
+  const target = specifier.startsWith("@root/")
+    ? "../../" + specifier.slice("@root/".length)
+    : specifier;
+  return import(/* @vite-ignore */ target);
+}
+
+const NOW = new Date("2027-02-10T20:00:00Z");
+const BIG = 180_000;
+const ACTION = "members.update-from-list";
+// HQ already asks for "edit-member-details" to correct the address of someone
+// with no account, so an officer who edits from the list holds both.
+const MANAGE = ["manage-the-roster", "edit-member-details"] as const;
+const DOWNLOAD = "download-csvs";
+const RESET = "force-a-password-reset";
+const STATUS = "change-a-members-status";
+
+let saved: Record<string, string | undefined> = {};
+beforeEach(() => {
+  saved = {
+    APP_SWITCHES: process.env.APP_SWITCHES,
+    BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
+    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+  };
+  delete process.env.APP_SWITCHES;
+  process.env.BETTER_AUTH_SECRET = "test-secret-0123456789-abcdefghijklmnop";
+  process.env.BETTER_AUTH_URL = "https://hq.example.test";
+});
+
+const open: { close: () => Promise<void> }[] = [];
+afterEach(async () => {
+  for (const [k, v] of Object.entries(saved)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    (await load("@root/server/clock.ts")).unpinClock();
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+  } catch {
+    /* the test itself reports the missing module */
+  }
+  while (open.length) await open.pop()!.close();
+});
+
+type Person = {
+  id: string;
+  name: string;
+  email: string | null;
+  accountId: string | null;
+};
+type MemberInput = {
+  first?: string;
+  last: string;
+  /** Null for none. Made from the name when left out. */
+  email?: string | null;
+  phone?: string;
+  /** Has an account and has signed in. */
+  signedIn?: boolean;
+  invited?: boolean;
+  type?: string;
+};
+
+async function world() {
+  const { createTestDb } = await load("@root/tests/support/db.ts");
+  const s = await load("@root/server/db/schema.ts");
+  const { createAccount } = await load("@root/server/accounts.ts");
+  const download = await load("@root/server/actions/member-download.ts");
+  const update = await load("@root/server/actions/member-update.ts");
+  const clock = await load("@root/server/clock.ts");
+  clock.pinClock(NOW);
+  const t = await createTestDb();
+  open.push(t);
+  const db = t.db;
+
+  const insert = async (table: unknown, values: any) =>
+    (await db.insert(table).values(values).returning())[0] as { id: string };
+  const term = await insert(s.terms, {
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: true,
+  });
+  for (const name of ["invitations", "roster", "force-password-reset"]) {
+    await insert(s.featureSwitches, { name, state: "everyone" });
+  }
+  const active = await insert(s.accountTypes, {
+    name: "Test Active",
+    pluralName: "Test Actives",
+  });
+  const associate = await insert(s.accountTypes, {
+    name: "Test Associate",
+    pluralName: "Test Associates",
+  });
+  const field = (name: string, kind: string, options: string[] = []) =>
+    insert(s.profileFields, {
+      name,
+      kind,
+      options,
+      visibility: "everyone",
+      whoDecides: "chapter",
+      whoEdits: "member-and-officers",
+      sortOrder: 100,
+    });
+  const major = await field("Major", "short-text");
+  const shirt = await field("Shirt colour", "choice", ["Red", "Blue"]);
+
+  const member = async (input: MemberInput): Promise<Person> => {
+    const first = input.first ?? "Pat";
+    const name = `${first} ${input.last}`;
+    const email =
+      input.email === undefined
+        ? `${first}.${input.last}@example.test`.toLowerCase()
+        : input.email;
+    let accountId: string | null = null;
+    if (input.signedIn) {
+      accountId = (
+        await createAccount(db, {
+          email,
+          password: "a-long-made-up-password-for-tests",
+          name,
+        })
+      ).id;
+      await db
+        .update(s.accounts)
+        .set({ lastSignedInAt: NOW })
+        .where(eq(s.accounts.id, accountId));
+    }
+    const { id } = await insert(s.members, {
+      firstName: first,
+      lastName: input.last,
+      email,
+      phone: input.phone ?? null,
+      accountId,
+    });
+    if (input.invited) {
+      await insert(s.invitations, {
+        memberId: id,
+        tokenHash: `hash-${id}`,
+        sentAt: NOW,
+        expiresAt: new Date(NOW.getTime() + 7 * 86_400_000),
+      });
+    }
+    await db.insert(s.memberAccountTypes).values({
+      memberId: id,
+      termId: term.id,
+      accountTypeId: input.type ?? active.id,
+    });
+    return { id, name, email, accountId };
+  };
+
+  let officers = 0;
+  const officer = async (...permissions: string[]) => {
+    const m = await member({
+      first: "Olive",
+      last: `Officer${++officers}`,
+      signedIn: true,
+    });
+    const role = await insert(s.roles, { name: `Role ${m.id}` });
+    for (const permission of permissions) {
+      await insert(s.rolePermissions, { roleId: role.id, permission });
+    }
+    await insert(s.grants, {
+      roleId: role.id,
+      termId: term.id,
+      memberId: m.id,
+    });
+    return { memberId: m.id, ...m };
+  };
+  const lister = await officer(...MANAGE, DOWNLOAD);
+
+  const getDownload = async (actor: any, input: any = {}) => {
+    const r = await download.downloadMembers(db, actor, input);
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+    const csv: string = r.data.csv;
+    const [headers, ...rows] = Papa.parse<string[]>(
+      csv.replace(/^\uFEFF/, ""),
+      {
+        skipEmptyLines: true,
+      },
+    ).data;
+    const records = rows.map(
+      (row) =>
+        Object.fromEntries(headers!.map((h, i) => [h, row[i]!])) as Record<
+          string,
+          string
+        >,
+    );
+    return {
+      fileName: r.data.fileName as string,
+      csv,
+      headers: headers!,
+      rows,
+      records,
+    };
+  };
+  /** A member's HQ ID, read from the download as an officer would. */
+  const hqId = async (m: Person) => {
+    const { records } = await getDownload(lister, { memberIds: [m.id] });
+    expect(records).toHaveLength(1);
+    return records[0]!["HQ ID"]!;
+  };
+
+  /** A file as the preview takes it: the headings, then each row's cells. */
+  const file = (headings: string[], ...rows: Record<string, string>[]) => ({
+    columns: headings,
+    rows: rows.map((r) => headings.map((h) => r[h] ?? "")),
+  });
+  const preview = async (actor: any, input: any) => {
+    const r = await update.previewMemberUpdate(db, actor, input);
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+    return r.data;
+  };
+  const apply = async (actor: any, input: any, id = randomUUID()) => {
+    const r = await update.updateMembers(db, actor, { id, ...input });
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+    return r.data;
+  };
+
+  const rowsOf = async (table: string) =>
+    (await t.client.query(`select * from ${table}`)).rows as any[];
+  /** Everything an import could write, to prove nothing was written. */
+  const snapshot = async () => {
+    const out: Record<string, string[]> = {};
+    for (const table of [
+      "members",
+      "profile_answers",
+      "member_account_types",
+      "invitations",
+      "outbox",
+      "audit_log",
+      '"user"',
+    ]) {
+      out[table] = (await rowsOf(table)).map((r) => JSON.stringify(r)).sort();
+    }
+    return out;
+  };
+  const record = async (m: Person) =>
+    (await rowsOf("members")).find((r) => r.id === m.id);
+  const answer = async (m: Person, fieldId: string) =>
+    (await rowsOf("profile_answers")).find(
+      (r) => r.member_id === m.id && r.field_id === fieldId,
+    )?.value;
+  const statusOf = async (m: Person) =>
+    (await rowsOf("member_account_types")).find((r) => r.member_id === m.id)
+      .account_type_id;
+  const invitationsOf = async (m: Person) =>
+    (await rowsOf("invitations")).filter((r) => r.member_id === m.id);
+  /** Outbox rows that would email this member's invitation. */
+  const inviteMailFor = async (m: Person) => {
+    const mine = await invitationsOf(m);
+    return (await rowsOf("outbox")).filter(
+      (o) =>
+        ["invite-email", "invite-email-batch"].includes(o.kind) &&
+        mine.some((i) => JSON.stringify(o.payload).includes(i.id)),
+    );
+  };
+  const audits = async (action: string) =>
+    (await rowsOf("audit_log")).filter((r) => r.action === action);
+  const switchOff = async (name: string) => {
+    await t.client.query(
+      "update feature_switch set state = 'off' where name = $1",
+      [name],
+    );
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+  };
+
+  return {
+    db,
+    s,
+    download,
+    update,
+    types: { active, associate },
+    fields: { major, shirt },
+    member,
+    officer,
+    lister,
+    getDownload,
+    hqId,
+    file,
+    preview,
+    apply,
+    rowsOf,
+    snapshot,
+    record,
+    answer,
+    statusOf,
+    invitationsOf,
+    inviteMailFor,
+    audits,
+    switchOff,
+  };
+}
+
+const HEADINGS = ["HQ ID", "Name", "Email", "Phone", "Major"];
+
+/** A preview's changes as { name: { column: [was, now] } }. */
+const changes = (data: any) =>
+  Object.fromEntries(
+    data.members.map((m: any) => [
+      m.name,
+      Object.fromEntries(m.details.map((d: any) => [d.column, [d.was, d.now]])),
+    ]),
+  );
+const detail = (data: any, m: Person, column: string) =>
+  data.members
+    .find((x: any) => x.memberId === m.id)
+    ?.details.find((d: any) => d.column === column);
+const leftOut = (data: any) =>
+  Object.fromEntries(data.leftOut.map((c: any) => [c.column, c.reason]));
+
+describe("the member download", () => {
+  it(
+    "Confirm the member download holds each member's HQ ID beside their details, and leaves out removed members",
+    async () => {
+      const w = await world();
+      const ana = await w.member({
+        first: "Ana",
+        last: "Lopez",
+        phone: "(619) 555-0142",
+      });
+      const gone = await w.member({ first: "Gus", last: "Gone" });
+      await w.db
+        .update(w.s.members)
+        .set({ removedAt: NOW })
+        .where(eq(w.s.members.id, gone.id));
+
+      const file = await w.getDownload(w.lister);
+      expect(file.fileName).toBe("members-2027-02-10.csv");
+      expect(file.csv.startsWith("\uFEFF")).toBe(true);
+      expect(file.headers).toEqual([
+        "HQ ID",
+        "Name",
+        "Status",
+        "Position",
+        "PNM class",
+        "Email",
+        "Phone",
+        "Last signed in",
+      ]);
+      expect(file.records.map((r) => r.Name).sort()).toEqual(
+        ["Ana Lopez", w.lister.name].sort(),
+      );
+      expect(file.records.find((r) => r.Name === ana.name)).toMatchObject({
+        Status: "Test Active",
+        Email: ana.email,
+        Phone: "(619) 555-0142",
+      });
+      const ids = file.records.map((r) => r["HQ ID"]);
+      expect(ids.every(Boolean)).toBe(true);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(await w.audits("members.download")).toHaveLength(1);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm the member download follows the chosen members and columns, HQ ID and Name first",
+    async () => {
+      const w = await world();
+      const ana = await w.member({ first: "Ana", last: "Lopez" });
+      await w.member({ first: "Ben", last: "Carter" });
+
+      const file = await w.getDownload(w.lister, {
+        memberIds: [ana.id],
+        columns: ["email", "status"],
+      });
+      expect(file.headers).toEqual(["HQ ID", "Name", "Email", "Status"]);
+      expect(file.records.map((r) => r.Name)).toEqual(["Ana Lopez"]);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm only someone with Download CSVs who can open the member table gets the member download",
+    async () => {
+      const w = await world();
+      const noDownload = await w.officer(...MANAGE);
+      const noTable = await w.officer(DOWNLOAD);
+      for (const actor of [noDownload, noTable]) {
+        expect(await w.download.downloadMembers(w.db, actor, {})).toEqual({
+          ok: false,
+          error: "forbidden",
+        });
+      }
+      expect(await w.download.downloadMembers(w.db, null, {})).toEqual({
+        ok: false,
+        error: "not-signed-in",
+      });
+      await w.switchOff("roster");
+      expect(await w.download.downloadMembers(w.db, w.lister, {})).toEqual({
+        ok: false,
+        error: "not-found",
+      });
+      expect(await w.audits("members.download")).toHaveLength(0);
+    },
+    BIG,
+  );
+});
+
+describe("importing the member list back", () => {
+  it(
+    "Confirm the downloaded file imported back unchanged changes nothing",
+    async () => {
+      const w = await world();
+      await w.member({ first: "Ana", last: "Lopez", phone: "(619) 555-0142" });
+      await w.member({ first: "Ben", last: "Carter", email: null });
+      const down = await w.getDownload(w.lister);
+      const input = { columns: down.headers, rows: down.rows };
+      const before = await w.snapshot();
+
+      const seen = await w.preview(w.lister, input);
+      expect(seen.members).toEqual([]);
+      expect(seen.skipped).toEqual([]);
+      expect(seen.unchanged).toBe(down.rows.length);
+
+      expect(await w.apply(w.lister, input)).toEqual({
+        updated: 0,
+        invitations: 0,
+        links: 0,
+      });
+      expect(await w.snapshot()).toEqual(before);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm each row is matched by HQ ID and never by name, and unknown, empty and repeated IDs are listed and skipped",
+    async () => {
+      const w = await world();
+      const ana = await w.member({ first: "Ana", last: "Lopez" });
+      const ben = await w.member({ first: "Ben", last: "Carter" });
+      const cam = await w.member({ first: "Cam", last: "Diaz" });
+      const [anaId, camId] = [await w.hqId(ana), await w.hqId(cam)];
+      const unknown = randomUUID();
+      const input = w.file(
+        HEADINGS,
+        // Another member's name on Ana's ID: the change is Ana's.
+        { "HQ ID": anaId, Name: ben.name, Phone: "(619) 555-0001" },
+        { "HQ ID": unknown, Name: ben.name, Phone: "(619) 555-0002" },
+        { "HQ ID": "", Name: ben.name, Phone: "(619) 555-0003" },
+        { "HQ ID": camId, Name: cam.name, Phone: "(619) 555-0004" },
+        { "HQ ID": camId, Name: cam.name, Phone: "(619) 555-0005" },
+      );
+      const members = (await w.rowsOf("members")).length;
+
+      const seen = await w.preview(w.lister, input);
+      expect(changes(seen)).toEqual({
+        "Ana Lopez": { Phone: ["", "(619) 555-0001"] },
+      });
+      expect(seen.skipped.map((r: any) => [r.row, r.label])).toEqual([
+        [2, "Unknown HQ ID"],
+        [3, "No HQ ID"],
+        [4, "Duplicate"],
+        [5, "Duplicate"],
+      ]);
+      expect(seen.skipped[0].reason).toContain(unknown.slice(0, 8));
+      expect(seen.skipped[1].reason).toBe("This row's HQ ID is empty.");
+      expect(seen.skipped[2].reason).toBe(
+        "This HQ ID is on 2 rows. Neither is used.",
+      );
+
+      expect((await w.apply(w.lister, input)).updated).toBe(1);
+      expect((await w.record(ana)).phone).toBe("(619) 555-0001");
+      expect((await w.record(ben)).phone).toBeNull();
+      expect((await w.record(cam)).phone).toBeNull();
+      expect(await w.rowsOf("members")).toHaveLength(members);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm every change is listed row by row with what it was, an empty cell leaves HQ's value, and nothing is saved until the import is confirmed",
+    async () => {
+      const w = await world();
+      const ana = await w.member({
+        first: "Ana",
+        last: "Lopez",
+        phone: "(619) 555-0142",
+      });
+      const ben = await w.member({ first: "Ben", last: "Carter" });
+      await w.db.insert(w.s.profileAnswers).values({
+        memberId: ana.id,
+        fieldId: w.fields.major.id,
+        value: "Biology",
+      });
+      const input = w.file(
+        HEADINGS,
+        {
+          "HQ ID": await w.hqId(ana),
+          Name: ana.name,
+          Email: "ana.new@example.test",
+          Phone: "(619) 555-0199",
+          // Empty: her major stays.
+          Major: "",
+        },
+        {
+          "HQ ID": await w.hqId(ben),
+          Name: ben.name,
+          Email: "",
+          Major: "History",
+        },
+      );
+      const before = await w.snapshot();
+
+      const seen = await w.preview(w.lister, input);
+      expect(changes(seen)).toEqual({
+        "Ana Lopez": {
+          Email: [ana.email, "ana.new@example.test"],
+          Phone: ["(619) 555-0142", "(619) 555-0199"],
+        },
+        "Ben Carter": { Major: ["", "History"] },
+      });
+      expect(seen.members.map((m: any) => m.memberId)).toEqual([
+        ana.id,
+        ben.id,
+      ]);
+      // No account and no invitation: a corrected address sets nothing off.
+      expect(detail(seen, ana, "Email").effect).toBeUndefined();
+      expect(detail(seen, ana, "Email").signsInWith).toBeUndefined();
+      expect(await w.snapshot()).toEqual(before);
+
+      expect(await w.apply(w.lister, input)).toEqual({
+        updated: 2,
+        invitations: 0,
+        links: 0,
+      });
+      expect(await w.record(ana)).toMatchObject({
+        email: "ana.new@example.test",
+        phone: "(619) 555-0199",
+      });
+      expect(await w.answer(ana, w.fields.major.id)).toBe("Biology");
+      expect(await w.record(ben)).toMatchObject({ email: ben.email });
+      expect(await w.answer(ben, w.fields.major.id)).toBe("History");
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm a changed sign-in email for a member who has signed in is flagged and changes only once they open the emailed link",
+    async () => {
+      const w = await world();
+      const officer = await w.officer(...MANAGE, RESET);
+      const jo = await w.member({
+        first: "Jordan",
+        last: "Lee",
+        signedIn: true,
+      });
+      const input = w.file(HEADINGS, {
+        "HQ ID": await w.hqId(jo),
+        Name: jo.name,
+        Email: "jordan.new@example.test",
+      });
+
+      const seen = await w.preview(officer, input);
+      expect(detail(seen, jo, "Email")).toMatchObject({
+        was: jo.email,
+        now: "jordan.new@example.test",
+        signsInWith: jo.email,
+      });
+
+      expect(await w.apply(officer, input)).toEqual({
+        updated: 1,
+        invitations: 0,
+        links: 1,
+      });
+      expect((await w.record(jo)).email).toBe(jo.email);
+      const links = (await w.rowsOf("outbox")).filter(
+        (o) => o.kind === "email-change-confirm",
+      );
+      expect(links).toHaveLength(1);
+
+      // While that link is waiting, the same file asks for nothing more.
+      const again = await w.preview(officer, input);
+      expect(again.members).toEqual([]);
+      const before = await w.snapshot();
+      expect(await w.apply(officer, input)).toEqual({
+        updated: 0,
+        invitations: 0,
+        links: 0,
+      });
+      expect(await w.snapshot()).toEqual(before);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm without Force a password reset a sign-in email change is skipped and the row's other changes still apply",
+    async () => {
+      const w = await world();
+      const officer = await w.officer(...MANAGE);
+      const jo = await w.member({
+        first: "Jordan",
+        last: "Lee",
+        signedIn: true,
+      });
+      const input = w.file(HEADINGS, {
+        "HQ ID": await w.hqId(jo),
+        Name: jo.name,
+        Email: "jordan.new@example.test",
+        Phone: "(619) 555-0111",
+      });
+
+      const seen = await w.preview(officer, input);
+      expect(changes(seen)).toEqual({
+        "Jordan Lee": { Phone: ["", "(619) 555-0111"] },
+      });
+      expect(seen.skipped).toEqual([
+        expect.objectContaining({
+          row: 1,
+          label: "Can't change",
+          reason:
+            "Changing Jordan's sign-in email needs Force a password reset.",
+        }),
+      ]);
+
+      expect(await w.apply(officer, input)).toMatchObject({
+        updated: 1,
+        links: 0,
+      });
+      expect(await w.record(jo)).toMatchObject({
+        email: jo.email,
+        phone: "(619) 555-0111",
+      });
+      expect(
+        (await w.rowsOf("outbox")).filter(
+          (o) => o.kind === "email-change-confirm",
+        ),
+      ).toHaveLength(0);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm a column the importer may not edit is left out and listed, and only the fields they may edit change",
+    async () => {
+      const w = await world();
+      const ana = await w.member({ first: "Ana", last: "Lopez" });
+      const headings = [
+        "HQ ID",
+        "Name",
+        "Full first name",
+        "Status",
+        "Position",
+        "PNM class",
+        "Phone",
+        "Last signed in",
+        "Two-step sign-in",
+        "Email bounces",
+        "Shoe size",
+      ];
+      const input = w.file(headings, {
+        "HQ ID": await w.hqId(ana),
+        Name: "Someone Else",
+        "Full first name": "Anastasia",
+        Status: "Test Associate",
+        Position: "President",
+        "PNM class": "Fall 1987",
+        Phone: "(619) 555-0177",
+        "Last signed in": "2027-02-01",
+        "Two-step sign-in": "On",
+        "Email bounces": "Yes",
+        "Shoe size": "9",
+      });
+
+      const seen = await w.preview(w.lister, input);
+      expect(changes(seen)).toEqual({
+        "Ana Lopez": { Phone: ["", "(619) 555-0177"] },
+      });
+      const out = leftOut(seen);
+      expect(Object.keys(out).sort()).toEqual(
+        headings.filter((h) => h !== "HQ ID" && h !== "Phone").sort(),
+      );
+      expect(out).toMatchObject({
+        Name: "Names are changed on each member's profile.",
+        "Last signed in": "HQ keeps these itself.",
+        "Two-step sign-in": "HQ keeps these itself.",
+        "Email bounces": "HQ keeps these itself.",
+        Status: "Needs Change a member's status.",
+        "Shoe size": "Not one of HQ's columns.",
+      });
+
+      const before = await w.record(ana);
+      await w.apply(w.lister, input);
+      expect(await w.record(ana)).toEqual({
+        ...before,
+        phone: "(619) 555-0177",
+      });
+      expect(await w.statusOf(ana)).toBe(w.types.active.id);
+      expect(await w.rowsOf("position_holders")).toHaveLength(0);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm someone with Change a member's status changes statuses by name, and a row with an unknown status is skipped",
+    async () => {
+      const w = await world();
+      const officer = await w.officer(...MANAGE, STATUS);
+      const ana = await w.member({ first: "Ana", last: "Lopez" });
+      const ben = await w.member({ first: "Ben", last: "Carter" });
+      const headings = ["HQ ID", "Status", "Phone"];
+      const input = w.file(
+        headings,
+        { "HQ ID": await w.hqId(ana), Status: "Test Associate" },
+        {
+          "HQ ID": await w.hqId(ben),
+          Status: "Wizard",
+          Phone: "(619) 555-0123",
+        },
+      );
+
+      const seen = await w.preview(officer, input);
+      expect(changes(seen)).toEqual({
+        "Ana Lopez": { Status: ["Test Active", "Test Associate"] },
+      });
+      expect(seen.leftOut).toEqual([]);
+      expect(seen.skipped).toEqual([
+        expect.objectContaining({ row: 2, label: "Bad value" }),
+      ]);
+
+      await w.apply(officer, input);
+      expect(await w.statusOf(ana)).toBe(w.types.associate.id);
+      expect(await w.statusOf(ben)).toBe(w.types.active.id);
+      expect((await w.record(ben)).phone).toBeNull();
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm a row with a bad email, an address in use, an unknown option or a removed member is skipped whole, with the reason",
+    async () => {
+      const w = await world();
+      const grace = await w.member({ first: "Grace", last: "Liu" });
+      const gone = await w.member({ first: "Ben", last: "Carter" });
+      const goneId = await w.hqId(gone);
+      await w.db
+        .update(w.s.members)
+        .set({ removedAt: NOW })
+        .where(eq(w.s.members.id, gone.id));
+      const people: Person[] = [];
+      for (const first of ["Ana", "Cam", "Dee", "Eli", "Fay", "Gil"]) {
+        people.push(await w.member({ first, last: "Rowe" }));
+      }
+      const [bad, taken, option, phone, twinA, twinB] = people as [
+        Person,
+        Person,
+        Person,
+        Person,
+        Person,
+        Person,
+      ];
+      const headings = ["HQ ID", "Email", "Phone", "Shirt colour", "Major"];
+      const row = async (m: Person, cells: Record<string, string>) => ({
+        "HQ ID": await w.hqId(m),
+        Major: "History",
+        ...cells,
+      });
+      const input = w.file(
+        headings,
+        await row(bad, { Email: "ben.carter@gmail" }),
+        await row(taken, { Email: grace.email!.toUpperCase() }),
+        await row(option, { "Shirt colour": "Plaid" }),
+        await row(phone, { Phone: "call me" }),
+        { "HQ ID": goneId, Major: "History" },
+        await row(twinA, { Email: "twins@example.test" }),
+        await row(twinB, { Email: "twins@example.test" }),
+      );
+
+      const seen = await w.preview(w.lister, input);
+      const byRow = new Map<number, any>(
+        seen.skipped.map((r: any) => [r.row, r]),
+      );
+      expect(byRow.get(1)).toMatchObject({
+        label: "Bad email",
+        reason: "“ben.carter@gmail” isn't an email address.",
+      });
+      expect(byRow.get(2)).toMatchObject({
+        label: "Email in use",
+        reason: "Grace Liu already uses this address.",
+      });
+      expect(byRow.get(3)?.label).toBe("Bad value");
+      expect(byRow.get(4)?.label).toBe("Bad value");
+      expect(byRow.get(5)).toMatchObject({
+        label: "Removed",
+        reason: "Ben Carter was removed from the chapter. Restore them first.",
+      });
+      // Two rows can't both take one new address.
+      expect((byRow.get(6) ?? byRow.get(7))?.label).toBe("Email in use");
+
+      await w.apply(w.lister, input);
+      for (const m of [bad, taken, option, phone, gone]) {
+        expect(await w.record(m)).toMatchObject({
+          email: m.email,
+          phone: null,
+        });
+        expect(await w.answer(m, w.fields.major.id)).toBeUndefined();
+        expect(await w.answer(m, w.fields.shirt.id)).toBeUndefined();
+      }
+      expect(
+        (await w.rowsOf("members")).filter(
+          (r) => r.email === "twins@example.test",
+        ).length,
+      ).toBeLessThanOrEqual(1);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm adding an email to a member who had none sends their invitation, and a member who still has none gets no way to sign in",
+    async () => {
+      const w = await world();
+      const never = await w.member({ first: "Nia", last: "Park", email: null });
+      const waiting = await w.member({
+        first: "Wes",
+        last: "Hall",
+        email: null,
+        invited: true,
+      });
+      const invited = await w.member({
+        first: "Ivy",
+        last: "Stone",
+        invited: true,
+      });
+      const none = await w.member({ first: "Noa", last: "Reed", email: null });
+      const oldHash = (await w.invitationsOf(invited))[0].token_hash;
+      const input = w.file(
+        HEADINGS,
+        { "HQ ID": await w.hqId(never), Email: "nia@example.test" },
+        { "HQ ID": await w.hqId(waiting), Email: "wes@example.test" },
+        { "HQ ID": await w.hqId(invited), Email: "ivy.new@example.test" },
+        { "HQ ID": await w.hqId(none), Phone: "(619) 555-0155" },
+      );
+
+      const seen = await w.preview(w.lister, input);
+      expect(detail(seen, never, "Email")).toMatchObject({
+        was: "",
+        effect: "invitation",
+      });
+      expect(detail(seen, waiting, "Email").effect).toBe("invitation");
+      expect(detail(seen, invited, "Email").effect).toBe("new-invitation");
+      expect(await w.invitationsOf(never)).toHaveLength(0);
+
+      expect(await w.apply(w.lister, input)).toEqual({
+        updated: 4,
+        invitations: 3,
+        links: 0,
+      });
+      for (const m of [never, waiting, invited]) {
+        expect(await w.invitationsOf(m)).toHaveLength(1);
+        expect(await w.inviteMailFor(m)).toHaveLength(1);
+      }
+      // A new link, so the one sent to the old address stops working.
+      expect((await w.invitationsOf(invited))[0].token_hash).not.toBe(oldHash);
+      expect(await w.invitationsOf(none)).toHaveLength(0);
+      expect(await w.record(none)).toMatchObject({
+        email: null,
+        account_id: null,
+      });
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm a confirmed import is one action with one audit entry, and importing the same file again changes nothing",
+    async () => {
+      const w = await world();
+      const officer = await w.officer(...MANAGE, STATUS);
+      const ana = await w.member({ first: "Ana", last: "Lopez" });
+      const nia = await w.member({ first: "Nia", last: "Park", email: null });
+      const headings = ["HQ ID", "Status", "Email", "Phone", "Major"];
+      const input = w.file(
+        headings,
+        {
+          "HQ ID": await w.hqId(ana),
+          Status: "Test Associate",
+          Phone: "(619) 555-0001",
+          Major: "History",
+        },
+        { "HQ ID": await w.hqId(nia), Email: "nia@example.test" },
+      );
+      const before = (await w.rowsOf("audit_log")).length;
+
+      expect(await w.apply(officer, input)).toMatchObject({
+        updated: 2,
+        invitations: 1,
+      });
+      expect(await w.rowsOf("audit_log")).toHaveLength(before + 1);
+      expect(await w.audits(ACTION)).toHaveLength(1);
+
+      const after = await w.snapshot();
+      const again = await w.preview(officer, input);
+      expect(again.members).toEqual([]);
+      expect(again.skipped).toEqual([]);
+      expect(again.unchanged).toBe(2);
+      expect(await w.apply(officer, input)).toEqual({
+        updated: 0,
+        invitations: 0,
+        links: 0,
+      });
+      expect(await w.snapshot()).toEqual(after);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm someone without Manage the roster is refused both the preview and the import",
+    async () => {
+      const w = await world();
+      const other = await w.officer("invite-and-import-members", DOWNLOAD);
+      const ana = await w.member({ first: "Ana", last: "Lopez" });
+      const input = w.file(HEADINGS, {
+        "HQ ID": await w.hqId(ana),
+        Phone: "(619) 555-0001",
+      });
+      const before = await w.snapshot();
+      const both = (actor: unknown) =>
+        Promise.all([
+          w.update.previewMemberUpdate(w.db, actor, input),
+          w.update.updateMembers(w.db, actor, { id: randomUUID(), ...input }),
+        ]);
+
+      for (const result of await both(other)) {
+        expect(result).toEqual({ ok: false, error: "forbidden" });
+      }
+      for (const result of await both(null)) {
+        expect(result).toEqual({ ok: false, error: "not-signed-in" });
+      }
+      await w.switchOff("invitations");
+      for (const result of await both(w.lister)) {
+        expect(result).toEqual({ ok: false, error: "not-found" });
+      }
+      expect(await w.snapshot()).toEqual(before);
+    },
+    BIG,
+  );
+});
