@@ -262,13 +262,30 @@ export async function checkLinkedFile(
 
   const notOpen = notOpening(reach, details ? file(details.name) : null);
   if (notOpen) return notOpen;
-  const preview =
+  const read =
     options.preview || !details ? await readLinkPreview(url.href) : null;
+  // The file's own name, not the title Drive's page gives it, even when the
+  // page can't be read.
+  const preview =
+    details && options.preview
+      ? {
+          url: url.href,
+          kind: "page" as const,
+          site,
+          description: null,
+          imageUrl: null,
+          iconUrl: null,
+          imageWidth: null,
+          imageHeight: null,
+          video: false,
+          ...read,
+          title: details.name,
+        }
+      : read;
   return {
     opens: "yes",
-    // The file's own name, not the title Drive's page gives it.
-    preview: preview && details ? { ...preview, title: details.name } : preview,
-    file: file(details?.name ?? preview?.title ?? "Drive file"),
+    preview,
+    file: file(details?.name ?? read?.title ?? "Drive file"),
   };
 }
 
