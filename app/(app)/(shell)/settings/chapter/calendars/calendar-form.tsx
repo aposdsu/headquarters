@@ -3,7 +3,7 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { MemberPicker } from "@/components/member-picker";
@@ -69,6 +69,7 @@ export function CalendarForm({
   data,
   others,
   timeZone,
+  editors,
 }: {
   calendar: {
     id: string;
@@ -80,6 +81,8 @@ export function CalendarForm({
   /** The other chapter calendars its events can move to. */
   others: { id: string; name: string }[];
   timeZone: string;
+  /** Who can edit it, under the buttons and above Delete calendar. */
+  editors?: ReactNode;
 }) {
   const router = useRouter();
   const [id] = useState(() => calendar?.id ?? crypto.randomUUID());
@@ -440,6 +443,8 @@ export function CalendarForm({
       >
         {buttons(true)}
       </div>
+
+      {editors}
 
       {!create && (
         <div className="mt-8">
