@@ -23,12 +23,14 @@ import {
   askDelete,
   changeCalendar,
   removeCalendar,
+  subscribe,
 } from "./actions";
 import type { CalendarFormData } from "./form-data";
 
 // A chapter calendar's form: its name, color and who can see it. Saving a
 // change that takes it away from people asks first, and deleting it asks
-// where its events go.
+// where its events go. A subscribed calendar is added and changed with the
+// same form; it has no delete and nothing changes in Google.
 
 type Kind = AnnouncementAudience["kind"];
 type Errors = Partial<Record<"name" | "audience" | "moveTo", string>>;
@@ -69,6 +71,7 @@ export function CalendarForm({
   data,
   others,
   timeZone,
+  subscribed,
 }: {
   calendar: {
     id: string;
@@ -80,10 +83,17 @@ export function CalendarForm({
   /** The other chapter calendars its events can move to. */
   others: { id: string; name: string }[];
   timeZone: string;
+  /** For a subscribed calendar: its name in Google, and what was found when adding it. */
+  subscribed?: {
+    googleName: string;
+    add?: { googleId: string; public: boolean };
+  };
 }) {
   const router = useRouter();
   const [id] = useState(() => calendar?.id ?? crypto.randomUUID());
-  const [name, setName] = useState(calendar?.name ?? "");
+  const [name, setName] = useState(
+    calendar?.name ?? subscribed?.googleName ?? "",
+  );
   const [color, setColor] = useState<RequirementColor>(
     calendar?.color ?? data.nextColor,
   );
@@ -188,14 +198,23 @@ export function CalendarForm({
     try {
       const fields = { name: name.trim(), color, audience: audience() };
       const result = await within15s(
-        create
-          ? addCalendar({ id, ...fields })
-          : changeCalendar({ calendarId: id, ...fields }),
+        !create
+          ? changeCalendar({ calendarId: id, ...fields })
+          : subscribed?.add
+            ? subscribe({
+                id,
+                ...fields,
+                ...subscribed.add,
+                googleName: subscribed.googleName,
+              })
+            : addCalendar({ id, ...fields }),
       );
       if (result.ok) {
         if (create) {
           toast.success(
-            "Calendar created. Organisers can put events on it now.",
+            subscribed
+              ? "Calendar added. Its events are on Events now."
+              : "Calendar created. Organisers can put events on it now.",
           );
           router.push(LIST);
         } else {
@@ -307,11 +326,21 @@ export function CalendarForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
-      <h3 className="mb-4 text-base leading-6 font-semibold">
-        {calendar ? calendar.name : "New calendar"}
-      </h3>
+      {!subscribed && (
+        <h3 className="mb-4 text-base leading-6 font-semibold">
+          {calendar ? calendar.name : "New calendar"}
+        </h3>
+      )}
       <div className="flex flex-col gap-6">
-        <Field id="calendar-name" label="Name" error={errors.name}>
+        <Field
+          id="calendar-name"
+          label={subscribed ? "Name in HQ" : "Name"}
+          below={
+            subscribed &&
+            `Only changes the name in HQ. In Google it stays ${subscribed.googleName}.`
+          }
+          error={errors.name}
+        >
           {(props) => (
             <input
               {...props}
@@ -362,7 +391,9 @@ export function CalendarForm({
           </p>
           {kind !== "everyone" && (
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-              Only these people see it in HQ, and it&apos;s private in Google.
+              {subscribed
+                ? "Only these people see it in HQ."
+                : "Only these people see it in HQ, and it's private in Google."}
             </p>
           )}
           {kind === "account-types" && (
@@ -441,7 +472,7 @@ export function CalendarForm({
         {buttons(true)}
       </div>
 
-      {!create && (
+      {!create && !subscribed && (
         <div className="mt-8">
           <Button variant="danger-outline" onClick={() => void openDelete()}>
             Delete calendar…
@@ -594,9 +625,13 @@ export function CalendarForm({
           className={bar ? "flex-1 md:flex-none" : undefined}
         >
           {create
-            ? saving
-              ? "Creating…"
-              : "Create calendar"
+            ? subscribed
+              ? saving
+                ? "Adding…"
+                : "Add calendar"
+              : saving
+                ? "Creating…"
+                : "Create calendar"
             : saving
               ? "Saving…"
               : "Save changes"}

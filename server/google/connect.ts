@@ -55,6 +55,8 @@ export const GOOGLE_ACCOUNTS: Record<
     scopes: [
       "https://www.googleapis.com/auth/calendar.app.created",
       "https://www.googleapis.com/auth/calendar.acls",
+      // Reading calendars others share with the chapter.
+      "https://www.googleapis.com/auth/calendar.events.readonly",
     ],
   },
 };

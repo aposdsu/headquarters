@@ -1,4 +1,5 @@
-import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   nextRequirementColor,
@@ -26,6 +27,15 @@ import {
   type CalendarAudience,
 } from "../calendars.ts";
 import { now } from "../clock.ts";
+import { googleCalendarId } from "../../lib/google-calendar-id.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { GoogleRequestFailed } from "../google/client.ts";
+import {
+  isPublicCalendar,
+  queueRead,
+  readTheirEvents,
+  sixMonthsFrom,
+} from "../subscribed-calendars.ts";
 import type { Database } from "../db/index.ts";
 import {
   calendarAudiences,
@@ -224,6 +234,13 @@ export const createCalendar = defineAction({
   audit: audit("Created a calendar"),
 });
 
+/** A calendar HQ keeps in Google itself, which alone can be deleted or take events. */
+async function hqCalendar(tx: Database, id: string, lock = false) {
+  const calendar = await ownCalendar(tx, id, lock);
+  if (calendar.subscribedGoogleId) throw new NotFound("That calendar");
+  return calendar;
+}
+
 /** A calendar that isn't a requirement's, locked for a change. */
 async function ownCalendar(tx: Database, id: string, lock = false) {
   const query = tx
@@ -262,6 +279,11 @@ export const updateCalendar = defineAction({
       .set({ name: input.name, color: input.color })
       .where(eq(calendars.id, calendar.id));
     await saveAudience(tx, calendar.id, rows);
+    // A subscribed calendar's name, color and audience are HQ's own; HQ never
+    // writes to it in Google.
+    if (calendar.subscribedGoogleId) {
+      return { id: calendar.id, name: input.name };
+    }
     // A calendar made in Google follows even while HQ isn't keeping Google
     // in step, so a private calendar never stays public there.
     if (await googleDeleteNeeded(tx, calendar)) {
@@ -338,7 +360,7 @@ export const describeCalendarAudienceChange = defineRead({
         signedUp.map((s) => s.memberId),
       ),
       google:
-        wasEveryone === (rows.length === 0)
+        calendar.subscribedGoogleId || wasEveryone === (rows.length === 0)
           ? null
           : wasEveryone
             ? ("private" as const)
@@ -382,7 +404,7 @@ export const describeCalendarDelete = defineRead({
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ db, input }) => {
-    const calendar = await ownCalendar(db, input.id);
+    const calendar = await hqCalendar(db, input.id);
     const on = await eventsOn(db, calendar.id);
     return {
       name: calendar.name,
@@ -473,13 +495,13 @@ export const deleteCalendar = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }): Promise<Saved> => {
-    const calendar = await ownCalendar(tx, input.id, true);
+    const calendar = await hqCalendar(tx, input.id, true);
     const on = (await eventsOn(tx, calendar.id)).map((e) => e.id);
     if (input.moveTo) {
       if (input.moveTo === calendar.id) {
         throw new InvalidInput("moveTo", MOVE_ERROR);
       }
-      await ownCalendar(tx, input.moveTo);
+      await hqCalendar(tx, input.moveTo);
     } else if (!(await everyHasRequirement(tx, on))) {
       throw new InvalidInput("moveTo", MOVE_ERROR);
     }
@@ -499,4 +521,159 @@ export const deleteCalendar = defineAction({
     return { id: calendar.id, name: calendar.name };
   },
   audit: audit("Deleted a calendar"),
+});
+
+// Subscribed calendars: Google calendars someone else owns, which HQ only reads.
+
+const SUBSCRIBED = "subscribed-calendars";
+
+const ID_ERROR =
+  "That isn't a Google calendar ID or link. An ID looks like name@group.calendar.google.com.";
+const UNREACHED_ERROR = "Couldn't reach Google. Try again.";
+
+/** Refuses a Google calendar HQ already has, one of its own included. */
+async function checkNotInHq(db: Database, googleId: string) {
+  const [taken] = await db
+    .select({ name: calendars.name })
+    .from(calendars)
+    .where(
+      or(
+        eq(calendars.subscribedGoogleId, googleId),
+        eq(calendars.googleCalendarId, googleId),
+      ),
+    );
+  if (taken) {
+    throw new InvalidInput("idOrLink", `${taken.name} is already in HQ.`);
+  }
+}
+
+/**
+ * The Google calendar someone pasted, as HQ's calendar account sees it now:
+ * its name, how many events it has in the next 6 months, and whether it's
+ * public. Adds nothing.
+ */
+export const findSubscribedCalendar = defineRead({
+  input: z.object({ idOrLink: z.string().max(4000) }),
+  permission: PERMISSION,
+  feature: SUBSCRIBED,
+  run: async ({ db, input }) => {
+    const googleId = googleCalendarId(input.idOrLink);
+    if (!googleId) throw new InvalidInput("idOrLink", ID_ERROR);
+    await checkNotInHq(db, googleId);
+    const at = now();
+    let found;
+    try {
+      // No retries: someone is waiting on the page.
+      found = await readTheirEvents(
+        db,
+        googleId,
+        {
+          timeMin: at.toISOString(),
+          timeMax: sixMonthsFrom(at).toISOString(),
+        },
+        { retries: 0 },
+      );
+    } catch (error) {
+      if (
+        error instanceof GoogleRequestFailed &&
+        (error.status === 403 || error.status === 404)
+      ) {
+        const { calendarEmail } = await getChapterSettings(db);
+        throw new InvalidInput(
+          "idOrLink",
+          `HQ can't see this calendar yet. Ask its owner to share it with ${calendarEmail}, or to make it public, then try again.`,
+        );
+      }
+      throw new InvalidInput("idOrLink", UNREACHED_ERROR);
+    }
+    return {
+      googleId,
+      name: found.name ?? googleId,
+      eventCount: found.items.filter((e) => e.status !== "cancelled").length,
+      public: (await isPublicCalendar(googleId)) ?? false,
+    };
+  },
+});
+
+/** Adds a found calendar and queues the first read of its events. */
+export const subscribeCalendar = defineAction({
+  name: "calendars.subscribe",
+  input: z
+    .object({
+      id: z.uuid().optional(),
+      googleId: z
+        .string()
+        .max(254)
+        .refine((v) => googleCalendarId(v) === v, ID_ERROR),
+      // What the search showed; the first read sets both again.
+      googleName: z.string().trim().max(300).optional(),
+      public: z.boolean().optional(),
+      name,
+      color: z.enum(REQUIREMENT_COLORS),
+      audience: audienceChoice.default({ kind: "everyone" }),
+    })
+    .superRefine(chosen),
+  permission: PERMISSION,
+  feature: SUBSCRIBED,
+  run: async ({ tx, input }): Promise<Saved> => {
+    if (input.id) {
+      const [made] = await tx
+        .select({ id: calendars.id, name: calendars.name })
+        .from(calendars)
+        .where(eq(calendars.id, input.id));
+      if (made) return made;
+    }
+    await checkNotInHq(tx, input.googleId);
+    await checkCalendarNameFree(tx, input.name);
+    const [saved] = await tx
+      .insert(calendars)
+      .values({
+        ...(input.id ? { id: input.id } : {}),
+        name: input.name,
+        color: input.color,
+        subscribedGoogleId: input.googleId,
+        googleName: input.googleName ?? null,
+        subscribedPublic: input.public ?? false,
+      })
+      .returning({ id: calendars.id, name: calendars.name });
+    await saveAudience(tx, saved!.id, await rowsFor(tx, input.audience));
+    await queueRead(tx, saved!.id, "first");
+    return saved!;
+  },
+  audit: audit("Added a subscribed calendar"),
+});
+
+async function subscribed(tx: Database, id: string) {
+  const calendar = await ownCalendar(tx, id);
+  if (!calendar.subscribedGoogleId) throw new NotFound("That calendar");
+  return calendar;
+}
+
+/** Queues reading a subscribed calendar again, for "Update now" and "Try again". */
+export const readCalendarNow = defineAction({
+  name: "calendars.read-now",
+  input: z.object({ calendarId: z.uuid() }),
+  permission: PERMISSION,
+  feature: SUBSCRIBED,
+  run: async ({ tx, input }) => {
+    const calendar = await subscribed(tx, input.calendarId);
+    await queueRead(tx, calendar.id, randomUUID());
+    return { id: calendar.id };
+  },
+  // Reading Google changes nothing anyone decided.
+  audit: () => null,
+});
+
+/** Removes HQ's record and its copy of the events. Google isn't touched. */
+export const unsubscribeCalendar = defineAction({
+  name: "calendars.unsubscribe",
+  input: z.object({ calendarId: z.uuid() }),
+  permission: PERMISSION,
+  feature: SUBSCRIBED,
+  run: async ({ tx, input }): Promise<Saved> => {
+    const calendar = await subscribed(tx, input.calendarId);
+    await tx.delete(calendars).where(eq(calendars.id, calendar.id));
+    return { id: calendar.id, name: calendar.name };
+  },
+  audit: audit("Removed a subscribed calendar"),
 });

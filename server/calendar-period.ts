@@ -108,7 +108,7 @@ export function periodFor(
 /** An entry as the page draws it. */
 export type ViewEntry = {
   key: string;
-  kind: "chapter" | "google";
+  kind: "chapter" | "google" | "subscribed";
   eventId: string | null;
   title: string;
   allDay: boolean;
@@ -133,6 +133,9 @@ export type ViewEntry = {
   attendanceLimit: number | null;
   action: ChapterEntry["action"];
   window: ChapterEntry["window"];
+  /** A subscribed event's description (sanitised HTML) and Google page. */
+  description: string | null;
+  link: string | null;
 };
 
 function hourLabel(d: Date, timeZone: string) {
@@ -160,8 +163,11 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
         ? `${date}, ${formatChapterTime(e.starts, timeZone, "h:mm")}–${formatChapterTime(e.ends, timeZone, "h:mm a")}`
         : `${date}, ${formatChapterTime(e.starts, timeZone, "h:mm a")} – ${formatChapterTime(e.ends, timeZone, "EEE, MMM d, h:mm a")}`;
     const chapter = e.kind === "chapter" ? e : null;
+    const theirs = e.kind === "subscribed" ? e : null;
     return {
-      key: chapter ? chapter.eventId : `google:${i}:${e.title}`,
+      key:
+        chapter?.eventId ??
+        (theirs ? `subscribed:${theirs.copyId}` : `google:${i}:${e.title}`),
       kind: e.kind,
       eventId: chapter?.eventId ?? null,
       title: e.title,
@@ -173,9 +179,9 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
         ? "All day"
         : formatChapterTime(e.starts, timeZone, "h:mm a"),
       when,
-      color: chapter?.color ?? null,
-      calendarName: chapter ? chapter.calendarName : e.calendarName,
-      place: chapter?.place ?? null,
+      color: chapter?.color ?? theirs?.color ?? null,
+      calendarName: e.calendarName,
+      place: chapter?.place ?? theirs?.place ?? null,
       signedUp: chapter?.signedUp ?? false,
       inGoogleCalendar: chapter?.inGoogleCalendar ?? false,
       clash: chapter?.clash ?? false,
@@ -184,6 +190,8 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       attendanceLimit: chapter?.attendanceLimit ?? null,
       action: chapter?.action ?? null,
       window: chapter?.window ?? "locked",
+      description: theirs?.description ?? null,
+      link: theirs?.link ?? null,
     };
   });
 }

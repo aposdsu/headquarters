@@ -28,6 +28,8 @@ export type GoogleDeps = {
   errors?: ErrorClient;
   env?: Env;
   timeoutMs?: number;
+  /** How often a 429 or 5xx is tried again; none while a page is waiting. */
+  retries?: number;
 };
 
 /** Google kept answering 429 or 5xx after every retry. */
@@ -186,7 +188,7 @@ async function call(
     }
     if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
     if (answer.status !== 429 && answer.status < 500) return answer;
-    if (attempt === RETRIES) {
+    if (attempt === (deps.retries ?? RETRIES)) {
       const error = new GoogleUnavailable(answer.status);
       errors.captureException(error);
       throw error;

@@ -442,6 +442,13 @@
       "when": 1797559955000,
       "tag": "0062_saved_filters_from_officer_views",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797576011256,
+      "tag": "0063_subscribed_public",
+      "breakpoints": true
     }
   ]
 }

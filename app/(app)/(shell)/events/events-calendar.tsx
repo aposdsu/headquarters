@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  ExternalLink,
   Palette,
   PanelRightClose,
   PanelRightOpen,
@@ -17,6 +18,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog, Popover } from "radix-ui";
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useOptimistic,
@@ -29,6 +31,7 @@ import {
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
+import { RICH_TEXT } from "@/components/rich-text-style";
 import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { cn, saved } from "@/lib/utils";
@@ -79,6 +82,8 @@ export type CalendarRow = {
   color: string;
   hidden: boolean;
   canColor: boolean;
+  /** A calendar from outside HQ, which HQ only reads. */
+  subscribed: boolean;
 };
 
 type Props = {
@@ -205,6 +210,9 @@ const Spoken = ({ children }: { children: ReactNode }) => (
 
 /** What an entry's name says before and after its title, where marks stand in for words. */
 function spokenBefore(e: ViewEntry) {
+  if (e.kind === "subscribed") {
+    return <Spoken>{`${e.calendarName}, subscribed calendar: `}</Spoken>;
+  }
   return e.inGoogleCalendar ? <Spoken>In Google Calendar: </Spoken> : null;
 }
 function spokenAfter(e: ViewEntry) {
@@ -317,7 +325,7 @@ export function EventsCalendar(props: Props) {
     : phone
       ? ["list", "day", "month"]
       : ["list", "day", "week", "month"];
-  const chapterCount = entries.filter((e) => e.kind === "chapter").length;
+  const chapterCount = entries.filter((e) => e.kind !== "google").length;
   // Filter holds the calendar's choices and the member's Google calendars;
   // with neither switched on there's nothing to filter.
   const filterable = months || reading;
@@ -345,7 +353,7 @@ export function EventsCalendar(props: Props) {
   const opened =
     open &&
     [...entries, ...lists.signedUp, ...(lists.fits ?? [])].find(
-      (e) => e.eventId === open.id,
+      (e) => e.key === open.id,
     );
   const fill = !phone || view === "day" || view === "month";
   const bodyRef = useFillHeight(fill && !chooseView);
@@ -464,6 +472,7 @@ export function EventsCalendar(props: Props) {
         >
           {view === "list" ? (
             <ListView
+              onOpen={(id, anchor) => setOpen({ id, anchor })}
               entries={entries}
               days={period.days}
               date={date}
@@ -538,7 +547,16 @@ export function EventsCalendar(props: Props) {
         />
       )}
 
-      {opened && open && !phone && (
+      {opened && open && opened.kind === "subscribed" && (
+        <SubscribedPopover
+          entry={opened}
+          anchor={open.anchor}
+          phone={phone}
+          onClose={() => setOpen(null)}
+        />
+      )}
+
+      {opened && open && !phone && opened.kind === "chapter" && (
         <EventPopover
           entry={opened}
           anchor={open.anchor}
@@ -813,32 +831,40 @@ function FilterBody({
         }))}
         onPick={(s) => onShow(s as Show)}
       />
-      {calendars.length > 0 && (
-        <>
-          <h3 className={GROUP_HEADING}>HQ calendars</h3>
-          {calendars.map((c) => (
-            <div
-              key={c.id}
-              className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-control-hover lg:min-h-8"
-            >
-              <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 lg:min-h-8">
-                <input
-                  type="checkbox"
-                  checked={!c.hidden}
-                  onChange={(e) => onHide(c.id, !e.target.checked)}
-                  className="size-4 accent-accent-emphasis"
-                />
-                <span
-                  aria-hidden
-                  className="size-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: `var(--cal-${c.color})` }}
-                />
-                {c.name}
-              </label>
-              {c.canColor && <ColorMenu calendar={c} sheet={sheet} />}
-            </div>
-          ))}
-        </>
+      {(
+        [
+          ["HQ calendars", calendars.filter((c) => !c.subscribed)],
+          ["Subscribed calendars", calendars.filter((c) => c.subscribed)],
+        ] as const
+      ).map(
+        ([heading, rows]) =>
+          rows.length > 0 && (
+            <Fragment key={heading}>
+              <h3 className={GROUP_HEADING}>{heading}</h3>
+              {rows.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-control-hover lg:min-h-8"
+                >
+                  <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 lg:min-h-8">
+                    <input
+                      type="checkbox"
+                      checked={!c.hidden}
+                      onChange={(e) => onHide(c.id, !e.target.checked)}
+                      className="size-4 accent-accent-emphasis"
+                    />
+                    <span
+                      aria-hidden
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: `var(--cal-${c.color})` }}
+                    />
+                    {c.name}
+                  </label>
+                  {c.canColor && <ColorMenu calendar={c} sheet={sheet} />}
+                </div>
+              ))}
+            </Fragment>
+          ),
       )}
       {reading && (
         <>
@@ -1101,7 +1127,9 @@ function ListView({
   fitsOrder,
   why,
   invite,
+  onOpen,
 }: {
+  onOpen: (id: string, anchor: HTMLElement) => void;
   entries: ViewEntry[];
   days: string[];
   date: string;
@@ -1202,6 +1230,7 @@ function ListView({
                 entry={entry}
                 time={`${dayLabel(entry.start.slice(0, 10))} · ${entry.time}`}
                 dated
+                onOpen={onOpen}
               />
             ))}
           </ul>
@@ -1227,6 +1256,7 @@ function ListView({
                   key={`${entry.key}:${n}`}
                   entry={entry}
                   time={n > 0 ? `Day ${n + 1} of ${of}` : entry.time}
+                  onOpen={onOpen}
                 />
               ))}
             </ul>
@@ -1241,7 +1271,9 @@ function ListRow({
   entry,
   time,
   dated = false,
+  onOpen,
 }: {
+  onOpen: (id: string, anchor: HTMLElement) => void;
   entry: ViewEntry;
   time: string;
   /** The time is led by its date, so it takes the line under the title on every screen. */
@@ -1255,6 +1287,7 @@ function ListRow({
           .join(" · ");
   const body = (
     <>
+      {entry.kind === "subscribed" && spokenBefore(entry)}
       {!dated && (
         <span
           className={cn(
@@ -1308,6 +1341,14 @@ function ListRow({
         >
           {body}
         </Link>
+      ) : entry.kind === "subscribed" ? (
+        <button
+          type="button"
+          onClick={(e) => onOpen(entry.key, e.currentTarget)}
+          className="flex w-full gap-2 px-4 py-3 text-left hover:bg-control-hover"
+        >
+          {body}
+        </button>
       ) : (
         <div className="flex gap-2 px-4 py-3">{body}</div>
       )}
@@ -1406,7 +1447,7 @@ function MonthView({
                               : "font-semibold",
                           )}
                           style={
-                            e.kind === "chapter"
+                            e.kind !== "google"
                               ? {
                                   borderColor: `var(--cal-${e.color})`,
                                   backgroundColor: e.signedUp
@@ -1466,7 +1507,7 @@ function MonthLine({
       {entry.clash && (
         <CalendarX aria-hidden className="size-3 shrink-0 text-attention-fg" />
       )}
-      {entry.kind === "chapter" && <Dot entry={entry} />}
+      {entry.kind !== "google" && <Dot entry={entry} />}
       {entry.short && (
         <span className="shrink-0 text-fg-muted tabular-nums">
           {entry.short}
@@ -1486,7 +1527,7 @@ function MonthLine({
   return (
     <button
       type="button"
-      onClick={(e) => onOpen(entry.eventId!, e.currentTarget)}
+      onClick={(e) => onOpen(entry.key, e.currentTarget)}
       className={cn(line, "hover:bg-control-hover")}
       style={
         entry.signedUp
@@ -1758,7 +1799,7 @@ function Block({
       <span
         className={cn(
           "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
-          entry.kind === "chapter" && "font-semibold",
+          entry.kind !== "google" && "font-semibold",
         )}
       >
         {entry.signedUp && (
@@ -1787,7 +1828,7 @@ function Block({
       : "hover:bg-control-hover",
   );
   const colors =
-    entry.kind === "chapter"
+    entry.kind !== "google"
       ? {
           borderColor: `var(--cal-${entry.color})`,
           backgroundColor: entry.signedUp
@@ -1801,7 +1842,7 @@ function Block({
         {inside}
       </div>
     );
-  return phone ? (
+  return phone && entry.kind === "chapter" ? (
     <Link
       href={`/events/${entry.eventId}`}
       className={box}
@@ -1812,7 +1853,7 @@ function Block({
   ) : (
     <button
       type="button"
-      onClick={(e) => onOpen(entry.eventId!, e.currentTarget)}
+      onClick={(e) => onOpen(entry.key, e.currentTarget)}
       className={box}
       style={{ ...style, ...colors }}
     >
@@ -2033,6 +2074,113 @@ function SummaryBox({
 }
 
 // ---- The event popover -------------------------------------------------------------
+
+/**
+ * A subscribed calendar's event: what Google says about it, and nothing to do
+ * with it in HQ. A popover, or a sheet on phones.
+ */
+function SubscribedPopover({
+  entry,
+  anchor,
+  phone,
+  onClose,
+}: {
+  entry: ViewEntry;
+  anchor: HTMLElement;
+  phone: boolean;
+  onClose: () => void;
+}) {
+  const body = (
+    <>
+      <div className={cn(SMALL, "mt-2 flex flex-col text-fg-muted")}>
+        <span>{entry.when}</span>
+        {entry.place && <span>{entry.place}</span>}
+        <span>{entry.calendarName} calendar · Subscribed</span>
+      </div>
+      {entry.description && (
+        <div
+          className={cn(
+            SMALL,
+            RICH_TEXT,
+            "mt-3 break-words",
+            !phone && "line-clamp-4",
+          )}
+          // Sanitised when it was read (lib/rich-text.ts).
+          dangerouslySetInnerHTML={{ __html: entry.description }}
+        />
+      )}
+      <p className={cn(SMALL, "mt-3 text-fg-muted")}>
+        This event isn&apos;t run in HQ, so there&apos;s nothing to sign up for
+        here.
+      </p>
+      {entry.link && (
+        <div className="mt-4 flex justify-end">
+          <a
+            href={entry.link}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonClass("default")}
+          >
+            <ExternalLink aria-hidden />
+            Open in Google Calendar
+          </a>
+        </div>
+      )}
+    </>
+  );
+  const dot = (
+    <span className="mt-2 flex">
+      <Dot entry={entry} size="size-2.5" />
+    </span>
+  );
+  const close = buttonClass("invisible", "icon", "size-8");
+  if (phone) {
+    return (
+      <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-backdrop" />
+          <Dialog.Content
+            aria-describedby={undefined}
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[90vh] flex-col overflow-y-auto rounded-t-lg border-t border-border-default bg-canvas p-4 shadow-overlay"
+          >
+            <div className="flex items-start gap-2">
+              {dot}
+              <Dialog.Title className={cn(SECTION_TITLE, "min-w-0 flex-1")}>
+                {entry.title}
+              </Dialog.Title>
+              <Dialog.Close aria-label="Close" className={close}>
+                <X aria-hidden />
+              </Dialog.Close>
+            </div>
+            {body}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+  return (
+    <Popover.Root open onOpenChange={(open) => !open && onClose()}>
+      <Popover.Anchor virtualRef={{ current: anchor }} />
+      <Popover.Portal>
+        <Popover.Content
+          aria-label={entry.title}
+          sideOffset={4}
+          collisionPadding={16}
+          className="z-50 flex w-80 flex-col rounded-lg border border-border-default bg-canvas p-4 shadow-overlay dark:bg-canvas-subtle"
+        >
+          <div className="flex items-start gap-2">
+            {dot}
+            <p className={cn(SECTION_TITLE, "min-w-0 flex-1")}>{entry.title}</p>
+            <Popover.Close aria-label="Close" className={close}>
+              <X aria-hidden />
+            </Popover.Close>
+          </div>
+          {body}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
 
 function EventPopover({
   entry,

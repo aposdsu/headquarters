@@ -228,7 +228,9 @@ export function SettingsList({
                           "block truncate text-[13px] leading-[18px]",
                           g.tone === "danger"
                             ? "font-semibold text-danger-fg"
-                            : "text-fg-muted",
+                            : g.tone === "attention"
+                              ? "text-attention-fg"
+                              : "text-fg-muted",
                         )}
                       >
                         {g.summary}

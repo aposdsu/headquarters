@@ -93,11 +93,16 @@ export async function shownKinds(
   db: Database,
   access: Access,
 ): Promise<SettingKind[]> {
-  const [eventsOn, requirementsOn] = await Promise.all([
+  const [eventsOn, requirementsOn, subscribedOn] = await Promise.all([
     isOn(db, "events", access),
     isOn(db, "requirements", access),
+    isOn(db, "subscribed-calendars", access),
   ]);
-  const featureOn = { events: eventsOn, requirements: requirementsOn };
+  const featureOn = {
+    events: eventsOn,
+    requirements: requirementsOn,
+    "subscribed-calendars": subscribedOn,
+  };
   const runsAnEvent = eventsOn && (await organisesOrChairs(db, access));
   return SETTING_KINDS.filter((k) => {
     if (k.feature && !featureOn[k.feature]) return false;

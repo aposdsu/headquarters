@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import { canSeeCalendar, type AudienceRow } from "./audience.ts";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "./calendars.ts";
 import { now } from "./clock.ts";
@@ -10,6 +10,7 @@ import {
   events,
   eventSignUps,
   hiddenChapterCalendars,
+  subscribedCalendarEvents,
 } from "./db/schema.ts";
 import { canSeeEvent, isFull, mayJoinEvent, signUpWindow } from "./events.ts";
 import { isOn } from "./features/check.ts";
@@ -68,7 +69,26 @@ export type GoogleEntry = {
   calendarName: string;
 };
 
-export type Entry = ChapterEntry | GoogleEntry;
+/** An event of a calendar HQ only reads: nothing to do with it in HQ. */
+export type SubscribedEntry = {
+  kind: "subscribed";
+  /** HQ's id for its copy. */
+  copyId: string;
+  calendarId: string;
+  calendarName: string;
+  color: string;
+  title: string;
+  starts: Date;
+  ends: Date;
+  allDay: boolean;
+  place: string | null;
+  /** Sanitised HTML. */
+  description: string | null;
+  /** Its page in Google Calendar, only while the calendar is public. */
+  link: string | null;
+};
+
+export type Entry = ChapterEntry | GoogleEntry | SubscribedEntry;
 
 export type CalendarView = {
   entries: Entry[];
@@ -87,6 +107,8 @@ export type CalendarView = {
     hidden: boolean;
     /** A requirement's own calendar. */
     isRequirement: boolean;
+    /** A calendar from outside HQ, which HQ only reads. */
+    subscribed: boolean;
   }[];
   google: "ok" | "not-connected" | "failed" | "access-ended";
   /** The member's own Google calendars, shown or hidden in HQ, while connected. */
@@ -359,19 +381,53 @@ export async function loadCalendarView(
         name: calendars.name,
         color: calendars.color,
         requirementId: calendars.requirementId,
+        subscribedGoogleId: calendars.subscribedGoogleId,
+        public: calendars.subscribedPublic,
       })
       .from(calendars)
-  )
-    .filter((c) =>
-      canSeeCalendar(access, {
-        audience: whoCanSeeCalendar(audiences, c.id),
-      }),
-    )
-    .map(({ requirementId, ...c }) => ({
-      ...c,
-      hidden: hidden.has(c.id),
-      isRequirement: requirementId !== null,
-    }));
+  ).filter((c) =>
+    canSeeCalendar(access, {
+      audience: whoCanSeeCalendar(audiences, c.id),
+    }),
+  );
+  const theirCalendars = (await isOn(db, "subscribed-calendars", access))
+    ? new Map(
+        calendarList.filter((c) => c.subscribedGoogleId).map((c) => [c.id, c]),
+      )
+    : new Map<string, (typeof calendarList)[number]>();
+  const theirShown = [...theirCalendars.keys()].filter((id) => !hidden.has(id));
+  const theirEvents =
+    show !== "all" || theirShown.length === 0
+      ? []
+      : await db
+          .select()
+          .from(subscribedCalendarEvents)
+          .where(
+            and(
+              inArray(subscribedCalendarEvents.calendarId, theirShown),
+              gt(subscribedCalendarEvents.endsAt, from),
+              lt(subscribedCalendarEvents.startsAt, to),
+            ),
+          )
+          .orderBy(asc(subscribedCalendarEvents.startsAt));
+  const subscribed = theirEvents.map((e): SubscribedEntry => {
+    const calendar = theirCalendars.get(e.calendarId)!;
+    return {
+      kind: "subscribed",
+      copyId: e.id,
+      calendarId: calendar.id,
+      calendarName: calendar.name,
+      color: calendar.color,
+      // Placeholder copy for an event with no title.
+      title: e.title ?? "Busy",
+      starts: e.startsAt,
+      ends: e.endsAt,
+      allDay: e.allDay,
+      place: e.location,
+      description: e.description,
+      link: calendar.public ? e.htmlLink : null,
+    };
+  });
 
   const visible = (rows: EventRow[]) =>
     rows.filter(
@@ -488,6 +544,7 @@ export async function loadCalendarView(
   const entries: Entry[] = [
     ...(show === "fits" && own.status !== "ok" ? [] : google),
     ...shown,
+    ...subscribed,
   ].sort(
     (a, b) =>
       a.starts.getTime() - b.starts.getTime() ||
@@ -501,7 +558,16 @@ export async function loadCalendarView(
       fits: fits ? fits.map(toEntry) : null,
     },
     fitsFirst,
-    calendars: calendarList,
+    calendars: calendarList
+      .filter((c) => !c.subscribedGoogleId || theirCalendars.has(c.id))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        hidden: hidden.has(c.id),
+        isRequirement: c.requirementId !== null,
+        subscribed: c.subscribedGoogleId !== null,
+      })),
     google: own.status,
     googleCalendars: own.status === "ok" ? own.calendars : [],
     counts: {
