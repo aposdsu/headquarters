@@ -68,23 +68,30 @@ export function BudgetList({
         ) : (
           <ul>
             {budgets.map((b) => (
-              <li key={b.id} className="border-border-muted not-first:border-t">
-                <Link
-                  href={`/money/budgets/${b.id}`}
-                  aria-label={`${b.name}, ${spentOf(b)}, ${b.overCents ? "over budget" : "within budget"}`}
-                  className="block px-4 py-3 hover:bg-control-hover"
-                >
-                  <span className="flex items-center gap-2">
-                    <span className={TYPE.itemTitle}>{b.name}</span>
-                    <span className={cn("text-fg-muted", TYPE.small)}>
-                      {b.kind === "group" ? "Group" : "Position"}
-                    </span>
-                    <span className="ml-auto">
-                      <BudgetLabel budget={b} />
-                    </span>
+              <li
+                key={b.id}
+                className="relative border-border-muted px-4 py-3 not-first:border-t hover:bg-control-hover"
+              >
+                <span className="flex items-center gap-2">
+                  {/* The link covers the whole row, and reads as the row does. */}
+                  <Link
+                    href={`/money/budgets/${b.id}`}
+                    aria-label={`${b.name}, ${spentOf(b)}, ${b.overCents ? "over budget" : "within budget"}`}
+                    className={cn(
+                      "after:absolute after:inset-0",
+                      TYPE.itemTitle,
+                    )}
+                  >
+                    {b.name}
+                  </Link>
+                  <span className={cn("text-fg-muted", TYPE.small)}>
+                    {b.kind === "group" ? "Group" : "Position"}
                   </span>
-                  <BudgetBar budget={b} />
-                </Link>
+                  <span className="ml-auto">
+                    <BudgetLabel budget={b} />
+                  </span>
+                </span>
+                <BudgetBar budget={b} />
               </li>
             ))}
           </ul>
