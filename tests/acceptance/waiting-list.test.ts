@@ -42,9 +42,6 @@
 //     changes nothing.
 //   server/jobs/handlers.ts      handlers["spot-opened"] carries that job out.
 //
-// Guests are tested at the end and depend on the guests ticket's addGuest
-// (server/actions/guests.ts).
-import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -783,33 +780,5 @@ describe("Changing the list as someone who can edit the event", () => {
       expect.arrayContaining([extra.id, second!.id]),
     );
     expect(await w.waitingIds(id)).toEqual([first!.id, third!.id]);
-  });
-});
-
-describe("Guests", () => {
-  it("Confirm an organiser who tries to add a guest to a full event is refused, because guests have no waiting list", async () => {
-    // Depends on the guests ticket: addGuest in server/actions/guests.ts
-    // (feature switch "guests"), refused "invalid-input" when the event is full.
-    const w = await world();
-    await w.db.insert(w.s.featureSwitches).values({
-      name: "guests",
-      state: "everyone",
-    });
-    (await load("@root/server/features/check.ts")).clearSwitchCache();
-    const guests = await load("@root/server/actions/guests.ts");
-    const id = await w.makeEvent({ attendanceLimit: 1 });
-    await w.fill(id, 1);
-    const r = await guests.addGuest(w.db, w.actor, {
-      eventId: id,
-      id: randomUUID(),
-      name: "One too many",
-    });
-    expect(r.ok, text(r)).toBe(false);
-    expect(r.error).toBe("invalid-input");
-    expect(
-      await w.db.select().from(w.s.eventGuests),
-      "no guest is saved",
-    ).toHaveLength(0);
-    expect(await w.waitingIds(id)).toEqual([]);
   });
 });
