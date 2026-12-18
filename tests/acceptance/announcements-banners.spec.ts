@@ -26,13 +26,11 @@ import {
   dismiss,
   dismissal,
   endWindow,
-  hushOthers,
   idOfText,
   jobKeysFor,
   labelLook,
   limitTo,
   markSeen,
-  memberIdOf,
   nextBanner,
   openSection,
   paintedUnder,
@@ -47,6 +45,7 @@ import {
   remove,
   sectionRow,
   seed,
+  seedQuiet,
   setUntil,
   settle,
   stored,
@@ -591,29 +590,30 @@ test("Confirm several live banners share one area that pages through them latest
   await expect(page.getByText(first)).toHaveCount(0);
 });
 
-test("Confirm a banner on an executive board announcement shows only to the board and the admins, with its lead reading the poster's name, Exec board and a colon", async ({
+test("Confirm a banner on an executive board announcement shows to the board with its lead reading the poster's name, Exec board and a colon, and to nobody outside it", async ({
   browser,
 }) => {
   const poster = await makePoster();
   const board = await makeBoardMember();
   const outsider = (await makeAudience("Outside")).readers[0]!;
   const words = textOf("Board banner words");
-  const id = await seed(poster, {
-    text: textOf("Board news"),
-    audience: { kind: "executive-board" },
-    ...bannerFor(words, "notice"),
-  });
-  await hushOthers(id, [board.id, await memberIdOf(SEEDED.admin)]);
+  const id = await seedQuiet(
+    poster,
+    {
+      text: textOf("Board news"),
+      audience: { kind: "executive-board" },
+      ...bannerFor(words, "notice"),
+    },
+    [board.id],
+  );
   try {
-    for (const email of [board.email, SEEDED.admin]) {
-      const seen = await visit(browser, email, "/");
-      try {
-        await expect(bannerOf(seen.page, words)).toContainText(
-          `Pat ${poster.lastName} · Exec board: ${words}`,
-        );
-      } finally {
-        await seen.context.close();
-      }
+    const seen = await visit(browser, board.email, "/");
+    try {
+      await expect(bannerOf(seen.page, words)).toContainText(
+        `Pat ${poster.lastName} · Exec board: ${words}`,
+      );
+    } finally {
+      await seen.context.close();
     }
     for (const email of [outsider.email, SEEDED.plain]) {
       const away = await visit(browser, email, "/");
@@ -800,7 +800,12 @@ test("Confirm Manage announcements labels an announcement Banner in its tone's c
   try {
     for (const path of ["/announcements", "/"]) {
       await seen.page.goto(path);
-      for (const text of [warning, notice, plain]) {
+      // Home lists only the newest three announcements, the last three made.
+      const shown =
+        path === "/"
+          ? [popupOnly, important, plain]
+          : [urgent, warning, notice, popupOnly, important, plain];
+      for (const text of shown) {
         await expect(
           MAIN(seen.page).getByText(text).first(),
           path,

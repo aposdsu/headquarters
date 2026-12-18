@@ -13,10 +13,8 @@ import {
   delayWindow,
   dismissal,
   endWindow,
-  hushOthers,
   makeReaderWithPassword,
   markSeen,
-  memberIdOf,
   nextPopup,
   popupClose,
   popupFor,
@@ -24,6 +22,7 @@ import {
   previousPopup,
   remove,
   seed,
+  seedQuiet,
   settle,
   signInWithForm,
   visit,
@@ -241,33 +240,32 @@ test("Confirm a pop-up the member has seen, one past its Until and one that hasn
   }
 });
 
-test("Confirm a pop-up on an executive board announcement opens only for the board and the admins, and for nobody else", async ({
+test("Confirm a pop-up on an executive board announcement opens for the board with its Exec board label, and for nobody outside it", async ({
   browser,
 }) => {
   const poster = await makePoster();
   const board = await makeBoardMember();
   const outsider = (await makeAudience("Outside")).readers[0]!;
   const title = textOf("Board pop-up");
-  const id = await seed(poster, {
-    text: textOf("Board news"),
-    audience: { kind: "executive-board" },
-    ...popupFor(title, "For the board."),
-  });
-  await hushOthers(id, [board.id, await memberIdOf(SEEDED.admin)]);
+  const id = await seedQuiet(
+    poster,
+    {
+      text: textOf("Board news"),
+      audience: { kind: "executive-board" },
+      ...popupFor(title, "For the board."),
+    },
+    [board.id],
+  );
   try {
-    for (const email of [board.email, SEEDED.admin]) {
-      const seen = await visit(browser, email, "/");
-      try {
-        const window = popupWindow(seen.page);
-        await expect(
-          window.getByRole("heading", { name: title }),
-        ).toBeVisible();
-        await expect(window).toContainText("Exec board");
-        await click(popupClose(seen.page));
-        await expect(window).toBeHidden();
-      } finally {
-        await seen.context.close();
-      }
+    const seen = await visit(browser, board.email, "/");
+    try {
+      const window = popupWindow(seen.page);
+      await expect(window.getByRole("heading", { name: title })).toBeVisible();
+      await expect(window).toContainText("Exec board");
+      await click(popupClose(seen.page));
+      await expect(window).toBeHidden();
+    } finally {
+      await seen.context.close();
     }
     for (const email of [outsider.email, SEEDED.plain, poster.email]) {
       const away = await visit(browser, email, "/");

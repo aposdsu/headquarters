@@ -4,9 +4,12 @@
 //
 // The one audience that can't be made private is the executive board: the
 // seeded board and admins read it too, and a pop-up opens a window over every
-// page they load. A test that posts to the board therefore marks the banner
-// closed and the pop-up seen for everyone on the board it didn't make
-// (`hushOthers`) and deletes the announcement when it's done.
+// page they load. A test that posts to the board therefore uses `seedQuiet`,
+// which keeps its windows from starting until the banner is closed and the
+// pop-up seen for everyone on the board it didn't make, and puts what follows
+// in a try whose finally deletes the announcement. The admins' side of it is
+// in announcements-banners-popups.test.ts, since a seeded admin who sees the
+// window would block any other test signed in as them.
 //
 // What the helpers assume of the screens (the wording is DESIGN.md's; where it
 // gives no exact accessible name the helpers say so):
@@ -206,7 +209,7 @@ export async function dismissal(announcementId: string, memberId: string) {
 export async function memberIdOf(email: string): Promise<string> {
   return (
     await query(
-      "select m.id from members m join accounts a on a.id = m.account_id where a.email = $1",
+      'select m.id from members m join "user" a on a.id = m.account_id where a.email = $1',
       email,
     )
   )[0]!.id;
@@ -262,6 +265,42 @@ export const hushOthers = (id: string, keep: string[] = []) =>
     id,
     keep,
   );
+
+/**
+ * Posts an announcement for the executive board (or any audience that reaches
+ * the seeded board and admins) without anyone else seeing its banner or
+ * pop-up: its windows start tomorrow while everyone but the people kept is
+ * quieted, then start a minute ago. If anything fails on the way it is deleted
+ * again before the error goes on, so a failed test leaves nothing behind that
+ * could open a window over another test's page. The caller puts everything
+ * that follows inside a try whose finally calls `remove`.
+ */
+export async function seedQuiet(
+  poster: Person,
+  input: Input,
+  keep: string[],
+): Promise<string> {
+  const id = await seed(poster, {
+    ...input,
+    ...(input.bannerText ? { bannerFrom: inDays(1) } : {}),
+    ...(input.popupTitle ? { popupFrom: inDays(1) } : {}),
+  });
+  try {
+    await hushOthers(id, keep);
+    await query(
+      "update announcements set banner_from = now() - interval '1 minute' where id = $1 and banner_from is not null",
+      id,
+    );
+    await query(
+      "update announcements set popup_from = now() - interval '1 minute' where id = $1 and popup_from is not null",
+      id,
+    );
+  } catch (error) {
+    await remove(poster, id);
+    throw error;
+  }
+  return id;
+}
 
 // ---- the form ----------------------------------------------------------------
 
