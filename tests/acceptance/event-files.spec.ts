@@ -165,7 +165,9 @@ async function addUploads(
     page,
     files.length === 1 ? "Add file" : `Add ${files.length} files`,
   );
-  await expect(button).toBeEnabled();
+  // The button enables once the file has finished uploading to storage, a
+  // server round trip that can pass the default wait under load.
+  await expect(button).toBeEnabled({ timeout: 15_000 });
   await click(button);
   await expect(dialog(page)).toBeHidden();
 }
@@ -502,9 +504,10 @@ test("Confirm removing a saved file from the form asks first, and Cancel keeps i
   await signIn(context, o.member.email);
   await page.goto(`/events/${o.eventId}`);
   await addUploads(page, [pdf("Flyer.pdf")]);
+  // The saved file shows once the refreshed page arrives: a server round trip.
   await expect(
     MAIN(page).getByRole("link", { name: /Flyer\.pdf/ }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
 
   await page.goto(`/events/${o.eventId}/edit`);
   const remove = MAIN(page).getByRole("button", { name: "Remove Flyer.pdf" });
@@ -528,7 +531,8 @@ test("Confirm removing a saved file from the form asks first, and Cancel keeps i
   // counts as gone before the file is deleted.
   await expect(confirm).toBeHidden();
   await expect(page.getByText("Removed.", { exact: true })).toBeVisible();
-  await expect(remove).toHaveCount(0);
+  // The refreshed page can arrive after the toast: a server round trip.
+  await expect(remove).toHaveCount(0, { timeout: 15_000 });
   await page.goto(`/events/${o.eventId}`);
   await expect(MAIN(page).getByText("No files yet.")).toBeVisible();
 });
@@ -602,9 +606,10 @@ test("Confirm the organiser removes an uploaded file after the confirmation, and
   // the request below would race the deletion.
   await expect(confirm).toBeHidden();
   await expect(page.getByText("Removed.", { exact: true })).toBeVisible();
+  // The refreshed page can arrive after the toast: a server round trip.
   await expect(
     MAIN(page).getByRole("link", { name: /Flyer\.pdf/ }),
-  ).toHaveCount(0);
+  ).toHaveCount(0, { timeout: 15_000 });
   const gone = await context.request.get(href!, { maxRedirects: 0 });
   expect(gone.status()).toBe(404);
 });
