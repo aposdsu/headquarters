@@ -1,0 +1,79 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { loadUpcomingEvents, type UpcomingEvent } from "./calendar-view.ts";
+import type { Database } from "./db/index.ts";
+import { eventCredits } from "./db/schema.ts";
+import { requirementsById } from "./events.ts";
+import type { Access } from "./permissions/check.ts";
+import { formatDuration } from "../lib/duration.ts";
+
+// What Home's two event blocks show: the next few events, with the credit
+// each gives, and whether more are waiting behind "See all".
+
+/** How many events a block shows before it links to the Events page. */
+export const HOME_EVENTS_SHOWN = 5;
+
+export type HomeEvent = UpcomingEvent & {
+  /** What attending gives, such as "Service 3h"; null when it gives nothing. */
+  credit: string | null;
+};
+
+export type HomeEventList = { rows: HomeEvent[]; more: boolean };
+
+/** The events the member is signed up for, and the ones they can sign up for. */
+export async function homeEvents(
+  db: Database,
+  access: Access,
+): Promise<{ signedUp: HomeEventList; open: HomeEventList }> {
+  const { signedUp, open } = await loadUpcomingEvents(
+    db,
+    access.memberId,
+    access,
+  );
+  const shown = [
+    ...signedUp.slice(0, HOME_EVENTS_SHOWN),
+    ...open.slice(0, HOME_EVENTS_SHOWN),
+  ];
+  const credits = await creditLabels(db, shown);
+  const list = (events: UpcomingEvent[]): HomeEventList => ({
+    rows: events
+      .slice(0, HOME_EVENTS_SHOWN)
+      .map((e) => ({ ...e, credit: credits.get(e.id) ?? null })),
+    more: events.length > HOME_EVENTS_SHOWN,
+  });
+  return { signedUp: list(signedUp), open: list(open) };
+}
+
+/** Each event's main credit as a label: the requirement and its amount. */
+async function creditLabels(db: Database, events: UpcomingEvent[]) {
+  const labels = new Map<string, string>();
+  if (events.length === 0) return labels;
+  const credits = await db
+    .select({
+      eventId: eventCredits.eventId,
+      requirementId: eventCredits.requirementId,
+      amount: eventCredits.amount,
+    })
+    .from(eventCredits)
+    .where(
+      and(
+        inArray(
+          eventCredits.eventId,
+          events.map((e) => e.id),
+        ),
+        eq(eventCredits.kind, "attending"),
+        eq(eventCredits.position, 0),
+      ),
+    );
+  const named = await requirementsById(
+    db,
+    credits.map((c) => c.requirementId),
+  );
+  for (const c of credits) {
+    const requirement = named.get(c.requirementId);
+    if (!requirement) continue;
+    const amount =
+      requirement.kind === "hours" ? formatDuration(c.amount) : `${c.amount}`;
+    labels.set(c.eventId, `${requirement.name} ${amount}`);
+  }
+  return labels;
+}

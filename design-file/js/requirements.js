@@ -76,6 +76,11 @@
   ];
   // Chapter meetings (75% of 12) for the percentage view.
   var PCT = [['nw', '2 of 12', '75% (9)', 'Needs 7 of the 8 left', 'behind', 22], ['kt', '1 of 12', '75% (9)', 'Needs 8, only 7 left', 'cant', 11], ['jl', '3 of 12', '75% (9)', 'Needs 6 of the 8 left', 'pace', 33], ['ak', '4 of 12', '75% (9)', 'Needs 5 of the 8 left', 'pace', 44], ['pr', '4 of 12', '75% (9)', 'Needs 5 of the 8 left', 'pace', 44]];
+  // The same before any counted meeting is done: 12 planned (75% needs 9 of the 12 left, more than half, so Behind), or none this term (On pace).
+  var PCT_START = {
+    planned: ['nw', 'kt', 'jl', 'ak', 'pr'].map(function (id) { return [id, '0 of 12', '75% (9)', 'Needs 9 of the 12 left', 'behind', 0]; }),
+    none: ['nw', 'kt', 'jl', 'ak', 'pr'].map(function (id) { return [id, 'No events yet', '75%', null, 'pace', 0]; })
+  };
   var CREDIT = [
     { id: 'jl', amt: '2h', part: 'Community', from: 'Added by Priya Raman', date: 'Mar 15', note: 'Tutoring at Hoover High, Mar 12', hand: true },
     { id: 'en', amt: '3h', part: 'Community', from: 'Added by Priya Raman', date: 'Mar 14', note: 'Habitat for Humanity build, Mar 13', hand: true, over: '1h counts · over the 5h cap' },
@@ -281,7 +286,7 @@
     var jlOff = st.adjusted && st.adjusted.indexOf('jl') < 0;
     var rs = !pct && !st.name ? td('req.stats', null) : null; // a test data set's figures and rows (js/testdata.js)
     if (rs && !rs.members) st = merged(st, { empty: true });
-    var summary = '<p class="t-small muted rq-sum">' + (rs ? U.esc(rs.members.toLocaleString('en-US')) + ' members · <span class="danger-text strong">' + rs.behind.toLocaleString('en-US') + ' behind</span> · ' + rs.met.toLocaleString('en-US') + ' met' : pct ?'70 members · <span class="danger-text strong">4 behind</span> · 1 can’t meet' : st.name ? '70 members · <span class="danger-text strong">70 behind</span> · 0 met' : (st.zero ? '55' : '52') + ' members · <span class="danger-text strong">' + (jlOff ? 7 : 6) + ' behind</span> · ' + (st.zero ? 6 : 3) + ' met') + '</p>';
+    var summary = '<p class="t-small muted rq-sum">' + (rs ? U.esc(rs.members.toLocaleString('en-US')) + ' members · <span class="danger-text strong">' + rs.behind.toLocaleString('en-US') + ' behind</span> · ' + rs.met.toLocaleString('en-US') + ' met' : pct && st.pctStart === 'planned' ? '70 members · <span class="danger-text strong">70 behind</span> · 0 met' : pct && st.pctStart === 'none' ? '70 members · 0 behind · 0 met' : pct ?'70 members · <span class="danger-text strong">4 behind</span> · 1 can’t meet' : st.name ? '70 members · <span class="danger-text strong">70 behind</span> · 0 met' : (st.zero ? '55' : '52') + ' members · <span class="danger-text strong">' + (jlOff ? 7 : 6) + ' behind</span> · ' + (st.zero ? 6 : 3) + ' met') + '</p>';
     // Tablet: the desktop's order, with the account type under the name in place of its own column, so the table fits 648px.
     var headCells = d ? [sortTh('Member', false, null, 'sticky-col'), '<th>Status</th>', sortTh('Progress', true, 'arrow-up'), '<th class="r">Required</th>', '<th class="r">Needed by now</th>', sortTh('Pace', false)]
       : t ? [sortTh('Member', false, null, 'sticky-col'), sortTh('Progress', true, 'arrow-up'), '<th class="r">Required</th>', '<th class="r">Needed by now</th>', sortTh('Pace', false)]
@@ -295,13 +300,13 @@
     if (st.name) prog = PROG.map(function (r) { var pl = D.member(r[0]).type === 'Potential New Member'; return [r[0], '0h', 0, pl ? '10h' : '15h', pl ? '4h 23m' : '6h 34m', 'behind']; });
     // Members of an account type set to 0 owe the requirement at 0, so they're Met from the start (DESIGN.md › One requirement › Progress tab)
     if (st.zero && !pct && !st.name) prog = prog.concat([['sr', '0h', 100, '0h', null, 'met'], ['ah', '2h', 100, '0h', null, 'met'], ['bw', '0h', 100, '0h', null, 'met']]);
-    var rows = pct ? PCT : (st.filtered ? prog.filter(function (r) { return r[5] === 'behind'; }) : prog);
+    var rows = pct ? PCT_START[st.pctStart] || PCT : (st.filtered ? prog.filter(function (r) { return r[5] === 'behind'; }) : prog);
     var memCell = function (m) { return '<td class="sticky-col' + (d ? ' nw' : '') + '">' + who(m) + (t ? '<div class="t-small muted rq-ty">' + esc(m.type) + '</div>' : '') + '</td>'; };
     var tr = rows.map(function (r) {
       var m = D.member(r[0]), bad, cells;
       if (pct) {
         bad = r[4] === 'behind' || r[4] === 'cant';
-        cells = { mem: memCell(m), type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + (d ? miniBar(r[5], bad, 96) : '') + '<span>' + r[1] + '</span></span></td>', tgt: '<td class="r">' + r[2] + '</td>', need: '<td class="r' + (bad ? ' danger-text strong' : '') + '">' + r[3] + '</td>', stat: '<td>' + statusLbl(r[4]) + '</td>' };
+        cells = { mem: memCell(m), type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + (d ? miniBar(r[5], bad, 96) : '') + '<span>' + r[1] + '</span></span></td>', tgt: '<td class="r">' + r[2] + '</td>', need: '<td class="r' + (bad ? ' danger-text strong' : '') + '">' + (r[3] || dash()) + '</td>', stat: '<td>' + statusLbl(r[4]) + '</td>' };
       } else {
         bad = r[5] === 'behind';
         cells = { mem: memCell(m), type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + (d ? miniBar(Math.min(r[2], 100), bad, 96) : '') + '<span>' + r[1] + '</span></span></td>',
@@ -424,6 +429,10 @@
     var rs = !pct && !fresh ? td('req.stats', null) : null, f = function (n) { return Number(n).toLocaleString('en-US'); };
     if (rs) return [U.box({ title: 'Spring 2027', body: row('Members', f(rs.members)) + row('Behind', f(rs.behind), 'danger-text strong') + row('On pace', f(rs.members - rs.behind - rs.met)) + row('Met', f(rs.met)) + csv }),
       U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '7 of 16') + row('Credit this week', rs.week) })];
+    // A percentage target before any counted meeting is done (st.pctStart): every member Behind with 12 planned, On pace with none.
+    if (pct && st.pctStart) { var pl = st.pctStart === 'planned';
+      return [U.box({ title: 'Spring 2027', body: row('Members', '70') + row('Behind', pl ? '70' : '0', pl ? 'danger-text strong' : '') + row('On pace', pl ? '0' : '70') + row('Met', '0') + csv }),
+        U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '1 of 16') + row('Events so far', pl ? '0 of 12' : 'None yet') })]; }
     return [U.box({ title: 'Spring 2027', body: row('Members', fresh || pct ? '70' : st.zero ? '55' : '52') +row('Behind', fresh ? '70' : pct ? '4' : '6', 'danger-text strong') + row('On pace', fresh ? '0' : pct ? '65' : '43') + row('Met', fresh ? '0' : pct ? '0' : st.zero ? '6' : '3') + csv }),
       U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '7 of 16') + (pct ? row('Events so far', '4 of 12') : row('Credit this week', fresh ? '0h' : '38h 30m')) })];
   }
@@ -461,13 +470,25 @@
     sofar: [
       { name: 'Chapter meetings', status: 'pace', pct: 33, done: '3 of 4 so far (75%)', need: '75% required', aria: '33%, 3 of 4 so far' },
       { name: 'Chapter meetings', status: 'behind', pct: 22, done: '2 of 4 so far (50%)', need: '75% required', aria: '22%, behind, 2 of 4 so far' }
+    ],
+    // Before any counted event is done (the start of term): the empty track, never "0 of 0". The status follows the Behind rule
+    // as on any other day: needing more than half of what's left is Behind, so a 75% target starts Behind and 50% or less On pace.
+    empty: [
+      { name: 'Chapter meetings', status: 'behind', pct: 0, done: '0 of 12 attended', need: 'Needs 9 of the 12 left', aria: '0%, behind, needs 9 of the 12 left', year: '0 of 12 attended', all: '48 of 70' },
+      { name: 'Chapter meetings', status: 'behind', pct: 0, signed: 22, signedTxt: '2', more: '7 more to sign up for', done: '0 of 12 attended', need: 'Needs 9 of the 12 left', aria: '0%, behind, needs 9 of the 12 left', year: '0 of 12 attended', all: '48 of 70' },
+      { name: 'Committee meetings', status: 'pace', pct: 0, done: '0 of 12 attended', need: 'Needs 6 of the 12 left', aria: '0%, on pace, needs 6 of the 12 left', year: '0 of 12 attended', all: '20 of 34' },
+      { name: 'Chapter meetings', status: 'pace', pct: 0, done: 'No events yet', need: '75% required', aria: '0%, on pace, no events yet', year: 'no events', all: '48 of 70' },
+      { name: 'Chapter meetings', status: 'behind', pct: 0, done: 'None so far', need: '75% required', aria: '0%, behind, none so far', year: 'no events', all: '48 of 70' },
+      { name: 'Chapter meetings', status: 'met', pct: 100, done: 'No events this term', need: 'Done for this term', aria: '100%, met, no events this term', year: 'no events', all: '48 of 70' }
     ]
   };
   S.reqPct = function (ctx, st) {
     st = st || {};
-    var labels = st.view === 'sofar' ? ['On pace', 'Behind'] : ['On pace: needs 6 of the 8 left', 'Behind: needs more than half of what’s left', 'Can’t meet it this term', 'Met', 'One meeting excused'];
-    var rows = PCT_ROWS[st.view === 'sofar' ? 'sofar' : 'whole'];
-    var body = head(ctx, 'My progress', st.view === 'sofar' ? 'The chapter shows percentage requirements “so far”' : 'Percentage requirements over the whole term (the default)') +
+    var view = st.view === 'sofar' || st.view === 'empty' ? st.view : 'whole';
+    var labels = view === 'sofar' ? ['On pace', 'Behind'] : view === 'empty' ? ['A 75% target, 12 meetings planned, none done yet: Behind (needs more than half of what’s left)', 'The same on the member’s own rows, with 2 signed up', 'A 50% target, 12 planned, none done yet: On pace', 'No counted meetings this term yet: On pace', 'The “so far” view, 12 planned, none done yet', 'A term that ended with none: Met'] : ['On pace: needs 6 of the 8 left', 'Behind: needs more than half of what’s left', 'Can’t meet it this term', 'Met', 'One meeting excused'];
+    var rows = PCT_ROWS[view];
+    var sub = { sofar: 'The chapter shows percentage requirements “so far”', empty: 'Before any counted event is done (the start of term)', whole: 'Percentage requirements over the whole term (the default)' }[view];
+    var body = head(ctx, 'My progress', sub) +
       '<div class="stack">' + rows.map(function (p, i) { return '<div><p class="t-small muted" style="margin-bottom:8px">' + esc(labels[i]) + '</p>' + U.box({ body: U.progRow(p) }) + '</div>'; }).join('') + '</div>';
     return { nav: 'home', body: body, width: 'form' };
   };
