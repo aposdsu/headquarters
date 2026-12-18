@@ -333,7 +333,11 @@ export async function listGroupEmails(
   db: Database,
   access: Access,
 ): Promise<SentEmail[]> {
-  if (!(await allowed(db, access))) return [];
+  return (await allowed(db, access)) ? sentEmails(db) : [];
+}
+
+/** The emails sent, or the one with this id. */
+async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
   const rows = await db
     .select({
       id: groupEmails.id,
@@ -347,36 +351,33 @@ export async function listGroupEmails(
     })
     .from(groupEmails)
     .leftJoin(members, eq(members.id, groupEmails.sentByMemberId))
+    .where(id ? eq(groupEmails.id, id) : undefined)
     .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
   const emailIds = rows.map((r) => r.id);
   const [to, sent] = await Promise.all([
     audienceNames(db, emailIds),
     sentCounts(db, emailIds),
   ]);
-  return rows.map((r) => ({
-    id: r.id,
-    subject: r.subject,
-    sentAt: r.sentAt,
-    sentBy:
+  return rows.map((r) => {
+    // Empty when the sender's account was deleted.
+    const sender =
       r.firstName === null
         ? null
-        : {
-            name: memberName({
-              ...r,
-              firstName: r.firstName,
-              lastName: r.lastName!,
-            }),
-            initials: memberInitials({
-              ...r,
-              firstName: r.firstName,
-              lastName: r.lastName!,
-            }),
-          },
-    to: to.get(r.id)!,
-    recipients: r.recipients,
-    sent: sent.get(r.id) ?? 0,
-    skippedCount: r.skipped,
-  }));
+        : { ...r, firstName: r.firstName, lastName: r.lastName ?? "" };
+    return {
+      id: r.id,
+      subject: r.subject,
+      sentAt: r.sentAt,
+      sentBy: sender && {
+        name: memberName(sender),
+        initials: memberInitials(sender),
+      },
+      to: to.get(r.id)!,
+      recipients: r.recipients,
+      sent: sent.get(r.id) ?? 0,
+      skippedCount: r.skipped,
+    };
+  });
 }
 
 export type GroupEmailPage = SentEmail & {
@@ -407,9 +408,7 @@ export async function getGroupEmail(
   id: string,
 ): Promise<GroupEmailPage | null> {
   if (!(await allowed(db, access))) return null;
-  const [email] = (await listGroupEmails(db, access)).filter(
-    (e) => e.id === id,
-  );
+  const [email] = await sentEmails(db, id);
   if (!email) return null;
   const [row] = await db
     .select({
