@@ -773,3 +773,87 @@ describe("Deleting a calendar and choosing where its events go", () => {
     expect((await w.getEvent(w.db, orphan)).calendarId).toBe(to);
   });
 });
+
+describe("Moving events keeps who can see them", () => {
+  for (const [where, moveTo] of [
+    ["another calendar for everyone", "calendar"],
+    ["their main requirement's calendar", null],
+  ] as const) {
+    it(`Confirm deleting a calendar for some people and moving its events to ${where} shows them to nobody new`, async () => {
+      const w = await world();
+      const service = await w.requirement("Service");
+      const everyone = await w.makeId("Open");
+      const narrow = await w.makeId("PNM", {
+        kind: "account-types",
+        accountTypeIds: [w.types.pnm.id],
+      });
+      const ann = await w.person("Ann", w.types.pnm.id);
+      const bob = await w.person("Bob", w.types.active.id);
+      const cy = await w.person("Cy", w.types.outsider.id);
+      const open = await w.event(service, {
+        title: "Open event",
+        calendarId: narrow,
+      });
+      const own = await w.event(service, {
+        title: "Own audience",
+        calendarId: narrow,
+      });
+      // Actives build on Potential New Members, so this choice is inside both.
+      await w.db
+        .update(w.s.events)
+        .set({
+          whoCanSee: {
+            accountTypeIds: [w.types.active.id],
+            groupIds: [],
+            positionIds: [],
+          },
+        })
+        .where(eq(w.s.events.id, own));
+      const sees = async (event: string, who: { id: string }) =>
+        w.canSeeEvent(await w.accessOf(who.id), await w.getEvent(w.db, event));
+      expect(await sees(open, ann)).toBe(true);
+      expect(await sees(open, cy)).toBe(false);
+
+      const r = await w.cal.deleteCalendar(w.db, w.as, {
+        id: narrow,
+        ...(moveTo ? { moveTo: everyone } : { moveTo: null }),
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+
+      expect(await sees(open, ann)).toBe(true);
+      expect(await sees(open, bob)).toBe(true);
+      expect(await sees(open, cy)).toBe(false);
+      expect(await sees(own, bob)).toBe(true);
+      expect(await sees(own, ann)).toBe(false);
+      expect(await sees(own, cy)).toBe(false);
+    });
+  }
+
+  it("Confirm a member signed up for an event keeps seeing it when its calendar is narrowed away from them, and one who isn't signed up doesn't", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const id = await w.makeId("Meetings");
+    const event = await w.event(service, { calendarId: id });
+    const signed = await w.person("Sam", w.types.outsider.id);
+    const other = await w.person("Otto", w.types.outsider.id);
+    const r = await w.evActions.signUpForEvent(
+      w.db,
+      { memberId: signed.id },
+      { id: event },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+
+    const saved = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId: id,
+      name: "Meetings",
+      color: "blue",
+      audience: { kind: "account-types", accountTypeIds: [w.types.pnm.id] },
+    });
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+
+    const sees = async (who: { id: string }) =>
+      w.canSeeEvent(await w.accessOf(who.id), await w.getEvent(w.db, event));
+    expect(await sees(signed)).toBe(true);
+    expect(await sees(other)).toBe(false);
+  });
+});
