@@ -121,7 +121,7 @@ await scheduleJob(tx, getQStash(), {
 - **`timing`** picks the slot (`docs/adr/0004`): a `"reminder"` runs at the 15-minute slot before it's due, so it's never late; a `"deadline"` at the slot after, so something like a waiting-list hold never ends early. Nothing in HQ runs between slots.
 - A job due within 7 days is handed to QStash with that delay; a later one waits for the daily sweep, which hands over everything due before the next sweep.
 - When its slot comes, the job moves to the outbox (keyed `job:<key>`) and runs like any other row: add a handler for its kind, use steps, let failures throw.
-- If the plan changes (the event moves), schedule a new job with a new key and have the handler check the record is still as expected; a job doesn't get cancelled.
+- If the plan changes (the event moves), a job still waiting can be moved: `timeJob` takes the same key and the new time, and makes, moves or removes the job from it (an event's reminder is timed this way). A job already handed to QStash runs anyway, so the handler checks the record is still as expected.
 
 ## Daily work
 
