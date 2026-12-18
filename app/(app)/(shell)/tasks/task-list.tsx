@@ -196,9 +196,6 @@ export function TaskRow({
         <Link
           href={href}
           prefetch={false}
-          aria-label={[task.title, task.meta, label?.text]
-            .filter(Boolean)
-            .join(", ")}
           className="flex items-start gap-3 pl-4 hover:bg-control-hover"
         >
           {leadBox}
