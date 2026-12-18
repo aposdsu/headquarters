@@ -21,6 +21,7 @@ import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
+import { getWaitlistSettings } from "@/server/waitlist";
 
 // Which Settings groups the signed-in member can open, with each one's
 // summary line. Groups added later go here, before Google connection, each
@@ -243,8 +244,11 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   if (on("events") && can(access, "change-chapter-settings")) {
+    const askFirst =
+      on("waiting-list") && (await getWaitlistSettings(db)).askFirst;
     const turnedOn = [
       settings.chairsCanEditEvents && "Chairs can edit",
+      askFirst && "Ask me first",
       settings.cancelAfterStart && "Late cancels",
     ].filter(Boolean);
     groups.push({

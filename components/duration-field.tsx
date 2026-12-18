@@ -17,6 +17,7 @@ export function DurationField({
   onChange,
   error,
   placeholder,
+  className,
 }: {
   id: string;
   label: string;
@@ -26,6 +27,8 @@ export function DurationField({
   onChange: (value: string) => void;
   error?: string;
   placeholder?: string;
+  /** Classes for the text field, such as a width that holds on phones too. */
+  className?: string;
 }) {
   const minutes = value.trim() ? parseDuration(value) : null;
   return (
@@ -45,7 +48,7 @@ export function DurationField({
           inputMode="decimal"
           autoComplete="off"
           placeholder={placeholder}
-          className={cn(fieldClass(error), "md:w-[120px]")}
+          className={cn(fieldClass(error), "md:w-[120px]", className)}
         />
       )}
     </Field>

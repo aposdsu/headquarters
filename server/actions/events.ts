@@ -30,7 +30,6 @@ import {
   calendars,
   credits,
   eventAttendance,
-  eventCarRiders,
   eventChairs,
   eventCredits,
   events,
@@ -69,6 +68,7 @@ import { loadMemberNames } from "../members/name.ts";
 import { canEditCalendar, loadAccess } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { termForToday } from "../terms.ts";
+import { fillSpot, leaveForSignUpList } from "../waitlist.ts";
 import {
   defineAction,
   defineRead,
@@ -77,8 +77,19 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
-import { removeCar } from "./carpools.ts";
 import { withCheckedLinks } from "./event-files.ts";
+import { takeOffSignUpList } from "./waitlist.ts";
+
+// The waiting list and changing the sign-up list have their own file; they
+// are event actions like the rest.
+export {
+  acceptSpot,
+  addToEventList,
+  declineSpot,
+  joinWaitlist,
+  leaveWaitlist,
+  removeFromEventList,
+} from "./waitlist.ts";
 
 // Creating and changing events. Times come in as wall-clock times in the
 // chapter's time zone ("2027-03-02T14:00"); credit as typed in the form
@@ -969,6 +980,12 @@ export const updateEvent = withCheckedLinks(
         }
         if (changed.chairs) await writeChairs(tx, ids, parts.chairIds);
       }
+      if (changed.attendanceLimit || changed.time || changed.signUpsLock) {
+        // A higher limit, or a later close, can open spots to the waiting
+        // list. Every date changed is locked already.
+        await fillSpot(tx, input.id);
+        if (anyChange) for (const other of others) await fillSpot(tx, other.id);
+      }
       await attachEventFiles(tx, actor, input.id, input.files, null);
       await queueEventSync(tx, input.id);
       if (anyChange) {
@@ -1127,6 +1144,7 @@ export const signUpForEvent = defineAction({
         target: [eventSignUps.eventId, eventSignUps.memberId],
         set: values,
       });
+    await leaveForSignUpList(tx, event.id, actor.memberId);
     await queueMemberCopy(tx, event.id, actor.memberId);
     return { id: event.id, title: event.title, added: true };
   },
@@ -1148,30 +1166,13 @@ export const cancelEventSignUp = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const event = await openForSignUps(tx, input.id, actor.memberId);
-    if (!event.signedUpIds.includes(actor.memberId)) {
-      return { id: event.id, title: event.title, cancelled: false };
-    }
-    await tx
-      .update(eventSignUps)
-      .set({ cancelledAt: now() })
-      .where(
-        and(
-          eq(eventSignUps.eventId, event.id),
-          eq(eventSignUps.memberId, actor.memberId),
-        ),
-      );
     // Off the list is out of the carpools: their seat goes, and a driver's
     // riders are told.
-    await removeCar(tx, event.id, actor.memberId, event.title);
-    await tx
-      .delete(eventCarRiders)
-      .where(
-        and(
-          eq(eventCarRiders.eventId, event.id),
-          eq(eventCarRiders.memberId, actor.memberId),
-        ),
-      );
-    await queueMemberCopy(tx, event.id, actor.memberId);
+    if (!(await takeOffSignUpList(tx, event, actor.memberId))) {
+      return { id: event.id, title: event.title, cancelled: false };
+    }
+    // Their spot goes to the next person waiting, under the same lock.
+    await fillSpot(tx, event.id);
     return { id: event.id, title: event.title, cancelled: true };
   },
   audit: (_input, event) =>

@@ -1,12 +1,17 @@
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { getWaitlistSettings } from "@/server/waitlist";
+import { formatDuration } from "@/lib/duration";
+import { minutesOf } from "@/lib/waking-hours";
 import { NoPermission } from "../../frame";
-import { EventSettingsForm } from "./event-settings-form";
+import { EventsForm } from "./events-form";
 
-// Settings › Chapter › Events: rules for every event in the chapter.
+// Settings › Chapter › Events: rules for every event in the chapter. Editing
+// and cancelling always; the waiting list's rows only while its switch is on.
 export const instant = false;
 export default async function EventSettingsPage() {
   await requireFeature("events");
@@ -14,9 +19,24 @@ export default async function EventSettingsPage() {
   if (!access || !can(access, "change-chapter-settings")) {
     return <NoPermission />;
   }
-  const { chairsCanEditEvents, cancelAfterStart } =
-    await getChapterSettings(getDb());
+  const db = getDb();
+  const [{ chairsCanEditEvents, cancelAfterStart }, waitlist, waitlistOn] =
+    await Promise.all([
+      getChapterSettings(db),
+      getWaitlistSettings(db),
+      isOn(db, "waiting-list", access),
+    ]);
   return (
-    <EventSettingsForm saved={{ chairsCanEditEvents, cancelAfterStart }} />
+    <EventsForm
+      waitlist={waitlistOn}
+      saved={{
+        chairsCanEditEvents,
+        cancelAfterStart,
+        askFirst: waitlist.askFirst,
+        hold: formatDuration(Math.round(waitlist.holdHours * 60)),
+        start: minutesOf(waitlist.waking.start),
+        end: minutesOf(waitlist.waking.end),
+      }}
+    />
   );
 }
