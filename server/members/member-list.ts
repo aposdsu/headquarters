@@ -30,7 +30,11 @@ export function memberListRows(
 
 /** A heading as the file's reader compares it: no case, spacing or BOM. */
 export const headingKey = (heading: string) =>
-  heading.replace(/^\uFEFF/, "").trim().replace(/\s+/g, " ").toLowerCase();
+  heading
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
 
 export type ReadCell = { value: string } | { problem: string };
 
@@ -126,13 +130,19 @@ export function readCell(column: Column, cell: string): ReadCell {
       const option = optionFor(column, text);
       return option
         ? { value: option.value }
-        : { problem: `“${text}” isn't one of the choices for ${column.label}.` };
+        : {
+            problem: `“${text}” isn't one of the choices for ${column.label}.`,
+          };
     }
     case "positions": {
       const ids: string[] = [];
-      for (const name of text.split(",").map((n) => n.trim()).filter(Boolean)) {
+      for (const name of text
+        .split(",")
+        .map((n) => n.trim())
+        .filter(Boolean)) {
         const option = optionFor(column, name);
-        if (!option) return { problem: `“${name}” isn't one of HQ's positions.` };
+        if (!option)
+          return { problem: `“${name}” isn't one of HQ's positions.` };
         ids.push(option.value);
       }
       return { value: [...new Set(ids)].sort().join(",") };

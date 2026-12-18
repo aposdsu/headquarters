@@ -367,9 +367,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
         {step === 3 && done && (
           <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
             <Check aria-hidden className="size-6 text-fg-muted" />
-            <p className={TYPE.sectionTitle}>
-              {members(done.updated)} updated
-            </p>
+            <p className={TYPE.sectionTitle}>{members(done.updated)} updated</p>
             {(done.invited > 0 || done.linked.length > 0) && (
               <p className="text-fg-muted">
                 {[
@@ -537,7 +535,10 @@ function SkippedList({
           <li className="px-4 py-3 text-fg-muted">Nothing was skipped.</li>
         )}
         {skipped.map((r, i) => (
-          <li key={i} className="border-border-muted px-4 py-3 not-first:border-t">
+          <li
+            key={i}
+            className="border-border-muted px-4 py-3 not-first:border-t"
+          >
             <div className="flex items-start justify-between gap-2">
               <p className={cn("min-w-0 break-words", TYPE.itemTitle)}>
                 {r.name}

@@ -265,7 +265,9 @@ export async function planMemberUpdate(
   const newAddresses = [
     ...new Set(
       file.rows
-        .map((r) => (emailAt === undefined ? "" : fromCsvCell(r[emailAt] ?? "")))
+        .map((r) =>
+          emailAt === undefined ? "" : fromCsvCell(r[emailAt] ?? ""),
+        )
         .map((a) => a.trim().toLowerCase())
         .filter(validEmail),
     ),
@@ -324,7 +326,10 @@ export async function planMemberUpdate(
     }
     const owner = claimed.get(lower) ?? owners.get(lower);
     if (owner && owner.id !== member.id) {
-      throw new Skip("Email in use", `${owner.name} already uses this address.`);
+      throw new Skip(
+        "Email in use",
+        `${owner.name} already uses this address.`,
+      );
     }
     return {
       column: "email",

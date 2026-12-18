@@ -21,10 +21,7 @@ import {
   type UpdatePlan,
 } from "../members/member-update.ts";
 import { canOpenOfficerTable, loadOfficerTable } from "../members/table.ts";
-import {
-  STARTING_COLUMNS,
-  type OfficerTable,
-} from "../members/table-view.ts";
+import { STARTING_COLUMNS, type OfficerTable } from "../members/table-view.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields, profileViewer } from "../profile-fields.ts";
 import { defineAction, defineRead, Forbidden, type Actor } from "./define.ts";
@@ -171,7 +168,10 @@ export const updateMembers = defineAction({
             if (detail.sets) reinvite.push(change.memberId);
             break;
           default:
-            answers.push({ field: fieldOf(detail.column), value: value || null });
+            answers.push({
+              field: fieldOf(detail.column),
+              value: value || null,
+            });
         }
       }
       if (answers.length) await writeAnswers(tx, change.memberId, answers);
@@ -236,7 +236,10 @@ async function sendInvitations(
       kind: INVITE_BATCH_KIND,
       payload: {
         batchId: `${updateId}:${n}`,
-        invitations: sends.slice(n * INVITE_BATCH_SIZE, (n + 1) * INVITE_BATCH_SIZE),
+        invitations: sends.slice(
+          n * INVITE_BATCH_SIZE,
+          (n + 1) * INVITE_BATCH_SIZE,
+        ),
       },
     });
   }

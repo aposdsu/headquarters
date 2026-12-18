@@ -156,7 +156,8 @@ const optionLabel = (c: Column, value: string) =>
 
 /** What a cell reads; "" when empty. */
 export function shownValue(m: TableMember, c: Column): string {
-  if (c.type === "instant") return rawValue(m, c.id) ? (m.lastSignedIn ?? "") : "";
+  if (c.type === "instant")
+    return rawValue(m, c.id) ? (m.lastSignedIn ?? "") : "";
   return shownRaw(c, rawValue(m, c.id));
 }
 
