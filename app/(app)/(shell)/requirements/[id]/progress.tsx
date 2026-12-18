@@ -15,12 +15,13 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { attendedWords } from "@/lib/attended-words";
 import { cn } from "@/lib/utils";
 import type { RequirementProgressRow } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
 import { TablePanel } from "../../members/manage/table-panel";
 import { amountFigure } from "../figures";
-import { attendedWords, neededWords, ProgressLabel } from "../progress-rows";
+import { neededWords, ProgressLabel } from "../progress-rows";
 
 // The Progress tab: everyone's progress on one requirement this term, for
 // officers. Search and two filters (pace, account type) narrow it; Member,

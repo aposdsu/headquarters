@@ -3,6 +3,7 @@ import { AdjustedMarker } from "@/components/adjusted-marker";
 import { InfoButton } from "@/components/ui/info-button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
+import { attendedWords } from "@/lib/attended-words";
 import { cn } from "@/lib/utils";
 import type {
   Attendance,
@@ -243,25 +244,6 @@ export function ProgressRows({
 /** The events a percentage requirement still asks for. */
 export const stillNeeded = (r: { target: number | null; term: number }) =>
   Math.max(0, (r.target ?? 0) - r.term);
-
-/**
- * What a percentage requirement's row says has been attended, over the whole
- * term or so far. Never "0 of 0".
- */
-export function attendedWords(r: {
-  term: number;
-  status: ProgressStatus;
-  attendance?: Attendance;
-}): string {
-  const a = r.attendance!;
-  if (a.total === 0 && a.ended) return "No events this term";
-  if (a.soFar) {
-    return a.done === 0
-      ? "None so far"
-      : `${r.term} of ${a.done} so far (${Math.round((r.term / a.done) * 100)}%)`;
-  }
-  return a.total === 0 ? "No events yet" : `${r.term} of ${a.total} attended`;
-}
 
 /** What a percentage target still asks, in events. */
 export function neededWords(r: {

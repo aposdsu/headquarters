@@ -611,11 +611,7 @@ export async function progressReport(
   access: Access,
   termId: string,
 ): Promise<ProgressReport> {
-  // ponytail: percentage requirements are left out until percentage targets
-  // are built, as in memberProgress.
-  const requirements = (await listRequirements(db, termId)).filter(
-    (r) => r.kind !== "percentage",
-  );
+  const requirements = await listRequirements(db, termId);
   if (requirements.length === 0) return { requirements: [], members: [] };
 
   const standings = await Promise.all(
@@ -669,8 +665,10 @@ export async function progressReport(
       initials: named.initials,
       accountType: (p.accountTypeId && typeName.get(p.accountTypeId)) || null,
       accountTypeId: p.accountTypeId,
-      behindOn: Object.values(progress).filter((s) => s.status === "behind")
-        .length,
+      // A requirement that can no longer be met is behind, and worse.
+      behindOn: Object.values(progress).filter(
+        (s) => s.status === "behind" || s.status === "cant-meet",
+      ).length,
       progress,
       ...(accounts
         ? { owedCents: Math.max(0, accounts.get(p.id)?.owedCents ?? 0) }

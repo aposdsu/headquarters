@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { attendedWords } from "@/lib/attended-words";
 import { formatDuration } from "@/lib/duration";
 import { money } from "@/lib/money";
 import {
@@ -65,6 +66,23 @@ function totalFigure(kind: ProgressReportRequirement["kind"], n: number) {
         Number(hours).toLocaleString("en-US"),
       )
     : n.toLocaleString("en-US");
+}
+
+/**
+ * A percentage requirement's chapter figure: how much of the events done so
+ * far the members went to, on average ("71%"); a muted "–" before any event
+ * is done.
+ */
+function averageAttendance(rows: ProgressReportRow[], requirementId: string) {
+  const rates = rows.flatMap((m) => {
+    const s = m.progress[requirementId];
+    return s?.attendance && s.attendance.done > 0
+      ? [s.term / s.attendance.done]
+      : [];
+  });
+  if (rates.length === 0) return <span className="text-fg-muted">–</span>;
+  const mean = rates.reduce((n, rate) => n + rate, 0) / rates.length;
+  return `${Math.round(mean * 100)}%`;
 }
 
 const sorted = <T,>(rows: T[], by: (a: T, b: T) => number, up: boolean) =>
@@ -215,12 +233,15 @@ export function ProgressView({
           fig(s.term)
         ) : (
           <>
-            {fig(s.term)} of {fig(s.target)}
+            {s.attendance
+              ? attendedWords(s)
+              : `${fig(s.term)} of ${fig(s.target)}`}
             <span
               className={cn(
                 "flex items-center gap-1",
                 TYPE.small,
-                s.status === "behind" && "font-semibold text-danger-fg",
+                (s.status === "behind" || s.status === "cant-meet") &&
+                  "font-semibold text-danger-fg",
                 s.status === "on-pace" && "text-fg-muted",
                 s.status === "met" && "text-done-fg",
               )}
@@ -228,9 +249,11 @@ export function ProgressView({
               {s.status === "met" && <Check aria-hidden className="size-3" />}
               {s.status === "behind"
                 ? "Behind"
-                : s.status === "on-pace"
-                  ? "On pace"
-                  : "Met"}
+                : s.status === "cant-meet"
+                  ? "Can't meet"
+                  : s.status === "on-pace"
+                    ? "On pace"
+                    : "Met"}
             </span>
           </>
         )}
@@ -500,14 +523,16 @@ export function ProgressView({
                       key={r.requirementId}
                       className="px-3 py-2 whitespace-nowrap lg:px-4"
                     >
-                      {totalFigure(
-                        r.kind,
-                        shown.reduce(
-                          (n, m) =>
-                            n + (m.progress[r.requirementId]?.term ?? 0),
-                          0,
-                        ),
-                      )}
+                      {r.kind === "percentage"
+                        ? averageAttendance(shown, r.requirementId)
+                        : totalFigure(
+                            r.kind,
+                            shown.reduce(
+                              (n, m) =>
+                                n + (m.progress[r.requirementId]?.term ?? 0),
+                              0,
+                            ),
+                          )}
                     </td>
                   ))}
                   {withOwes && (

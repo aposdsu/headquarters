@@ -20,7 +20,7 @@ export type ProgressFilterRow = {
   behindOn: number;
   progress: Record<
     string,
-    { status: "on-pace" | "behind" | "met" | "counter" }
+    { status: "on-pace" | "behind" | "cant-meet" | "met" | "counter" }
   >;
 };
 

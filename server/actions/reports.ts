@@ -6,6 +6,7 @@ import {
   outOf,
   slugOf,
 } from "../../lib/attendance.ts";
+import { attendedWords } from "../../lib/attended-words.ts";
 import { formatDuration } from "../../lib/duration.ts";
 import { moneyText } from "../../lib/money.ts";
 import { filterProgress, PROGRESS_SHOWS } from "../../lib/report-filters.ts";
@@ -101,7 +102,17 @@ export const viewProgressReport = defineRead({
     progressReport(db, await loadAccess(db, actor.memberId), input.termId),
 });
 
-/** A requirement's cell: "9h of 20h, Behind"; a counter is its count alone. */
+const STATUS_WORDS = {
+  behind: "Behind",
+  "cant-meet": "Can't meet",
+  "on-pace": "On pace",
+  met: "Met",
+};
+
+/**
+ * A requirement's cell: "9h of 20h, Behind", "2 of 12 attended, On pace"; a
+ * counter is its count alone.
+ */
 function progressCell(
   r: ProgressReportRequirement,
   s: Standing | undefined,
@@ -110,10 +121,10 @@ function progressCell(
   const figure = (n: number) =>
     r.kind === "hours" ? formatDuration(n) : String(n);
   if (s.status === "counter" || s.target === null) return figure(s.term);
-  const status = { behind: "Behind", "on-pace": "On pace", met: "Met" }[
-    s.status
-  ];
-  return `${figure(s.term)} of ${figure(s.target)}, ${status}`;
+  const words = s.attendance
+    ? attendedWords(s)
+    : `${figure(s.term)} of ${figure(s.target)}`;
+  return `${words}, ${STATUS_WORDS[s.status]}`;
 }
 
 /**
