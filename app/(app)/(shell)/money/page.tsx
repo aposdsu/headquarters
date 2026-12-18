@@ -10,6 +10,7 @@ import { requireFeature } from "@/server/features/page";
 import { ledgerHasEntries, listCategories, listLedger } from "@/server/ledger";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
+import { copyableFields } from "@/server/reports";
 import { getRequestAccess } from "@/server/request";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
@@ -93,6 +94,17 @@ export default async function MoneyPage({ searchParams }: Props) {
     `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
   // Who owes what's counter shows on every tab, so its table loads with them.
   const rows = dues ? await loadOwesTable(db, term.id) : [];
+  const canCopyEmails =
+    tab === "who-owes" &&
+    rows.length > 0 &&
+    (
+      await copyableFields(
+        db,
+        access,
+        rows.map((r) => r.memberId),
+        ["email"],
+      )
+    ).length > 0;
   const owing = rows.filter((r) => r.owedCents > 0).length;
   const tabs = [
     ...(dues
@@ -187,7 +199,13 @@ export default async function MoneyPage({ searchParams }: Props) {
       <NeedsJavaScript />
       <MoneyTabs value={tab} tabs={tabs} />
       {tab === "who-owes" ? (
-        <WhoOwes rows={rows} today={day} />
+        <WhoOwes
+          rows={rows}
+          today={day}
+          termId={term.id}
+          canDownload={can(access, "download-csvs")}
+          canCopyEmails={canCopyEmails}
+        />
       ) : (
         <Suspense key={term.id} fallback={<TabSkeleton />}>
           <DuesAndFees term={term} />

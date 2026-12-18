@@ -3,7 +3,8 @@
 import { ArrowDown, ArrowUp, ListFilter, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { CopyContacts } from "../events/[id]/copy-contacts";
+import { CopyContactButtons } from "@/components/copy-contact-buttons";
+import { DownloadCsvButton } from "@/components/download-csv-button";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -18,15 +19,22 @@ import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
+import {
+  filterOwes,
+  type OwesFilters,
+  type OwesShow,
+} from "@/lib/report-filters";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import { dueLabel, type OwesRow } from "@/server/dues";
+import { copyEmails, downloadWhoOwes } from "./actions";
 
 // Who owes what: every member with what they owe, the figures right after
 // the name, searchable and filtered by status and overdue. Every member who
-// owes shows on one page. Rows open the member's account.
+// owes shows on one page. Rows open the member's account. The file and Copy
+// emails hold what the search and filters leave, whatever the page shows.
 
-type Show = "owe" | "paid" | "everyone";
+type Show = OwesShow;
 type Column = "name" | "owed" | "next" | "dues" | "fees" | "status";
 
 const COLUMNS: { key: Column; label: string; money?: true }[] = [
@@ -61,7 +69,21 @@ function Cents({ cents, strong = false }: { cents: number; strong?: boolean }) {
   return <span className={cn(strong && "font-semibold")}>{money(cents)}</span>;
 }
 
-export function WhoOwes({ rows, today }: { rows: OwesRow[]; today: string }) {
+export function WhoOwes({
+  rows,
+  today,
+  termId,
+  canDownload,
+  canCopyEmails,
+}: {
+  rows: OwesRow[];
+  today: string;
+  termId: string;
+  /** Holds "Download CSVs" as well as "Manage dues and fees": otherwise no button. */
+  canDownload: boolean;
+  /** Members' emails are something the viewer may see: otherwise no button. */
+  canCopyEmails: boolean;
+}) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [overdue, setOverdue] = useState(false);
@@ -74,38 +96,45 @@ export function WhoOwes({ rows, today }: { rows: OwesRow[]; today: string }) {
   const statuses = useMemo(
     () =>
       [
-        ...new Set(rows.map((r) => r.status).filter((s): s is string => !!s)),
-      ].sort(),
+        ...new Map(
+          rows.flatMap((r) =>
+            r.accountTypeId && r.status
+              ? [[r.accountTypeId, r.status] as const]
+              : [],
+          ),
+        ),
+      ].sort((a, b) => a[1].localeCompare(b[1])),
     [rows],
   );
+  const statusName = statuses.find(([id]) => id === status)?.[1] ?? "";
   const counts = {
     owe: rows.filter((r) => r.owedCents > 0).length,
     paid: rows.filter((r) => r.owedCents === 0).length,
     everyone: rows.length,
   };
   const term = search.trim().toLocaleLowerCase();
-  const shown = rows
-    .filter((r) =>
-      show === "owe"
-        ? r.owedCents > 0
-        : show === "paid"
-          ? r.owedCents === 0
-          : true,
-    )
-    .filter((r) => !term || r.name.toLocaleLowerCase().includes(term))
-    .filter((r) => !status || r.status === status)
-    .filter((r) => !overdue || dueLabel(r.nextDue, today) === "Overdue")
-    .sort((a, b) => {
-      const x = value(a, sort.by);
-      const y = value(b, sort.by);
-      const order = x < y ? -1 : x > y ? 1 : 0;
-      return (sort.down ? -order : order) || a.name.localeCompare(b.name);
-    });
+  const listed: OwesFilters = {
+    search,
+    show,
+    accountTypeId: status || undefined,
+    overdueOnly: overdue,
+  };
+  const shown = filterOwes(rows, listed, today).sort((a, b) => {
+    const x = value(a, sort.by);
+    const y = value(b, sort.by);
+    const order = x < y ? -1 : x > y ? 1 : 0;
+    return (sort.down ? -order : order) || a.name.localeCompare(b.name);
+  });
   const total = (pick: (r: OwesRow) => number) =>
     shown.reduce((s, r) => s + pick(r), 0);
   const owed = total((r) => r.owedCents);
   const filters = Number(Boolean(status)) + Number(overdue);
-  const emails = shown.flatMap((r) => (r.email ? [r.email] : []));
+  const copyButton = canCopyEmails && shown.length > 0 && (
+    <CopyContactButtons
+      fields={["email"]}
+      copy={() => copyEmails(termId, listed)}
+    />
+  );
   const clear = () => {
     setStatus("");
     setOverdue(false);
@@ -188,7 +217,10 @@ export function WhoOwes({ rows, today }: { rows: OwesRow[]; today: string }) {
                   options={[
                     // Placeholder copy, not yet worded by the designer.
                     { value: "all", label: "Any status" },
-                    ...statuses.map((s) => ({ value: s, label: s })),
+                    ...statuses.map(([id, name]) => ({
+                      value: id,
+                      label: name,
+                    })),
                   ]}
                 />
               )}
@@ -202,7 +234,10 @@ export function WhoOwes({ rows, today }: { rows: OwesRow[]; today: string }) {
       {filters > 0 && (
         <div className="flex flex-wrap gap-2">
           {status && (
-            <Chip onRemove={() => setStatus("")} label={`Status ${status}`} />
+            <Chip
+              onRemove={() => setStatus("")}
+              label={`Status ${statusName}`}
+            />
           )}
           {overdue && (
             <Chip onRemove={() => setOverdue(false)} label="Overdue only" />
@@ -217,9 +252,12 @@ export function WhoOwes({ rows, today }: { rows: OwesRow[]; today: string }) {
             {money(owed)}
           </h2>
           <span className="ml-auto flex items-center gap-2">
-            <span className="max-md:hidden">
-              <CopyContacts emails={emails} phones={[]} />
-            </span>
+            {canDownload && (
+              <DownloadCsvButton
+                download={() => downloadWhoOwes(termId, listed)}
+              />
+            )}
+            <span className="max-md:hidden">{copyButton}</span>
             <span className={cn("text-fg-muted", TYPE.small)} id="owes-show">
               Show
             </span>
@@ -236,9 +274,9 @@ export function WhoOwes({ rows, today }: { rows: OwesRow[]; today: string }) {
             />
           </span>
         </div>
-        {emails.length > 0 && (
+        {copyButton && (
           <div className="border-b border-border-muted px-4 py-2 md:hidden">
-            <CopyContacts emails={emails} phones={[]} />
+            {copyButton}
           </div>
         )}
         {shown.length === 0 ? (
