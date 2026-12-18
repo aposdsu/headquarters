@@ -171,6 +171,17 @@ export function EventsForm({
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
       {/* Sections sit 32px apart, as in every settings form. */}
       <div className="flex flex-col gap-8">
+        <section>
+          <h2 className={TYPE.sectionTitle}>Credit</h2>
+          <CheckboxRow
+            className="mt-2"
+            checked={fields.chairCredit}
+            onCheckedChange={(on) => set({ chairCredit: on })}
+            detail="On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It's given when the event closes, never on its own."
+          >
+            Extra credit for chairs
+          </CheckboxRow>
+        </section>
         {waitingList && (
           <section>
             <h2 className={TYPE.sectionTitle}>Waiting lists</h2>
@@ -234,17 +245,6 @@ export function EventsForm({
             )}
           </section>
         )}
-        <section>
-          <h2 className={TYPE.sectionTitle}>Credit</h2>
-          <CheckboxRow
-            className="mt-2"
-            checked={fields.chairCredit}
-            onCheckedChange={(on) => set({ chairCredit: on })}
-            detail="On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It's given when the event closes, never on its own."
-          >
-            Extra credit for chairs
-          </CheckboxRow>
-        </section>
         <section>
           <h2 className={TYPE.sectionTitle}>Closing events</h2>
           <CheckboxRow
