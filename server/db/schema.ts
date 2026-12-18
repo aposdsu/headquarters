@@ -2879,7 +2879,8 @@ export const taskQuestions = pgTable(
     kind: text("kind").notNull(),
     label: text("label").notNull(),
     required: boolean("required").notNull().default(false),
-    // The choices, and for each the section it goes to, if any.
+    // The question's help text and its choices, and for each choice the
+    // section it goes to, if any: { help?, choices?: [{ label }] }.
     options: jsonb("options"),
   },
   (t) => [

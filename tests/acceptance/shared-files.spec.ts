@@ -17,6 +17,7 @@ import {
   makeAccountType,
   makeMember,
   makeOfficer,
+  opener,
   openAddLink,
   otherBrowser,
   pickerLog,
@@ -355,9 +356,12 @@ test("Confirm any member opens the shared file list and sees each file as someth
     const mine = await theirs.newPage();
     await mine.goto("/files");
     await expect(rowFor(mine, name)).toBeVisible();
+    // Opening it shows a preview over the list; nothing in the list opens a new tab.
+    await expect(opener(mine, name)).toBeVisible();
     await expect(
-      mine.getByRole("link", { name: new RegExp(name) }).first(),
-    ).toBeVisible();
+      MAIN(mine).locator(`a[target="_blank"]`),
+      "nothing in the list opens a new tab",
+    ).toHaveCount(0);
     await expect(
       mine.getByRole("button", { name: "Add file", exact: true }),
     ).toHaveCount(0);

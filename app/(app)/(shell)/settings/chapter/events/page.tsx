@@ -1,8 +1,10 @@
 import { formatDuration } from "@/lib/duration";
 import { minutesOf } from "@/lib/waking-hours";
 import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
 import { waitingCloses } from "@/server/closing";
 import { getDb } from "@/server/db";
+import { upcomingWithChairCredit } from "@/server/events";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
@@ -21,13 +23,19 @@ export default async function EventSettingsPage() {
     return <NoPermission />;
   }
   const db = getDb();
-  const [waitingList, { askFirst, holdHours, waking }, settings, waiting] =
-    await Promise.all([
-      isOn(db, "waiting-list", access),
-      getWaitlistSettings(db),
-      getChapterSettings(db),
-      waitingCloses(db),
-    ]);
+  const [
+    waitingList,
+    { askFirst, holdHours, waking },
+    settings,
+    waiting,
+    withChairCredit,
+  ] = await Promise.all([
+    isOn(db, "waiting-list", access),
+    getWaitlistSettings(db),
+    getChapterSettings(db),
+    waitingCloses(db),
+    upcomingWithChairCredit(db),
+  ]);
   return (
     <EventsForm
       saved={{
@@ -38,9 +46,14 @@ export default async function EventSettingsPage() {
         chairsCanEditEvents: settings.chairsCanEditEvents,
         cancelAfterStart: settings.cancelAfterStart,
         closeNeedsApproval: settings.closeNeedsApproval,
+        chairCredit: settings.chairCredit,
       }}
       waitingList={waitingList}
       waiting={waiting}
+      withChairCredit={withChairCredit.map((e) => ({
+        id: e.id,
+        label: `${e.title} · ${formatChapterTime(e.startsAt, settings.timeZone, "EEE, MMM d")}`,
+      }))}
     />
   );
 }

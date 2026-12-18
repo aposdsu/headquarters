@@ -35,6 +35,14 @@
 //         clash }                        overlaps a Google event that isn't its own copy
 //     | { kind: "google", title, starts, ends, allDay, calendarName }
 //     A Google event that is a copy of a chapter event (below) isn't in entries at all.
+//       A chapter entry also has:
+//         cancelledAt: Date | null       when the event was cancelled; a cancelled event has
+//                                        action null, signed up or not
+//         attendance: "attended" | "excused" | "didnt-attend" | null
+//                                        for the member's own sign-up once closeState is "closed":
+//                                        approved, excused, or neither. Otherwise null: not closed,
+//                                        waiting for the second approval, reopened, the member
+//                                        cancelled their sign-up, or never signed up
 //     Copies, as server/google/member-copies.ts finds them: the event's iCalendar UID is
 //     "<event id without hyphens>@google.com", or its description holds the event's page address
 //     (BETTER_AUTH_URL + "/events/" + id). HQ's own record of the copy it added is matched by
@@ -738,6 +746,182 @@ describe("Setting a calendar's color from the Filter panel", () => {
     );
     expect(odd).toMatchObject({ ok: false, error: "invalid-input" });
     expect((await w.calendarOf(w.service)).color).toBe("purple");
+  });
+});
+
+// ---- cancelled events ---------------------------------------------------------
+
+describe("A cancelled event on the calendar", () => {
+  it("Confirm a cancelled event is marked in every Show that lists it, and offers no sign-up or cancel", async () => {
+    const w = await world();
+    const mine = await w.create({ title: "Mine" });
+    const theirs = await w.create({
+      title: "Theirs",
+      starts: "2027-02-13T14:00",
+      ends: "2027-02-13T15:00",
+    });
+    await w.create({
+      title: "Still on",
+      starts: "2027-02-14T14:00",
+      ends: "2027-02-14T15:00",
+    });
+    const m = await w.member();
+    const actor = { memberId: m.id };
+    expect((await w.events.signUpForEvent(w.db, actor, { id: mine })).ok).toBe(
+      true,
+    );
+    for (const id of [mine, theirs]) {
+      const r = await w.events.cancelEvent(
+        w.db,
+        { memberId: w.creator.id },
+        { id, applyTo: "this" },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    await w.connect(m);
+
+    const all = await w.look(m);
+    expect(all.entries.map((e) => [e.title, e.cancelledAt, e.action])).toEqual([
+      ["Mine", PINNED, null],
+      ["Theirs", PINNED, null],
+      ["Still on", null, "sign-up"],
+    ]);
+    const signedUp = await w.look(m, { show: "signed-up" });
+    expect(signedUp.entries.map((e) => [e.title, e.cancelledAt])).toEqual([
+      ["Mine", PINNED],
+    ]);
+    expect(w.titles(await w.look(m, { show: "fits" }))).toEqual(["Still on"]);
+  });
+});
+
+// ---- what closing said about a past sign-up ------------------------------------
+
+describe("A past event the member signed up for", () => {
+  /** Ended events the member signed up for, and the people and steps to close them. */
+  async function past() {
+    const w = await world();
+    const closer = await w.grantedOnly("close-events");
+    const officer = await w.grantedOnly("change-chapter-settings");
+    const closing = await load("@root/server/actions/closing.ts");
+    const settings = await load("@root/server/actions/chapter-settings.ts");
+    const m = await w.member();
+    const me = { memberId: m.id };
+    const by = { memberId: closer.id };
+    let day = 0;
+    const ended = async (title: string) => {
+      day += 1;
+      const id = await w.create({
+        title,
+        starts: `2027-02-0${day}T14:00`,
+        ends: `2027-02-0${day}T16:00`,
+      });
+      await w.insert(w.s.eventSignUps, { eventId: id, memberId: m.id });
+      return id;
+    };
+    const ok = (r: { ok: boolean }) =>
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    const decide = async (eventId: string, decision: string) =>
+      ok(
+        await closing.saveDecisions(w.db, by, {
+          eventId,
+          decisions: [{ memberId: m.id, decision, drove: false }],
+        }),
+      );
+    const close = async (eventId: string) =>
+      ok(await closing.closeEvent(w.db, by, { eventId }));
+    const approve = async (eventId: string) =>
+      ok(
+        await closing.approveClose(
+          w.db,
+          { memberId: (await w.grantedOnly("close-events")).id },
+          { eventId },
+        ),
+      );
+    const reopen = async (eventId: string) =>
+      ok(await closing.reopenEvent(w.db, by, { eventId }));
+    const needApproval = async () =>
+      ok(
+        await settings.changeChapterSettings(
+          w.db,
+          { memberId: officer.id },
+          { closeNeedsApproval: true },
+        ),
+      );
+    const marks = async (show?: string) =>
+      Object.fromEntries(
+        (await w.look(m, show ? { show } : {})).entries.map((e) => [
+          e.title,
+          e.attendance,
+        ]),
+      );
+    return {
+      w,
+      m,
+      me,
+      ended,
+      decide,
+      close,
+      approve,
+      reopen,
+      needApproval,
+      marks,
+    };
+  }
+
+  it("Confirm a closed event says attended, excused or didn't attend, under All events and Your sign-ups", async () => {
+    const p = await past();
+    const approved = await p.ended("Approved");
+    const excused = await p.ended("Excused");
+    const rejected = await p.ended("Rejected");
+    const undecided = await p.ended("Undecided");
+    await p.ended("Not closed");
+    await p.decide(approved, "approved");
+    await p.decide(excused, "excused");
+    await p.decide(rejected, "rejected");
+    for (const id of [approved, excused, rejected, undecided])
+      await p.close(id);
+    const expected = {
+      Approved: "attended",
+      Excused: "excused",
+      Rejected: "didnt-attend",
+      Undecided: "didnt-attend",
+      "Not closed": null,
+    };
+    expect(await p.marks()).toEqual(expected);
+    expect(await p.marks("signed-up")).toEqual(expected);
+  });
+
+  it("Confirm nothing is said while a close waits for its second approval, and reopening takes it away again", async () => {
+    const p = await past();
+    const id = await p.ended("Cleanup");
+    await p.needApproval();
+    await p.decide(id, "approved");
+    await p.close(id);
+    expect(await p.marks()).toEqual({ Cleanup: null });
+    await p.approve(id);
+    expect(await p.marks()).toEqual({ Cleanup: "attended" });
+    await p.reopen(id);
+    expect(await p.marks()).toEqual({ Cleanup: null });
+  });
+
+  it("Confirm a cancelled sign-up, and an event the member never signed up for, say nothing once closed", async () => {
+    const p = await past();
+    const left = await p.ended("Left it");
+    await p.w.db
+      .update(p.w.s.eventSignUps)
+      .set({ cancelledAt: PINNED })
+      .where(eq(p.w.s.eventSignUps.eventId, left));
+    const never = await p.w.create({
+      title: "Never signed up",
+      starts: "2027-02-05T14:00",
+      ends: "2027-02-05T16:00",
+    });
+    await p.close(left);
+    await p.close(never);
+    expect(await p.marks()).toEqual({
+      "Left it": null,
+      "Never signed up": null,
+    });
   });
 });
 

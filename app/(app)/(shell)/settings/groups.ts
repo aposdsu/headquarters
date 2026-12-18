@@ -252,6 +252,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     // late cancels.
     const turnedOn = [
       settings.chairsCanEditEvents && "Chairs can edit",
+      settings.chairCredit && "Chair credit",
       on("waiting-list") && askFirst && "Ask me first",
       settings.closeNeedsApproval && "Closing needs approval",
       settings.cancelAfterStart && "Late cancels",

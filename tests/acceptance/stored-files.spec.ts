@@ -141,6 +141,7 @@ test("Confirm the system admin opens Stored files from the System page and sees 
         "Task uploads",
         "Store photos",
         "Logo",
+        "Shared file pictures",
         "Backups",
       ];
       const at = labels.map((l) => text.indexOf(l));

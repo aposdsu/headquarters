@@ -215,6 +215,7 @@ export async function saveEvents(input: unknown) {
     chairsCanEditEvents,
     cancelAfterStart,
     closeNeedsApproval,
+    chairCredit,
   } = (input ?? {}) as Record<string, unknown>;
   const db = getDb();
   const actor = await getRequestActor();
@@ -235,6 +236,7 @@ export async function saveEvents(input: unknown) {
           chairsCanEditEvents,
           cancelAfterStart,
           closeNeedsApproval,
+          chairCredit,
         }),
       );
     });
