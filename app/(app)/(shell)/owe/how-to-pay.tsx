@@ -1,10 +1,11 @@
+import { CodeToCopy } from "@/components/codes";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 // How to pay: members pay the Treasurer outside HQ. A line under To pay on
-// phones and tablets; a facts box in the right column on desktop. The
-// chapter's Venmo account joins the facts once HQ keeps one.
+// phones and tablets; a facts box in the right column on desktop, with the
+// chapter's Venmo account when it has one.
 
 export function HowToPayLine({ treasurer }: { treasurer: string | null }) {
   return (
@@ -25,9 +26,11 @@ export function HowToPayLine({ treasurer }: { treasurer: string | null }) {
 export function HowToPay({
   owedCents,
   treasurer,
+  venmo,
 }: {
   owedCents: number;
   treasurer: string | null;
+  venmo: string | null;
 }) {
   return (
     <section
@@ -52,6 +55,14 @@ export function HowToPay({
           <div className="flex justify-between gap-2 py-1">
             <dt className="text-fg-muted">Pay to</dt>
             <dd>{treasurer}</dd>
+          </div>
+        )}
+        {venmo && (
+          <div className="flex items-center justify-between gap-2 py-1">
+            <dt className="text-fg-muted">Venmo</dt>
+            <dd>
+              <CodeToCopy code={venmo} label="Copy Venmo account" />
+            </dd>
           </div>
         )}
       </dl>

@@ -54,6 +54,13 @@ test("money: money field", async ({ page }) => {
   );
 });
 
+for (const id of ["store-items", "store-your-orders"]) {
+  test(`store: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/store");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
 test("events: time picker's list", async ({ page }) => {
   await page.goto("/test/components/events");
   await page.getByRole("combobox", { name: "Start time" }).click();

@@ -273,7 +273,7 @@ export function startingGrants(chosen: {
     {
       name: chosen.treasurer?.name ?? "Treasurer",
       kind: "Position",
-      what: "Manage dues and fees (setting dues and fees, recording payments, changing one member's dues)",
+      what: "Manage dues and fees (setting dues and fees, recording payments, changing one member's dues), manage the ledger, manage the store",
     },
     {
       name: "Admins",

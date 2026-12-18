@@ -311,6 +311,16 @@ export const FEATURES = [
     // A dialog over home, which stays up (in the starting order) while it's off.
     paths: [],
   },
+  {
+    name: "store",
+    label: "Store",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The chapter store: items, ordering, cancelling, and marking orders paid and picked up",
+    // The store, each item and order. Settings › Money, with the Venmo
+    // account, shows while dues or the store is on, so neither owns it.
+    paths: ["/store"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];
