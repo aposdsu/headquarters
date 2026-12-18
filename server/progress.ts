@@ -76,7 +76,12 @@ export type Standing = Pick<
 /** One member's row in a requirement's progress table. */
 export type RequirementProgressRow = Standing & { memberId: string };
 
-type Given = { termId: string; amount: number; createdAt: Date };
+type Given = {
+  termId: string;
+  amount: number;
+  createdAt: Date;
+  source: string;
+};
 
 /**
  * The terms a term's figures add up (itself, its calendar year, everything
@@ -132,7 +137,7 @@ function standing(
     const own = given.filter((c) => c.termId === termId);
     if (own.length === 0) continue;
     const counted = countCredits(
-      own.map((c) => ({ ...c, fromEvent: false })),
+      own.map((c) => ({ ...c, fromEvent: c.source !== "hand" })),
       cap,
     ).total;
     byTerm.set(termId, counted);
@@ -197,6 +202,7 @@ export async function memberProgress(
         termId: credits.termId,
         amount: credits.amount,
         createdAt: credits.createdAt,
+        source: credits.source,
       })
       .from(credits)
       .where(
@@ -317,6 +323,7 @@ export async function requirementProgress(
         termId: credits.termId,
         amount: credits.amount,
         createdAt: credits.createdAt,
+        source: credits.source,
       })
       .from(credits)
       .where(
