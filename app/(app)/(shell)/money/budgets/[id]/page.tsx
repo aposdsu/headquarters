@@ -14,7 +14,8 @@ import { DetailGrid } from "../../../groups/parts";
 import { NeedsJavaScript } from "../../needs-javascript";
 import { BudgetBar, BudgetLabel } from "../bar";
 import { budgetChoices } from "../choices";
-import { BudgetDelete, BudgetSide, seenBy, SeenByLine } from "./side";
+import { seenBy } from "../seen-by";
+import { BudgetDelete, BudgetSide, SeenByLine } from "./side";
 import { Spending } from "./spending";
 
 // One budget: what's spent of it and on what. Whoever keeps the ledger
