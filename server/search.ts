@@ -21,6 +21,7 @@ import {
   eventChairs,
   eventCredits,
   events,
+  eventSignUps,
   groups,
   memberAccountTypes,
   members,
@@ -29,6 +30,11 @@ import {
   terms,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
+import {
+  eventsWithCalendar,
+  loadCalendarAudiences,
+  whoCanSeeCalendar,
+} from "./calendars.ts";
 import { canSeeEvent } from "./events.ts";
 import { FEATURES, type Feature } from "./features/list.ts";
 import { buildMenu, type MenuIcon } from "./menu.ts";
@@ -383,6 +389,39 @@ async function findEvents(
           ),
         )
     : [];
+  // Each event's calendar decides first who can see it.
+  const calendarOf = new Map(
+    rows.length
+      ? (
+          await eventsWithCalendar(db).where(
+            inArray(
+              events.id,
+              rows.map((r) => r.id),
+            ),
+          )
+        ).map((e) => [e.eventId, e.calendarId])
+      : [],
+  );
+  const audiences = await loadCalendarAudiences(db);
+  const theirs = new Set(
+    rows.length
+      ? (
+          await db
+            .select({ eventId: eventSignUps.eventId })
+            .from(eventSignUps)
+            .where(
+              and(
+                eq(eventSignUps.memberId, access.memberId),
+                isNull(eventSignUps.cancelledAt),
+                inArray(
+                  eventSignUps.eventId,
+                  rows.map((r) => r.id),
+                ),
+              ),
+            )
+        ).map((s) => s.eventId)
+      : [],
+  );
   const at = now();
   const seen = rows.filter((r) => {
     const day = formatChapterTime(r.startsAt, timeZone, "yyyy-MM-dd");
@@ -395,6 +434,11 @@ async function findEvents(
       inWindow &&
       canSeeEvent(access, {
         whoCanSee: r.whoCanSee ?? "everyone",
+        calendarWhoCanSee: whoCanSeeCalendar(
+          audiences,
+          calendarOf.get(r.id) ?? null,
+        ),
+        signedUpIds: theirs.has(r.id) ? [access.memberId] : [],
         organiserId: r.organiserId,
         chairIds: chairs
           .filter((c) => c.eventId === r.id)

@@ -31,11 +31,16 @@ import { copyEmails, downloadWhoOwes } from "./actions";
 
 // Who owes what: every member with what they owe, the figures right after
 // the name, searchable and filtered by status and overdue. Every member who
-// owes shows on one page. Rows open the member's account. The file and Copy
-// emails hold what the search and filters leave, whatever the page shows.
+// owes shows on one page. Rows open the member's account. While the store is
+// on, Owes counts store orders not paid too, and the Store column shows them.
+// The file and Copy emails hold what the search and filters leave, whatever
+// the page shows.
 
 type Show = OwesShow;
-type Column = "name" | "owed" | "next" | "dues" | "fees" | "status";
+type Column = "name" | "owed" | "next" | "dues" | "fees" | "store" | "status";
+
+/** A member's row, with Owes counting their store orders not paid. */
+export type WhoOwesRow = OwesRow & { storeCents: number };
 
 const COLUMNS: { key: Column; label: string; money?: true }[] = [
   { key: "name", label: "Member" },
@@ -43,10 +48,11 @@ const COLUMNS: { key: Column; label: string; money?: true }[] = [
   { key: "next", label: "Next due" },
   { key: "dues", label: "Dues", money: true },
   { key: "fees", label: "Fees", money: true },
+  { key: "store", label: "Store", money: true },
   { key: "status", label: "Status" },
 ];
 
-const value = (r: OwesRow, c: Column): string | number => {
+const value = (r: WhoOwesRow, c: Column): string | number => {
   switch (c) {
     case "name":
       return r.name.toLocaleLowerCase();
@@ -58,6 +64,8 @@ const value = (r: OwesRow, c: Column): string | number => {
       return r.duesCents;
     case "fees":
       return r.feesCents;
+    case "store":
+      return r.storeCents;
     case "status":
       return r.status ?? "";
   }
@@ -71,12 +79,15 @@ function Cents({ cents, strong = false }: { cents: number; strong?: boolean }) {
 
 export function WhoOwes({
   rows,
+  store,
   today,
   termId,
   canDownload,
   canCopyEmails,
 }: {
-  rows: OwesRow[];
+  rows: WhoOwesRow[];
+  /** Whether the store is on, which adds the Store column. */
+  store: boolean;
   today: string;
   termId: string;
   /** Holds "Download CSVs" as well as "Manage dues and fees": otherwise no button. */
@@ -84,6 +95,7 @@ export function WhoOwes({
   /** Members' emails are something the viewer may see: otherwise no button. */
   canCopyEmails: boolean;
 }) {
+  const columns = COLUMNS.filter((c) => store || c.key !== "store");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [overdue, setOverdue] = useState(false);
@@ -125,7 +137,7 @@ export function WhoOwes({
     const order = x < y ? -1 : x > y ? 1 : 0;
     return (sort.down ? -order : order) || a.name.localeCompare(b.name);
   });
-  const total = (pick: (r: OwesRow) => number) =>
+  const total = (pick: (r: WhoOwesRow) => number) =>
     shown.reduce((s, r) => s + pick(r), 0);
   const owed = total((r) => r.owedCents);
   const filters = Number(Boolean(status)) + Number(overdue);
@@ -299,7 +311,7 @@ export function WhoOwes({
           <div className="overflow-x-auto">
             <table className="w-full text-sm leading-5">
               <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
-                <tr className="h-9 text-left">{COLUMNS.map(header)}</tr>
+                <tr className="h-9 text-left">{columns.map(header)}</tr>
               </thead>
               <tbody>
                 {shown.map((r) => {
@@ -346,6 +358,11 @@ export function WhoOwes({
                       <td className="px-4 py-2 text-right">
                         <Cents cents={r.feesCents} />
                       </td>
+                      {store && (
+                        <td className="px-4 py-2 text-right">
+                          <Cents cents={r.storeCents} />
+                        </td>
+                      )}
                       <td className="px-4 py-2 whitespace-nowrap">
                         {r.status ?? <span className="text-fg-muted">–</span>}
                       </td>
@@ -366,6 +383,11 @@ export function WhoOwes({
                   <td className="px-4 py-2 text-right">
                     <Cents cents={total((r) => r.feesCents)} />
                   </td>
+                  {store && (
+                    <td className="px-4 py-2 text-right">
+                      <Cents cents={total((r) => r.storeCents)} />
+                    </td>
+                  )}
                   <td />
                 </tr>
               </tbody>

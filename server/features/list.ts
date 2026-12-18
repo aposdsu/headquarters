@@ -217,14 +217,23 @@ export const FEATURES = [
     signedOut: true,
   },
   {
+    name: "carpools",
+    label: "Carpools",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Offering to drive to an event and taking a seat in a member's car",
+    // The page under each event; the longer path wins over Events'.
+    paths: ["/events/*/carpools"],
+  },
+  {
     name: "month-calendar",
     label: "Calendar views",
     // Placeholder copy, not yet worded by the designer.
     covers:
       "Day, Week and Month on the Events page, Filter, the summary boxes and calendar colors",
     // The Events page and its List view are always there; /calendar opens it
-    // in the member's last view.
-    paths: ["/calendar"],
+    // in the member's last view. Chapter calendars and who sees each come
+    // with it.
+    paths: ["/calendar", "/settings/chapter/calendars"],
   },
   {
     name: "google-calendars",
@@ -292,6 +301,16 @@ export const FEATURES = [
     covers: "The Money page's ledger: money in and out, and its CSV",
     // Its tab is on the Money page, which the dues switch covers.
     paths: [],
+  },
+  {
+    name: "store",
+    label: "Store",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The chapter store: items, ordering, cancelling, and marking orders paid and picked up",
+    // The store, each item and order. Settings › Money, with the Venmo
+    // account, shows while dues or the store is on, so neither owns it.
+    paths: ["/store"],
   },
 ] as const satisfies readonly Entry[];
 

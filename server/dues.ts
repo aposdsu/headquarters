@@ -17,6 +17,7 @@ import {
   positionHolders,
   terms,
 } from "./db/schema.ts";
+import { isOn } from "./features/check.ts";
 import {
   memberInitials,
   memberName,
@@ -25,6 +26,7 @@ import {
 } from "./members/name.ts";
 import { can, type Access } from "./permissions/check.ts";
 import { TREASURER_ROW } from "./setup.ts";
+import { unpaidOrderTotals } from "./store.ts";
 import { dayDate } from "../lib/term-dates.ts";
 
 export { addLateFees, getLateFees } from "./late-fees.ts";
@@ -475,6 +477,29 @@ export async function loadOwesTable(
   });
 }
 
+/**
+ * What each member owes on store orders not paid, which Who owes what counts
+ * in Owes; null while the store is off for the viewer.
+ */
+export async function storeOrdersOwed(
+  db: Database,
+  access: Access,
+): Promise<Map<string, number> | null> {
+  return (await isOn(db, "store", access))
+    ? unpaidOrderTotals(db, { memberId: access.memberId })
+    : null;
+}
+
+/** Rows with Owes counting store orders not paid, and what those come to. */
+export function withStoreOrders<
+  R extends { memberId: string; owedCents: number },
+>(rows: R[], orders: Map<string, number> | null) {
+  return rows.map((r) => {
+    const storeCents = orders?.get(r.memberId) ?? 0;
+    return { ...r, storeCents, owedCents: r.owedCents + storeCents };
+  });
+}
+
 /** A charge in the Who owes what report, with the payments that went toward it. */
 export type WhoOwesCharge = {
   kind: Charge["kind"];
@@ -497,6 +522,8 @@ export type WhoOwesRow = {
   duesCents: number;
   feesCents: number;
   lateFeesCents: number;
+  /** Store orders not paid, counted in `owedCents`; 0 while the store is off. */
+  storeCents: number;
   nextDue: string | null;
   charges: WhoOwesCharge[];
   /** Dues a money officer changed; `by` and `note` only in a money officer's read. */
@@ -537,6 +564,7 @@ function paymentsByCharge(a: Account): WhoOwesCharge["payments"][] {
  * Who owes what for a term: every member still in the chapter who owes more
  * than $0, largest balance first (the members `listWhoOwes` lists), with each
  * charge and the payments toward it, and the dues a money officer changed.
+ * Owes counts store orders not paid, as the screen does.
  * `paidUp` adds the members who owe nothing, for the "Paid up" and "Everyone"
  * views. Checks no permission; `access` only decides whether the notes on
  * changed dues, and who made the change, are in the rows.
@@ -547,14 +575,16 @@ export async function whoOwesReport(
   termId: string,
   { paidUp = false }: { paidUp?: boolean } = {},
 ): Promise<WhoOwesRow[]> {
-  const [people, accounts] = await Promise.all([
+  const [people, accounts, orders] = await Promise.all([
     loadTermPeople(db, termId),
     loadAccounts(db, undefined, { notes: can(access, "manage-dues-and-fees") }),
+    storeOrdersOwed(db, access),
   ]);
   return people
     .flatMap((p): WhoOwesRow[] => {
       const a = accounts.get(p.id);
-      const owedCents = a?.owedCents ?? 0;
+      const storeCents = orders?.get(p.id) ?? 0;
+      const owedCents = (a?.owedCents ?? 0) + storeCents;
       if (owedCents <= 0 && !paidUp) return [];
       const toward = a ? paymentsByCharge(a) : [];
       const left = (kind: Charge["kind"]) =>
@@ -571,6 +601,7 @@ export async function whoOwesReport(
           duesCents: left("dues"),
           feesCents: left("fee"),
           lateFeesCents: left("late-fee"),
+          storeCents,
           nextDue: a ? nextDue(a) : null,
           charges: (a?.charges ?? []).map((c, i) => ({
             kind: c.kind,

@@ -1,5 +1,7 @@
 import {
   CalendarDays,
+  Car,
+  ChevronRight,
   ExternalLink,
   Pencil,
   Repeat,
@@ -26,6 +28,12 @@ import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
 import { getCalendar } from "@/server/calendars";
+import {
+  droppedBy,
+  listCars,
+  standingLine,
+  standingOf,
+} from "@/server/carpools";
 import { getChapterSettings } from "@/server/chapter-settings";
 import {
   anyWayOn,
@@ -148,6 +156,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     event.signedUpIds.includes(access.memberId),
     (d) => formatChapterTime(d, timeZone, "h:mm a"),
   );
+  const carpools = await carpoolsLine(db, access, event.id);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const cancelledBy = event.cancelled?.byId
     ? names.get(event.cancelled.byId)
@@ -419,6 +428,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
                 forEveryone: mine?.noteForEveryone ?? false,
               }}
               checkIn={checkIn}
+              riders={carpools?.riders ?? 0}
             />
           )}
           {actions}
@@ -431,6 +441,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             opens={opens}
             locks={at}
             repeats={repeats}
+            carpools={carpools?.line ?? null}
           />
         </aside>
 
@@ -506,6 +517,32 @@ async function checkInAction(
     : null;
 }
 
+/**
+ * The Carpools row's second line, where the member stands, and how many ride
+ * with them; null while carpools are off.
+ */
+async function carpoolsLine(
+  db: ReturnType<typeof getDb>,
+  access: Access,
+  eventId: string,
+): Promise<{ line: string; riders: number } | null> {
+  if (!(await isOn(db, "carpools", access))) return null;
+  const [cars, dropped] = await Promise.all([
+    listCars(db, eventId),
+    droppedBy(db, eventId, access.memberId),
+  ]);
+  const standing = standingOf(cars, access.memberId, dropped);
+  const driver =
+    standing.kind === "riding"
+      ? (await loadMemberNames(db, [standing.driverId])).get(standing.driverId)
+      : null;
+  const own = cars.find((c) => c.driverId === access.memberId);
+  return {
+    line: standingLine(standing, driver?.name ?? null),
+    riders: own?.riderIds.length ?? 0,
+  };
+}
+
 /** The facts box: when, where, and how many are signed up. */
 function Facts({
   when,
@@ -516,8 +553,11 @@ function Facts({
   opens,
   locks,
   repeats,
+  carpools,
 }: {
   repeats: { words: string; until: string } | null;
+  /** The Carpools row's second line, or null while carpools are off. */
+  carpools: string | null;
   when: string;
   event: EventDetail;
   calendar: { name: string; color: string } | null;
@@ -605,6 +645,26 @@ function Facts({
           <span className={cn("block text-fg-muted", TYPE.small)}>{when2}</span>
         )}
       </Fact>
+      {carpools && (
+        <li>
+          <Link
+            href={`/events/${event.id}/carpools`}
+            className="-m-1 flex items-start gap-3 rounded-md p-1 hover:bg-control-hover"
+          >
+            <Car aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+            <span className="min-w-0 flex-1">
+              <span className="block">Carpools</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {carpools}
+              </span>
+            </span>
+            <ChevronRight
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-fg-muted"
+            />
+          </Link>
+        </li>
+      )}
       {calendar && (
         <Fact
           icon={

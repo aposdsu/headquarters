@@ -22,6 +22,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { loadAccounts, termSlug, whoOwesReport } from "../dues.ts";
+import { isOn } from "../features/check.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { termForToday } from "../terms.ts";
@@ -721,11 +722,12 @@ export const downloadWhoOwes = defineAction({
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
     const filters = input.filters ?? {};
-    const [rows, { timeZone }] = await Promise.all([
+    const [rows, { timeZone }, store] = await Promise.all([
       whoOwesReport(tx, access, input.termId, {
         paidUp: (filters.show ?? "owe") !== "owe",
       }),
       getChapterSettings(tx),
+      isOn(tx, "store", access),
     ]);
     return {
       fileName: `who-owes-${termSlug(term.name)}.csv`,
@@ -738,6 +740,7 @@ export const downloadWhoOwes = defineAction({
           "Dues",
           "Fees",
           "Late fees",
+          ...(store ? ["Store"] : []),
           "Payments",
           "Changed dues",
           "Note",
@@ -750,6 +753,7 @@ export const downloadWhoOwes = defineAction({
           moneyText(r.duesCents),
           moneyText(r.feesCents),
           moneyText(r.lateFeesCents),
+          ...(store ? [moneyText(r.storeCents)] : []),
           r.charges
             .flatMap((c) =>
               c.payments.map(

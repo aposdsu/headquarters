@@ -9,7 +9,7 @@ import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { members, profileAnswers } from "./db/schema.ts";
-import { loadOwesTable } from "./dues.ts";
+import { loadOwesTable, storeOrdersOwed, withStoreOrders } from "./dues.ts";
 import type { Access } from "./permissions/check.ts";
 import {
   canSee,
@@ -38,7 +38,10 @@ async function listedMembers(
   if (request.list === "who-owes") {
     const { timeZone } = await getChapterSettings(db);
     return filterOwes(
-      await loadOwesTable(db, request.termId),
+      withStoreOrders(
+        await loadOwesTable(db, request.termId),
+        await storeOrdersOwed(db, access),
+      ),
       request.filters ?? {},
       chapterToday(timeZone),
     ).map((r) => r.memberId);

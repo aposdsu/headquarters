@@ -4,7 +4,13 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { listMoneyTerms, loadOwesTable, type MoneyTerm } from "@/server/dues";
+import {
+  listMoneyTerms,
+  loadOwesTable,
+  storeOrdersOwed,
+  withStoreOrders,
+  type MoneyTerm,
+} from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { ledgerHasEntries, listCategories, listLedger } from "@/server/ledger";
@@ -93,19 +99,25 @@ export default async function MoneyPage({ searchParams }: Props) {
   const href = (t: MoneyTerm) =>
     `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
   // Who owes what's counter shows on every tab, so its table loads with them.
-  const rows = dues ? await loadOwesTable(db, term.id) : [];
+  const [rows, orders] = dues
+    ? await Promise.all([
+        loadOwesTable(db, term.id),
+        storeOrdersOwed(db, access),
+      ])
+    : [[], null];
+  const table = withStoreOrders(rows, orders);
   const canCopyEmails =
     tab === "who-owes" &&
-    rows.length > 0 &&
+    table.length > 0 &&
     (
       await copyableFields(
         db,
         access,
-        rows.map((r) => r.memberId),
+        table.map((r) => r.memberId),
         ["email"],
       )
     ).length > 0;
-  const owing = rows.filter((r) => r.owedCents > 0).length;
+  const owing = table.filter((r) => r.owedCents > 0).length;
   const tabs = [
     ...(dues
       ? [
@@ -200,7 +212,8 @@ export default async function MoneyPage({ searchParams }: Props) {
       <MoneyTabs value={tab} tabs={tabs} />
       {tab === "who-owes" ? (
         <WhoOwes
-          rows={rows}
+          rows={table}
+          store={orders !== null}
           today={day}
           termId={term.id}
           canDownload={can(access, "download-csvs")}
