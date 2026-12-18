@@ -87,7 +87,7 @@
   var BOARD = [['hp', 1, '16h 30m'], ['pr', 2, '15h'], ['df', 2, '15h'], ['mc', 4, '12h'], ['ak', 5, '9h 30m'], ['gl', 6, '6h'], ['sg', 7, '5h'], ['lp', 7, '5h'], ['jl', 9, '4h 30m'], ['en', 10, '3h 30m'], ['rc', 11, '2h 45m'], ['nw', 12, '2h'], ['kt', 13, '1h 30m'], ['ed', 14, '0h'], ['lr', 14, '0h'], ['zm', 14, '0h']];
   var BOARD_FELLOW = [['hp', 1, '6'], ['ak', 2, '5'], ['jl', 2, '5'], ['df', 4, '4'], ['gl', 5, '3'], ['zm', 5, '3'], ['mc', 7, '2'], ['lp', 8, '1'], ['en', 9, '0'], ['kt', 9, '0'], ['nw', 9, '0']];
 
-  // Tasks. how: tick | form | auto | app. st: due | overdue | waiting | sentback | done | closed | none
+  // Tasks. how: tick | form | auto | app | handover (done on its own page, no checkbox). st: due | overdue | waiting | sentback | done | closed | none
   var TASKS = {
     todo: [
       { id: 't-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · Closes Fri, May 14', st: 'overdue' },
@@ -123,13 +123,14 @@
     o = o || {};
     var done = t.st === 'done', tickedNow = o.ticked && o.ticked[t.id];
     if (tickedNow) done = true;
-    var lead;
-    if (t.how === 'tick' && !o.managing) lead = '<span class="tk-lead"><button type="button" class="tk-box" role="checkbox" aria-checked="' + done + '" aria-label="' + (done ? 'Mark as not done: ' : 'Mark as done: ') + esc(t.title) + '"' + (t.st === 'closed' ? ' disabled' : '') + ' data-act="tick:' + t.id + '"><span class="cb' + (done ? ' on' : '') + '">' + (done ? I('check', 16) : '') + '</span></button></span>';
-    else lead = '<span class="tk-lead tk-ic' + (done ? ' done' : '') + '" aria-hidden="true">' + I(done ? 'circle-check' : t.how === 'form' ? 'file-text' : t.how === 'tick' ? 'list-checks' : 'zap', 16) + '</span>';
+    // A checkbox lead is its own control beside the link; an icon lead is inside the link, so the whole row opens the task.
+    var lead, box = t.how === 'tick' && !o.managing;
+    if (box) lead = '<span class="tk-lead"><button type="button" class="tk-box" role="checkbox" aria-checked="' + done + '" aria-label="' + (done ? 'Mark as not done: ' : 'Mark as done: ') + esc(t.title) + '"' + (t.st === 'closed' ? ' disabled' : '') + ' data-act="tick:' + t.id + '"><span class="cb' + (done ? ' on' : '') + '">' + (done ? I('check', 16) : '') + '</span></button></span>';
+    else lead = '<span class="tk-lead tk-ic' + (done ? ' done' : '') + '" aria-hidden="true">' + I(done ? 'circle-check' : t.how === 'form' ? 'file-text' : t.how === 'tick' || t.how === 'handover' ? 'list-checks' : 'zap', 16) + '</span>';
     var st = tickedNow ? 'done' : t.st, l = TASK_LBL[st];
     var meta = tickedNow ? 'Done Mon, Mar 15' : t.meta;
     var go = t.go || 'task:' + t.id;
-    return '<div class="row tk-row">' + lead + '<a href="#" class="tk-link row-link" data-go="' + go + '"><div class="row-main"><div class="row-title">' + esc(t.title) + '</div><div class="row-meta">' + esc(meta) + '</div>' + (l ? '<div class="labels row-labels tk-lbl-in">' + U.lbl(l[0], l[1]) + '</div>' : '') + '</div>' +
+    return '<div class="row tk-row">' + (box ? lead : '') + '<a href="#" class="tk-link row-link' + (box ? '' : ' tk-in') + '" data-go="' + go + '">' + (box ? '' : lead) + '<div class="row-main"><div class="row-title">' + esc(t.title) + '</div><div class="row-meta">' + esc(meta) + '</div>' + (l ? '<div class="labels row-labels tk-lbl-in">' + U.lbl(l[0], l[1]) + '</div>' : '') + '</div>' +
       (l ? '<div class="tk-lbl-out" style="flex:none;align-self:center">' + U.lbl(l[0], l[1]) + '</div>' : '') + I('chevron-right', 16, 'chev') + '</a></div>';
   };
   function taskRows(list, o) { return list.map(function (t) { return window.TASKROW(t, o); }).join(''); }
@@ -548,7 +549,7 @@
       : closed ? '<p class="measure">Write a paragraph about the service project that meant the most to you this term.</p>'
       : '<p class="measure">Read the chapter bylaws before the pledge retreat. They’re in <a href="#" data-go="files">Shared files</a>, under Chapter documents. Bring one question to the retreat.</p>';
     var note = '';
-    if (kind === 'auto') note = '<div>' + U.flash('info', 'This ticks itself off when the Treasurer records your dues in full or changes them to $0.00.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
+    if (kind === 'auto') note = '<div>' + U.flash('info', 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
     if (done && kind !== 'auto') note = '<p class="t-small muted" style="margin-top:16px">You marked it done on Wed, Mar 10.</p>';
     if (closed) note = '<p class="t-small muted" style="margin-top:16px">This task closed on Fri, May 14, so it can’t be changed.</p>';
     var green = null;
