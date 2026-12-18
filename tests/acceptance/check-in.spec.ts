@@ -6,7 +6,13 @@ import { r2URL } from "../support/ports";
 import { createAccount } from "../../server/accounts.ts";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { eventSignUps, members } from "../../server/db/schema.ts";
+import {
+  eventCheckIns,
+  events,
+  eventSignUps,
+  members,
+  storedFiles,
+} from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { createEvent } from "../../server/actions/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
@@ -20,6 +26,7 @@ import {
   shot,
 } from "./shell-helpers";
 import { makeMember } from "./roster-helpers";
+import { personRow } from "./closing-helpers";
 
 // Check-in, screens: the event form's two check-in fields, /events/{id}/check-in
 // (the organiser's screen), the member's "Check in" sheet on the event page and
@@ -48,7 +55,9 @@ import { makeMember } from "./roster-helpers";
 // - the organiser's screen shows the typed code as one piece of text, 6
 //   capitals or digits, and the member's field is a text box named "Code";
 // - the photo page is /check-in/{event}/photo, with one file input;
-// - /check-in is the page for typing a code without knowing the event.
+// - /check-in is the page for typing a code without knowing the event;
+// - on the Close event page the thumbnail is a button named "View {member's
+//   name}'s photo", opening a dialog that holds the image.
 
 needsDatabase();
 
@@ -1054,4 +1063,83 @@ test("Confirm someone signed out who opens the typed-code page signs in first an
   await expect(
     page.getByRole("textbox", { name: "Code", exact: true }),
   ).toBeVisible();
+});
+
+// ---- photos on the Close event page ------------------------------------------
+
+/** The longest side of the picture an <img> loaded, or 0 while it hasn't. */
+const loadedSide = (img: ReturnType<Page["locator"]>) =>
+  img.evaluate((el) => {
+    const { naturalWidth, naturalHeight } = el as HTMLImageElement;
+    return Math.max(naturalWidth, naturalHeight);
+  });
+
+test("Confirm the Close event page shows a photo check-in as Sent a photo with a small thumbnail that opens the photo full size, and closing deletes the photo", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const m = await memberIn(browser, NEAR, `Thumb${ev.t}`, ev);
+  const context = await browser.newContext();
+  await signIn(context, SEEDED.exec);
+  const page = await context.newPage();
+  try {
+    await m.page.goto(`/check-in/${ev.id}/photo`);
+    await m.page
+      .locator('input[type="file"]')
+      .setInputFiles(await cameraPhoto(m.page));
+    await click(m.page.getByRole("button", { name: "Send photo" }));
+    await expect(
+      m.page.getByRole("heading", { name: "Photo sent" }),
+    ).toBeVisible();
+
+    // The server's clock can't be moved, so the event is: it has now ended.
+    await getDb()
+      .update(events)
+      .set({
+        startsAt: new Date(Date.now() - 300 * MIN),
+        endsAt: new Date(Date.now() - 180 * MIN),
+      })
+      .where(eq(events.id, ev.id));
+
+    await page.goto(`/events/${ev.id}/close`);
+    const row = personRow(page, `Thumb${ev.t}`).first();
+    await expect(row).toContainText("Sent a photo");
+    const thumbnail = row.getByRole("button", {
+      name: new RegExp(`^View Pat Thumb${ev.t}['’]s photo$`),
+    });
+    await expect(thumbnail).toBeVisible();
+    const box = (await thumbnail.boundingBox())!;
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([40, 40]);
+    await expect.poll(() => loadedSide(thumbnail.locator("img"))).toBeTruthy();
+    await shot(page, testInfo, "close-list-photo");
+
+    await click(thumbnail);
+    const photo = page.getByRole("dialog").locator("img");
+    await expect(photo).toBeVisible();
+    // The photo as it was stored, not a thumbnail of it.
+    await expect.poll(() => loadedSide(photo)).toBe(1280);
+    expect((await photo.boundingBox())!.width).toBeGreaterThan(200);
+    await shot(page, testInfo, "close-photo-full-size");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await click(row.getByRole("radio", { name: "Approved" }));
+    await click(page.getByRole("button", { name: "Close event" }).first());
+    await click(
+      page.getByRole("dialog").getByRole("button", { name: "Close event" }),
+    );
+    const photoDeleted = async () => {
+      const rows = await getDb()
+        .select({ deletedAt: storedFiles.deletedAt })
+        .from(eventCheckIns)
+        .innerJoin(storedFiles, eq(storedFiles.id, eventCheckIns.photoFileId))
+        .where(eq(eventCheckIns.eventId, ev.id));
+      return rows.length === 1 && rows[0]!.deletedAt !== null;
+    };
+    await expect.poll(photoDeleted).toBe(true);
+    await expect(thumbnail).toHaveCount(0);
+  } finally {
+    await m.context.close();
+    await context.close();
+  }
 });

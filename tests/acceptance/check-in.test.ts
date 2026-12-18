@@ -711,6 +711,7 @@ async function openWorld(over: Record<string, unknown> = {}) {
   const rows = (id = eventId) => w.lib.listCheckIns(w.db, id);
   return {
     ...w,
+    fake,
     eventId,
     event,
     join,
@@ -980,5 +981,49 @@ describe("Online events and the typed code", () => {
     expect(accepted(await w.type(m, code))).toBe(false);
     expect(accepted(await w.photo(m, fileId))).toBe(false);
     expect(await w.rows()).toEqual([]);
+  });
+});
+
+describe("Check-in photos and closing the event", () => {
+  it("Confirm closing an event deletes the photos members checked in with, and leaves their check-ins and other events' photos", async () => {
+    const w = await openWorld();
+    const other = await w.event({ title: "Other event" });
+    const [m, o] = [await w.join(), await w.join(other)];
+    const fileId = await w.upload(m);
+    const otherId = await w.upload(o, { id: other });
+    expect(accepted(await w.photo(m, fileId))).toBe(true);
+    expect(accepted(await w.photo(o, otherId, other))).toBe(true);
+    const stored = async (id: string) =>
+      (
+        await w.db
+          .select()
+          .from(w.s.storedFiles)
+          .where(eq(w.s.storedFiles.id, id))
+      )[0];
+    const { key } = await stored(fileId);
+    const otherKey = (await stored(otherId)).key;
+    const { closeEvent } = await load("@root/server/actions/closing.ts");
+    const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+    const { handlers } = await load("@root/server/jobs/handlers.ts");
+    const close = () => closeEvent(w.db, w.actor, { eventId: w.eventId });
+
+    // A close that is refused, before the event ends, deletes nothing.
+    expect((await close()).ok).toBe(false);
+    await processOutbox(w.db, handlers);
+    expect(w.fake.has(key)).toBe(true);
+
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T17:00:00Z`),
+    );
+    const closed = await close();
+    expect(closed.ok, messages(closed)).toBe(true);
+    await processOutbox(w.db, handlers);
+    expect(w.fake.has(key)).toBe(false);
+    expect((await stored(fileId)).deletedAt).not.toBeNull();
+    expect(await w.rows()).toEqual([
+      expect.objectContaining({ memberId: m.memberId, method: "photo" }),
+    ]);
+    expect(w.fake.has(otherKey)).toBe(true);
+    expect((await stored(otherId)).deletedAt).toBeNull();
   });
 });
