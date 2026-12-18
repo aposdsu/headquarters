@@ -61,6 +61,7 @@ export function MoneyRow({
   label,
   meta,
   amount,
+  amountNote,
   menu,
   below,
   href,
@@ -69,6 +70,8 @@ export function MoneyRow({
   label?: ReactNode;
   meta: string;
   amount: string;
+  /** A small line under the amount, such as where it comes from. */
+  amountNote?: string | null;
   /** The officer's "…" button. */
   menu?: ReactNode;
   /** A third line, such as a private note. */
@@ -88,7 +91,14 @@ export function MoneyRow({
         </span>
         {below}
       </span>
-      <span className="tabular-nums">{amount}</span>
+      <span className="text-right tabular-nums">
+        {amount}
+        {amountNote && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {amountNote}
+          </span>
+        )}
+      </span>
       {menu}
     </>
   );
@@ -253,11 +263,14 @@ export function HistoryBox({
   changeMenu?: (c: DuesChange) => ReactNode;
 }) {
   const entries: Entry[] = [
-    ...account.charges.map((charge) => ({
-      at: charge.addedOn,
-      order: 0,
-      charge,
-    })),
+    // Dues of $0 are nothing owed, so they're no entry.
+    ...account.charges
+      .filter((c) => (c.usualCents ?? c.amountCents) > 0)
+      .map((charge) => ({
+        at: charge.addedOn,
+        order: 0,
+        charge,
+      })),
     ...account.payments.map((payment) => ({
       at: payment.paidOn,
       order: 1,

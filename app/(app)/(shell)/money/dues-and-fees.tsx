@@ -52,6 +52,7 @@ export async function DuesAndFees({ term }: { term: MoneyTerm }) {
                 .filter(Boolean)
                 .join(" · ")}
               amount={t.cents === null ? "No dues" : money(t.cents)}
+              amountNote={t.from && `from ${t.from}`}
             />
           ))
         ) : (

@@ -52,13 +52,13 @@ export const amount = z
     return z.NEVER;
   });
 
-/** A money field that may be left empty: null. */
+/** A dues amount: zero counts, and left empty is null. */
 const amountOrNone = z
   .string()
   .max(30)
   .transform((typed, ctx) => {
     if (!typed.trim()) return null;
-    const cents = readMoney(typed);
+    const cents = readMoney(typed, { allowZero: true });
     if (typeof cents === "number") return cents;
     ctx.addIssue({ code: "custom", message: cents.error });
     return z.NEVER;
@@ -127,9 +127,25 @@ async function refuseFutureDate(tx: Database, paidOn: string) {
   if (paidOn > today) throw new InvalidInput("paidOn", FUTURE_ERROR);
 }
 
+/** These account types and every type that builds on one of them. */
+function buildingOn(
+  types: { id: string; buildsOnId: string | null }[],
+  ids: readonly string[],
+): string[] {
+  const found = new Set(ids);
+  for (let size = -1; size !== found.size;) {
+    size = found.size;
+    for (const t of types) {
+      if (t.buildsOnId && found.has(t.buildsOnId)) found.add(t.id);
+    }
+  }
+  return [...found];
+}
+
 /**
  * Dues per account type for a term, with the term's due date. Only the types
- * listed change; an empty amount means that type pays no dues.
+ * listed change; an empty amount means that type takes the amount of the type
+ * it builds on, and pays no dues when none up that chain has one.
  */
 export const setDues = defineAction({
   name: "dues.set",
@@ -149,14 +165,11 @@ export const setDues = defineAction({
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
     const typeIds = input.amounts.map((a) => a.accountTypeId);
-    if (typeIds.length) {
-      const found = await tx
-        .select({ id: accountTypes.id })
-        .from(accountTypes)
-        .where(inArray(accountTypes.id, typeIds));
-      if (found.length !== new Set(typeIds).size) {
-        throw new NotFound("That account type");
-      }
+    const types = await tx
+      .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+      .from(accountTypes);
+    if (typeIds.some((id) => !types.some((t) => t.id === id))) {
+      throw new NotFound("That account type");
     }
     await tx
       .insert(duesTerms)
@@ -182,15 +195,17 @@ export const setDues = defineAction({
           });
       }
     }
-    // Lowering dues can't leave anyone who already paid with credit.
-    if (typeIds.length) {
+    // Lowering dues can't leave anyone who already paid with credit, on the
+    // types changed or on those that build on them.
+    const reached = buildingOn(types, typeIds);
+    if (reached.length) {
       const affected = await tx
         .select({ id: memberAccountTypes.memberId })
         .from(memberAccountTypes)
         .where(
           and(
             eq(memberAccountTypes.termId, term.id),
-            inArray(memberAccountTypes.accountTypeId, typeIds),
+            inArray(memberAccountTypes.accountTypeId, reached),
           ),
         );
       await refuseCredit(
