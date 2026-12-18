@@ -206,7 +206,10 @@ test("Confirm without JavaScript both import pages say importing needs JavaScrip
 
   for (const path of [UPDATE, "/members/import"]) {
     await page.goto(path);
-    await expect(page.getByText("Importing needs JavaScript.")).toBeVisible();
+    // Found by tag: text locators skip everything inside <noscript>.
+    const note = page.locator("noscript p");
+    await expect(note).toBeVisible();
+    await expect(note).toContainText("Importing needs JavaScript.");
   }
   await shot(page, testInfo, "import needs javascript");
   await context.close();
