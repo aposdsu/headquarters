@@ -86,7 +86,20 @@ export async function ReportView({
       // Another report starts afresh.
       key={saved?.id ?? ready ?? "new"}
       readyName={made?.name}
-      saved={saved ?? null}
+      // Field by field: the stored columns and filters stay on the server.
+      saved={
+        saved
+          ? {
+              id: saved.id,
+              name: saved.name,
+              shared: saved.shared,
+              mine: saved.mine,
+              canChange: saved.canChange,
+              ownerName: saved.ownerName,
+              savedOn: saved.savedOn,
+            }
+          : null
+      }
       // Only what the viewer may see reaches the browser: a filter on a hidden
       // column would carry its saver's typed value.
       initial={offered(definition, data)}
