@@ -375,7 +375,7 @@ export function FilesList({
                     </Button>
                   ) : (
                     <p className={cn("text-fg-muted", TYPE.small)}>
-                      That&rsquo;s all {total}.
+                      That&apos;s all {total}.
                     </p>
                   )}
                   <p aria-live="polite" className="sr-only">

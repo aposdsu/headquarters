@@ -245,7 +245,7 @@ function PreviewBody({ opened }: { opened: Opened }) {
     return (
       <Centred>
         <KindIcon kind={file.kind} className="size-6" />
-        <p className="text-fg-muted">There&rsquo;s no preview of this file.</p>
+        <p className="text-fg-muted">There&apos;s no preview of this file.</p>
         <OpenButton file={file} />
       </Centred>
     );
