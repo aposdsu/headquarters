@@ -127,9 +127,8 @@ const PUBLIC_RULE = { role: "reader", scope: { type: "default" } };
 
 /**
  * Makes the calendar in Google, public when it's for everyone in the
- * chapter, and records Google's id. Only this
- * kind of row makes calendars, one row per calendar, so a calendar is never
- * made twice.
+ * chapter, and records Google's id. Only this kind of row makes calendars,
+ * one row per calendar, so a calendar is never made twice.
  */
 function createCalendar(deps: Deps): Handler {
   return async ({ payload, step, db }) => {
