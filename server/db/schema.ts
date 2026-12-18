@@ -1352,7 +1352,7 @@ export const invitations = pgTable("invitations", {
     .$defaultFn(now),
 });
 
-/** How each officer left the officer table: its columns, rows per page and saved filters. */
+/** How each officer left the officer table: its columns and rows per page. */
 export const officerTableViews = pgTable("officer_table_views", {
   memberId: uuid("member_id")
     .primaryKey()
@@ -1360,11 +1360,6 @@ export const officerTableViews = pgTable("officer_table_views", {
   // Column ids in order; null follows the starting columns.
   columns: jsonb("columns").$type<string[]>(),
   rowsPerPage: text("rows_per_page"),
-  // ponytail: one officer's own list; move to a table when filters are shared.
-  filters: jsonb("filters")
-    .$type<{ name: string; filter: unknown }[]>()
-    .notNull()
-    .default([]),
 });
 
 /**
