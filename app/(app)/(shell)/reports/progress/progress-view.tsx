@@ -196,11 +196,12 @@ export function ProgressView({
       return (
         <td
           key={r.requirementId}
-          className="px-3 py-2 text-fg-muted lg:px-4"
+          // Positioned so the screen-reader text stays inside the scrolling table.
+          className="relative px-3 py-2 text-fg-muted lg:px-4"
           title={`Doesn't owe ${r.name}`}
         >
           <span aria-hidden>–</span>
-          <span className="sr-only">Doesn&rsquo;t owe {r.name}</span>
+          <span className="sr-only">Doesn&apos;t owe {r.name}</span>
         </td>
       );
     }
