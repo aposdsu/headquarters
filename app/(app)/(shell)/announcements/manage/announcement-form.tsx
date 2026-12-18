@@ -336,6 +336,7 @@ export function AnnouncementForm({
       !saved || !w || wall(w) !== wall(chapterWhen(saved, data.timeZone));
     if (banner.on) {
       const shown = bannerTextOf(banner, text);
+      // Placeholder copy, not yet worded by the designer.
       if (!shown.trim()) found.bannerText = "Write the banner text.";
       else if (shown.length > BANNER_TEXT_MAX) {
         found.bannerText = "Keep the banner to 120 characters.";

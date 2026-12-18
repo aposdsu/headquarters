@@ -161,14 +161,22 @@ function Window({
   now: When;
   untilError?: string;
 }) {
-  // Today's past times are left out of the lists.
+  // Today's past times are left out of the lists, except the quarter hour just
+  // gone (where "Show from" starts) and a time already chosen, so the field
+  // always shows what it holds.
   const fromTimes =
     window.from.date === now.date
-      ? QUARTER_HOURS.filter((o) => o.minutes >= now.time)
+      ? QUARTER_HOURS.filter(
+          (o) =>
+            o.minutes >= now.time - (now.time % 15) ||
+            o.minutes === window.from.time,
+        )
       : QUARTER_HOURS;
   const untilTimes =
     window.until?.date === now.date
-      ? QUARTER_HOURS.filter((o) => o.minutes > now.time)
+      ? QUARTER_HOURS.filter(
+          (o) => o.minutes > now.time || o.minutes === window.until?.time,
+        )
       : QUARTER_HOURS;
   return (
     <div className="flex flex-col gap-4">

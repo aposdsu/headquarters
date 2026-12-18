@@ -108,6 +108,7 @@ function windowsChosen(input: Fields, ctx: z.RefinementCtx) {
   const refuse = (path: string, message: string) =>
     ctx.addIssue({ code: "custom", path: [path], message });
   if (bannerOn(input)) {
+    // Placeholder copy, not yet worded by the designer.
     if (!input.bannerText) refuse("bannerText", "Write the banner text.");
     else if (input.bannerText.length > BANNER_TEXT_MAX) {
       refuse("bannerText", "Keep the banner to 120 characters.");
@@ -616,13 +617,15 @@ export const deleteAnnouncement = defineAction({
  * The posted announcements with these ids that the actor's audience includes,
  * for closing a banner or marking a pop-up seen. An id that is gone, not
  * posted, or not for the actor is "not found", so nothing hints that an
- * announcement for the executive board exists.
+ * announcement for the executive board exists. With `some`, ids that are gone
+ * or not for the actor are skipped and only a list with none left is refused.
  */
 async function reachedBy(
   tx: Database,
   actor: Actor,
   announcementIds: string[],
   has: "banner" | "popup",
+  some = false,
 ): Promise<Saved[]> {
   const rows = await tx
     .select()
@@ -640,7 +643,7 @@ async function reachedBy(
     );
   const access = await loadAccess(tx, actor.memberId);
   const reached = rows.filter((r) => reachesMember(access, r.audience));
-  if (reached.length !== announcementIds.length) {
+  if (some ? !reached.length : reached.length !== announcementIds.length) {
     throw new NotFound("That announcement");
   }
   return reached;
@@ -694,7 +697,9 @@ export const markPopupsSeen = defineAction({
   feature: "announcements",
   run: async ({ tx, actor, input }) => {
     const ids = [...new Set(input.announcementIds)];
-    const rows = await reachedBy(tx, actor, ids, "popup");
+    // One pop-up deleted or ended for them since the page loaded must not leave
+    // the others to show again.
+    const rows = await reachedBy(tx, actor, ids, "popup", true);
     await tx
       .insert(announcementDismissals)
       .values(
