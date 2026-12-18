@@ -1407,16 +1407,14 @@ window.SCR = (function () {
     return { nav: 'members', back: 'Membership', width: step === 3 ? '' : 'form', body: '<div class="form" style="max-width:640px">' + page + '</div>', actionBar: step < 4 ? next + backBtn : null };
   };
 
-  // Event form, showing the Linked events section. st.err: shares don't add up; st.overlay: picker
+  // Event form, showing the Linked events section. st.overlay: picker
   S.eventForm = function (ctx, st) {
     st = st || {};
-    var share = function (v, err) { return '<div class="inp' + (err ? ' error' : '') + '" style="width:72px;flex:none"><span class="v tnum">' + v + '</span><span class="suffix">%</span></div>'; };
-    var parts = [['Trail restoration at Mission Trails', 'Sat, Mar 27 · This event', st.err ? 40 : 40, false], ['Trail restoration, part 2', 'Sat, Apr 10', 30, true], ['Trail restoration, part 3', 'Sat, Apr 24', st.err ? 20 : 30, true]];
-    var linked = '<div class="form-section"><h2 class="t-section">Linked events</h2><p class="f-hint" style="margin:0 0 8px">A member gets the credit only after attending every part. Each part gives its share.</p>' +
+    var parts = [['Trail restoration at Mission Trails', 'Sat, Mar 27 · This event', false], ['Trail restoration, part 2', 'Sat, Apr 10', true], ['Trail restoration, part 3', 'Sat, Apr 24', true]];
+    var linked = '<div class="form-section"><h2 class="t-section">Linked events</h2><p class="f-hint" style="margin:0 0 8px">Each part gives its own credit. A member gets every part’s credit once they’ve attended every part that still exists. An excused part counts as attended.</p>' +
       U.box({ body: parts.map(function (pp) {
-        return '<div class="row" style="align-items:center"><div class="row-main"><div class="row-title">' + esc(pp[0]) + '</div><div class="row-meta">' + esc(pp[1]) + '</div></div>' + share(pp[2], st.err) + (pp[3] ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + pp[0], size: isD(ctx) ? 'md' : 'lg' }) : '<span style="width:' + (isD(ctx) ? 32 : 40) + 'px;flex:none"></span>') + '</div>';
-      }).join('') + '<div class="row" style="background:var(--canvas-subtle);font-weight:600"><div class="row-main">Total</div><span class="tnum">' + (st.err ? '90%' : '100%') + '</span><span style="width:' + (isD(ctx) ? 32 : 40) + 'px;flex:none"></span></div>' }) +
-      (st.err ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Shares add up to 90%. Make them add up to 100%.</span></div>' : '') +
+        return '<div class="row" style="align-items:center"><div class="row-main"><div class="row-title">' + esc(pp[0]) + '</div><div class="row-meta">' + esc(pp[1]) + '</div></div>' + (pp[2] ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + pp[0], size: isD(ctx) ? 'md' : 'lg' }) : '<span style="width:' + (isD(ctx) ? 32 : 40) + 'px;flex:none"></span>') + '</div>';
+      }).join('') }) +
       '<div style="margin-top:12px">' + U.btn('Add an event', { icon: 'plus', act: 'event-picker' }) + '</div></div>';
     var details = U.field({ label: 'Title', inp: { value: 'Trail restoration at Mission Trails' } }) +
       U.field({ label: 'Date', input: U.input({ value: 'Sat, Mar 27, 2027', icon: 'calendar' }) + '<div class="t-small muted" style="margin-top:4px">Times are Pacific</div>' }) +
