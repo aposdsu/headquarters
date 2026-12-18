@@ -21,11 +21,13 @@
   // The organiser's screen. st.mode: live | online | closed | full ; st.overlay: manual (check someone in by hand)
   S.checkinScreen = function (ctx, st) {
     st = st || {};
-    var mode = st.mode || 'live', online = mode === 'online', qs = ctx.size === 'phone' ? 288 : 320;
+    // The typed code shows only when the event offers it (Kingsley, 2026-12-17: the organiser chooses on the event form). st.typed
+    // false: an online event without it; st.typed true: an in-person event that offers it.
+    var mode = st.mode || 'live', online = mode === 'online', typed = st.typed != null ? st.typed === true || st.typed === 'true' : online, qs = ctx.size === 'phone' ? 288 : 320;
     // Full screen: the code as large as the screen allows, min(100vw - 64px, 100vh - 160px) (the frame's own width and height here).
-    if (mode === 'full') { var W = { phone: 390, tablet: 768, desktop: 1280 }[ctx.size], Hh = SCR.VH[ctx.size]; qs = Math.min(W - 64, Hh - 160 - (online ? 120 : 0)); }
+    if (mode === 'full') { var W = { phone: 390, tablet: 768, desktop: 1280 }[ctx.size], Hh = SCR.VH[ctx.size]; qs = Math.min(W - 64, Hh - 160 - (typed ? 120 : 0)); }
     var code = '<section class="box ci-code">' + bigQR(qs) + '<div class="ci-timer" style="width:' + qs + 'px" role="progressbar" aria-label="Time until the code changes" aria-valuenow="12" aria-valuemin="0" aria-valuemax="20"><i style="width:60%"></i></div><div class="t-small muted tnum">New code in 12s</div>' +
-      (online ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at app.aposdsu.org/check-in.</p>' : '') + '</section>';
+      (typed ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at app.aposdsu.org/check-in.</p>' : '') + '</section>';
     if (mode === 'full') return { bare: true, body: '<div class="ci-full">' + U.btn('Close', { size: 'md', cls: 'ci-close', act: 'rs:checkin-screen:mode:live' }) + code + '</div>' };
     var times = ['1:58 PM', '1:55 PM', '1:51 PM', '1:47 PM', '1:44 PM', '1:40 PM'];
     var rows = people(6).map(function (m, i) {
@@ -35,7 +37,8 @@
     }).join('');
     var byHand = U.btn('Check someone in', { icon: 'user-plus', size: bsz(ctx), act: 'rs:checkin-screen:overlay:manual' });
     var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at 5:00 PM. You can still check people in by hand.', btn: '<div style="margin-top:16px">' + byHand + '</div>' }) }) : code;
-    var codeCol = codeBox + (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + byHand + '</div>');
+    var noCall = online && !typed && mode !== 'closed' ? U.flash('attention', 'Nobody can scan this over a call. Turn on the typed code in Edit event, or check people in by hand.', null, { extra: '<div style="margin-top:8px">' + U.btn('Edit event', { size: 'sm', act: 'ev:edit' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
+    var codeCol = noCall + codeBox + (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + byHand + '</div>');
     var listBox = U.box({ title: 'Checked in', counter: 6, aside: '14 of 20 signed up', body: rows });
     // Desktop: two columns under the header, the code box at its own width and the checked-in list filling the rest.
     var body = head(ctx, online ? ONLINE : EVENT, (mode === 'closed' ? 'Check-in closed at 5:00 PM' : 'Check-in closes at 5:00 PM')) +
@@ -51,12 +54,22 @@
   };
 
   // The member's sheet from the event page's Check in. st.online
+  // st.online (its only location is a call link) ; st.typed (the event offers the typed code: at an online event unless false)
   function ciSheet(ctx, st) {
-    var body = st.online
-      ? '<p>Type the code from the organiser’s screen.</p><div style="margin-top:16px">' + U.field({ label: 'Code', inp: { mono: true, ph: '6 letters and numbers', state: 'focus' } }) + '</div>'
-      : '<p>Scan the code on the organiser’s phone with your camera.</p><div class="ci-scan">' + I('qr-code', 64) + '</div>';
-    if (!st.online) body += '<div class="set-div"></div><p class="t-small muted" style="margin-bottom:8px">Can’t scan it?</p>' + U.btn('Send a photo instead', { icon: 'camera', full: true, size: 'lg', go: 'checkin-photo' });
-    var foot = st.online ? (isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Check in', { v: 'primary', act: 'toast:Checked in.' }) : U.btn('Check in', { v: 'primary', size: 'lg', act: 'toast:Checked in.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' })) : null;
+    var typed = st.typed != null ? st.typed === true || st.typed === 'true' : !!st.online, field = U.field({ label: 'Code', inp: { mono: true, ph: '6 letters and numbers', state: st.online ? 'focus' : '' } });
+    var checkBtn = function (full) { return U.btn('Check in', { v: 'primary', size: isD(ctx) && !full ? 'md' : 'lg', full: full, act: 'toast:Checked in.' }); };
+    var close = function (v) { return U.btn(v, { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }); };
+    var body, foot = null;
+    if (st.online && !typed) {
+      body = '<p>The organiser checks people in by hand at this event.</p>'; foot = close('Close');
+    } else if (st.online) {
+      body = '<p>Type the code from the organiser’s screen.</p><div style="margin-top:16px">' + field + '</div>';
+      foot = isD(ctx) ? close('Cancel') + checkBtn() : checkBtn() + close('Cancel');
+    } else {
+      body = '<p>Scan the code on the organiser’s phone with your camera.</p><div class="ci-scan">' + I('qr-code', 64) + '</div>' +
+        (typed ? '<div class="set-div"></div><p class="t-item ci-typedh">Can’t scan it, or on the call?</p><p class="t-small muted" style="margin-bottom:8px">Type the code from the organiser’s screen.</p>' + field + '<div style="margin-top:12px">' + checkBtn(true) + '</div>' : '') +
+        '<div class="set-div"></div><p class="t-small muted" style="margin-bottom:8px">Can’t scan it?</p>' + U.btn('Send a photo instead', { icon: 'camera', full: true, size: 'lg', go: 'checkin-photo' });
+    }
     return SCR.modal(ctx, { title: 'Check in', body: body, foot: foot, stack: true });
   }
   window.CHECKIN = { sheet: ciSheet };
@@ -103,7 +116,7 @@
     if (g === 'Money') {
       form = U.field({ label: 'Venmo account', hint: 'Members pay store orders here. Start with @.', inp: { value: '@apo-sdsu' } });
     } else {
-      form = '<div class="field"><div class="f-label">Ways to check in</div>' + U.check(true, 'Scan a QR code (checks location)') + U.check(true, 'Send a photo') + U.check(true, 'Type the code at online events') + '</div>' +
+      form = '<div class="field"><div class="f-label">Ways to check in</div>' + U.check(true, 'Scan a QR code (checks location)') + U.check(true, 'Send a photo') + U.check(true, 'Type the code (each event chooses)', 'Off: the event form doesn’t offer it.') + '</div>' +
         U.field({ label: 'How near counts', hint: 'Phones indoors can be a few hundred meters off.', inp: { value: '250 m', select: true } }) +
         '<div style="margin-top:16px">' + U.switchRow('Let people check in without signing up', false) + '</div>';
     }
