@@ -5,6 +5,7 @@ import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { loadAccounts, loadUsualDues } from "./dues.ts";
+import { listEventTasks, type EventTask } from "./event-tasks.ts";
 import {
   accountTypes,
   groups,
@@ -139,6 +140,8 @@ export type OwnTask = {
   closesOn: string;
   doneAt: Date | null;
   state: TaskState;
+  /** Set on a task HQ adds for an event, which has no task of its own. */
+  event?: Pick<EventTask, "what" | "href" | "doneBy" | "thenApproved">;
 };
 
 /**
@@ -187,6 +190,24 @@ export async function listOwnTasks(
       state: taskState({ dueOn: r.dueOn, closesOn: closes }, r.doneAt, today),
     };
   });
+  for (const t of await listEventTasks(db, memberId, where.termId)) {
+    own.push({
+      id: t.id,
+      title: t.title,
+      // Never ticked by hand, and never due soon, overdue or closed.
+      how: "tick",
+      dueOn: t.day,
+      closesOn: t.day,
+      doneAt: t.doneAt,
+      state: t.doneAt ? "done" : "open",
+      event: {
+        what: t.what,
+        href: t.href,
+        doneBy: t.doneBy,
+        thenApproved: t.thenApproved,
+      },
+    });
+  }
   const byDue = (a: OwnTask, b: OwnTask) =>
     a.dueOn.localeCompare(b.dueOn) || a.title.localeCompare(b.title);
   const overdueFirst = (a: OwnTask, b: OwnTask) =>

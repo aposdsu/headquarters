@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { parseDuration } from "@/lib/duration";
@@ -28,6 +29,7 @@ type Fields = {
   start: number;
   end: number;
   closeNeedsApproval: boolean;
+  closeTaskTo: "organiser-and-chairs" | "everyone-who-can-close";
 };
 type Errors = { hold?: string; waking?: string };
 
@@ -93,6 +95,7 @@ export function EventsForm({
         saveEvents({
           waitlist,
           closeNeedsApproval: fields.closeNeedsApproval,
+          closeTaskTo: fields.closeTaskTo,
         }),
       );
       if (!result.ok && result.error === "invalid-input") {
@@ -220,8 +223,27 @@ export function EventsForm({
         )}
         <section>
           <h2 className={TYPE.sectionTitle}>Closing events</h2>
+          <div className="mt-2">
+            <RadioGroup
+              label="Who gets the Close task"
+              value={fields.closeTaskTo}
+              onChange={(closeTaskTo) => set({ closeTaskTo })}
+              options={[
+                {
+                  value: "organiser-and-chairs",
+                  label: "The event's organiser and chairs",
+                  hint: "Others who can close events still can, from the Closing queue.",
+                },
+                {
+                  value: "everyone-who-can-close",
+                  label: "Everyone who can close the event",
+                  hint: "Each of them gets the task, and it's done for everyone once one of them closes the event.",
+                },
+              ]}
+            />
+          </div>
           <CheckboxRow
-            className="mt-2"
+            className="mt-4"
             checked={fields.closeNeedsApproval}
             onCheckedChange={(on) => set({ closeNeedsApproval: on })}
             detail="After someone closes an event, the organiser or anyone else who can close events approves it. Members' hours and credit count from the approval. Whoever closed it can't approve it."

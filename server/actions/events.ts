@@ -19,6 +19,7 @@ import {
   repeatSchema,
 } from "../../lib/repeat.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
+import { scheduleAttendanceNotices } from "../attendance-notices.ts";
 import { queueEventSync } from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -619,6 +620,7 @@ export const createEvent = withCheckedLinks(
       await writeCredits(tx, ids, parts.credits, ALL_KINDS);
       if (parts.chairIds.length) await writeChairs(tx, ids, parts.chairIds);
       for (const eventId of ids) await queueEventSync(tx, eventId);
+      await scheduleAttendanceNotices(tx, ids);
       await attachEventFiles(tx, actor, id, input.files, null);
       return { id, title: input.title, created: true, events: ids.length };
     },
@@ -936,6 +938,12 @@ export const updateEvent = withCheckedLinks(
         await fillSpot(tx, input.id);
         if (anyChange) for (const other of others) await fillSpot(tx, other.id);
       }
+      if (changed.time) {
+        await scheduleAttendanceNotices(tx, [
+          input.id,
+          ...others.map((o) => o.id),
+        ]);
+      }
       await attachEventFiles(tx, actor, input.id, input.files, null);
       await queueEventSync(tx, input.id);
       if (anyChange) {
@@ -1001,6 +1009,7 @@ export const volunteerToChair = defineAction({
       memberId: actor.memberId,
       volunteered: true,
     });
+    await scheduleAttendanceNotices(tx, [event.id]);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>
