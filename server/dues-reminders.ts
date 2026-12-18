@@ -1,0 +1,110 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { money } from "../lib/money.ts";
+import { dayDate } from "../lib/term-dates.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterTimeOnDay } from "./chapter-time.ts";
+import { now } from "./clock.ts";
+import type { Database } from "./db/index.ts";
+import { duesTerms, memberAccountTypes, members, terms } from "./db/schema.ts";
+import { loadAccounts } from "./dues.ts";
+import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
+import { getQStash } from "./jobs/qstash.ts";
+import { scheduleJob } from "./jobs/schedule.ts";
+import { sendNotificationToMembers } from "./notifications/send.ts";
+
+// The reminder that dues are coming due: one job per term, a week before the
+// due date, which tells each member who still owes that term's dues.
+
+const DUES_REMINDER_KIND = "dues-reminder";
+
+const DAYS_BEFORE = 7;
+
+/** The hour of the day, in the chapter's time zone, the reminder goes. */
+const SEND_HOUR = 9;
+
+const payload = z.object({ termId: z.uuid(), dueOn: z.iso.date() });
+
+/**
+ * Saves the term's reminder job for its due date. Call it inside the action
+ * that sets the dues. A reminder whose time has already passed isn't made.
+ * A changed due date makes a job of its own, and the old one finds the date
+ * changed and sends nothing.
+ */
+export async function scheduleDuesReminder(
+  tx: Database,
+  term: { id: string; dueOn: string },
+): Promise<void> {
+  const { timeZone } = await getChapterSettings(tx);
+  const at = chapterTimeOnDay(term.dueOn, timeZone, SEND_HOUR, -DAYS_BEFORE);
+  if (at.getTime() <= now().getTime()) return;
+  await scheduleJob(tx, getQStash(), {
+    key: `${DUES_REMINDER_KIND}:${term.id}:${term.dueOn}`,
+    kind: DUES_REMINDER_KIND,
+    payload: { termId: term.id, dueOn: term.dueOn },
+    timing: "reminder",
+    due: at,
+  });
+}
+
+/** The handler for "dues-reminder" jobs. */
+export function duesReminderHandlers(): Handlers {
+  return {
+    [DUES_REMINDER_KIND]: async ({ payload: raw, db }) => {
+      const asked = payload.parse(raw);
+      const [term] = await db
+        .select({ name: terms.name, dueOn: duesTerms.dueOn })
+        .from(duesTerms)
+        .innerJoin(terms, eq(terms.id, duesTerms.termId))
+        .where(eq(duesTerms.termId, asked.termId));
+      // Dues set again for another day since: that day has its own job.
+      if (!term || term.dueOn !== asked.dueOn) return;
+
+      const queued = await db.transaction(async (tx) => {
+        const holders = await tx
+          .select({ memberId: memberAccountTypes.memberId })
+          .from(memberAccountTypes)
+          .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+          .where(
+            and(
+              eq(memberAccountTypes.termId, asked.termId),
+              isNull(members.removedAt),
+            ),
+          );
+        const accounts = await loadAccounts(
+          tx,
+          holders.map((h) => h.memberId),
+        );
+        // What each member owes differs, so members who owe the same are told together.
+        const byAmount = new Map<number, string[]>();
+        for (const account of accounts.values()) {
+          const dues = account.charges.find(
+            (c) => c.kind === "dues" && c.termId === asked.termId,
+          );
+          if (!dues || dues.paidCents >= dues.amountCents) continue;
+          const group = byAmount.get(dues.amountCents) ?? [];
+          group.push(account.memberId);
+          byAmount.set(dues.amountCents, group);
+        }
+        const name = `${term.name} dues`;
+        const day = dayDate(term.dueOn);
+        for (const [cents, memberIds] of byAmount) {
+          await sendNotificationToMembers(tx, memberIds, {
+            key: `dues:${asked.termId}:${term.dueOn}`,
+            category: "money",
+            kind: "dues",
+            icon: "wallet",
+            text: [
+              { text: name, bold: true },
+              { text: ` of ${money(cents)} are due ${day}.` },
+            ],
+            href: "/owe",
+            email: { subject: `${name} are due ${day}` },
+          });
+        }
+        return queuedWorkIn(tx);
+      });
+      if (queued) await deliverSoon();
+    },
+  };
+}

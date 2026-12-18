@@ -1,7 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Flash } from "@/components/ui/flash";
-import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { Box, MutedRow } from "./groups/parts";
@@ -13,17 +12,6 @@ import {
   ProgressRows,
   ProgressSummary,
 } from "./requirements/progress-rows";
-
-/** My progress while it loads: its header and 3 skeleton rows. */
-export function MyProgressLoading() {
-  return (
-    <Box title="My progress">
-      <li aria-busy>
-        <SkeletonRows />
-      </li>
-    </Box>
-  );
-}
 
 /** Home's My progress box: every requirement the member owes this term. */
 export async function MyProgressBox() {
