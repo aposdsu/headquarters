@@ -255,6 +255,11 @@ window.CATALOG = (function () {
       g('Menu drawer and More', 'Layout › The shell › The menu drawer', [sr('Phone menu drawer, tablet More sheet (desktop shows everything in the sidebar)', 'overlay', { kind: 'more' }, { viewport: true })]),
       g('Account menu', 'Member settings › Getting there; Layout › The shell', [sr('Account menu: your name and email, Your profile, Settings, Sign out (phone and tablet: from the avatar; desktop: opens upward from the account button)', 'overlay', { kind: 'account' }, { viewport: true })]),
       g('The bell', 'Components › Bell and notifications', [sr('The bell opens the notifications page (no menu): the app bar on phones and tablets, the sidebar’s top row on desktop', 'notifications', {}, { viewport: true })]),
+      g('Event reminders, closes to approve and sign-ups confirmed', 'Notification wording (Kingsley, 2026-12-17): Event reminder, Close to approve, Sign-up confirmed', [
+        sr('The new kinds on the notifications page, above a spot opened with Accept spot and Decline', 'notifications', { newKinds: true }, { viewport: true }),
+        sr('Event reminder email: the evening before', 'nt-email', { kind: 'reminder' }), sr('Event reminder email: 2 hours before', 'nt-email', { kind: 'soon' }),
+        sr('Close to approve email', 'nt-email', { kind: 'approve' }), sr('Sign-up confirmed email: moved in from the waiting list', 'nt-email', { kind: 'movedin' }),
+        sr('Sign-up confirmed email: added by someone', 'nt-email', { kind: 'added' })]),
       g('System admin login', 'Layout › The system admin login', [sr('Its own short navigation: System, Admins, Settings', 'system', {})]),
       g('Admin-wide warning and offline', 'Components › Flash, Error states', [sr('Google disconnected, full width under the bar', 'errors', { kind: 'google' }), sr('Offline flash', 'offline', {})])] },
     { id: 's-home', title: 'Home and events', icon: 'smartphone', groups: [

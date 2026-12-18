@@ -1109,6 +1109,13 @@ window.SCR = (function () {
   var NT_DAYS = ['Today', 'Yesterday', 'Earlier this week', 'Older'];
   var NT_DONE = { accepted: 'You accepted the spot.', declined: 'You declined the spot.', done: 'You marked it done.' };
   var NT_SPOT2 = { id: 'n-spot2', icon: 'clock', html: 'A spot opened for you at <b>Food bank sorting shift</b>. Accept it by 10:00 AM Thu, Mar 18.', when: '4h ago', unread: true, go: 'event:e2', action: 'spot', event: 'e2' };
+  // st.newKinds: the kinds added 2026-12-17 (event reminders, a close to approve, Sign-up confirmed when moved in or added), at the top.
+  var NT_NEW = [
+    { id: 'n-remind', icon: 'bell', html: '<b>Beach cleanup at Mission Bay</b> is tomorrow at 9:00 AM, at De Anza Cove.', when: 'Just now', unread: true, go: 'event:e1' },
+    { id: 'n-remind2', icon: 'bell', html: '<b>Trivia night</b> starts at 7:00 PM, in 2 hours, at the Student Union.', when: '5m ago', unread: true, go: 'event:e3' },
+    { id: 'n-approve', icon: 'check-check', html: '<b>Priya Raman</b> closed <b>Beach cleanup at Mission Bay</b>. It’s waiting for your approval.', when: '10m ago', unread: true, go: 'close:p1' },
+    { id: 'n-movedin', icon: 'circle-check', html: 'A spot opened at <b>Trivia night</b> on Fri, Mar 19, so you’re signed up.', when: '15m ago', unread: true, go: 'event:e3' },
+    { id: 'n-added', icon: 'circle-check', html: '<b>Diego Flores</b> signed you up for <b>Trivia night</b> on Fri, Mar 19.', when: '18m ago', unread: true, go: 'event:e3' }];
   function ntDay(n) {
     if (n.day) return n.day;
     if (/ago$/.test(n.when) || n.when === 'Just now') return 'Today';
@@ -1121,6 +1128,7 @@ window.SCR = (function () {
     st = st || {};
     var src = D.notifications.slice();
     if (st.twoSpots) src.splice(3, 0, NT_SPOT2);
+    if (st.newKinds) src = NT_NEW.concat(src);
     if (st.arrived && window.TD) src = TD.get('notifications.incoming', []).slice(0, +st.arrived).concat(src); // arrived while scrolled (test data)
     return src.map(function (n, i) {
       var x = {}; for (var k in n) x[k] = n[k];

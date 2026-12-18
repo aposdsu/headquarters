@@ -1212,6 +1212,20 @@
   // SCR.render looks screens up by route id.
   S['ev-approve'] = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', suggested: 'waiting', approver: true }, st)); };
   S['ev-suggested'] = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', suggested: 'waiting' }, st)); };
+  var NT_MAIL = {
+    reminder: ['Tomorrow: Beach cleanup at Mission Bay, 9:00 AM', '<b>Beach cleanup at Mission Bay</b> is tomorrow at 9:00 AM, at De Anza Cove.', 'An event you signed up for is coming up', 'Sent Wed, Mar 17 at 6:00 PM, the evening before.', 'event:e1'],
+    soon: ['In 2 hours: Trivia night, 7:00 PM', '<b>Trivia night</b> starts at 7:00 PM, in 2 hours, at the Student Union.', 'An event you signed up for is coming up', 'Sent Fri, Mar 19 at 5:00 PM, 2 hours before.', 'event:e3'],
+    approve: ['Approve the close: Beach cleanup at Mission Bay', '<b>Priya Raman</b> closed <b>Beach cleanup at Mission Bay</b>. It’s waiting for your approval.', 'A closed event is waiting for your approval', 'Sent when Priya Raman closed it, while closing needs a second approval.', 'close:p1'],
+    movedin: ['You’re in: Trivia night, Fri, Mar 19', 'A spot opened at <b>Trivia night</b> on Fri, Mar 19, so you’re signed up.', 'Your sign-up is confirmed, or a spot opens for you', 'Sent when a spot opened and the member was next on the waiting list.', 'event:e3'],
+    added: ['You’re signed up for Trivia night, Fri, Mar 19', '<b>Diego Flores</b> signed you up for <b>Trivia night</b> on Fri, Mar 19.', 'Your sign-up is confirmed, or a spot opens for you', 'Sent when someone who can edit the event added them with Add people.', 'event:e3'] };
+  S['nt-email'] = function (ctx, st) {
+    st = st || {};
+    var m = NT_MAIL[st.kind] || NT_MAIL.reminder, kv = function (k, v) { return '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
+    var body = '<p>' + m[1] + '</p><p><a href="#" data-go="' + m[4] + '">Open in APO HQ</a></p>' +
+      '<div class="cm-mail-f">You get these emails for “' + esc(m[2]) + '”. Change that in <a href="#" data-go="set-notifications">Notification settings</a>.</div>';
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@app.aposdsu.org&gt;') + kv('To', 'Alex Kim &lt;alex.kim@example.edu&gt;') + kv('Subject', esc(m[0])) + '<div class="cm-mail-b">' + body + '</div></section>';
+    return { bare: true, body: '<div class="mb-mailpage"><p class="t-small muted">' + esc(m[3]) + '</p>' + mail + '</div>' };
+  };
   S['ev-org'] = S.evOrg; S['ev-member'] = S.evMember; S['cal-share'] = S.calShare; S['ev-carrows'] = S.evCarRows; S['ev-volunteer'] = S.evVolunteer;
 
   window.EVENTS = { act: act, evPage: evPage, placeFact: placeFact, closedLine: closedLine, resetForm: function () { FT = {}; } };
