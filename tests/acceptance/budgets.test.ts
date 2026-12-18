@@ -25,8 +25,14 @@
 //
 // Who sees a budget: the chapter's Treasurer (whoever holds, this term, the position picked as
 // Treasurer) and anyone with "Manage the ledger" see every one; others see one only when its
-// setting covers them. The chapter's President will see every budget and change its setting too,
-// but HQ can't tell who that is yet, so nothing here tests it.
+// setting covers them. The chapter's President (whoever holds, this term, the position picked as
+// President, kept in chapter_settings "presidentPositionId") sees every budget and may change who
+// sees each one (setBudgetAudience), but creating, editing and deleting stay "Manage the ledger".
+//   server/budgets.ts
+//     budgetAccessChanges(db, { treasurerPositionId, presidentPositionId }) (each an id or null)
+//         -> { lose: [{ memberId, name }], gain: [{ memberId, name }] }: who would stop or start
+//         seeing every budget this term if those were the chosen positions. Someone who keeps seeing
+//         every budget ("Manage the ledger", or holding either chosen position) is in neither.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import Papa from "papaparse";
 
@@ -614,5 +620,176 @@ describe("Budgets behind the ledger switch", () => {
       expect(r).toMatchObject({ ok: false, error: "not-found" });
     }
     expect(await w.rows()).toEqual([]);
+  });
+});
+
+type World = Awaited<ReturnType<typeof world>>;
+
+/** Picks this position as the President, as setup and Settings save it. */
+async function pickPresident(w: World, positionId: string) {
+  await w.db
+    .insert(w.s.chapterSettings)
+    .values({ name: "presidentPositionId", value: positionId });
+}
+
+/** Two budgets whose own settings cover nobody. */
+async function twoHiddenBudgets(w: World) {
+  const a = await w.create();
+  const b = await w.create({
+    groupId: w.social.id,
+    name: "Social Committee",
+  });
+  for (const id of [a, b]) await w.audience(id, { holdersCanSee: false });
+  return [a, b] as const;
+}
+
+const BOTH = ["Service Committee", "Social Committee"];
+
+describe("The President and budgets", () => {
+  it("Confirm the President, once chosen, sees every budget and changes who can see each one without Manage the ledger, and still can't create, edit or delete one", async () => {
+    const w = await world();
+    const [a, b] = await twoHiddenBudgets(w);
+    const chief = await w.position(w.board.id, "Chapter Lead");
+    const president = await w.holder(chief.id);
+    const last = await w.holder(chief.id, w.lastTerm.id);
+    const as = { memberId: president.id };
+
+    // With no President chosen, budgets work as before.
+    expect(await w.sees(president)).toEqual([]);
+    expect(await w.audience(a, {}, as)).toMatchObject({
+      ok: false,
+      error: "forbidden",
+    });
+
+    await pickPresident(w, chief.id);
+    expect(await w.sees(president)).toEqual(BOTH);
+    for (const id of [a, b]) {
+      const r = await w.audience(id, { execBoardCanSee: true }, as);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    expect((await w.rows()).map((r) => r.execBoardCanSee)).toEqual([
+      true,
+      true,
+    ]);
+
+    const actions = await w.budgets();
+    for (const r of [
+      await w.createRaw({ groupId: w.board.id, name: "Board" }, as),
+      await actions.updateBudget(w.db, as, {
+        budgetId: a,
+        name: "x",
+        cents: 100,
+      }),
+      await actions.deleteBudget(w.db, as, { budgetId: a }),
+    ]) {
+      expect(r).toMatchObject({ ok: false, error: "forbidden" });
+    }
+    expect(await w.rows()).toHaveLength(2);
+
+    // Last term's holder is not the President.
+    await w.audience(a, { holdersCanSee: false });
+    await w.audience(b, { holdersCanSee: false });
+    expect(await w.sees(last)).toEqual([]);
+    expect(await w.audience(a, {}, { memberId: last.id })).toMatchObject({
+      ok: false,
+      error: "forbidden",
+    });
+  });
+
+  it("Confirm budgets follow the chosen President position and its holder this term, never a position's name", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    await twoHiddenBudgets(w);
+    const chief = await w.position(w.board.id, "President");
+    const namedOnly = await w.position(w.social.id, "President");
+    const president = await w.holder(chief.id);
+    const impostor = await w.holder(namedOnly.id);
+    await pickPresident(w, chief.id);
+
+    await w.db
+      .update(w.s.positions)
+      .set({ name: "Grand Poobah" })
+      .where(eq(w.s.positions.id, chief.id));
+    expect(await w.sees(president)).toEqual(BOTH);
+    expect(await w.sees(impostor)).toEqual([]);
+
+    // A new term with a new holder: the old one loses it, the new one has it.
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: false })
+      .where(eq(w.s.terms.id, w.term.id));
+    const [next] = await w.db
+      .insert(w.s.terms)
+      .values({
+        name: "Fall 2027",
+        startsOn: "2027-08-23",
+        endsOn: "2027-12-17",
+        isCurrent: true,
+      })
+      .returning();
+    const successor = await w.holder(chief.id, next.id);
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-09-10T20:00:00Z"),
+    );
+    expect(await w.sees(successor, w.term.id)).toEqual(BOTH);
+    expect(await w.sees(president, w.term.id)).toEqual([]);
+  });
+
+  it("Confirm who starts and stops seeing every budget leaves out anyone who still sees it another way", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const chief = await w.position(w.board.id, "Chapter Lead");
+    const other = await w.position(w.board.id, "Second Lead");
+    const empty = await w.position(w.board.id, "Nobody");
+    const president = await w.holder(chief.id);
+    const successor = await w.holder(other.id);
+    await w.holder(other.id, w.lastTerm.id);
+    const treasurer = await w.holder(w.treasurerPosition.id);
+    // Holds the second position and has Manage the ledger already.
+    await w.db.insert(w.s.positionHolders).values({
+      positionId: other.id,
+      memberId: w.keeper.id,
+      termId: w.term.id,
+    });
+    await pickPresident(w, chief.id);
+
+    const person = async (m: { id: string }) => {
+      const [row] = await w.db
+        .select()
+        .from(w.s.members)
+        .where(eq(w.s.members.id, m.id));
+      return { memberId: m.id, name: `${row.firstName} ${row.lastName}` };
+    };
+    const changes = async (
+      treasurerPositionId: string | null,
+      presidentPositionId: string | null,
+    ) => {
+      const { budgetAccessChanges } = await load("@root/server/budgets.ts");
+      const r = await budgetAccessChanges(w.db, {
+        treasurerPositionId,
+        presidentPositionId,
+      });
+      const sorted = (list: { memberId: string }[]) =>
+        [...list].sort((x, y) => x.memberId.localeCompare(y.memberId));
+      return { lose: sorted(r.lose), gain: sorted(r.gain) };
+    };
+    const t = w.treasurerPosition.id;
+    const none = { lose: [], gain: [] };
+    const presidentLoses = { lose: [await person(president)], gain: [] };
+
+    // Nothing changes, or the two only swap positions.
+    expect(await changes(t, chief.id)).toEqual(none);
+    expect(await changes(chief.id, t)).toEqual(none);
+    expect(await changes(t, other.id)).toEqual({
+      lose: [await person(president)],
+      gain: [await person(successor)],
+    });
+    expect(await changes(t, null)).toEqual(presidentLoses);
+    expect(await changes(t, empty.id)).toEqual(presidentLoses);
+    expect(await changes(null, chief.id)).toEqual({
+      lose: [await person(treasurer)],
+      gain: [],
+    });
+    expect((await changes(empty.id, empty.id)).lose).toHaveLength(2);
   });
 });

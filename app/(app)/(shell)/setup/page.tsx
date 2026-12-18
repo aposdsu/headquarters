@@ -93,7 +93,8 @@ export default async function SetupPage() {
           {finished ? (
             <p className={cn("mt-4 text-fg-muted", TYPE.small)}>
               Changing a step later doesn&apos;t change anyone&apos;s
-              permissions. Change those in{" "}
+              permissions, but the Treasurer and President decide who sees every
+              budget. Change permissions in{" "}
               <Link href="/permissions" className="text-link underline">
                 Permissions
               </Link>
