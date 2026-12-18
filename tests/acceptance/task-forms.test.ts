@@ -731,11 +731,18 @@ describe("Telling the approver", () => {
     const alsoCan = await w.grantedOnly("approve-form-answers");
     const id = await w.formTask([NAME], [m]);
     const ids = await w.byLabel(id);
+    // Only this kind counts: other features send their own notices to the
+    // same people (a new task reaches the member it is for).
     const told = (member: { id: string }) =>
       w.db
         .select()
         .from(w.s.notifications)
-        .where(eq(w.s.notifications.memberId, member.id)) as Promise<any[]>;
+        .where(
+          and(
+            eq(w.s.notifications.memberId, member.id),
+            eq(w.s.notifications.kind, "form-to-approve"),
+          ),
+        ) as Promise<any[]>;
     expect(await told(w.approver)).toEqual([]);
     const r = await w.submit(id, m, { [ids["Full name"]]: "Alex Kim" });
     expect(r.ok, messages(r)).toBe(true);
