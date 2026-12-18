@@ -44,10 +44,7 @@ export type Targets = {
  * nobody.
  */
 export type Audience =
-  | "everyone"
-  | AudienceRow[]
-  | Targets
-  | AnnouncementAudience;
+  "everyone" | AudienceRow[] | Targets | AnnouncementAudience;
 
 type Chosen = Required<Targets> & { executiveBoard: boolean };
 

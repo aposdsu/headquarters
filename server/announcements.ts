@@ -36,7 +36,11 @@ export async function audienceMembers(
   db: Database,
   audience: AnnouncementAudience,
 ): Promise<string[]> {
-  return reachedMembers(db, audience, (await termIncludingToday(db))?.id ?? null);
+  return reachedMembers(
+    db,
+    audience,
+    (await termIncludingToday(db))?.id ?? null,
+  );
 }
 
 /** What each audience id is called: account types by their plural name, then groups, positions and members. */
@@ -168,7 +172,7 @@ export async function listAnnouncements(
     withOwn = false,
   }: { search?: string; limit?: number; withOwn?: boolean },
 ): Promise<AnnouncementView[]> {
-  const [reader, rows] = await Promise.all([
+  const [access, rows] = await Promise.all([
     loadAccess(db, viewerMemberId),
     // ponytail: every posted announcement is read and checked here; a
     // chapter posts a few hundred a year. Filter in SQL if that grows.
@@ -180,7 +184,8 @@ export async function listAnnouncements(
   ]);
   const readable = rows.filter(
     (r) =>
-      (withOwn && r.postedBy === viewerMemberId) || reachesMember(reader, r.audience),
+      (withOwn && r.postedBy === viewerMemberId) ||
+      reachesMember(access, r.audience),
   );
   // Searching needs the names, so only the newest are turned into rows when
   // there's no search.
@@ -199,7 +204,7 @@ export async function listScheduledAnnouncements(
   db: Database,
   actor: Actor,
 ): Promise<AnnouncementView[]> {
-  const [reader, rows] = await Promise.all([
+  const [access, rows] = await Promise.all([
     loadAccess(db, actor.memberId),
     db
       .select()
@@ -210,7 +215,7 @@ export async function listScheduledAnnouncements(
   return toViews(
     db,
     rows.filter(
-      (r) => r.postedBy === actor.memberId || reachesMember(reader, r.audience),
+      (r) => r.postedBy === actor.memberId || reachesMember(access, r.audience),
     ),
   );
 }
@@ -244,8 +249,8 @@ export async function announcementForEditing(
     .from(announcements)
     .where(eq(announcements.id, id));
   if (!row) return null;
-  const reader = await loadAccess(db, actor.memberId);
-  if (row.postedBy !== actor.memberId && !reachesMember(reader, row.audience)) {
+  const access = await loadAccess(db, actor.memberId);
+  if (row.postedBy !== actor.memberId && !reachesMember(access, row.audience)) {
     return null;
   }
   const [view] = await toViews(db, [row]);
@@ -286,9 +291,10 @@ export async function announcementImageUrl(
     .innerJoin(storedFiles, eq(storedFiles.id, announcements.imageFileId))
     .where(and(eq(announcements.id, id), isNull(storedFiles.deletedAt)));
   if (!row) return null;
-  const reader = await loadAccess(db, memberId);
+  const access = await loadAccess(db, memberId);
   // As on the Scheduled tab, a scheduled one's image shows to whoever may
   // read it once it posts; its id isn't shown anywhere else before then.
-  const readable = row.postedBy === memberId || reachesMember(reader, row.audience);
+  const readable =
+    row.postedBy === memberId || reachesMember(access, row.audience);
   return readable ? signDownload(row.bucket, row.key) : null;
 }

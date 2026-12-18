@@ -1,15 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, addMinutes, format } from "date-fns";
-import {
-  and,
-  asc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  lt,
-  notExists,
-} from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, notExists } from "drizzle-orm";
 import { z } from "zod";
 import type { Audience } from "../lib/audience.ts";
 import { FIRST_HOUR, heatStep, SLOTS } from "../lib/heat.ts";
