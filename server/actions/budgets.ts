@@ -52,6 +52,37 @@ async function holderName(
   return found.name;
 }
 
+const people = z.object({
+  groupIds: z.array(z.uuid()).max(100),
+  memberIds: z.array(z.uuid()).max(1000),
+});
+
+/** Replaces who else sees a budget, refusing anyone who doesn't exist. */
+async function savePeople(
+  tx: Database,
+  budgetId: string,
+  chosen: z.output<typeof people>,
+) {
+  const groupIds = [...new Set(chosen.groupIds)];
+  const memberIds = [...new Set(chosen.memberIds)];
+  for (const id of groupIds) await holderName(tx, { groupId: id });
+  for (const id of memberIds) {
+    const [found] = await tx
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.id, id));
+    if (!found) throw new NotFound("That member");
+  }
+  await tx
+    .delete(budgetAudiences)
+    .where(eq(budgetAudiences.budgetId, budgetId));
+  const added = [
+    ...groupIds.map((groupId) => ({ budgetId, groupId })),
+    ...memberIds.map((memberId) => ({ budgetId, memberId })),
+  ];
+  if (added.length) await tx.insert(budgetAudiences).values(added);
+}
+
 export const createBudget = defineAction({
   name: "budgets.create",
   input: z
@@ -62,6 +93,10 @@ export const createBudget = defineAction({
       positionId: z.uuid().optional(),
       name,
       cents,
+      // Who can see it; left out, the chair or holders and nobody else.
+      holdersCanSee: z.boolean().optional(),
+      execBoardCanSee: z.boolean().optional(),
+      people: people.optional(),
     })
     .refine((i) => Boolean(i.groupId) !== Boolean(i.positionId), {
       message: "Choose a group or a position.",
@@ -85,11 +120,16 @@ export const createBudget = defineAction({
         positionId: input.positionId ?? null,
         name: input.name,
         cents: input.cents,
+        holdersCanSee: input.holdersCanSee,
+        execBoardCanSee: input.execBoardCanSee,
         createdByMemberId: actor.memberId,
       })
       .onConflictDoNothing()
       .returning({ id: budgets.id });
-    if (row) return { id: row.id, name: input.name, made: true };
+    if (row) {
+      if (input.people) await savePeople(tx, row.id, input.people);
+      return { id: row.id, name: input.name, made: true };
+    }
     // A retried create finds its own budget; anything else is a second one.
     if (input.id) {
       const [same] = await tx
@@ -150,10 +190,7 @@ export const setBudgetAudience = defineAction({
     budgetId: z.uuid(),
     holdersCanSee: z.boolean(),
     execBoardCanSee: z.boolean(),
-    people: z.object({
-      groupIds: z.array(z.uuid()).max(100),
-      memberIds: z.array(z.uuid()).max(1000),
-    }),
+    people,
   }),
   permission: PERMISSION,
   feature: FEATURE,
@@ -167,24 +204,7 @@ export const setBudgetAudience = defineAction({
       .where(eq(budgets.id, input.budgetId))
       .returning({ id: budgets.id, name: budgets.name });
     if (!row) throw new NotFound("That budget");
-    const groupIds = [...new Set(input.people.groupIds)];
-    const memberIds = [...new Set(input.people.memberIds)];
-    for (const id of groupIds) await holderName(tx, { groupId: id });
-    for (const id of memberIds) {
-      const [found] = await tx
-        .select({ id: members.id })
-        .from(members)
-        .where(eq(members.id, id));
-      if (!found) throw new NotFound("That member");
-    }
-    await tx
-      .delete(budgetAudiences)
-      .where(eq(budgetAudiences.budgetId, row.id));
-    const people = [
-      ...groupIds.map((groupId) => ({ budgetId: row.id, groupId })),
-      ...memberIds.map((memberId) => ({ budgetId: row.id, memberId })),
-    ];
-    if (people.length) await tx.insert(budgetAudiences).values(people);
+    await savePeople(tx, row.id, input.people);
     return row;
   },
   audit: recorded("Changed who can see a budget"),

@@ -930,7 +930,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
   - `budget_audiences`: "People and groups" (`budget_id` → budgets cascade; one of `group_id`, `member_id`).
   - `ledger_entries.budget_id` → budgets, `on delete restrict`, null; index on `budget_id`.
 - **Server functions** (`budgets.ts`):
-  - `budgets.create({ id?, termId, groupId? | positionId?, name, cents })` · manage-the-ledger → inserts with "holders can see" ticked.
+  - `budgets.create({ id?, termId, groupId? | positionId?, name, cents, holdersCanSee?, execBoardCanSee?, people? })` · manage-the-ledger → inserts with "holders can see" ticked unless told otherwise, with who can see it saved in the same transaction.
   - `budgets.update({ budgetId, name, cents })`, `budgets.delete({ budgetId })` (its ledger entries stay, with no budget) · manage-the-ledger.
   - `budgets.set-audience({ budgetId, holdersCanSee, execBoardCanSee, people })` · manage-the-ledger, or the President in run.
   - `ledger.add-entry` and `ledger.edit-entry` accept `budgetId` (direction 'out' only).

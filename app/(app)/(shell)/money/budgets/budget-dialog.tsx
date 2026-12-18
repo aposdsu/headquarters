@@ -144,24 +144,19 @@ export function BudgetDialog({
           }),
         );
       } else {
+        const { budgetId, ...seenBy } = audience(f.id);
         result = await within15s(
           createBudget({
-            id: f.id,
+            id: budgetId,
             termId: f.termId,
             ...(holder!.kind === "group"
               ? { groupId: holder!.id }
               : { positionId: holder!.id }),
             name: holder!.name,
             cents: cents as number,
+            ...seenBy,
           }),
         );
-        // Anything chosen beyond the start is saved on the new budget.
-        if (
-          result.ok &&
-          (!f.holdersCanSee || f.execBoardCanSee || f.people.length)
-        ) {
-          result = await within15s(setBudgetAudience(audience(f.id)));
-        }
       }
       if (result.ok) {
         toast.success(
