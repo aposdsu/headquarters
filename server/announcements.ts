@@ -1,16 +1,23 @@
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { TZDate } from "@date-fns/tz";
+import { format } from "date-fns";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lte } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   loneLinks,
   matches,
   namesLine,
   type AnnouncementAudience,
+  type BannerTone,
   type Priority,
 } from "../lib/announcements.ts";
 import type { Actor } from "./actions/define.ts";
 import { reachedMembers, reachesMember } from "./audience.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
+  announcementDismissals,
   announcements,
   groups,
   positions,
@@ -20,7 +27,7 @@ import type { LinkPreview } from "./links/preview.ts";
 import { keptPreviews } from "./links/previews.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
-import { loadAccess } from "./permissions/check.ts";
+import { loadAccess, type Access } from "./permissions/check.ts";
 import { signDownload } from "./storage/client.ts";
 import { termIncludingToday } from "./terms.ts";
 
@@ -112,6 +119,24 @@ export type AnnouncementView = {
   image: { url: string; description: string } | null;
   /** The preview cards for its lone links, in the text's order. */
   cards: { url: string; preview: LinkPreview }[];
+  /** Its banner as saved; `live` while its window hasn't ended. */
+  banner: {
+    tone: BannerTone;
+    text: string;
+    from: string;
+    until: string;
+    live: boolean;
+  } | null;
+  /** Its pop-up as saved; `live` while its window hasn't ended. */
+  popup: {
+    title: string;
+    text: string;
+    from: string;
+    until: string;
+    live: boolean;
+    /** The preview cards for the lone links in the pop-up's own text. */
+    cards: { url: string; preview: LinkPreview }[];
+  } | null;
 };
 
 type Row = typeof announcements.$inferSelect;
@@ -131,8 +156,13 @@ async function toViews(db: Database, rows: Row[]): Promise<AnnouncementView[]> {
       rows.flatMap((r) => r.cardLinks),
     ),
   ]);
+  const at = now();
   return rows.map((r) => {
     const poster = people.get(r.postedBy);
+    const cardsFor = (text: string) =>
+      loneLinks(text)
+        .filter((url) => r.cardLinks.includes(url) && previews.has(url))
+        .map((url) => ({ url, preview: previews.get(url)! }));
     return {
       id: r.id,
       text: r.text,
@@ -151,9 +181,26 @@ async function toViews(db: Database, rows: Row[]): Promise<AnnouncementView[]> {
       image: r.imageFileId
         ? { url: imagePath(r.id), description: r.imageDescription ?? "" }
         : null,
-      cards: loneLinks(r.text)
-        .filter((url) => r.cardLinks.includes(url) && previews.has(url))
-        .map((url) => ({ url, preview: previews.get(url)! })),
+      cards: cardsFor(r.text),
+      banner: r.bannerText
+        ? {
+            tone: r.bannerTone as BannerTone,
+            text: r.bannerText,
+            from: r.bannerFrom!.toISOString(),
+            until: r.bannerUntil!.toISOString(),
+            live: r.bannerUntil! > at,
+          }
+        : null,
+      popup: r.popupTitle
+        ? {
+            title: r.popupTitle,
+            text: r.popupText!,
+            from: r.popupFrom!.toISOString(),
+            until: r.popupUntil!.toISOString(),
+            live: r.popupUntil! > at,
+            cards: cardsFor(r.popupText!),
+          }
+        : null,
     };
   });
 }
@@ -236,6 +283,9 @@ export type AnnouncementDraft = {
     description: string;
   } | null;
   cards: { url: string; preview: LinkPreview }[];
+  /** Its banner and pop-up as saved, for the form's two optional sections. */
+  banner: AnnouncementView["banner"];
+  popup: AnnouncementView["popup"];
 };
 
 /** One announcement for its edit form, or null when it's gone or hidden from the actor. */
@@ -271,6 +321,8 @@ export async function announcementForEditing(
           }
         : null,
     cards: view!.cards,
+    banner: view!.banner,
+    popup: view!.popup,
   };
 }
 
@@ -297,4 +349,124 @@ export async function announcementImageUrl(
   const readable =
     row.postedBy === memberId || reachesMember(access, row.audience);
   return readable ? signDownload(row.bucket, row.key) : null;
+}
+
+// Banners and pop-ups are read where the page is built: the shell asks for
+// the member's own when a page loads. Nothing watches their windows on a
+// timer, so one past its end is simply not found next time. A window counts
+// from when the announcement posts, even if "Show from" is earlier.
+
+/** One banner as the shell shows it. */
+export type BannerView = {
+  id: string;
+  tone: BannerTone;
+  text: string;
+  /** Who posted it, the lead of the banner. */
+  poster: string;
+  execBoard: boolean;
+};
+
+/**
+ * The posted announcements this member's audience includes whose window
+ * (its from and until columns) includes now and that they haven't dismissed
+ * (the column in announcement_dismissals), latest first.
+ */
+async function reachedInWindow(
+  db: Database,
+  access: Access,
+  window: { from: AnyPgColumn; until: AnyPgColumn },
+  dismissedAt: AnyPgColumn,
+): Promise<Row[]> {
+  const at = now();
+  const rows = await db
+    .select({ row: announcements })
+    .from(announcements)
+    .leftJoin(
+      announcementDismissals,
+      and(
+        eq(announcementDismissals.announcementId, announcements.id),
+        eq(announcementDismissals.memberId, access.memberId),
+      ),
+    )
+    .where(
+      and(
+        isNotNull(announcements.postedAt),
+        lte(announcements.postedAt, at),
+        lte(window.from, at),
+        gt(window.until, at),
+        isNull(dismissedAt),
+      ),
+    )
+    .orderBy(desc(announcements.postedAt), desc(announcements.id));
+  return rows
+    .map((r) => r.row)
+    .filter((r) => reachesMember(access, r.audience));
+}
+
+/** The banners this member may see right now, latest first: in their audience, in their window, not closed by them. */
+export async function liveBanners(
+  db: Database,
+  access: Access,
+): Promise<BannerView[]> {
+  const reached = await reachedInWindow(
+    db,
+    access,
+    { from: announcements.bannerFrom, until: announcements.bannerUntil },
+    announcementDismissals.bannerClosedAt,
+  );
+  if (!reached.length) return [];
+  const people = await loadMemberNames(
+    db,
+    reached.map((r) => r.postedBy),
+  );
+  return reached.map((r) => ({
+    id: r.id,
+    tone: r.bannerTone as BannerTone,
+    text: r.bannerText!,
+    poster: people.get(r.postedBy)?.name ?? "",
+    execBoard: r.audience.kind === "executive-board",
+  }));
+}
+
+/** One pop-up as the window shows it. */
+export type PopupView = {
+  id: string;
+  title: string;
+  text: string;
+  poster: AnnouncementView["poster"];
+  /** "Mon, Mar 15": the day it posted, in the chapter's time zone. */
+  postedOn: string;
+  audienceLine: string;
+  execBoard: boolean;
+  image: AnnouncementView["image"];
+  cards: { url: string; preview: LinkPreview }[];
+};
+
+/** The pop-ups this member hasn't seen whose window includes now, latest first. */
+export async function unseenPopups(
+  db: Database,
+  access: Access,
+): Promise<PopupView[]> {
+  const reached = await reachedInWindow(
+    db,
+    access,
+    { from: announcements.popupFrom, until: announcements.popupUntil },
+    announcementDismissals.popupSeenAt,
+  );
+  if (!reached.length) return [];
+  const [views, { timeZone }] = await Promise.all([
+    toViews(db, reached),
+    getChapterSettings(db),
+  ]);
+  return views.map((v) => ({
+    id: v.id,
+    title: v.popup!.title,
+    text: v.popup!.text,
+    poster: v.poster,
+    postedOn: format(new TZDate(v.postedAt!, timeZone), "EEE, MMM d"),
+    audienceLine: v.audienceLine,
+    execBoard: v.execBoard,
+    image: v.image,
+    cards: v.popup!.cards,
+  }));
 }

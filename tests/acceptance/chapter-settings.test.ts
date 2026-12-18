@@ -50,6 +50,7 @@ const KEYS = [
   "calendarEmail",
   "senderName",
   "closeNeedsApproval",
+  "closeTaskTo",
   "chairCredit",
   "progressSoFar",
 ].sort();

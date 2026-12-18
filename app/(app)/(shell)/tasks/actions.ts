@@ -7,8 +7,11 @@ import {
   createTask,
   deleteTask,
   describeAudienceChange,
+  downloadWhosDone as downloadWhosDoneAction,
   markTaskDone,
   markTaskNotDone,
+  saveForm,
+  submitForm,
   updateTask,
 } from "@/server/actions/tasks";
 import { getDb } from "@/server/db";
@@ -53,6 +56,19 @@ export async function sortProgress(input: unknown) {
   return result;
 }
 
+export async function saveTaskForm(input: unknown) {
+  return saveForm(getDb(), await getRequestActor(), input);
+}
+
+export async function sendAnswers(input: unknown) {
+  return submitForm(getDb(), await getRequestActor(), input);
+}
+
 export async function describeChange(input: unknown) {
   return describeAudienceChange(getDb(), await getRequestActor(), input);
+}
+
+/** The file to save; nothing on the page changes, so nothing refreshes. */
+export async function downloadWhosDone(input: unknown) {
+  return downloadWhosDoneAction(getDb(), await getRequestActor(), input);
 }

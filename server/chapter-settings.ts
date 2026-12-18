@@ -11,6 +11,12 @@ import { chapterSettings } from "./db/schema.ts";
 // would change lives here or in environment variables, never in the code.
 // Each setting has a neutral default, used until the chapter saves its own.
 
+/** The choices for who gets the task to close an event. */
+export const CLOSE_TASK_TO = [
+  "organiser-and-chairs",
+  "everyone-who-can-close",
+] as const;
+
 export type ChapterSettings = {
   /** Shown as "[name] HQ" (appName). */
   name: string;
@@ -39,6 +45,8 @@ export type ChapterSettings = {
   chairCredit: boolean;
   /** Percentage requirements show what's done so far, not the whole term. */
   progressSoFar: boolean;
+  /** Who gets the task to close an event once it has ended. */
+  closeTaskTo: (typeof CLOSE_TASK_TO)[number];
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
@@ -56,6 +64,7 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   closeNeedsApproval: false,
   chairCredit: false,
   progressSoFar: false,
+  closeTaskTo: "organiser-and-chairs",
 };
 
 export type ChapterSettingName = keyof ChapterSettings;
@@ -74,6 +83,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   closeNeedsApproval: "second approval for closing events",
   chairCredit: "extra credit for chairs",
   progressSoFar: "how percentage requirements show",
+  closeTaskTo: "who gets the Close task",
 };
 
 function isTimeZone(value: string): boolean {
@@ -117,6 +127,7 @@ export const chapterSettingsSchema = z.object({
   closeNeedsApproval: z.boolean(),
   chairCredit: z.boolean(),
   progressSoFar: z.boolean(),
+  closeTaskTo: z.enum(CLOSE_TASK_TO),
 }) satisfies z.ZodType<ChapterSettings>;
 
 /** The chapter's settings, with the default for each one it hasn't saved. */

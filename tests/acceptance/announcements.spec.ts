@@ -41,7 +41,7 @@ import {
 // search) and writing them (Manage announcements and its form). What the actions
 // do (permissions, audiences, scheduling through one scheduled job, editing) is
 // in announcements.test.ts (Vitest); with the switch off the pages are in
-// announcements.switches-off.spec.ts. Banners and pop-ups are not part of this.
+// announcements.switches-off.spec.ts. Banners and pop-ups are in announcements-banners.spec.ts and announcements-popups.spec.ts.
 //
 // Reading and managing are two pages. Announcements (/announcements) is the
 // same for everyone, officers included: no "New announcement", no Posted or
