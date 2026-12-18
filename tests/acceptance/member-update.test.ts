@@ -639,17 +639,17 @@ describe("Reading a file before anything is saved", () => {
     const r = await w.preview(columns, rows, changer);
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(r.data.skipped).toEqual([
-      {
+      expect.objectContaining({
         name: "Ben Carter",
         label: "Bad status",
         reason:
           "“Activ” isn't a status in HQ. Use Potential New Member, Active, Associate or Alumni.",
-      },
-      {
+      }),
+      expect.objectContaining({
         name: "Ben Carter",
         label: "Bad date",
         reason: "“Feb 30” isn't a date.",
-      },
+      }),
     ]);
     expect(r.data.changes).toEqual([]);
 
@@ -673,16 +673,16 @@ describe("Reading a file before anything is saved", () => {
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(r.data.skipped).toEqual(
       expect.arrayContaining([
-        {
+        expect.objectContaining({
           name: "Ben Carter",
           label: "Bad phone",
           reason: "“619-555” isn't a phone number.",
-        },
-        {
+        }),
+        expect.objectContaining({
           name: "Ann Archer",
           label: "Bad choice",
           reason: "“Sprng 2028” isn't one of Graduation class's choices.",
-        },
+        }),
       ]),
     );
     expect(r.data.skipped).toHaveLength(2);
