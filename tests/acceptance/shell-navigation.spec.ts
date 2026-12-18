@@ -245,7 +245,9 @@ test("Confirm the home page, a top-level page, has no back button and no way-bac
     await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
   }
   await expect(page.getByText("‹")).toHaveCount(0);
-  await expect(control(page, /^Back/)).toHaveCount(0);
+  // The shell puts the way back in the app bar. Home's own rows are named by
+  // their titles, so a title that starts with "Back" is not a back button.
+  await expect(control(page.getByRole("banner"), /^Back/)).toHaveCount(0);
 });
 
 test("Confirm the account menu holds Your profile, Settings and Sign out", async ({
