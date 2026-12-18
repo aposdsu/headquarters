@@ -747,8 +747,10 @@ function Targets({
     <div id="targets" className="mt-6 scroll-mt-4">
       <p className="font-semibold">Required amount by account type</p>
       <p id="targets-hint" className={cn("mt-1 text-fg-muted", TYPE.small)}>
-        Leave one empty to use the account type it builds on. An account type
-        with nothing required doesn&apos;t owe this requirement.
+        Leave one empty to use the account type it builds on. Enter 0 to ask
+        nothing of a type, even when the type it builds on asks for something. A
+        type with nothing required and nothing to build on doesn&apos;t owe this
+        requirement.
       </p>
       {types.length > 0 && (
         <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
@@ -760,15 +762,26 @@ function Targets({
             const inherited =
               !value.trim() && row.fromAccountTypeId ? row.amount : null;
             const amount = read(t.id);
+            // The amount its own takes the place of.
+            const parent = t.buildsOnId
+              ? (resolved[types.findIndex((o) => o.id === t.buildsOnId)]
+                  ?.amount ?? null)
+              : null;
+            const overrides =
+              amount !== null && parent !== null && amount !== parent
+                ? parent
+                : null;
             const reading = error
               ? null
-              : amount !== null
-                ? kind === "hours"
-                  ? durationInWords(amount)
-                  : null
-                : inherited !== null
-                  ? `Same as ${names.get(row.fromAccountTypeId!)}`
-                  : null;
+              : amount === 0
+                ? "0 required"
+                : amount !== null
+                  ? kind === "hours"
+                    ? durationInWords(amount)
+                    : null
+                  : inherited !== null
+                    ? `Same as ${names.get(row.fromAccountTypeId!)}`
+                    : null;
             return (
               <li
                 key={t.id}
@@ -781,6 +794,8 @@ function Targets({
                   {t.buildsOnId && names.has(t.buildsOnId) && (
                     <span className={cn("block text-fg-muted", TYPE.small)}>
                       Builds on {names.get(t.buildsOnId)}
+                      {overrides !== null &&
+                        ` · overrides its ${amountFigure(kind, overrides)}`}
                     </span>
                   )}
                   {row.amount === null && (

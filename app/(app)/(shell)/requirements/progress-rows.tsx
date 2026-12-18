@@ -4,7 +4,11 @@ import { InfoButton } from "@/components/ui/info-button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import type { ProgressRow, ProgressStatus } from "@/server/progress";
+import type {
+  Attendance,
+  ProgressRow,
+  ProgressStatus,
+} from "@/server/progress";
 import { amountFigure } from "./figures";
 
 // Progress rows: one per requirement, with its status, a bar and the
@@ -15,6 +19,7 @@ export const OWES_NOTHING = "You don't owe any requirements this term.";
 const WORDS: Record<ProgressStatus, string> = {
   "on-pace": "on pace",
   behind: "behind",
+  "cant-meet": "can't meet",
   met: "met",
   counter: "",
 };
@@ -25,6 +30,8 @@ export function ProgressLabel({ status }: { status: ProgressStatus }) {
     return <StatusLabel variant="success">On pace</StatusLabel>;
   if (status === "behind")
     return <StatusLabel variant="danger">Behind</StatusLabel>;
+  if (status === "cant-meet")
+    return <StatusLabel variant="danger">Can&apos;t meet</StatusLabel>;
   if (status === "met")
     return (
       <StatusLabel variant="done">
@@ -44,6 +51,9 @@ const HATCH =
 
 /** "Counts: events that give Service credit, and up to 5h …", for Requirements. */
 export function countsLine(r: ProgressRow): string {
+  if (r.kind === "percentage") {
+    return `Counts: ${r.name.toLocaleLowerCase()} you attend. Excused meetings are left out.`;
+  }
   const events = `Counts: events that give ${r.name} credit`;
   if (r.blockHandCredit) return `${events}.`;
   if (r.cap !== null) {
@@ -76,13 +86,17 @@ export function ProgressRows({
         : r.target === 0
           ? 100
           : Math.min(100, Math.round((n / r.target) * 100));
-    const pct = share(r.term);
+    const noEvents = r.attendance?.total === 0 && r.attendance.percent > 0;
+    const pct = noEvents ? 0 : share(r.term);
     const signed = own ? r.signedUp : 0;
     // Together the done part and the signed-up part never pass the bar's end.
     const signedPct = Math.min(100 - pct, share(r.term + signed) - pct);
     // What's left to sign up for to be on pace, on the member's own rows.
     const toSignUp = Math.max(0, (r.neededByNow ?? 0) - r.term - signed);
-    const behind = r.status === "behind";
+    const behind = r.status === "behind" || r.status === "cant-meet";
+    const attendance = r.attendance;
+    // A required 0 reads as such, never "of 0".
+    const zero = attendance ? attendance.percent === 0 : r.target === 0;
     return (
       <li
         key={r.requirementId}
@@ -100,7 +114,7 @@ export function ProgressRows({
         {r.target !== null && (
           <div
             role="img"
-            aria-label={`${pct}%, ${WORDS[r.status]}${signed ? `, ${fig(signed)} signed up` : ""}`}
+            aria-label={`${pct}%, ${barWords(r)}${signed ? `, ${fig(signed)} signed up` : ""}`}
             className="mt-2.5 mb-2 flex h-2 overflow-hidden rounded-full bg-progress-track"
           >
             <div
@@ -128,6 +142,8 @@ export function ProgressRows({
         >
           {r.target === null ? (
             <span>{fig(r.term)} this term</span>
+          ) : attendance || zero ? (
+            <Figures r={r} own={own} signed={signed} />
           ) : (
             <>
               <span className="tabular-nums">
@@ -193,12 +209,14 @@ export function ProgressRows({
           <span className="flex flex-wrap">
             <span className="pr-4 whitespace-nowrap">
               This year {fig(r.year)}
+              {attendance && ` of ${attendance.yearTotal} attended`}
             </span>
             <span className="spoken-pause -ml-4 whitespace-nowrap">
               <span aria-hidden className="inline-block w-4 text-center">
                 {" · "}
               </span>
               All time {fig(r.allTime)}
+              {attendance && ` of ${attendance.allTimeTotal}`}
             </span>
           </span>
         </p>
@@ -212,9 +230,111 @@ export function ProgressRows({
   });
 }
 
+/** The events a percentage requirement still asks for. */
+export const stillNeeded = (r: { target: number | null; term: number }) =>
+  Math.max(0, (r.target ?? 0) - r.term);
+
+/** What a percentage target still asks, in events. */
+export function neededWords(r: {
+  target: number | null;
+  term: number;
+  status: ProgressStatus;
+  attendance?: Attendance;
+}): string {
+  const need = stillNeeded(r);
+  const left = r.attendance?.left ?? 0;
+  return r.status === "cant-meet"
+    ? `Needs ${need}, only ${left} left`
+    : `Needs ${need} of the ${left} left`;
+}
+
+/** The bar's accessible name, after its percentage. */
+function barWords(r: ProgressRow): string {
+  const a = r.attendance;
+  if (a ? a.percent === 0 : r.target === 0) return "met, 0 required";
+  if (!a || r.status === "met") return WORDS[r.status];
+  const need = neededWords(r);
+  return need.charAt(0).toLocaleLowerCase() + need.slice(1);
+}
+
+/** The bottom line for a percentage requirement, and for any required 0. */
+function Figures({
+  r,
+  own,
+  signed,
+}: {
+  r: ProgressRow;
+  own: boolean;
+  signed: number;
+}) {
+  const a = r.attendance;
+  const fig = (n: number) => amountFigure(r.kind, n);
+  const zero = a ? a.percent === 0 : r.target === 0;
+  const required = a ? "0% required" : "0 required";
+  const muted = own ? "text-fg-muted" : undefined;
+  const behind = r.status === "behind" || r.status === "cant-meet";
+  let done: React.ReactNode;
+  if (zero) {
+    done =
+      r.term === 0 ? (
+        required
+      ) : (
+        <>
+          {fig(r.term)}
+          {a
+            ? ` of ${a.total} attended`
+            : r.kind === "count"
+              ? " events done"
+              : " done"}
+          <span className={muted}> · {required}</span>
+        </>
+      );
+  } else if (a!.soFar) {
+    const share = a!.done ? ` (${Math.round((r.term / a!.done) * 100)}%)` : "";
+    done = `${r.term} of ${a!.done} so far${share}`;
+  } else {
+    done = `${r.term} of ${a!.total} attended`;
+  }
+  return (
+    <>
+      <span className="tabular-nums">
+        {done}
+        {!!a?.excused && (
+          <span className="text-fg-muted"> · {a.excused} excused</span>
+        )}
+        {signed > 0 && !zero && (
+          <span className="text-fg-muted"> · {signed} signed up</span>
+        )}
+      </span>
+      {r.status === "met" ? (
+        <span className="ml-auto text-fg-muted">Done for this term</span>
+      ) : a!.total === 0 ? (
+        // Placeholder copy, not yet worded by the designer: nothing to
+        // attend yet.
+        <span className="ml-auto text-fg-muted">No events yet</span>
+      ) : a!.soFar && r.status !== "cant-meet" ? (
+        <span className="ml-auto text-fg-muted tabular-nums">
+          {a!.percent}% required
+        </span>
+      ) : (
+        <span
+          className={cn(
+            "ml-auto tabular-nums",
+            behind ? "font-semibold text-danger-fg" : "text-fg-muted",
+          )}
+        >
+          {neededWords(r)}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** "3 on pace · 1 behind", or null when nothing has a required amount. */
 export function ProgressSummary({ rows }: { rows: ProgressRow[] }) {
-  const behind = rows.filter((r) => r.status === "behind").length;
+  const behind = rows.filter(
+    (r) => r.status === "behind" || r.status === "cant-meet",
+  ).length;
   const onPace = rows.filter(
     (r) => r.status === "on-pace" || r.status === "met",
   ).length;

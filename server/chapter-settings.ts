@@ -37,6 +37,8 @@ export type ChapterSettings = {
   closeNeedsApproval: boolean;
   /** Organisers can give chosen chairs extra credit, given at the close. */
   chairCredit: boolean;
+  /** Percentage requirements show what's done so far, not the whole term. */
+  progressSoFar: boolean;
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
@@ -53,6 +55,7 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   senderName: null,
   closeNeedsApproval: false,
   chairCredit: false,
+  progressSoFar: false,
 };
 
 export type ChapterSettingName = keyof ChapterSettings;
@@ -70,6 +73,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   senderName: "sender name",
   closeNeedsApproval: "second approval for closing events",
   chairCredit: "extra credit for chairs",
+  progressSoFar: "how percentage requirements show",
 };
 
 function isTimeZone(value: string): boolean {
@@ -112,6 +116,7 @@ export const chapterSettingsSchema = z.object({
   senderName: z.string().trim().min(1).max(80).nullable(),
   closeNeedsApproval: z.boolean(),
   chairCredit: z.boolean(),
+  progressSoFar: z.boolean(),
 }) satisfies z.ZodType<ChapterSettings>;
 
 /** The chapter's settings, with the default for each one it hasn't saved. */
