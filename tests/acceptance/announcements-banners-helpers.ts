@@ -11,8 +11,9 @@
 // in announcements-banners-popups.test.ts, since a seeded admin who sees the
 // window would block any other test signed in as them.
 //
-// What the helpers assume of the screens (the wording is DESIGN.md's; where it
-// gives no exact accessible name the helpers say so):
+// What the helpers assume of the screens (the labels and button names below
+// are the ones members read; where the screens give no exact accessible name
+// the helpers say so):
 // - the form's two optional sections are one button each, named "Show a banner"
 //   and "Show a pop-up when members open HQ", with aria-expanded;
 // - the banner's fields are "Banner text", a radio group "Tone" (Urgent,
@@ -238,6 +239,20 @@ export const delayWindow = (id: string, which: "banner" | "popup") =>
   query(
     `update announcements set ${which}_from = now() + interval '1 day',
        ${which}_until = now() + interval '2 days' where id = $1`,
+    id,
+  );
+
+/**
+ * Moves a window's start to five or six minutes ago, whichever is not on a
+ * quarter hour, so it reads as having begun earlier today at a time the
+ * time lists don't hold, whatever minute the test runs at.
+ */
+export const startEarlierToday = (id: string, which: "banner" | "popup") =>
+  query(
+    `update announcements set ${which}_from = now() - (
+       case when extract(minute from now() - interval '5 minutes')::int % 15 = 0
+         then 6 else 5 end
+     ) * interval '1 minute' where id = $1`,
     id,
   );
 

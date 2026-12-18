@@ -48,6 +48,7 @@ import {
   seedQuiet,
   setUntil,
   settle,
+  startEarlierToday,
   stored,
   toneChoice,
   visit,
@@ -266,6 +267,62 @@ test("Confirm Show a pop-up when members open HQ has a required Title, Text star
   const saved = await stored((await idOfText(text))!);
   expect(saved).toMatchObject({ popup_title: "Rush week", popup_text: text });
   expect(saved!.banner_text).toBeNull();
+});
+
+/** A quarter-hour time as the lists write it, never the empty field's "Time". */
+const QUARTER_HOUR = /^\d{1,2}:(00|15|30|45) [AP]M$/;
+
+test("Confirm Show from time opens on a quarter hour rather than empty in the banner section and in the pop-up section of a new announcement", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  await signIn(context, poster.email);
+  await openForm(page);
+  await openSection(page, "banner");
+  await openSection(page, "popup");
+  for (const section of ["banner", "popup"] as const) {
+    await expect(windowField(page, section, "Show from", "time")).toHaveText(
+      QUARTER_HOUR,
+    );
+  }
+});
+
+test("Confirm Show from time still shows a quarter hour when editing an announcement whose banner and pop-up began earlier today", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("FromTime");
+  const text = textOf("From time news");
+  const id = await seed(poster, {
+    text,
+    audience: toAccountTypes(type),
+    ...bannerFor(textOf("From time banner"), "notice"),
+    ...popupFor(textOf("From time pop-up"), "The pop-up's text."),
+  });
+  // Posted just now, a start isn't on a quarter hour; move each a few minutes
+  // back so the stored time is one the lists don't hold, whatever minute it is.
+  await startEarlierToday(id, "banner");
+  await startEarlierToday(id, "popup");
+
+  await signIn(context, poster.email);
+  await page.goto("/announcements/manage");
+  await click(
+    rowOf(page, text).getByRole("button", {
+      name: /^More for .*announcement$/,
+    }),
+  );
+  await click(page.getByRole("menuitem", { name: "Edit…" }));
+  for (const section of ["banner", "popup"] as const) {
+    await expect(sectionRow(page, section)).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(windowField(page, section, "Show from", "time")).toHaveText(
+      QUARTER_HOUR,
+    );
+  }
 });
 
 test("Confirm each open section shows What members see with a preview that changes as its fields change, the banner in its tone's colors and the pop-up as a small window, and the preview's controls do nothing", async ({

@@ -27,7 +27,10 @@
 //     closeBanner(db, actor, { announcementId })        any member; an announcement outside
 //                                                       the caller's audience (or gone) is
 //                                                       refused with "not-found"
-//     markPopupsSeen(db, actor, { announcementIds })    the same, for every id in the list
+//     markPopupsSeen(db, actor, { announcementIds })    any member; marks the ids in the list
+//                                                       that are still theirs and skips the
+//                                                       rest, refusing with "not-found" only
+//                                                       when none is left
 //   server/announcements.ts
 //     liveBanners(db, access) -> [{ id, tone, text, execBoard, ... }]
 //     unseenPopups(db, access) -> [{ id, title, text, execBoard, ... }]
@@ -824,6 +827,46 @@ describe("seeing pop-ups", () => {
       expect(r).toEqual({ ok: false, error: "not-found" });
     expect(await w.dismissals(closed.data.id, outside.id)).toHaveLength(0);
     expect(await w.dismissals(forBoard.data.id, plain.id)).toHaveLength(0);
+  });
+
+  it("Confirm a list of pop-ups with one the member can't reach marks the ones that are theirs and skips the other, and a list of only unreachable ones is still refused with not found", async () => {
+    const w = await world();
+    const reader = await w.member();
+    const first = await w.post({ ...POPUP, popupTitle: "First" });
+    const second = await w.post({ ...POPUP, popupTitle: "Second" });
+    const forBoard = await w.post({
+      ...POPUP,
+      popupTitle: "Board only",
+      audience: { kind: "executive-board" },
+    });
+    expect((await w.popupIds(reader.id)).toSorted()).toEqual(
+      [first.data.id, second.data.id].toSorted(),
+    );
+
+    const mixed = await w.actions.markPopupsSeen(
+      w.db,
+      { memberId: reader.id },
+      {
+        announcementIds: [first.data.id, forBoard.data.id, second.data.id],
+      },
+    );
+    expect(mixed.ok).toBe(true);
+    for (const id of [first.data.id, second.data.id]) {
+      const [row] = await w.dismissals(id, reader.id);
+      expect(row.popup_seen_at, id).not.toBeNull();
+    }
+    expect(await w.dismissals(forBoard.data.id, reader.id)).toHaveLength(0);
+    expect(await w.popupIds(reader.id)).toEqual([]);
+
+    const none = await w.actions.markPopupsSeen(
+      w.db,
+      { memberId: reader.id },
+      {
+        announcementIds: [forBoard.data.id, crypto.randomUUID()],
+      },
+    );
+    expect(none).toEqual({ ok: false, error: "not-found" });
+    expect(await w.dismissals(forBoard.data.id, reader.id)).toHaveLength(0);
   });
 });
 
