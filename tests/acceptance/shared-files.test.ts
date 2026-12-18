@@ -1,6 +1,7 @@
-// Acceptance tests for adding a shared file, server side. Vitest + PGlite. The
-// screens, the fake Drive and the fake picker are in shared-files.spec.ts
-// (Playwright); with the switch off the pages are in
+// Acceptance tests for adding, renaming and removing a shared file, server side.
+// Vitest + PGlite. The screens, the fake Drive and the fake picker are in
+// shared-files.spec.ts, shared-files-list.spec.ts, shared-files-preview.spec.ts and
+// shared-files-manage.spec.ts (Playwright); with the switch off the pages are in
 // shared-files.switches-off.spec.ts.
 //
 // The interface these tests build to (written before any code):
@@ -14,9 +15,26 @@
 //         with the picker. A pasted link has none. Whoever sends one must hold a position this term
 //         whose own chapter Google account is set, or the action answers
 //         { ok: false, error: "forbidden" } before it reads anything.
+//     renameSharedFile(db, actor, { fileId, name })
+//     removeSharedFile(db, actor, { fileId })
+//         Both are audited, run in one transaction, and change nothing in Drive. Removing also deletes the
+//         thumbnail's stored file (kind "file-thumbnail"), through the stored-file helpers.
 //   Every action answers not-signed-in with nobody, forbidden without the permission, and not-found
 //   while the switch is off, even for an admin.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+//   A file added gets a `slug`, its name as an address (`/files?file=<slug>`), that a rename never changes.
+//   Adding a PDF kept somewhere else queues background work (an outbox row, whatever its kind is called)
+//   that draws the PDF's first page and points the file's `thumbnailFileId` at the picture.
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
+import { createFakeR2 } from "./support/fake-r2.ts";
+import { startLinkPages, type LinkPages } from "./link-test-pages.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -29,14 +47,30 @@ async function load(specifier: string): Promise<any> {
 type Opened = { db: any; close: () => Promise<void> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 let savedSwitches: string | undefined;
+let pages: LinkPages;
+beforeAll(async () => {
+  pages = await startLinkPages();
+});
+afterAll(async () => {
+  await pages.close();
+});
 beforeEach(() => {
   savedSwitches = process.env.APP_SWITCHES;
   delete process.env.APP_SWITCHES;
+  process.env.APP_TEST_PAGES = "1";
+  process.env.LINK_TEST_ADDRESS = pages.address;
 });
 const open: Opened[] = [];
 afterEach(async () => {
   if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
   else process.env.APP_SWITCHES = savedSwitches;
+  delete process.env.APP_TEST_PAGES;
+  delete process.env.LINK_TEST_ADDRESS;
+  try {
+    (await load("@root/server/storage/client.ts")).resetStorage();
+  } catch {
+    /* the test itself reports the missing module */
+  }
   while (open.length) await open.pop()!.close();
 });
 
@@ -191,5 +225,398 @@ describe("Who may add a shared file, and the shared files switch", () => {
     ]) {
       expect(r.error).toBe("not-found");
     }
+  });
+});
+
+// ---- renaming, removing, addresses and pictures ------------------------------------
+
+let linkNumber = 0;
+const article = () =>
+  `http://news.test/article?t=${Date.now()}-${++linkNumber}`;
+const pdfAt = (name: string) =>
+  `http://files.test/${name}.pdf?t=${Date.now()}-${++linkNumber}`;
+const NOBODY = "00000000-0000-4000-8000-000000000000";
+
+async function filesWorld() {
+  const w = await world();
+  const { eq } = await load("drizzle-orm");
+  // Grants count only in the term that includes today, so the term is moved around it.
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  await w.db
+    .update(w.s.terms)
+    .set({ startsOn: day(-90), endsOn: day(90) })
+    .where(eq(w.s.terms.id, w.term.id));
+  const fake = createFakeR2();
+  (await load("@root/server/storage/client.ts")).setStorage(fake.storage);
+  const officer = await w.grantedOnly("manage-shared-files");
+  const plain = await w.member();
+  const as = (m: { id: string }) => ({ memberId: m.id });
+  let n = 0;
+  /** A file in the list, put there directly. */
+  const file = async (over: Record<string, unknown> = {}) => {
+    n += 1;
+    return (
+      await w.db
+        .insert(w.s.sharedFiles)
+        .values({
+          key: `drive:file${n}`,
+          url: `https://docs.google.com/document/d/file${n}/edit`,
+          name: "Rush week schedule",
+          title: "Rush_schedule_FINAL_v3",
+          kind: "doc",
+          site: "docs.google.com",
+          addedByMemberId: officer.id,
+          slug: `rush-week-schedule-${n}`,
+          ...over,
+        })
+        .returning()
+    )[0] as {
+      id: string;
+      name: string;
+      title: string;
+      slug: string;
+      url: string;
+      kind: string;
+      thumbnailFileId: string | null;
+    };
+  };
+  /** A stored picture, with its object in the fake R2, made for the file. */
+  const thumbnailFor = async (fileId: string) => {
+    const key = `file-thumbnail/${fileId}.png`;
+    fake.put(key, new Uint8Array([137, 80, 78, 71, 1, 2, 3]), "image/png");
+    const stored = (
+      await w.db
+        .insert(w.s.storedFiles)
+        .values({
+          key,
+          bucket: fake.storage.bucket,
+          kind: "file-thumbnail",
+          size: 7,
+          contentType: "image/png",
+          confirmedAt: new Date(),
+          belongsToType: "shared-file",
+          belongsToId: fileId,
+        })
+        .returning()
+    )[0] as { id: string; key: string };
+    await w.db
+      .update(w.s.sharedFiles)
+      .set({ thumbnailFileId: stored.id })
+      .where((await load("drizzle-orm")).eq(w.s.sharedFiles.id, fileId));
+    return stored;
+  };
+  const row = async (id: string) =>
+    (
+      await w.db
+        .select()
+        .from(w.s.sharedFiles)
+        .where(eq(w.s.sharedFiles.id, id))
+    )[0] as
+      | {
+          id: string;
+          name: string;
+          title: string;
+          slug: string;
+          url: string;
+          kind: string;
+          thumbnailFileId: string | null;
+        }
+      | undefined;
+  const storedRow = async (id: string) =>
+    (
+      await w.db
+        .select()
+        .from(w.s.storedFiles)
+        .where(eq(w.s.storedFiles.id, id))
+    )[0] as { id: string; key: string; deletedAt: Date | null };
+  const audits = async () =>
+    (await w.db.select().from(w.s.auditLog)) as {
+      recordType: string;
+      recordId: string;
+      summary: string;
+    }[];
+  const notifications = async () =>
+    ((await w.db.select().from(w.s.notifications)) as unknown[]).length;
+  const rename = (who: { id: string } | null, input: object) =>
+    w.actions.renameSharedFile(w.db, who && as(who), input);
+  const remove = (who: { id: string } | null, input: object) =>
+    w.actions.removeSharedFile(w.db, who && as(who), input);
+  const deliver = async () => {
+    const { handlers } = await load("@root/server/jobs/handlers.ts");
+    const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+    return processOutbox(w.db, handlers);
+  };
+  return {
+    ...w,
+    fake,
+    officer,
+    plain,
+    as,
+    file,
+    thumbnailFor,
+    row,
+    storedRow,
+    audits,
+    notifications,
+    rename,
+    remove,
+    deliver,
+  };
+}
+
+describe("Renaming a shared file", () => {
+  it("Confirm only 'manage shared files' may rename a file, nobody signed in may, and a refusal changes nothing and writes no audit entry", async () => {
+    const w = await filesWorld();
+    const f = await w.file();
+    const other = await w.grantedOnly("post-announcements");
+    const before = (await w.audits()).length;
+    for (const who of [w.plain, other]) {
+      expect(await w.rename(who, { fileId: f.id, name: "Sneaky" })).toEqual({
+        ok: false,
+        error: "forbidden",
+      });
+    }
+    expect((await w.rename(null, { fileId: f.id, name: "Sneaky" })).error).toBe(
+      "not-signed-in",
+    );
+    expect((await w.row(f.id))!.name).toBe("Rush week schedule");
+    expect((await w.audits()).length).toBe(before);
+  });
+
+  it("Confirm renaming changes only the name in HQ, trims it, and writes one audit entry that names the file", async () => {
+    const w = await filesWorld();
+    const f = await w.file();
+    const before = (await w.audits()).length;
+    const r = await w.rename(w.officer, {
+      fileId: f.id,
+      name: "  Spring rush schedule  ",
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const after = (await w.row(f.id))!;
+    expect(after.name).toBe("Spring rush schedule");
+    // What the file called itself, where it is and what it is don't change.
+    expect(after.title).toBe(f.title);
+    expect(after.url).toBe(f.url);
+    expect(after.kind).toBe(f.kind);
+    const entries = (await w.audits()).slice(before);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.recordId).toBe(f.id);
+    expect(entries[0]!.summary).not.toBe("");
+  });
+
+  it("Confirm an empty, blank or too long name is refused with 'Give the file a name.' for the first two, and nothing changes", async () => {
+    const w = await filesWorld();
+    const f = await w.file();
+    const before = (await w.audits()).length;
+    for (const name of ["", "   "]) {
+      const r = await w.rename(w.officer, { fileId: f.id, name });
+      expect(r.error, JSON.stringify(name)).toBe("invalid-input");
+      expect(r.fieldErrors.name).toContain("Give the file a name.");
+    }
+    const tooLong = await w.rename(w.officer, {
+      fileId: f.id,
+      name: "x".repeat(1000),
+    });
+    expect(tooLong.error).toBe("invalid-input");
+    expect(tooLong.fieldErrors.name).toBeDefined();
+    expect((await w.row(f.id))!.name).toBe("Rush week schedule");
+    expect((await w.audits()).length).toBe(before);
+  });
+
+  it("Confirm renaming a file that isn't there answers not found, and a file id that isn't an id is refused", async () => {
+    const w = await filesWorld();
+    expect(
+      (await w.rename(w.officer, { fileId: NOBODY, name: "Gone" })).error,
+    ).toBe("not-found");
+    expect(
+      (await w.rename(w.officer, { fileId: "nope", name: "Gone" })).error,
+    ).toBe("invalid-input");
+  });
+});
+
+describe("Removing a shared file", () => {
+  it("Confirm only 'manage shared files' may remove a file, nobody signed in may, and a refusal removes nothing and writes no audit entry", async () => {
+    const w = await filesWorld();
+    const f = await w.file();
+    const thumb = await w.thumbnailFor(f.id);
+    const other = await w.grantedOnly("post-announcements");
+    const before = (await w.audits()).length;
+    for (const who of [w.plain, other]) {
+      expect(await w.remove(who, { fileId: f.id })).toEqual({
+        ok: false,
+        error: "forbidden",
+      });
+    }
+    expect((await w.remove(null, { fileId: f.id })).error).toBe(
+      "not-signed-in",
+    );
+    expect(await w.row(f.id)).toBeDefined();
+    expect((await w.storedRow(thumb.id)).deletedAt).toBeNull();
+    expect(w.fake.has(thumb.key)).toBe(true);
+    expect((await w.audits()).length).toBe(before);
+  });
+
+  it("Confirm removing deletes the file's row, leaves the other files and everyone's notifications alone, and writes one audit entry that names the file", async () => {
+    const w = await filesWorld();
+    const f = await w.file();
+    const keep = await w.file({ name: "Pledge handbook" });
+    const notifications = await w.notifications();
+    const before = (await w.audits()).length;
+    const r = await w.remove(w.officer, { fileId: f.id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.row(f.id)).toBeUndefined();
+    expect((await w.row(keep.id))!.name).toBe("Pledge handbook");
+    expect(await w.notifications(), "nobody is notified").toBe(notifications);
+    const entries = (await w.audits()).slice(before);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.recordId).toBe(f.id);
+  });
+
+  it("Confirm removing a file deletes its thumbnail's stored file and object, and no other stored file", async () => {
+    const w = await filesWorld();
+    const f = await w.file();
+    const thumb = await w.thumbnailFor(f.id);
+    const bystander = await w.thumbnailFor((await w.file()).id);
+    expect(w.fake.has(thumb.key)).toBe(true);
+
+    const r = await w.remove(w.officer, { fileId: f.id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect((await w.storedRow(thumb.id)).deletedAt).not.toBeNull();
+    // The object goes with the record: at once, or when the queued deletion runs.
+    await w.deliver();
+    expect(w.fake.has(thumb.key)).toBe(false);
+    expect((await w.storedRow(bystander.id)).deletedAt).toBeNull();
+    expect(w.fake.has(bystander.key)).toBe(true);
+  });
+
+  it("Confirm removing a file with no thumbnail works, and a file that isn't there answers not found", async () => {
+    const w = await filesWorld();
+    const f = await w.file();
+    expect((await w.remove(w.officer, { fileId: f.id })).ok).toBe(true);
+    expect((await w.remove(w.officer, { fileId: f.id })).error).toBe(
+      "not-found",
+    );
+    expect((await w.remove(w.officer, { fileId: "nope" })).error).toBe(
+      "invalid-input",
+    );
+  });
+
+  it("Confirm renaming and removing answer not found while the shared files switch is off, even for an admin, and change nothing", async () => {
+    const w = await filesWorld();
+    const f = await w.file();
+    const thumb = await w.thumbnailFor(f.id);
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(
+        (await load("drizzle-orm")).eq(
+          w.s.featureSwitches.name,
+          "shared-files",
+        ),
+      );
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const admin = await w.member();
+    await w.db.insert(w.s.admins).values({ memberId: admin.id });
+    expect((await w.rename(admin, { fileId: f.id, name: "Nope" })).error).toBe(
+      "not-found",
+    );
+    expect((await w.remove(admin, { fileId: f.id })).error).toBe("not-found");
+    expect((await w.row(f.id))!.name).toBe("Rush week schedule");
+    expect((await w.storedRow(thumb.id)).deletedAt).toBeNull();
+  });
+});
+
+describe("A shared file's address", () => {
+  it("Confirm a file added is given its name as its address, with -2 and -3 after it for the same name, and a rename never changes it", async () => {
+    const w = await filesWorld();
+    const add = async (name: string) => {
+      const r = await w.actions.addSharedFile(w.db, w.as(w.officer), {
+        url: article(),
+        name,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data.id as string;
+    };
+    const slug = async (id: string) => (await w.row(id))!.slug;
+
+    const first = await add("Rush week schedule");
+    expect(await slug(first)).toBe("rush-week-schedule");
+    expect(await slug(await add("Rush week schedule"))).toBe(
+      "rush-week-schedule-2",
+    );
+    expect(await slug(await add("Rush week schedule"))).toBe(
+      "rush-week-schedule-3",
+    );
+    expect(await slug(await add("Pledge Handbook (2027)!"))).toBe(
+      "pledge-handbook-2027",
+    );
+
+    // A shared link keeps working after a rename: the address stays, and the
+    // new name doesn't take the old one's place.
+    const r = await w.rename(w.officer, {
+      fileId: first,
+      name: "Spring formal flyer",
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await slug(first)).toBe("rush-week-schedule");
+    expect(await slug(await add("Spring formal flyer"))).toBe(
+      "spring-formal-flyer",
+    );
+  });
+});
+
+describe("HQ's picture of a PDF's first page", () => {
+  it("Confirm adding a PDF kept somewhere else makes HQ's picture of its first page once the queued work runs, and keeps it as the file's thumbnail", async () => {
+    const w = await filesWorld();
+    const r = await w.actions.addSharedFile(w.db, w.as(w.officer), {
+      url: pdfAt("Pledge%20handbook"),
+      name: "Pledge handbook",
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const id = r.data.id as string;
+    // Nothing is drawn while the file is being added: the work is queued.
+    expect((await w.row(id))!.thumbnailFileId).toBeNull();
+
+    await w.deliver();
+    const made = (await w.row(id))!.thumbnailFileId;
+    expect(made, "the file points at its picture").not.toBeNull();
+    const stored = (await w.db.select().from(w.s.storedFiles)).find(
+      (f: { id: string }) => f.id === made,
+    ) as {
+      key: string;
+      kind: string;
+      contentType: string;
+      size: number;
+    };
+    expect(stored.kind).toBe("file-thumbnail");
+    expect(stored.contentType).toMatch(/^image\//);
+    expect(stored.size).toBeGreaterThan(0);
+    expect(w.fake.has(stored.key), "the picture is in R2").toBe(true);
+  });
+
+  it("Confirm a PDF no reader can draw is still added with no thumbnail and doesn't stop the picture of the PDF added beside it, and a web page gets none made", async () => {
+    const w = await filesWorld();
+    const add = async (url: string, name: string) => {
+      const r = await w.actions.addSharedFile(w.db, w.as(w.officer), {
+        url,
+        name,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data.id as string;
+    };
+    const broken = await add(pdfAt("corrupt"), "Corrupt handbook");
+    const good = await add(pdfAt("Pledge%20handbook"), "Pledge handbook");
+    const page = await add(article(), "A page");
+    await w.deliver();
+    expect((await w.row(good))!.thumbnailFileId, "the good one").not.toBeNull();
+    expect((await w.row(broken))!.thumbnailFileId).toBeNull();
+    expect((await w.row(page))!.thumbnailFileId).toBeNull();
+    // Both are still in the list.
+    expect(await w.row(broken)).toBeDefined();
+    const made = (
+      (await w.db.select().from(w.s.storedFiles)) as { kind: string }[]
+    ).filter((f) => f.kind === "file-thumbnail");
+    expect(made, "only the good PDF has a picture").toHaveLength(1);
   });
 });
