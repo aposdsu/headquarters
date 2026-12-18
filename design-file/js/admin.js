@@ -354,7 +354,7 @@
     var form = sec('Editing and cancelling', ck('edit', 'Chairs can edit their events', 'The organiser and chairs of an event can change it, cancel it and delete it, even without edit access to its calendar. Off: only the calendar’s editors can.') +
         ck('late', 'Events can be cancelled after they start', 'Off: an event can be cancelled only before it starts.', late), true) +
       sec('Credit', ck('chair', 'Extra credit for chairs', 'On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It’s given when the event closes, never on its own.')) +
-      sec('Waiting lists', ck('ask', 'Members can choose “Ask me first”', 'Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for the time set below. In the last 3 hours before sign-ups close, everyone is moved in at once.', hold)) +
+      sec('Waiting lists', ck('ask', 'Members can choose “Ask me first”', 'Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups close, everyone is moved in at once.', hold)) +
       sec('Closing events', '<div class="field"><div class="f-label">Who gets the Close task</div><div class="radios">' +
           U.radio(!all, 'The event’s organiser and chairs', 'Others who can close events still can, from the Closing queue.', 'rs:' + R + ':closeTo:org') +
           U.radio(all, 'Everyone who can close the event', 'Each of them gets the task, and it’s done for everyone once one of them closes the event.', 'rs:' + R + ':closeTo:all') + '</div></div>' +
@@ -376,17 +376,26 @@
   S.chMoney = function (ctx, st) { return S.chapterGroup(ctx, { group: 'Money', toast: (st || {}).toast }); };
 
   /* ================= Treasurer and President (2026-12-17): the setup step's two position selects, after setup ================= */
-  // st.president: the chosen position's name, or none ; st.none: the chapter has no positions yet
+  // st.president: the chosen position's name, or none ; st.none: the chapter has no positions yet ;
+  // st.noTreasurer: no position is the Treasurer (before setup's step, or its position deleted) ; st.err: saved with none chosen ;
+  // st.overlay change: who starts and stops seeing every budget, before it saves
   S.chPositions = function (ctx, st) {
     st = st || {};
-    var w = ctx.size === 'phone' ? '' : 'max-width:320px';
+    var w = ctx.size === 'phone' ? '' : 'max-width:320px', R = 'ch-positions';
+    var tErr = st.noTreasurer && st.err ? 'Choose a position.' : null;
     var body = st.none ? U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' })
       : '<p class="set-lead ad-lead">The executive board is marked on its group, in <a href="#" data-go="groups">Groups and positions</a>.</p><div class="form ad-form">' +
-        U.field({ label: 'Treasurer', hint: 'This position manages dues and fees.', inp: { value: 'Treasurer', select: true, style: w } }) +
+        U.field({ label: 'Treasurer', hint: 'This position manages dues and fees.', inp: st.noTreasurer ? { ph: 'Choose a position', select: true, style: w, state: tErr ? 'error' : '' } : { value: 'Treasurer', select: true, style: w }, err: tErr }) +
         U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: st.president || 'Not chosen', select: true, style: w } }) +
-        '<p class="t-small muted" style="margin-top:16px">Changing the Treasurer doesn’t change anyone’s permissions. Change those in <a href="#" data-go="permissions">Permissions</a>.</p></div>';
-    var b = st.none ? {} : saveBtns(ctx, 'Save changes', 'Saving…', false, 'chapter');
-    return frame(ctx, CH, 'positions', 'Treasurer and President', body, { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
+        '<p class="t-small muted" style="margin-top:16px">These choices decide who sees every budget and who What I owe tells members to pay. A position keeps any permissions it was given. Change those in <a href="#" data-go="permissions">Permissions</a>.</p></div>';
+    var done = 'rsm:' + R + ':overlay=|toast=Saved.';
+    var b = st.none ? {} : saveBtns(ctx, 'Save changes', 'Saving…', false, 'chapter', st.noTreasurer ? 'rs:' + R + ':err:1' : st.president ? 'rs:' + R + ':overlay:change' : done);
+    // Placeholder people: Diego Flores holds President; Grace Liu holds the position chosen before.
+    var overlay = st.overlay === 'change' ? confirmIt(ctx, { title: 'Change the President?', green: true, go: 'Save changes', act: done,
+      text: 'The Treasurer and the President see every budget, and the President can change who sees each one.',
+      extra: '<div style="margin-top:16px">' + U.box({ body: U.row({ title: '<b>Diego Flores</b> starts seeing every budget' }) + U.row({ title: '<b>Grace Liu</b> stops seeing every budget' }) }) + '</div>' }) : '';
+    var fl = st.noTreasurer && !st.none ? U.flash('attention', 'No position is the Treasurer.', 'Choose one so What I owe tells members who to pay.') : null;
+    return frame(ctx, CH, 'positions', 'Treasurer and President', body, { flash: fl, bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
   /* ================= Google connection ================= */
