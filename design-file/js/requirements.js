@@ -91,7 +91,7 @@
   var TASKS = {
     todo: [
       { id: 't-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · Closes Fri, May 14', st: 'overdue' },
-      { id: 't-dues', how: 'auto', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', st: 'due' },
+      { id: 't-dues', how: 'auto', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', st: 'due' },
       { id: 't-att', how: 'app', title: 'Submit attendance for Blood drive volunteers', meta: 'Added by HQ · Ticks off when you submit attendance', st: 'none', go: 'event:p1' },
       { id: 't-close', how: 'app', title: 'Close Blood drive volunteers', meta: 'Added by HQ · Ticks off when it’s closed', st: 'none', go: 'close:p1' },
       { id: 't-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Sent Mon, Mar 8', st: 'waiting', go: 'task-form' },
@@ -109,6 +109,8 @@
     ],
     managing: [
       { id: 'm-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Was due Fri, Mar 12 · For Actives, PNMs · 43 of 48 done', st: 'waiting', go: 'task-members' },
+      // The term's dues task: HQ adds it, and everyone with Create tasks has it here (DESIGN.md › The dues task).
+      { id: 'm-dues', how: 'auto', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · For Actives, PNMs · 38 of 70 done', st: 'none', go: 'task-members-dues' },
       { id: 'm-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For PNMs · 6 of 18 done', st: 'none', go: 'task-members' },
       { id: 'm-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · For PNMs · 14 of 18 done', st: 'overdue', go: 'task-members' }
     ]
@@ -536,29 +538,33 @@
   /* ================= A task ================= */
   S.task = function (ctx, st) {
     st = st || {};
-    var kind = st.kind || 'tick', done = !!st.done, closed = kind === 'closed', officer = !!st.officer;
-    var title = kind === 'auto' ? 'Pay spring dues' : closed ? 'Fall service reflection' : 'Read the chapter bylaws';
+    // The dues task's row (t-dues) opens it as the task HQ ticks off (DESIGN.md › The dues task).
+    var kind = st.kind || (st.id === 't-dues' ? 'auto' : 'tick'), done = !!st.done, closed = kind === 'closed', officer = !!st.officer;
+    var title = kind === 'auto' ? 'Pay Spring 2027 dues' : closed ? 'Fall service reflection' : 'Read the chapter bylaws';
     var lbl = closed ? U.lbl('done', 'Closed') : done ? U.lbl('done', 'Done') : kind === 'auto' ? U.lbl('attention', 'Due soon') : '';
-    var sub = kind === 'auto' ? 'Due Fri, Mar 19 · From Maya Chen, Treasurer' : closed ? 'Was due Fri, Dec 11 · From Priya Raman, VP Service' : 'Due Fri, Apr 2 · From Diego Flores, President';
+    var sub = kind === 'auto' ? 'Due Fri, Mar 19' : closed ? 'Was due Fri, Dec 11 · From Priya Raman, VP Service' : 'Due Fri, Apr 2 · From Diego Flores, President';
     var top = head(ctx, title, sub) + (lbl ? '<div class="labels" style="margin:-8px 0 16px">' + lbl + '</div>' : '');
-    var instr = kind === 'auto' ? '<p class="measure">Spring dues are $85.00. Pay the Treasurer by Venmo or cash at a chapter meeting.</p>'
+    var instr = kind === 'auto' ? '' // no instructions: the flash says how it's done
       : closed ? '<p class="measure">Write a paragraph about the service project that meant the most to you this term.</p>'
       : '<p class="measure">Read the chapter bylaws before the pledge retreat. They’re in <a href="#" data-go="files">Shared files</a>, under Chapter documents. Bring one question to the retreat.</p>';
     var note = '';
-    if (kind === 'auto') note = '<div style="margin-top:16px">' + U.flash('info', 'This ticks itself off when the Treasurer records your dues in full or changes them to $0.00.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
-    if (done) note = '<p class="t-small muted" style="margin-top:16px">You marked it done on Wed, Mar 10.</p>';
+    if (kind === 'auto') note = '<div>' + U.flash('info', 'This ticks itself off when the Treasurer records your dues in full or changes them to $0.00.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
+    if (done && kind !== 'auto') note = '<p class="t-small muted" style="margin-top:16px">You marked it done on Wed, Mar 10.</p>';
     if (closed) note = '<p class="t-small muted" style="margin-top:16px">This task closed on Fri, May 14, so it can’t be changed.</p>';
     var green = null;
     if (kind === 'tick' && !done) green = function (size, cls) { return U.btn('Mark as done', { v: 'primary', size: size, cls: cls, full: isD(ctx), icon: 'check', act: 'rst:task:done:true|Marked done.' }); };
     if (kind === 'tick' && done) green = function (size, cls) { return U.btn('Mark as not done', { size: size, cls: cls, full: isD(ctx), act: 'rs:task:done:false' }); };
-    var offBtns = function (v, full) { return officer ? U.btn('Who’s done', { v: v, icon: 'users', size: bsz(ctx), go: 'task-members', full: full }) + U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full }) : ''; };
+    // The dues task follows the term's dues: Who's done alone, and in Edit task's place a line saying so (DESIGN.md › A task).
+    var auto = kind === 'auto';
+    var offBtns = function (v, full) { return officer ? U.btn('Who’s done', { v: v, icon: 'users', size: bsz(ctx), go: auto ? 'task-members-dues' : 'task-members', full: full }) + (auto ? '' : U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full })) : ''; };
+    var offLine = officer && auto ? '<p class="t-small muted" style="margin-top:8px">HQ keeps this task in step with Spring 2027 dues.<br><a href="#" data-go="money">Dues and fees</a></p>' : '';
     if (isD(ctx)) {
-      var side = (green ? green('lg') : '') + offBtns('invisible', true);
+      var side = (green ? green('lg') : '') + offBtns('invisible', true) + offLine;
       return { nav: 'tasks', back: 'Requirements', body: side ? '<div class="detail"><div>' + top + instr + note + '</div><div class="side">' + side + '</div></div>' : '<div>' + top + instr + note + '</div>', toast: st.toast }; // one page width: no 720px column
     }
     // Tablet: an officer's Who's done and Edit task go in the right column; the green action stays in the sticky action bar.
-    if (ctx.size === 'tablet' && officer) return { nav: 'tasks', back: 'Requirements', body: '<div class="detail"><div>' + top + instr + note + '</div><div class="side"><div class="side-btns">' + offBtns('invisible', true) + '</div></div></div>', actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
-    return { nav: 'tasks', back: 'Requirements', body: top + (officer ? '<div class="rq-acts" style="margin-bottom:16px">' + offBtns('default') + '</div>' : '') + instr + note, actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
+    if (ctx.size === 'tablet' && officer) return { nav: 'tasks', back: 'Requirements', body: '<div class="detail"><div>' + top + instr + note + '</div><div class="side"><div class="side-btns">' + offBtns('invisible', true) + '</div>' + offLine + '</div></div>', actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
+    return { nav: 'tasks', back: 'Requirements', body: top + (officer ? '<div class="rq-acts" style="margin-bottom:16px">' + offBtns('default') + '</div>' + (offLine ? '<div style="margin:-8px 0 16px">' + offLine + '</div>' : '') : '') + instr + note, actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
   };
 
   /* ================= The task form (with "A form" from Forms for tasks) ================= */
@@ -572,7 +578,7 @@
       U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true, style: isP(ctx) ? '' : 'width:200px' } }) +
       U.field({ label: 'Due date', input: U.input({ value: errs ? '' : 'Fri, Apr 2, 2027', ph: 'mm/dd/yyyy', state: errs ? 'error' : '', style: isP(ctx) ? '' : 'width:200px' }) + (errs ? '' : '<p class="t-small muted" style="margin-top:8px">It closes Fri, May 14, at the end of Spring 2027.</p>'), err: errs ? 'Choose a due date.' : null }) +
       '<div class="field"><div class="f-label">Who it’s for</div><div class="f-hint">People who join a group or position later get the task too.</div>' + U.input({ icon: 'search', ph: 'Search account types, groups, positions and members', state: errs ? 'error' : '' }) + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who it’s for.</span></div>' : '') + chosen + '</div>' +
-      U.descSelect({ label: 'How it’s done', options: [['tick', 'They tick it off', 'Each member marks it done.'], ['form', 'A form', 'Members fill in a form you build next, and someone approves it.'], ['dues', 'When their dues are paid', 'Ticks itself off when the Treasurer records their dues in full or changes them to $0.00.']], cur: how, open: !!st.howOpen, act: 'rs:' + R + ':howOpen:' + !st.howOpen, pick: 'rsm:' + R + ':howOpen=false|how=', w: isP(ctx) ? 0 : 320 }) +
+      U.descSelect({ label: 'How it’s done', options: [['tick', 'They tick it off', 'Each member marks it done.'], ['form', 'A form', 'Members fill in a form you build next, and someone approves it.']], cur: how, open: !!st.howOpen, act: 'rs:' + R + ':howOpen:' + !st.howOpen, pick: 'rsm:' + R + ':howOpen=false|how=', w: isP(ctx) ? 0 : 320 }) +
       (how === 'form' ? '<div class="field"><div class="f-label">Who approves</div><div class="f-hint">They’re notified of each submission.</div><div class="inp pick-one">' + U.av(D.member('ak'), 24) + '<span class="v"><span class="vt">Alex Kim</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Alex Kim', size: 'md', cls: 'clear' }) + '</div></div>' : '') +
       (edit ? '<div class="form-section"><h2 class="t-section">Delete task</h2>' + U.btn('Delete task…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : '');
     var label = edit ? 'Save changes' : how === 'form' ? 'Next: build the form' : 'Create task';
@@ -611,6 +617,22 @@
     if (!rows.length) box = U.box({ body: U.emptyRow(empties[tab] || 'No one is overdue.') });
     else box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr class="link" data-go="submission"><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
     return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast }; // every member on one page (How a list loads more, rule A)
+  };
+  // The dues task's Who's done (DESIGN.md › The dues task): reached from its row on Manage requirements › Tasks or its task
+  // page. It follows the term's dues, so there's no Edit task; nothing is approved, so no Waiting for approval; rows open nothing.
+  var TMD = [['nw', 'notdue', null], ['kt', 'notdue', null], ['en', 'notdue', null], ['rc', 'notdue', null], ['ak', 'done', 'Feb 2'], ['jl', 'done', 'Feb 10'], ['mc', 'done', 'Feb 12'], ['pr', 'done', 'Mar 1'], ['hp', 'done', 'Mar 8']];
+  S.taskMembersDues = function (ctx, st) {
+    st = st || {};
+    var tab = st.tab || 'all', d = isD(ctx);
+    var file = 'pay-spring-2027-dues-' + { all: 'all', notdue: 'not-yet-due', done: 'done' }[tab] + '-2027-03-15.csv';
+    var dl = function () { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.' }); };
+    var top = head(ctx, 'Pay Spring 2027 dues', 'Due Fri, Mar 19 · For Actives, PNMs · 70 members', !isP(ctx) ? '<div class="btn-row">' + dl() + '</div>' : '') + (isP(ctx) ? '<div class="rq-acts">' + dl() + '</div>' : '') +
+      '<div class="bleed">' + U.tabs([['all', 'All', 70], ['notdue', 'Not yet due', 32], ['done', 'Done', 38]].map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members-dues:tab:' + t[0] }; })) + '</div>' +
+      '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
+    var rows = TMD.filter(function (r) { return tab === 'all' || r[1] === tab; });
+    var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Member status</th>';
+    var box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
+    return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast };
   };
 
   /* ================= Leaderboards ================= */
@@ -784,7 +806,7 @@
 
   // The leaderboard comparing PNM classes, for the demo's jump list and the frames; its controls work on the Leaderboards route.
   S.lbClasses = function (ctx, st) { st = st || {}; var s = { group: true }; for (var k in st) s[k] = st[k]; return S.leaderboards(ctx, s); };
-  var NAMES = { 'lb-classes': 'lbClasses', reqs: 'reqs', requirements: 'reqs', 'req-form': 'reqForm', 'req-form-edit': 'reqFormEdit', req: 'req', 'req-member': 'reqMember', 'req-pct': 'reqPct', 'req-settings': 'reqSettings', 'task-new': 'taskNew', 'task-edit': 'taskEdit', 'task-members': 'taskMembers', leaderboards: 'leaderboards', task: 'task', 'req-adjusted': 'reqAdjusted' };
+  var NAMES = { 'lb-classes': 'lbClasses', reqs: 'reqs', requirements: 'reqs', 'req-form': 'reqForm', 'req-form-edit': 'reqFormEdit', req: 'req', 'req-member': 'reqMember', 'req-pct': 'reqPct', 'req-settings': 'reqSettings', 'task-new': 'taskNew', 'task-edit': 'taskEdit', 'task-members': 'taskMembers', 'task-members-dues': 'taskMembersDues', leaderboards: 'leaderboards', task: 'task', 'req-adjusted': 'reqAdjusted' };
   S.reqFormEdit = function (ctx, st) { st = st || {}; var s = {}; for (var k in st) s[k] = st[k]; s.mode = 'edit'; var r = S.reqForm(ctx, s); r.back = 'Service'; return r; };
   for (var k in NAMES) S[k] = S[NAMES[k]];
   // Underline tabs scroll so the current tab is in view (Components › Underline tabs), in the demo and the board frames.

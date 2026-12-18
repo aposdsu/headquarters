@@ -253,7 +253,7 @@ window.TD = (function () {
       ['Fundraising', 'cant', 10, '$20 of $200'], ['Big–little events', 'pace', 75, '3 of 4 events'], ['Committee meetings', 'behind', 30, '3 of 10 attended'], ['Study hours', 'pace', 55, '11h of 20h'], ['Campus service', 'met', 100, '5h of 5h'],
       ['Socials', 'pace', 67, '2 of 3 events'], ['Workshops', 'behind', 0, '0 of 2 workshops']];
     var progress = R.map(function (x) { var st = x[1]; return { name: x[0], status: st, pct: x[2], done: x[3], need: st === 'behind' ? 'Needs more to be on pace' : st === 'cant' ? 'Can’t be met this term' : st === 'met' ? 'Done for this term' : 'On pace', aria: x[2] + '%, ' + (st === 'pace' ? 'on pace' : st === 'cant' ? 'can’t meet this term' : st) }; });
-    var TT = ['Sign up for a spring interview slot', 'Pay spring dues', 'Submit attendance for Park cleanup at Balboa', 'Close Senior center bingo', 'Sign the risk waiver', 'Read the chapter bylaws', 'Spring transcript', 'Update your emergency contact',
+    var TT = ['Sign up for a spring interview slot', 'Pay Spring 2027 dues', 'Submit attendance for Park cleanup at Balboa', 'Close Senior center bingo', 'Sign the risk waiver', 'Read the chapter bylaws', 'Spring transcript', 'Update your emergency contact',
       'Sign the photo release', 'Submit your service reflection', 'Bring a canned food item to chapter', 'RSVP for the spring formal', 'Pick a big–little family', 'Take the chapter survey', 'Upload your volunteer waiver'];
     var ST = ['overdue', 'due', 'none', 'none', 'waiting', 'none', 'none', 'sentback', 'due', 'none', 'overdue', 'none', 'due', 'none', 'none'];
     var todo = TT.map(function (t, i) { return { id: 't-b' + i, how: ['tick', 'auto', 'app', 'form'][i % 4], title: t, meta: ST[i] === 'overdue' ? 'Was due Fri, Mar 12' : 'Due ' + day(17 + i * 2), st: ST[i] }; });
@@ -439,10 +439,10 @@ window.TD = (function () {
     var done = ['Submit attendance for Chapter meeting', 'Update your contact details', 'Fall transcript', 'Sign the photo release', 'Pick a committee', 'Read the risk policy', 'RSVP for the winter retreat', 'Upload your volunteer waiver']
       .map(function (t, i) { return { id: 't-bd' + i, how: ['app', 'tick', 'form', 'tick'][i % 4], title: t, meta: 'Done ' + H.day(14 - i), st: 'done', go: i % 4 === 2 ? 'task-form' : i % 4 === 0 ? 'event:b0' : undefined }; });
     var closed = ['Fall service reflection', 'Fall chapter survey', 'Winter retreat carpool form'].map(function (t, i) { return { id: 't-bc' + i, how: i === 2 ? 'form' : 'tick', title: t, meta: 'Closed Fri, Dec ' + (18 - i), st: 'closed', go: i === 2 ? 'task-form' : undefined }; });
-    var managing = [['Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, PNMs · 412 of 476 done', 'waiting', 'form'], ['Read the chapter bylaws', 'Due Fri, Apr 2 · For PNMs · 18 of 64 done', 'none', 'tick'],
+    var managing = [['Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, PNMs · 412 of 476 done', 'waiting', 'form'], ['Pay Spring 2027 dues', 'Due Fri, Mar 19 · For Actives, PNMs · 301 of 476 done', 'none', 'auto'], ['Read the chapter bylaws', 'Due Fri, Apr 2 · For PNMs · 18 of 64 done', 'none', 'tick'],
       ['Sign up for a spring interview slot', 'Was due Fri, Mar 12 · For PNMs · 51 of 64 done', 'overdue', 'tick'], ['Submit your service reflection', 'Due Fri, Apr 30 · For Actives · 0 of 412 done', 'none', 'form'],
       ['Update your emergency contact', 'Due Fri, Mar 19 · For everyone · 377 of 476 done', 'due', 'tick'], ['Take the chapter survey', 'Due Fri, May 7 · For everyone · 96 of 476 done', 'none', 'tick']]
-      .map(function (x, i) { return { id: 'm-b' + i, how: x[3], title: x[0], meta: x[1], st: x[2], go: 'task-members' }; });
+      .map(function (x, i) { return { id: 'm-b' + i, how: x[3], title: x[0], meta: x[1], st: x[2], go: x[3] === 'auto' ? 'task-members-dues' : 'task-members' }; });
     var TMS = ['overdue', 'sentback', 'overdue', 'waiting', 'waiting', 'overdue', 'done', 'done', 'done', 'done', 'done', 'done'];
     var tmRows = others.slice(100, 100 + TMS.length).map(function (m, i) { return [m.id, TMS[i], TMS[i] === 'done' ? 'Mar ' + (3 + i) : null]; });
     // Who owes what: 60 members, largest first.
@@ -499,7 +499,7 @@ window.TD = (function () {
       { id: 't-e3', how: 'form', title: 'Thecarpoolwaiverathttps://docs.google.com/forms/d/carpool-waiver-spring-2027', meta: 'Sent back Mon, Mar 15', st: 'sentback', go: 'task-form' },
       { id: 't-e4', how: 'form', title: 'Sign the risk waiver', meta: 'Sent Mon, Mar 8', st: 'waiting', go: 'task-form' },
       { id: 't-e5', how: 'app', title: 'Submit attendance for Mission Bay shoreline cleanup, native dune replanting, and a picnic with a bay conservancy', meta: 'Added by HQ · Ticks off when you submit attendance', st: 'none', go: 'event:x1' },
-      { id: 't-e6', how: 'auto', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', st: 'due' },
+      { id: 't-e6', how: 'auto', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', st: 'due' },
       { id: 't-e7', how: 'tick', title: 'Read', meta: 'Due Fri, May 14', st: 'none' }
     ];
     var done = [{ id: 't-ed1', how: 'tick', title: 'Update your contact details', meta: 'Done Tue, Feb 2', st: 'done' }];
@@ -584,7 +584,7 @@ window.TD = (function () {
         if (k[0] === 'photo') { name = (who ? (who.first + '-' + who.last).toLowerCase() : 'member-' + j) + '.jpg'; if (st === 'use' && who) belongs = [who.first + ' ' + who.last + '’s profile', 'profile:' + who.id, 'profile']; }
         else if (k[0] === 'event' || k[0] === 'checkin' || k[0] === 'desc') { name = k[0] === 'checkin' ? 'IMG_' + (4000 + j) + '.jpg' : (e ? e.title : 'Event') + [' flyer.pdf', ' map.png', ' waiver.pdf', ' sign-up sheet.pdf'][j % 4]; if (st === 'use' && e) belongs = [e.title + ', ' + e.date, 'event:' + e.id, e.state === 'closed' ? 'past' : 'event']; }
         else if (k[0] === 'ann') { name = ['Flyer', 'Poster', 'Photo'][j % 3] + ' ' + (j + 1) + '.png'; if (st === 'use') belongs = ['Announcement, ' + day(14 - (j % 13)).replace(/^\w+, /, ''), 'announcements', 'ann']; }
-        else if (k[0] === 'task') { name = 'Venmo receipt ' + (j + 1) + '.png'; if (st === 'use' && who) belongs = ['Spring dues task, ' + who.first + ' ' + who.last, 'submission', 'task']; }
+        else if (k[0] === 'task') { name = 'Signed waiver ' + (j + 1) + '.png'; if (st === 'use' && who) belongs = ['Sign the risk waiver, ' + who.first + ' ' + who.last, 'submission', 'task']; }
         else { name = ['Hoodie', 'Crewneck', 'Tote', 'Sticker'][j % 4] + ' photo ' + (j + 1) + '.jpg'; if (st === 'use') belongs = ['Chapter store', 'store-item', 'store']; }
         if (st === 'norec') { name = 'upload-' + (0x1000 + Math.floor(r() * 0xefff)).toString(16) + (j % 2 ? '.jpg' : '.pdf'); belongs = null; }
         if (st === 'use' && !belongs) st = 'unused';
