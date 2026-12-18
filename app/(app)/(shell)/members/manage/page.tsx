@@ -26,9 +26,8 @@ export default async function ManageMembersPage() {
   }
   const { access, table } = loaded;
   const db = getDb();
-  const invites =
-    can(access, "invite-and-import-members") &&
-    (await isOn(db, "invitations", access));
+  const importing = await isOn(db, "invitations", access);
+  const invites = importing && can(access, "invite-and-import-members");
   const [[invitations, statuses], removed] = await Promise.all([
     invites
       ? Promise.all([listInvitations(db), loadStatuses(db)])
@@ -50,6 +49,8 @@ export default async function ManageMembersPage() {
         }
       }
       removed={removed}
+      canUpdate={importing && can(access, "manage-the-roster")}
+      canDownload={can(access, "download-csvs")}
       now={now().getTime()}
     />
   );
