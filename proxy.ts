@@ -133,6 +133,7 @@ export const config = {
     "/check-in/:path*",
     "/settings/chapter/check-in/:path*",
     "/settings/chapter/calendars/:path*",
+    "/settings/chapter/events/:path*",
     "/reports/:path*",
     "/announcements/:path*",
     "/owe/:path*",
