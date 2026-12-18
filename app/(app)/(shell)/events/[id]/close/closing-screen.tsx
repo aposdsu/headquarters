@@ -27,6 +27,7 @@ import {
   type CreditFor,
 } from "@/lib/closing-words";
 import { readAmount } from "@/lib/targets";
+import { DESKTOP, useMedia } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
 import type {
   CloseState,
@@ -104,6 +105,9 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   const [changing, setChanging] = useState<Row | null>(null);
   const [asking, setAsking] = useState<"close" | "approve" | null>(null);
   const [busy, setBusy] = useState<"close" | "approve" | null>(null);
+  // The header's copy of the main action and status is desktop's; phones
+  // and tablets have the bar, so the header leaves their page entirely.
+  const desktop = useMedia(DESKTOP);
   const editable = data.state === "open" && data.canClose;
   const attending = data.credits.filter((c) => c.kind === "attending");
   const driving = data.credits.filter((c) => c.kind === "driving");
@@ -273,7 +277,9 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       title="Close event"
       width="list"
       backLabel={data.title}
-      actions={header && <div className="hidden lg:block">{header}</div>}
+      actions={
+        desktop && header && <div className="hidden lg:block">{header}</div>
+      }
       sub={
         <>
           {data.state !== "open" && (
