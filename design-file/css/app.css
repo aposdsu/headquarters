@@ -2739,8 +2739,9 @@
 .app-ui .sf-row .sf-lbl { margin-top: 8px; }
 .app-ui .sf-bulk .cb { margin-right: 4px; }
 /* System page: the File storage box's last row when files have no record; the event page's line where a deleted file was */
-.app-ui .ad-norec { align-items: center; color: var(--attention-fg); }
-.app-ui .ad-norec:hover { color: var(--attention-fg); }
+/* attention-subtle-fg: attention-fg is 4.33:1 on the link row's hover. */
+.app-ui .ad-norec { align-items: center; color: var(--attention-subtle-fg); }
+.app-ui .ad-norec:hover { color: var(--attention-subtle-fg); }
 .app-ui .ev-freed { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
 
 /* 2026-12-08: audience and link previews */
