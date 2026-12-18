@@ -380,7 +380,7 @@ describe("Add a member", () => {
     const w = await world();
     const { addMember } = await load("@root/server/actions/members.ts");
     const plain = await w.member();
-    const other = await w.grantedOnly("create-events", w.terms.current.id);
+    const other = await w.grantedOnly("edit-all-calendars", w.terms.current.id);
     const former = await w.grantedOnly(PERMISSION, w.terms.last.id);
     const before = await w.memberCount();
 
@@ -656,7 +656,7 @@ describe("Update a profile", () => {
       lastName: "Quill",
     });
     const plain = await w.member();
-    const other = await w.grantedOnly("create-events", w.terms.current.id);
+    const other = await w.grantedOnly("edit-all-calendars", w.terms.current.id);
     const former = await w.grantedOnly(PERMISSION, w.terms.last.id);
 
     for (const who of [plain, other, former]) {

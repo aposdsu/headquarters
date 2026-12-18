@@ -369,7 +369,7 @@ describe("When a task closes", () => {
 describe("Who may create tasks, and the tasks switch", () => {
   it("Confirm a member without 'create tasks' is refused on the server, even with other permissions, and nothing is saved", async () => {
     const w = await world();
-    const other = await w.grantedOnly("set-requirements", "create-events");
+    const other = await w.grantedOnly("set-requirements", "edit-all-calendars");
     expect(await w.create({}, { memberId: other.id })).toEqual({
       ok: false,
       error: "forbidden",

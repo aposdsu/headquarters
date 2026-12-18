@@ -26,10 +26,10 @@ afterAll(async () => {
 describe("on 10 December 2026", () => {
   it("gives the executive board's President its starter role", async () => {
     const a = await access(avery);
-    expect(can(a, "create-events")).toBe(true);
+    expect(can(a, "edit-all-calendars")).toBe(true);
     expect(can(a, "manage-dues-and-fees")).toBe(false);
     expect(
-      listPermissions(a).find((p) => p.permission === "create-events"),
+      listPermissions(a).find((p) => p.permission === "edit-all-calendars"),
     ).toMatchObject({
       sources: [{ kind: "group", roleName: "Executive board" }],
     });
@@ -59,8 +59,8 @@ describe("on 10 December 2026", () => {
   });
 
   it("gives last term's and next term's Presidents nothing from the position", async () => {
-    expect(can(await access(morgan), "create-events")).toBe(false);
-    expect(can(await access(casey), "create-events")).toBe(false);
+    expect(can(await access(morgan), "edit-all-calendars")).toBe(false);
+    expect(can(await access(casey), "edit-all-calendars")).toBe(false);
   });
 
   it("gives an alum called 'President' in a group with no grants nothing", async () => {
@@ -69,11 +69,11 @@ describe("on 10 December 2026", () => {
 
   it("gives a member Event organiser by name", async () => {
     const a = await access(jamie);
-    expect(can(a, "create-events")).toBe(true);
+    expect(can(a, "edit-all-calendars")).toBe(true);
     expect(can(a, "suggest-events")).toBe(false);
     expect(listPermissions(a)).toEqual([
       {
-        permission: "create-events",
+        permission: "edit-all-calendars",
         sources: [
           expect.objectContaining({
             kind: "member",
@@ -88,8 +88,8 @@ describe("on 10 December 2026", () => {
 it("ends the President's permissions after the term's last day, in the chapter's time zone", async () => {
   // 18 December is Fall 2026's last day; 8 am UTC on the 19th is still the 18th in California.
   pinClock(new Date("2026-12-19T07:59:00Z"));
-  expect(can(await access(avery), "create-events")).toBe(true);
+  expect(can(await access(avery), "edit-all-calendars")).toBe(true);
   pinClock(new Date("2026-12-19T08:00:00Z"));
-  expect(can(await access(avery), "create-events")).toBe(false);
+  expect(can(await access(avery), "edit-all-calendars")).toBe(false);
   pinClock(new Date("2026-12-10T20:00:00Z"));
 });

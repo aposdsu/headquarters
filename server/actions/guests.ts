@@ -9,6 +9,7 @@ import {
   getEvent,
   GUEST_ANSWERS,
   isFull,
+  runsEvent,
   type EventDetail,
 } from "../events.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -34,7 +35,10 @@ const EVENT_FULL =
 const EVENT_CANCELLED = "This event was cancelled.";
 const EMAIL_TAKEN = "That email is already on the list.";
 
-/** The event, locked for the change, refusing anyone who may not edit it. */
+/**
+ * The event, locked for the change, refusing anyone who neither runs it (its
+ * organiser and chairs) nor may edit it.
+ */
 async function editable(
   tx: Database,
   actor: Actor,
@@ -43,7 +47,8 @@ async function editable(
   await lockEvent(tx, eventId);
   const event = await getEvent(tx, eventId);
   if (!event) throw new NotFound("That event");
-  if (!canEditEvent(await loadAccess(tx, actor.memberId), event)) {
+  const access = await loadAccess(tx, actor.memberId);
+  if (!runsEvent(access, event) && !canEditEvent(access, event)) {
     throw new Forbidden();
   }
   return event;

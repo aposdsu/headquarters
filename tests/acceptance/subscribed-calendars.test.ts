@@ -175,7 +175,7 @@ async function world() {
   const jobs = await load("@root/server/jobs/handlers.ts");
 
   const manager = await granted("Manager", "manage-calendars");
-  const creator = await granted("Creator", "create-events");
+  const creator = await granted("Creator", "edit-all-calendars");
   const setter = await granted("Setter", "set-requirements");
   const plain = await person("Plain");
   const as = { memberId: manager.id };

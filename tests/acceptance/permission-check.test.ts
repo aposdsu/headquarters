@@ -160,18 +160,18 @@ describe("A role granted to a group", () => {
     const bystander = await w.member();
     await w.hold(secretary.id, holder.id, w.terms.current.id);
     const role = await w.role("Event helpers", [
-      "create-events",
+      "edit-all-calendars",
       "set-requirements",
     ]);
     await w.grant(role.id, w.terms.current.id, { groupId: w.groups.board.id });
 
-    expect(await w.allowed(holder.id, "create-events")).toBe(true);
+    expect(await w.allowed(holder.id, "edit-all-calendars")).toBe(true);
     expect(await w.allowed(holder.id, "set-requirements")).toBe(true);
     // Only what the role holds.
     expect(await w.allowed(holder.id, "delete-an-account")).toBe(false);
     expect(await w.allowed(holder.id, "change-permissions")).toBe(false);
     // Someone who holds nothing gets nothing.
-    expect(await w.allowed(bystander.id, "create-events")).toBe(false);
+    expect(await w.allowed(bystander.id, "edit-all-calendars")).toBe(false);
   });
 
   it("Confirm a group grant reaches holders of any position in the group and nobody in other groups", async () => {
@@ -186,14 +186,14 @@ describe("A role granted to a group", () => {
     await w.hold(chair.id, a.id, w.terms.current.id);
     await w.hold(helper.id, b.id, w.terms.current.id);
     await w.hold(elsewhere.id, c.id, w.terms.current.id);
-    const role = await w.role("Chair role for test", ["create-events"]);
+    const role = await w.role("Chair role for test", ["edit-all-calendars"]);
     await w.grant(role.id, w.terms.current.id, {
       groupId: w.groups.committee.id,
     });
 
-    expect(await w.allowed(a.id, "create-events")).toBe(true);
-    expect(await w.allowed(b.id, "create-events")).toBe(true);
-    expect(await w.allowed(c.id, "create-events")).toBe(false);
+    expect(await w.allowed(a.id, "edit-all-calendars")).toBe(true);
+    expect(await w.allowed(b.id, "edit-all-calendars")).toBe(true);
+    expect(await w.allowed(c.id, "edit-all-calendars")).toBe(false);
   });
 
   it("Confirm can() answers from what was loaded, without asking the database again", async () => {
@@ -210,7 +210,7 @@ describe("A role granted to a group", () => {
     open.length = 0;
     const answer = w.check.can(access, "manage-dues-and-fees");
     expect(answer).toBe(true);
-    expect(w.check.can(access, "create-events")).toBe(false);
+    expect(w.check.can(access, "edit-all-calendars")).toBe(false);
   });
 });
 
@@ -341,17 +341,17 @@ describe("Grants to an account type, a position or one member", () => {
     const w = await world();
     const chosen = await w.member("Alex");
     const colleague = await w.member("Casey");
-    const role = await w.role("Event helpers", ["create-events"]);
+    const role = await w.role("Event helpers", ["edit-all-calendars"]);
     await w.grant(role.id, w.terms.current.id, { memberId: chosen.id });
     // A grant for last term to the other member doesn't count today.
     await w.grant(role.id, w.terms.last.id, { memberId: colleague.id });
 
-    expect(await w.allowed(chosen.id, "create-events")).toBe(true);
-    expect(await w.allowed(colleague.id, "create-events")).toBe(false);
+    expect(await w.allowed(chosen.id, "edit-all-calendars")).toBe(true);
+    expect(await w.allowed(colleague.id, "edit-all-calendars")).toBe(false);
 
     // And it ends with its term.
     await pin("2027-05-15T20:00:00Z");
-    expect(await w.allowed(chosen.id, "create-events")).toBe(false);
+    expect(await w.allowed(chosen.id, "edit-all-calendars")).toBe(false);
   });
 });
 
@@ -408,7 +408,7 @@ describe("Nothing is decided by a title", () => {
     const holder = await w.member("Pat");
     await w.hold(president.id, holder.id, w.terms.current.id);
     // Roles and grants exist for other people, so the data isn't empty.
-    const role = await w.role("Event helpers", ["create-events"]);
+    const role = await w.role("Event helpers", ["edit-all-calendars"]);
     const treasurer = await w.position(w.groups.board.id, "Treasurer");
     await w.grant(role.id, w.terms.current.id, { positionId: treasurer.id });
     await w.grant(role.id, w.terms.current.id, { groupId: w.groups.board.id });
@@ -431,7 +431,7 @@ describe("Nothing is decided by a title", () => {
     await w.hold(president.id, holder.id, w.terms.current.id);
 
     expect(await w.allowed(holder.id, "change-permissions")).toBe(false);
-    expect(await w.allowed(holder.id, "create-events")).toBe(false);
+    expect(await w.allowed(holder.id, "edit-all-calendars")).toBe(false);
   });
 });
 
@@ -444,7 +444,7 @@ describe("Where each permission comes from", () => {
     await w.hold(treasurer.id, person.id, w.terms.current.id);
     await w.accountType(person.id, w.terms.current.id, w.types.active.id);
 
-    const byGroup = await w.role("Group role", ["create-events"]);
+    const byGroup = await w.role("Group role", ["edit-all-calendars"]);
     const byPosition = await w.role("Position role", ["manage-dues-and-fees"]);
     const byType = await w.role("Type role", ["suggest-events"]);
     const byMember = await w.role("Member role", ["set-requirements"]);
@@ -463,7 +463,7 @@ describe("Where each permission comes from", () => {
     const sourcesOf = (permission: string) =>
       listed.find((e) => e.permission === permission)?.sources ?? [];
 
-    expect(sourcesOf("create-events")).toEqual([
+    expect(sourcesOf("edit-all-calendars")).toEqual([
       expect.objectContaining({
         kind: "group",
         roleId: byGroup.id,
@@ -496,7 +496,7 @@ describe("Where each permission comes from", () => {
     expect(kinds).toEqual(["group", "member"]);
     // Exactly the permissions the member has, no more.
     expect(listed.map((e) => e.permission).sort()).toEqual([
-      "create-events",
+      "edit-all-calendars",
       "manage-dues-and-fees",
       "set-requirements",
       "suggest-events",
@@ -524,7 +524,7 @@ describe("The fixed list of permissions", () => {
       expect(p.defaultHolders).toBeDefined();
     }
     for (const name of [
-      "create-events",
+      "edit-all-calendars",
       "change-permissions",
       "manage-dues-and-fees",
       "set-requirements",
@@ -533,9 +533,9 @@ describe("The fixed list of permissions", () => {
       expect(names, name).toContain(name);
     }
     const labelOf = (name: string) => list.find((p) => p.name === name)?.label;
-    expect(labelOf("create-events")).toBe("Create events");
+    expect(labelOf("edit-all-calendars")).toBe("Edit all calendars");
     expect(labelOf("change-permissions")).toBe("Change permissions");
-    expect(isPermission("create-events")).toBe(true);
+    expect(isPermission("edit-all-calendars")).toBe(true);
     expect(isPermission("not-a-permission")).toBe(false);
     expect(isPermission("President")).toBe(false);
   });
@@ -555,7 +555,7 @@ describe("An unknown permission name fails the type check", () => {
       ``,
       `export async function realName() {`,
       `  const access = await loadAccess(db, "a-member-id");`,
-      `  return can(access, "create-events");`,
+      `  return can(access, "edit-all-calendars");`,
       `}`,
       ``,
       `export async function unknownName() {`,
@@ -564,7 +564,8 @@ describe("An unknown permission name fails the type check", () => {
       `}`,
       ``,
     ];
-    const realLine = lines.findIndex((l) => l.includes('"create-events"')) + 1;
+    const realLine =
+      lines.findIndex((l) => l.includes('"edit-all-calendars"')) + 1;
     const badLine =
       lines.findIndex((l) => l.includes('"not-a-permission"')) + 1;
     try {
@@ -617,7 +618,7 @@ describe("An unknown permission name fails the type check", () => {
 describe("The tables hold the rules", () => {
   it("Confirm a grant names exactly one of a group, position, account type or member", async () => {
     const w = await world();
-    const role = await w.role("Any", ["create-events"]);
+    const role = await w.role("Any", ["edit-all-calendars"]);
     const m = await w.member();
     const pos = await w.position(w.groups.board.id, "Secretary");
     const term = w.terms.current.id;

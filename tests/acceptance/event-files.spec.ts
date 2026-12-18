@@ -99,7 +99,7 @@ async function makeOrganiser(over: { starts?: string; ends?: string } = {}) {
     .returning({ id: roles.id });
   await db
     .insert(rolePermissions)
-    .values({ roleId: role!.id, permission: "create-events" });
+    .values({ roleId: role!.id, permission: "edit-all-calendars" });
   await db
     .insert(grants)
     .values({ roleId: role!.id, termId: THIS_TERM, memberId: member.id });

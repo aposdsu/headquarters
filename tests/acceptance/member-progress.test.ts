@@ -447,7 +447,7 @@ describe("Events a member is signed up for", () => {
     const w = await world();
     const service = await w.requirement({}, [w.term], 20 * H);
     const m = await w.member();
-    const organiser = await w.grantedOnly("create-events");
+    const organiser = await w.grantedOnly("edit-all-calendars");
     const events = await load("@root/server/actions/events.ts");
     const made = async (title: string, day: string, credit: string) => {
       const r = await events.createEvent(
