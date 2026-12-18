@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FeeDialog, PaymentDialog, type PayableMember } from "./dialogs";
-import { EntryDialog } from "./entry-dialog";
+import { BudgetDialog, type BudgetChoices } from "./budgets/budget-dialog";
+import { EntryDialog, type BudgetOption } from "./entry-dialog";
 
 // The Money page header's primary action, naming the current tab's action:
 // green on tablet and desktop, a full-width default button under the title
@@ -13,9 +14,17 @@ export function HeaderAction({
   kind,
   members = [],
   categories = [],
+  budgets,
+  choices,
+  termId = "",
   today,
 }: {
-  kind: "payment" | "fee" | "entry";
+  kind: "payment" | "fee" | "entry" | "budget";
+  /** This term's budgets, for Add entry. */
+  budgets?: BudgetOption[];
+  /** What New budget offers, and the term it starts on. */
+  choices?: BudgetChoices;
+  termId?: string;
   members?: PayableMember[];
   /** The ledger's categories, for Add entry. */
   categories?: string[];
@@ -27,7 +36,9 @@ export function HeaderAction({
       ? "Record payment"
       : kind === "fee"
         ? "Add fee"
-        : "Add entry";
+        : kind === "budget"
+          ? "New budget"
+          : "Add entry";
   return (
     <>
       <Button className="md:hidden" onClick={() => setOpen(true)}>
@@ -40,8 +51,16 @@ export function HeaderAction({
       >
         {label}
       </Button>
-      {kind === "entry" ? (
+      {kind === "budget" ? (
+        <BudgetDialog
+          open={open}
+          onOpenChange={setOpen}
+          choices={choices!}
+          termId={termId}
+        />
+      ) : kind === "entry" ? (
         <EntryDialog
+          budgets={budgets}
           open={open}
           onOpenChange={setOpen}
           categories={categories}
@@ -51,7 +70,7 @@ export function HeaderAction({
         <PaymentDialog
           open={open}
           onOpenChange={setOpen}
-          members={members.filter((m) => m.owedCents > 0)}
+          members={members.filter((m) => m.charges.length > 0)}
           today={today}
         />
       ) : (

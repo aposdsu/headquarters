@@ -207,6 +207,8 @@
 .app-ui .lbl.attention { color: var(--attention-fg); border-color: var(--attention-fg); }
 .app-ui .lbl.danger { color: var(--danger-fg); border-color: var(--danger-fg); }
 .app-ui .lbl.done { color: var(--done-fg); border-color: var(--done-fg); }
+/* In a link row these two would drop below 4.5:1 on the row's hover, so they keep the canvas behind their words. */
+.app-ui .row-link .lbl.attention, .app-ui .row-link .lbl.done { background: var(--canvas); }
 .app-ui .labels { display: flex; flex-wrap: wrap; gap: 8px; } /* Status label › A label line */
 .app-ui .counter {
   display: inline-grid; place-items: center; height: 20px; min-width: 22px; padding: 0 7px;
@@ -899,6 +901,8 @@
 .app-ui .set-note { margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .set-lead { margin: -8px 0 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .set-low { color: var(--attention-fg); font-weight: 600; }
+/* A settings group's problem summary sits in a link row: attention-fg is 4.33:1 on its hover, attention-subtle-fg 6.31:1. */
+.app-ui .set-warn { color: var(--attention-subtle-fg); }
 .app-ui .set-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
 .app-ui .set-pad { padding: 16px; }
 .app-ui .set-div { height: 1px; background: var(--border-default); margin: 16px 0; }
@@ -2735,8 +2739,9 @@
 .app-ui .sf-row .sf-lbl { margin-top: 8px; }
 .app-ui .sf-bulk .cb { margin-right: 4px; }
 /* System page: the File storage box's last row when files have no record; the event page's line where a deleted file was */
-.app-ui .ad-norec { align-items: center; color: var(--attention-fg); }
-.app-ui .ad-norec:hover { color: var(--attention-fg); }
+/* attention-subtle-fg: attention-fg is 4.33:1 on the link row's hover. */
+.app-ui .ad-norec { align-items: center; color: var(--attention-subtle-fg); }
+.app-ui .ad-norec:hover { color: var(--attention-subtle-fg); }
 .app-ui .ev-freed { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
 
 /* 2026-12-08: audience and link previews */
@@ -3349,6 +3354,11 @@
 .app-ui .cl-noedit { margin: 24px 0 0; }
 /* A warning line under a checkbox's hint (Chapter settings › Events) */
 .app-ui .warn-line { display: flex; gap: 8px; margin: 8px 0 0 28px; color: var(--attention-fg); font-size: 12px; line-height: 18px; }
+/* Fields that show under a ticked checkbox, lined up with its hint (Chapter settings › Events › Waiting lists) */
+.app-ui .ck-sub { margin: 8px 0 0 28px; }
+.app-ui fieldset.ck-wake { border: 0; padding: 0; min-width: 0; }
+.app-ui fieldset.ck-wake > legend { padding: 0; }
+.app-ui .ck-wake .wake, .app-ui .ck-wake .wake-end { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .app-ui .warn-line svg { flex: none; margin-top: 1px; }
 .app-ui.sz-desktop .row.cl-ed { min-height: 48px; }
 .app-ui .cl-code .row-meta { color: var(--fg-default); }
@@ -3387,3 +3397,14 @@
 .app-ui .up-flag { margin-top: 4px; }
 .app-ui .up-flag .row-meta { white-space: normal; }
 .app-ui .up-line { margin-top: 8px; }
+/* Reports › Attendance across events: an event's header is its name (2 lines at most,
+   a link to the event) over its date; the column is as wide as its widest label and at most 160px. The row error spans the filter row. */
+.app-ui .at-tbl tr.tot td.sticky-col { background: var(--canvas-subtle); }
+.app-ui .at-tbl th.at-ev { height: auto; padding: 8px 16px; vertical-align: bottom; white-space: normal; max-width: 160px; min-width: 112px; }
+.app-ui .at-tbl .at-evn { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: inherit; text-decoration: none; }
+.app-ui .at-tbl .at-evn:hover { color: var(--fg-default); text-decoration: underline; }
+.app-ui .at-tbl .at-evd { display: block; font-weight: 400; font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+.app-ui.sz-phone .at-tbl .sticky-col { width: 128px; min-width: 128px; max-width: 128px; }
+.app-ui.sz-phone .at-tbl .sticky-col .who { align-items: flex-start; }
+.app-ui .mn-ltools.at-err { margin-bottom: 0; }
+.app-ui .at-rowerr { margin: 4px 0 16px; }

@@ -1,4 +1,5 @@
-import { Lock, Wallet } from "lucide-react";
+import { ChevronRight, Lock, Wallet } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -7,6 +8,7 @@ import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import {
+  chargeKey,
   dueLabel,
   unpaid,
   type Account,
@@ -60,20 +62,35 @@ export function MoneyRow({
   label,
   meta,
   amount,
+  amountNote,
   menu,
   below,
+  rows,
+  indent = false,
+  "aria-label": name,
+  href,
 }: {
   title: string;
   label?: ReactNode;
   meta: string;
   amount: string;
+  /** A small line under the amount, such as where it comes from. */
+  amountNote?: string | null;
   /** The officer's "…" button. */
   menu?: ReactNode;
   /** A third line, such as a private note. */
   below?: ReactNode;
+  /** Rows that belong to this one, listed under it and indented. */
+  rows?: ReactNode;
+  /** One of another row's `rows`: its divider starts at the indent. */
+  indent?: boolean;
+  "aria-label"?: string;
+  /** Makes the row a link, with a chevron. */
+  href?: string;
 }) {
-  return (
-    <li className="flex min-h-14 items-center gap-3 border-border-muted px-4 py-3 not-first:border-t">
+  const line = "flex min-h-14 items-center gap-3 px-4 py-3";
+  const body = (
+    <>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={TYPE.itemTitle}>{title}</span>
@@ -84,11 +101,65 @@ export function MoneyRow({
         </span>
         {below}
       </span>
-      <span className="tabular-nums">{amount}</span>
+      <span className="text-right tabular-nums">
+        {amount}
+        {amountNote && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {amountNote}
+          </span>
+        )}
+      </span>
       {menu}
+    </>
+  );
+  if (rows) {
+    return (
+      <li aria-label={name} className="border-border-muted not-first:border-t">
+        <div className={line}>{body}</div>
+        <ul>{rows}</ul>
+      </li>
+    );
+  }
+  if (href) {
+    return (
+      <li aria-label={name} className="border-border-muted not-first:border-t">
+        <Link
+          href={href}
+          prefetch={false}
+          className={cn(line, "hover:bg-control-hover")}
+        >
+          {body}
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
+        </Link>
+      </li>
+    );
+  }
+  return (
+    <li
+      aria-label={name}
+      className={cn(
+        line,
+        "border-border-muted",
+        indent ? "ml-6 border-t md:ml-8" : "not-first:border-t",
+      )}
+    >
+      {body}
     </li>
   );
 }
+
+/** Something owed that isn't a charge, such as a store order not paid. */
+export type OwedRow = {
+  key: string;
+  title: string;
+  meta: string;
+  amountCents: number;
+  href?: string;
+};
+
+/** What's owed in all: dues and fees, and the other rows. */
+export const owedTotal = (account: Account, others: OwedRow[] = []) =>
+  others.reduce((sum, r) => sum + r.amountCents, account.owedCents);
 
 export function MutedRow({ children }: { children: ReactNode }) {
   return (
@@ -132,22 +203,23 @@ export function chargeMeta(c: Charge): string {
  */
 export function ToPayBox({
   account,
+  others = [],
   today,
   menu,
 }: {
   account: Account;
+  /** Rows after the charges, such as store orders not paid. */
+  others?: OwedRow[];
   today: string;
   /** The officer's "…" for a fee row. */
   menu?: (c: Charge) => ReactNode;
 }) {
   const rows = unpaid(account);
+  const count = rows.length + others.length;
+  const total = money(owedTotal(account, others));
   return (
-    <MoneyBox
-      title="To pay"
-      count={rows.length}
-      total={money(account.owedCents)}
-    >
-      {rows.length === 0 ? (
+    <MoneyBox title="To pay" count={count} total={count ? total : undefined}>
+      {count === 0 ? (
         <li className="flex flex-col items-center gap-2 p-8 text-center">
           <Wallet aria-hidden className="size-6 text-fg-muted" />
           <p className="text-base leading-6 font-semibold">
@@ -159,34 +231,49 @@ export function ToPayBox({
           </p>
         </li>
       ) : (
-        rows.map((c) => (
-          <MoneyRow
-            key={`${c.kind}-${c.id}`}
-            title={c.name}
-            label={<DueLabel dueOn={c.dueOn} today={today} />}
-            meta={chargeMeta(c)}
-            amount={money(c.amountCents - c.paidCents)}
-            menu={c.kind === "fee" ? menu?.(c) : undefined}
-          />
-        ))
+        <>
+          {rows.map((c) => (
+            <MoneyRow
+              key={`${c.kind}-${c.id}`}
+              title={c.name}
+              label={<DueLabel dueOn={c.dueOn} today={today} />}
+              meta={chargeMeta(c)}
+              amount={money(c.amountCents - c.paidCents)}
+              menu={c.kind === "fee" ? menu?.(c) : undefined}
+            />
+          ))}
+          {others.map((r) => (
+            <MoneyRow
+              key={r.key}
+              title={r.title}
+              meta={r.meta}
+              amount={money(r.amountCents)}
+              href={r.href}
+            />
+          ))}
+        </>
       )}
-      {rows.length > 1 && (
+      {count > 1 && (
         <li className="flex min-h-11 items-center border-t border-border-muted bg-canvas-subtle px-4 py-3 font-semibold">
           <span className="flex-1">Total</span>
-          <span className="tabular-nums">{money(account.owedCents)}</span>
+          <span className="tabular-nums">{total}</span>
         </li>
       )}
     </MoneyBox>
   );
 }
 
-type Entry =
-  | { at: string; order: number; charge: Charge }
-  | { at: string; order: number; payment: Payment }
-  | { at: string; order: number; change: DuesChange };
+type Entry = { at: string; order: number; row: ReactNode };
+
+const newestFirst = (a: Entry, b: Entry) =>
+  b.at.localeCompare(a.at) || b.order - a.order;
+const oldestFirst = (a: Entry, b: Entry) =>
+  a.at.localeCompare(b.at) || a.order - b.order;
 
 /**
- * Dues, fees, payments and changes to dues from `from` on, newest first.
+ * This term's and last term's charges (from `from` on), newest first, each
+ * with the changes and payments toward it under it, oldest first. A payment
+ * from before payments had a charge is a row of its own, by its date.
  * Officers (`officer`) also see who changed dues and the private note; the
  * `…Menu`s give them each row's "…".
  */
@@ -206,83 +293,114 @@ export function HistoryBox({
   paymentMenu?: (p: Payment) => ReactNode;
   changeMenu?: (c: DuesChange) => ReactNode;
 }) {
-  const entries: Entry[] = [
-    ...account.charges.map((charge) => ({
-      at: charge.addedOn,
+  const charges = new Set(account.charges.map(chargeKey));
+  const under = new Map<string, Entry[]>();
+  const top: Entry[] = [];
+  const add = (key: string, e: Entry) =>
+    under.set(key, [...(under.get(key) ?? []), e]);
+
+  for (const p of account.payments) {
+    const key = p.charge && chargeKey(p.charge);
+    const toward = key && charges.has(key) ? p.charge : null;
+    const meta = [
+      dayDate(p.paidOn),
+      p.recordedBy && `Recorded by ${p.recordedBy}`,
+      p.note,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const row = (
+      <MoneyRow
+        key={p.id}
+        title="Payment"
+        meta={meta}
+        amount={money(-p.amountCents)}
+        menu={paymentMenu?.(p)}
+        indent={Boolean(toward)}
+        aria-label={
+          toward
+            ? `Payment toward ${toward.name}, ${dayDate(p.paidOn)}, ${money(-p.amountCents)}`
+            : undefined
+        }
+      />
+    );
+    const at = p.paidOn + p.recordedAt.toISOString();
+    if (key && toward) add(key, { at, order: 1, row });
+    else if (p.paidOn >= from) top.push({ at, order: 1, row });
+  }
+  for (const c of account.changes) {
+    add(chargeKey({ kind: "dues", id: c.termId }), {
+      at: c.changedOn,
       order: 0,
-      charge,
-    })),
-    ...account.payments.map((payment) => ({
-      at: payment.paidOn,
-      order: 1,
-      payment,
-    })),
-    ...account.changes.map((change) => ({
-      at: change.changedOn,
-      order: 2,
-      change,
-    })),
-  ]
-    .filter((e) => e.at >= from)
-    .sort((a, b) => b.at.localeCompare(a.at) || b.order - a.order);
+      row: (
+        <MoneyRow
+          key={`change-${c.termId}`}
+          title="Dues changed"
+          meta={[
+            dayDate(c.changedOn),
+            officer && c.by && `By ${c.by}`,
+            `${money(c.fromCents)} to ${money(c.toCents)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          amount={money(c.toCents - c.fromCents)}
+          below={
+            c.note && (
+              <span className={cn("mt-1 flex items-start gap-1", TYPE.small)}>
+                <Lock
+                  role="img"
+                  aria-label="Note, seen only by money officers"
+                  className="mt-0.5 size-3.5 shrink-0 text-fg-muted"
+                />
+                {c.note}
+              </span>
+            )
+          }
+          menu={changeMenu?.(c)}
+          indent
+        />
+      ),
+    });
+  }
+  for (const c of account.charges) {
+    // Dues of $0 are nothing owed, so they're no entry.
+    if ((c.usualCents ?? c.amountCents) === 0) continue;
+    const key = chargeKey(c);
+    const rows = (under.get(key) ?? []).sort(oldestFirst);
+    // A charge from before `from` still shows while something under it is
+    // recent, so a payment toward it is never hidden.
+    if (c.addedOn < from && !rows.some((r) => r.at >= from)) continue;
+    top.push({
+      at: c.addedOn,
+      order: 0,
+      row: (
+        <MoneyRow
+          key={key}
+          title={c.name}
+          label={
+            c.amountCents > 0 && c.paidCents >= c.amountCents ? (
+              <StatusLabel variant="success">Paid</StatusLabel>
+            ) : undefined
+          }
+          meta={[
+            dayDate(c.addedOn),
+            c.accountType,
+            c.kind === "late-fee" && c.forDues && `For ${c.forDues}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          amount={money(c.usualCents ?? c.amountCents)}
+          menu={c.kind === "fee" ? feeMenu?.(c) : undefined}
+          rows={rows.length ? rows.map((r) => r.row) : undefined}
+        />
+      ),
+    });
+  }
+  top.sort(newestFirst);
   return (
     <MoneyBox title="History">
-      {entries.length === 0 && (
-        <MutedRow>Nothing yet this term or last.</MutedRow>
-      )}
-      {entries.map((e) =>
-        "change" in e ? (
-          <MoneyRow
-            key={`change-${e.change.termId}`}
-            title={`${e.change.name} changed`}
-            meta={[
-              dayDate(e.change.changedOn),
-              officer && e.change.by && `By ${e.change.by}`,
-              `${money(e.change.fromCents)} to ${money(e.change.toCents)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            amount={money(e.change.toCents - e.change.fromCents)}
-            below={
-              e.change.note && (
-                <span className={cn("mt-1 flex items-start gap-1", TYPE.small)}>
-                  <Lock
-                    role="img"
-                    aria-label="Note, seen only by money officers"
-                    className="mt-0.5 size-3.5 shrink-0 text-fg-muted"
-                  />
-                  {e.change.note}
-                </span>
-              )
-            }
-            menu={changeMenu?.(e.change)}
-          />
-        ) : "charge" in e ? (
-          <MoneyRow
-            key={`${e.charge.kind}-${e.charge.id}`}
-            title={e.charge.name}
-            meta={[dayDate(e.charge.addedOn), e.charge.accountType]
-              .filter(Boolean)
-              .join(" · ")}
-            amount={money(e.charge.usualCents ?? e.charge.amountCents)}
-            menu={e.charge.kind === "fee" ? feeMenu?.(e.charge) : undefined}
-          />
-        ) : (
-          <MoneyRow
-            key={e.payment.id}
-            title="Payment"
-            meta={[
-              dayDate(e.payment.paidOn),
-              e.payment.recordedBy && `Recorded by ${e.payment.recordedBy}`,
-              e.payment.note,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            amount={money(-e.payment.amountCents)}
-            menu={paymentMenu?.(e.payment)}
-          />
-        ),
-      )}
+      {top.length === 0 && <MutedRow>Nothing yet this term or last.</MutedRow>}
+      {top.map((e) => e.row)}
     </MoneyBox>
   );
 }

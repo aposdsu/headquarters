@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-field";
@@ -20,6 +21,15 @@ import { Confirm, DateInput, FAILED, refusals, WIDE } from "./dialogs";
 
 const DIRECTION_ERROR = "Choose money in or money out.";
 const NEW = "\u0000new";
+const NONE = "\u0000none";
+
+/** A budget money out can be spent from. */
+export type BudgetOption = {
+  id: string;
+  name: string;
+  cents: number;
+  spentCents: number;
+};
 
 export type LedgerEntryRow = {
   id: string;
@@ -28,6 +38,7 @@ export type LedgerEntryRow = {
   date: string;
   category: string;
   note: string;
+  budgetId: string | null;
 };
 
 export function EntryDialog({
@@ -36,6 +47,8 @@ export function EntryDialog({
   categories,
   today,
   entry,
+  budgets = [],
+  spendingOn,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,9 +56,15 @@ export function EntryDialog({
   today: string;
   /** Editing: the entry. */
   entry?: LedgerEntryRow;
+  /** This term's budgets, and the one the entry is already against. */
+  budgets?: BudgetOption[];
+  /** Record spending: money out, from this budget. */
+  spendingOn?: string;
 }) {
   const start = () => ({
-    direction: (entry?.direction ?? "") as "in" | "out" | "",
+    direction: (entry?.direction ?? (spendingOn ? "out" : "")) as
+      "in" | "out" | "",
+    budgetId: entry?.budgetId ?? spendingOn ?? null,
     date: entry?.date ?? today,
     amount: entry ? moneyText(entry.amountCents) : "",
     category: entry?.category ?? "",
@@ -57,6 +76,16 @@ export function EntryDialog({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
+  const budget = budgets.find((b) => b.id === f.budgetId);
+  const typed = readMoney(f.amount);
+  // How far the budget would be over with this entry, counting it once.
+  const over =
+    f.direction === "out" && budget && typeof typed === "number"
+      ? budget.spentCents -
+        (entry?.budgetId === budget.id ? entry.amountCents : 0) +
+        typed -
+        budget.cents
+      : 0;
 
   function close() {
     onOpenChange(false);
@@ -86,6 +115,7 @@ export function EntryDialog({
         amount: f.amount,
         category: f.category.trim(),
         note: f.note.trim(),
+        budgetId: f.direction === "out" ? f.budgetId : null,
       };
       const result = await within15s(
         entry ? editEntry({ id: entry.id, ...input }) : addEntry(input),
@@ -250,6 +280,40 @@ export function EntryDialog({
                 />
               )}
             </Field>
+            {f.direction === "out" && budgets.length > 0 && (
+              <Field
+                id="entry-budget"
+                label="Budget"
+                optional
+                hint="Spending against a budget counts toward it."
+                error={errors.budgetId}
+              >
+                {(props) => (
+                  <>
+                    <Select
+                      {...props}
+                      value={f.budgetId ?? NONE}
+                      onChange={(v) => set({ budgetId: v === NONE ? null : v })}
+                      options={[
+                        { value: NONE, label: "No budget" },
+                        ...budgets.map((b) => ({ value: b.id, label: b.name })),
+                      ]}
+                      error={errors.budgetId}
+                    />
+                    {over > 0 && (
+                      <p className="mt-1 flex gap-1 text-sm text-attention-fg">
+                        <CircleAlert
+                          aria-hidden
+                          className="mt-px size-4 shrink-0"
+                        />
+                        This puts {budget!.name} {money(over)} over its{" "}
+                        {money(budget!.cents)} budget. You can still save it.
+                      </p>
+                    )}
+                  </>
+                )}
+              </Field>
+            )}
             {entry && (
               <div>
                 <Button
@@ -274,7 +338,8 @@ export function EntryDialog({
           onConfirm={() => void remove()}
         >
           {money(entry.amountCents)} {entry.direction}, {entry.category},{" "}
-          {dayDate(entry.date)}. It comes off the ledger.
+          {dayDate(entry.date)}. It comes off the ledger
+          {entry.budgetId ? " and its budget" : ""}.
         </Confirm>
       )}
     </>

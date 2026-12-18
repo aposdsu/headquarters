@@ -13,9 +13,11 @@ import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
 import { memberRecordsVisits } from "@/server/recording";
 import { getRequestAccess } from "@/server/request";
+import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
+import { getWaitlistSettings } from "@/server/waitlist";
 
 // Which Settings groups the signed-in member can open, with each one's
 // summary line. Groups added later go here, before Google connection, each
@@ -33,7 +35,9 @@ export type SettingsGroup = {
     | "account-types"
     | "profile-fields"
     | "check-in"
+    | "money"
     | "calendars"
+    | "events"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -50,7 +54,9 @@ export type SettingsGroup = {
     | "users"
     | "id-card"
     | "qr-code"
+    | "banknote"
     | "calendar-days"
+    | "calendar-check"
     | "link-2";
   summary: string;
   /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
@@ -202,6 +208,17 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
           "Turned off",
     });
   }
+  if ((on("dues") || on("store")) && can(access, "change-chapter-settings")) {
+    const venmo = await getVenmoAccount(db);
+    groups.push({
+      slug: "money",
+      section: "Chapter",
+      label: "Money",
+      href: "/settings/chapter/money",
+      icon: "banknote",
+      summary: venmo ? `Venmo ${venmo}` : "No Venmo account",
+    });
+  }
   if (on("month-calendar") && can(access, "manage-calendars")) {
     groups.push({
       slug: "calendars",
@@ -210,6 +227,17 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       href: "/settings/chapter/calendars",
       icon: "calendar-days",
       summary: plural(await db.$count(calendars), "calendar"),
+    });
+  }
+  if (on("waiting-list") && can(access, "change-chapter-settings")) {
+    const { askFirst } = await getWaitlistSettings(db);
+    groups.push({
+      slug: "events",
+      section: "Chapter",
+      label: "Events",
+      href: "/settings/chapter/events",
+      icon: "calendar-check",
+      summary: askFirst ? "Ask me first" : "Nothing extra turned on",
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

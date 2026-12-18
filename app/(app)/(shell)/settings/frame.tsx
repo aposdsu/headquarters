@@ -3,6 +3,7 @@
 import {
   Bell,
   Calendar,
+  CalendarCheck,
   CalendarDays,
   CalendarRange,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   Lock,
   PanelLeft,
   QrCode,
+  Banknote,
   Settings,
   Shield,
   Users,
@@ -38,11 +40,13 @@ const GROUP_ICONS = {
   "id-card": IdCard,
   "calendar-range": CalendarRange,
   "calendar-days": CalendarDays,
+  "calendar-check": CalendarCheck,
   bell: Bell,
   eye: Eye,
   image: ImageIcon,
   "key-round": KeyRound,
   "qr-code": QrCode,
+  banknote: Banknote,
 };
 
 /**
