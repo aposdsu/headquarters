@@ -387,7 +387,13 @@ async function world() {
   // of email schedules a bounce check, which reads Gmail's failure notices;
   // these tests are about who is told, not about bounces, so it does nothing.
   // Cancelling an event queues its own email, which is not what is read here.
+  // Moving one queues a notice for the people signed up, run for real (it makes
+  // their "event-moved" notifications) with its one email left unsent: the real
+  // sender reads GOOGLE_TOKEN_ENCRYPTION_KEY from the environment, which these
+  // tests give only to the fake Gmail's deps, and a reminder test reads the
+  // reminder emails alone.
   const real = jobsModule.handlers;
+  const changed = await load("@root/server/notifications/event-changed.ts");
   const handlers = {
     ...real,
     "notification-email": (
@@ -396,6 +402,9 @@ async function world() {
     "bounce-check": async () => {},
     [(await load("@root/server/email/event-cancelled.ts"))
       .EVENT_CANCELLED_KIND]: async () => {},
+    [changed.EVENT_CHANGED_KIND]: changed.sendEventChangedNotices(
+      async () => {},
+    ),
   };
 
   // -- what exists
