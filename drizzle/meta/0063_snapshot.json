@@ -1,5 +1,5 @@
 {
-  "id": "9503855b-24a5-43ae-935f-f4b6476266ad",
+  "id": "07ff3008-9c77-4a31-8942-55646d25a5e8",
   "prevId": "2887ad04-9c1b-43e7-87d8-03327872e5bc",
   "version": "7",
   "dialect": "postgresql",
@@ -1217,13 +1217,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "subscribed_public": {
-          "name": "subscribed_public",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "sync_token": {
           "name": "sync_token",
           "type": "text",
@@ -1706,7 +1699,7 @@
         },
         "dues_payments_one_charge": {
           "name": "dues_payments_one_charge",
-          "value": "num_nonnulls(\"dues_payments\".\"dues_term_id\", \"dues_payments\".\"fee_id\", \"dues_payments\".\"late_fee_term_id\") <= 1"
+          "value": "num_nonnulls(\"dues_payments\".\"dues_term_id\", \"dues_payments\".\"fee_id\", \"dues_payments\".\"late_fee_term_id\") = 1"
         }
       },
       "isRLSEnabled": false

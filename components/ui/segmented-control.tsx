@@ -66,6 +66,7 @@ export function SegmentedControl<V extends string>({
   options,
   onChange,
   fill = false,
+  disabled = false,
   ...field
 }: Partial<FieldControlProps> & {
   /** The group's accessible name, usually its field's label. */
@@ -75,10 +76,13 @@ export function SegmentedControl<V extends string>({
   onChange: (value: V) => void;
   /** Fills its container at every size, as in a dialog. */
   fill?: boolean;
+  /** Shows the choice without letting it change. */
+  disabled?: boolean;
 }) {
   return (
     <RadioGroup.Root
       {...field}
+      disabled={disabled}
       aria-label={label}
       value={value}
       onValueChange={(v) => onChange(v as V)}

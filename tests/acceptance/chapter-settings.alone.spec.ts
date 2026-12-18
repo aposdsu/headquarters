@@ -1,0 +1,322 @@
+import type { Locator, Page } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { checkAccessibility, test, expect } from "../support/test";
+import { getDb } from "../../server/db/index.ts";
+import { groups, positionHolders, positions } from "../../server/db/schema.ts";
+import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
+import {
+  holdSetupState,
+  savedPosition,
+  setPositions,
+} from "./setup-checklist-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+
+// Settings, Chapter, "Treasurer and President" (/settings/chapter/positions),
+// and the confirmation the setup step shares with it once setup is finished.
+//
+// SHARED STATE: the two positions are one setting for the whole chapter, so
+// each test holds the setup lock, chooses positions of its own (with holders of
+// its own, so the confirmation names only them) and puts back what was there.
+
+needsDatabase();
+
+const ADDRESS = "/settings/chapter/positions";
+
+type Office = { id: string; name: string; holder: string | null };
+
+let release: (() => Promise<void>) | undefined;
+let restore: (() => Promise<void>) | undefined;
+let groupId: string | undefined;
+
+test.beforeEach(async ({}, testInfo) => {
+  if (!process.env.DATABASE_URL) return;
+  release = await holdSetupState(testInfo);
+});
+test.afterEach(async () => {
+  try {
+    await restore?.();
+    if (groupId) {
+      const { $client } = getDb();
+      await $client.query(
+        "delete from position_holders where position_id in (select id from positions where group_id = $1)",
+        [groupId],
+      );
+      await $client.query("delete from positions where group_id = $1", [
+        groupId,
+      ]);
+      await $client.query("delete from groups where id = $1", [groupId]);
+    }
+  } finally {
+    await release?.();
+    restore = release = groupId = undefined;
+  }
+});
+
+/** A group of this test's own, and a maker of positions in it. */
+async function offices() {
+  const db = getDb();
+  const [group] = await db
+    .insert(groups)
+    .values({ name: `Offices ${tag()}` })
+    .returning({ id: groups.id });
+  groupId = group!.id;
+  return async (title: string, held = true): Promise<Office> => {
+    const t = tag();
+    const name = `${title} ${t}`;
+    const [position] = await db
+      .insert(positions)
+      .values({ groupId: group!.id, name })
+      .returning({ id: positions.id });
+    if (!held) return { id: position!.id, name, holder: null };
+    const member = await makeMember({ lastName: `${title}${t}` });
+    await db.insert(positionHolders).values({
+      positionId: position!.id,
+      memberId: member.id,
+      termId: THIS_TERM,
+    });
+    return { id: position!.id, name, holder: `Pat ${title}${t}` };
+  };
+}
+
+const select = (page: Page, label: "Treasurer" | "President") =>
+  page.getByRole("combobox", { name: new RegExp(`^${label}`) });
+
+const picked = (page: Page, label: "Treasurer" | "President") =>
+  select(page, label).locator("option:checked");
+
+const dialog = (page: Page) =>
+  page.getByRole("dialog").or(page.getByRole("alertdialog")).first();
+
+/** Clicks once it's there, so a missing control fails fast. */
+async function press(target: Locator) {
+  await expect(target).toBeVisible();
+  await click(target);
+}
+
+const save = (page: Page) =>
+  press(
+    page
+      .getByRole("button", { name: "Save changes" })
+      .filter({ visible: true })
+      .first(),
+  );
+
+const confirmSave = (page: Page) =>
+  press(dialog(page).getByRole("button", { name: "Save changes" }));
+
+const saved = (page: Page) => page.getByText("Saved.", { exact: true }).first();
+
+const EXPLANATION =
+  "The Treasurer and the President see every budget, and the President can change who sees each one.";
+
+test("Confirm a chapter already set up chooses its President in Settings, after seeing who starts seeing every budget", async ({
+  context,
+  page,
+}, testInfo) => {
+  const office = await offices();
+  const treasurer = await office("Purser");
+  const chief = await office("Chief");
+  restore = await setPositions(treasurer.id, null);
+  await signIn(context, SEEDED.admin);
+
+  await page.goto("/settings");
+  const group = main(page)
+    .getByRole("link", { name: /Treasurer and President/ })
+    .filter({ visible: true })
+    .first();
+  await expect(group).toBeVisible();
+  if (isPhone(page)) {
+    await expect(group).toContainText(
+      `${treasurer.name} · No President chosen`,
+    );
+  }
+
+  await page.goto(ADDRESS);
+  await expect(picked(page, "Treasurer")).toHaveText(treasurer.name);
+  await expect(picked(page, "President")).toHaveText("Not chosen");
+  await expect(select(page, "President").locator("option").first()).toHaveText(
+    "Not chosen",
+  );
+  for (const text of [
+    "The executive board is marked on its group, in Groups and positions.",
+    "Whoever holds it this term is who members pay, and sees every budget.",
+    "Whoever holds it this term sees every budget and can change who sees each one.",
+    "These choices decide who sees every budget and who What I owe tells members to pay. A position keeps any permissions it was given. Change those in Permissions.",
+  ]) {
+    await expect(main(page)).toContainText(text);
+  }
+  await expect(
+    main(page).getByRole("link", { name: "Permissions", exact: true }),
+  ).toHaveAttribute("href", /^\/permissions/);
+  await expect(
+    main(page).getByRole("link", { name: "Groups and positions" }),
+  ).toHaveAttribute("href", "/groups");
+  await shot(page, testInfo, "treasurer-and-president");
+
+  await select(page, "President").selectOption(chief.id);
+  await save(page);
+  const confirm = dialog(page);
+  await expect(confirm).toContainText("Change the President?");
+  await expect(confirm).toContainText(EXPLANATION);
+  await expect(confirm).toContainText(
+    `${chief.holder} starts seeing every budget`,
+  );
+  await expect(confirm).not.toContainText(treasurer.holder!);
+  await checkAccessibility(page);
+  await shot(page, testInfo, "change-the-president");
+  await press(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(confirm).toBeHidden();
+  expect(await savedPosition("presidentPositionId")).toBeNull();
+
+  await save(page);
+  await confirmSave(page);
+  await expect(saved(page)).toBeVisible();
+  expect(await savedPosition("presidentPositionId")).toBe(chief.id);
+  expect(await savedPosition("treasurerPositionId")).toBe(treasurer.id);
+  await page.reload();
+  await expect(picked(page, "President")).toHaveText(chief.name);
+
+  // Choosing "Not chosen" clears it.
+  await select(page, "President").selectOption({ label: "Not chosen" });
+  await save(page);
+  await expect(dialog(page)).toContainText(
+    `${chief.holder} stops seeing every budget`,
+  );
+  await confirmSave(page);
+  await expect.poll(() => savedPosition("presidentPositionId")).toBeNull();
+});
+
+test("Confirm changing who sees every budget lists those losing it first, and saves without asking when nobody gains or loses it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const office = await offices();
+  const treasurer = await office("Purser");
+  const chief = await office("Chief");
+  const nextTreasurer = await office("Bursar");
+  const nextChief = await office("Head");
+  const vacant = await office("Vacant", false);
+  const alsoVacant = await office("Empty", false);
+  restore = await setPositions(treasurer.id, chief.id);
+  await signIn(context, SEEDED.admin);
+  await page.goto(ADDRESS);
+  await expect(select(page, "Treasurer")).toBeVisible();
+
+  await select(page, "Treasurer").selectOption(nextTreasurer.id);
+  await save(page);
+  await expect(dialog(page)).toContainText("Change the Treasurer?");
+  await press(dialog(page).getByRole("button", { name: "Cancel" }));
+
+  await select(page, "President").selectOption(nextChief.id);
+  await save(page);
+  const confirm = dialog(page);
+  await expect(confirm).toContainText("Change the Treasurer and President?");
+  const losing = [treasurer, chief].map(
+    (o) => `${o.holder} stops seeing every budget`,
+  );
+  const gaining = [nextTreasurer, nextChief].map(
+    (o) => `${o.holder} starts seeing every budget`,
+  );
+  for (const row of [...losing, ...gaining]) {
+    await expect(confirm).toContainText(row);
+  }
+  const text = (await confirm.textContent())!;
+  expect(Math.max(...losing.map((r) => text.indexOf(r)))).toBeLessThan(
+    Math.min(...gaining.map((r) => text.indexOf(r))),
+  );
+  await shot(page, testInfo, "change-both");
+  await confirmSave(page);
+  await expect(saved(page)).toBeVisible();
+  expect(await savedPosition("treasurerPositionId")).toBe(nextTreasurer.id);
+  expect(await savedPosition("presidentPositionId")).toBe(nextChief.id);
+
+  // Positions nobody holds, one swapped for another: nothing to ask about. The
+  // way back from the first call still restores what the chapter had.
+  await setPositions(vacant.id, null);
+  await page.goto(ADDRESS);
+  await select(page, "Treasurer").selectOption(alsoVacant.id);
+  await select(page, "President").selectOption(vacant.id);
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  await expect(dialog(page)).toBeHidden();
+  expect(await savedPosition("treasurerPositionId")).toBe(alsoVacant.id);
+  expect(await savedPosition("presidentPositionId")).toBe(vacant.id);
+});
+
+test("Confirm with no Treasurer chosen the page and Settings say so, and saving asks for a position", async ({
+  context,
+  page,
+}, testInfo) => {
+  const office = await offices();
+  const treasurer = await office("Purser", false);
+  restore = await setPositions(null, null);
+  await signIn(context, SEEDED.admin);
+
+  await page.goto("/settings");
+  const group = main(page)
+    .getByRole("link", { name: /Treasurer and President/ })
+    .filter({ visible: true })
+    .first();
+  await expect(group).toBeVisible();
+  if (isPhone(page)) await expect(group).toContainText("No Treasurer chosen");
+
+  await page.goto(ADDRESS);
+  await expect(main(page)).toContainText("No position is the Treasurer.");
+  await expect(main(page)).toContainText(
+    "Choose one so What I owe tells members who to pay.",
+  );
+  await expect(picked(page, "Treasurer")).toHaveText("Choose a position");
+  await save(page);
+  await expect(
+    main(page).getByText("Choose a position.", { exact: true }),
+  ).toBeVisible();
+  await shot(page, testInfo, "no-treasurer-chosen");
+  expect(await savedPosition("treasurerPositionId")).toBeNull();
+
+  await select(page, "Treasurer").selectOption(treasurer.id);
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  expect(await savedPosition("treasurerPositionId")).toBe(treasurer.id);
+});
+
+test("Confirm the Treasurer and President group is refused to someone who can't change permissions", async ({
+  context,
+  page,
+}) => {
+  for (const email of [SEEDED.plain, SEEDED.treasurer]) {
+    await context.clearCookies();
+    await signIn(context, email);
+    await page.goto(ADDRESS);
+    await expect(
+      page.getByText(/don.t have permission/i).first(),
+      `${ADDRESS} refuses ${email}`,
+    ).toBeVisible();
+    await expect(select(page, "President")).toHaveCount(0);
+  }
+});
+
+test("Confirm once setup is finished, the setup step's Save asks before changing who sees every budget", async ({
+  context,
+  page,
+}, testInfo) => {
+  const office = await offices();
+  const treasurer = await office("Purser");
+  const chief = await office("Chief");
+  restore = await setPositions(treasurer.id, null);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup/leaders");
+  await expect(select(page, "President")).toBeVisible();
+
+  await select(page, "President").selectOption(chief.id);
+  await press(page.getByRole("button", { name: "Save", exact: true }));
+  const confirm = dialog(page);
+  await expect(confirm).toContainText("Change the President?");
+  await expect(confirm).toContainText(EXPLANATION);
+  await expect(confirm).toContainText(
+    `${chief.holder} starts seeing every budget`,
+  );
+  await shot(page, testInfo, "setup-change-the-president");
+  expect(await savedPosition("presidentPositionId")).toBeNull();
+  await confirmSave(page);
+  await expect.poll(() => savedPosition("presidentPositionId")).toBe(chief.id);
+});

@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  Briefcase,
   Calendar,
   CalendarCheck,
   CalendarDays,
@@ -47,6 +48,7 @@ const GROUP_ICONS = {
   "key-round": KeyRound,
   "qr-code": QrCode,
   banknote: Banknote,
+  briefcase: Briefcase,
 };
 
 /**
@@ -231,7 +233,7 @@ export function SettingsList({
                           g.tone === "danger"
                             ? "font-semibold text-danger-fg"
                             : g.tone === "attention"
-                              ? "text-attention-subtle-fg"
+                              ? "font-semibold text-attention-subtle-fg"
                               : "text-fg-muted",
                         )}
                       >

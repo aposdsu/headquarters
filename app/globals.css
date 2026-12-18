@@ -453,6 +453,31 @@ body {
   border-top: 1px solid var(--border-muted);
 }
 
+/* The help page: a section reached from "On this page" or from another page's
+   link stops clear of the app bar, and on phones "On this page" is a box of
+   44px link rows, so neighbouring links never overlap under a finger. */
+.help-text h2 {
+  scroll-margin-top: 72px;
+}
+@media (max-width: 767px) {
+  .help-text > ul:first-of-type {
+    padding-left: 0;
+    list-style: none;
+    border: 1px solid var(--border-default);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .help-text > ul:first-of-type li + li {
+    border-top: 1px solid var(--border-muted);
+  }
+  .help-text > ul:first-of-type a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 16px;
+  }
+}
+
 /* Small type in fg-muted: phone 13/18, tablet 14/20, desktop 12/18. */
 .reading-small {
   color: var(--fg-muted);

@@ -2,6 +2,7 @@ import { Pencil, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
+import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
     taskFrom(db, task),
     getChapterSettings(db),
   ]);
+  const auto = task.how === "dues";
   const state = forMe ? taskState(task, done, today) : null;
   const label = state && STATE_LABEL[state];
 
@@ -63,13 +65,15 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         <Users aria-hidden />
         Who&rsquo;s done
       </Link>
-      <Link
-        href={`/tasks/${task.id}/edit`}
-        className={buttonClass("default", "control", sideButton)}
-      >
-        <Pencil aria-hidden />
-        Edit task
-      </Link>
+      {!auto && (
+        <Link
+          href={`/tasks/${task.id}/edit`}
+          className={buttonClass("default", "control", sideButton)}
+        >
+          <Pencil aria-hidden />
+          Edit task
+        </Link>
+      )}
     </div>
   );
 
@@ -88,7 +92,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
               Due {taskDay(task.dueOn)}
               {from && ` · From ${from}`}
             </p>
-            {state === "done" && done && (
+            {state === "done" && done && !auto && (
               <p className={cn("text-fg-muted", TYPE.small)}>
                 You marked it done on {doneDay(done, timeZone)}.
               </p>
@@ -103,17 +107,31 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         }
         side={
           <>
-            {state && state !== "closed" && (
+            {state && state !== "closed" && !auto && (
               <MarkDone id={task.id} done={state === "done"} />
             )}
             {officer}
           </>
         }
         main={
-          task.instructions && (
-            <p className={cn("max-w-[720px] whitespace-pre-line", TYPE.body)}>
-              {task.instructions}
-            </p>
+          auto && state && state !== "closed" ? (
+            <Flash
+              variant="info"
+              action={
+                <Link href="/owe" className="text-link">
+                  What I owe
+                </Link>
+              }
+            >
+              This ticks itself off when the Treasurer records your dues in full
+              or changes them to $0.00.
+            </Flash>
+          ) : (
+            task.instructions && (
+              <p className={cn("max-w-[720px] whitespace-pre-line", TYPE.body)}>
+                {task.instructions}
+              </p>
+            )
           )
         }
       />

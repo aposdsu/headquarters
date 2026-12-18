@@ -271,6 +271,19 @@ const ROWS = [
     feature: "events",
     permission: "create-events",
   },
+  {
+    id: "event-to-approve",
+    group: "officers",
+    label: "A closed event is waiting for your approval",
+    push: true,
+    email: false,
+    happenings: ["event-to-approve"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "closed events waiting for your approval",
+    feature: "events",
+    // Also shown to anyone who organises an event.
+    permission: "close-events",
+  },
 ] as const satisfies readonly Row[];
 
 export type SettingKind = (typeof ROWS)[number]["id"];
