@@ -19,8 +19,6 @@ import {
   shot,
 } from "./shell-helpers";
 import { makeMember } from "./roster-helpers";
-// The photo's size depends on the upload settings, which every spec shares.
-import { test as uploadTest } from "./upload-settings-helpers";
 
 // Check-in, screens: the event form's two check-in fields, /events/{id}/check-in
 // (the organiser's screen), the member's "Check in" sheet on the event page and
@@ -899,76 +897,73 @@ async function cameraPhoto(page: Page) {
   };
 }
 
-uploadTest(
-  "Confirm a member too far to check in by scanning sends a photo that is made small first, is checked in, and the organiser sees it to review",
-  async ({ browser }, testInfo) => {
-    const ev = await OPEN();
-    const org = await organiserScreen(browser, ev);
-    const m = await memberIn(browser, FAR, `Photo${ev.t}`, ev);
-    try {
-      await m.page.goto(await currentPath(org.page));
-      await click(m.page.getByRole("button", { name: "Share my location" }));
-      await click(control(m.page, "Send a photo instead"));
-      await expect(m.page).toHaveURL(new RegExp(`/check-in/${ev.id}/photo$`));
-      await expect(
-        m.page.getByRole("heading", { name: "Check in with a photo" }),
-      ).toBeVisible();
-      await expect(
-        m.page.getByText(
-          "Take a photo that shows you're there, like the place or the group. The organiser reviews it, and it's deleted when the event closes.",
-        ),
-      ).toBeVisible();
-      await expect(
-        m.page.getByText(isPhone(m.page) ? "Take a photo" : "Choose a photo", {
-          exact: true,
-        }),
-      ).toBeVisible();
-      const input = m.page.locator('input[type="file"]');
-      await expect(input).toHaveAttribute("accept", "image/*");
-      await expect(input).toHaveAttribute("capture", "environment");
+test("Confirm a member too far to check in by scanning sends a photo that is made small first, is checked in, and the organiser sees it to review", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  const m = await memberIn(browser, FAR, `Photo${ev.t}`, ev);
+  try {
+    await m.page.goto(await currentPath(org.page));
+    await click(m.page.getByRole("button", { name: "Share my location" }));
+    await click(control(m.page, "Send a photo instead"));
+    await expect(m.page).toHaveURL(new RegExp(`/check-in/${ev.id}/photo$`));
+    await expect(
+      m.page.getByRole("heading", { name: "Check in with a photo" }),
+    ).toBeVisible();
+    await expect(
+      m.page.getByText(
+        "Take a photo that shows you're there, like the place or the group. The organiser reviews it, and it's deleted when the event closes.",
+      ),
+    ).toBeVisible();
+    await expect(
+      m.page.getByText(isPhone(m.page) ? "Take a photo" : "Choose a photo", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    const input = m.page.locator('input[type="file"]');
+    await expect(input).toHaveAttribute("accept", "image/*");
+    await expect(input).toHaveAttribute("capture", "environment");
 
-      // The browser sends the file straight to the fake storage.
-      const keys: string[] = [];
-      m.page.on("request", (request) => {
-        const url = new URL(request.url());
-        if (url.origin !== r2URL || request.method() !== "PUT") return;
-        keys.push(
-          decodeURIComponent(url.pathname.split("/").slice(2).join("/")),
-        );
-      });
-      const original = await cameraPhoto(m.page);
-      await input.setInputFiles(original);
-      await click(m.page.getByRole("button", { name: "Send photo" }));
-      await expect(
-        m.page.getByRole("heading", { name: "Photo sent" }),
-      ).toBeVisible();
-      await expect(
-        m.page.getByText("The organiser reviews it when they close the event."),
-      ).toBeVisible();
-      await shot(m.page, testInfo, "photo-sent");
+    // The browser sends the file straight to the fake storage.
+    const keys: string[] = [];
+    m.page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.origin !== r2URL || request.method() !== "PUT") return;
+      keys.push(decodeURIComponent(url.pathname.split("/").slice(2).join("/")));
+    });
+    const original = await cameraPhoto(m.page);
+    await input.setInputFiles(original);
+    await click(m.page.getByRole("button", { name: "Send photo" }));
+    await expect(
+      m.page.getByRole("heading", { name: "Photo sent" }),
+    ).toBeVisible();
+    await expect(
+      m.page.getByText("The organiser reviews it when they close the event."),
+    ).toBeVisible();
+    await shot(m.page, testInfo, "photo-sent");
 
-      expect(keys).toHaveLength(1);
-      const stored = await fetch(
-        `${r2URL}/__fake/object/${encodeURIComponent(keys[0]!)}`,
-      );
-      const bytes = Buffer.from(await stored.arrayBuffer());
-      expect(bytes.length).toBeLessThan(original.buffer.length);
-      const longestSide = await m.page.evaluate(async (b64) => {
-        const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-        const bitmap = await createImageBitmap(new Blob([raw]));
-        return Math.max(bitmap.width, bitmap.height);
-      }, bytes.toString("base64"));
-      expect(longestSide).toBe(1600);
+    expect(keys).toHaveLength(1);
+    const stored = await fetch(
+      `${r2URL}/__fake/object/${encodeURIComponent(keys[0]!)}`,
+    );
+    const bytes = Buffer.from(await stored.arrayBuffer());
+    expect(bytes.length).toBeLessThan(original.buffer.length);
+    const longestSide = await m.page.evaluate(async (b64) => {
+      const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([raw]));
+      return Math.max(bitmap.width, bitmap.height);
+    }, bytes.toString("base64"));
+    expect(longestSide).toBe(1280);
 
-      const row = MAIN(org.page)
-        .getByRole("listitem")
-        .filter({ hasText: `Photo${ev.t}` });
-      await expect(row).toContainText("Sent a photo", { timeout: 15_000 });
-      await expect(row).toContainText("To review");
-      await shot(org.page, testInfo, "photo-to-review");
-    } finally {
-      await m.context.close();
-      await org.context.close();
-    }
-  },
-);
+    const row = MAIN(org.page)
+      .getByRole("listitem")
+      .filter({ hasText: `Photo${ev.t}` });
+    await expect(row).toContainText("Sent a photo", { timeout: 15_000 });
+    await expect(row).toContainText("To review");
+    await shot(org.page, testInfo, "photo-to-review");
+  } finally {
+    await m.context.close();
+    await org.context.close();
+  }
+});
