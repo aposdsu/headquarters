@@ -43,6 +43,8 @@ export default async function EventSettingsPage() {
         hold: formatDuration(Math.round(holdHours * 60)),
         start: minutesOf(waking.start),
         end: minutesOf(waking.end),
+        chairsCanEditEvents: settings.chairsCanEditEvents,
+        cancelAfterStart: settings.cancelAfterStart,
         closeNeedsApproval: settings.closeNeedsApproval,
         chairCredit: settings.chairCredit,
         closeTaskTo: settings.closeTaskTo,

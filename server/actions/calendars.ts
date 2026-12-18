@@ -45,13 +45,23 @@ import {
   events,
   eventSignUps,
   groups,
+  members,
+  positions,
+  roles,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { canEditCalendar, loadAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
 import { listRequirements } from "../requirements.ts";
 import { termIncludingToday } from "../terms.ts";
 import { audienceChoice } from "./announcements.ts";
-import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
+import {
+  defineAction,
+  defineRead,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+} from "./define.ts";
 
 // Chapter calendars that aren't a requirement's, such as a meetings
 // calendar, and who can see each one. A requirement's own calendar comes and
@@ -521,6 +531,109 @@ export const deleteCalendar = defineAction({
     return { id: calendar.id, name: calendar.name };
   },
   audit: audit("Deleted a calendar"),
+});
+
+/** One role, position, group or member. */
+const editor = z
+  .strictObject({
+    roleId: z.uuid().optional(),
+    positionId: z.uuid().optional(),
+    groupId: z.uuid().optional(),
+    memberId: z.uuid().optional(),
+  })
+  .refine((e) => Object.values(e).filter(Boolean).length === 1);
+
+/**
+ * Who can create, change, cancel and delete a calendar's events, and choose
+ * its editors, like sharing a Google calendar: positions, groups, roles and
+ * single members. Replaces its editors. Only its editors and whoever has Edit
+ * all calendars may change them, and a subscribed calendar has none, since
+ * its events come from Google.
+ */
+export const setCalendarEditors = defineAction({
+  name: "calendars.set-editors",
+  input: z.object({
+    calendarId: z.uuid(),
+    editors: z.array(editor).max(200),
+  }),
+  // Edit access to the calendar, checked in `run`.
+  permission: "any-member",
+  feature: "events",
+  run: async ({ tx, actor, input }): Promise<Saved> => {
+    const [calendar] = await tx
+      .select({
+        id: calendars.id,
+        name: calendars.name,
+        subscribedGoogleId: calendars.subscribedGoogleId,
+      })
+      .from(calendars)
+      .where(eq(calendars.id, input.calendarId))
+      .for("update");
+    if (!calendar) throw new NotFound("That calendar");
+    if (!canEditCalendar(await loadAccess(tx, actor.memberId), calendar.id)) {
+      throw new Forbidden();
+    }
+    if (calendar.subscribedGoogleId) {
+      throw new InvalidInput(
+        "editors",
+        "Its events come from Google, so nobody edits them in HQ.",
+      );
+    }
+    const rows = [
+      ...new Map(
+        input.editors.map((e) => [JSON.stringify(e), e] as const),
+      ).values(),
+    ];
+    const ids = (key: "roleId" | "positionId" | "groupId" | "memberId") =>
+      rows.flatMap((r) => r[key] ?? []);
+    const [roleIds, positionIds, groupIds, memberIds] = [
+      ids("roleId"),
+      ids("positionId"),
+      ids("groupId"),
+      ids("memberId"),
+    ];
+    const found = await Promise.all([
+      roleIds.length ? tx.$count(roles, inArray(roles.id, roleIds)) : 0,
+      positionIds.length
+        ? tx.$count(
+            positions,
+            and(
+              inArray(positions.id, positionIds),
+              isNull(positions.deletedAt),
+            ),
+          )
+        : 0,
+      groupIds.length
+        ? tx.$count(
+            groups,
+            and(inArray(groups.id, groupIds), isNull(groups.deletedAt)),
+          )
+        : 0,
+      memberIds.length
+        ? tx.$count(
+            members,
+            and(inArray(members.id, memberIds), isNull(members.removedAt)),
+          )
+        : 0,
+    ]);
+    if (
+      found.reduce((a, b) => a + b, 0) !==
+      roleIds.length + positionIds.length + groupIds.length + memberIds.length
+    ) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("editors", "Some of them aren't in HQ anymore.");
+    }
+    await tx
+      .delete(calendarEditors)
+      .where(eq(calendarEditors.calendarId, calendar.id));
+    if (rows.length) {
+      await tx
+        .insert(calendarEditors)
+        .values(rows.map((r) => ({ calendarId: calendar.id, ...r })));
+    }
+    return { id: calendar.id, name: calendar.name };
+  },
+  audit: audit("Changed who can edit a calendar"),
 });
 
 // Subscribed calendars: Google calendars someone else owns, which HQ only reads.

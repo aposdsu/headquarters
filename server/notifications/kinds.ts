@@ -39,7 +39,7 @@ type Row = {
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
-    | "create-events"
+    | "edit-all-calendars"
     | "approve-form-answers"
     | "manage-shared-files"
     | "close-events"
@@ -269,7 +269,7 @@ const ROWS = [
     happenings: ["event-suggested"],
     about: "suggested events",
     feature: "events",
-    permission: "create-events",
+    permission: "edit-all-calendars",
   },
   {
     id: "event-to-approve",

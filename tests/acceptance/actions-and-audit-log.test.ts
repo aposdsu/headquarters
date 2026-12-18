@@ -175,7 +175,7 @@ describe("Permission", () => {
     const { renameGroup } = await load("@root/server/actions/groups.ts");
     const plain = await w.member();
     const otherPermission = await w.grantedOnly(
-      "create-events",
+      "edit-all-calendars",
       w.terms.current.id,
     );
 

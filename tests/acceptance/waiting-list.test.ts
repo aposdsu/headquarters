@@ -135,7 +135,7 @@ async function world() {
       { name: "Service", kind: "hours" },
     )
   ).data.id as string;
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const actor = { memberId: creator.id };
 
   const base = (over: Record<string, unknown> = {}) => ({

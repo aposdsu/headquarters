@@ -9,6 +9,7 @@ import {
   describeCalendarDelete,
   findSubscribedCalendar,
   readCalendarNow,
+  setCalendarEditors,
   subscribeCalendar,
   unsubscribeCalendar,
   updateCalendar,
@@ -33,6 +34,8 @@ export const changeCalendar = async (input: unknown) =>
   run(updateCalendar, input);
 export const removeCalendar = async (input: unknown) =>
   run(deleteCalendar, input);
+export const changeEditors = async (input: unknown) =>
+  run(setCalendarEditors, input);
 export const askAudienceChange = async (input: unknown) =>
   describeCalendarAudienceChange(getDb(), await getRequestActor(), input);
 export const askDelete = async (input: unknown) =>

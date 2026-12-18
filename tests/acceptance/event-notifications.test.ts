@@ -171,7 +171,7 @@ async function world() {
   });
   const service = made.data.id as string;
 
-  const organiser = await granted("create-events");
+  const organiser = await granted("edit-all-calendars");
   const events = await load("server/actions/events.ts");
   const closing = await load("server/actions/closing.ts");
   const creditActions = await load("server/actions/credit.ts");

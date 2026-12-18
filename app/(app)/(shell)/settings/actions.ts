@@ -203,15 +203,21 @@ export async function saveCheckIn(input: unknown) {
 
 /**
  * Saves Chapter settings › Events: the waiting list's settings when the page
- * sends them (only while its switch is on), then who gets the Close task and
- * whether closing needs a second approval. One transaction, so a refused hold
- * saves nothing.
- * changeChapterSettings isn't behind the events switch, so this screen's
- * save checks it itself, and passes on only this screen's setting.
+ * sends them (only while its switch is on), then the chapter's rules for
+ * editing, cancelling and closing events: who gets the Close task and whether
+ * closing needs a second approval. One transaction, so a refused hold saves
+ * nothing. changeChapterSettings isn't behind the events switch, so this
+ * screen's save checks it itself, and passes on only this screen's settings.
  */
 export async function saveEvents(input: unknown) {
-  const { waitlist, closeNeedsApproval, chairCredit, closeTaskTo } = (input ??
-    {}) as Record<string, unknown>;
+  const {
+    waitlist,
+    chairsCanEditEvents,
+    cancelAfterStart,
+    closeNeedsApproval,
+    chairCredit,
+    closeTaskTo,
+  } = (input ?? {}) as Record<string, unknown>;
   const db = getDb();
   const actor = await getRequestActor();
   if (
@@ -228,6 +234,8 @@ export async function saveEvents(input: unknown) {
       }
       return step(
         changeChapterSettings(tx, actor, {
+          chairsCanEditEvents,
+          cancelAfterStart,
           closeNeedsApproval,
           chairCredit,
           closeTaskTo,

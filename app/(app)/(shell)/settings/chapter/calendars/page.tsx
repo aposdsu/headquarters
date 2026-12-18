@@ -1,4 +1,3 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
 import { Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -6,16 +5,17 @@ import { buttonClass } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import type { AudienceRow } from "@/server/audience";
 import { listCalendars, type CalendarSummary } from "@/server/calendars";
-import { getDb, type Database } from "@/server/db";
-import { accountTypes, groups, positions } from "@/server/db/schema";
+import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
-import { loadMemberNames } from "@/server/members/name";
-import { can } from "@/server/permissions/check";
+import {
+  can,
+  canEditCalendar,
+  editsACalendar,
+} from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { listRequirements } from "@/server/requirements";
-import { isOn } from "@/server/features/check";
 import { listSubscribedCalendars } from "@/server/subscribed-calendars";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "@/server/calendars";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -23,59 +23,16 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { timeAgo } from "@/lib/time-ago";
 import { NoPermission } from "../../frame";
+import { audienceWords } from "./who-can-see";
 
 // Settings › Chapter › Calendars: every calendar the chapter has, the
-// requirements' and the chapter's own, with who can see each.
+// requirements' and the chapter's own, with who can see each. A calendar's
+// editors without Manage calendars see only the calendars they can edit.
 
 const LIST = "/settings/chapter/calendars";
 
 const upcoming = (n: number) =>
   n === 0 ? "No upcoming events" : `${n} upcoming event${n === 1 ? "" : "s"}`;
-
-/** "Potential New Members, PNM Educator", "and 2 more" after three names. */
-function names(list: string[]) {
-  return list.length > 3
-    ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more`
-    : list.join(", ");
-}
-
-/** The names of everything the calendars' audience rows choose, by id. */
-async function audienceNames(db: Database, rows: AudienceRow[]) {
-  const ids = (k: keyof AudienceRow) => rows.flatMap((r) => r[k] ?? []);
-  const named = new Map<string, string>();
-  const typeIds = ids("accountTypeId");
-  const groupIds = ids("groupId");
-  const positionIds = ids("positionId");
-  // One after another: inside a transaction they share one connection.
-  if (typeIds.length) {
-    for (const t of await db
-      .select({
-        id: accountTypes.id,
-        name: accountTypes.name,
-        plural: accountTypes.pluralName,
-      })
-      .from(accountTypes)
-      .where(inArray(accountTypes.id, typeIds)))
-      named.set(t.id, t.plural || t.name);
-  }
-  if (groupIds.length) {
-    for (const g of await db
-      .select({ id: groups.id, name: groups.name })
-      .from(groups)
-      .where(inArray(groups.id, groupIds)))
-      named.set(g.id, g.name);
-  }
-  if (positionIds.length) {
-    for (const p of await db
-      .select({ id: positions.id, name: positions.name })
-      .from(positions)
-      .where(inArray(positions.id, positionIds)))
-      named.set(p.id, p.name);
-  }
-  for (const [id, m] of await loadMemberNames(db, ids("memberId")))
-    named.set(id, m.name);
-  return named;
-}
 
 function Box({
   id,
@@ -147,43 +104,32 @@ export const instant = false;
 export default async function CalendarsPage() {
   await requireFeature("month-calendar");
   const access = await getRequestAccess();
-  if (!access || !can(access, "manage-calendars")) return <NoPermission />;
+  if (!access) return <NoPermission />;
   const db = getDb();
-  const all = await listCalendars(db);
+  const manages = can(access, "manage-calendars");
+  // Editing a calendar's events belongs to events, so its editors come in
+  // only while that feature is on.
+  const editor = (await isOn(db, "events", access)) && editsACalendar(access);
+  if (!manages && !editor) return <NoPermission />;
+  const all = (await listCalendars(db)).filter(
+    (c) => manages || canEditCalendar(access, c.id),
+  );
   const order = new Map(
     (await listRequirements(db)).map((r, i) => [r.id, i] as const),
   );
   const own = all.filter((c) => !c.requirementId);
-  // Null while subscribed calendars are switched off for this member.
-  const theirs = (await isOn(db, "subscribed-calendars", access))
-    ? await listSubscribedCalendars(db)
-    : null;
+  // Null while subscribed calendars are switched off for this member, and
+  // for a calendar's editor: nobody edits a subscribed calendar in HQ.
+  const theirs =
+    manages && (await isOn(db, "subscribed-calendars", access))
+      ? await listSubscribedCalendars(db)
+      : null;
   const audiences = theirs?.length ? await loadCalendarAudiences(db) : null;
   const subscribed = (theirs ?? []).map((c) => ({
     ...c,
     audience: whoCanSeeCalendar(audiences!, c.id),
   }));
-  const rows = [...own, ...subscribed].flatMap((c) =>
-    c.audience === "everyone" ? [] : c.audience,
-  );
-  const named = await audienceNames(db, rows);
-  const [board] = await db
-    .select({ id: groups.id })
-    .from(groups)
-    .where(and(eq(groups.isExecutiveBoard, true), isNull(groups.deletedAt)));
-
-  const whoCanSee = (c: Pick<CalendarSummary, "audience">) => {
-    if (c.audience === "everyone") return "Everyone in the chapter";
-    if (c.audience.length === 1 && c.audience[0]!.groupId === board?.id)
-      return "Executive board";
-    return names(
-      c.audience.flatMap((r) => {
-        const id = r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId;
-        const name = id && named.get(id);
-        return name ? [name] : [];
-      }),
-    );
-  };
+  const whoCanSee = await audienceWords(db, [...own, ...subscribed]);
 
   const required = all
     .filter((c) => c.requirementId)
@@ -244,7 +190,7 @@ export default async function CalendarsPage() {
             id="chapter-calendars"
             title="Chapter calendars"
             count={own.length}
-            add={add("small")}
+            add={manages && add("small")}
           >
             {own.length === 0 ? (
               <li className="px-4 py-3 text-fg-muted">
@@ -262,7 +208,9 @@ export default async function CalendarsPage() {
               ))
             )}
           </Box>
-          <div className="mt-2 md:hidden">{add("bar", "w-full")}</div>
+          {manages && (
+            <div className="mt-2 md:hidden">{add("bar", "w-full")}</div>
+          )}
         </div>
         {theirs && (
           <div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DurationField } from "@/components/duration-field";
@@ -25,6 +26,8 @@ import { saveEvents } from "../../actions";
 // too, naming them.
 
 type Fields = {
+  chairsCanEditEvents: boolean;
+  cancelAfterStart: boolean;
   askFirst: boolean;
   /** The hold as typed, such as "3h" or "1h 30m". */
   hold: string;
@@ -104,6 +107,8 @@ export function EventsForm({
       const result = await within15s(
         saveEvents({
           waitlist,
+          chairsCanEditEvents: fields.chairsCanEditEvents,
+          cancelAfterStart: fields.cancelAfterStart,
           closeNeedsApproval: fields.closeNeedsApproval,
           chairCredit: fields.chairCredit,
           closeTaskTo: fields.closeTaskTo,
@@ -174,6 +179,39 @@ export function EventsForm({
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
       {/* Sections sit 32px apart, as in every settings form. */}
       <div className="flex flex-col gap-8">
+        <section>
+          <h2 className={TYPE.sectionTitle}>Editing and cancelling</h2>
+          <div className="mt-2 flex flex-col gap-2">
+            <CheckboxRow
+              checked={fields.chairsCanEditEvents}
+              onCheckedChange={(on) => set({ chairsCanEditEvents: on })}
+              detail="The organiser and chairs of an event can change it, cancel it and delete it, even without edit access to its calendar. Off: only the calendar's editors can."
+            >
+              Chairs can edit their events
+            </CheckboxRow>
+            <CheckboxRow
+              checked={fields.cancelAfterStart}
+              onCheckedChange={(on) => set({ cancelAfterStart: on })}
+              detail={
+                <>
+                  Off: an event can be cancelled only before it starts.
+                  {fields.cancelAfterStart && (
+                    <span className="mt-1 flex gap-2 text-attention-fg">
+                      <CircleAlert
+                        aria-hidden
+                        className="mt-px size-4 shrink-0"
+                      />
+                      Cancelling an event that has started takes back every
+                      credit it gave, from closing, chairs and linked events.
+                    </span>
+                  )}
+                </>
+              }
+            >
+              Events can be cancelled after they start
+            </CheckboxRow>
+          </div>
+        </section>
         <section>
           <h2 className={TYPE.sectionTitle}>Credit</h2>
           <CheckboxRow
