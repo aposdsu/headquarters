@@ -141,6 +141,10 @@ async function pickPerson(page: Page, picker: string, name: string) {
 
 const openNew = async (page: Page) => {
   await page.goto("/events");
+  // With no view in the address the page replaces it with the member's
+  // remembered one, and a click before that lands is undone by it, so the
+  // address ends on the calendar instead of the new event form.
+  await expect(page).toHaveURL(/\/events\?view=/);
   await click(control(page, "New event").first());
   await expect(page).toHaveURL(/\/events\/new$/);
   await expect(
