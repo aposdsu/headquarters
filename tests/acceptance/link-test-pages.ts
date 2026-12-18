@@ -34,7 +34,10 @@
 // www.shop.test
 //   /item               og:title only (no site name)
 // files.test
-//   /<name>.pdf         a PDF, named by its address and its Content-Disposition
+//   /<name>.pdf         a one-page PDF, named by its address and its Content-Disposition
+//                       (a name with "corrupt" in it is a PDF no reader can draw)
+//   /<name>.png         a 400x300 PNG
+//   /<name>.docx        a Word file's content type and a few bytes
 // publish.x.test
 //   /oembed?url=...     X's oEmbed answer for .../status/1001 (404 for any other)
 import {
@@ -44,6 +47,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
+import { onePagePdf, solidPng } from "./test-files.ts";
 
 export const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -151,7 +155,20 @@ export function handleLinkRequest(
       "content-type": "application/pdf",
       "content-disposition": `inline; filename="${file}"`,
     });
-    return void res.end("%PDF-1.4\n%%EOF\n");
+    return void res.end(
+      /corrupt/i.test(file) ? "%PDF-1.4\n%%EOF\n" : onePagePdf(),
+    );
+  }
+  if (host === "files.test" && path.endsWith(".png")) {
+    res.writeHead(200, { "content-type": "image/png" });
+    return void res.end(solidPng(400, 300));
+  }
+  if (host === "files.test" && path.endsWith(".docx")) {
+    res.writeHead(200, {
+      "content-type":
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    return void res.end("PK\u0003\u0004 a Word file");
   }
   if (host === "www.shop.test" && path === "/item") {
     return html(res, page('<meta property="og:title" content="Blue mug">'));

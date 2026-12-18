@@ -1,151 +1,438 @@
-import { Folder } from "lucide-react";
-import { cn } from "@/lib/utils";
+"use client";
+
+import { Folder, LayoutGrid, List, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import { Button } from "@/components/ui/button";
+import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
-import { KIND_WORDS } from "@/server/shared-files/kinds";
-import type { SharedFileRow } from "@/server/shared-files/list";
-import { KindIcon, KindSquare } from "./kind-icon";
+import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
+import { cn } from "@/lib/utils";
+import {
+  PAGE_SIZES,
+  PHONE_MOST,
+  PHONE_STEP,
+  SORT_WORDS,
+  addressHref,
+  filtersOn,
+  firstDirection,
+  parseAddress,
+  type FilesAddress,
+  type Sort,
+  type View,
+} from "@/server/shared-files/address";
+import type { FilesScreen } from "@/server/shared-files/screen";
+import { Pagination, type PageSize } from "../members/pagination";
+import { FileActionDialog, type FileAction } from "./file-actions";
+import {
+  Chips,
+  DesktopFilters,
+  FilterPopover,
+  FilterSheet,
+  SortMenu,
+  type Change,
+} from "./file-filters";
+import { FilePreview } from "./file-preview";
+import { Rows, Table, Tiles } from "./file-views";
 
-// The shared files, newest first: rows on phones and tablets, a table on
-// desktop. Everyone sees the same list; Manage shared files draws it too.
+// The shared files, the same for everyone; Manage shared files draws it too,
+// with the "…" menu on each file. Everything that shapes the list is in the
+// address (the search, the filters, the sort, the view, the page and the file
+// open in the preview), so the server reads the files for it and Back, a
+// refresh and a shared link show the same thing. This component only asks for
+// another address.
 
-const head = cn("h-9 px-4 text-left font-semibold text-fg-muted", TYPE.label);
+const SEARCH_WAIT_MS = 250;
 
-/** "Google Doc · Updated Mar 10", or "Web page · canva.com" for a link with no date of its own. */
-function details(file: SharedFileRow) {
-  return file.updatedOn
-    ? `${KIND_WORDS[file.kind]} · Updated ${file.updatedOn}`
-    : `${KIND_WORDS[file.kind]} · ${file.site}`;
-}
+/** The list's address, with the view settled: what the member asked for, else what they kept, else List. */
+export type ListAddress = Omit<FilesAddress, "view"> & { view: View };
 
-function FileLink({ file }: { file: SharedFileRow }) {
+const VIEWS = [
+  { value: "list", label: "List", icon: List },
+  { value: "icons", label: "Large icons", icon: LayoutGrid },
+] as const;
+
+const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
+
+function Empty({ title, text }: { title: string; text: string }) {
   return (
-    <a
-      href={file.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={cn("text-link", TYPE.itemTitle)}
+    <div
+      className={cn(
+        "flex flex-col items-center gap-2 p-8 text-center",
+        TYPE.body,
+      )}
     >
-      {file.name}
-      <span className="sr-only"> (opens in a new tab)</span>
-    </a>
+      <Folder aria-hidden className="size-6 text-fg-muted" />
+      <h2 className={TYPE.sectionTitle}>{title}</h2>
+      <p className="text-fg-muted">{text}</p>
+    </div>
   );
 }
 
 export function FilesList({
-  files,
+  path,
   manage,
+  address,
+  screen,
+  saveView,
 }: {
-  files: SharedFileRow[];
+  path: string;
   manage: boolean;
+  address: ListAddress;
+  screen: FilesScreen;
+  /** Keeps the member's choice of view; null where there's nothing to keep it in. */
+  saveView: ((view: View) => Promise<unknown>) | null;
 }) {
-  if (files.length === 0) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  // What the member has asked for, shown and built on at once while the
+  // server answers, so a second choice made before the first has arrived keeps it.
+  const [asked, ask] = useOptimistic(address);
+  const latest = useRef(asked);
+  useEffect(() => {
+    latest.current = asked;
+  });
+  const desktop = useMedia(DESKTOP, false);
+  const tablet = useMedia(TABLET_UP, false);
+  const { total, rows, adders, anyFiles, opened } = screen;
+
+  const [panel, setPanel] = useState(false);
+  const [action, setAction] = useState<FileAction | null>(null);
+  // The preview a member just closed hides at once, before the address catches up.
+  const [dismissed, setDismissed] = useState("");
+  const openedSlug = opened?.file.slug ?? "";
+  if (dismissed && dismissed !== openedSlug) setDismissed("");
+  const shown = opened && opened.file.slug !== dismissed ? opened : null;
+  // Whether the preview was opened from this list, so closing it can go Back,
+  // and which file's row or tile gets focus back.
+  const openedHere = useRef(false);
+  const opener = useRef("");
+
+  // ---- search: the address follows the field a moment after typing stops ----
+  const [query, setQuery] = useState(address.q);
+  const typed = query.trim();
+  const sent = useRef(new Set<string>());
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The search typed so far goes with any other move, so nothing clicked before the pause is lost. */
+  function takeTyped(): string {
+    clearTimeout(wait.current);
+    if (typed !== address.q) sent.current.add(typed);
+    return typed;
+  }
+
+  /** Moves to another address; whatever it doesn't name stays as it is, but no file is open. */
+  const go = (change: Change, how: "push" | "replace" = "replace") => {
+    const q = change.q ?? takeTyped();
+    const next = { ...asked, q, file: "", ...change };
+    start(() => {
+      ask({ ...next, view: next.view || asked.view });
+      router[how](addressHref(path, next));
+    });
+  };
+  /** A change to what the list holds starts it over from its first rows. */
+  const reshape = (change: Change) =>
+    go({ ...change, page: 1, show: PHONE_STEP });
+
+  useEffect(() => {
+    // An address the member didn't ask for (Back, Clear search) replaces what's typed.
+    if (sent.current.has(address.q)) sent.current.clear();
+    else setQuery(address.q);
+  }, [address.q]);
+  // The pause's timer calls the latest `reshape`, which sees the latest address.
+  const search = useRef(reshape);
+  useEffect(() => {
+    search.current = reshape;
+  });
+  useEffect(() => {
+    if (typed === address.q) return;
+    wait.current = setTimeout(() => search.current({}), SEARCH_WAIT_MS);
+    return () => clearTimeout(wait.current);
+    // Only the typing restarts the pause.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  function sortTo(sort: Sort) {
+    reshape({
+      sort,
+      dir:
+        sort === asked.sort
+          ? asked.dir === "asc"
+            ? "desc"
+            : "asc"
+          : firstDirection(sort),
+    });
+  }
+  const clearFilters = () => reshape({ kind: "", by: "", status: "" });
+  function clearSearch() {
+    setQuery("");
+    reshape({ q: "" });
+  }
+  function chooseView(view: View) {
+    const q = takeTyped();
+    start(async () => {
+      // Kept first, so leaving the page right after still keeps it.
+      await saveView?.(view).catch(() => {});
+      // A sort or filter chosen while the choice was being kept goes with it.
+      const now = latest.current;
+      const next = { ...now, q: now.q === asked.q ? q : now.q, file: "", view };
+      router.replace(addressHref(path, next));
+    });
+  }
+
+  function closePreview() {
+    if (!shown) return;
+    setDismissed(shown.file.slug);
+    if (openedHere.current) {
+      openedHere.current = false;
+      router.back();
+    } else {
+      go({});
+    }
+  }
+  /** Focus goes back to the file last shown, else the one that opened the preview. */
+  function focusOpener(slug: string) {
+    const find = (s: string) =>
+      document.querySelector<HTMLElement>(`[data-opener="${CSS.escape(s)}"]`);
+    (find(slug) ?? find(opener.current))?.focus();
+  }
+  function actionDone() {
+    if (action?.kind === "remove" && opened?.file.id === action.file.id) {
+      go({});
+    }
+    setAction(null);
+  }
+
+  // ---- what's on this page of the list ----
+  const lastPage = Math.max(1, Math.ceil(total / address.size));
+  const page = Math.min(address.page, lastPage);
+  const visible = desktop
+    ? rows.slice((page - 1) * address.size, page * address.size)
+    : rows.slice(0, address.show);
+  const hidden = total - visible.length;
+
+  // "Show more" moves focus to the first row it adds.
+  const list = useRef<HTMLDivElement>(null);
+  const focusRow = useRef<number | null>(null);
+  useEffect(() => {
+    const at = focusRow.current;
+    if (at === null || visible.length <= at) return;
+    focusRow.current = null;
+    const row = list.current?.querySelector<HTMLElement>(
+      `[data-index="${at}"]`,
+    );
+    (row?.querySelector<HTMLElement>("a, button") ?? row)?.focus();
+  }, [visible.length]);
+  function showMore() {
+    focusRow.current = visible.length;
+    go({ show: Math.min(address.show + PHONE_STEP, PHONE_MOST) });
+  }
+
+  if (!anyFiles) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
-        <Folder aria-hidden className="size-6 text-fg-muted" />
-        <h2 className="text-base leading-6 font-semibold">
-          No shared files yet
-        </h2>
-        <p className="text-fg-muted">
-          {manage
-            ? "Add the files the chapter needs, like schedules and handbooks."
-            : "Files your officers share show up here."}
-        </p>
+      <div className={box}>
+        <Empty
+          title="No shared files yet"
+          text={
+            manage
+              ? "Add the files the chapter needs, like schedules and handbooks."
+              : "Files your officers share show up here."
+          }
+        />
       </div>
     );
   }
-  return (
-    <section
-      aria-labelledby="files-title"
-      className="overflow-hidden rounded-md border border-border-default bg-canvas"
+
+  const viewProps = {
+    files: visible,
+    path,
+    // Opening a file keeps the search as typed, even before its pause is over.
+    address: { ...asked, q: typed },
+    manage,
+    onOpen: (slug: string) => {
+      openedHere.current = true;
+      opener.current = slug;
+      takeTyped();
+    },
+    onAction: setAction,
+  };
+  const searchBox = (
+    <form
+      role="search"
+      onSubmit={(e) => e.preventDefault()}
+      className="min-w-0 flex-1"
     >
-      <h2
-        id="files-title"
-        className={cn(
-          "flex items-center gap-2 border-b border-border-default px-4 py-3",
-          TYPE.sectionTitle,
+      <label className="relative block">
+        <span className="sr-only">Search files</span>
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
+        />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search files"
+          className="h-10 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 lg:h-8 lg:text-sm lg:leading-5"
+        />
+      </label>
+    </form>
+  );
+
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        {searchBox}
+        {desktop ? (
+          <>
+            <DesktopFilters
+              address={asked}
+              adders={adders}
+              onChange={reshape}
+            />
+            <SortMenu address={asked} iconOnly={false} onSort={sortTo} />
+          </>
+        ) : (
+          <>
+            <SortMenu address={asked} iconOnly={!tablet} onSort={sortTo} />
+            {tablet ? (
+              <FilterPopover
+                address={asked}
+                adders={adders}
+                onChange={reshape}
+                onClear={clearFilters}
+              />
+            ) : (
+              <FilterSheet
+                address={asked}
+                adders={adders}
+                total={total}
+                open={panel}
+                onOpen={setPanel}
+                onChange={reshape}
+                onClear={clearFilters}
+              />
+            )}
+          </>
         )}
-      >
-        Files
-        <span className={cn("font-normal text-fg-muted", TYPE.small)}>
-          {files.length}
-        </span>
-      </h2>
-      <ul className="lg:hidden">
-        {files.map((file) => (
-          <li
-            key={file.id}
-            id={`file-${file.id}`}
-            className="flex items-center gap-3 border-t border-border-muted px-4 py-3 first:border-0"
-          >
-            <KindSquare kind={file.kind} />
-            <span className="min-w-0 flex-1">
-              <span className="block break-words">
-                <FileLink file={file} />
-              </span>
-              <span className={cn("block text-fg-muted", TYPE.small)}>
-                {details(file)}
-              </span>
-              <span className={cn("block text-fg-muted", TYPE.small)}>
-                Added by {file.addedBy}, {file.addedOn}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="hidden overflow-x-auto lg:block">
-        <table className="w-full border-collapse">
-          <thead className="bg-canvas-subtle">
-            <tr className="border-b border-border-default">
-              <th scope="col" className={head}>
-                Name
-              </th>
-              <th scope="col" className={head}>
-                Kind
-              </th>
-              <th scope="col" className={head}>
-                Added by
-              </th>
-              <th scope="col" className={head}>
-                Added
-              </th>
-              <th scope="col" className={head}>
-                Last updated
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {files.map((file) => (
-              <tr
-                key={file.id}
-                id={`file-row-${file.id}`}
-                className="h-11 border-b border-border-muted last:border-b-0"
-              >
-                <td className="px-4 py-2">
-                  <span className="flex items-center gap-2">
-                    <KindIcon kind={file.kind} />
-                    <FileLink file={file} />
-                  </span>
-                </td>
-                <td className="px-4 py-2 whitespace-nowrap">
-                  {KIND_WORDS[file.kind]}
-                </td>
-                <td className="px-4 py-2 whitespace-nowrap">{file.addedBy}</td>
-                <td className="px-4 py-2 whitespace-nowrap">{file.addedOn}</td>
-                <td className="px-4 py-2 whitespace-nowrap">
-                  {file.updatedOn ?? (
-                    <>
-                      <span aria-hidden className="text-fg-muted">
-                        –
-                      </span>
-                      <span className="sr-only">Not known</span>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
-    </section>
+      <Chips
+        address={asked}
+        adders={adders}
+        onChange={reshape}
+        onClear={clearFilters}
+      />
+
+      <div ref={list} aria-busy={pending} className="mt-4">
+        <section aria-labelledby="files-title" className={box}>
+          <div className="flex items-center justify-between gap-2 border-b border-border-default px-4 py-3">
+            <h2
+              id="files-title"
+              className={cn("flex items-center gap-2", TYPE.sectionTitle)}
+            >
+              Files
+              <span className={cn("font-normal text-fg-muted", TYPE.small)}>
+                {total}
+              </span>
+            </h2>
+            <div className="flex items-center gap-3">
+              <span className={cn("text-fg-muted", TYPE.small)}>
+                {SORT_WORDS[address.sort]}
+              </span>
+              <IconSegmentedControl
+                label="View"
+                value={address.view}
+                segments={VIEWS}
+                onChange={chooseView}
+              />
+            </div>
+          </div>
+          {total === 0 ? (
+            <div className="p-8 text-center">
+              <p className="text-fg-muted">
+                {filtersOn(address) > 0
+                  ? "Nothing matches these filters."
+                  : `No files match "${address.q}".`}
+              </p>
+              <Button
+                className="mt-3"
+                onClick={filtersOn(address) > 0 ? clearFilters : clearSearch}
+              >
+                {filtersOn(address) > 0 ? "Clear filters" : "Clear search"}
+              </Button>
+            </div>
+          ) : address.view === "icons" ? (
+            <Tiles {...viewProps} />
+          ) : desktop ? (
+            <Table {...viewProps} onSort={sortTo} />
+          ) : (
+            <Rows {...viewProps} />
+          )}
+        </section>
+
+        {total > 0 &&
+          (desktop
+            ? total > PAGE_SIZES[0] && (
+                <Pagination
+                  all={false}
+                  size={String(address.size) as PageSize}
+                  onSize={(size) =>
+                    go({ size: parseAddress({ size }).size, page: 1 })
+                  }
+                  from={(page - 1) * address.size + 1}
+                  to={Math.min(page * address.size, total)}
+                  total={total}
+                  onPrevious={
+                    page > 1 ? () => go({ page: page - 1 }) : undefined
+                  }
+                  onNext={
+                    page < lastPage ? () => go({ page: page + 1 }) : undefined
+                  }
+                />
+              )
+            : total > PHONE_STEP && (
+                <div className="mt-4 flex flex-col items-center gap-2">
+                  <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
+                    {visible.length} of {total}
+                  </p>
+                  {hidden > 0 ? (
+                    <Button onClick={showMore}>
+                      {hidden < PHONE_STEP
+                        ? `Show the last ${hidden}`
+                        : `Show ${PHONE_STEP} more`}
+                    </Button>
+                  ) : (
+                    <p className={cn("text-fg-muted", TYPE.small)}>
+                      That&apos;s all {total}.
+                    </p>
+                  )}
+                  <p aria-live="polite" className="sr-only">
+                    Showing {visible.length} of {total}.
+                  </p>
+                </div>
+              ))}
+      </div>
+
+      {shown && (
+        <FilePreview
+          opened={shown}
+          manage={manage}
+          onMove={(file) => go({ file })}
+          onClose={closePreview}
+          onClosed={focusOpener}
+          onAction={setAction}
+        />
+      )}
+      <FileActionDialog
+        action={action}
+        onDone={actionDone}
+        onClose={() => setAction(null)}
+      />
+    </>
   );
 }
