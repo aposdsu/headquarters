@@ -55,7 +55,9 @@
 //     title bold: " is tomorrow at 9:00 AM, at De Anza Cove." for a reminder the
 //     evening before or 24 hours before, and " starts at 7:00 PM, in 2 hours, at
 //     the Student Union." for one 2 hours before (also when the evening before
-//     fell back to 2 hours); a call link as the place reads "on Google Meet"
+//     fell back to 2 hours). The place reads "at " and the location text as it
+//     was typed ("De Anza Cove" above, "the Student Union" here, so the tests
+//     type exactly that); a call link as the place reads "on Google Meet"
 //     (lib/locations.ts's linkKind). Email subject "Tomorrow: <title>, 9:00 AM"
 //     or "In 2 hours: <title>, 7:00 PM", sent only when the member's choice for
 //     the kind has email on, and its text holds the sentence and the event's date
@@ -559,9 +561,17 @@ async function world() {
   const makeEvent = async (over: Rec = {}): Promise<string> => {
     const input = await eventInput(over);
     const made = must(await eventActions.createEvent(db, organiser, input));
-    const { repeat: _repeat, ...rest } = input as Rec;
-    void _repeat;
+    const { repeat, ...rest } = input as Rec;
     inputs.set(made.data.id, rest);
+    if (repeat) {
+      // Every date of a series is saved again with the fields it was made with.
+      const { seriesId } = await eventRow(made.data.id);
+      const dates = (await db
+        .select()
+        .from(s.events)
+        .where(eq(s.events.seriesId, seriesId))) as Rec[];
+      for (const e of dates) inputs.set(e.id, rest);
+    }
     return made.data.id;
   };
   /** Saves an event again, as its form does: everything it had, with `over` changed. */
@@ -797,14 +807,14 @@ describe(
         title: "Trivia night",
         starts: "2027-02-11T11:45",
         ends: "2027-02-11T13:00",
-        locations: [{ text: "Student Union" }],
+        locations: [{ text: "the Student Union" }],
         reminder: "evening-before",
       });
       const day = await w.makeEvent({
         title: "Quiz night",
         starts: "2027-02-11T12:00",
         ends: "2027-02-11T13:00",
-        locations: [{ text: "Student Union" }],
+        locations: [{ text: "the Student Union" }],
         reminder: "evening-before",
       });
       for (const id of [soon, day]) await w.signUp(id, ana!);
@@ -852,7 +862,7 @@ describe(
         title: "Trivia night",
         starts: "2027-02-20T19:00",
         ends: "2027-02-20T21:00",
-        locations: [{ text: "Student Union" }],
+        locations: [{ text: "the Student Union" }],
         reminder: "2-hours-before",
       });
       const call = await w.makeEvent({
@@ -1550,12 +1560,22 @@ describe("Telling members they are behind", { timeout: 120_000 }, () => {
     );
     for (const m of mail) expect(m.subject).toMatch(/behind/i);
 
-    // The days after: still behind, but already told.
-    const mailAfter = w.sent().length;
+    // The days after: still behind, but already told. Those are new weeks, so
+    // their summaries still go; only the "You're behind" email must not repeat.
+    const emailsOf = (ns: Rec[]) =>
+      w
+        .sent()
+        .filter((m) =>
+          ns.some((x) => m.text.includes(`/notifications/open/${x.id}`)),
+        );
+    expect(emailsOf(emails)).toHaveLength(2);
     await w.sweepDay("2027-05-03");
     await w.sweepDay("2027-05-10");
-    expect((await w.behindNotices("behind-email")).length).toBe(2);
-    expect(w.sent().length).toBe(mailAfter);
+    const told = await w.behindNotices("behind-email");
+    expect(told.map((x) => x.id).sort()).toEqual(
+      emails.map((x) => x.id).sort(),
+    );
+    expect(emailsOf(told)).toHaveLength(2);
   });
 
   it("Confirm the chapter's number of days is saved, applies from then on, and the email goes that many days before the term ends", async () => {
