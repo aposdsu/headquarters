@@ -803,6 +803,84 @@ describe("Changing a form that already has answers", () => {
     expect(Object.keys(mineA.answers)).not.toContain(ids["Graduation date"]);
   });
 
+  it("Confirm turning an answered question into one with a different kind of answer drops its answers from every submission, and the other answers stay", async () => {
+    const w = await world();
+    const a = await w.member();
+    const b = await w.member();
+    const id = await w.formTask([NAME, NOTES, DAYS], [a, b]);
+    const ids = await w.byLabel(id);
+    const name = ids["Full name"];
+    const notes = ids["Anything we should know"];
+    const days = ids["Days you can come"];
+    await w.submit(id, a, {
+      [name]: "Sam",
+      [notes]: "Allergic to cats.",
+      [days]: ["Mon", "Tue"],
+    });
+    await w.submit(id, b, {
+      [name]: "Bea Fox",
+      [notes]: "Likes dogs.",
+      [days]: ["Tue"],
+    });
+
+    // Short answer -> date (text -> a day) loses its answers; paragraph -> short
+    // answer (text -> text) keeps them.
+    const saved = await w.actions.saveForm(w.db, w.who(w.officer), {
+      taskId: id,
+      sections: [],
+      questions: [
+        { ...GRAD, id: name },
+        { ...NOTES, kind: "short", id: notes },
+        { ...DAYS, id: days },
+      ],
+    });
+    expect(saved.ok, messages(saved)).toBe(true);
+
+    const f = await w.form(id);
+    expect(f.questions.map((q: any) => [q.id, q.kind])).toEqual([
+      [name, "date"],
+      [notes, "short"],
+      [days, "checkboxes"],
+    ]);
+    expect(await w.rows(id)).toHaveLength(2);
+    const mineA = await w.own(id, a);
+    expect(mineA, "the submission is still there").not.toBeNull();
+    expect(mineA.state).toBe("submitted");
+    expect(Object.keys(mineA.answers)).not.toContain(name);
+    expect(mineA.answers).toEqual({
+      [notes]: "Allergic to cats.",
+      [days]: ["Mon", "Tue"],
+    });
+    expect((await w.own(id, b)).answers).toEqual({
+      [notes]: "Likes dogs.",
+      [days]: ["Tue"],
+    });
+  });
+
+  it("Confirm turning an answered question into another kind with the same kind of answer keeps its answers", async () => {
+    const w = await world();
+    const m = await w.member();
+    const id = await w.formTask([NAME, SIZE], [m]);
+    const ids = await w.byLabel(id);
+    const answers = {
+      [ids["Full name"]]: "Alex Kim",
+      [ids["Shirt size"]]: "M",
+    };
+    await w.submit(id, m, answers);
+
+    const saved = await w.actions.saveForm(w.db, w.who(w.officer), {
+      taskId: id,
+      sections: [],
+      questions: [
+        { ...NAME, kind: "paragraph", id: ids["Full name"] },
+        { ...SIZE, kind: "dropdown", id: ids["Shirt size"] },
+      ],
+    });
+    expect(saved.ok, messages(saved)).toBe(true);
+
+    expect((await w.own(id, m)).answers).toEqual(answers);
+  });
+
   it("Confirm a member can still send their answers to the changed form, including a question added since", async () => {
     const w = await world();
     const m = await w.member();
