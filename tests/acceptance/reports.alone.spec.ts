@@ -27,12 +27,36 @@ const emailsButton = (page: import("@playwright/test").Page) =>
 const phonesButton = (page: import("@playwright/test").Page) =>
   page.getByRole("button", { name: "Copy phones", exact: true });
 
+// Every page here lists a whole table of members and each load is followed by
+// an accessibility scan, so the tests get three times the usual time.
+test.beforeEach(() => {
+  test.slow();
+});
+
+// What each field was before a test made it private, put back after the test
+// however it ended: a timeout stops the body before its own cleanup would run,
+// and a field left private would break the next test.
+const before = new Map<string, string>();
+
+test.afterEach(async () => {
+  for (const [key, visibility] of before) {
+    await query("update profile_fields set visibility = $2 where key = $1", [
+      key,
+      visibility,
+    ]);
+  }
+  before.clear();
+});
+
 /** Makes the chapter's built-in field private for everyone, for the body only. */
 async function whilePrivate(key: "phone" | "email", body: () => Promise<void>) {
-  const [before] = await query<{ visibility: string }>(
-    "select visibility from profile_fields where key = $1",
-    [key],
-  );
+  if (!before.has(key)) {
+    const [row] = await query<{ visibility: string }>(
+      "select visibility from profile_fields where key = $1",
+      [key],
+    );
+    before.set(key, row!.visibility);
+  }
   await query(
     "update profile_fields set visibility = 'private' where key = $1",
     [key],
@@ -42,7 +66,7 @@ async function whilePrivate(key: "phone" | "email", body: () => Promise<void>) {
   } finally {
     await query("update profile_fields set visibility = $2 where key = $1", [
       key,
-      before!.visibility,
+      before.get(key)!,
     ]);
   }
 }

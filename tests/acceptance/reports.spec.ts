@@ -184,6 +184,10 @@ test("Confirm a member without View reports can't open Reports or the Member det
 // term (1h of 100h is always behind, a minute short of the target is always on
 // pace) and never assert what is "needed by now".
 
+// Member progress lists every member of the term and every page load is
+// followed by an accessibility scan that grows with the page, so these tests
+// get three times the usual time. The shared database holds every earlier
+// spec's members too.
 const MEMBER_PROGRESS = new RegExp(`${PROGRESS}(\\?.*)?$`);
 const NO_PERMISSION = "You don't have permission to see this.";
 
@@ -191,6 +195,7 @@ test("Confirm an officer opens Member progress from Reports and sees every membe
   context,
   page,
 }, testInfo) => {
+  test.slow();
   const officer = await officerWith("view-reports");
   const s = await progressScene();
   await signIn(context, officer.email);
@@ -256,6 +261,7 @@ test("Confirm Owes is a column of Member progress only for an officer who handle
   context,
   page,
 }, testInfo) => {
+  test.slow();
   const money = await officerWith("view-reports", "manage-dues-and-fees");
   const reader = await officerWith("view-reports");
   const s = await progressScene();
@@ -289,6 +295,7 @@ test("Confirm the Show and Account type filters narrow Member progress and its c
   context,
   page,
 }, testInfo) => {
+  test.slow();
   const officer = await officerWith("view-reports");
   const s = await progressScene();
   await signIn(context, officer.email);
@@ -324,6 +331,7 @@ test("Confirm Download CSV on Member progress downloads what the table shows wit
   context,
   page,
 }, testInfo) => {
+  test.slow();
   const officer = await officerWith("view-reports", "download-csvs");
   const s = await progressScene();
   await signIn(context, officer.email);
@@ -382,6 +390,7 @@ test("Confirm Member progress opens for a term named in the address, and its dow
   context,
   page,
 }) => {
+  test.slow();
   const officer = await officerWith("view-reports", "download-csvs");
   const t = tag();
   const type = await makeAccountType(`Earlier type ${t}`);
@@ -419,6 +428,7 @@ test("Confirm an officer without Download CSVs sees Member progress with no Down
   context,
   page,
 }, testInfo) => {
+  test.slow();
   const reader = await officerWith("view-reports");
   const outsider = await officerWith("download-csvs", "manage-dues-and-fees");
   const s = await progressScene();
@@ -447,6 +457,7 @@ test("Confirm Copy emails and Copy phones on Member progress copy every member t
   context,
   page,
 }, testInfo) => {
+  test.slow();
   const officer = await officerWith("view-reports");
   const s = await progressScene();
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -483,6 +494,7 @@ test("Confirm Copy emails on Member progress copies every member past a page of 
   context,
   page,
 }) => {
+  test.slow();
   const officer = await officerWith("view-reports");
   const t = tag();
   const type = await makeAccountType(`Many type ${t}`);
