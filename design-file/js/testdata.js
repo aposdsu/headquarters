@@ -258,9 +258,9 @@ window.TD = (function () {
     var ST = ['overdue', 'due', 'none', 'none', 'waiting', 'none', 'none', 'sentback', 'due', 'none', 'overdue', 'none', 'due', 'none', 'none'];
     var todo = TT.map(function (t, i) { return { id: 't-b' + i, how: ['tick', 'auto', 'app', 'form'][i % 4], title: t, meta: ST[i] === 'overdue' ? 'Was due Fri, Mar 12' : 'Due ' + day(17 + i * 2), st: ST[i] }; });
     var items = [{ t: 'Fall 2026 dues', lbl: ['danger', 'Overdue'], meta: 'Due Fri, Oct 16, 2026', metaShort: 'Fri, Oct 16, 2026', amt: '$85.00' }, { t: 'Late fee', meta: 'Fall 2026 dues not paid by Fri, Oct 23, 2026', amt: '$10.00' },
-      { t: 'Spring 2027 dues', lbl: ['attention', 'Due soon'], meta: '$85.00 · Due Fri, Mar 19', metaShort: 'Fri, Mar 19', amt: '$85.00' }, { t: 'Spring formal ticket', meta: 'Due Fri, Mar 26', amt: '$40.00' },
+      { t: 'Spring 2027 dues', lbl: ['attention', 'Due soon'], meta: '$85.00 · Due Fri, Mar 19', metaShort: 'Fri, Mar 19', amt: '$85.00' }, { t: 'Spring formal ticket', meta: '$40.00 · $20.00 paid · Due Fri, Mar 26', amt: '$20.00' },
       { t: 'Chapter hoodie, M', meta: 'Store order 1042 · Pay on Venmo', metaShort: 'Store order 1042', amt: '$35.00', link: true, go: 'store-order' }, { t: 'Retreat fee', meta: 'Due Fri, Mar 26', amt: '$60.00' }];
-    return { progress: progress, 'tasks.todo': todo, 'owe.items': items, 'owe.total': '$315.00' };
+    return { progress: progress, 'tasks.todo': todo, 'owe.items': items, 'owe.total': '$295.00' };
   });
 
   /* ---------- New chapter: day one ---------- */
@@ -451,8 +451,8 @@ window.TD = (function () {
       return [m.id, pnm ? 'Potential New Member' : 'Active', dues, fees, store, late ? 'Fri, Oct 16, 2026' : i % 3 ? 'Fri, Mar 19' : 'Fri, Mar 26', late ? 'danger' : i % 3 ? 'attention' : ''];
     }).filter(function (x) { return x[2] + x[3] + x[4] > 0; }).sort(function (a, b) { return (b[2] + b[3] + b[4]) - (a[2] + a[3] + a[4]); });
     var owed = owers.reduce(function (a, x) { return a + x[2] + x[3] + x[4]; }, 0), od = owers.filter(function (x) { return x[6] === 'danger'; });
-    var hist = [{ t: 'Payment', date: 'Fri, Mar 12', meta: 'Recorded by Maya Chen · Venmo', amt: '−$40.00' }, { t: 'Retreat fee', date: 'Wed, Mar 10', amt: '$60.00' }, { t: 'Spring formal ticket', date: 'Mon, Mar 8', amt: '$40.00' },
-      { t: 'Payment', date: 'Tue, Mar 2', meta: 'Recorded by Maya Chen · Cash', amt: '−$85.00' }, { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }, { t: 'Late fee', date: 'Fri, Oct 23, 2026', amt: '$10.00' }];
+    var hist = [{ t: 'Retreat fee', date: 'Wed, Mar 10', amt: '$60.00' }, { t: 'Spring formal ticket', date: 'Mon, Mar 8', amt: '$40.00', subs: [{ t: 'Payment', date: 'Fri, Mar 12', meta: 'Recorded by Maya Chen · Venmo', amt: '−$20.00' }] },
+      { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }, { t: 'Late fee', date: 'Fri, Oct 23, 2026', meta: 'For Fall 2026 dues', amt: '$10.00' }];
     // Fundraising is a count (requirements have no dollar kind: DESIGN.md › The requirement form), so its row counts events.
     var progress = (H.val('progress') || []).map(function (p) { return p.name !== 'Fundraising' ? p : { name: 'Fundraising', status: 'cant', pct: 10, done: '1 of 10 events', need: 'Needs 9, only 2 left', aria: '10%, can’t meet this term' }; });
     list[5].t = 'Active 10'; list[5].td = 'Active 10';
@@ -505,12 +505,11 @@ window.TD = (function () {
     var done = [{ id: 't-ed1', how: 'tick', title: 'Update your contact details', meta: 'Done Tue, Feb 2', st: 'done' }];
     var managing = [{ id: 'm-e1', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For Actives, PNMs, Associates, Alumni, the executive board and 4 more · 0 of 1,284 done', st: 'none', go: 'task-members' }];
     var items = [{ t: 'Spring 2027 dues', lbl: ['danger', 'Overdue'], meta: '$1,285.00 · $85.00 paid · Due Fri, Mar 12', metaShort: 'Fri, Mar 12', amt: '$1,200.00' },
-      { t: 'National convention registration, hotel share and bus seat to Indianapolis', lbl: ['attention', 'Due soon'], meta: 'Due Fri, Mar 19', metaShort: 'Fri, Mar 19', amt: '$1,450.00' },
+      { t: 'National convention registration, hotel share and bus seat to Indianapolis', lbl: ['attention', 'Due soon'], meta: '$2,450.00 · $1,000.00 paid · Due Fri, Mar 19', metaShort: 'Fri, Mar 19', amt: '$1,450.00' },
       { t: 'Late fee', meta: 'Spring 2027 dues not paid by Fri, Mar 12', amt: '$10.00' },
       { t: 'Chapter hoodie, XXXL', meta: 'Store order 10428 · Pay on Venmo', metaShort: 'Store order 10428', amt: '$35.00', link: true, go: 'store-order' }];
-    var hist = [{ t: 'Payment', date: 'Mon, Mar 15', meta: 'Recorded by Maya Chen · Check 4471, from the scholarship fund for the national convention', amt: '−$1,000.00' },
-      { t: 'Spring 2027 dues changed', date: 'Wed, Mar 10', meta: '$1,325.00 to $1,285.00', amt: '−$40.00' }, { t: 'Payment', date: 'Tue, Mar 2', meta: 'Recorded by Maya Chen · Cash', amt: '−$85.00' },
-      { t: 'National convention registration, hotel share and bus seat to Indianapolis', date: 'Mon, Mar 1', amt: '$2,450.00' }, { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$1,325.00' }];
+    var hist = [{ t: 'National convention registration, hotel share and bus seat to Indianapolis', date: 'Mon, Mar 1', amt: '$2,450.00', subs: [{ t: 'Payment', date: 'Mon, Mar 15', meta: 'Recorded by Maya Chen · Check 4471, from the scholarship fund for the national convention', amt: '−$1,000.00' }] },
+      { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$1,325.00', subs: [{ t: 'Payment', date: 'Tue, Mar 2', meta: 'Recorded by Maya Chen · Cash', amt: '−$85.00' }, { t: 'Dues changed', date: 'Wed, Mar 10', meta: '$1,325.00 to $1,285.00', amt: '−$40.00' }] }];
     var owers = [['ak', 'Active', 1200, 1460, 35, 'Fri, Mar 12', 'danger'], ['pr', 'Active', 1285, 0, 0, 'Fri, Mar 12', 'danger'], ['nw', 'Active', 0, 0, 1180.5, 'Fri, Mar 26', ''], ['jl', 'Active', 0.01, 0, 0, 'Fri, Mar 19', 'attention'], ['lp', 'Potential New Member', 120, 40, 0, 'Fri, Mar 19', 'attention']];
     return { calColors: cc, progress: progress, 'reqs.list': list, 'lb.reqs': list.map(function (q) { return q.k; }), 'lb.hours': ['Service', LONGREQ], 'req.stats': { members: 1284, behind: 2, met: 1282, credits: 3, week: '1,293h 15m' }, 'req.prog': prog, 'req.credit': credit,
       'tasks.todo': todo, 'tasks.done': done, 'tasks.closed': [], 'tasks.managing': managing,
