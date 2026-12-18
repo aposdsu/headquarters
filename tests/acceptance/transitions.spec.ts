@@ -1,0 +1,309 @@
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { getDb } from "../../server/db/index.ts";
+import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { main, makeMember, tag } from "./roster-helpers";
+import {
+  addNextTermHolder,
+  hasRosterPermission,
+  makePosition,
+  memberName,
+  signInAs,
+  taskUrl,
+} from "./transitions-helpers";
+
+// The hand-over between terms, screens. Each test makes its own position (named
+// with a random tag), holders and a role the position gives, and watches that
+// role's permission ("Manage the roster", which opens Membership) move. The
+// end-to-end server can't pin the clock, so what happens on a term's last day
+// when nobody completes it is in transitions.test.ts, with the clock pinned.
+// The switched-off server is in transitions.switches-off.spec.ts.
+//
+// Assumed from the design: this term is Fall 2026 and next term Spring 2027
+// (seeded); the hand-over task is at /tasks/{id}; each account step is a
+// checkbox named by its title; "Tick off my part" is a button.
+
+needsDatabase();
+
+const STEPS = [
+  "Change the backup phone number",
+  "Change the backup email",
+  "Turn on two-step verification on your phone",
+  "Change the password",
+];
+
+test("Confirm adding next term's holders from a position's page starts a hand-over that appears on the outgoing and incoming holders' task lists and on the position's page, and a position with nobody added has none", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const out = await makeMember({ lastName: `Out${t}`, signIn: true });
+  const inc = await makeMember({ lastName: `In${t}`, signIn: true });
+  const position = await makePosition({ outgoing: [out] });
+  const idle = await makePosition({ outgoing: [out] });
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(idle.url);
+  await expect(page.getByRole("heading", { name: /Hand-over to/ })).toHaveCount(
+    0,
+  );
+
+  await addNextTermHolder(page, position.url, inc);
+  await expect(
+    page.getByText(
+      `Added ${memberName(inc)}. The hand-over task is on both terms' holders' task lists.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Hand-over to Spring 2027" }),
+  ).toBeVisible();
+  await expect(page.getByText("Not started")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Open the hand-over task" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Complete it for them" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "hand-over-started");
+
+  for (const who of [out, inc]) {
+    await signInAs(context, who.email);
+    await page.goto("/tasks");
+    await expect(
+      main(page).getByText(`Hand over ${position.name}`),
+    ).toBeVisible();
+    await expect(main(page).getByText(`Hand over ${idle.name}`)).toHaveCount(0);
+  }
+});
+
+test("Confirm a position with its own account shows the incoming holder the four account steps first, with the tick disabled until they are done, while the outgoing holder sees them read only and can tick at once", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const out = await makeMember({ lastName: `Out${t}`, signIn: true });
+  const inc = await makeMember({ lastName: `In${t}`, signIn: true });
+  const position = await makePosition({ outgoing: [out], account: true });
+  const plain = await makePosition({ outgoing: [out] });
+  await signIn(context, SEEDED.admin);
+  await addNextTermHolder(page, position.url, inc);
+  await addNextTermHolder(page, plain.url, inc);
+  const url = await taskUrl(position.id);
+
+  await signInAs(context, inc.email);
+  await page.goto(url);
+  await expect(
+    page.getByRole("heading", { name: `Hand over ${position.name}` }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("First, take over the position account"),
+  ).toBeVisible();
+  await expect(main(page).getByText(position.account!)).toBeVisible();
+  for (const step of STEPS) {
+    await expect(page.getByRole("checkbox", { name: step })).toBeVisible();
+  }
+  await expect(
+    page.getByRole("button", { name: "Tick off my part" }),
+  ).toBeDisabled();
+  await expect(page.getByText("Finish the account steps first.")).toBeVisible();
+  await shot(page, testInfo, "hand-over-account-steps");
+
+  await signInAs(context, out.email);
+  await page.goto(url);
+  await expect(
+    page.getByRole("button", { name: "Tick off my part" }),
+  ).toBeEnabled();
+  for (const step of STEPS) {
+    await expect(page.getByRole("checkbox", { name: step })).toBeDisabled();
+  }
+
+  // A position with no account of its own has no account steps.
+  await signInAs(context, inc.email);
+  await page.goto(await taskUrl(plain.id));
+  await expect(
+    page.getByRole("heading", { name: `Hand over ${plain.name}` }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("First, take over the position account"),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Tick off my part" }),
+  ).toBeEnabled();
+});
+
+test("Confirm when one outgoing and one incoming holder have both ticked, the incoming holder gets the position's permissions at once, before their term starts, and the outgoing holder loses them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const out = await makeMember({ lastName: `Out${t}`, signIn: true });
+  const inc = await makeMember({ lastName: `In${t}`, signIn: true });
+  const position = await makePosition({ outgoing: [out], account: true });
+  await signIn(context, SEEDED.admin);
+  await addNextTermHolder(page, position.url, inc);
+  const url = await taskUrl(position.id);
+
+  await signInAs(context, out.email);
+  expect(await hasRosterPermission(page)).toBe(true);
+  await signInAs(context, inc.email);
+  expect(await hasRosterPermission(page)).toBe(false);
+
+  await signInAs(context, out.email);
+  await page.goto(url);
+  await click(page.getByRole("button", { name: "Tick off my part" }));
+  await expect(page.getByText(/You ticked it off\. Waiting for/)).toBeVisible();
+  // One side alone moves nothing.
+  expect(await hasRosterPermission(page)).toBe(true);
+
+  await signInAs(context, inc.email);
+  await page.goto(url);
+  for (const step of STEPS) {
+    await click(page.getByRole("checkbox", { name: step }));
+    await expect(page.getByRole("checkbox", { name: step })).toBeChecked();
+  }
+  await expect(
+    page.getByText(new RegExp(`Done by ${inc.firstName}`)).first(),
+  ).toBeVisible();
+  await click(page.getByRole("button", { name: "Tick off my part" }));
+  await expect(
+    page.getByText(
+      `Hand-over done. ${memberName(inc)} has ${position.name}'s permissions now. ${memberName(out)}'s have ended.`,
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "hand-over-done");
+
+  expect(await hasRosterPermission(page)).toBe(true);
+  await signInAs(context, out.email);
+  expect(await hasRosterPermission(page)).toBe(false);
+});
+
+test("Confirm an admin completes the hand-over for an outgoing holder who isn't available, the permissions move the same way, the account warning shows while steps are undone, and it is in the audit log", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const out = await makeMember({ lastName: `Out${t}`, signIn: true });
+  const inc = await makeMember({ lastName: `In${t}`, signIn: true });
+  const position = await makePosition({ outgoing: [out], account: true });
+  await signIn(context, SEEDED.admin);
+  await addNextTermHolder(page, position.url, inc);
+  const url = await taskUrl(position.id);
+  const started = new Date();
+
+  await page.goto(url);
+  await click(page.getByRole("button", { name: "Complete it for them" }));
+  const confirm = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .first();
+  await expect(confirm).toContainText(
+    `Complete the hand-over without ${memberName(out)}?`,
+  );
+  await expect(confirm).toContainText("This is recorded in the audit log.");
+  await expect(confirm).toContainText(
+    `The account steps aren't all done, so the outgoing holders may still be able to sign in to ${position.account}.`,
+  );
+  await shot(page, testInfo, "hand-over-complete-for-them");
+  await click(confirm.getByRole("button", { name: "Complete hand-over" }));
+  await expect(page.getByText(/Hand-over done\./)).toBeVisible();
+
+  await signInAs(context, inc.email);
+  expect(await hasRosterPermission(page)).toBe(true);
+  await signInAs(context, out.email);
+  expect(await hasRosterPermission(page)).toBe(false);
+
+  const { rows } = await getDb().$client.query(
+    "select summary from audit_log where at >= $1",
+    [started],
+  );
+  expect(
+    rows.some((r: { summary: string }) => /hand-?over/i.test(r.summary)),
+    "an audit entry mentions the hand-over",
+  ).toBe(true);
+
+  // Members who aren't admins or on the executive board don't get the button.
+  await signInAs(context, inc.email);
+  await page.goto(url);
+  await expect(
+    page.getByRole("button", { name: "Complete it for them" }),
+  ).toHaveCount(0);
+});
+
+test("Confirm a member who holds the position in both terms isn't listed as outgoing or incoming, is told they keep its permissions, and keeps them when the hand-over completes", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const keeper = await makeMember({ lastName: `Keep${t}`, signIn: true });
+  const out = await makeMember({ lastName: `Out${t}`, signIn: true });
+  const inc = await makeMember({ lastName: `In${t}`, signIn: true });
+  const position = await makePosition({ outgoing: [keeper, out] });
+  await signIn(context, SEEDED.admin);
+  await addNextTermHolder(page, position.url, keeper);
+  await addNextTermHolder(page, position.url, inc);
+  const url = await taskUrl(position.id);
+
+  await page.goto(url);
+  await expect(
+    page.getByText(
+      `${memberName(keeper)} holds ${position.name} in both terms and keeps its permissions.`,
+    ),
+  ).toBeVisible();
+  await click(page.getByRole("button", { name: "Complete it for them" }));
+  const confirm = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .first();
+  await click(confirm.getByRole("button", { name: "Complete hand-over" }));
+  await expect(page.getByText(/Hand-over done\./)).toBeVisible();
+
+  await signInAs(context, keeper.email);
+  expect(await hasRosterPermission(page)).toBe(true);
+  await signInAs(context, inc.email);
+  expect(await hasRosterPermission(page)).toBe(true);
+  await signInAs(context, out.email);
+  expect(await hasRosterPermission(page)).toBe(false);
+});
+
+test("Confirm a hand-over leaves the admin role alone: an admin who is an outgoing holder is still an admin after it completes", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const outAdmin = await makeMember({ lastName: `Adm${t}`, signIn: true });
+  const inc = await makeMember({ lastName: `In${t}`, signIn: true });
+  await getDb().$client.query("insert into admins (member_id) values ($1)", [
+    outAdmin.id,
+  ]);
+  const position = await makePosition({ outgoing: [outAdmin] });
+  try {
+    await signIn(context, SEEDED.admin);
+    await addNextTermHolder(page, position.url, inc);
+    await page.goto(await taskUrl(position.id));
+    await click(page.getByRole("button", { name: "Complete it for them" }));
+    const confirm = page
+      .getByRole("dialog")
+      .or(page.getByRole("alertdialog"))
+      .first();
+    await click(confirm.getByRole("button", { name: "Complete hand-over" }));
+    await expect(page.getByText(/Hand-over done\./)).toBeVisible();
+
+    const { rows } = await getDb().$client.query(
+      "select member_id from admins where member_id = any($1)",
+      [[outAdmin.id, inc.id]],
+    );
+    expect(rows.map((r: { member_id: string }) => r.member_id)).toEqual([
+      outAdmin.id,
+    ]);
+    await signInAs(context, outAdmin.email);
+    const res = await page.goto("/groups");
+    expect(res?.status()).toBe(200);
+    await expect(
+      page.getByRole("heading", { name: "Groups and positions" }).first(),
+    ).toBeVisible();
+  } finally {
+    await getDb().$client.query("delete from admins where member_id = $1", [
+      outAdmin.id,
+    ]);
+  }
+});
