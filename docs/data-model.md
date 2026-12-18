@@ -521,7 +521,7 @@ erDiagram
 - **feature switches** (`feature-switches.ts`): `feature-switches.change` · in run (system grant "Change feature switches"); system actions `feature-switches.change`, `feature-switches.allow`, `feature-switches.disallow`.
 - **chapter settings** (`chapter-settings.ts`): `chapter-settings.change` · change-chapter-settings; `chapter-settings.set-logo` · change-chapter-settings (feature `chapter-setup`).
 - **menu** (`menu.ts`, feature `chapter-setup`, permission change-the-menu): `menu.show-page`, `menu.move-page`, `menu.add-link`, `menu.edit-link`, `menu.move-link`, `menu.remove-link`. The menu is one `chapter_settings` row.
-- **reports** (`reports.ts`, feature `reports`): read `viewMemberDetails` · view-reports; `reports.download-member-details` · download-csvs.
+- **reports** (`reports.ts`, feature `reports`): reads `viewMemberDetails`, `viewAttendance` · view-reports; `reports.download-member-details`, `reports.download-attendance` · download-csvs.
 - **system admin**: `system.alert-settings`, `system.advisor-email`.
 
 ## Landing: tables in open pull requests
