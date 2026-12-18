@@ -135,7 +135,7 @@ A Google **Calendar** from outside HQ, such as another chapter's, that people wi
 _Avoid_: external calendar, imported calendar, shared calendar (sharing is HQ's own calendars going out)
 
 **Guest**:
-A person outside the chapter on an **Event**'s **Sign-up list**, added by email or through a shared link. A guest has no HQ account and never earns **Credit**.
+A person outside the chapter on an **Event**'s **Sign-up list**, added by someone who can edit the event, by email (Google sends the invitation) or by name only. A guest has no HQ account, takes a spot unless they answer No, and never earns **Credit**.
 _Avoid_: Visitor, external member
 
 **Sign-up list**:

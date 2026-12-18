@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm";
 import { canSeeCalendar, type AudienceRow } from "./audience.ts";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "./calendars.ts";
 import { now } from "./clock.ts";
@@ -7,6 +7,7 @@ import {
   calendars,
   eventChairs,
   eventCredits,
+  eventGuests,
   events,
   eventSignUps,
   hiddenChapterCalendars,
@@ -154,6 +155,18 @@ async function eventsBetween(
     .where(
       and(inArray(eventSignUps.eventId, ids), isNull(eventSignUps.cancelledAt)),
     );
+  // Guests who haven't said no take a spot too.
+  const guestSpots = new Map(
+    (
+      await db
+        .select({ eventId: eventGuests.eventId, n: count() })
+        .from(eventGuests)
+        .where(
+          and(inArray(eventGuests.eventId, ids), ne(eventGuests.answer, "no")),
+        )
+        .groupBy(eventGuests.eventId)
+    ).map((g) => [g.eventId, g.n]),
+  );
   const chairs = await db
     .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
     .from(eventChairs)
@@ -170,7 +183,9 @@ async function eventsBetween(
       signedUpIds: signUps
         .filter((s) => s.eventId === e.id)
         .map((s) => s.memberId),
-      spotsTaken: signUps.filter((s) => s.eventId === e.id).length,
+      spotsTaken:
+        signUps.filter((s) => s.eventId === e.id).length +
+        (guestSpots.get(e.id) ?? 0),
       chairIds: chairs.filter((c) => c.eventId === e.id).map((c) => c.memberId),
     };
   });

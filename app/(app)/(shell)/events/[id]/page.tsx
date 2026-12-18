@@ -3,6 +3,7 @@ import {
   Car,
   ChevronRight,
   ExternalLink,
+  Mail,
   Pencil,
   Repeat,
   Users,
@@ -14,7 +15,7 @@ import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
 import { LinkPreviewCard } from "@/components/link-preview-card";
 import { RICH_TEXT } from "@/components/rich-text-style";
-import { MemberAvatar } from "@/components/ui/avatar";
+import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { Counter } from "@/components/ui/label";
@@ -22,6 +23,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
+import { ANSWER_WORDS, guestInitials, guestNameShown } from "@/lib/guests";
 import { checkInWindow } from "@/lib/check-in-times";
 import { linkHref } from "@/lib/locations";
 import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
@@ -58,6 +60,7 @@ import {
   signUpWindow,
   type CreditRow,
   type EventDetail,
+  type Guest,
   type SignUpWindow,
 } from "@/server/events";
 import { isOn } from "@/server/features/check";
@@ -78,6 +81,7 @@ import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
 import { MoreActions } from "../event-lifecycle";
 import { CopyContacts } from "./copy-contacts";
+import { GuestMenu } from "./guest-menu";
 import {
   AddToCalendarMenu,
   AddToGoogleCalendarButton,
@@ -157,6 +161,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     (d) => formatChapterTime(d, timeZone, "h:mm a"),
   );
   const carpools = await carpoolsLine(db, access, event.id);
+  // While the switch is off the list shows no guests, but they still take spots.
+  const guestsOn = await isOn(db, "guests", access);
+  const guests = guestsOn ? event.guests : [];
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const cancelledBy = event.cancelled?.byId
     ? names.get(event.cancelled.byId)
@@ -319,6 +326,17 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             inSeries: event.seriesId !== null,
             cancelled: event.cancelled !== null,
           }}
+          guests={
+            guestsOn
+              ? {
+                  calendarName: calendar?.name ?? null,
+                  spotsLeft:
+                    event.attendanceLimit === null
+                      ? null
+                      : Math.max(event.attendanceLimit - event.spotsTaken, 0),
+                }
+              : null
+          }
         />
       )}
     </div>
@@ -442,6 +460,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             locks={at}
             repeats={repeats}
             carpools={carpools?.line ?? null}
+            guests={guests.filter((g) => g.answer !== "no").length}
           />
         </aside>
 
@@ -474,6 +493,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             viewer={access.memberId}
             editable={editable}
             contacts={contacts}
+            guests={guests}
           />
           <FilesSection
             eventId={event.id}
@@ -554,7 +574,10 @@ function Facts({
   locks,
   repeats,
   carpools,
+  guests,
 }: {
+  /** How many guests take a spot; 0 while guests are off. */
+  guests: number;
   repeats: { words: string; until: string } | null;
   /** The Carpools row's second line, or null while carpools are off. */
   carpools: string | null;
@@ -641,6 +664,11 @@ function Facts({
       })}
       <Fact icon={<Users aria-hidden className="size-4" />}>
         <span className="block">{spots}</span>
+        {guests > 0 && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            Includes {guests} {guests === 1 ? "guest" : "guests"}
+          </span>
+        )}
         {when2 && (
           <span className={cn("block text-fg-muted", TYPE.small)}>{when2}</span>
         )}
@@ -689,6 +717,51 @@ function Facts({
   );
 }
 
+/**
+ * One guest: a mail square for someone invited by email, initials for
+ * someone added by name. The people who run the event see the address and
+ * get a menu to change the answer or take them off.
+ */
+function GuestRow({ guest, organiser }: { guest: Guest; organiser: boolean }) {
+  const name = guestNameShown(guest, organiser);
+  const email =
+    organiser && guest.email && name !== guest.email ? guest.email : null;
+  return (
+    <li className="flex items-start gap-3 border-border-muted px-4 py-3 not-first:border-t">
+      {guest.email ? (
+        <SquareAvatar icon={Mail} size={32} />
+      ) : (
+        <MemberAvatar initials={guestInitials(guest.name)} size={32} />
+      )}
+      <div className="min-w-0 flex-1 self-center">
+        <span
+          className={cn(
+            "block font-semibold break-words",
+            guest.answer === "no" && "text-fg-muted",
+          )}
+        >
+          {name}
+        </span>
+        <p className={cn("text-fg-muted", TYPE.small)}>
+          {email && `${email} · `}
+          {ANSWER_WORDS[guest.answer]}
+        </p>
+      </div>
+      <StatusLabel className="self-center">Guest</StatusLabel>
+      {organiser && (
+        <GuestMenu
+          guest={{
+            id: guest.id,
+            name,
+            answer: guest.answer,
+            inGoogle: guest.email !== null,
+          }}
+        />
+      )}
+    </li>
+  );
+}
+
 function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <li className="flex items-start gap-3">
@@ -710,7 +783,9 @@ function SignUpList({
   viewer,
   editable,
   contacts,
+  guests,
 }: {
+  guests: Guest[];
   event: EventDetail;
   names: Map<string, MemberName>;
   photos: Map<string, string>;
@@ -723,12 +798,18 @@ function SignUpList({
   // was told; being able to edit the event doesn't widen that.
   const organises =
     event.organiserId === viewer || event.chairIds.includes(viewer);
+  // Guests who haven't said no take a spot, and are counted.
+  const spoken = guests.filter((g) => g.answer !== "no");
   return (
     <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
       {/* The aside drops under the title when there isn't room beside it. */}
       <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
         <h2 className={TYPE.sectionTitle}>Sign-up list</h2>
-        <Counter>{event.signedUpIds.length}</Counter>
+        <Counter>
+          {spoken.length > 0
+            ? `${event.signedUpIds.length} ${event.signedUpIds.length === 1 ? "member" : "members"} · ${spoken.length} ${spoken.length === 1 ? "guest" : "guests"}`
+            : event.signedUpIds.length}
+        </Counter>
         {editable && (
           <span className="ml-auto">
             <CopyContacts emails={contacts.emails} phones={contacts.phones} />
@@ -736,7 +817,11 @@ function SignUpList({
         )}
       </div>
       <ul>
-        {event.signUps.length === 0 && (
+        {/* Guests come first, so the organiser finds them at the top of a long list. */}
+        {guests.map((g) => (
+          <GuestRow key={g.id} guest={g} organiser={editable} />
+        ))}
+        {event.signUps.length === 0 && guests.length === 0 && (
           <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
             No one has signed up yet.
           </li>

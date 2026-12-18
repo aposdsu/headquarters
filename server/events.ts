@@ -18,6 +18,7 @@ import {
   eventAttendance,
   eventChairs,
   eventCredits,
+  eventGuests,
   events,
   eventSeries,
   eventSignUps,
@@ -50,6 +51,17 @@ export type SignUp = {
   noteForEveryone: boolean;
   cancelled: boolean;
 };
+
+/** Someone on the sign-up list who isn't a member: added by name, with an email when Google invites them. */
+export type Guest = {
+  id: string;
+  name: string;
+  email: string | null;
+  answer: GuestAnswer;
+};
+
+export const GUEST_ANSWERS = ["needs-action", "yes", "no", "maybe"] as const;
+export type GuestAnswer = (typeof GUEST_ANSWERS)[number];
 
 /** What one member sent: a summary, or the two times. */
 export type SentAttendance = {
@@ -86,6 +98,8 @@ export type EventDetail = {
   signedUpIds: string[];
   /** Everyone who ever signed up, cancelled included, in the order they did. */
   signUps: SignUp[];
+  /** Guests in the order they were added, those who answered "No" included. */
+  guests: Guest[];
   /** Spots in use against the attendance limit: members signed up, and guests. */
   spotsTaken: number;
   /** Room for this many volunteer chairs; null when members can't volunteer. */
@@ -148,6 +162,16 @@ export async function getEvent(
     .from(eventSignUps)
     .where(eq(eventSignUps.eventId, id))
     .orderBy(asc(eventSignUps.createdAt));
+  const guests = await db
+    .select({
+      id: eventGuests.id,
+      name: eventGuests.name,
+      email: eventGuests.email,
+      answer: eventGuests.answer,
+    })
+    .from(eventGuests)
+    .where(eq(eventGuests.eventId, id))
+    .orderBy(asc(eventGuests.addedAt), asc(eventGuests.id));
   const attendance = await db
     .select({
       memberId: eventAttendance.memberId,
@@ -212,8 +236,11 @@ export async function getEvent(
     chairIds: chairs.map((c) => c.memberId),
     volunteerIds: chairs.filter((c) => c.volunteered).map((c) => c.memberId),
     signedUpIds,
-    // Guests join this count once they can be added.
-    spotsTaken: countSpots(signedUpIds.length, []),
+    guests: guests as Guest[],
+    spotsTaken: countSpots(
+      signedUpIds.length,
+      guests.map((g) => ({ declined: g.answer === "no" })),
+    ),
     signUps: signUps.map((s) => ({
       memberId: s.memberId,
       note: s.note,
