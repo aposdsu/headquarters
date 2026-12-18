@@ -159,6 +159,8 @@ export default async function SettingsExamplePage({
                 text: "Google ended its access to the sending account. 37 emails are waiting.",
               }
             : null,
+        banners: [],
+        popups: [],
       }}
     >
       <SettingsFrame groups={GROUPS}>
@@ -169,7 +171,9 @@ export default async function SettingsExamplePage({
               timeZone: "America/Los_Angeles",
               color,
               workspaceDomain: "example.org",
+              progressSoFar: false,
             }}
+            requirements
             accountsOnDomain={0}
             logoUrl={null}
             otherZones={otherTimeZones("America/Los_Angeles")}

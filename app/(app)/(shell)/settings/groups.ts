@@ -238,8 +238,11 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     const { askFirst } = await getWaitlistSettings(db);
     // The settings that are on, by short name, in the page's order.
     const turnedOn = [
+      settings.chairCredit && "Chair credit",
       on("waiting-list") && askFirst && "Ask me first",
       settings.closeNeedsApproval && "Closing needs approval",
+      settings.closeTaskTo === "everyone-who-can-close" &&
+        "Close task to everyone who can close",
     ].filter(Boolean);
     groups.push({
       slug: "events",

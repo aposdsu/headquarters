@@ -143,5 +143,7 @@ export const config = {
     "/files/:path*",
     "/leaderboards/:path*",
     "/tasks/:path+",
+    "/tasks/:part/form/:path*",
+    "/tasks/:part/answer/:path*",
   ],
 };

@@ -2,7 +2,7 @@
 // each audience, the notifications, scheduling through one scheduled_job row,
 // editing and deleting. Vitest + PGlite. The screens are in announcements.spec.ts
 // (Playwright); with the feature switch off the pages are in
-// announcements.switches-off.spec.ts. Banners and pop-ups are not part of this.
+// announcements.switches-off.spec.ts. Banners and pop-ups are in announcements-banners-popups.test.ts, announcements-banners.spec.ts and announcements-popups.spec.ts.
 //
 // The interface these tests build to (written before any code):
 //   server/features/list.ts      an "announcements" entry; featureForPath says

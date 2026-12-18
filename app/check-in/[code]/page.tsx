@@ -3,7 +3,12 @@ import { notFound, redirect } from "next/navigation";
 import { linkKind } from "@/lib/locations";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
-import { readScan } from "@/server/check-in";
+import {
+  checkInRow,
+  getCheckInSettings,
+  readScan,
+  waysIn,
+} from "@/server/check-in";
 import { getDb } from "@/server/db";
 import { getEvent } from "@/server/events";
 import { requireFeature } from "@/server/features/page";
@@ -57,7 +62,13 @@ export default async function ScanPage({
         />
       );
     case "ready": {
-      const event = await getEvent(db, scan.eventId);
+      const [event, row, settings] = await Promise.all([
+        getEvent(db, scan.eventId),
+        checkInRow(db, scan.eventId),
+        getCheckInSettings(db),
+      ]);
+      if (!row) notFound();
+      const ways = waysIn(settings, row);
       // A place, not a call link: "Check in to Beach cleanup at Mission Bay".
       const place =
         event?.locations.find((l) => !linkKind(l.text))?.text ?? null;
@@ -67,6 +78,8 @@ export default async function ScanPage({
           title={scan.title}
           place={place}
           pass={scan.pass}
+          online={ways.online}
+          photo={ways.photo}
           timeZone={timeZone}
         />
       );

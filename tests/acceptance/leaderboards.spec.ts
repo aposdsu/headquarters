@@ -65,15 +65,30 @@ type Who = {
   pnmClass?: string;
 };
 
-/** A season and a year no other test uses, so a class holds only this test's members. */
-function classes() {
-  const year = randomInt(2100, 2990);
-  return {
-    older: `Spring ${year}`,
-    middle: `Spring ${year + 1}`,
-    newer: `Spring ${year + 2}`,
-    fall: `Fall ${year}`,
-  };
+/**
+ * A season and a year no other test uses, so a class holds only this test's
+ * members. Members stay in the database for the whole run, so the year is drawn
+ * from a wide range and drawn again while any member already has a class in
+ * the three years used here (the classes are this year, the next and the one
+ * after).
+ */
+async function classes() {
+  const db = getDb();
+  for (;;) {
+    const year = randomInt(2100, 9998);
+    const { rows } = await db.$client.query(
+      "select 1 from members where imported_pnm_class like any ($1::text[]) limit 1",
+      [[year, year + 1, year + 2].map((y) => `% ${y}`)],
+    );
+    if (rows.length === 0) {
+      return {
+        older: `Spring ${year}`,
+        middle: `Spring ${year + 1}`,
+        newer: `Spring ${year + 2}`,
+        fall: `Fall ${year}`,
+      };
+    }
+  }
 }
 
 /**
@@ -305,7 +320,7 @@ test("Confirm picking a PNM class in the filter panel shows only that class rank
   context,
   page,
 }, testInfo) => {
-  const c = classes();
+  const c = await classes();
   const s = await setUp([
     // The best credit overall is in the other class, so this class's top
     // member is 2nd on the whole board and 1st among their own.
@@ -345,7 +360,7 @@ test("Confirm the table's Member, PNM class and Credit headers sort it, a second
   page,
 }, testInfo) => {
   test.skip(isPhone(page), "Phones have no headers: they list in rank order.");
-  const c = classes();
+  const c = await classes();
   const s = await setUp([
     { first: "Aaron", last: "Alpha", minutes: 120, pnmClass: c.older },
     { first: "Bella", last: "Bravo", minutes: 180, pnmClass: c.newer },
@@ -424,7 +439,7 @@ test("Confirm Group by PNM class makes each class one row ranked by its members'
   context,
   page,
 }, testInfo) => {
-  const c = classes();
+  const c = await classes();
   // The first class: 8h among three members (average 2h 40m). The second:
   // 2h among two (average 1h), though its members have more credit each than
   // the first class's third member.

@@ -203,6 +203,10 @@ erDiagram
 
 **`grants`**: a role given to one group, position, account type or member for a term. Key: `role_id`, `term_id`, exactly one holder (`grants_one_holder`), unique per role, term and holder; `needs_approval`/`approver_member_id` stored for later proposals and ignored by the check. Delete: hard.
 
+**`position_transitions`**: a position's hand-over from one term's holders to the next, done through its task (`tasks.how` 'transition'). Key: (`position_id`, `to_term_id`) unique, `from_term_id`, `task_id` (unique, cascade), `completed_at`, `completed_by_member_id`. Owner: `server/transitions.ts` and `server/actions/transitions.ts`. Delete: with its task, when an unfinished one loses either side's holders.
+
+**`position_transition_steps`**: a step of a hand-over someone did. Primary key (`transition_id`, `step`), `step` one of the four position account steps ('backup-phone', 'backup-email', 'two-step', 'password') or a side's tick-off ('outgoing', 'incoming'), `done_by_member_id`, `done_at`. Delete: hard (unticking an account step), cascading with the hand-over.
+
 **`position_overrides`**: one permission added to or taken away from a position's holders, with no term. Key: (`position_id`, `permission`) unique, `effect` 'add' | 'take-away', `set_by_member_id`, `set_at`. Delete: hard.
 
 **`admins`**: the admin role, by name, no term. Primary key `member_id`; `added_by_member_id`, `added_at`. Delete: hard, refused if nobody could change permissions afterwards (`lastAdminCheck`).
@@ -280,7 +284,7 @@ erDiagram
 
 **`requirement_overrides`**: one member's lowered amount for a requirement in a term, with the reason only officers see ("adjusted"). Primary key (`requirement_id`, `term_id`, `member_id`).
 
-**`tasks`**: admin work members must get done by a date in a term. Owner: `server/actions/tasks.ts`. Key: `title`, `instructions`, `term_id`, `due_on`, `how` ('tick' now; 'form', 'dues', 'transition' planned), `created_by_member_id`. Closed is worked out when read: the later of `due_on` and the term's last day. Delete: hard, cascading.
+**`tasks`**: admin work members must get done by a date in a term. Owner: `server/actions/tasks.ts`. Key: `title`, `instructions`, `term_id`, `due_on`, `how` ('tick', 'dues', 'transition', 'form'), `created_by_member_id`. Closed is worked out when read: the later of `due_on` and the term's last day. Delete: hard, cascading.
 
 **`task_audiences`**: who a task is for, one target per row, read as of the task's term (see [Audiences](#a-audiences-who-something-is-for)). An account type also reaches the types that build on it.
 
@@ -291,7 +295,7 @@ erDiagram
 - **requirements** (`requirements.ts`, feature `requirements`): `requirements.create`, `.update`, `.delete`, `.set-targets`, `.set-override`, `.remove-override` · set-requirements.
 - **credit** (`credit.ts`, feature `requirements`): `credit.add`, `credit.delete` · add-credit-by-hand.
 - **progress** (`progress.ts`, feature `requirements`): reads `viewMemberProgress`, `viewRequirementProgress` · any-member, checked in run.
-- **tasks** (`tasks.ts`, feature `tasks`): `tasks.create`, `tasks.update`, `tasks.delete` · create-tasks; `tasks.mark-done`, `tasks.mark-not-done` · any-member (a task that's for them); reads `countAudience`, `viewManagedTasks`, `describeAudienceChange` · create-tasks, `viewOwnTasks` · any-member.
+- **tasks** (`tasks.ts`, feature `tasks`): `tasks.create`, `tasks.update`, `tasks.delete` · create-tasks; `tasks.mark-done`, `tasks.mark-not-done` · any-member (a task that's for them, not a hand-over's); reads `countAudience`, `viewManagedTasks`, `describeAudienceChange` · create-tasks, `viewOwnTasks` · any-member.
 
 ## 3. Events
 
@@ -521,7 +525,7 @@ erDiagram
 - **feature switches** (`feature-switches.ts`): `feature-switches.change` · in run (system grant "Change feature switches"); system actions `feature-switches.change`, `feature-switches.allow`, `feature-switches.disallow`.
 - **chapter settings** (`chapter-settings.ts`): `chapter-settings.change` · change-chapter-settings; `chapter-settings.set-logo` · change-chapter-settings (feature `chapter-setup`).
 - **menu** (`menu.ts`, feature `chapter-setup`, permission change-the-menu): `menu.show-page`, `menu.move-page`, `menu.add-link`, `menu.edit-link`, `menu.move-link`, `menu.remove-link`. The menu is one `chapter_settings` row.
-- **reports** (`reports.ts`, feature `reports`): read `viewMemberDetails` · view-reports; `reports.download-member-details` · download-csvs.
+- **reports** (`reports.ts`, feature `reports`): reads `viewMemberDetails`, `viewAttendance` · view-reports; `reports.download-member-details`, `reports.download-attendance` · download-csvs.
 - **system admin**: `system.alert-settings`, `system.advisor-email`.
 
 ## Landing: tables in open pull requests
@@ -596,7 +600,7 @@ The rest are built already: feature gating (B), the member balance (C), task com
 
 ### Stage 3: each ticket as one slice
 
-Each remaining ticket is one pull request holding its server functions, queries, pages and tests, built to its Data and API section below and behind its feature switch. It adds no migration. A slice that finds a missing or wrong column updates this doc and adds a small migration in the same pull request, under [the rule](#the-rule). The planned exceptions are #141, which moves saved filters out of `officer_table_views.filters` and then drops that column, the Calendars settings ticket's unique calendar name index (see its section), the contract migration that gives every older payment one charge (see [#439](#439-record-a-payment-against-one-charge-switch-dues)), Edit access per calendar deleting the 'create-events' rows from `role_permissions`, and Extra credit for chairs removing 'running' from `event_credits` (see their sections).
+Each remaining ticket is one pull request holding its server functions, queries, pages and tests, built to its Data and API section below and behind its feature switch. It adds no migration. A slice that finds a missing or wrong column updates this doc and adds a small migration in the same pull request, under [the rule](#the-rule). The planned exceptions are #141, which moves saved filters out of `officer_table_views.filters` and then drops that column, the Calendars settings ticket's unique calendar name index (see its section), the contract migration that gives every older payment one charge (see [#439](#439-record-a-payment-against-one-charge-switch-dues)), Edit access per calendar deleting the 'create-events' rows from `role_permissions`, Extra credit for chairs removing 'running' from `event_credits`, and #92 adding `position_transition_steps` (see their sections).
 
 A ticket is ready to build only when its issue has a **Data and API** section matching its section here. Each section below is written to paste into its issue as it stands:
 
@@ -808,7 +812,7 @@ Officers fill in missing sign-in emails, or fix other details, by downloading HQ
 - **Tables read:** `requirements`, `requirement_terms`, `requirement_targets`, `requirement_overrides`, `events`, `event_attendance_decisions`, `chapter_settings`.
 - **Tables added:** chapter setting key `progressSoFar` (boolean, default false).
 - **Server functions:** `chapter-settings.change` accepts `progressSoFar` · change-chapter-settings. `requirements.set-targets` accepts 0%: `readAmount` (`lib/targets.ts`) takes 0 to 100 for a percentage, so a type that builds on another can override its parent with 0 and still have the requirement, owing 0 (Kingsley, 2026-12-17: a type overrides values but never drops them).
-- **Queries:** in `server/progress.ts`, `percentageProgress(db, memberId, requirementId, termId)`: counted events are this term's events whose main requirement is the requirement, not cancelled, that the member could sign up for (`server/audience.ts`), minus those where their decision is 'excused'; attended are approved decisions. Returns attended, total, left, needed, `behind` (needs more than half of the events left, as the brief says) and `cantMeet`. `memberProgress` uses it for percentage requirements.
+- **Queries:** in `server/progress.ts`, `percentageProgress(db, memberId, requirementId, termId)`: counted events are this term's events whose main requirement is the requirement, not cancelled, that the member could sign up for (`server/audience.ts`), minus those where their decision is 'excused'; attended are approved decisions. An event is done once its close is approved (`close_approved_at` set, which the close itself does when the chapter needs no second approval), and only then do its approved and excused decisions count; every other counted event is left, including ended ones waiting to be closed or approved, and the "so far" total is the done events. Someone signed up or approved as attending counts as able to sign up. Returns attended, total, left, needed, `behind` (needs more than half of the events left, as the brief says) and `cantMeet`. `memberProgress` uses it for percentage requirements.
 - **Routes:** existing `/requirements`, `/requirements/[id]`, home's My progress; `/settings/chapter/general` gets the setting.
 
 #### #101 Events waiting to be closed (switch `events`)
@@ -825,10 +829,10 @@ Officers fill in missing sign-in emails, or fix other details, by downloading HQ
 - **Tables added:** `event_check_ins.method` check adds 'photo' and 'typed'; `event_check_ins.photo_file_id` → stored_files, null; check `(method = 'photo') = (photo_file_id is not null)`; `events.offers_typed_code` boolean not null default false (Kingsley, 2026-12-17: the organiser chooses).
 - **Server functions** (`check-in.ts`):
   - `check-in.photo({ eventId, fileId })` · any-member, in run: on the list or may join, check-in open, photo allowed in check-in settings, file confirmed with kind check-in-photo → inserts the check-in, puts them on the sign-up list.
-  - `check-in.typed({ eventId, code })` · any-member, in run: the event offers the typed code, the code is current → inserts the check-in, no location check.
+  - `check-in.typed({ code })` · any-member, in run: finds the one event offering the typed code whose check-in is open and whose current code, or the one before it for 10 seconds, matches (no match is a wrong code); inserts the check-in, no location check. Codes are unique among events with check-in open. What a QR code holds never checks anyone in here.
   - `events.create` and `events.update` accept `offersTypedCode`. The form starts it on for an online-only event (every location is a call link, `lib/locations.ts`) and off otherwise, and a hybrid event can turn it on.
 - **Queries:** `checkInScreen` (existing) shows the typed code when the event offers it.
-- **Routes:** existing `/events/[id]/check-in` and `/check-in/[code]`; the photo is uploaded with `files.request-upload`/`files.confirm-upload` first. Closing (#97) deletes the event's check-in photos with reason "event closed".
+- **Routes:** existing `/events/[id]/check-in` and `/check-in/[code]`, new `/check-in` (the code to type) and `/check-in/[eventId]/photo`; the photo is uploaded with `files.request-upload`/`files.confirm-upload` first. Closing (#97) deletes the event's check-in photos with reason "event closed".
 
 #### #118 Find a time (switch `calendar-reading`)
 
@@ -884,7 +888,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 - **Tables read:** `events`, `event_sign_ups`, `event_attendance_decisions`.
 - **Tables added:** none.
 - **Server functions:** none.
-- **Queries:** the calendar views' event read (from #119) adds `cancelledAt`, and for the member's past sign-ups `attendance`: 'attended' (decision approved), 'didnt-attend' (closed without an approved decision) or null (not closed).
+- **Queries:** the calendar views' event read (from #119) adds `cancelledAt`, and for the member's past sign-ups `attendance`: 'attended' (decision approved), 'excused' (decision excused), 'didnt-attend' (closed without either) or null (not closed, a close still waiting for its second approval included).
 - **Routes:** `/events` views.
 
 ### Data and API: milestone 3
@@ -892,11 +896,12 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 #### #92 Transitions between terms (switch `transitions`)
 
 - **Tables read:** `positions`, `position_holders`, `terms`, `grants`, `tasks`, `task_completions`.
-- **Tables added:** `position_transitions`: `id`; `position_id` → positions; `from_term_id`, `to_term_id` → terms; `task_id` → tasks cascade, unique; `completed_at` timestamptz; `completed_by_member_id` → members set null; unique (`position_id`, `to_term_id`). `tasks.how` check adds 'transition'.
+- **Tables added:** `position_transitions`: `id`; `position_id` → positions; `from_term_id`, `to_term_id` → terms; `task_id` → tasks cascade, unique; `completed_at` timestamptz; `completed_by_member_id` → members set null; unique (`position_id`, `to_term_id`). `tasks.how` check adds 'transition'. Added by this slice: `position_transition_steps` (`transition_id` → position_transitions cascade, `step`, `done_by_member_id` → members set null, `done_at`; primary key (`transition_id`, `step`)), since the hand-over task shows who did each account step and each side's tick-off, and when.
 - **Server functions:**
-  - Inside `groups.add-holders` and `groups.assign-positions`: adding next term's holders to a position with this term's holders creates the transition task (audience: outgoing and incoming holders as member targets; due the next term's first day) and the `position_transitions` row, once.
-  - `tasks.mark-done` on a transition task: when one outgoing and one incoming holder have both ticked, sets `completed_at` in the same transaction.
-  - `transitions.complete({ transitionId })` · in run: admins and the executive board → sets `completed_at`.
+  - Inside `groups.add-holders`, `groups.assign-positions`, `groups.remove-holder`, `members.set-positions` and removing someone from the chapter: next term's holders who don't hold the position this term, on a position with this term's holders, create the transition task (title "Hand over {position}"; audience: both terms' holders as member targets; due this term's last day, as `DESIGN.md` shows it) and the `position_transitions` row, once; later changes keep the audience in step, undo steps and ticks by someone no longer on their side, and an unfinished one goes when either side is left empty. Shared files' position accounts follow the positions the permission check gives, so they move with a finished transition too.
+  - `transitions.mark-step({ transitionId, step, done })` · in run: an incoming holder, only for a position with an account, until the incoming side has ticked off.
+  - `transitions.tick-off({ transitionId })` · in run: an outgoing holder, or an incoming holder once the account steps are done; someone holding it in both terms ticks off neither side. When one outgoing and one incoming holder have both ticked (or the incoming one, when nobody leaves), sets `completed_at` and marks the task done for everyone in it, in the same transaction. Takes the place of `tasks.mark-done` for a transition task, which refuses it, since it moves permissions (`lastAdminCheck`) and is behind its own switch.
+  - `transitions.complete({ transitionId })` · in run: admins and the executive board → sets `completed_at`, the same way.
 - **Queries:** the permission check (`server/permissions/check.ts`) reads completed transitions: from `completed_at`, the outgoing holders' grants through that position stop and the incoming holders' start, even before their term; a member holding it in both terms keeps it. Admins are untouched. The task page shows the position account's steps first when `positions.account_email` is set.
 - **Routes:** `/tasks/[id]` (transition steps); the position page `/groups/[id]/positions/[positionId]` shows the transition.
 
@@ -913,7 +918,8 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 - **Tables read:** `events` (`closed_at`, `closed_by_member_id`), `chapter_settings`, `event_check_ins`, `event_attendance` (`updated_at`), `event_attendance_decisions` (`decided_at`, `decided_by_member_id`), `event_chairs`, `tasks`.
 - **Tables added:** chapter setting key `closeTaskTo` ('organiser-and-chairs', the default, or 'everyone-who-can-close'). The tasks are worked out when read, from columns the schema pull request adds.
 - **Server functions:** `chapter-settings.change` accepts `closeTaskTo` · change-chapter-settings.
-- **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member checked in, the event ended, no attendance submitted, not closed) and "Close {event}" (the event is waiting to close and the member is its organiser or a chair, or anyone who `canCloseEvent` when `closeTaskTo` is 'everyone-who-can-close'). Each ticks itself off and shows under Done with when and who: Submit attendance once the member's `event_attendance` row exists (its `updated_at`, by them), Close once `events.closed_at` is set (by `closed_by_member_id`). There's no approve task: the Closing queue (#101) and the `event-to-approve` notification (#133) reach whoever can approve. A Submit attendance task whose attendance was decided first ticks itself off the same way, from the member's `event_attendance_decisions` row ("Done ..., when Priya Raman decided it": its `decided_at`, by `decided_by_member_id`).
+- **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member is on the event's list, didn't check in, the event ended, no attendance submitted, not closed: the same members the event page offers Submit attendance to, so never anyone who `canCloseEvent`, who records themselves while closing) and "Close {event}" (from the day after the event: it's waiting to close and the member is its organiser or a chair, or anyone who `canCloseEvent` when `closeTaskTo` is 'everyone-who-can-close'). Each ticks itself off and shows under Done with when and who: Submit attendance once the member's `event_attendance` row exists (its `updated_at`, by them), Close once `events.closed_at` is set (by `closed_by_member_id`). There's no approve task: the Closing queue (#101) and the `event-to-approve` notification (#133) reach whoever can approve. A Submit attendance task whose attendance was decided first ticks itself off the same way, from the member's `event_attendance_decisions` row ("Done ..., when Priya Raman decided it": its `decided_at`, by `decided_by_member_id`).
+- **Jobs:** `attendance-task-notice`, a `scheduled_job` at each event's end (at once for one already ended), made when an event is created, its time changes or someone is put on its list. It sends the "New task" notice (kind task-added) to the members who have the Submit attendance task. No prompt to close the event: #133 owns that.
 - **Routes:** `/tasks`, home's My tasks; `closeTaskTo` on `/settings/chapter/events`.
 
 #### #126 The dues task ticks itself off (switch `dues`)
@@ -945,8 +951,9 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 - **Tables read:** `events`, `event_sign_ups`, `event_chairs`, `credits`, `notification_choices`.
 - **Tables added:** none.
-- **Server functions:** none new: `events.update` (moved, changed), `events.cancel`, `events.delete` (#108), `events.sign-up`, `events.close`/`events.approve-close`/`events.reopen` and `credit.add`/`credit.delete` call `sendNotification` with kinds event-moved, event-cancelled, event-deleted, sign-up-confirmed, attendance-approved, attendance-rejected, attendance-excused, credit-added, credit-removed and event-to-approve. Attendance and credit notifications go out when the close is approved: at `events.close` with `closeNeedsApproval` off, at `events.approve-close` with it on. event-to-approve goes to whoever `canApproveClose` (never the closer) when a close needs approval. One outbox job per event change notifies everyone signed up, recording each recipient.
-- **Jobs:** "waiting to close" (kind event-to-close) is a `scheduled_job` at each event's end, keyed by event, re-timed when the event moves, sent to whoever `canCloseEvent`.
+- **Server functions:** none new: `events.update` (time or place changed), `events.cancel`, `events.delete` (#108), `events.close`, `events.approve-close`, `events.reopen` and `credit.add`/`credit.delete` call `sendNotification` with kinds event-moved, event-cancelled, event-deleted, attendance-approved, attendance-rejected, attendance-excused, credit-added, credit-removed and event-to-approve. Attendance and credit notifications go out when the close is approved: at `events.close` with `closeNeedsApproval` off, at `events.approve-close` with it on. event-to-approve goes to whoever `canApproveClose` (never the closer) when a close needs approval. The waiting-list and organiser-adds notifications (sign-up-confirmed) are #110's.
+- **Outbox:** one row per cancellation (the existing cancellation email's, which now also makes each person's notification and skips the email for a member with notifications on who turned it off) and one per save that changes an event's time or place; each notifies everyone signed up, and a retry skips the people already emailed.
+- **Jobs:** "waiting to close" (kind event-to-close) is a daily task in the sweep, not a `scheduled_job`: it reads the events that ended 1 day and 5 days ago (allowing 3 days for a missed sweep) and are neither closed nor cancelled, and tells whoever `canCloseEvent`, so a moved, closed or cancelled event needs nothing re-timed or deleted.
 - **Routes:** none.
 
 #### #134 Notifications about tasks and money (switch `notifications`)
@@ -1161,11 +1168,11 @@ Built on the paused branch `feat/131-chapter-store` (commit 35d93233 and after);
 - **Tables added:**
   - `tasks.how` check adds 'form'; `tasks.delete_uploads` text not null default 'after-approval' check in ('after-approval', 'when-task-closes'); `tasks.approver_member_id` → members set null (the one person told of new answers, chosen among those with approve-form-answers).
   - `task_form_sections` (#148): `id`; `task_id` → tasks cascade; `position` smallint; `title` text; `next_section_id` → task_form_sections set null (null: submit).
-  - `task_questions`: `id`; `task_id` → tasks cascade; `section_id` → task_form_sections cascade, null; `position` smallint; `kind` check in ('short', 'paragraph', 'choice', 'checkboxes', 'dropdown', 'date', 'file'); `label` text not null; `required` boolean; `options` jsonb (choices, and per choice its "go to section" for #148).
-  - `task_submissions`: primary key (`task_id` → tasks cascade, `member_id` → members cascade); `answers` jsonb not null (by question id; a file answer keeps its stored file id and name, so the name stays after the file is deleted); `state` check in ('submitted', 'approved', 'sent-back'); `submitted_at`; `decided_by_member_id` → members set null; `decided_at`; `note` text.
+  - `task_questions`: `id`; `task_id` → tasks cascade; `section_id` → task_form_sections cascade, null; `position` smallint; `kind` check in ('short', 'paragraph', 'choice', 'checkboxes', 'dropdown', 'date', 'file'); `label` text not null; `required` boolean; `options` jsonb `{ help?, choices?: [{ label }] }` (the question's help text, which has no column of its own, and its choices, and per choice its "go to section" for #148).
+  - `task_submissions`: primary key (`task_id` → tasks cascade, `member_id` → members cascade); `answers` jsonb not null (by question id: text, a "yyyy-mm-dd" date, the chosen option's label, or for checkboxes the list of ticked labels; a file answer keeps its stored file id and name, so the name stays after the file is deleted); `state` check in ('submitted', 'approved', 'sent-back'); `submitted_at`; `decided_by_member_id` → members set null; `decided_at`; `note` text.
   - Uploads are `stored_files` with kind task-upload, `belongs_to_type = 'task-submission'`, `belongs_to_id = '<taskId>:<memberId>'`.
 - **Server functions** (`tasks.ts`):
-  - `tasks.save-form({ taskId, sections, questions })` · create-tasks → replaces the form while nobody has submitted; refuses a branch to an earlier section.
+  - `tasks.save-form({ taskId, sections, questions })` · create-tasks → replaces the form, also once members have answered: answers to a question that stays are kept by its id, and a removed question's answers go with it; refuses a branch to an earlier section.
   - `tasks.submit-form({ taskId, answers })` · any-member, the task is for them, not approved, not closed → validates required questions on the path taken, upserts the one submission, deletes a replaced file, notifies the approver (kind form-to-approve).
   - `tasks.approve-submission({ taskId, memberId })` → `task_completions` row, state approved, deletes the member's uploads when `delete_uploads` is after-approval, notifies (kind form-approved). `tasks.send-back-submission({ taskId, memberId, note })` → state sent-back, notifies (kind form-sent-back). Both · approve-form-answers, whoever the named approver is; `decided_by_member_id` and `decided_at` record who decided.
   - `tasks.download-submissions({ taskId })` · download-csvs.

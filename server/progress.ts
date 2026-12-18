@@ -1,5 +1,6 @@
 import { and, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
+import { against, NO_EVENTS, tallies, type Tally } from "./attendance.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
@@ -10,7 +11,9 @@ import {
   eventCredits,
   events,
   eventSignUps,
+  memberAccountTypes,
   members,
+  requirementTerms,
   terms,
 } from "./db/schema.ts";
 import { countsTowardProgress } from "./events.ts";
@@ -28,7 +31,31 @@ import {
 // every time it's read: nothing is stored, so adding or deleting a credit
 // shows the next time a page loads.
 
-export type ProgressStatus = "on-pace" | "behind" | "met" | "counter";
+export type ProgressStatus =
+  "on-pace" | "behind" | "cant-meet" | "met" | "counter";
+
+/**
+ * A percentage requirement's figures, in events. The row's target is the
+ * events needed this term and its term figure the ones attended.
+ */
+export type Attendance = {
+  /** The required percentage. */
+  percent: number;
+  total: number;
+  done: number;
+  left: number;
+  excused: number;
+  /**
+   * The events this calendar year and all time, to go with what was attended:
+   * the done ones in the "so far" view, else every counted one.
+   */
+  yearTotal: number;
+  allTimeTotal: number;
+  /** The chapter shows progress over the events done so far. */
+  soFar: boolean;
+  /** The term is over, so no more events can be added to it. */
+  ended: boolean;
+};
 
 export type ProgressRow = {
   requirementId: string;
@@ -54,6 +81,8 @@ export type ProgressRow = {
   blockHandCredit: boolean;
   cap: number | null;
   status: ProgressStatus;
+  /** Only on percentage requirements. */
+  attendance?: Attendance;
 };
 
 /** The orders a member can sort their own rows in. */
@@ -62,6 +91,7 @@ export type ProgressSort = (typeof PROGRESS_SORTS)[number];
 
 const ORDER: Record<ProgressStatus, number> = {
   behind: 0,
+  "cant-meet": 0,
   "on-pace": 1,
   met: 2,
   counter: 3,
@@ -70,7 +100,14 @@ const ORDER: Record<ProgressStatus, number> = {
 /** Where a member stands on one requirement: the figures every progress row shares. */
 export type Standing = Pick<
   ProgressRow,
-  "target" | "adjusted" | "term" | "year" | "allTime" | "neededByNow" | "status"
+  | "target"
+  | "adjusted"
+  | "term"
+  | "year"
+  | "allTime"
+  | "neededByNow"
+  | "status"
+  | "attendance"
 >;
 
 /** One member's row in a requirement's progress table. */
@@ -89,7 +126,7 @@ type Given = {
  * midnight after its last, in the chapter's time zone.
  */
 async function termWindow(db: Database, termId: string) {
-  const [allTerms, { timeZone }] = await Promise.all([
+  const [allTerms, { timeZone, progressSoFar }] = await Promise.all([
     db
       .select({ id: terms.id, startsOn: terms.startsOn, endsOn: terms.endsOn })
       .from(terms),
@@ -99,12 +136,19 @@ async function termWindow(db: Database, termId: string) {
   if (!term) return null;
   const upTo = allTerms.filter((t) => t.startsOn <= term.startsOn);
   const year = term.startsOn.slice(0, 4);
-  const start = chapterDayStart(term.startsOn, timeZone);
-  const end = chapterDayStart(term.endsOn, timeZone, 1);
+  const dates = (t: (typeof allTerms)[number]) => ({
+    termId: t.id,
+    start: chapterDayStart(t.startsOn, timeZone),
+    end: chapterDayStart(t.endsOn, timeZone, 1),
+  });
+  const { start, end } = dates(term);
   return {
     termId,
     start,
     end,
+    soFar: progressSoFar,
+    ended: now() >= end,
+    windows: upTo.map(dates),
     upTo: upTo.map((t) => t.id),
     sameYear: new Set(
       upTo.filter((t) => t.startsOn.slice(0, 4) === year).map((t) => t.id),
@@ -170,8 +214,149 @@ function standing(
   };
 }
 
+/** A member's tally for this term, with what they attended this year and all time. */
+type AttendanceRecord = {
+  term: Tally;
+  year: Sum;
+  allTime: Sum;
+};
+type Sum = { attended: number; total: number; done: number };
+
+/**
+ * Members' attendance for a percentage requirement: this term, and the earlier
+ * terms it was set for in which they had an account type.
+ */
+async function attendanceRecords(
+  db: Database,
+  w: Window,
+  requirementId: string,
+  memberIds: readonly string[],
+): Promise<Map<string, AttendanceRecord>> {
+  const set = await db
+    .select({ termId: requirementTerms.termId })
+    .from(requirementTerms)
+    .where(eq(requirementTerms.requirementId, requirementId));
+  const windows = w.windows.filter((t) =>
+    set.some((s) => s.termId === t.termId),
+  );
+  const typed =
+    windows.length > 1 && memberIds.length
+      ? await db
+          .select({
+            memberId: memberAccountTypes.memberId,
+            termId: memberAccountTypes.termId,
+          })
+          .from(memberAccountTypes)
+          .where(inArray(memberAccountTypes.memberId, [...memberIds]))
+      : [];
+  const had = new Set(typed.map((t) => `${t.memberId}:${t.termId}`));
+  const records = new Map<string, AttendanceRecord>(
+    memberIds.map((id) => [
+      id,
+      {
+        term: { ...NO_EVENTS },
+        year: { attended: 0, total: 0, done: 0 },
+        allTime: { attended: 0, total: 0, done: 0 },
+      },
+    ]),
+  );
+  for (const window of windows) {
+    const own = await tallies(db, requirementId, window, memberIds);
+    for (const [memberId, record] of records) {
+      const t = own.get(memberId)!;
+      if (window.termId === w.termId) record.term = t;
+      else if (!had.has(`${memberId}:${window.termId}`)) continue;
+      const add = (sum: Sum) => {
+        sum.attended += t.attended;
+        sum.total += t.total;
+        sum.done += t.done;
+      };
+      add(record.allTime);
+      if (w.sameYear.has(window.termId)) add(record.year);
+    }
+  }
+  return records;
+}
+
+/** Where one member stands on a percentage requirement. */
+function attendanceStanding(
+  w: Window,
+  percent: number,
+  owed: EffectiveTarget,
+  record: AttendanceRecord,
+): Standing {
+  const { term } = record;
+  const { needed, behind, cantMeet } = against(percent, term);
+  const status: ProgressStatus =
+    percent === 0
+      ? "met"
+      : // With no events there's nothing to have missed, and it's met only
+        // once the term can't gain one.
+        term.total === 0
+        ? w.ended
+          ? "met"
+          : "on-pace"
+        : term.attended >= needed
+          ? "met"
+          : cantMeet
+            ? "cant-meet"
+            : behind
+              ? "behind"
+              : "on-pace";
+  return {
+    target: needed,
+    adjusted: owed.source === "override",
+    term: term.attended,
+    year: record.year.attended,
+    allTime: record.allTime.attended,
+    neededByNow: null,
+    status,
+    attendance: {
+      percent,
+      total: term.total,
+      done: term.done,
+      left: term.left,
+      excused: term.excused,
+      yearTotal: w.soFar ? record.year.done : record.year.total,
+      allTimeTotal: w.soFar ? record.allTime.done : record.allTime.total,
+      soFar: w.soFar,
+      ended: w.ended,
+    },
+  };
+}
+
+/**
+ * A member's attendance against a percentage requirement in a term: what
+ * they've attended of the events counted, how many are left, how many the
+ * term needs, and whether they're behind or can't meet it.
+ */
+export async function percentageProgress(
+  db: Database,
+  memberId: string,
+  requirementId: string,
+  termId: string,
+) {
+  const [w, owed] = await Promise.all([
+    termWindow(db, termId),
+    effectiveTarget(db, requirementId, termId, memberId),
+  ]);
+  const t = w
+    ? (await tallies(db, requirementId, w, [memberId])).get(memberId)!
+    : NO_EVENTS;
+  return {
+    attended: t.attended,
+    total: t.total,
+    left: t.left,
+    ...against(owed.amount ?? 0, t),
+  };
+}
+
 const NOTHING_OWED: EffectiveTarget = { amount: null, source: "none" };
-const share = (r: Standing) => (r.target ? r.term / r.target : 1);
+const share = (r: Standing) => {
+  // A percentage asked of no events yet is all still to do.
+  if (r.attendance && r.attendance.total === 0 && r.status !== "met") return 0;
+  return r.target ? r.term / r.target : 1;
+};
 
 /**
  * A member's progress in a term: a row for each requirement set for it that
@@ -183,16 +368,13 @@ export async function memberProgress(
   db: Database,
   where: { memberId: string; termId: string },
 ): Promise<ProgressRow[]> {
-  const [w, all] = await Promise.all([
+  const [w, shown] = await Promise.all([
     termWindow(db, where.termId),
     listRequirements(db, where.termId),
   ]);
-  // ponytail: percentage requirements are left out until percentage targets
-  // are built; they count attendance, not credit.
-  const shown = all.filter((r) => r.kind !== "percentage");
   if (!w || shown.length === 0) return [];
 
-  const [owed, given, coming] = await Promise.all([
+  const [owed, given, attending] = await Promise.all([
     Promise.all(
       shown.map((r) => effectiveTarget(db, r.id, where.termId, where.memberId)),
     ),
@@ -238,30 +420,40 @@ export async function memberProgress(
       )
       .groupBy(eventCredits.requirementId),
   ]);
-  const signedUp = new Map(coming.map((c) => [c.requirementId, c.amount]));
+  const signedUp = new Map(attending.map((c) => [c.requirementId, c.amount]));
 
-  const rows = shown.flatMap((r, i): ProgressRow[] => {
-    const s = standing(
-      w,
-      r.cap,
-      owed[i]!,
-      given.filter((c) => c.requirementId === r.id),
-    );
-    return s
-      ? [
-          {
-            requirementId: r.id,
-            name: r.name,
-            color: r.color,
-            kind: r.kind,
-            ...s,
-            signedUp: signedUp.get(r.id) ?? 0,
-            blockHandCredit: r.blockHandCredit,
-            cap: r.cap,
-          },
-        ]
-      : [];
-  });
+  const rows: ProgressRow[] = [];
+  for (const [i, r] of shown.entries()) {
+    let s: Standing | null;
+    let coming = signedUp.get(r.id) ?? 0;
+    if (r.kind === "percentage") {
+      const percent = owed[i]!.amount;
+      if (percent === null) continue;
+      const record = (
+        await attendanceRecords(db, w, r.id, [where.memberId])
+      ).get(where.memberId)!;
+      s = attendanceStanding(w, percent, owed[i]!, record);
+      coming = record.term.signedUp;
+    } else {
+      s = standing(
+        w,
+        r.cap,
+        owed[i]!,
+        given.filter((c) => c.requirementId === r.id),
+      );
+    }
+    if (!s) continue;
+    rows.push({
+      requirementId: r.id,
+      name: r.name,
+      color: r.color,
+      kind: r.kind,
+      ...s,
+      signedUp: coming,
+      blockHandCredit: r.blockHandCredit,
+      cap: r.cap,
+    });
+  }
   return sortProgress(rows, "behind");
 }
 
@@ -333,7 +525,27 @@ export async function requirementProgress(
         ),
       ),
   ]);
-  if (!w || !r || r.kind === "percentage") return [];
+  if (!w || !r) return [];
+  if (r.kind === "percentage") {
+    const records = await attendanceRecords(db, w, r.id, [...owed.keys()]);
+    return [...owed]
+      .flatMap(([memberId, target]) =>
+        target.amount === null
+          ? []
+          : [
+              {
+                memberId,
+                ...attendanceStanding(
+                  w,
+                  target.amount,
+                  target,
+                  records.get(memberId)!,
+                ),
+              },
+            ],
+      )
+      .sort((a, b) => share(a) - share(b));
+  }
   const inWindow = new Set(w.upTo);
   const byMember = new Map<string, Given[]>();
   for (const c of given) {

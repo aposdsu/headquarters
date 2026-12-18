@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { notifications, members } from "../db/schema.ts";
-import { sendEmails } from "../email/send.ts";
+import { sendEmails, type Email } from "../email/send.ts";
 import { isOn } from "../features/check.ts";
 import type { GoogleDeps } from "../google/client.ts";
 import type { Handler } from "../jobs/outbox.ts";
@@ -47,32 +47,51 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
       return;
     }
 
-    const parts = row.parts as TextPart[];
-    const open = appUrl(`/notifications/open/${notificationId}`);
-    const name = appName(await getChapterSettings(db));
-    const setting = settingFor(row.kind);
     await sendEmails(
       {
         db,
         jobKey: `notification-email:${notificationId}`,
         emails: [
-          {
-            kind: "notification",
+          notificationEmail({
+            memberId: row.memberId,
+            kind: row.kind,
             to: {
               name: `${row.firstName} ${row.lastName}`,
               address: row.address,
             },
             subject,
-            text: `${plainText(parts)}\n\nOpen in ${name}: ${open}`,
-            html: `<p style="margin:0 0 16px">${parts.map(html).join("")}</p><p style="margin:0"><a href="${escapeHtml(open)}" style="color:#0969DA;text-decoration:underline">Open in ${escapeHtml(name)}</a></p>`,
-            ...(setting && {
-              unsubscribe: unsubscribeUrls(row.memberId, setting.id),
-            }),
-          },
+            parts: row.parts as TextPart[],
+            path: `/notifications/open/${notificationId}`,
+            app: appName(await getChapterSettings(db)),
+          }),
         ],
       },
       deps,
     );
+  };
+}
+
+/** A notification as an email: its sentence, and a link into HQ. */
+export function notificationEmail(input: {
+  memberId: string;
+  kind: string;
+  to: { name: string; address: string };
+  subject: string;
+  parts: TextPart[];
+  /** Where "Open in" goes, such as a notification's own page. */
+  path: string;
+  app: string;
+}): Email {
+  const { memberId, kind, to, subject, parts, app } = input;
+  const open = appUrl(input.path);
+  const setting = settingFor(kind);
+  return {
+    kind: "notification",
+    to,
+    subject,
+    text: `${plainText(parts)}\n\nOpen in ${app}: ${open}`,
+    html: `<p style="margin:0 0 16px">${parts.map(html).join("")}</p><p style="margin:0"><a href="${escapeHtml(open)}" style="color:#0969DA;text-decoration:underline">Open in ${escapeHtml(app)}</a></p>`,
+    ...(setting && { unsubscribe: unsubscribeUrls(memberId, setting.id) }),
   };
 }
 

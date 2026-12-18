@@ -138,7 +138,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
         setWorking(false);
         return;
       }
-      toast.success("Cancelled. Emails are on their way.");
+      toast.success("Cancelled. Everyone signed up is being told.");
       setMode(null);
       setMessage("");
       if (afterCancel) router.push(afterCancel);
@@ -206,7 +206,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
       {mode === "cancel" && cancelInfo && (
         <DialogContent
           title="Cancel this event?"
-          description="It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up gets an email."
+          description="It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in HQ, and by email unless they've turned that email off."
           footer={
             <>
               <DialogClose asChild>

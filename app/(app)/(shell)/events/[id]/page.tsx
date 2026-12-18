@@ -46,6 +46,7 @@ import {
   canRunCheckIn,
   getCheckInSettings,
   memberCheckIn,
+  waysIn,
 } from "@/server/check-in";
 import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
@@ -130,11 +131,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   const event = await getEvent(db, id);
   // An event the member may not see answers as if it didn't exist.
   if (!event || !canSeeEvent(access, event)) notFound();
-  const credits = [
-    ...event.attendCredit,
-    ...event.runCredit,
-    ...event.driverCredit,
-  ];
+  const credits = [...event.attendCredit, ...event.driverCredit];
   const listed = event.signUps.map((s) => s.memberId);
   const editable = canEditEvent(access, event);
   const [
@@ -302,8 +299,12 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     return formatChapterTime(d, timeZone, pattern);
   }
   const sent = event.attendance.find((a) => a.memberId === access.memberId);
+  // Checking in already says they came, so there's nothing to send.
   const attendance =
-    signedUp && !event.closedAt && loadedAt >= event.ends
+    signedUp &&
+    !event.closedAt &&
+    loadedAt >= event.ends &&
+    !(await memberCheckIn(db, event.id, access.memberId))
       ? {
           sent: sent ?? null,
           defaults: event.allDay
@@ -474,7 +475,6 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           )}
           <div className="flex flex-col gap-2">
             {creditLine("Credit", event.attendCredit)}
-            {creditLine("Extra credit for running it", event.runCredit)}
             {creditLine("Credit for drivers", event.driverCredit)}
           </div>
         </div>
@@ -627,11 +627,18 @@ async function checkInAction(
   }
   const checkedIn = await memberCheckIn(db, event.id, access.memberId);
   if (checkedIn) return { kind: "done", time: clock(checkedIn) };
-  return window.state === "open" &&
-    settings.qr &&
-    (signedUp || settings.withoutSignUp)
-    ? { kind: "scan" }
-    : null;
+  if (window.state !== "open" || !(signedUp || settings.withoutSignUp)) {
+    return null;
+  }
+  // At an event that only meets on a call, the code on the organiser's screen
+  // isn't pointed at with a camera: the sheet offers only the typed code.
+  const ways = waysIn(settings, event);
+  return {
+    kind: "scan",
+    scan: ways.scan && !ways.online,
+    typed: ways.typed,
+    photo: ways.photo,
+  };
 }
 
 /**

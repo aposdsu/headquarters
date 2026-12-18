@@ -7,11 +7,13 @@ import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { parseDuration } from "@/lib/duration";
 import { cn, within15s } from "@/lib/utils";
 import { clockOf } from "@/lib/waking-hours";
+import { Affected } from "../../../groups/parts";
 import { saveEvents } from "../../actions";
 
 // Settings › Chapter › Events. Checkboxes, not switches: they save with the
@@ -19,6 +21,8 @@ import { saveEvents } from "../../actions";
 // can choose Ask me first; hidden, they keep what they hold. Making closing
 // need a second approval changes what members wait for, so turning it on
 // asks first, and so does turning it off while closes are still waiting.
+// Turning chair credit off while upcoming events have some chosen asks first
+// too, naming them.
 
 type Fields = {
   askFirst: boolean;
@@ -28,7 +32,11 @@ type Fields = {
   start: number;
   end: number;
   closeNeedsApproval: boolean;
+  chairCredit: boolean;
+  closeTaskTo: "organiser-and-chairs" | "everyone-who-can-close";
 };
+/** A question asked before saving; several are asked one after another. */
+type Ask = "on" | "off" | "chair-off";
 type Errors = { hold?: string; waking?: string };
 
 const HOLD_ERROR = "Enter a hold from 1 to 48 hours.";
@@ -58,19 +66,23 @@ export function EventsForm({
   saved,
   waitingList,
   waiting,
+  withChairCredit,
 }: {
   saved: Fields;
   /** The waiting list's switch is on, so its section shows and is saved. */
   waitingList: boolean;
   /** Closed events still waiting for their second approval. */
   waiting: number;
+  /** Upcoming events with chair credit chosen: "Title · Sat, Mar 20". */
+  withChairCredit: { id: string; label: string }[];
 }) {
   const [fields, setFields] = useState(saved);
   const [kept, setKept] = useState(saved);
   const [errors, setErrors] = useState<Errors>({});
   const [typos, setTypos] = useState({ start: false, end: false });
   const [saving, setSaving] = useState(false);
-  const [asking, setAsking] = useState<"on" | "off" | null>(null);
+  const [asks, setAsks] = useState<Ask[]>([]);
+  const asking = asks[0] ?? null;
   const set = (change: Partial<Fields>) => setFields({ ...fields, ...change });
 
   async function save() {
@@ -93,6 +105,8 @@ export function EventsForm({
         saveEvents({
           waitlist,
           closeNeedsApproval: fields.closeNeedsApproval,
+          chairCredit: fields.chairCredit,
+          closeTaskTo: fields.closeTaskTo,
         }),
       );
       if (!result.ok && result.error === "invalid-input") {
@@ -110,7 +124,7 @@ export function EventsForm({
       toast.error("Couldn't save your changes. Try again.");
     } finally {
       setSaving(false);
-      setAsking(null);
+      setAsks([]);
     }
   }
 
@@ -121,8 +135,13 @@ export function EventsForm({
     setErrors(found);
     if (found.hold || found.waking) return;
     const turning = fields.closeNeedsApproval !== kept.closeNeedsApproval;
-    if (turning && fields.closeNeedsApproval) setAsking("on");
-    else if (turning && waiting > 0) setAsking("off");
+    const asking: Ask[] = [];
+    if (kept.chairCredit && !fields.chairCredit && withChairCredit.length) {
+      asking.push("chair-off");
+    }
+    if (turning && fields.closeNeedsApproval) asking.push("on");
+    else if (turning && waiting > 0) asking.push("off");
+    if (asking.length) setAsks(asking);
     else void save();
   }
 
@@ -155,6 +174,17 @@ export function EventsForm({
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
       {/* Sections sit 32px apart, as in every settings form. */}
       <div className="flex flex-col gap-8">
+        <section>
+          <h2 className={TYPE.sectionTitle}>Credit</h2>
+          <CheckboxRow
+            className="mt-2"
+            checked={fields.chairCredit}
+            onCheckedChange={(on) => set({ chairCredit: on })}
+            detail="On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It's given when the event closes, never on its own."
+          >
+            Extra credit for chairs
+          </CheckboxRow>
+        </section>
         {waitingList && (
           <section>
             <h2 className={TYPE.sectionTitle}>Waiting lists</h2>
@@ -220,8 +250,27 @@ export function EventsForm({
         )}
         <section>
           <h2 className={TYPE.sectionTitle}>Closing events</h2>
+          <div className="mt-2">
+            <RadioGroup
+              label="Who gets the Close task"
+              value={fields.closeTaskTo}
+              onChange={(closeTaskTo) => set({ closeTaskTo })}
+              options={[
+                {
+                  value: "organiser-and-chairs",
+                  label: "The event's organiser and chairs",
+                  hint: "Others who can close events still can, from the Closing queue.",
+                },
+                {
+                  value: "everyone-who-can-close",
+                  label: "Everyone who can close the event",
+                  hint: "Each of them gets the task, and it's done for everyone once one of them closes the event.",
+                },
+              ]}
+            />
+          </div>
           <CheckboxRow
-            className="mt-2"
+            className="mt-4"
             checked={fields.closeNeedsApproval}
             onCheckedChange={(on) => set({ closeNeedsApproval: on })}
             detail="After someone closes an event, the organiser or anyone else who can close events approves it. Members' hours and credit count from the approval. Whoever closed it can't approve it."
@@ -239,18 +288,22 @@ export function EventsForm({
       </div>
       <Dialog
         open={asking !== null}
-        onOpenChange={(open) => !open && setAsking(null)}
+        onOpenChange={(open) => !open && setAsks([])}
       >
         <DialogContent
           title={
-            asking === "off"
-              ? "Stop needing a second approval?"
-              : "Make closing need a second approval?"
+            asking === "chair-off"
+              ? "Turn off extra credit for chairs?"
+              : asking === "off"
+                ? "Stop needing a second approval?"
+                : "Make closing need a second approval?"
           }
           description={
-            asking === "off"
-              ? `${waiting} closed ${waiting === 1 ? "event is" : "events are"} still waiting. They still need an approval; events closed from now on count at once.`
-              : "From now on, members get their hours and credit only once someone approves the close. Events already closed keep theirs."
+            asking === "chair-off"
+              ? `${withChairCredit.length} upcoming ${withChairCredit.length === 1 ? "event has" : "events have"} chair credit chosen. They won't give it when they close. Credit already given stays.`
+              : asking === "off"
+                ? `${waiting} closed ${waiting === 1 ? "event is" : "events are"} still waiting. They still need an approval; events closed from now on count at once.`
+                : "From now on, members get their hours and credit only once someone approves the close. Events already closed keep theirs."
           }
           footer={
             <>
@@ -260,13 +313,21 @@ export function EventsForm({
               <Button
                 variant="primary"
                 busy={saving}
-                onClick={() => void save()}
+                onClick={() =>
+                  asks.length > 1 ? setAsks(asks.slice(1)) : void save()
+                }
               >
-                {asking === "off" ? "Save changes" : "Turn on approval"}
+                {asking === "on" ? "Turn on approval" : "Save changes"}
               </Button>
             </>
           }
-        />
+        >
+          {asking === "chair-off" && (
+            <Affected
+              rows={withChairCredit.map((e) => ({ key: e.id, label: e.label }))}
+            />
+          )}
+        </DialogContent>
       </Dialog>
     </form>
   );

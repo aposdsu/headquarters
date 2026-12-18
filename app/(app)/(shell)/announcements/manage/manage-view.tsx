@@ -146,6 +146,7 @@ export function ManageView({
           nowIso={nowIso}
           timeZone={timeZone}
           empty="No announcements yet."
+          windows
           menu={menu}
         />
       ) : (
@@ -155,6 +156,7 @@ export function ManageView({
           nowIso={nowIso}
           timeZone={timeZone}
           empty="Nothing scheduled."
+          windows
           menu={menu}
           below={scheduledButtons}
         />

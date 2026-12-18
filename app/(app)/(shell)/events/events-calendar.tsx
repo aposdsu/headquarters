@@ -213,8 +213,15 @@ function spokenBefore(e: ViewEntry) {
   if (e.kind === "subscribed") {
     return <Spoken>{`${e.calendarName}, subscribed calendar: `}</Spoken>;
   }
-  return e.inGoogleCalendar ? <Spoken>In Google Calendar: </Spoken> : null;
+  const words = [
+    e.cancelled ? "Cancelled: " : "",
+    e.inGoogleCalendar ? "In Google Calendar: " : "",
+  ].join("");
+  return words ? <Spoken>{words}</Spoken> : null;
 }
+
+/** How a cancelled event's title reads wherever it's on the calendar. */
+const STRUCK = "text-fg-muted line-through";
 function spokenAfter(e: ViewEntry) {
   const words = [
     e.signedUp ? ", signed up" : "",
@@ -1061,12 +1068,12 @@ function Label({
   tone,
   children,
 }: {
-  tone: "accent" | "success" | "danger" | "attention" | "default";
+  tone: "accent" | "danger" | "attention" | "done" | "default";
   children: ReactNode;
 }) {
   const tones = {
     accent: "border-accent-emphasis text-link",
-    success: "border-success-fg text-success-fg",
+    done: "border-done-fg text-done-fg",
     danger: "border-danger-fg text-danger-fg",
     attention: "border-attention-fg text-attention-fg",
     default: "border-border-default text-fg-muted",
@@ -1083,12 +1090,29 @@ function Label({
   );
 }
 
+const ATTENDANCE = {
+  attended: { tone: "done", words: "Attended" },
+  excused: { tone: "default", words: "Excused" },
+  "didnt-attend": { tone: "default", words: "Didn't attend" },
+} as const;
+
+const CancelledLabel = () => <Label tone="danger">Cancelled</Label>;
+
 function Labels({ entry }: { entry: ViewEntry }) {
+  const attendance = entry.attendance && ATTENDANCE[entry.attendance];
   const labels = [
-    entry.signedUp && (
-      <Label key="s" tone="accent">
-        Signed up
+    entry.cancelled && <CancelledLabel key="c" />,
+    // Once the event is closed, what happened takes "Signed up"'s place.
+    attendance ? (
+      <Label key="a" tone={attendance.tone}>
+        {attendance.words}
       </Label>
+    ) : (
+      entry.signedUp && (
+        <Label key="s" tone="accent">
+          Signed up
+        </Label>
+      )
     ),
     entry.clash && (
       <Label key="x" tone="attention">
@@ -1445,6 +1469,7 @@ function MonthView({
                             e.kind === "google"
                               ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
                               : "font-semibold",
+                            e.cancelled && STRUCK,
                           )}
                           style={
                             e.kind !== "google"
@@ -1513,7 +1538,13 @@ function MonthLine({
           {entry.short}
         </span>
       )}
-      <span className={cn("truncate", entry.signedUp && "font-semibold")}>
+      <span
+        className={cn(
+          "truncate",
+          entry.signedUp && "font-semibold",
+          entry.cancelled && STRUCK,
+        )}
+      >
         {entry.title}
       </span>
       {spokenAfter(entry)}
@@ -1808,7 +1839,9 @@ function Block({
             className="size-3 shrink-0 text-success-fg"
           />
         )}
-        <span className="truncate">{entry.title}</span>
+        <span className={cn("truncate", entry.cancelled && STRUCK)}>
+          {entry.title}
+        </span>
       </span>
       {tall && detail && (
         <span className="flex items-center gap-0.5 truncate text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]">
@@ -2052,6 +2085,11 @@ function SummaryBox({
                         {e.when.split(", ").slice(0, 2).join(" · ")}
                       </span>
                       <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
+                      {e.cancelled && (
+                        <span className="mt-1 flex">
+                          <CancelledLabel />
+                        </span>
+                      )}
                     </span>
                   </Link>
                 </li>
@@ -2202,14 +2240,16 @@ function EventPopover({
       });
       if (!result.ok) toast.error("Couldn't save. Try again.");
     });
-  const status = entry.signedUp
-    ? "You're signed up."
-    : entry.window === "locked"
-      ? "Sign-ups are locked."
-      : entry.attendanceLimit !== null
-        ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
-        : // Placeholder copy, not yet worded by the designer.
-          `${entry.spotsTaken} signed up.`;
+  const status = entry.cancelled
+    ? "Cancelled."
+    : entry.signedUp
+      ? "You're signed up."
+      : entry.window === "locked"
+        ? "Sign-ups are locked."
+        : entry.attendanceLimit !== null
+          ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+          : // Placeholder copy, not yet worded by the designer.
+            `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />

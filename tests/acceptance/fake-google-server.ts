@@ -36,21 +36,37 @@
 // Drive and Google's file picker (shared files). Drive files are kept by id,
 // so tests make ids of their own (33 random characters, as Drive's are):
 //   POST /__fake/drive-file {id, name, mimeType?, owner?, anyone?, strangerSees?, trashed?,
-//                            resourceKey?, createdTime?, modifiedTime?, shareable?}
+//                            resourceKey?, createdTime?, modifiedTime?, shareable?, thumbnail?}
 //        mimeType "application/pdf", owner "owner@example.org", anyone true (anyone with the link can view),
 //        strangerSees "sign-in" | "request-access" (what a signed-out visitor gets when anyone is false),
-//        trashed false, shareable true (false: Google refuses to turn link sharing on)
+//        trashed false, shareable true (false: Google refuses to turn link sharing on),
+//        thumbnail "ok" | "none" | "fails" (Google has none, or answers 500 for it)
 //   GET  /__fake/drive-file?id=   the file as kept now (so a test sees "anyone" turn on)
-//   GET  /drive/v3/files/{id}     name, mimeType, resourceKey, owners, createdTime, modifiedTime, trashed;
+//   GET  /__fake/drive-writes?id= every change HQ asked Drive to make to that file, as [{method, path}] (none
+//                                 for a rename or removal in HQ)
+//   GET  /drive/v3/files/{id}     name, mimeType, resourceKey, owners, createdTime, modifiedTime, trashed,
+//                                 thumbnailLink (unless thumbnail is "none"; it points back here);
 //                                 needs a Bearer token the fake issued, or a ?key= (a public file read with an API key)
 //   POST /drive/v3/files/{id}/permissions   {type: "anyone", role: "reader"}; needs a Bearer token; 403 when not shareable
 // A signed-out visitor's view, the pages HQ's link check reads. The app sends reads of drive.google.com and
 // docs.google.com here, as it sends hosts ending in .test to the fake web (the real Host and path arrive):
 //   /file/d/{id}/view|preview, /document/d/{id}/edit, /spreadsheets/d/{id}/edit, /presentation/d/{id}/edit,
 //   /open?id=, /uc?id=
-//   anyone       200 with the file's name as <title> and og:title
+//   anyone       200 with the file's name as <title> and og:title, and the text "Fake Google viewer: <name>"
+//                in its body, so the same page is the viewer a preview embeds (.../preview)
 //   not anyone   302 to https://accounts.google.com/v3/signin/identifier, or 403 "You need access" (request-access)
 //   missing or trashed   404
+// Google's viewer and thumbnails, what a preview and the list's pictures read (all axe-clean pages and PNGs):
+//   /file/d/{id}/preview, /document/d/{id}/preview, ...   the viewer of a Drive file (above)
+//   GET /viewer?url=<address>&embedded=true, GET /gview?url=...   the viewer of a PDF kept somewhere else
+//        (docs.google.com/viewer, docs.google.com/gview), "Fake Google viewer: <the file's name in the address>"
+//   GET /thumbnail?id={id}        Google's thumbnail of a Drive file (drive.google.com/thumbnail): a 40x30 PNG
+//   GET /fake-thumbnail/{id}=s220 the same picture, where a files.get answer's thumbnailLink points
+//        (404 when the file's thumbnail is "none", 500 when it is "fails")
+//   GET /__fake/thumbnail-requests?id=   how many times either route was asked for that file
+//   POST /__fake/hold {kind: "viewer" | "thumbnail", key}   from now on, requests for the viewer (key: a Drive
+//        file id, or part of a PDF's address) or the thumbnail (key: a Drive file id) wait, however long,
+//        until POST /__fake/release {kind, key}. Leaving a request waiting is how a test holds "loading".
 // Google's browser scripts, which HQ loads from here instead of Google (googleUrl maps their paths):
 //   GET /js/api.js    (apis.google.com/js/api.js)   gapi.load("picker") and google.picker, the file picker
 //   GET /gsi/client   (accounts.google.com/gsi/client)  google.accounts.oauth2.initTokenClient, the sign-in for the picker
@@ -67,6 +83,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { randomUUID } from "node:crypto";
+import { solidPng } from "./test-files.ts";
 
 type Event = {
   title: string;
@@ -156,8 +173,56 @@ type DriveFile = {
   createdTime: string;
   modifiedTime: string;
   shareable: boolean;
+  thumbnail: "ok" | "none" | "fails";
 };
 const driveFiles = new Map<string, DriveFile>();
+/** What HQ asked Drive to change, by file id. */
+const driveWrites = new Map<string, { method: string; path: string }[]>();
+const thumbnailRequests = new Map<string, number>();
+// Keys whose requests wait ("viewer:<key>", "thumbnail:<key>"), with who waits.
+const held = new Map<string, Set<() => void>>();
+
+/**
+ * Waits while `subject` (a file id, or a PDF's address) contains a key a test
+ * holds. False when the browser gave up waiting, so the caller sends nothing.
+ */
+async function holdIfHeld(
+  res: ServerResponse,
+  kind: "viewer" | "thumbnail",
+  subject: string,
+): Promise<boolean> {
+  const key = [...held.keys()].find(
+    (k) =>
+      k.startsWith(`${kind}:`) && subject.includes(k.slice(kind.length + 1)),
+  );
+  if (!key) return true;
+  await new Promise<void>((resolve) => {
+    held.get(key)!.add(resolve);
+    res.on("close", resolve);
+  });
+  return !res.destroyed;
+}
+
+const THUMBNAIL = solidPng(40, 30, [220, 120, 40]);
+const sendThumbnail = async (res: ServerResponse, id: string) => {
+  thumbnailRequests.set(id, (thumbnailRequests.get(id) ?? 0) + 1);
+  const file = driveFiles.get(id);
+  if (!file || file.trashed || file.thumbnail === "none") {
+    res.writeHead(404);
+    return void res.end();
+  }
+  if (file.thumbnail === "fails") {
+    res.writeHead(500);
+    return void res.end();
+  }
+  if (!(await holdIfHeld(res, "thumbnail", id))) return;
+  res.writeHead(200, { "content-type": "image/png" });
+  res.end(THUMBNAIL);
+};
+
+/** A page a visitor, or an iframe in a preview, gets for a file anyone can open. */
+const filePage = (name: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(name)} - Google Drive</title><meta property="og:title" content="${escape(name)}"><meta property="og:site_name" content="Google Drive"></head><body><main><h1>${escape(name)}</h1><p>Fake Google viewer: ${escape(name)}</p></main></body></html>`;
 
 const STRANGER_PATH =
   /^\/(?:file\/d|document\/d|spreadsheets\/d|presentation\/d)\/([^/]+)\/(?:view|preview|edit)$/;
@@ -281,10 +346,32 @@ createServer(async (req, res) => {
         createdTime: now,
         modifiedTime: now,
         shareable: true,
+        thumbnail: "ok",
         ...given,
       });
       return send(res, 200, {});
     }
+    if (path === "/__fake/hold" || path === "/__fake/release") {
+      const { kind, key } = JSON.parse(await readBody(req));
+      const name = `${kind}:${key}`;
+      if (path === "/__fake/hold") {
+        if (!held.has(name)) held.set(name, new Set());
+      } else {
+        for (const resume of held.get(name) ?? []) resume();
+        held.delete(name);
+      }
+      return send(res, 200, {});
+    }
+    if (path === "/__fake/drive-writes")
+      return send(
+        res,
+        200,
+        driveWrites.get(url.searchParams.get("id") ?? "") ?? [],
+      );
+    if (path === "/__fake/thumbnail-requests")
+      return send(res, 200, {
+        count: thumbnailRequests.get(url.searchParams.get("id") ?? "") ?? 0,
+      });
     if (path === "/__fake/drive-file" && method === "GET")
       return send(
         res,
@@ -418,6 +505,22 @@ createServer(async (req, res) => {
       return void res.end(PICKER_SCRIPTS);
     }
 
+    // ---- Google's thumbnails and the viewer of a PDF kept somewhere else
+    if (path === "/thumbnail" && method === "GET")
+      return await sendThumbnail(res, url.searchParams.get("id") ?? "");
+    const thumb = /^\/fake-thumbnail\/([^=/]+)/.exec(path);
+    if (thumb && method === "GET")
+      return await sendThumbnail(res, decodeURIComponent(thumb[1]!));
+    if ((path === "/viewer" || path === "/gview") && method === "GET") {
+      const target = url.searchParams.get("url") ?? "";
+      if (!(await holdIfHeld(res, "viewer", target))) return;
+      const name = decodeURIComponent(
+        target.split("?")[0]!.split("/").pop() ?? "a file",
+      );
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return void res.end(filePage(name));
+    }
+
     // ---- Drive: what a signed-out visitor sees
     const stranger =
       STRANGER_PATH.exec(path)?.[1] ??
@@ -433,10 +536,13 @@ createServer(async (req, res) => {
         );
       }
       if (file.anyone) {
+        if (
+          path.endsWith("/preview") &&
+          !(await holdIfHeld(res, "viewer", file.id))
+        )
+          return;
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        return void res.end(
-          `<!doctype html><html><head><meta charset="utf-8"><title>${escape(file.name)} - Google Drive</title><meta property="og:title" content="${escape(file.name)}"><meta property="og:site_name" content="Google Drive"></head><body><p>${escape(file.name)}</p></body></html>`,
-        );
+        return void res.end(filePage(file.name));
       }
       if (file.strangerSees === "request-access") {
         res.writeHead(403, { "content-type": "text/html; charset=utf-8" });
@@ -457,6 +563,10 @@ createServer(async (req, res) => {
     if (driveMatch) {
       const file = driveFiles.get(decodeURIComponent(driveMatch[1]!));
       const signedIn = bearerAddress(req);
+      if (method !== "GET") {
+        const id = decodeURIComponent(driveMatch[1]!);
+        driveWrites.set(id, [...(driveWrites.get(id) ?? []), { method, path }]);
+      }
       if (driveMatch[2]) {
         if (!signedIn) return send(res, 401, { error: "unauthorized" });
         if (!file || method !== "POST")
@@ -494,6 +604,11 @@ createServer(async (req, res) => {
         modifiedTime: file.modifiedTime,
         trashed: file.trashed,
         webViewLink: `https://drive.google.com/file/d/${file.id}/view`,
+        ...(file.thumbnail === "none"
+          ? {}
+          : {
+              thumbnailLink: `http://${req.headers.host}/fake-thumbnail/${file.id}=s220`,
+            }),
       });
     }
 

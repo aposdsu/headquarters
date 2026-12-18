@@ -152,7 +152,13 @@ export function ImportFlow({
     if (window.location.search) {
       window.history.replaceState(null, "", "/members/import");
     }
-    const back = (e: PopStateEvent) => setStep(e.state?.step ?? 1);
+    // The step comes from the address, not the history entry's own data:
+    // Next's router rewrites that data whenever it finishes a navigation, so
+    // an entry can lose it and Back would land on step 1.
+    const back = () =>
+      setStep(
+        Number(new URLSearchParams(window.location.search).get("step")) || 1,
+      );
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);

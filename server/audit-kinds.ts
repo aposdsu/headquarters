@@ -25,6 +25,7 @@ export const KINDS = [
       "roles.",
       "grants.",
       "setup.",
+      "transitions.",
     ],
   },
   { value: "money", label: "Money", prefixes: ["money.", "payments."] },

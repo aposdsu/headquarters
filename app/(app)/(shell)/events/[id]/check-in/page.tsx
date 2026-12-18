@@ -1,9 +1,13 @@
 import { and, eq, isNull } from "drizzle-orm";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { buttonClass } from "@/components/ui/button";
+import { Flash } from "@/components/ui/flash";
 import { checkInScreen } from "@/server/actions/check-in";
 import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
 import { eventSignUps } from "@/server/db/schema";
+import { canEditEvent, getEvent } from "@/server/events";
 import { requireFeature } from "@/server/features/page";
 import { pickerMembers } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
@@ -37,7 +41,13 @@ export default async function CheckInPage({
   }
   if (!first.ok) notFound();
 
-  const settings = await getCheckInSettings(db);
+  const [settings, event] = await Promise.all([
+    getCheckInSettings(db),
+    getEvent(db, id),
+  ]);
+  // A code on the organiser's screen can't be scanned over a call.
+  const noTypedCode =
+    first.data.state === "open" && first.data.online && !first.data.code?.typed;
   const signedUpIds = (
     await db
       .select({ memberId: eventSignUps.memberId })
@@ -77,6 +87,22 @@ export default async function CheckInPage({
       }
     >
       <NeedsJavaScript />
+      {noTypedCode && (
+        <div className="mb-6 flex flex-col items-start gap-2">
+          <Flash variant="attention" className="self-stretch">
+            Nobody can scan this over a call. Turn on the typed code in Edit
+            event, or check people in by hand.
+          </Flash>
+          {event && canEditEvent(access, event) && (
+            <Link
+              href={`/events/${id}/edit`}
+              className={buttonClass("default", "small")}
+            >
+              Edit event
+            </Link>
+          )}
+        </div>
+      )}
       <CheckInScreen
         eventId={id}
         initial={first.data}

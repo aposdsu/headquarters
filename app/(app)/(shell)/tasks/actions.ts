@@ -7,10 +7,18 @@ import {
   createTask,
   deleteTask,
   describeAudienceChange,
+  downloadWhosDone as downloadWhosDoneAction,
   markTaskDone,
   markTaskNotDone,
+  saveForm,
+  submitForm,
   updateTask,
 } from "@/server/actions/tasks";
+import {
+  completeTransition,
+  markTransitionStep,
+  tickOffTransition,
+} from "@/server/actions/transitions";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -53,6 +61,49 @@ export async function sortProgress(input: unknown) {
   return result;
 }
 
+export async function saveTaskForm(input: unknown) {
+  return saveForm(getDb(), await getRequestActor(), input);
+}
+
+export async function sendAnswers(input: unknown) {
+  return submitForm(getDb(), await getRequestActor(), input);
+}
+
 export async function describeChange(input: unknown) {
   return describeAudienceChange(getDb(), await getRequestActor(), input);
+}
+
+export async function markStep(input: unknown) {
+  const result = await markTransitionStep(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function tickOff(input: unknown) {
+  const result = await tickOffTransition(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function completeForThem(input: unknown) {
+  const result = await completeTransition(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+/** The file to save; nothing on the page changes, so nothing refreshes. */
+export async function downloadWhosDone(input: unknown) {
+  return downloadWhosDoneAction(getDb(), await getRequestActor(), input);
 }

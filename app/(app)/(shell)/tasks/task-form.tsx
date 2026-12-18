@@ -3,7 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { MemberPicker, type PickableMember } from "@/components/member-picker";
+import {
+  MemberPicker,
+  PickOne,
+  type PickableMember,
+} from "@/components/member-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -16,7 +20,8 @@ import { taskDay } from "./state-label";
 
 // The task form: title, instructions, term, due date (with when it closes),
 // who it's for (the audience picker and how many it covers) and how it's
-// done. Editing adds Delete, and a change to who it's for is confirmed first.
+// done: ticked off, or by a form someone approves. Editing adds Delete, and a
+// change to who it's for is confirmed first.
 
 export type FormTerm = { id: string; name: string; endsOn: string };
 
@@ -27,11 +32,19 @@ type Values = {
   dueOn: string;
   /** Picker ids: "account-type:<id>", "group:<id>", "position:<id>", "member:<id>". */
   chosen: string[];
+  how: "tick" | "form";
+  /** Who approves a form task's answers, a member's id. */
+  approverId: string | null;
 };
 
 type Errors = Partial<
-  Record<"title" | "dueOn" | "audience" | "termId", string>
+  Record<"title" | "dueOn" | "audience" | "termId" | "approver", string>
 >;
+
+const HOW = {
+  tick: "Each member marks it done.",
+  form: "Members fill in a form you build next, and someone approves it.",
+};
 
 const PICKER = "Search account types, groups, positions and members";
 // Placeholder copy, not yet worded by the designer.
@@ -55,12 +68,18 @@ export function TaskForm({
   task,
   terms,
   choices,
+  approvers,
+  formBuilder,
   initial,
 }: {
   /** The saved task when editing, with how many it covers now. */
   task?: { id: string; title: string; covers: number };
   terms: FormTerm[];
   choices: PickableMember[];
+  /** The people who hold "Approve form answers". */
+  approvers: PickableMember[];
+  /** "A form" is offered while the form builder is on. */
+  formBuilder: boolean;
   initial: Values;
 }) {
   const router = useRouter();
@@ -77,7 +96,9 @@ export function TaskForm({
 
   const set = <K extends keyof Values>(k: K, v: Values[K]) => {
     setValues((s) => ({ ...s, [k]: v }));
-    setErrors((e) => ({ ...e, [k === "chosen" ? "audience" : k]: undefined }));
+    const shown =
+      k === "chosen" ? "audience" : k === "approverId" ? "approver" : k;
+    setErrors((e) => ({ ...e, [shown]: undefined }));
   };
 
   // How many members the choice covers in the term, as it changes.
@@ -109,7 +130,8 @@ export function TaskForm({
     instructions: values.instructions,
     termId: values.termId,
     dueOn: values.dueOn,
-    how: "tick" as const,
+    how: values.how,
+    approverMemberId: values.how === "form" ? values.approverId : null,
     audience: audienceOf(values.chosen),
   });
 
@@ -172,8 +194,14 @@ export function TaskForm({
       );
       if (result.ok) {
         toast.success("Saved.");
-        // On to the task, where officers reach Who's done and Edit task.
-        router.push(`/tasks/${task?.id ?? key}`);
+        // A task done by a form goes on to build it; any other to the task,
+        // where officers reach Who's done and Edit task.
+        const id = task?.id ?? key;
+        router.push(
+          values.how === "form" && initial.how !== "form"
+            ? `/tasks/${id}/form`
+            : `/tasks/${id}`,
+        );
         return;
       }
       if (result.error === "invalid-input") {
@@ -182,6 +210,7 @@ export function TaskForm({
           title: f.title?.[0],
           dueOn: f.dueOn?.[0],
           termId: f.termId?.[0],
+          approver: f.approverMemberId?.[0],
           audience: f.audience?.[0] ?? f[""]?.[0],
         });
         setChange(null);
@@ -276,24 +305,51 @@ export function TaskForm({
               />
             )}
           </Field>
-          <Field
-            id="how"
-            label="How it's done"
-            below="Each member marks it done."
-          >
+          <Field id="how" label="How it's done" below={HOW[values.how]}>
             {(props) => (
               <select
                 {...props}
-                defaultValue="tick"
+                value={values.how}
+                onChange={(e) => set("how", e.target.value as Values["how"])}
                 className={cn(fieldClass(), "md:w-[320px]")}
               >
                 <option value="tick">They tick it off</option>
+                {(formBuilder || values.how === "form") && (
+                  <option value="form">A form</option>
+                )}
               </select>
             )}
           </Field>
+          {values.how === "form" && (
+            <Field
+              id="approver"
+              label="Who approves"
+              hint="They're notified of each submission."
+              error={errors.approver}
+            >
+              {(props) => (
+                <PickOne
+                  id={props.id}
+                  items={approvers}
+                  value={values.approverId}
+                  onChange={(id) => set("approverId", id)}
+                  label="Who approves"
+                  title="Who approves"
+                  error={errors.approver}
+                  describedBy={props["aria-describedby"]}
+                />
+              )}
+            </Field>
+          )}
         </div>
         <FormButtons
-          submit={task ? "Save changes" : "Create task"}
+          submit={
+            values.how === "form" && !task
+              ? "Next: build the form"
+              : task
+                ? "Save changes"
+                : "Create task"
+          }
           busy={saving}
           busyLabel="Saving…"
           quiet

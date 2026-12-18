@@ -125,6 +125,8 @@ export type ViewEntry = {
   calendarName: string | null;
   place: string | null;
   signedUp: boolean;
+  cancelled: boolean;
+  attendance: ChapterEntry["attendance"];
   inGoogleCalendar: boolean;
   clash: boolean;
   /** The title of the Google event it clashes with. */
@@ -183,6 +185,8 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       calendarName: e.calendarName,
       place: chapter?.place ?? theirs?.place ?? null,
       signedUp: chapter?.signedUp ?? false,
+      cancelled: !!chapter?.cancelledAt,
+      attendance: chapter?.attendance ?? null,
       inGoogleCalendar: chapter?.inGoogleCalendar ?? false,
       clash: chapter?.clash ?? false,
       clashWith: chapter?.clashWith?.title ?? null,

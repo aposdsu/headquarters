@@ -399,13 +399,20 @@ describe("Content security policy", () => {
   }
   const R2 = "https://*.r2.cloudflarestorage.com";
   const GOOGLE = "https://accounts.google.com";
-  // Google's file picker: its scripts, and the frame it opens.
+  // Google's file picker: its scripts.
   const GOOGLE_SCRIPTS = [
     "https://apis.google.com",
     GOOGLE,
     "https://www.gstatic.com",
   ];
-  const GOOGLE_FRAMES = ["https://docs.google.com", GOOGLE];
+  // The frames Google's own pages open in: the picker, and the viewer a shared
+  // file's preview shows (Docs, Sheets and Slides on docs.google.com, other Drive
+  // files on drive.google.com). Frames only: no script, form or connection.
+  const GOOGLE_FRAMES = [
+    "https://docs.google.com",
+    "https://drive.google.com",
+    GOOGLE,
+  ];
   const ALLOWED = new Set([
     "'self'",
     "'none'",
@@ -423,7 +430,7 @@ describe("Content security policy", () => {
     ...GOOGLE_FRAMES,
   ]);
 
-  it("Confirm the policy allows HQ's own addresses, PostHog's and Google's file picker, and nothing else", async () => {
+  it("Confirm the policy allows HQ's own addresses, PostHog's, Google's file picker and file viewer, and nothing else", async () => {
     const { contentSecurityPolicy } = await load("@root/server/csp.ts");
     const directives = parse(contentSecurityPolicy({ nonce: "abc123" }));
     expect(directives["default-src"]).toBeDefined();
@@ -450,7 +457,7 @@ describe("Content security policy", () => {
     }
     expect(directives["script-src"].join(" ")).not.toContain("unsafe-eval");
     // Google's addresses are allowed only where listed: the connect form's
-    // redirect, the picker's scripts and the picker's frame.
+    // redirect, the picker's scripts and the frames of the picker and viewer.
     const googleAllowed: Record<string, string[]> = {
       "form-action": [GOOGLE],
       "script-src": GOOGLE_SCRIPTS,

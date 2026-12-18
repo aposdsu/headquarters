@@ -59,7 +59,7 @@ import { seedGroups } from "../../server/db/seed.ts";
 //   and "End date" (the date fields show "Thu, Mar 18", the time fields
 //   "2:00 PM"), and the title field is labelled "Title";
 // - each credit list is a group named by its label ("Credit for attending",
-//   "Extra credit for running it", "Credit for drivers"); inside it a row has
+//   "Credit for drivers"); inside it a row has
 //   a requirement select (a native select, or a button or combobox listing
 //   options by name) labelled "Requirement" and a number field labelled
 //   "Credit";
@@ -141,6 +141,10 @@ async function pickPerson(page: Page, picker: string, name: string) {
 
 const openNew = async (page: Page) => {
   await page.goto("/events");
+  // With no view in the address the page replaces it with the member's
+  // remembered one, and a click before that lands is undone by it, so the
+  // address ends on the calendar instead of the new event form.
+  await expect(page).toHaveURL(/\/events\?view=/);
   await click(control(page, "New event").first());
   await expect(page).toHaveURL(/\/events\/new$/);
   await expect(
@@ -201,10 +205,10 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   await expect(attend.getByLabel("Requirement")).toHaveCount(1);
   await expect(attend.getByText("Main", { exact: true })).toBeVisible();
   await expect(attend.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
-  for (const name of ["Extra credit for running it", "Credit for drivers"]) {
-    await expect(list(page, name).getByLabel("Requirement")).toHaveCount(0);
-  }
-  await expect(page.getByRole("button", { name: "Add credit" })).toHaveCount(3);
+  await expect(
+    list(page, "Credit for drivers").getByLabel("Requirement"),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add credit" })).toHaveCount(2);
 
   // Right-column sections and the volunteer checkbox, whatever the width.
   for (const heading of [
@@ -315,18 +319,14 @@ test("Confirm credit rows are added and removed, a main requirement is needed, a
   await page.getByLabel("Title").fill(`No main ${tag()}`);
 
   // Add one row under each list; an empty row shows its messages on save.
-  for (const name of [
-    "Credit for attending",
-    "Extra credit for running it",
-    "Credit for drivers",
-  ]) {
+  for (const name of ["Credit for attending", "Credit for drivers"]) {
     await click(list(page, name).getByRole("button", { name: "Add credit" }));
   }
   await expect(
     list(page, "Credit for attending").getByLabel("Requirement"),
   ).toHaveCount(2);
   await expect(
-    list(page, "Extra credit for running it").getByLabel("Requirement"),
+    list(page, "Credit for drivers").getByLabel("Requirement"),
   ).toHaveCount(1);
   await click(page.getByRole("button", { name: "Create event" }));
   await expect(page).toHaveURL(/\/events\/new$/);
@@ -334,7 +334,7 @@ test("Confirm credit rows are added and removed, a main requirement is needed, a
   await expect(page.getByText("Enter the credit, or 0.").first()).toBeVisible();
 
   // The x removes an extra row; the main row has "Main" instead of one.
-  const extra = list(page, "Extra credit for running it");
+  const extra = list(page, "Credit for drivers");
   await click(extra.getByRole("button", { name: /^Remove/ }));
   await expect(extra.getByLabel("Requirement")).toHaveCount(0);
   const attend = list(page, "Credit for attending");
@@ -377,7 +377,7 @@ test("Confirm an organiser creates an event with locations, a formatted descript
   await click(page.getByRole("button", { name: "Bulleted list" }));
   await description.pressSequentially("Gloves");
 
-  // Credit: a main requirement, an extra one with zero, running and driving.
+  // Credit: a main requirement, an extra one with zero, and driving.
   await fillRow(page, "Credit for attending", 0, service, "2h");
   await click(
     list(page, "Credit for attending").getByRole("button", {
@@ -385,12 +385,6 @@ test("Confirm an organiser creates an event with locations, a formatted descript
     }),
   );
   await fillRow(page, "Credit for attending", 1, meetings, "0");
-  await click(
-    list(page, "Extra credit for running it").getByRole("button", {
-      name: "Add credit",
-    }),
-  );
-  await fillRow(page, "Extra credit for running it", 0, service, "1h");
   await click(
     list(page, "Credit for drivers").getByRole("button", {
       name: "Add credit",
@@ -697,15 +691,23 @@ test("Confirm a member who is signed up sees the status and Cancel sign-up toget
     await expect(status).toBeVisible();
     const cancel = control(page, "Cancel sign-up").first();
     await expect(cancel).toBeVisible();
-    // One box or bar holds both, not a label floating somewhere else.
-    expect(await sharedBoxHeight(status, cancel)).toBeLessThan(260);
+    // One box or bar holds both, not a label floating somewhere else. Read
+    // again until it settles: signing up redraws the page, and an element found
+    // a moment before can be one that was just replaced, which reads as no box
+    // (or throws) rather than the new one.
+    await expect
+      .poll(() => sharedBoxHeight(status, cancel).catch(() => Infinity))
+      .toBeLessThan(260);
     await expect(
       status.locator("xpath=..").locator("svg.lucide-circle-check"),
     ).toBeVisible();
     if (!isPhone(page)) {
       // The top of the right column.
-      const box = (await status.boundingBox())!;
-      expect(box.x).toBeGreaterThan(900);
+      await expect
+        .poll(
+          async () => (await status.boundingBox().catch(() => null))?.x ?? 0,
+        )
+        .toBeGreaterThan(900);
     }
     await shot(page, testInfo, "signed-up-status");
   } finally {
@@ -2336,7 +2338,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up gets an email.",
+        "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in HQ, and by email unless they've turned that email off.",
       ),
     ).toBeVisible();
     await expect(dialog.getByLabel("Message")).toBeVisible();
@@ -2364,7 +2366,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(cancelledLabel(page)).toHaveCount(0);
   });
 
-  test("Confirm cancelling an event keeps it, marks it Cancelled with who cancelled it, when and the message, says emails are on their way, and takes away signing up, notes and Cancel event…", async ({
+  test("Confirm cancelling an event keeps it, marks it Cancelled with who cancelled it, when and the message, says everyone signed up is being told, and takes away signing up, notes and Cancel event…", async ({
     context,
     page,
   }, testInfo) => {
@@ -2378,7 +2380,7 @@ test.describe("Cancelling and deleting an event", () => {
       dialog.getByRole("button", { name: "Cancel event", exact: true }),
     );
     await expect(
-      toast(page, "Cancelled. Emails are on their way."),
+      toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
 
     await expect(cancelledLabel(page)).toBeVisible();
@@ -2546,7 +2548,7 @@ test.describe("Cancelling and deleting an event", () => {
       dialog.getByRole("button", { name: "Cancel event", exact: true }),
     );
     await expect(
-      toast(page, "Cancelled. Emails are on their way."),
+      toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
     expect((await read(ev.id)).cancelled).not.toBeNull();
   });
@@ -2766,7 +2768,7 @@ test.describe("Cancelling and deleting an event", () => {
       cancel.getByRole("button", { name: "Cancel event", exact: true }),
     );
     await expect(
-      toast(page, "Cancelled. Emails are on their way."),
+      toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
     expect((await read(first.id)).cancelled).not.toBeNull();
 
@@ -2813,7 +2815,7 @@ test.describe("Cancelling and deleting an event", () => {
       dialog.getByRole("button", { name: "Cancel event", exact: true }),
     );
     await expect(
-      toast(page, "Cancelled. Emails are on their way."),
+      toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
     expect((await read(ids[0]!)).cancelled).toBeNull();
     expect((await read(ids[1]!)).cancelled).not.toBeNull();

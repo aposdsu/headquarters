@@ -2,9 +2,9 @@
 
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
-import { X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useState, type ReactNode } from "react";
+import { FullSizeImage } from "@/components/full-size-image";
 import { LinkPreviewCard } from "@/components/link-preview-card";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -12,6 +12,13 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { AnnouncementView } from "@/server/announcements";
 import { whenText } from "../notifications/notification-row";
+
+/** The "Banner" label's variant for each tone. */
+const BANNER_LABEL = {
+  urgent: "danger",
+  warning: "attention",
+  notice: "accent",
+} as const;
 
 /** "Fri, Mar 19, 9:00 AM" in the chapter's time zone. */
 const postTimeText = (iso: string, timeZone: string) =>
@@ -27,6 +34,7 @@ export function AnnouncementRow({
   now,
   timeZone,
   brief = false,
+  windows = false,
   menu,
   below,
 }: {
@@ -34,6 +42,8 @@ export function AnnouncementRow({
   now: Date;
   timeZone: string;
   brief?: boolean;
+  /** Manage announcements: also label a banner or pop-up that's still running. */
+  windows?: boolean;
   /** Manage announcements' "…" button, at the end of the name line. */
   menu?: ReactNode;
   /** Buttons under the text. */
@@ -60,11 +70,19 @@ export function AnnouncementRow({
           <p className={TYPE.itemTitle}>{view.poster.name}</p>
           <p className={cn("text-fg-muted", TYPE.small)}>{line}</p>
         </div>
-        {(view.priority === "important" || view.execBoard) && (
-          <span className="flex gap-2 max-md:order-last max-md:mt-2 max-md:w-full">
+        {(view.priority === "important" ||
+          view.execBoard ||
+          (windows && (view.banner?.live || view.popup?.live))) && (
+          <span className="flex flex-wrap gap-2 max-md:order-last max-md:mt-2 max-md:w-full">
             {view.priority === "important" && (
               <StatusLabel variant="attention">Important</StatusLabel>
             )}
+            {windows && view.banner?.live && (
+              <StatusLabel variant={BANNER_LABEL[view.banner.tone]}>
+                Banner
+              </StatusLabel>
+            )}
+            {windows && view.popup?.live && <StatusLabel>Pop-up</StatusLabel>}
             {view.execBoard && <StatusLabel>Exec board</StatusLabel>}
           </span>
         )}
@@ -101,31 +119,7 @@ function Picture({ image }: { image: { url: string; description: string } }) {
           className="max-h-80 w-auto max-w-full object-contain"
         />
       </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-backdrop" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          className="fixed inset-0 z-50 flex flex-col bg-canvas md:inset-auto md:top-1/2 md:left-[calc(50%+48px)] md:max-h-[90dvh] md:w-[min(960px,calc(100vw-144px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:border md:border-border-default md:shadow-overlay lg:left-1/2 lg:w-[min(960px,calc(100vw-48px))]"
-        >
-          <div className="flex justify-end p-2">
-            <Dialog.Title className="sr-only">{image.description}</Dialog.Title>
-            <Dialog.Close
-              aria-label="Close"
-              className="flex size-10 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
-            >
-              <X aria-hidden className="size-4" />
-            </Dialog.Close>
-          </div>
-          <div className="flex min-h-0 flex-1 items-center justify-center p-4 pt-0">
-            {/* eslint-disable-next-line @next/next/no-img-element -- served by HQ's own checked route */}
-            <img
-              src={image.url}
-              alt={image.description}
-              className="max-h-full max-w-full object-contain"
-            />
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
+      <FullSizeImage url={image.url} description={image.description} />
     </Dialog.Root>
   );
 }

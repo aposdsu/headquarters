@@ -23,9 +23,10 @@ import { plural } from "../../../groups/parts";
 import { NeedsJavaScript } from "../../needs-javascript";
 import { taskDay } from "../../state-label";
 import { WhosDone } from "./whos-done";
+import { DownloadWhosDone, WhosDoneFilter } from "./whos-done-filter";
 
 // Who's done: the officers' table of everyone a task is for, for people with
-// "Create tasks".
+// "Create tasks"; with "Download CSVs" too, it downloads what the table shows.
 export const instant = false;
 
 export default async function WhosDonePage({
@@ -44,49 +45,65 @@ export default async function WhosDonePage({
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const task = await getTask(db, id);
-  if (!task) notFound();
+  // A hand-over task shows who has ticked it on its own page.
+  if (!task || task.how === "transition") notFound();
   const [rows, words, today, { timeZone }] = await Promise.all([
     whosDone(db, task),
     loadAudience(db, task.id).then((a) => audienceWords(db, a)),
     taskToday(db),
     getChapterSettings(db),
   ]);
+  const canDownload = can(access, "download-csvs");
+  // The dues task follows the term's dues, so it has no edit form.
+  const canEdit = task.how !== "dues";
   return (
-    <Page
-      title={task.title}
-      width="list"
-      phoneActionsRow
-      sub={
-        <p className={cn("text-fg-muted", TYPE.small)}>
-          Due {taskDay(task.dueOn)} · For {words} ·{" "}
-          {plural(rows.length, "member")}
-        </p>
-      }
-      actions={
-        // The dues task follows the term's dues, so it has no edit form.
-        task.how !== "dues" && (
-          <Link
-            href={`/tasks/${task.id}/edit`}
-            className={buttonClass("default", "control", "md:h-10")}
-          >
-            <Pencil aria-hidden />
-            Edit task
-          </Link>
-        )
-      }
-    >
-      <NeedsJavaScript />
-      <WhosDone
-        overdue={today > task.dueOn}
-        rows={rows.map((r) => ({
-          id: r.member.id,
-          name: r.member.name,
-          memberStatus: r.status,
-          doneOn: r.doneAt
-            ? formatChapterTime(r.doneAt, timeZone, "MMM d")
-            : null,
-        }))}
-      />
-    </Page>
+    <WhosDoneFilter>
+      <Page
+        title={task.title}
+        width="list"
+        phoneActionsRow
+        sub={
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            Due {taskDay(task.dueOn)} · For {words} ·{" "}
+            {plural(rows.length, "member")}
+          </p>
+        }
+        actions={
+          (canDownload || canEdit) && (
+            <>
+              {canDownload && <DownloadWhosDone taskId={task.id} />}
+              {canEdit && (
+                <Link
+                  href={`/tasks/${task.id}/edit`}
+                  className={buttonClass(
+                    "default",
+                    "control",
+                    "md:h-10 lg:h-10",
+                  )}
+                >
+                  <Pencil aria-hidden />
+                  Edit task
+                </Link>
+              )}
+            </>
+          )
+        }
+      >
+        <NeedsJavaScript />
+        <WhosDone
+          overdue={today > task.dueOn}
+          hasForm={task.how === "form"}
+          rows={rows.map((r) => ({
+            id: r.member.id,
+            name: r.member.name,
+            memberStatus: r.status,
+            doneOn: r.doneAt
+              ? formatChapterTime(r.doneAt, timeZone, "MMM d")
+              : null,
+            state: r.state,
+          }))}
+        />
+      </Page>
+    </WhosDoneFilter>
   );
 }

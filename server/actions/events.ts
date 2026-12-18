@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  ne,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import {
   CHECK_IN_CLOSES,
@@ -11,6 +21,7 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "../../lib/check-in-times.ts";
+import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import {
   addDays,
@@ -19,6 +30,7 @@ import {
   repeatSchema,
 } from "../../lib/repeat.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
+import { scheduleAttendanceNotices } from "../attendance-notices.ts";
 import { queueEventSync } from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -29,6 +41,7 @@ import {
   accountTypes,
   calendars,
   eventAttendance,
+  eventChairCredits,
   eventChairs,
   eventCredits,
   events,
@@ -39,6 +52,7 @@ import {
   members,
   positions,
   requirements,
+  requirementTerms,
   storedFiles,
   type EventAudience,
 } from "../db/schema.ts";
@@ -62,11 +76,15 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import {
+  queueEventChanged,
+  timesAndPlaces,
+} from "../notifications/event-changed.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
-import { termForToday } from "../terms.ts";
+import { termForToday, termOnDay } from "../terms.ts";
 import { fillSpot, leaveForSignUpList } from "../waitlist.ts";
 import {
   defineAction,
@@ -141,6 +159,18 @@ const eventFields = z.object({
   driverCredit: creditList,
   organiserId: z.uuid().optional(),
   chairIds: z.array(z.uuid()).max(50).default([]),
+  // Extra credit for chosen chairs, in each requirement's unit (minutes for
+  // hours). Only while the chapter gives it; otherwise left as it was.
+  chairCredits: z
+    .array(
+      z.object({
+        memberId: z.uuid(),
+        requirementId: z.uuid(),
+        amount: z.int().min(1).max(1_000_000),
+      }),
+    )
+    .max(200)
+    .default([]),
   volunteerChairs: z.int().min(1).max(50).nullable().default(null),
   attendanceLimit: z.int().min(1).max(100_000).nullable().default(null),
   signUpsOpen: wallClock.nullable().default(null),
@@ -155,6 +185,9 @@ const eventFields = z.object({
   // Left out with opening given, it's the starting choice for that opening
   // (halfway, or the first that keeps check-in open long enough).
   checkInCloses: z.enum(CHECK_IN_CLOSES).optional(),
+  // Left out, a new event offers the typed code when it only meets on a
+  // call, and a saved one keeps its own choice.
+  offersTypedCode: z.boolean().optional(),
   // A chapter calendar other than its main requirement's; null for that
   // one. Left out when changing an event, it stays where it is.
   calendarId: z.uuid().nullable().optional(),
@@ -275,37 +308,121 @@ async function writeCredits(
   if (rows.length) await tx.insert(eventCredits).values(rows);
 }
 
-/** Replaces the chairs of every one of the events. Chairs who volunteered stay marked while they're kept. */
+/**
+ * Sets the chairs of every one of the events. Chairs who stay keep their row,
+ * so a volunteer stays marked and their chair credit stays; one taken off
+ * takes their chair credit with them.
+ */
 async function writeChairs(
   tx: Database,
   eventIds: string[],
   chairIds: string[],
 ) {
-  const volunteered = new Set(
-    (
-      await tx
-        .select({
-          eventId: eventChairs.eventId,
-          memberId: eventChairs.memberId,
-        })
-        .from(eventChairs)
-        .where(
-          and(
-            inArray(eventChairs.eventId, eventIds),
-            eq(eventChairs.volunteered, true),
-          ),
-        )
-    ).map((c) => `${c.eventId}:${c.memberId}`),
-  );
-  await tx.delete(eventChairs).where(inArray(eventChairs.eventId, eventIds));
+  await tx
+    .delete(eventChairs)
+    .where(
+      and(
+        inArray(eventChairs.eventId, eventIds),
+        chairIds.length
+          ? notInArray(eventChairs.memberId, chairIds)
+          : undefined,
+      ),
+    );
   const rows = eventIds.flatMap((eventId) =>
-    chairIds.map((memberId) => ({
-      eventId,
-      memberId,
-      volunteered: volunteered.has(`${eventId}:${memberId}`),
-    })),
+    chairIds.map((memberId) => ({ eventId, memberId })),
   );
-  if (rows.length) await tx.insert(eventChairs).values(rows);
+  if (rows.length)
+    await tx.insert(eventChairs).values(rows).onConflictDoNothing();
+}
+
+type ChairCredit = Fields["chairCredits"][number];
+
+/**
+ * The chair credit to save, checked against the event's chairs and the term
+ * its date falls in; null while the chapter doesn't give chair credit, so
+ * what was chosen stays as it was, unused.
+ */
+async function checkChairCredits(
+  tx: Database,
+  rows: ChairCredit[],
+  chairIds: string[],
+  startsAt: Date,
+): Promise<ChairCredit[] | null> {
+  if (!(await getChapterSettings(tx)).chairCredit) return null;
+  if (!rows.length) return [];
+  const term = await termOnDay(tx, startsAt);
+  const found = await tx
+    .select({
+      id: requirements.id,
+      name: requirements.name,
+      kind: requirements.kind,
+    })
+    .from(requirements)
+    .where(
+      inArray(requirements.id, [...new Set(rows.map((r) => r.requirementId))]),
+    );
+  const setFor = new Set(
+    term
+      ? (
+          await tx
+            .select({ id: requirementTerms.requirementId })
+            .from(requirementTerms)
+            .where(eq(requirementTerms.termId, term.id))
+        ).map((r) => r.id)
+      : [],
+  );
+  const seen = new Set<string>();
+  rows.forEach((row, i) => {
+    const field = `chairCredits.${i}`;
+    if (!chairIds.includes(row.memberId)) {
+      throw new InvalidInput(`${field}.memberId`, "Choose a chair.");
+    }
+    const requirement = found.find((r) => r.id === row.requirementId);
+    if (!requirement) {
+      throw new InvalidInput(`${field}.requirementId`, "Choose a requirement.");
+    }
+    if (requirement.kind === "percentage") {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        `${field}.requirementId`,
+        "A percentage can't be given as credit. Choose another requirement.",
+      );
+    }
+    if (!setFor.has(requirement.id)) {
+      throw new InvalidInput(
+        `${field}.requirementId`,
+        term
+          ? `${requirement.name} isn't set for ${term.name}. Choose another requirement.`
+          : // Placeholder copy, not yet worded by the designer.
+            `${requirement.name} isn't set for the event's term. Choose another requirement.`,
+      );
+    }
+    const key = `${row.memberId}:${row.requirementId}`;
+    if (seen.has(key)) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        `${field}.requirementId`,
+        `This chair already has ${requirement.name} credit.`,
+      );
+    }
+    seen.add(key);
+  });
+  return rows;
+}
+
+/** Replaces the chair credit of every one of the events. */
+async function writeChairCredits(
+  tx: Database,
+  eventIds: string[],
+  rows: ChairCredit[],
+) {
+  await tx
+    .delete(eventChairCredits)
+    .where(inArray(eventChairCredits.eventId, eventIds));
+  const values = eventIds.flatMap((eventId) =>
+    rows.map((r) => ({ ...r, eventId })),
+  );
+  if (values.length) await tx.insert(eventChairCredits).values(values);
 }
 
 /**
@@ -480,7 +597,7 @@ function columns(
   timeZone: string,
   input: Core,
   organiserId: string,
-  saved: CheckInChoice | null = null,
+  saved: (CheckInChoice & { offersTypedCode: boolean }) | null = null,
 ) {
   const at = (wall: string | null) =>
     wall === null ? null : fromWallClock(wall, timeZone);
@@ -516,6 +633,10 @@ function columns(
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
     ...checkIn,
+    offersTypedCode:
+      input.offersTypedCode ??
+      saved?.offersTypedCode ??
+      onlineOnly(input.locations),
     updatedAt: now(),
   };
 }
@@ -616,11 +737,19 @@ export const createEvent = withCheckedLinks(
           seriesId,
         };
       });
+      const chairCredits = await checkChairCredits(
+        tx,
+        input.chairCredits,
+        parts.chairIds,
+        rows[0]!.startsAt,
+      );
       await tx.insert(events).values(rows);
       const ids = rows.map((r) => r.id);
       await writeCredits(tx, ids, parts.credits, ALL_KINDS);
       if (parts.chairIds.length) await writeChairs(tx, ids, parts.chairIds);
+      if (chairCredits?.length) await writeChairCredits(tx, ids, chairCredits);
       for (const eventId of ids) await queueEventSync(tx, eventId);
+      await scheduleAttendanceNotices(tx, ids);
       await attachEventFiles(tx, actor, id, input.files, null);
       return { id, title: input.title, created: true, events: ids.length };
     },
@@ -773,6 +902,12 @@ export const updateEvent = withCheckedLinks(
       const { timeZone } = await getChapterSettings(tx);
       const parts = await prepareParts(tx, input, organiserId);
       const submitted = columns(timeZone, input, organiserId, event);
+      const chairCredits = await checkChairCredits(
+        tx,
+        input.chairCredits,
+        parts.chairIds,
+        submitted.startsAt,
+      );
       const audience = await audiences(tx, input);
       const [{ calendarId: ownCalendar }] = await tx
         .select({ calendarId: events.calendarId })
@@ -791,6 +926,11 @@ export const updateEvent = withCheckedLinks(
       // The other dates the change reaches, each keeping what it wasn't
       // changed in: only what the organiser changed on this date is changed there.
       const others = await otherDates(tx, actor, event, input.applyTo);
+      // Read before anything is written, to tell what the save moved.
+      const before = await timesAndPlaces(tx, [
+        input.id,
+        ...others.map((o) => o.id),
+      ]);
 
       const wallOf = (at: Date) =>
         formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
@@ -833,12 +973,16 @@ export const updateEvent = withCheckedLinks(
         chairs:
           JSON.stringify([...parts.chairIds].sort()) !==
           JSON.stringify([...event.chairIds].sort()),
+        chairCredits:
+          chairCredits !== null &&
+          chairCreditKey(chairCredits) !== chairCreditKey(event.chairCredits),
         audience:
           !sameAudience(audience.whoCanSee, event.whoCanSee) ||
           !sameAudience(audience.whoCanSignUp, event.whoCanSignUp),
         checkIn:
           submitted.checkInOpens !== event.checkInOpens ||
           submitted.checkInCloses !== event.checkInCloses,
+        typedCode: submitted.offersTypedCode !== event.offersTypedCode,
       };
       const anyChange =
         Object.values(changed).some(Boolean) || changedKinds.length > 0;
@@ -858,6 +1002,7 @@ export const updateEvent = withCheckedLinks(
         .where(eq(events.id, input.id));
       await writeCredits(tx, [input.id], parts.credits, ALL_KINDS);
       await writeChairs(tx, [input.id], parts.chairIds);
+      if (chairCredits) await writeChairCredits(tx, [input.id], chairCredits);
 
       if (others.length && anyChange) {
         const ids = others.map((o) => o.id);
@@ -882,6 +1027,9 @@ export const updateEvent = withCheckedLinks(
           ...(changed.checkIn && {
             checkInOpens: submitted.checkInOpens,
             checkInCloses: submitted.checkInCloses,
+          }),
+          ...(changed.typedCode && {
+            offersTypedCode: submitted.offersTypedCode,
           }),
         };
         const perDate =
@@ -931,6 +1079,29 @@ export const updateEvent = withCheckedLinks(
           await writeCredits(tx, ids, parts.credits, changedKinds);
         }
         if (changed.chairs) await writeChairs(tx, ids, parts.chairIds);
+        if (changed.chairCredits) {
+          // Only to the dates with this date's chairs: a date with its own
+          // chairs keeps its own chair credit.
+          const same = [...parts.chairIds].sort().join();
+          const chairsOf = await tx
+            .select({
+              eventId: eventChairs.eventId,
+              memberId: eventChairs.memberId,
+            })
+            .from(eventChairs)
+            .where(inArray(eventChairs.eventId, ids));
+          const matching = ids.filter(
+            (eventId) =>
+              chairsOf
+                .filter((c) => c.eventId === eventId)
+                .map((c) => c.memberId)
+                .sort()
+                .join() === same,
+          );
+          if (matching.length) {
+            await writeChairCredits(tx, matching, chairCredits!);
+          }
+        }
       }
       if (changed.attendanceLimit || changed.time || changed.signUpsLock) {
         // A higher limit, or a later close, can open spots to the waiting
@@ -938,7 +1109,14 @@ export const updateEvent = withCheckedLinks(
         await fillSpot(tx, input.id);
         if (anyChange) for (const other of others) await fillSpot(tx, other.id);
       }
+      if (changed.time) {
+        await scheduleAttendanceNotices(tx, [
+          input.id,
+          ...others.map((o) => o.id),
+        ]);
+      }
       await attachEventFiles(tx, actor, input.id, input.files, null);
+      await queueEventChanged(tx, input.id, before, submitted.updatedAt);
       await queueEventSync(tx, input.id);
       if (anyChange) {
         for (const other of others) await queueEventSync(tx, other.id);
@@ -958,6 +1136,15 @@ export const updateEvent = withCheckedLinks(
     }),
   }),
 );
+
+/** Chair credit as a value to compare, whatever order it came in. */
+const chairCreditKey = (
+  rows: { memberId: string; requirementId: string; amount: number }[],
+) =>
+  rows
+    .map((r) => `${r.memberId}:${r.requirementId}:${r.amount}`)
+    .sort()
+    .join();
 
 /** A cancelled event takes no sign-ups, volunteers or notes, and what was there stays. */
 function refuseIfCancelled(event: Pick<EventDetail, "cancelled">) {
@@ -1003,6 +1190,7 @@ export const volunteerToChair = defineAction({
       memberId: actor.memberId,
       volunteered: true,
     });
+    await scheduleAttendanceNotices(tx, [event.id]);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>

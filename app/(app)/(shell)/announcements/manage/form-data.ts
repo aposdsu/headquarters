@@ -8,6 +8,7 @@ import type { Database } from "@/server/db";
 import { accountTypes } from "@/server/db/schema";
 import { loadChoices } from "@/server/free-time";
 import { pickerMembers } from "@/server/groups";
+import { loadMemberNames } from "@/server/members/name";
 import type { Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getUploadSettings } from "@/server/storage/files";
@@ -19,25 +20,35 @@ import { plural } from "../../groups/parts";
 
 export async function loadFormData(db: Database, access: Access) {
   const term = await termForToday(db);
-  const [settings, types, choices, people, reach, everyone, board, upload] =
-    await Promise.all([
-      getChapterSettings(db),
-      db
-        .select({
-          id: accountTypes.id,
-          name: accountTypes.name,
-          pluralName: accountTypes.pluralName,
-        })
-        .from(accountTypes)
-        .where(isNull(accountTypes.deletedAt))
-        .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name)),
-      loadChoices(db),
-      profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
-      loadReach(db, term?.id ?? null),
-      audienceMembers(db, { kind: "everyone" }),
-      audienceMembers(db, { kind: "executive-board" }),
-      getUploadSettings(db),
-    ]);
+  const [
+    settings,
+    types,
+    choices,
+    people,
+    reach,
+    everyone,
+    board,
+    upload,
+    names,
+  ] = await Promise.all([
+    getChapterSettings(db),
+    db
+      .select({
+        id: accountTypes.id,
+        name: accountTypes.name,
+        pluralName: accountTypes.pluralName,
+      })
+      .from(accountTypes)
+      .where(isNull(accountTypes.deletedAt))
+      .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name)),
+    loadChoices(db),
+    profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
+    loadReach(db, term?.id ?? null),
+    audienceMembers(db, { kind: "everyone" }),
+    audienceMembers(db, { kind: "executive-board" }),
+    getUploadSettings(db),
+    loadMemberNames(db, [access.memberId]),
+  ]);
   // Keyed by plain id for the browser: the ids are unique across kinds.
   const reached: Record<string, string[]> = {};
   for (const [key, ids] of reach.members)
@@ -67,7 +78,10 @@ export async function loadFormData(db: Database, access: Access) {
     })),
     ...people,
   ];
+  const me = names.get(access.memberId);
   return {
+    // Who posts, for the banner's and pop-up's previews.
+    poster: { name: me?.name ?? "", initials: me?.initials ?? "" },
     timeZone: settings.timeZone,
     nowIso: now().toISOString(),
     everyoneCount: everyone.length,
