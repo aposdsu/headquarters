@@ -1,4 +1,4 @@
-<!-- Draft help page text (DESIGN.md › Layout › Help page and tooltips). Written 2026-12-04 for Kingsley to approve before the page is built. Button names match DESIGN.md; if a button is renamed there, change it here too. -->
+<!-- Button names are the ones on screen: if a button is renamed, change it here too. -->
 
 # Help
 
@@ -17,7 +17,7 @@ On this page:
 - [Notifications](#notifications)
 - [Reporting a bug](#report-a-bug)
 
-## Signing in
+## Signing in {#signing-in}
 
 Sign in with the email your invitation went to and your password. If you've connected Google in **Settings**, you can use **Sign in with Google** instead.
 
@@ -25,14 +25,14 @@ Forgot your password? Choose **Forgot password?** on the sign-in page, and HQ em
 
 If you use two-step sign-in, HQ asks for a code from your authenticator app after your password. HQ may require it, or you can turn it on yourself in **Settings**, under **Account**, when HQ lets members choose. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once.
 
-## Adding HQ to your home screen
+## Adding HQ to your home screen {#home-screen}
 
 HQ works in your phone's browser, and you can add it to your home screen so it opens like an app.
 
 - **iPhone:** open HQ in Safari, tap the Share button, then **Add to Home Screen**. Push notifications on an iPhone work only from the home screen.
 - **Android:** open HQ in Chrome, tap the menu, then **Add to Home screen** or **Install app**.
 
-## Checking your progress
+## Checking your progress {#progress}
 
 Your home page starts with **My progress**: one row for each requirement you have this term. Each row shows what you've done, what you need, and a label:
 
@@ -42,7 +42,7 @@ Your home page starts with **My progress**: one row for each requirement you hav
 
 Credit comes from events once the organiser closes them, or from an officer who adds it. Until an event is closed, it shows as **Waiting for approval** and doesn't count yet.
 
-## Signing up for events
+## Signing up for events {#signing-up}
 
 Open **Events**, choose an event, and tap **Sign up**. To add a note for the organiser, such as when you'll arrive, tap **Add a note**.
 
@@ -50,31 +50,31 @@ If an event is full, tap **Join waiting list**. When a spot opens, HQ moves you 
 
 Changed your mind? Open the event and tap **Cancel sign-up**. After sign-ups lock, ask the organiser.
 
-## Checking in
+## Checking in {#checking-in}
 
 At the event, the organiser shows a QR code on their phone. Scan it with your phone's camera and open the link. HQ checks your location once to confirm you're there, and doesn't keep it.
 
 If scanning doesn't work, choose **Send a photo instead** and take a photo that shows you're there. At online events, type the code from the organiser's screen.
 
-## Sending attendance
+## Sending attendance {#attendance}
 
 If you went to an event and didn't check in, open the event and send your attendance with a note saying what happened. The organiser approves it or not when they close the event.
 
-## Tasks
+## Tasks {#tasks}
 
 **Tasks** are things you need to get done by a date, such as paying dues or turning in a transcript. They don't earn credit.
 
 Some tasks you tick off yourself. Some HQ ticks off when it sees them happen. Some ask you to fill in a form, which an officer approves or sends back with a reason.
 
-## Dues and what you owe
+## Dues and what you owe {#dues}
 
 **What I owe** lists your dues and fees, when each is due, and what you've paid. Pay the way your chapter asks, and the Treasurer marks it paid in HQ.
 
-## Notifications
+## Notifications {#notifications}
 
 The bell at the top shows what's new: changes to events you signed up for, credit, tasks, and announcements. Everything comes in the app. Choose which ones also come by email or push in **Settings**, under **Notifications**.
 
-## Reporting a bug
+## Reporting a bug {#report-a-bug}
 
 Choose **Report a bug** in the menu, on any page. Describe what you did, what you expected, and what happened instead.
 

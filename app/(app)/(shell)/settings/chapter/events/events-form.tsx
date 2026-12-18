@@ -136,7 +136,7 @@ export function EventsForm({ saved }: { saved: Fields }) {
           Members can choose &ldquo;Ask me first&rdquo;
         </CheckboxRow>
         {fields.askFirst && (
-          <div className="mt-4 flex flex-col gap-4 pl-7">
+          <div className="mt-4 flex flex-col gap-4 pl-6">
             <DurationField
               id="hold"
               label="Hold a spot for"

@@ -1,7 +1,12 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { chooseLeaders, finishSetup } from "@/server/actions/setup";
+import {
+  chooseLeaders,
+  choosePositions,
+  finishSetup,
+  previewPositions,
+} from "@/server/actions/setup";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -12,6 +17,17 @@ export async function choose(input: unknown) {
   const result = await chooseLeaders(getDb(), await getRequestActor(), input);
   if (result.ok) refresh();
   return result;
+}
+
+export async function savePositions(input: unknown) {
+  const actor = await getRequestActor();
+  const result = await choosePositions(getDb(), actor, input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function preview(input: unknown) {
+  return previewPositions(getDb(), await getRequestActor(), input);
 }
 
 export async function finish() {
