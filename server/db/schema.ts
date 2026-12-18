@@ -1179,7 +1179,7 @@ export const credits = pgTable(
 
 /**
  * What members of an account type owe for a requirement in a term, in the
- * kind's unit (minutes for hours, a percentage from 1 to 100). A type with no
+ * kind's unit (minutes for hours, a percentage from 0 to 100). A type with no
  * row takes the amount of the type it builds on; with none there either, it
  * doesn't owe the requirement.
  */
@@ -2957,6 +2957,35 @@ export const positionTransitions = pgTable(
     ),
   },
   (t) => [unique("position_transitions_once").on(t.positionId, t.toTermId)],
+);
+
+/**
+ * A step of a hand-over someone has done, one row each: the four position
+ * account steps the incoming holders do, and each side's tick-off. A row
+ * keeps who did it and when, for the hand-over task's "Done by" lines.
+ */
+export const positionTransitionSteps = pgTable(
+  "position_transition_steps",
+  {
+    transitionId: uuid("transition_id")
+      .notNull()
+      .references(() => positionTransitions.id, { onDelete: "cascade" }),
+    step: text("step").notNull(),
+    doneByMemberId: uuid("done_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    doneAt: timestamp("done_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.transitionId, t.step] }),
+    check(
+      "position_transition_steps_step",
+      sql`${t.step} in ('backup-phone', 'backup-email', 'two-step', 'password', 'outgoing', 'incoming')`,
+    ),
+  ],
 );
 
 /**

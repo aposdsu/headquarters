@@ -21,6 +21,7 @@ import {
   sessions,
   terms,
 } from "../db/schema.ts";
+import { syncTransitions } from "../transitions.ts";
 import { loadMemberNames, memberNameColumns, toMemberName } from "./name.ts";
 import { loadPhotoUrls } from "./photos.ts";
 
@@ -84,14 +85,19 @@ export async function removeFromChapter(
 ) {
   const termIds = await unendedTermIds(tx);
   if (termIds.length > 0) {
-    await tx
+    const gone = await tx
       .delete(positionHolders)
       .where(
         and(
           eq(positionHolders.memberId, member.id),
           inArray(positionHolders.termId, termIds),
         ),
-      );
+      )
+      .returning({
+        positionId: positionHolders.positionId,
+        termId: positionHolders.termId,
+      });
+    if (byMemberId) await syncTransitions(tx, gone, byMemberId);
   }
   await tx
     .update(members)

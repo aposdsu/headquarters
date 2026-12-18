@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { getCheckInSettings } from "@/server/check-in";
 import { formatDuration } from "@/lib/duration";
 import { addDays, repeatWords } from "@/lib/repeat";
 import { timeZoneSummary } from "@/lib/time-zones";
@@ -234,6 +235,7 @@ export async function loadFormData(
       checkInOpens: event.checkInOpens,
       checkInCloses: event.checkInCloses,
       reminder: event.reminder,
+      offersTypedCode: event.offersTypedCode,
     };
   } else {
     // Today, from the next whole hour, for an hour; sign-ups lock the day
@@ -274,6 +276,7 @@ export async function loadFormData(
       checkInOpens: DEFAULT_CHECK_IN_OPENS,
       checkInCloses: null,
       reminder: DEFAULT_EVENT_REMINDER,
+      offersTypedCode: null,
     };
   }
 
@@ -325,6 +328,7 @@ export async function loadFormData(
       now: now().getTime(),
       madeAt: (event?.createdAt ?? now()).getTime(),
     },
+    typedCodeAllowed: (await getCheckInSettings(db)).typed,
     chairCredit,
   };
 }

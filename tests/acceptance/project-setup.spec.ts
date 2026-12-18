@@ -32,6 +32,8 @@ function run(cmd: string, args: string[], cwd = ROOT) {
     shell: true,
     encoding: "utf8",
     timeout: 180_000,
+    // The full suite's JSON test list is over Node's 1 MiB default; past it the child is killed and status is null.
+    maxBuffer: 64 * 1024 * 1024,
   });
   return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 }

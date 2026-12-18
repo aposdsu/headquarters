@@ -4,7 +4,9 @@ import { z } from "zod";
 import { refusal, UPLOAD_TYPES } from "../../lib/uploads.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { admins, storedFiles } from "../db/schema.ts";
+import { admins, eventChairs, events, storedFiles } from "../db/schema.ts";
+import { canCloseEvent } from "../closing.ts";
+import { loadAccess } from "../permissions/check.ts";
 import { objectSize, signDownload, signUpload } from "../storage/client.ts";
 import {
   getUploadSettings,
@@ -205,14 +207,43 @@ export async function getDownloadLink(
   return { ok: true, data: { url: await signDownload(file.bucket, file.key) } };
 }
 
+async function closesEvent(db: Database, memberId: string, eventId: string) {
+  const [event] = await db
+    .select({ organiserId: events.organiserMemberId })
+    .from(events)
+    .where(eq(events.id, eventId));
+  if (!event) return false;
+  const chairs = await db
+    .select({ memberId: eventChairs.memberId })
+    .from(eventChairs)
+    .where(eq(eventChairs.eventId, eventId));
+  return canCloseEvent(await loadAccess(db, memberId), {
+    organiserId: event.organiserId,
+    chairIds: chairs.map((c) => c.memberId),
+  });
+}
+
 // Who can open what. Task uploads are private to the member and whoever
 // approves the task.
 // ponytail: approvers join when tasks are built; until then, admins.
 async function canSee(
   db: Database,
   actor: Actor,
-  file: { kind: string; uploadedBy: string | null },
+  file: {
+    kind: string;
+    uploadedBy: string | null;
+    belongsToId: string | null;
+  },
 ): Promise<boolean> {
+  // A check-in photo is for its sender and whoever can close its event.
+  if (file.kind === "check-in-photo") {
+    if (file.uploadedBy === actor.memberId) return true;
+    return (
+      (await isAdmin(db, actor)) ||
+      (!!file.belongsToId &&
+        (await closesEvent(db, actor.memberId, file.belongsToId)))
+    );
+  }
   if (file.kind === "task-upload") {
     return file.uploadedBy === actor.memberId || isAdmin(db, actor);
   }

@@ -21,6 +21,7 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "../../lib/check-in-times.ts";
+import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import { EVENT_REMINDERS } from "../../lib/event-reminder.ts";
 import {
@@ -30,6 +31,7 @@ import {
   repeatSchema,
 } from "../../lib/repeat.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
+import { scheduleAttendanceNotices } from "../attendance-notices.ts";
 import { queueEventSync } from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -76,6 +78,10 @@ import {
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import {
+  queueEventChanged,
+  timesAndPlaces,
+} from "../notifications/event-changed.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -181,6 +187,9 @@ const eventFields = z.object({
   // Left out with opening given, it's the starting choice for that opening
   // (halfway, or the first that keeps check-in open long enough).
   checkInCloses: z.enum(CHECK_IN_CLOSES).optional(),
+  // Left out, a new event offers the typed code when it only meets on a
+  // call, and a saved one keeps its own choice.
+  offersTypedCode: z.boolean().optional(),
   // A chapter calendar other than its main requirement's; null for that
   // one. Left out when changing an event, it stays where it is.
   calendarId: z.uuid().nullable().optional(),
@@ -593,7 +602,7 @@ function columns(
   timeZone: string,
   input: Core,
   organiserId: string,
-  saved: CheckInChoice | null = null,
+  saved: (CheckInChoice & { offersTypedCode: boolean }) | null = null,
 ) {
   const at = (wall: string | null) =>
     wall === null ? null : fromWallClock(wall, timeZone);
@@ -630,6 +639,10 @@ function columns(
     signUpsLockAt: at(input.signUpsLock),
     ...(input.reminder && { reminder: input.reminder }),
     ...checkIn,
+    offersTypedCode:
+      input.offersTypedCode ??
+      saved?.offersTypedCode ??
+      onlineOnly(input.locations),
     updatedAt: now(),
   };
 }
@@ -741,6 +754,7 @@ export const createEvent = withCheckedLinks(
       if (chairCredits?.length) await writeChairCredits(tx, ids, chairCredits);
       for (const eventId of ids) await queueEventSync(tx, eventId);
       await timeEventReminders(tx, ids);
+      await scheduleAttendanceNotices(tx, ids);
       await attachEventFiles(tx, actor, id, input.files, null);
       return { id, title: input.title, created: true, events: ids.length };
     },
@@ -917,6 +931,11 @@ export const updateEvent = withCheckedLinks(
       // The other dates the change reaches, each keeping what it wasn't
       // changed in: only what the organiser changed on this date is changed there.
       const others = await otherDates(tx, actor, event, input.applyTo);
+      // Read before anything is written, to tell what the save moved.
+      const before = await timesAndPlaces(tx, [
+        input.id,
+        ...others.map((o) => o.id),
+      ]);
 
       const wallOf = (at: Date) =>
         formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
@@ -971,6 +990,7 @@ export const updateEvent = withCheckedLinks(
         reminder:
           submitted.reminder !== undefined &&
           submitted.reminder !== event.reminder,
+        typedCode: submitted.offersTypedCode !== event.offersTypedCode,
       };
       const anyChange =
         Object.values(changed).some(Boolean) || changedKinds.length > 0;
@@ -1017,6 +1037,9 @@ export const updateEvent = withCheckedLinks(
             checkInCloses: submitted.checkInCloses,
           }),
           ...(changed.reminder && { reminder: submitted.reminder }),
+          ...(changed.typedCode && {
+            offersTypedCode: submitted.offersTypedCode,
+          }),
         };
         const perDate =
           changed.time || changed.signUpsOpen || changed.signUpsLock;
@@ -1095,7 +1118,14 @@ export const updateEvent = withCheckedLinks(
         await fillSpot(tx, input.id);
         if (anyChange) for (const other of others) await fillSpot(tx, other.id);
       }
+      if (changed.time) {
+        await scheduleAttendanceNotices(tx, [
+          input.id,
+          ...others.map((o) => o.id),
+        ]);
+      }
       await attachEventFiles(tx, actor, input.id, input.files, null);
+      await queueEventChanged(tx, input.id, before, submitted.updatedAt);
       await queueEventSync(tx, input.id);
       if (anyChange) {
         for (const other of others) await queueEventSync(tx, other.id);
@@ -1179,6 +1209,7 @@ export const volunteerToChair = defineAction({
       memberId: actor.memberId,
       volunteered: true,
     });
+    await scheduleAttendanceNotices(tx, [event.id]);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>

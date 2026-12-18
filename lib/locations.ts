@@ -32,6 +32,11 @@ export function linkKind(text: string): LinkKind | null {
   return host.startsWith("www.") && host.includes(".", 4) ? "Link" : null;
 }
 
+/** Every location is a call link, so nobody has a place to be near. */
+export function onlineOnly(locations: readonly { text: string }[]): boolean {
+  return locations.length > 0 && locations.every((l) => !!linkKind(l.text));
+}
+
 /** The address a link location opens (adds https:// when it was left out). */
 export function linkHref(text: string): string {
   const trimmed = text.trim();

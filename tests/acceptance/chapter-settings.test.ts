@@ -51,7 +51,9 @@ const KEYS = [
   "senderName",
   "behindEmailDays",
   "closeNeedsApproval",
+  "closeTaskTo",
   "chairCredit",
+  "progressSoFar",
 ].sort();
 
 async function world() {

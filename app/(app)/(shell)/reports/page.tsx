@@ -38,6 +38,22 @@ export default async function ReportsPage() {
           Ready-made
         </h2>
         <ul>
+          <li className="border-b border-border-muted">
+            <Link
+              href="/reports/attendance"
+              className="flex min-h-12 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+            >
+              <span className="min-w-0 flex-1">
+                <span className={cn("block", TYPE.itemTitle)}>
+                  Attendance across events
+                </span>
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  Who came to each event this term
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+            </Link>
+          </li>
           <li>
             <Link
               href="/reports/member-details"

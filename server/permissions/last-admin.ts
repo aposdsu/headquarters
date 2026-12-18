@@ -10,6 +10,7 @@ import {
   positionHolders,
   positionOverrides,
   positions,
+  positionTransitions,
   rolePermissions,
   terms,
 } from "../db/schema.ts";
@@ -36,7 +37,7 @@ export async function holdersOf(
 ): Promise<Set<string>> {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
-  const [adminRows, granted, addedTo] = await Promise.all([
+  const [adminRows, granted, addedTo, handedTo] = await Promise.all([
     db.select({ memberId: admins.memberId }).from(admins),
     db
       .select({
@@ -73,11 +74,29 @@ export async function holdersOf(
           eq(positionOverrides.effect, "add"),
         ),
       ),
+    // Next term's holders of a position whose transition from today's term
+    // has finished hold it today, beyond the term's own holders below.
+    db
+      .select({ memberId: positionHolders.memberId })
+      .from(positionTransitions)
+      .innerJoin(terms, eq(terms.id, positionTransitions.fromTermId))
+      .innerJoin(
+        positionHolders,
+        and(
+          eq(positionHolders.positionId, positionTransitions.positionId),
+          eq(positionHolders.termId, positionTransitions.toTermId),
+        ),
+      )
+      .where(and(termToday, isNotNull(positionTransitions.completedAt))),
   ]);
 
   const adminIds = new Set(adminRows.map((a) => a.memberId));
   // Everyone who might have it; the permission check decides below.
-  const people = new Set([...adminIds, ...addedTo.map((a) => a.memberId)]);
+  const people = new Set([
+    ...adminIds,
+    ...addedTo.map((a) => a.memberId),
+    ...handedTo.map((h) => h.memberId),
+  ]);
   const reach = new Map<string, Map<string, string[]>>();
   for (const g of granted) {
     if (g.memberId) {

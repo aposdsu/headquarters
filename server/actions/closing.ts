@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
@@ -23,6 +23,11 @@ import {
   storedFiles,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
+import {
+  amountOf,
+  tellAttendance,
+  tellCreditChanged,
+} from "../notifications/credit.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
@@ -369,20 +374,22 @@ export const closeEvent = defineAction({
     if (settings.chairCredit) await giveChairCredit(tx, closed);
     const approved = waiting ? 0 : await giveAttendanceCredit(tx, closed);
     if (waiting) await tellApprovers(tx, closed, actor.memberId);
+    else await tellAttendance(tx, closed, await onTheList(tx, closed.id));
 
-    // Photos sent to check in are kept only until the event closes.
+    // Photos sent to check in are kept only until the event closes, the ones
+    // whose check-in never went through included.
     const photos = await tx
-      .select({ file: storedFiles })
-      .from(eventCheckIns)
-      .innerJoin(storedFiles, eq(storedFiles.id, eventCheckIns.photoFileId))
+      .select()
+      .from(storedFiles)
       .where(
         and(
-          eq(eventCheckIns.eventId, event.id),
-          isNotNull(eventCheckIns.photoFileId),
+          eq(storedFiles.kind, "check-in-photo"),
+          eq(storedFiles.belongsToType, "event"),
+          eq(storedFiles.belongsToId, event.id),
           isNull(storedFiles.deletedAt),
         ),
       );
-    for (const { file } of photos) {
+    for (const file of photos) {
       await removeStoredFileAfterCommit(
         tx,
         file,
@@ -435,6 +442,7 @@ export const approveClose = defineAction({
       .where(eq(events.id, event.id))
       .returning();
     const count = await giveAttendanceCredit(tx, approved);
+    await tellAttendance(tx, approved, await onTheList(tx, approved.id));
     return { id: event.id, title: event.title, approved: count };
   },
   audit: (_input, event) => ({
@@ -471,7 +479,33 @@ export const reopenEvent = defineAction({
           or(eq(credits.source, "event"), eq(credits.source, "linked")),
         ),
       )
-      .returning({ memberId: credits.memberId });
+      .returning({
+        memberId: credits.memberId,
+        requirementId: credits.requirementId,
+        amount: credits.amount,
+      });
+    // Before the close was approved nobody was told of any credit.
+    if (event.closeApprovedAt) {
+      for (const memberId of new Set(taken.map((t) => t.memberId))) {
+        const totals = new Map<string, number>();
+        for (const row of taken.filter((t) => t.memberId === memberId)) {
+          const total = totals.get(row.requirementId) ?? 0;
+          totals.set(row.requirementId, row.amount + total);
+        }
+        const amounts = [];
+        for (const [requirementId, amount] of totals) {
+          amounts.push(await amountOf(tx, requirementId, amount));
+        }
+        await tellCreditChanged(tx, {
+          key: `reopened:${event.id}:${event.closedAt.toISOString()}`,
+          memberId,
+          actorId: actor.memberId,
+          verb: "removed",
+          amounts,
+          why: event.title,
+        });
+      }
+    }
     await tx
       .update(events)
       .set({

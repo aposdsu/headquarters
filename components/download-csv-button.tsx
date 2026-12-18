@@ -4,7 +4,7 @@ import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { within15s } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 
 /** What a CSV download action gives back: the file's name and its text. */
 type CsvFile = { fileName: string; csv: string };
@@ -18,10 +18,12 @@ type Result = { ok: true; data: CsvFile } | { ok: false; error: string };
 export function DownloadCsvButton({
   download,
   label,
+  className,
 }: {
   download: () => Promise<Result>;
   /** Words for a button that keeps them on phones too. */
   label?: string;
+  className?: string;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -54,7 +56,7 @@ export function DownloadCsvButton({
       aria-label={label ?? "Download CSV"}
       busy={busy}
       onClick={save}
-      className={label ? undefined : "max-md:size-10 max-md:p-0"}
+      className={cn(label ? undefined : "max-md:size-10 max-md:p-0", className)}
     >
       {!busy && <Download aria-hidden />}
       <span className={label ? undefined : "max-md:sr-only"}>
