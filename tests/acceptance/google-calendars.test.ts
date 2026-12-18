@@ -9,7 +9,7 @@
 //   server/features/list.ts   a "google-calendars" entry (no pages: paths [])
 //   server/permissions/list.ts  "manage-calendars", "Manage calendars", given to the
 //                             executive board by default
-//   server/actions/calendars.ts   (permission "manage-calendars", feature "google-calendars")
+//   server/actions/calendars.ts   (permission "manage-calendars", feature "month-calendar")
 //     createCalendar(db, actor, { name, color? }) -> data { id }
 //       a calendar that isn't a requirement's; without a color it takes the
 //       first of blue, green, purple, orange, pink, yellow, red, gray that no
@@ -179,7 +179,8 @@ async function world({ switchOn = true, adding = true } = {}) {
     });
     return m;
   };
-  for (const name of ["requirements", "events"])
+  // The calendar actions sit behind the month calendar switch, which stays on.
+  for (const name of ["requirements", "events", "month-calendar"])
     await insert(s.featureSwitches, { name, state: "everyone" });
   await insert(s.featureSwitches, {
     name: "google-calendars",

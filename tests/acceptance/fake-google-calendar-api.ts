@@ -4,7 +4,9 @@
 //     the access token `access-<refresh token>`, so a call shows whose it was.
 //   - POST   /calendar/v3/calendars                       {summary} -> a calendar
 //   - DELETE /calendar/v3/calendars/{id}
-//   - POST   /calendar/v3/calendars/{id}/acl              {role, scope}
+//   - POST   /calendar/v3/calendars/{id}/acl              {role, scope}; the default scope's rule
+//                                                         has the id "default"
+//   - DELETE /calendar/v3/calendars/{id}/acl/{ruleId}
 //   - GET    /calendar/v3/calendars/{id}/events           the calendar's events
 //   - POST   /calendar/v3/calendars/{id}/events           {id, ...}: 409 when that id is
 //                                                         already in the calendar, 400
@@ -48,6 +50,7 @@ export function createFakeCalendarApi() {
   const calls: FakeCall[] = [];
   const calendars = new Map<string, Calendar>();
   let made = 0;
+  let rules = 0;
   const revoked = new Set<string>();
 
   const fakeFetch = (async (
@@ -139,8 +142,18 @@ export function createFakeCalendarApi() {
       return json(200, { id: calendar.id, summary: calendar.summary });
     }
     if (part === "acl") {
-      calendar.acl.push(body ?? {});
-      return json(200, { id: `rule${calendar.acl.length}`, ...body });
+      if (method === "DELETE") {
+        const at = calendar.acl.findIndex((r) => r.id === eventId);
+        if (at < 0) return json(404, { error: "rule not found" });
+        calendar.acl.splice(at, 1);
+        return new Response(null, { status: 204 });
+      }
+      const rule = {
+        ...body,
+        id: body?.scope?.type === "default" ? "default" : `rule${++rules}`,
+      };
+      calendar.acl.push(rule);
+      return json(200, rule);
     }
     if (!eventId) {
       if (method === "GET")
