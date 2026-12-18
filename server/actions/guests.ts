@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { queueGuestSync } from "../calendars.ts";
 import type { Database } from "../db/index.ts";
-import { eventGuests, events } from "../db/schema.ts";
+import { eventGuests } from "../db/schema.ts";
 import {
   canEditEvent,
   getEvent,
@@ -12,6 +12,7 @@ import {
   type EventDetail,
 } from "../events.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { fillSpot, lockEvent } from "../waitlist.ts";
 import {
   defineAction,
   Forbidden,
@@ -39,11 +40,7 @@ async function editable(
   actor: Actor,
   eventId: string,
 ): Promise<EventDetail> {
-  await tx
-    .select({ id: events.id })
-    .from(events)
-    .where(eq(events.id, eventId))
-    .for("update");
+  await lockEvent(tx, eventId);
   const event = await getEvent(tx, eventId);
   if (!event) throw new NotFound("That event");
   if (!canEditEvent(await loadAccess(tx, actor.memberId), event)) {
@@ -151,6 +148,8 @@ export const removeGuest = defineAction({
       .returning();
     if (!guest) throw new NotFound("That guest");
     if (guest.email) await queueGuestSync(tx, eventId);
+    // Their spot goes to the next member waiting, under the same lock.
+    if (guest.answer !== "no") await fillSpot(tx, eventId);
     return { id: guest.id, eventId, name: guest.name };
   },
   audit: (_input, guest) => ({
@@ -181,6 +180,8 @@ export const setGuestAnswer = defineAction({
         .set({ answer: input.answer })
         .where(eq(eventGuests.id, before.id));
       if (before.email) await queueGuestSync(tx, eventId, before.id);
+      // A guest who now says No gives their spot to the next member waiting.
+      if (input.answer === "no") await fillSpot(tx, eventId);
     }
     return { id: before.id, eventId, name: before.name, changed };
   },
