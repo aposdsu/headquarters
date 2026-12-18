@@ -37,6 +37,8 @@ import {
   storedFiles,
 } from "../db/schema.ts";
 import { linkKind } from "../../lib/locations.ts";
+import { canSeeEvent, getEvent, mayJoinEvent } from "../events.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadPhotoUrls } from "../members/photos.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -392,8 +394,17 @@ export const checkInByPhoto = defineAction({
     const found = await selfCheckIn(tx, actor, input.eventId);
     const { row, at } = found;
     if (!found.ways.photo) throw new NotFound("Photo check-in");
+    let mayWalkIn = false;
+    if (!found.signedUp) {
+      const event = await getEvent(tx, row.id);
+      const access = await loadAccess(tx, actor.memberId);
+      if (!event || !canSeeEvent(access, event)) {
+        throw new NotFound("That event");
+      }
+      mayWalkIn = found.settings.withoutSignUp && mayJoinEvent(access, event);
+    }
     const [file] = await tx
-      .select({ id: storedFiles.id })
+      .select()
       .from(storedFiles)
       .where(
         and(
@@ -413,11 +424,26 @@ export const checkInByPhoto = defineAction({
       outcome,
       at: when,
     });
-    if (found.closed) return result("closed", found.closesAt);
-    if (found.done) return result("already", found.done);
-    if (!found.signedUp && !found.settings.withoutSignUp) {
-      return result("not-signed-up");
-    }
+    // A photo that checks no one in isn't kept. One already on their
+    // check-in stays for the closer.
+    const refuse = async (outcome: SelfOutcome, when?: Date) => {
+      const [linked] = await tx
+        .select({ id: eventCheckIns.memberId })
+        .from(eventCheckIns)
+        .where(eq(eventCheckIns.photoFileId, file.id));
+      if (!linked) {
+        await removeStoredFileAfterCommit(
+          tx,
+          file,
+          actor.memberId,
+          "The photo checked no one in",
+        );
+      }
+      return result(outcome, when);
+    };
+    if (found.closed) return refuse("closed", found.closesAt);
+    if (found.done) return refuse("already", found.done);
+    if (!found.signedUp && !mayWalkIn) return refuse("not-signed-up");
     const added = await checkIn(
       tx,
       row.id,
@@ -426,7 +452,7 @@ export const checkInByPhoto = defineAction({
       null,
       file.id,
     );
-    if (!added.length) return result("already", at);
+    if (!added.length) return refuse("already", at);
     return result(found.signedUp ? "checked-in" : "added", at);
   },
   audit: selfAudit("Sent a check-in photo"),

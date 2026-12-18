@@ -453,7 +453,6 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   );
 }
 
-/** The confirmation's box of what it affects. */
 /** The photo someone checked in with: a small one that opens it full size. */
 function CheckInPhoto({ row, className }: { row: Row; className?: string }) {
   if (!row.checkInPhotoUrl) return null;
@@ -480,6 +479,7 @@ function CheckInPhoto({ row, className }: { row: Row; className?: string }) {
   );
 }
 
+/** The confirmation's box of what it affects. */
 function Affected({ lines }: { lines: string[] }) {
   return (
     <ul className="overflow-hidden rounded-md border border-border-default">
