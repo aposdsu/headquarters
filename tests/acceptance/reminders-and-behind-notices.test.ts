@@ -348,7 +348,7 @@ async function world() {
     });
     return { memberId: m.id };
   };
-  const organiser = await grantedOnly("create-events");
+  const organiser = await grantedOnly("edit-all-calendars");
   const creator = await grantedOnly("create-tasks");
   const treasurer = await grantedOnly("manage-dues-and-fees");
   const settingsOfficer = await grantedOnly("change-chapter-settings");
