@@ -377,7 +377,7 @@ function Form({
           </Field>
           <ul className="mt-4 rounded-md border border-border-default bg-canvas">
             <Fact icon={Mail}>
-              <p>From {data.app}</p>
+              <p>From {data.fromName}</p>
               {data.sendingEmail && (
                 <p className={cn("break-all text-fg-muted", TYPE.small)}>
                   {data.sendingEmail}
@@ -557,7 +557,7 @@ function PreviewEmail({
       <div className="mt-3 overflow-hidden rounded-md border border-border-default">
         <dl className="grid gap-x-4 gap-y-1 p-4 md:grid-cols-[120px_minmax(0,1fr)]">
           <Header label="From">
-            {data.app} &lt;{data.sendingEmail}&gt;
+            {data.fromName} &lt;{data.sendingEmail}&gt;
           </Header>
           <Header label="Reply to">
             {data.sender.name} &lt;{data.sender.email}&gt;

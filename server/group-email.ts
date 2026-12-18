@@ -171,6 +171,8 @@ export async function groupEmailForm(db: Database, access: Access) {
   return {
     choices,
     app: appName(settings),
+    /** The name each copy comes from, as sending sets it. */
+    fromName: settings.senderName ?? appName(settings),
     sendingEmail: settings.sendingEmail,
     sender: {
       name: memberName(me!),
