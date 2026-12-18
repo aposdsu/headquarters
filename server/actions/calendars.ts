@@ -1,33 +1,62 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   nextRequirementColor,
   REQUIREMENT_COLORS,
 } from "../../lib/requirement-colors.ts";
 import {
-  googleCalendarsOn,
+  audienceKeys,
+  outsideWhoCanSee,
+  type Audience,
+  type Reach,
+} from "../../lib/audience.ts";
+import { loadReach, reachedMembers, type AudienceRow } from "../audience.ts";
+import {
+  calendarOfEvent,
   eventsToMove,
+  eventsWithCalendar,
+  getCalendar,
+  googleCalendarsOn,
   googleDeleteNeeded,
   otherCalendarColors,
   queueCalendarCreate,
   queueCalendarDelete,
+  queueCalendarRename,
+  queueCalendarSharing,
+  type CalendarAudience,
 } from "../calendars.ts";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { calendars, events } from "../db/schema.ts";
+import {
+  calendarAudiences,
+  calendarEditors,
+  calendars,
+  eventCredits,
+  events,
+  eventSignUps,
+  groups,
+} from "../db/schema.ts";
+import { loadMemberNames } from "../members/name.ts";
+import { holdersOf } from "../permissions/last-admin.ts";
 import { listRequirements } from "../requirements.ts";
+import { termIncludingToday } from "../terms.ts";
+import { audienceChoice } from "./announcements.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Chapter calendars that aren't a requirement's, such as a meetings
-// calendar. A requirement's own calendar comes and goes with the requirement
-// (server/actions/requirements.ts).
+// calendar, and who can see each one. A requirement's own calendar comes and
+// goes with the requirement (server/actions/requirements.ts) and is for
+// everyone in the chapter.
 
 const PERMISSION = "manage-calendars";
-const FEATURE = "google-calendars";
+const FEATURE = "month-calendar";
 
 const NAME_ERROR = "Give the calendar a name.";
 const LENGTH_ERROR = "Keep the name to 40 characters or fewer.";
+const MOVE_ERROR = "Choose where its events go.";
 
 type Saved = { id: string; name: string };
+type Choice = z.output<typeof audienceChoice>;
 
 const audit = (summary: string) => (_input: unknown, r: Saved) => ({
   summary,
@@ -36,12 +65,50 @@ const audit = (summary: string) => (_input: unknown, r: Saved) => ({
   recordName: r.name,
 });
 
-/** Refuses a name another calendar has, a requirement's included. */
-async function checkNameFree(tx: Database, name: string) {
+const name = z.string().trim().min(1, NAME_ERROR).max(40, LENGTH_ERROR);
+
+/** The audience's own errors, under "audience" for the form. */
+function chosen(input: { audience: Choice }, ctx: z.RefinementCtx) {
+  const a = input.audience;
+  if (a.kind === "account-types" && !a.accountTypeIds.length) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["audience"],
+      message: "Choose at least one account type.",
+    });
+  }
+  if (
+    a.kind === "custom" &&
+    ![a.accountTypeIds, a.groupIds, a.positionIds, a.memberIds].some(
+      (list) => list.length,
+    )
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["audience"],
+      message: "Choose who can see it.",
+    });
+  }
+}
+
+/**
+ * Refuses a name another calendar has, a requirement's included, whatever
+ * its capitals.
+ */
+export async function checkCalendarNameFree(
+  tx: Database,
+  name: string,
+  except?: string,
+) {
   const [taken] = await tx
     .select({ id: calendars.id })
     .from(calendars)
-    .where(sql`lower(${calendars.name}) = lower(${name})`);
+    .where(
+      and(
+        sql`lower(${calendars.name}) = lower(${name})`,
+        except ? ne(calendars.id, except) : undefined,
+      ),
+    );
   if (taken) {
     throw new InvalidInput(
       "name",
@@ -51,20 +118,80 @@ async function checkNameFree(tx: Database, name: string) {
 }
 
 /**
- * Makes a calendar that isn't a requirement's, and a public Google calendar
- * for it. Without a color it takes the first one no requirement or calendar
- * uses.
+ * The calendar_audiences rows a choice is saved as: none for everyone in the
+ * chapter, and the executive board's group for the executive board.
+ */
+async function rowsFor(tx: Database, a: Choice): Promise<AudienceRow[]> {
+  const row = (r: Partial<AudienceRow>): AudienceRow => ({
+    accountTypeId: null,
+    groupId: null,
+    positionId: null,
+    memberId: null,
+    ...r,
+  });
+  switch (a.kind) {
+    case "everyone":
+      return [];
+    case "executive-board": {
+      const [board] = await tx
+        .select({ id: groups.id })
+        .from(groups)
+        .where(
+          and(eq(groups.isExecutiveBoard, true), isNull(groups.deletedAt)),
+        );
+      if (!board) throw new NotFound("The executive board");
+      return [row({ groupId: board.id })];
+    }
+    case "account-types":
+      return a.accountTypeIds.map((accountTypeId) => row({ accountTypeId }));
+    case "custom":
+      return [
+        ...a.accountTypeIds.map((accountTypeId) => row({ accountTypeId })),
+        ...a.groupIds.map((groupId) => row({ groupId })),
+        ...a.positionIds.map((positionId) => row({ positionId })),
+        ...[...new Set(a.memberIds)].map((memberId) => row({ memberId })),
+      ];
+  }
+}
+
+const asAudience = (rows: AudienceRow[]): CalendarAudience =>
+  rows.length ? rows : "everyone";
+
+/** Writes who can see the calendar, in place of what it had. */
+async function saveAudience(
+  tx: Database,
+  calendarId: string,
+  rows: AudienceRow[],
+) {
+  await tx
+    .delete(calendarAudiences)
+    .where(eq(calendarAudiences.calendarId, calendarId));
+  if (rows.length) {
+    await tx
+      .insert(calendarAudiences)
+      .values(rows.map((r) => ({ calendarId, ...r })));
+  }
+}
+
+/**
+ * Makes a calendar that isn't a requirement's, with who can see it, and a
+ * Google calendar for it: public for everyone in the chapter, private for
+ * anything less. Without a color it takes the first one no requirement or
+ * calendar uses. Whoever makes it can edit its events.
  */
 export const createCalendar = defineAction({
   name: "calendars.create",
-  input: z.object({
-    id: z.uuid().optional(),
-    name: z.string().trim().min(1, NAME_ERROR).max(40, LENGTH_ERROR),
-    color: z.enum(REQUIREMENT_COLORS).optional(),
-  }),
+  input: z
+    .object({
+      id: z.uuid().optional(),
+      name,
+      color: z.enum(REQUIREMENT_COLORS).optional(),
+      audience: audienceChoice.default({ kind: "everyone" }),
+    })
+    .superRefine(chosen),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, input }): Promise<Saved> => {
+  run: async ({ tx, actor, input }): Promise<Saved> => {
     if (input.id) {
       const [made] = await tx
         .select({ id: calendars.id, name: calendars.name })
@@ -72,7 +199,7 @@ export const createCalendar = defineAction({
         .where(eq(calendars.id, input.id));
       if (made) return made;
     }
-    await checkNameFree(tx, input.name);
+    await checkCalendarNameFree(tx, input.name);
     const color =
       input.color ??
       nextRequirementColor([
@@ -87,6 +214,10 @@ export const createCalendar = defineAction({
         color,
       })
       .returning({ id: calendars.id, name: calendars.name });
+    await saveAudience(tx, saved!.id, await rowsFor(tx, input.audience));
+    await tx
+      .insert(calendarEditors)
+      .values({ calendarId: saved!.id, memberId: actor.memberId });
     if (await googleCalendarsOn(tx)) await queueCalendarCreate(tx, saved!.id);
     return saved!;
   },
@@ -104,6 +235,118 @@ async function ownCalendar(tx: Database, id: string, lock = false) {
   return calendar;
 }
 
+const newAudience = z.object({
+  calendarId: z.uuid(),
+  audience: audienceChoice,
+});
+
+/**
+ * Renames and recolors a calendar that isn't a requirement's and sets who can
+ * see it. Google follows: its new name, and public or private when it goes
+ * between everyone in the chapter and some people.
+ */
+export const updateCalendar = defineAction({
+  name: "calendars.update",
+  input: newAudience
+    .extend({ name, color: z.enum(REQUIREMENT_COLORS) })
+    .superRefine(chosen),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }): Promise<Saved> => {
+    const calendar = await ownCalendar(tx, input.calendarId, true);
+    await checkCalendarNameFree(tx, input.name, calendar.id);
+    const was = (await getCalendar(tx, calendar.id))!.audience;
+    const rows = await rowsFor(tx, input.audience);
+    await tx
+      .update(calendars)
+      .set({ name: input.name, color: input.color })
+      .where(eq(calendars.id, calendar.id));
+    await saveAudience(tx, calendar.id, rows);
+    // A calendar made in Google follows even while HQ isn't keeping Google
+    // in step, so a private calendar never stays public there.
+    if (await googleDeleteNeeded(tx, calendar)) {
+      if (input.name !== calendar.name) {
+        await queueCalendarRename(tx, calendar.id);
+      }
+      if ((was === "everyone") !== (rows.length === 0)) {
+        await queueCalendarSharing(tx, calendar.id);
+      }
+    }
+    return { id: calendar.id, name: input.name };
+  },
+  audit: audit("Changed a calendar"),
+});
+
+/** Names, sorted, for a confirmation's list. */
+async function named(db: Database, ids: string[]) {
+  const names = await loadMemberNames(db, ids);
+  return ids
+    .flatMap((memberId) => {
+      const found = names.get(memberId);
+      return found ? [{ memberId, name: found.name }] : [];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * What saving a new audience for a calendar would change, for its
+ * confirmation: who can't see it anymore (people with "Manage calendars"
+ * always can), which of them are signed up for an upcoming event on it, and
+ * whether its Google calendar turns private or public.
+ */
+export const describeCalendarAudienceChange = defineRead({
+  input: newAudience.superRefine(chosen),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ db, input }) => {
+    const calendar = await ownCalendar(db, input.calendarId);
+    const before = (await getCalendar(db, calendar.id))!.audience;
+    const rows = await rowsFor(db, input.audience);
+    const termId = (await termIncludingToday(db))?.id ?? null;
+    const after = new Set(await reachedMembers(db, asAudience(rows), termId));
+    const managers = await holdersOf(db, PERMISSION);
+    const lose = (await reachedMembers(db, before, termId)).filter(
+      (id) => !after.has(id) && !managers.has(id),
+    );
+    const upcoming = (
+      await eventsWithCalendar(db).where(
+        and(
+          eq(calendarOfEvent, calendar.id),
+          gte(events.startsAt, now()),
+          isNull(events.cancelledAt),
+        ),
+      )
+    ).map((e) => e.eventId);
+    const signedUp =
+      lose.length && upcoming.length
+        ? await db
+            .selectDistinct({ memberId: eventSignUps.memberId })
+            .from(eventSignUps)
+            .where(
+              and(
+                inArray(eventSignUps.eventId, upcoming),
+                inArray(eventSignUps.memberId, lose),
+                isNull(eventSignUps.cancelledAt),
+              ),
+            )
+        : [];
+    const wasEveryone = before === "everyone";
+    return {
+      lose: await named(db, lose),
+      signedUp: await named(
+        db,
+        signedUp.map((s) => s.memberId),
+      ),
+      google:
+        wasEveryone === (rows.length === 0)
+          ? null
+          : wasEveryone
+            ? ("private" as const)
+            : ("public" as const),
+    };
+  },
+});
+
 /** The events on a calendar, soonest first. */
 async function eventsOn(db: Database, calendarId: string) {
   return db
@@ -113,9 +356,26 @@ async function eventsOn(db: Database, calendarId: string) {
     .orderBy(asc(events.startsAt));
 }
 
+/** Whether each of the events has a main requirement whose calendar it can go back to. */
+async function everyHasRequirement(db: Database, eventIds: string[]) {
+  if (eventIds.length === 0) return true;
+  const mains = await db
+    .select({ eventId: eventCredits.eventId })
+    .from(eventCredits)
+    .where(
+      and(
+        inArray(eventCredits.eventId, eventIds),
+        eq(eventCredits.kind, "attending"),
+        eq(eventCredits.position, 0),
+      ),
+    );
+  return new Set(mains.map((m) => m.eventId)).size === eventIds.length;
+}
+
 /**
  * What deleting a calendar changes, for its confirmation: the events on it,
- * which move back to their main requirement's calendar.
+ * the next five of them, and whether each can go back to its main
+ * requirement's calendar.
  */
 export const describeCalendarDelete = defineRead({
   input: z.object({ id: z.uuid() }),
@@ -124,30 +384,117 @@ export const describeCalendarDelete = defineRead({
   run: async ({ db, input }) => {
     const calendar = await ownCalendar(db, input.id);
     const on = await eventsOn(db, calendar.id);
-    return { name: calendar.name, eventCount: on.length, events: on };
+    return {
+      name: calendar.name,
+      eventCount: on.length,
+      events: on,
+      next: on.filter((e) => e.startsAt >= now()).slice(0, 5),
+      everyEventHasRequirement: await everyHasRequirement(
+        db,
+        on.map((e) => e.id),
+      ),
+    };
   },
 });
 
 /**
- * Deletes a calendar that isn't a requirement's. Its events move back to
- * their main requirement's calendar, in HQ and in Google, and then the
- * Google calendar is deleted.
+ * The choices of `a` inside `b`, and of `b` inside `a`, by how they're built
+ * (the same choice, a position in a chosen group, a type that builds on a
+ * chosen type), never by who they reach today, so nobody who joins later
+ * gains what they couldn't see.
+ */
+function within(reach: Reach, a: Audience, b: Audience): Audience {
+  const outA = new Set(outsideWhoCanSee(reach, b, a));
+  const outB = new Set(outsideWhoCanSee(reach, a, b));
+  const keys = new Set([
+    ...audienceKeys(a).filter((k) => !outA.has(k)),
+    ...audienceKeys(b).filter((k) => !outB.has(k)),
+  ]);
+  const of = (kind: string) =>
+    [...keys]
+      .filter((k) => k.startsWith(`${kind}:`))
+      .map((k) => k.slice(kind.length + 1));
+  return {
+    accountTypeIds: of("account-type"),
+    groupIds: of("group"),
+    positionIds: of("position"),
+  };
+}
+
+/**
+ * Narrows each event leaving a calendar for some people, so wherever it goes
+ * it reaches nobody new: one for everyone gets the calendar's account types,
+ * groups and positions, and one with its own audience keeps only what's
+ * inside both. An event can't name single members, so those chosen for the
+ * calendar lose its events, unless they run them or signed up.
+ */
+async function keepReach(tx: Database, calendarId: string, eventIds: string[]) {
+  const rows = await tx
+    .select()
+    .from(calendarAudiences)
+    .where(eq(calendarAudiences.calendarId, calendarId));
+  if (!rows.length || !eventIds.length) return;
+  const ids = (k: "accountTypeId" | "groupId" | "positionId") =>
+    rows.flatMap((r) => r[k] ?? []);
+  const calendar: Audience = {
+    accountTypeIds: ids("accountTypeId"),
+    groupIds: ids("groupId"),
+    positionIds: ids("positionId"),
+  };
+  const reach = {
+    ...(await loadReach(tx, (await termIncludingToday(tx))?.id ?? null)),
+    members: new Map(),
+  };
+  const moving = await tx
+    .select({ id: events.id, whoCanSee: events.whoCanSee })
+    .from(events)
+    .where(inArray(events.id, eventIds));
+  for (const e of moving) {
+    await tx
+      .update(events)
+      .set({
+        whoCanSee: e.whoCanSee
+          ? within(reach, e.whoCanSee, calendar)
+          : calendar,
+      })
+      .where(eq(events.id, e.id));
+  }
+}
+
+/**
+ * Deletes a calendar that isn't a requirement's. Its events move to the
+ * chapter calendar chosen, or back to their main requirement's calendar, in
+ * HQ and in Google, and then the Google calendar is deleted. They keep who
+ * could see them. Nothing else is deleted and nobody is notified.
  */
 export const deleteCalendar = defineAction({
   name: "calendars.delete",
-  input: z.object({ id: z.uuid() }),
+  input: z.object({ id: z.uuid(), moveTo: z.uuid().nullish() }),
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }): Promise<Saved> => {
     const calendar = await ownCalendar(tx, input.id, true);
-    if (await googleDeleteNeeded(tx, calendar)) {
-      await queueCalendarDelete(
-        tx,
-        calendar,
-        await eventsToMove(tx, calendar.id),
-      );
+    const on = (await eventsOn(tx, calendar.id)).map((e) => e.id);
+    if (input.moveTo) {
+      if (input.moveTo === calendar.id) {
+        throw new InvalidInput("moveTo", MOVE_ERROR);
+      }
+      await ownCalendar(tx, input.moveTo);
+    } else if (!(await everyHasRequirement(tx, on))) {
+      throw new InvalidInput("moveTo", MOVE_ERROR);
     }
-    // Its events' calendar becomes empty: their main requirement's.
+    await keepReach(tx, calendar.id, on);
+    const moving = await eventsToMove(tx, calendar.id);
+    if (input.moveTo && on.length) {
+      await tx
+        .update(events)
+        .set({ calendarId: input.moveTo })
+        .where(inArray(events.id, on));
+    }
+    if (await googleDeleteNeeded(tx, calendar)) {
+      await queueCalendarDelete(tx, calendar, moving);
+    }
+    // Events still on it go back to their main requirement's calendar.
     await tx.delete(calendars).where(eq(calendars.id, calendar.id));
     return { id: calendar.id, name: calendar.name };
   },

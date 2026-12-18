@@ -56,7 +56,7 @@ import {
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
-import { saveRows, saveView } from "./actions";
+import { saveFilter as saveFilterAction, saveRows, saveView } from "./actions";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { ColumnsPanel } from "./columns-panel";
@@ -115,6 +115,7 @@ export function OfficerTableView({
   const [savedFilters, setSavedFilters] = useState(table.filters);
   const [open, setOpen] = useState<"filter" | "columns" | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
+  const [savingFilter, setSavingFilter] = useState(false);
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [failures, setFailures] = useState<Failure[]>([]);
@@ -258,18 +259,29 @@ export function OfficerTableView({
   }
 
   async function saveFilter(name: string) {
-    const next = { name: name.trim(), filter };
-    setNaming(null);
-    const result = await saveView({ filter: next });
-    if (!result.ok) {
+    if (savingFilter) return;
+    setSavingFilter(true);
+    try {
+      const result = await within15s(
+        saveFilterAction({ name: name.trim(), filter }),
+      );
+      if (!result.ok) throw new Error("refused");
+      setNaming(null);
+      // Saving under a name already kept replaces that filter, ignoring case.
+      const { id, name: saved } = result.data;
+      setSavedFilters((all) =>
+        [...all.filter((f) => f.id !== id), { id, name: saved, filter }].sort(
+          (a, b) =>
+            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+        ),
+      );
+    } catch {
+      // The dialog stays open with the name, so there's something to retry.
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the filter. Try again.");
-      return;
+    } finally {
+      setSavingFilter(false);
     }
-    setSavedFilters((all) => [
-      ...all.filter((f) => f.name !== next.name),
-      next,
-    ]);
   }
 
   const chips = chipList(filter, byId);
@@ -572,7 +584,7 @@ export function OfficerTableView({
             columns={table.columns}
             filter={filter}
             onChange={narrow}
-            saved={savedFilters}
+            saved={table.canSaveFilters ? savedFilters : null}
             onSave={() => {
               setOpen(null);
               setNaming("");
@@ -862,7 +874,7 @@ export function OfficerTableView({
               </DialogClose>
               <Button
                 variant="primary"
-                disabled={!naming?.trim()}
+                disabled={!naming?.trim() || savingFilter}
                 onClick={() => void saveFilter(naming!)}
               >
                 Save filter

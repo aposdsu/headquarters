@@ -1,4 +1,5 @@
 import { asc, isNull } from "drizzle-orm";
+import { canSeeCalendar } from "@/server/audience";
 import { listCalendars } from "@/server/calendars";
 import { getDb } from "@/server/db";
 import { accountTypes } from "@/server/db/schema";
@@ -96,7 +97,9 @@ export default async function SearchPage({
         }}
         groups={groups}
         statuses={statuses}
-        calendars={calendars.map((r) => ({ id: r.id, name: r.name }))}
+        calendars={calendars
+          .filter((c) => canSeeCalendar(access, c))
+          .map((r) => ({ id: r.id, name: r.name }))}
       />
     </Page>
   );

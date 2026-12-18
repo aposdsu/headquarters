@@ -217,7 +217,7 @@ erDiagram
 
 **`member_notes`**: dated notes on a member's timeline for officers who manage the roster. Id is the form's key. Never edited: deleted and written again.
 
-**`officer_table_views`**: each officer's columns, rows per page and saved filters on the officer table. Primary key `member_id`. Saved filters are jsonb here; #141 decides whether they move to a table (see its row below).
+**`officer_table_views`**: each officer's columns and rows per page on the officer table. Primary key `member_id`. Their saved filters used to be a jsonb list here; #141 moved them to `saved_filters` and dropped the column.
 
 **`families`**: a named group of lines. Key: `name` (unique, case-insensitive). Delete: hard, cascading `line_families`.
 
@@ -542,11 +542,11 @@ Each is a place where two tickets, or a ticket and the code, imply different mod
 1. **Does an account type reach the types that build on it?** Permissions (`server/permissions/check.ts`) and tasks (`server/tasks.ts`) said yes; event audiences (`server/events.ts`, `lib/audience.ts`), free time (`server/free-time.ts`) and announcements (#136) said no. **Answered:** "builds on" is standard inheritance and overriding, which Kingsley confirmed on 2026-12-17. Every audience includes the types that build on the one picked; dues amounts inherit like required amounts; a type can override any inherited value, 0 included, but never drop what it inherits, so roles stay additive and a requirement set to 0 still applies, owing 0. The audience resolver enabler builds the chain once and moves events, announcements and free time onto it. Picking a type always includes the types that build on it, as a base type includes its subtypes; leaving one out for a single item isn't offered (an officer picks groups or members instead).
 2. **Five audience resolvers, three storage shapes.** See [Audiences](#a-audiences-who-something-is-for). Announcements (#136) brought a third shape (a tagged union with members) while tasks (#91) used rows. Proposed: new audiences are row tables; one resolver; #129 and #142 are the first to use it. #136/#193 could keep their jsonb but resolve through it.
 3. **Who drove (#97 vs #112).** #97, due in milestone 2, gives driving credit and shows "Drove · +1h", but carpools (#112) that would say who drove are in milestone 4. Proposed: #97 records `drove` on the closing decision, ticked by the closer; #112 only pre-fills it. Neither keeps a second "drove" record.
-4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/events.ts`, which check-in uses too.
+4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/closing.ts`, which check-in uses too, with `canApproveClose` beside it.
 5. **"The exec member responsible for a task" (#147, #149, glossary "Task") isn't modelled.** `DESIGN.md`'s task form answers it: "Who approves" picks one person among those with "Approve form answers", starting on the task's maker. Kingsley confirmed on 2026-12-17 that anyone with "Approve form answers" can approve, while only the named person is told of new answers. The Data and API sections add `tasks.approver_member_id`.
 6. **Guests and the glossary.** The glossary says a guest is added "by email or through a shared link"; #121 drops sign-up by link ("a guest form or 'ask to join' dropped") and adds name-only guests. The glossary needs updating with #121.
 7. **Calendars' "Who can see it", subscribed calendars, and shared-file folders and stars have no open ticket.** The roadmap puts them in launch, so they're [tickets to write](#tickets-to-write), designed in full.
-8. **Saved filters (#141) vs announcements' picker (#136).** #136's audience picker offers saved filters, but saved filters live in one officer's `officer_table_views` jsonb and #141 hasn't moved them. Proposed: `saved_filters` table in #141; pickers expand a filter to members when chosen; group email (#142) reads it at send time.
+8. **Saved filters (#141) vs announcements' picker (#136).** #136's audience picker offers saved filters, but they lived in one officer's `officer_table_views` jsonb. **Answered:** `saved_filters` rows (#141 moved them and dropped the column); pickers expand a filter to members with `filterMembers` when chosen; group email (#142) reads it at send time. Saved filters are rows, not `member_preferences`, because a group email points at one by id.
 9. **`late_fee_settings` is a single-row table** (#395) where other chapter settings are `chapter_settings` keys. Not wrong (typed columns and checks), but the next settings ticket should pick one pattern; proposed: keys in `chapter_settings` for simple values, a table only when the setting has several related values that must change together.
 10. **Minutes (#145) vs shared files (#138).** #145 says minutes are accepted "by the same rules as shared files" and #144's check covers them, but they must not appear in the shared file list. Proposed: their own `event_minutes` table, sharing the link check (shared piece F), so #144 checks both.
 11. **Action area names drift.** `calendar.*` (#404) beside `calendars.*`; `account.*` beside `accounts.*`. Proposed: plural area names for new actions; existing ones stay, since the audit log stores them.
@@ -648,7 +648,7 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 - **Tables read:** `calendars`, `requirements`, `events`, the audience tables.
 - **Tables added:**
   - `calendar_audiences`: as `task_audiences` (`calendar_id` → calendars cascade; one of `account_type_id`, `group_id`, `position_id`, `member_id`). No rows means everyone in the chapter. "Executive board" is one row for the group with `is_executive_board`. A requirement's calendar never has rows.
-  - A unique index on `lower(calendars.name)`, so requirement, chapter and subscribed calendars never share a name. This slice adds it as its own small migration, not the schema pull request: `requirements.create` and `.update` don't refuse a name another calendar has today, and a requirement's calendar takes its requirement's name, so the index arrives with their friendly refusal ("There's already a calendar called ..."). Before adding it, the slice checks production and the development database for calendars that already share a name.
+  - A unique index on `lower(calendars.name)`, so requirement, chapter and subscribed calendars never share a name. This slice ships the friendly refusal in code (`requirements.create` and `.update` and the calendar actions refuse a name another calendar has: "There's already a calendar called ...") and no migration. The index itself goes in the edit-access-per-calendar migration (#442), the one migration of that wave, after it checks production and the development database for calendars that already share a name.
 - **Server functions** (`calendars.ts`, permission manage-calendars, feature `month-calendar`):
   - `calendars.create` gains `audience`; it inserts the rows and queues the Google calendar as public (everyone) or private (anything else).
   - `calendars.update({ calendarId, name, color, audience })` → renames and recolors in HQ and Google, replaces the audience rows, and when it goes from everyone to some people queues making the Google calendar and its events private.
@@ -772,6 +772,16 @@ Answered already, so not asked: whether choosing an account type includes the ty
 - **Queries** (`server/closing.ts`): `canCloseEvent(access, event)`: the organiser, a chair, or anyone with close-events; check-in's `canRunCheckIn` calls it. `canApproveClose(access, event)`: the organiser or anyone with close-events, and never the person in `closed_by_member_id`. It's a separate rule, so a chair without close-events can close an event but can't approve it.
 - **Routes:** none.
 
+#### #444 Update members in bulk by importing HQ's member export (switch `invitations`, as the APOonline import)
+
+Officers fill in missing sign-in emails, or fix other details, by downloading HQ's member list, editing it in a spreadsheet and importing it back (Kingsley, 2026-12-17). HQ never asks members for an email, because a member without one can't sign in.
+
+- **Tables read:** `members`, `profile_answers`, `invitations`, `audit_log`.
+- **Tables added:** none.
+- **Server functions:** a members-import action next to `server/actions/import-people.ts` · manage-the-roster: a preview step that reads the file, matches rows by HQ ID (never by name) and returns every change row by row, flagging a changed sign-in email for a member who has signed in, without saving; and a confirm step that applies them in one transaction with one audit entry, queues the invitation for a member who gained an email, and skips and lists unknown IDs and fields the importer may not edit. Importing the same file twice finds no differences and writes nothing. It never adds a member.
+- **Queries:** the members CSV download (`server/members/`) gains the HQ ID column.
+- **Routes:** `/members/update` ("Update members from HQ's list" in Membership's Import menu), beside the APOonline import at `/members/import`.
+
 ### Data and API: milestone 2
 
 #### #97 Closing and reopening an event (switch `events`)
@@ -861,11 +871,11 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 #### #123 Clash marks and event suggestions (switch `calendar-reading`)
 
-- **Tables read:** `events`, `event_sign_ups`, `member_busy_times`, `credits`, `requirement_targets`.
+- **Tables read:** `events`, `event_sign_ups`, `event_credits`, `credits`, `requirement_targets` (through `memberProgress`).
 - **Tables added:** none.
 - **Server functions:** none.
-- **Queries:** `clashes(db, access, range)` in `server/free-time.ts`: chapter events overlapping the member's shown Google calendars' events (read live, as the calendar views do; copies of chapter events don't count, per #119). `suggestedEvents(db, access)`: events the member may join, not full, in the next 4 weeks, that fit their busy times, ordered by how far behind they are on each event's requirements (`memberProgress`), Service first in the ticket's example.
-- **Routes:** the marks in `/events` views; suggestions in the "Fits your free time" box from #119; not connected shows the connect invitation.
+- **Queries:** in `server/calendar-view.ts`, `loadCalendarView` (from #119) marks each chapter event that overlaps a busy event in the member's shown Google calendars (read live, as the calendar views do; copies of chapter events don't count) and says which one (`clashWith`: the first by start). `lists.fits` (the Fits your free time box, its count and its Show) is every upcoming event from today on that the member may sign up for, that isn't full and doesn't clash, ordered by what the member is behind on: the rows of `memberProgress` for the current term with status behind, most behind first. Events giving credit for attending to the most behind requirement come first, then the next, then the rest, each group by start time, and `fitsFirst` names the requirement it leads with. `clashWith(db, memberId, event, deps?)` in `server/free-time.ts` is the same read for one event, for the event page's flash. Both are empty while `calendar-reading` is off or Google Calendar isn't connected. The ticket said the next 4 weeks; the design says from today on, which is what #119 built and what the counters use, so it stays.
+- **Routes:** the marks in `/events` views; suggestions, with the line saying why they're in that order, in the "Fits your free time" box and in List with Show on Fits your free time; the flash on `/events/[id]`; not connected shows the connect invitation.
 
 #### #398 Cancelled marks, and Attended or Didn't attend (switch `month-calendar`)
 
@@ -982,9 +992,9 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 #### #141 Filter the member list, save filters (switch `member-filters`)
 
 - **Tables read:** `members`, `member_account_types`, `position_holders`, `family_links`, `profile_answers`, `officer_table_views`.
-- **Tables added:** `saved_filters`: `id`; `member_id` → members cascade (the officer who saved it); `name` text not null; `filter` jsonb not null; `created_at`; unique (`member_id`, lower(`name`)). The slice copies each officer's filters out of `officer_table_views.filters` into rows, then drops that column: the contract step, and the one migration this slice adds.
-- **Server functions:** `members.save-filter({ id?, name, filter })`, `members.delete-filter({ filterId })` · any-member, own filters, and manage-the-roster in run.
-- **Queries:** `filterMembers(db, access, filter)` in `server/members/`: the officer table's filters (account type, PNM class, position, group, family, bounced email, profile fields the officer may see) applied in SQL; the Members directory accepts only PNM class, position and family. `listSavedFilters(db, access)`.
+- **Tables added:** `saved_filters` (landed in the schema pull request): `id`; `member_id` → members cascade (the officer who saved it); `name` text not null; `filter` jsonb not null; `created_at`; unique (`member_id`, lower(`name`)). The slice's one migration copies each officer's filters out of `officer_table_views.filters` into rows (an entry with no name or no filter object is left behind; of two names that are the same ignoring case, the first is kept), then drops that column: the contract step.
+- **Server functions** (`server/actions/member-filters.ts`, behind `member-filters`): `members.save-filter({ id?, name, filter })`, `members.delete-filter({ filterId })` · any-member, own filters, and manage-the-roster in run. Saving without an `id` under a name the officer already has (ignoring case) replaces that filter and keeps its id; each writes one audit entry that names the filter, not its contents.
+- **Queries:** `filterMembers(db, access, filter)` in `server/members/filter-members.ts`: the members the officer table shows for that filter, by applying the table's own `matches` to `loadOfficerTable`'s rows, so a saved filter and the table never disagree and a column the officer may not see can't narrow it (the table already loads every member for the browser, so this isn't a second set of rules in SQL). The Members directory has no saved filters and doesn't use it: it filters the roster it already has in the browser by PNM class, position and family only. `listSavedFilters(db, access)` in `server/members/saved-filters.ts`.
 - **Routes:** `/members/manage` (officer table, Filter popover), `/members` (directory filter).
 
 #### #142 Email to a chosen group (switch `group-email`)

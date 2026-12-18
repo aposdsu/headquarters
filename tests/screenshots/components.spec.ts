@@ -181,6 +181,7 @@ for (const part of [
   "row-checkboxes",
   "cell-editors",
   "table-filters",
+  "multi-combobox",
   "table-columns",
   "timeline",
 ]) {
@@ -191,6 +192,14 @@ for (const part of [
     );
   });
 }
+
+// The combobox with search, closed and then open under its field.
+test("members: combobox with search, open", async ({ page }) => {
+  await page.goto("/test/components/members");
+  const example = page.getByTestId("multi-combobox");
+  await example.getByRole("combobox", { name: "Position" }).click();
+  await expect(example).toHaveScreenshot("members-multi-combobox-open.png");
+});
 
 // Google connection: the settings group in its states, and the admins'
 // warning banner.

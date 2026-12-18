@@ -3,6 +3,7 @@ import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
+import { calendars } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
@@ -34,6 +35,7 @@ export type SettingsGroup = {
     | "profile-fields"
     | "check-in"
     | "money"
+    | "calendars"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -51,6 +53,7 @@ export type SettingsGroup = {
     | "id-card"
     | "qr-code"
     | "banknote"
+    | "calendar-days"
     | "link-2";
   summary: string;
   /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
@@ -211,6 +214,16 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       href: "/settings/chapter/money",
       icon: "banknote",
       summary: venmo ? `Venmo ${venmo}` : "No Venmo account",
+    });
+  }
+  if (on("month-calendar") && can(access, "manage-calendars")) {
+    groups.push({
+      slug: "calendars",
+      section: "Chapter",
+      label: "Calendars",
+      href: "/settings/chapter/calendars",
+      icon: "calendar-days",
+      summary: plural(await db.$count(calendars), "calendar"),
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

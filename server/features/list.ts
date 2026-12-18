@@ -217,14 +217,23 @@ export const FEATURES = [
     signedOut: true,
   },
   {
+    name: "carpools",
+    label: "Carpools",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Offering to drive to an event and taking a seat in a member's car",
+    // The page under each event; the longer path wins over Events'.
+    paths: ["/events/*/carpools"],
+  },
+  {
     name: "month-calendar",
     label: "Calendar views",
     // Placeholder copy, not yet worded by the designer.
     covers:
       "Day, Week and Month on the Events page, Filter, the summary boxes and calendar colors",
     // The Events page and its List view are always there; /calendar opens it
-    // in the member's last view.
-    paths: ["/calendar"],
+    // in the member's last view. Chapter calendars and who sees each come
+    // with it.
+    paths: ["/calendar", "/settings/chapter/calendars"],
   },
   {
     name: "google-calendars",
@@ -244,6 +253,16 @@ export const FEATURES = [
       "Adding the events members sign up for to their own Google Calendar, once Google approves the permission",
     // It works on top of "google-calendars" and has no pages of its own.
     // It's chapter-wide: only "Everyone" turns it on.
+    paths: [],
+  },
+  {
+    name: "member-filters",
+    label: "Member filters",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Saving filters on the officer table to use again, and filtering the Members page",
+    // Parts of the Members page and the officer table, which each leave them
+    // out.
     paths: [],
   },
   {

@@ -3,6 +3,7 @@
 import {
   Bell,
   Calendar,
+  CalendarDays,
   CalendarRange,
   ChevronRight,
   Eye,
@@ -37,6 +38,7 @@ const GROUP_ICONS = {
   users: Users,
   "id-card": IdCard,
   "calendar-range": CalendarRange,
+  "calendar-days": CalendarDays,
   bell: Bell,
   eye: Eye,
   image: ImageIcon,

@@ -12,7 +12,7 @@ import {
   positionHolders,
   positions,
 } from "./db/schema.ts";
-import type { Access } from "./permissions/check.ts";
+import { can, type Access } from "./permissions/check.ts";
 
 // Who an audience reaches: the one place HQ works it out, for every shape an
 // audience is stored in. In a term, a group reaches the holders of its live
@@ -100,6 +100,19 @@ export function reachesMember(access: Access, audience: Audience): boolean {
     any(a.accountTypeIds, access.accountTypeIds) ||
     any(a.groupIds, access.groupIds) ||
     any(a.positionIds, access.positionIds)
+  );
+}
+
+/**
+ * Whether the member sees a calendar and its events. People with "Manage
+ * calendars" see every calendar, so they can look after it.
+ */
+export function canSeeCalendar(
+  access: Access,
+  calendar: { audience: "everyone" | AudienceRow[] },
+): boolean {
+  return (
+    can(access, "manage-calendars") || reachesMember(access, calendar.audience)
   );
 }
 

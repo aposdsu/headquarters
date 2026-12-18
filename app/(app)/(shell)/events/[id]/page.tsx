@@ -1,5 +1,7 @@
 import {
   CalendarDays,
+  Car,
+  ChevronRight,
   ExternalLink,
   Pencil,
   Repeat,
@@ -26,6 +28,12 @@ import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
 import { getCalendar } from "@/server/calendars";
+import {
+  droppedBy,
+  listCars,
+  standingLine,
+  standingOf,
+} from "@/server/carpools";
 import { getChapterSettings } from "@/server/chapter-settings";
 import {
   anyWayOn,
@@ -54,6 +62,7 @@ import {
 } from "@/server/events";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { clashWith } from "@/server/free-time";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import {
   addingSettings,
@@ -147,6 +156,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     event.signedUpIds.includes(access.memberId),
     (d) => formatChapterTime(d, timeZone, "h:mm a"),
   );
+  const carpools = await carpoolsLine(db, access, event.id);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const cancelledBy = event.cancelled?.byId
     ? names.get(event.cancelled.byId)
@@ -165,15 +175,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   const connection = reading
     ? await getCalendarConnection(db, access.memberId)
     : null;
-  const [adding, inGoogle] = connection
+  const [adding, inGoogle, clash] = connection
     ? await Promise.all([
         addingSettings(db, access.memberId),
         eventInGoogleCalendar(db, access.memberId, event.id, {
           // Past this the page shows without the "In your Google Calendar" line.
           timeoutMs: MEMBER_WAIT_MS,
         }),
+        // A clash matters only for an event still to come.
+        !event.cancelled && event.ends > loadedAt
+          ? clashWith(db, access.memberId, event, { timeoutMs: MEMBER_WAIT_MS })
+          : null,
       ])
-    : [null, null];
+    : [null, null, null];
   // Adding events (`calendar-adding`) is how a connected member's events
   // reach Google; without it, or without a connection, they save it
   // themselves.
@@ -249,6 +263,17 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     : sameDay
       ? `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "h:mm a")}`
       : `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "EEE, MMM d, h:mm a")}`;
+
+  // "3:00–5:20 PM": the am or pm once, at the end, when both ends share it.
+  const clashTimes = (c: NonNullable<typeof clash>) => {
+    if (c.allDay) return "";
+    const day = time(c.starts, "yyyy-MM-dd") === time(c.ends, "yyyy-MM-dd");
+    if (!day) {
+      return `, ${time(c.starts, "EEE, MMM d, h:mm a")} – ${time(c.ends, "EEE, MMM d, h:mm a")}`;
+    }
+    const shared = time(c.starts, "a") === time(c.ends, "a");
+    return `, ${time(c.starts, shared ? "h:mm" : "h:mm a")}–${time(c.ends, "h:mm a")}`;
+  };
 
   const look = (variant: "default" | "invisible") => ({
     variant,
@@ -385,6 +410,14 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
               )}
             </Flash>
           )}
+          {clash && (
+            <Flash variant="attention">
+              <span className="block">
+                {`Clashes with ${clash.title}${clashTimes(clash)}`}
+              </span>
+              <span className="block">From your Google Calendar</span>
+            </Flash>
+          )}
           {!event.cancelled && (
             <SignUpActions
               id={event.id}
@@ -395,6 +428,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
                 forEveryone: mine?.noteForEveryone ?? false,
               }}
               checkIn={checkIn}
+              riders={carpools?.riders ?? 0}
             />
           )}
           {actions}
@@ -407,6 +441,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             opens={opens}
             locks={at}
             repeats={repeats}
+            carpools={carpools?.line ?? null}
           />
         </aside>
 
@@ -482,6 +517,32 @@ async function checkInAction(
     : null;
 }
 
+/**
+ * The Carpools row's second line, where the member stands, and how many ride
+ * with them; null while carpools are off.
+ */
+async function carpoolsLine(
+  db: ReturnType<typeof getDb>,
+  access: Access,
+  eventId: string,
+): Promise<{ line: string; riders: number } | null> {
+  if (!(await isOn(db, "carpools", access))) return null;
+  const [cars, dropped] = await Promise.all([
+    listCars(db, eventId),
+    droppedBy(db, eventId, access.memberId),
+  ]);
+  const standing = standingOf(cars, access.memberId, dropped);
+  const driver =
+    standing.kind === "riding"
+      ? (await loadMemberNames(db, [standing.driverId])).get(standing.driverId)
+      : null;
+  const own = cars.find((c) => c.driverId === access.memberId);
+  return {
+    line: standingLine(standing, driver?.name ?? null),
+    riders: own?.riderIds.length ?? 0,
+  };
+}
+
 /** The facts box: when, where, and how many are signed up. */
 function Facts({
   when,
@@ -492,8 +553,11 @@ function Facts({
   opens,
   locks,
   repeats,
+  carpools,
 }: {
   repeats: { words: string; until: string } | null;
+  /** The Carpools row's second line, or null while carpools are off. */
+  carpools: string | null;
   when: string;
   event: EventDetail;
   calendar: { name: string; color: string } | null;
@@ -581,6 +645,26 @@ function Facts({
           <span className={cn("block text-fg-muted", TYPE.small)}>{when2}</span>
         )}
       </Fact>
+      {carpools && (
+        <li>
+          <Link
+            href={`/events/${event.id}/carpools`}
+            className="-m-1 flex items-start gap-3 rounded-md p-1 hover:bg-control-hover"
+          >
+            <Car aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+            <span className="min-w-0 flex-1">
+              <span className="block">Carpools</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {carpools}
+              </span>
+            </span>
+            <ChevronRight
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-fg-muted"
+            />
+          </Link>
+        </li>
+      )}
       {calendar && (
         <Fact
           icon={
