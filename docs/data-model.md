@@ -783,7 +783,8 @@ Officers fill in missing sign-in emails, or fix other details, by downloading HQ
 - **Tables read:** `members`, `profile_answers`, `invitations`, `audit_log`.
 - **Tables added:** none.
 - **Server functions:** a members-import action next to `server/actions/import-people.ts` · manage-the-roster: a preview step that reads the file, matches rows by HQ ID (never by name) and returns every change row by row, flagging a changed sign-in email for a member who has signed in, without saving; and a confirm step that applies them in one transaction with one audit entry, queues the invitation for a member who gained an email, and skips and lists unknown IDs and fields the importer may not edit. Importing the same file twice finds no differences and writes nothing. It never adds a member.
-- **Queries:** the members CSV download (`server/members/`) gains the HQ ID column.
+- **Queries:** the members CSV download (`server/members/`) gains the HQ ID column. It's `members.download({ memberIds?, columns? })` · download-csvs, and someone who can open the officer table.
+- **Rules:** an empty cell leaves what HQ has. Positions, PNM class and names are never changed from the file. A sign-in email or a member's email needs the same permission as changing it for one member (Force a password reset, or Edit member details).
 - **Routes:** `/members/update` ("Update members from HQ's list" in Membership's Import menu), beside the APOonline import at `/members/import`.
 
 ### Data and API: milestone 2
@@ -935,8 +936,8 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
   - `budget_audiences`: "People and groups" (`budget_id` → budgets cascade; one of `group_id`, `member_id`).
   - `ledger_entries.budget_id` → budgets, `on delete restrict`, null; index on `budget_id`.
 - **Server functions** (`budgets.ts`):
-  - `budgets.create({ id?, termId, groupId? | positionId?, name, cents })` · manage-the-ledger → inserts with "holders can see" ticked.
-  - `budgets.update({ budgetId, name, cents })`, `budgets.delete({ budgetId })` (refused while it has entries) · manage-the-ledger.
+  - `budgets.create({ id?, termId, groupId? | positionId?, name, cents, holdersCanSee?, execBoardCanSee?, people? })` · manage-the-ledger → inserts with "holders can see" ticked unless told otherwise, with who can see it saved in the same transaction.
+  - `budgets.update({ budgetId, name, cents })`, `budgets.delete({ budgetId })` (its ledger entries stay, with no budget) · manage-the-ledger.
   - `budgets.set-audience({ budgetId, holdersCanSee, execBoardCanSee, people })` · manage-the-ledger, or the President in run.
   - `ledger.add-entry` and `ledger.edit-entry` accept `budgetId` (direction 'out' only).
 - **Queries:** `listBudgets(db, access, termId)` with spent, left and over; budgets the member isn't reached by aren't returned unless they're the Treasurer, the President or manage-the-ledger. A group budget's chair is whoever holds, in the budget's term, a position in that group with a `grants` row that term for the Chair role (`grants.position_id`, `grants.role_id`, `grants.term_id`). The Chair role is found by the chapter setting key `chairRoleId`, since admins can rename or delete roles; with no `chairRoleId`, or its role deleted, a group budget has no chair.
@@ -1102,9 +1103,12 @@ Built on the paused branch `feat/103-leaderboards`; the slice reuses it.
 
 - **Tables read:** `events`, `event_sign_ups`, `chapter_settings`.
 - **Tables added:** `event_waitlist`: primary key (`event_id` → events cascade, `member_id` → members cascade); `joined_at` not null (the order); `ask_first` boolean not null default false; `offered_at`, `hold_until` timestamptz. Index on (`event_id`, `joined_at`). Chapter setting keys `waitlistAskFirst` (false), `waitlistHoldHours` (3), `wakingHoursStart` ('08:00'), `wakingHoursEnd` ('22:00').
-- **Server functions** (`events.ts`):
+- **Server functions** (`server/actions/waitlist.ts`, re-exported from `events.ts`; the rules in `server/waitlist.ts`):
   - `events.join-waitlist({ eventId, askFirst })`, `events.leave-waitlist({ eventId })` · in run `mayJoinEvent`, event full, sign-ups not closed. `askFirst` is kept only while `waitlistAskFirst` is on.
-  - `events.accept-spot({ eventId })`, `events.decline-spot({ eventId })` · the member holding the spot (also the notification's buttons).
+  - `events.accept-spot({ eventId })`, `events.decline-spot({ eventId })` · the member holding the spot (also the notification's buttons, through `server/notifications/effects.ts`). An expired or declined holder leaves the waiting list.
+  - `events.add-to-list({ eventId, memberIds })`, `events.remove-from-list({ eventId, memberId })` · anyone with edit access, at any time until the event closes; adding may go past the limit and moves nobody in; someone added leaves the waiting list. Each is told (Sign-up confirmed, or `taken-off-list`).
+  - `chapter-settings.waiting-list({ askFirst, holdHours?, waking? })` · change-chapter-settings. `holdHours` is 1 to 48 and may be fractional (1.5); `waking` ends after it starts. The page sends both only while Ask me first is ticked. A change applies to holds that start after it.
+  - Every change to an event's spots locks its `events` row first (`select … for update`), so two at once are counted one after the other and never go past the limit. A held spot counts as taken.
   - A spot opening (`events.cancel-sign-up`, an organiser removing someone, the limit raised) runs `fillSpot(tx, eventId)` until sign-ups close (`sign_ups_lock_at`, or the event's start): the next member moves onto the sign-up list at once and is told (Kingsley, 2026-12-17). With `waitlistAskFirst` on, a member who chose ask-me-first instead gets `hold_until` counted in waking hours, never past sign-ups closing, and a `scheduled_job` at that slot (kind spot-opened); inside the last 3 hours before sign-ups close everyone is moved at once. With nobody waiting, the spot is open to anyone allowed to sign up. Guests have no waiting list.
 - **Jobs:** `waitlist-hold:<eventId>:<memberId>` at `hold_until`: unanswered, passes the spot to the next.
 - **Queries:** the event page shows the member's place and any held spot.

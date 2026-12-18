@@ -1,0 +1,216 @@
+// Updating members from HQ's own member list, screens: downloading the list,
+// the three steps, who gets in, and the Members tab's download. The rules for
+// reading a file are in member-update.test.ts. Every test makes its own officer
+// and members, so nothing seeded is changed.
+//
+// Assumed markup (everything is found by role and visible text):
+// - /members/update has the step indicator ("Step 1 of 3") and the step's name
+//   as its title, a file input on the first step, "Check changes", then tabs
+//   "Changes" and "Skipped", "Update N member(s)" and a confirmation dialog;
+// - on Membership, "Import" is a button or link, a menu when there are two
+//   places to go.
+import { readFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { expect, test } from "../support/test";
+import { grantOnly } from "./invitations-helpers";
+import { openTable, TABLE } from "./officer-table-helpers";
+import { csv, csvFile, main, next } from "./people-import-helpers";
+import { makeMember, tag } from "./roster-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+
+needsDatabase();
+
+const UPDATE = "/members/update";
+const NEW_PEOPLE = "New people from a spreadsheet";
+const FROM_LIST = "Update members from HQ's list";
+
+async function officerWith(...permissions: string[]) {
+  const officer = await makeMember({
+    lastName: `Updater${tag()}`,
+    signIn: true,
+  });
+  for (const p of permissions) await grantOnly(officer.id, p);
+  return officer;
+}
+
+async function expectStep(page: Page, step: number, title: string) {
+  await expect(page.getByText(`Step ${step} of 3`)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: title, level: 1 }),
+  ).toBeVisible();
+}
+
+async function phoneOf(memberId: string) {
+  const { getDb } = await import("../../server/db/index.ts");
+  const { rows } = await getDb().$client.query<{ phone: string | null }>(
+    "select phone from members where id = $1",
+    [memberId],
+  );
+  return rows[0]!.phone;
+}
+
+async function downloadFrom(page: Page, button: string) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(control(main(page), button)),
+  ]);
+  expect(download.suggestedFilename()).toMatch(
+    /^members-\d{4}-\d{2}-\d{2}\.csv$/,
+  );
+  const text = await readFile(await download.path(), "utf8");
+  const Papa = (await import("papaparse")).default;
+  return Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), {
+    skipEmptyLines: true,
+  }).data;
+}
+
+test("Confirm an officer downloads the member list, imports it changed, sees every change before saving, and the members are updated once they confirm", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const member = await makeMember({ lastName: `Edited${tag()}` });
+  const officer = await officerWith("manage-the-roster", "download-csvs");
+  await signIn(context, officer.email);
+
+  await page.goto(UPDATE);
+  await expectStep(page, 1, "Choose a file");
+  const [headings, ...rows] = await downloadFrom(page, "Download member list");
+  expect(headings![0]).toBe("HQ ID");
+  const at = (name: string) => headings!.indexOf(name);
+  const mine = rows.find((r) => r[at("Name")] === `Pat ${member.lastName}`)!;
+  expect(mine, "the member is in the list").toBeTruthy();
+
+  // Only this member's row, so tests running beside this one can't move it.
+  const changed = [...mine];
+  changed[at("Phone")] = "(619) 555-0142";
+  const unknown = mine.map(() => "");
+  unknown[at("HQ ID")] = "00000000-0000-4000-8000-000000000000";
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles(csvFile(csv([headings!, changed, unknown])));
+  await next(page, "Check changes");
+
+  await expectStep(page, 2, "Check changes");
+  await expect(
+    main(page).getByText(
+      "Nothing is saved until you update, and HQ doesn't keep the file.",
+    ),
+  ).toBeVisible();
+  await expect(main(page).getByText(/1 members? changes?/)).toBeVisible();
+  await expect(main(page)).toContainText(`Pat ${member.lastName}`);
+  await expect(main(page)).toContainText("(619) 555-0142");
+  await shot(page, testInfo, "update members changes");
+  await click(page.getByRole("tab", { name: /^Skipped/ }));
+  await expect(main(page).getByText("Unknown HQ ID")).toBeVisible();
+  expect(await phoneOf(member.id)).toBeNull();
+
+  await next(page, "Update 1 member");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Update 1 member?");
+  expect(await phoneOf(member.id)).toBeNull();
+  await click(dialog.getByRole("button", { name: "Update 1 member" }));
+
+  await expect(main(page).getByText("1 member updated")).toBeVisible();
+  await expect(control(main(page), "Back to Membership")).toBeVisible();
+  await shot(page, testInfo, "update members done");
+  expect(await phoneOf(member.id)).toBe("(619) 555-0142");
+});
+
+test("Confirm Membership's Import asks which kind for someone who may do both", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerWith(
+    "manage-the-roster",
+    "invite-and-import-members",
+  );
+  await signIn(context, officer.email);
+  await page.goto(TABLE);
+
+  await click(control(main(page), "Import"));
+  const choice = (name: string) =>
+    page
+      .getByRole("menuitem", { name })
+      .or(page.getByRole("dialog").getByRole("link", { name }))
+      .or(page.getByRole("dialog").getByRole("button", { name }));
+  await expect(choice(NEW_PEOPLE)).toBeVisible();
+  await expect(choice(FROM_LIST)).toBeVisible();
+  await shot(page, testInfo, "import menu");
+  await click(choice(FROM_LIST));
+  await expect(page).toHaveURL(new RegExp(`${UPDATE}$`));
+  await expectStep(page, 1, "Choose a file");
+});
+
+test("Confirm someone without Manage the roster is refused Update members from HQ's list", async ({
+  context,
+  page,
+}, testInfo) => {
+  const inviter = await officerWith("invite-and-import-members");
+  await signIn(context, inviter.email);
+
+  await page.goto(UPDATE);
+  await expect(
+    page.getByText("You don't have permission to see this."),
+  ).toBeVisible();
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+  await shot(page, testInfo, "update members refused");
+
+  // With only the other kind of import, the button goes straight there.
+  await page.goto(TABLE);
+  await click(control(main(page), "Import"));
+  await expect(page).toHaveURL(/\/members\/import$/);
+});
+
+test("Confirm the Members tab downloads the members the search shows on tablet and desktop, and phones have no Download CSV there", async ({
+  context,
+  page,
+}, testInfo) => {
+  const last = `Listed${tag()}`;
+  await makeMember({ lastName: last });
+  const officer = await officerWith("manage-the-roster", "download-csvs");
+  await signIn(context, officer.email);
+  await openTable(page, last);
+  await expect(
+    main(page).getByRole("link", { name: `Pat ${last}` }),
+  ).toBeVisible();
+
+  if (isPhone(page)) {
+    await expect(control(main(page), "Download CSV")).toHaveCount(0);
+    // There it's on the first step of updating from HQ's list.
+    await page.goto(UPDATE);
+    await expect(control(main(page), "Download member list")).toBeVisible();
+    return;
+  }
+  const [headings, ...rows] = await downloadFrom(page, "Download CSV");
+  expect(headings!.slice(0, 2)).toEqual(["HQ ID", "Name"]);
+  expect(rows.map((r) => r[1])).toEqual([`Pat ${last}`]);
+  await expect(page.getByText(/^Downloaded members-.*\.csv\.$/)).toBeVisible();
+  await shot(page, testInfo, "members downloaded");
+});
+
+// Its own browser context: the shared page is checked with axe, which can't run
+// where scripts are off. Only the two import pages are visited, because the
+// Membership page never gets past its loading screen without scripts.
+test("Confirm without JavaScript both import pages say importing needs JavaScript", async ({
+  browser,
+}, testInfo) => {
+  const officer = await officerWith(
+    "manage-the-roster",
+    "invite-and-import-members",
+  );
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  await signIn(context, officer.email);
+  const page = await context.newPage();
+
+  for (const path of [UPDATE, "/members/import"]) {
+    await page.goto(path);
+    // Found by tag: text locators skip everything inside <noscript>.
+    const note = page.locator("noscript p");
+    await expect(note).toBeVisible();
+    await expect(note).toContainText("Importing needs JavaScript.");
+  }
+  await shot(page, testInfo, "import needs javascript");
+  await context.close();
+});

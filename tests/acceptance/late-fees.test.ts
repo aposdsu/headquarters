@@ -365,6 +365,40 @@ describe("Adding late fees", () => {
   });
 });
 
+describe("Late fees on inherited dues", () => {
+  it("Confirm a member who owes inherited dues gets the late fee, and one whose type has dues of $0 or who paid the inherited amount gets none", async () => {
+    const w = await world();
+    const type = async (name: string) =>
+      (
+        await w.db
+          .insert(w.s.accountTypes)
+          .values({ name, buildsOnId: w.actives.id })
+          .returning()
+      )[0] as { id: string };
+    const associates = await type("Associates");
+    const honorary = await type("Honorary");
+    const owes = await w.member(associates.id);
+    const paid = await w.member(associates.id);
+    const free = await w.member(honorary.id);
+    const set = await w.actions.setDues(w.db, w.actor, {
+      termId: w.term.id,
+      dueOn: "2027-03-19",
+      amounts: [{ accountTypeId: honorary.id, amount: "0.00" }],
+    });
+    expect(set.ok, JSON.stringify(set)).toBe(true);
+    await w.on();
+    await w.pay(paid.id, "85.00");
+
+    await w.runOn(FEE_DAY);
+
+    expect(await w.lateCharges(owes.id)).toHaveLength(1);
+    expect((await w.account(owes.id)).owedCents).toBe(9500);
+    expect(await w.lateCharges(paid.id)).toEqual([]);
+    expect(await w.lateCharges(free.id)).toEqual([]);
+    expect((await w.account(free.id)).owedCents).toBe(0);
+  });
+});
+
 describe("Never back in time", () => {
   it("Confirm turning late fees on after a term's grace period has ended adds no late fees for that term's dues, then or later", async () => {
     const w = await world();
