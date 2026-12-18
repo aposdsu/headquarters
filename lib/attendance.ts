@@ -34,6 +34,10 @@ export type AttendanceReport = {
   rows: AttendanceRow[];
 };
 
+/** A requirement's name as the address and the file name spell it. */
+export const slugOf = (name: string) =>
+  name.trim().toLowerCase().replace(/\W+/g, "-");
+
 /** "214 of 262": attended out of expected. */
 export const outOf = (attended: number, expected: number) =>
   `${attended.toLocaleString("en-US")} of ${expected.toLocaleString("en-US")}`;

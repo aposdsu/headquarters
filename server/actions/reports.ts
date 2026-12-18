@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { attendanceTotals, MARK_WORDS, outOf } from "../../lib/attendance.ts";
+import {
+  attendanceTotals,
+  MARK_WORDS,
+  outOf,
+  slugOf,
+} from "../../lib/attendance.ts";
 import { shortDate } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
@@ -93,7 +98,7 @@ export const downloadAttendance = defineAction({
         )
       : undefined;
     const totals = attendanceTotals(report);
-    const slug = requirement?.name.trim().toLowerCase().replace(/\W+/g, "-");
+    const slug = requirement && slugOf(requirement.name);
     return {
       fileName: `attendance-${slug ? `${slug}-` : ""}${input.from}-to-${input.to}.csv`,
       csv: toCsv([

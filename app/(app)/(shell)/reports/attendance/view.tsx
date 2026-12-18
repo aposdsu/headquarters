@@ -5,17 +5,18 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
-import { SkeletonRows } from "@/components/ui/skeleton";
+import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import type { AttendanceReport } from "@/lib/attendance";
 import { shortDate, termRange } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import { TablePanel } from "../../members/manage/table-panel";
 import { download } from "./actions";
+import { AttendanceSkeleton } from "./skeleton";
 import { AttendanceTable, type AttendanceSort } from "./table";
 
 export type Filters = {
@@ -43,6 +44,7 @@ export function AttendanceView({
   today,
   canDownload,
   sortedBy,
+  failed,
 }: {
   report: AttendanceReport;
   filters: Filters;
@@ -52,6 +54,8 @@ export function AttendanceView({
   today: string;
   canDownload: boolean;
   sortedBy: AttendanceSort;
+  /** The report couldn't be read: the filters stay, over what went wrong. */
+  failed: boolean;
 }) {
   const router = useRouter();
   const path = usePathname();
@@ -257,51 +261,71 @@ export function AttendanceView({
         </div>
       )}
 
-      <section
-        aria-labelledby="attendance-box"
-        aria-busy={loading}
-        className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
-      >
-        <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
-          <h2
-            id="attendance-box"
-            className={cn(TYPE.sectionTitle, "tabular-nums")}
+      {failed && !loading ? (
+        <div className="mt-4">
+          <Flash
+            variant="danger"
+            action={
+              <button
+                type="button"
+                onClick={() => startLoading(() => router.refresh())}
+                className={buttonClass()}
+              >
+                Try again
+              </button>
+            }
           >
-            {report.rows.length.toLocaleString("en-US")}{" "}
-            {report.rows.length === 1 ? "member" : "members"}
-          </h2>
-          <span
-            className={cn("ml-auto text-fg-muted tabular-nums", TYPE.small)}
-          >
-            {eventCount}
-          </span>
+            HQ couldn&rsquo;t load this page. Check your connection and try
+            again.
+          </Flash>
         </div>
-        {loading ? (
-          <SkeletonRows widths={[60, 45, 70, 50, 65]} />
-        ) : report.events.length > 0 ? (
-          <AttendanceTable
-            report={report}
-            caption={`Attendance across events, ${rangeWords(filters.from, filters.to)}, ${chosen?.name ?? "all requirements"}`}
-            today={today}
-            sort={sort}
-            onSort={sortBy}
-          />
-        ) : changed > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
-            Nothing matches these filters.
-            <Button onClick={clear}>Clear filters</Button>
+      ) : (
+        <section
+          aria-labelledby="attendance-box"
+          aria-busy={loading}
+          className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
+        >
+          <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+            <h2
+              id="attendance-box"
+              className={cn(TYPE.sectionTitle, "tabular-nums")}
+            >
+              {report.rows.length.toLocaleString("en-US")}{" "}
+              {report.rows.length === 1 ? "member" : "members"}
+            </h2>
+            <span
+              className={cn("ml-auto text-fg-muted tabular-nums", TYPE.small)}
+            >
+              {eventCount}
+            </span>
           </div>
-        ) : (
-          <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-            <CalendarCheck aria-hidden className="size-6 text-fg-muted" />
-            <p className="font-semibold">No closed events this term</p>
-            <p className="max-w-sm text-fg-muted">
-              Events show here once they&rsquo;re closed. Change the dates to
-              see earlier terms.
-            </p>
-          </div>
-        )}
-      </section>
+          {loading ? (
+            <AttendanceSkeleton />
+          ) : report.events.length > 0 ? (
+            <AttendanceTable
+              report={report}
+              caption={`Attendance across events, ${rangeWords(filters.from, filters.to)}, ${chosen?.name ?? "all requirements"}`}
+              today={today}
+              sort={sort}
+              onSort={sortBy}
+            />
+          ) : changed > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
+              Nothing matches these filters.
+              <Button onClick={clear}>Clear filters</Button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <CalendarCheck aria-hidden className="size-6 text-fg-muted" />
+              <p className="font-semibold">No closed events this term</p>
+              <p className="max-w-sm text-fg-muted">
+                Events show here once they&rsquo;re closed. Change the dates to
+                see earlier terms.
+              </p>
+            </div>
+          )}
+        </section>
+      )}
     </Page>
   );
 }

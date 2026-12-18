@@ -1,7 +1,8 @@
-import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Page } from "@/app/(app)/_shell/page-frame";
+import { slugOf, type AttendanceReport } from "@/lib/attendance";
 import { viewAttendance } from "@/server/actions/reports";
+import { createErrorClient } from "@/server/errors";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
@@ -25,8 +26,6 @@ type Props = {
     sort?: string;
   }>;
 };
-
-const slugOf = (name: string) => name.trim().toLowerCase().replace(/\W+/g, "-");
 
 export default async function AttendancePage({ searchParams }: Props) {
   await requireFeature("reports");
@@ -67,21 +66,33 @@ export default async function AttendancePage({ searchParams }: Props) {
   let to = day(query.to, start.to);
   if (to < from) ({ from, to } = start);
 
-  const result = await viewAttendance(db, await getRequestActor(), {
-    from,
-    to,
-    requirementId: chosen?.id,
-  });
-  if (!result.ok) notFound();
+  // A report that can't be read keeps the filters on screen. It's caught
+  // here, so it's also reported from here.
+  let failed = false;
+  let report: AttendanceReport = { events: [], rows: [] };
+  try {
+    const result = await viewAttendance(db, await getRequestActor(), {
+      from,
+      to,
+      requirementId: chosen?.id,
+    });
+    if (result.ok) report = result.data;
+    else failed = true;
+  } catch (error) {
+    console.error(error);
+    createErrorClient(process.env).captureException(error);
+    failed = true;
+  }
   return (
     <AttendanceView
-      report={result.data}
+      report={report}
       filters={{ from, to, requirement: chosen?.slug ?? "" }}
       start={start}
       requirements={requirements}
       today={today}
       canDownload={can(access, "download-csvs")}
       sortedBy={query.sort === "attended" ? "attended" : "member"}
+      failed={failed}
     />
   );
 }
