@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm";
 import { canSeeCalendar, type AudienceRow } from "./audience.ts";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "./calendars.ts";
 import { now } from "./clock.ts";
@@ -7,6 +7,7 @@ import {
   calendars,
   eventChairs,
   eventCredits,
+  eventGuests,
   events,
   eventSignUps,
   hiddenChapterCalendars,
@@ -154,6 +155,18 @@ async function eventsBetween(
     .where(
       and(inArray(eventSignUps.eventId, ids), isNull(eventSignUps.cancelledAt)),
     );
+  // Guests who haven't said no take a spot too.
+  const guestSpots = new Map(
+    (
+      await db
+        .select({ eventId: eventGuests.eventId, n: count() })
+        .from(eventGuests)
+        .where(
+          and(inArray(eventGuests.eventId, ids), ne(eventGuests.answer, "no")),
+        )
+        .groupBy(eventGuests.eventId)
+    ).map((g) => [g.eventId, g.n]),
+  );
   const chairs = await db
     .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
     .from(eventChairs)
@@ -170,7 +183,9 @@ async function eventsBetween(
       signedUpIds: signUps
         .filter((s) => s.eventId === e.id)
         .map((s) => s.memberId),
-      spotsTaken: signUps.filter((s) => s.eventId === e.id).length,
+      spotsTaken:
+        signUps.filter((s) => s.eventId === e.id).length +
+        (guestSpots.get(e.id) ?? 0),
       chairIds: chairs.filter((c) => c.eventId === e.id).map((c) => c.memberId),
     };
   });
@@ -333,6 +348,97 @@ async function byNeed(db: Database, memberId: string, fits: EventRow[]) {
 }
 
 /**
+ * Which chapter events a member sees: the calendars they've hidden, every
+ * calendar's audience, and `visible`, which keeps the events they may see
+ * from calendars they haven't hidden.
+ */
+async function whatTheySee(db: Database, memberId: string, access: Access) {
+  const hidden = new Set(
+    (
+      await db
+        .select({ id: hiddenChapterCalendars.calendarId })
+        .from(hiddenChapterCalendars)
+        .where(eq(hiddenChapterCalendars.memberId, memberId))
+    ).map((h) => h.id),
+  );
+  const audiences = await loadCalendarAudiences(db);
+  const visible = (rows: EventRow[]) =>
+    rows.filter(
+      (e) =>
+        canSeeEvent(access, audienceOf(e)) &&
+        !(e.calendarId && hidden.has(e.calendarId)),
+    );
+  return { hidden, audiences, visible };
+}
+
+/** A chapter event on Home: what its rows show. */
+export type UpcomingEvent = {
+  id: string;
+  title: string;
+  starts: Date;
+  ends: Date;
+  allDay: boolean;
+  place: string | null;
+  spotsTaken: number;
+  attendanceLimit: number | null;
+};
+
+/**
+ * The events that haven't ended yet and the member may see, soonest first,
+ * split into the ones they're signed up for and the ones they could sign up
+ * for now: open, not cancelled, with room, and allowed by who can sign up.
+ */
+export async function loadUpcomingEvents(
+  db: Database,
+  memberId: string,
+  access: Access,
+): Promise<{ signedUp: UpcomingEvent[]; open: UpcomingEvent[] }> {
+  const at = now();
+  const { visible, audiences } = await whatTheySee(db, memberId, access);
+  const upcoming = visible(await eventsBetween(db, audiences, at, null))
+    .filter((e) => !e.cancelledAt)
+    .sort(
+      (a, b) =>
+        a.startsAt.getTime() - b.startsAt.getTime() ||
+        a.title.localeCompare(b.title),
+    );
+  const { signedUp } = await theirs(
+    db,
+    memberId,
+    upcoming.map((e) => e.id),
+  );
+  const row = (e: EventRow): UpcomingEvent => ({
+    id: e.id,
+    title: e.title,
+    starts: e.startsAt,
+    ends: e.endsAt,
+    allDay: e.allDay,
+    place: e.locations[0]?.text ?? null,
+    spotsTaken: e.spotsTaken,
+    attendanceLimit: e.attendanceLimit,
+  });
+  return {
+    signedUp: upcoming.filter((e) => signedUp.has(e.id)).map(row),
+    open: upcoming
+      .filter(
+        (e) =>
+          !signedUp.has(e.id) &&
+          signUpWindow(
+            {
+              signUpsOpenAt: e.signUpsOpenAt,
+              signUpsLockAt: e.signUpsLockAt,
+              ends: e.endsAt,
+            },
+            at,
+          ).state === "open" &&
+          !isFull(e) &&
+          mayJoinEvent(access, audienceOf(e)),
+      )
+      .map(row),
+  };
+}
+
+/**
  * The member's calendar between `from` (included) and `to` (excluded), with
  * the counts the Show choices and the summary boxes carry.
  */
@@ -344,15 +450,11 @@ export async function loadCalendarView(
 ): Promise<CalendarView> {
   const at = now();
   const access = await loadAccess(db, memberId);
-  const hidden = new Set(
-    (
-      await db
-        .select({ id: hiddenChapterCalendars.calendarId })
-        .from(hiddenChapterCalendars)
-        .where(eq(hiddenChapterCalendars.memberId, memberId))
-    ).map((h) => h.id),
+  const { hidden, audiences, visible } = await whatTheySee(
+    db,
+    memberId,
+    access,
   );
-  const audiences = await loadCalendarAudiences(db);
   const calendarList = (
     await db
       .select({
@@ -374,12 +476,6 @@ export async function loadCalendarView(
       isRequirement: requirementId !== null,
     }));
 
-  const visible = (rows: EventRow[]) =>
-    rows.filter(
-      (e) =>
-        canSeeEvent(access, audienceOf(e)) &&
-        !(e.calendarId && hidden.has(e.calendarId)),
-    );
   const inPeriod = visible(await eventsBetween(db, audiences, from, to));
   const upcoming = visible(await eventsBetween(db, audiences, at, null));
   const mine = await theirs(db, memberId, [

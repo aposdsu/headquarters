@@ -26,6 +26,7 @@ export const CALENDAR_NAME_KIND = "google-calendar-name";
 export const CALENDAR_DELETE_KIND = "google-calendar-delete";
 export const CALENDAR_SHARING_KIND = "google-calendar-sharing";
 export const EVENT_KIND = "google-event";
+export const GUEST_KIND = "google-event-attendees";
 
 /** Whether HQ keeps Google's calendars in step. It's chapter-wide. */
 export function googleCalendarsOn(db: Database): Promise<boolean> {
@@ -116,6 +117,28 @@ export async function queueEventSync(
   });
   // Members' own copies follow it too.
   await queueEventCopies(tx, eventId);
+}
+
+/**
+ * Queues writing the event to Google with its guests as they are now, and
+ * Google emailing them. Guests answer in Google, so a write keeps what Google
+ * holds for each guest; only the guest in `answeredGuestId`, whose answer
+ * someone just changed in HQ, gets HQ's answer. Nothing is queued while HQ
+ * doesn't keep Google's calendars.
+ */
+export async function queueGuestSync(
+  tx: Database,
+  eventId: string,
+  answeredGuestId?: string,
+): Promise<void> {
+  if (!(await googleCalendarsOn(tx))) return;
+  await queueSideEffect(tx, {
+    key: `${GUEST_KIND}:${eventId}:${randomUUID()}`,
+    kind: GUEST_KIND,
+    payload: answeredGuestId
+      ? { eventId, guestId: answeredGuestId }
+      : { eventId },
+  });
 }
 
 /** The calendar an event belongs on: its own pick, or its main requirement's. */

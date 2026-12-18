@@ -241,6 +241,16 @@ export const FEATURES = [
     paths: [],
   },
   {
+    name: "guests",
+    label: "Guests",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Adding guests to an event by email or by name, and changing their answers",
+    // No pages of its own: a dialog from More actions and a menu on each
+    // guest of the sign-up list.
+    paths: [],
+  },
+  {
     name: "month-calendar",
     label: "Calendar views",
     // Placeholder copy, not yet worded by the designer.
@@ -317,6 +327,15 @@ export const FEATURES = [
     covers: "The Money page's ledger: money in and out, and its CSV",
     // The Ledger tab is on the Money page, which the dues switch covers.
     paths: ["/money/budgets"],
+  },
+  {
+    name: "home-page",
+    label: "Home page",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Customize home: members move and hide the blocks on their home page",
+    // A dialog over home, which stays up (in the starting order) while it's off.
+    paths: [],
   },
   {
     name: "store",

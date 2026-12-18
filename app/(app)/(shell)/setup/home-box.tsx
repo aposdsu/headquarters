@@ -26,34 +26,32 @@ export async function SetupBox() {
   const { total, done, next } = requiredSteps(steps);
 
   return (
-    <div className="mb-4">
-      <Box
-        title={`Set up ${appName(settings)}`}
-        aside={`${done} of ${total} done`}
-      >
-        <li className="px-4 py-3">
-          <ChecklistProgress
-            done={done}
-            total={total}
-            label="Required steps done"
-          />
-        </li>
-        <LinkRow href="/setup">
-          <Circle aria-hidden className="size-5 shrink-0 text-fg-muted" />
-          <span className="min-w-0 flex-1">
-            <span className={cn("block", TYPE.itemTitle)}>
-              Next: {next ? STEPS[next.key].title : "Finish setup"}
-            </span>
-            <span className={cn("block text-fg-muted", TYPE.small)}>
-              {next ? STEPS[next.key].description : FINISH_HINT}
-            </span>
+    <Box
+      title={`Set up ${appName(settings)}`}
+      aside={`${done} of ${total} done`}
+    >
+      <li className="px-4 py-3">
+        <ChecklistProgress
+          done={done}
+          total={total}
+          label="Required steps done"
+        />
+      </li>
+      <LinkRow href="/setup">
+        <Circle aria-hidden className="size-5 shrink-0 text-fg-muted" />
+        <span className="min-w-0 flex-1">
+          <span className={cn("block", TYPE.itemTitle)}>
+            Next: {next ? STEPS[next.key].title : "Finish setup"}
           </span>
-        </LinkRow>
-        <LinkRow href="/setup">
-          <span className="flex-1">See all steps</span>
-        </LinkRow>
-      </Box>
-    </div>
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {next ? STEPS[next.key].description : FINISH_HINT}
+          </span>
+        </span>
+      </LinkRow>
+      <LinkRow href="/setup">
+        <span className="flex-1">See all steps</span>
+      </LinkRow>
+    </Box>
   );
 }
 
