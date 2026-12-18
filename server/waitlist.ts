@@ -99,18 +99,14 @@ export function waitlistClosesAt(
 }
 
 /**
- * Whether the waiting list closes within one hold of `at`. Nobody is asked
- * first then: everyone is moved straight in.
+ * Whether the waiting list closes within 3 hours of `at`, whatever the hold
+ * length. Nobody is asked first then: everyone is moved straight in.
  */
 export function closesSoon(
   event: Pick<EventDetail, "signUpsLockAt" | "starts">,
-  settings: Pick<WaitlistSettings, "holdHours">,
   at: Date,
 ): boolean {
-  return (
-    waitlistClosesAt(event).getTime() - at.getTime() <=
-    settings.holdHours * 60 * 60 * 1000
-  );
+  return waitlistClosesAt(event).getTime() - at.getTime() <= 3 * 60 * 60 * 1000;
 }
 
 export type WaitlistEntry = {
@@ -394,7 +390,7 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
     getWaitlistSettings(tx),
     getChapterSettings(tx),
   ]);
-  const asking = settings.askFirst && !closesSoon(event, settings, at);
+  const asking = settings.askFirst && !closesSoon(event, at);
   for (const entry of list) {
     if (room <= 0) break;
     if (entry.holdUntil) continue;
@@ -443,6 +439,11 @@ export async function takeHeldSpot(
       ),
     );
   if (!entry?.holdUntil || entry.holdUntil <= now()) return false;
+  // A cancelled or closed event, or a waiting list switched off since, has no
+  // spot to take.
+  const event = await getEvent(tx, eventId);
+  if (!event || event.cancelled || event.closedAt) return false;
+  if (!(await waitlistSwitchedOn(tx))) return false;
   await removeFromWaitlist(tx, eventId, memberId);
   await dropHoldJob(tx, eventId, memberId);
   await putOnList(tx, eventId, memberId);

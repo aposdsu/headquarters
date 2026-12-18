@@ -208,6 +208,11 @@ export const acceptSpot = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const event = await lockedEvent(tx, input.eventId);
+    // Accepting again is safe: a retry finds the member signed up and
+    // changes nothing.
+    if (event.signedUpIds.includes(actor.memberId)) {
+      return { id: event.id, title: event.title };
+    }
     if (!(await takeHeldSpot(tx, event.id, actor.memberId, "event-page"))) {
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "This spot isn't held for you anymore.");

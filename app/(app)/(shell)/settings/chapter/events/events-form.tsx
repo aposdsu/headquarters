@@ -8,7 +8,7 @@ import { CheckboxRow } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
-import { durationInWords, parseDuration } from "@/lib/duration";
+import { parseDuration } from "@/lib/duration";
 import { cn, within15s } from "@/lib/utils";
 import { clockOf } from "@/lib/waking-hours";
 import { saveEvents } from "../../actions";
@@ -57,9 +57,6 @@ export function EventsForm({ saved }: { saved: Fields }) {
   const [typos, setTypos] = useState({ start: false, end: false });
   const [saving, setSaving] = useState(false);
   const set = (change: Partial<Fields>) => setFields({ ...fields, ...change });
-
-  const holdMinutes = parseDuration(fields.hold) ?? parseDuration(kept.hold);
-  const holdWords = holdMinutes === null ? "" : durationInWords(holdMinutes);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -134,7 +131,7 @@ export function EventsForm({ saved }: { saved: Fields }) {
           className="mt-2"
           checked={fields.askFirst}
           onCheckedChange={(on) => set({ askFirst: on })}
-          detail={`Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for the time set below. In the last ${holdWords} before sign-ups close, everyone is moved in at once.`}
+          detail="Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups close, everyone is moved in at once."
         >
           Members can choose &ldquo;Ask me first&rdquo;
         </CheckboxRow>

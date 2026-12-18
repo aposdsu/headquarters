@@ -613,7 +613,7 @@ async function waitingList(
           ? {
               kind: "waiting",
               place: standing.place,
-              how: closesSoon(event, settings, at)
+              how: closesSoon(event, at)
                 ? "Sign-ups close soon, so the next spot is yours at once."
                 : standing.askFirst && settings.askFirst
                   ? "HQ asks you first when a spot opens."
@@ -621,7 +621,7 @@ async function waitingList(
             }
           : { kind: "none", nextPlace: list.length + 1 },
       askFirstHint: settings.askFirst
-        ? `HQ holds the spot for you for ${hours}, ${counting}. In the last ${hours} before sign-ups close, you're moved in at once.`
+        ? `HQ holds the spot for you for ${hours}, ${counting}. In the last 3 hours before sign-ups close, you're moved in at once.`
         : null,
     },
   };
