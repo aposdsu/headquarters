@@ -628,7 +628,10 @@ describe("Who may change the check-in settings", () => {
 //   server/actions/check-in.ts
 //     checkInByPhoto(db, actor, { eventId, fileId })   action "check-in.photo"
 //       the file is the member's own confirmed upload of kind "check-in-photo"
-//     checkInByCode(db, actor, { eventId, code })      action "check-in.typed"
+//     checkInByCode(db, actor, { code })               action "check-in.typed"
+//       the code alone finds the event: one offering the typed code, with
+//       check-in open. Refused with outcome "none-open" when there's no such
+//       event, "expired" when none of them shows this code.
 //     scanCheckIn needs no latitude or longitude at an event whose only
 //       locations are call links
 //     checkInScreen(...).data.code.typed is the 6-character code while the event
@@ -643,7 +646,7 @@ const HYBRID = [{ text: "Mission Bay" }, ...ZOOM];
 type Answer = { ok: boolean; data?: { outcome?: string } };
 const accepted = (r: Answer) =>
   r.ok &&
-  !["expired", "closed", "not-offered", "not-signed-up"].includes(
+  !["expired", "closed", "none-open", "not-signed-up"].includes(
     r.data?.outcome ?? "",
   );
 
@@ -696,8 +699,8 @@ async function openWorld(over: Record<string, unknown> = {}) {
   };
   const photo = (actor: { memberId: string }, fileId: string, id = eventId) =>
     w.checkIn.checkInByPhoto(w.db, actor, { eventId: id, fileId });
-  const type = (actor: { memberId: string }, code: string, id = eventId) =>
-    w.checkIn.checkInByCode(w.db, actor, { eventId: id, code });
+  const type = (actor: { memberId: string }, code: string) =>
+    w.checkIn.checkInByCode(w.db, actor, { code });
   const screen = async (id = eventId) => {
     const r = await w.checkIn.checkInScreen(w.db, w.actor, { eventId: id });
     expect(r.ok, messages(r)).toBe(true);
@@ -873,7 +876,7 @@ describe("Online events and the typed code", () => {
       .set({ offersTypedCode: false })
       .where(eq(w.s.events.id, w.eventId));
     expect((await w.screen()).code?.typed ?? null).toBeNull();
-    expect(accepted(await w.type(m, code))).toBe(false);
+    expect((await w.type(m, code)).data?.outcome).toBe("none-open");
     expect(await w.rows()).toEqual([]);
   });
 
@@ -887,18 +890,81 @@ describe("Online events and the typed code", () => {
     expect(await w.rows()).toEqual([]);
   });
 
-  it("Confirm a typed code that has expired is refused, as is another event's code", async () => {
+  it("Confirm a typed code checks the member in to the one open event showing it", async () => {
+    const w = await online();
+    const other = await w.event({ title: "Other event" });
+    const m = await w.join(other);
+    const r = await w.type(m, await w.typedCode(other));
+    expect(accepted(r), messages(r)).toBe(true);
+    expect(await w.rows(other)).toHaveLength(1);
+    expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm a typed code that has expired is refused, after still counting for a few seconds once the next one shows", async () => {
+    const w = await online();
+    const [a, b] = [await w.join(), await w.join()];
+    const old = await w.typedCode();
+    const clock = await load("@root/server/clock.ts");
+    clock.pinClock(new Date(`${DAY}T14:30:25Z`));
+    expect(await w.typedCode()).not.toBe(old);
+    expect(accepted(await w.type(a, old))).toBe(true);
+    clock.pinClock(new Date(`${DAY}T14:31:00Z`));
+    expect((await w.type(b, old)).data?.outcome).toBe("expired");
+    expect(await w.rows()).toHaveLength(1);
+  });
+
+  it("Confirm with no event's check-in open a typed code is refused as no event open, including one from an event no longer open", async () => {
     const w = await online();
     const m = await w.join();
-    const other = await w.event({ title: "Other event" });
-    const old = await w.typedCode();
-    expect(accepted(await w.type(m, await w.typedCode(other)))).toBe(false);
+    const code = await w.typedCode();
     (await load("@root/server/clock.ts")).pinClock(
-      new Date(`${DAY}T14:31:00Z`),
+      new Date(`${DAY}T15:00:05Z`),
     );
-    expect(await w.typedCode()).not.toBe(old);
-    expect(accepted(await w.type(m, old))).toBe(false);
+    const r = await w.type(m, code);
+    expect(r.data?.outcome, messages(r)).toBe("none-open");
     expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm the code from an event that isn't open is refused as expired while another event is open", async () => {
+    const w = await online();
+    const closing = await w.event({
+      title: "Over soon",
+      checkInCloses: "30-after-start",
+    });
+    const m = await w.join(closing);
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T14:29:55Z`),
+    );
+    const code = await w.typedCode(closing);
+    // Its check-in has just closed; the other event's is still open.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(`${DAY}T14:30:05Z`),
+    );
+    expect((await w.type(m, code)).data?.outcome).toBe("expired");
+    expect(await w.rows(closing)).toEqual([]);
+  });
+
+  it("Confirm what the QR code holds checks nobody in when typed", async () => {
+    const w = await online();
+    const m = await w.join();
+    const held = (await w.screen()).code.path.split("/").pop() as string;
+    expect(accepted(await w.type(m, held))).toBe(false);
+    expect(await w.rows()).toEqual([]);
+  });
+
+  it("Confirm someone not signed up who types the code is refused, unless checking in without signing up is on, and typing it again keeps one record", async () => {
+    const w = await online();
+    const stranger = { memberId: (await w.member()).id };
+    const refused = await w.type(stranger, await w.typedCode());
+    expect(refused.data?.outcome).toBe("not-signed-up");
+    expect(await w.rows()).toEqual([]);
+    expect((await w.save({ withoutSignUp: true })).ok).toBe(true);
+    const added = await w.type(stranger, await w.typedCode());
+    expect(added.data?.outcome).toBe("added");
+    expect((await w.get(w.eventId)).signedUpIds).toContain(stranger.memberId);
+    const again = await w.type(stranger, await w.typedCode());
+    expect(again.data?.outcome).toBe("already");
+    expect(await w.rows()).toHaveLength(1);
   });
 
   it("Confirm typing a code and sending a photo are refused while the check-in switch is off", async () => {

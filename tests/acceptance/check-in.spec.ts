@@ -3,6 +3,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { r2URL } from "../support/ports";
+import { createAccount } from "../../server/accounts.ts";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import { eventSignUps, members } from "../../server/db/schema.ts";
@@ -46,7 +47,8 @@ import { makeMember } from "./roster-helpers";
 // - the form's checkbox is named "Members can type the code";
 // - the organiser's screen shows the typed code as one piece of text, 6
 //   capitals or digits, and the member's field is a text box named "Code";
-// - the photo page is /check-in/{event}/photo, with one file input.
+// - the photo page is /check-in/{event}/photo, with one file input;
+// - /check-in is the page for typing a code without knowing the event.
 
 needsDatabase();
 
@@ -431,9 +433,9 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
       m.page.getByRole("heading", { name: "You seem to be too far away" }),
     ).toBeVisible();
     await expect(
-      m.page
-        .getByRole("button", { name: "Send a photo instead" })
-        .or(m.page.getByText("Ask the organiser to check you in.")),
+      control(m.page, "Send a photo instead").or(
+        m.page.getByText("Ask the organiser to check you in."),
+      ),
     ).toBeVisible();
     await shot(m.page, testInfo, "scan-too-far");
     await expect(
@@ -966,4 +968,90 @@ test("Confirm a member too far to check in by scanning sends a photo that is mad
     await m.context.close();
     await org.context.close();
   }
+});
+
+// ---- the typed-code page -----------------------------------------------------
+
+test("Confirm the typed-code page asks for all 6 characters, refuses a wrong code keeping what was typed, and checks the member in with the code on the organiser's screen", async ({
+  browser,
+}, testInfo) => {
+  const ev = await onlineEvent(true);
+  const org = await onlineScreen(browser, ev);
+  const m = await memberIn(browser, null, `Page${ev.t}`, ev);
+  try {
+    await m.page.goto("/check-in");
+    await expect(
+      m.page.getByRole("heading", { name: "Check in", exact: true }),
+    ).toBeVisible();
+    await expect(
+      m.page.getByText("Type the code from the organiser's screen."),
+    ).toBeVisible();
+    const field = m.page.getByRole("textbox", { name: "Code", exact: true });
+    await expect(field).toBeFocused();
+    const send = m.page.getByRole("button", { name: "Check in", exact: true });
+
+    await field.fill("K7Q");
+    await click(send);
+    await expect(
+      m.page.getByText("Type all 6 characters of the code."),
+    ).toBeVisible();
+
+    await field.fill("ZZZZZZ");
+    await click(send);
+    await expect(
+      m.page.getByText(
+        "That code has expired. Type the one on the organiser's screen now.",
+      ),
+    ).toBeVisible();
+    await expect(field).toHaveValue("ZZZZZZ");
+    await expect(field).toBeFocused();
+    await shot(m.page, testInfo, "typed-code-page-wrong");
+
+    await field.fill(await shownCode(org.page).innerText());
+    await click(send);
+    await expect(
+      m.page.getByRole("heading", { name: "You're checked in" }),
+    ).toBeVisible();
+    await shot(m.page, testInfo, "typed-code-page-checked-in");
+    await expect(
+      MAIN(org.page)
+        .getByRole("listitem")
+        .filter({ hasText: `Page${ev.t}` }),
+    ).toHaveCount(1, { timeout: 15_000 });
+    await click(control(m.page, "Back to the event"));
+    await expect(m.page).toHaveURL(new RegExp(`/events/${ev.id}$`));
+  } finally {
+    await m.context.close();
+    await org.context.close();
+  }
+});
+
+test("Confirm someone signed out who opens the typed-code page signs in first and lands back on it", async ({
+  context,
+  page,
+}) => {
+  // Sign-in attempts are limited per client address, so this test has its own.
+  await context.setExtraHTTPHeaders({
+    "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
+  });
+  const email = `check-in-${tag()}@example.test`;
+  const password = "a-long-made-up-password-for-tests";
+  const { id } = await createAccount(getDb(), {
+    email,
+    password,
+    name: "Pat Signedout",
+  });
+  await getDb()
+    .insert(members)
+    .values({ firstName: "Pat", lastName: tag(), email, accountId: id });
+
+  await page.goto("/check-in");
+  await expect(page).toHaveURL(/\/\?next=%2Fcheck-in$/);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await click(page.getByRole("button", { name: "Sign in", exact: true }));
+  await expect(page).toHaveURL(/\/check-in$/);
+  await expect(
+    page.getByRole("textbox", { name: "Code", exact: true }),
+  ).toBeVisible();
 });
