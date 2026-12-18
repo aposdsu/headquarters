@@ -58,9 +58,9 @@ describe("wakingDeadline", () => {
 
   it("keeps to the wall clock across the change to daylight saving", () => {
     // Clocks go forward at 2 am on Sunday, March 14, 2027.
-    expect(
-      wakingDeadline(pt("2027-03-13T21:00"), 3, DAY, LA),
-    ).toEqual(pt("2027-03-14T10:00", "-07:00"));
+    expect(wakingDeadline(pt("2027-03-13T21:00"), 3, DAY, LA)).toEqual(
+      pt("2027-03-14T10:00", "-07:00"),
+    );
   });
 });
 

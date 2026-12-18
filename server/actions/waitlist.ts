@@ -371,6 +371,7 @@ export const removeFromEventList = defineAction({
 });
 
 const clock = z.string().refine(isClockTime, "Enter a time like 08:00.");
+const HOLD_ERROR = "Enter a hold from 1 to 48 hours.";
 
 /**
  * The chapter's waiting-list rules: whether members may choose "Ask me
@@ -381,11 +382,14 @@ export const saveWaitlistSettings = defineAction({
   name: "chapter-settings.waiting-list",
   input: z.object({
     askFirst: z.boolean(),
-    holdHours: z.int().min(1).max(MAX_HOLD_HOURS).optional(),
+    holdHours: z
+      .number(HOLD_ERROR)
+      .min(1, HOLD_ERROR)
+      .max(MAX_HOLD_HOURS, HOLD_ERROR)
+      .optional(),
     waking: z
       .object({ start: clock, end: clock })
-      // Placeholder copy, not yet worded by the designer.
-      .refine(isWakingWindow, "Start before the end of the day.")
+      .refine(isWakingWindow, "Enter an end time after the start time.")
       .optional(),
   }),
   permission: "change-chapter-settings",

@@ -23,7 +23,7 @@ import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
-import { formatDuration } from "@/lib/duration";
+import { durationInWords, formatDuration } from "@/lib/duration";
 import { checkInWindow } from "@/lib/check-in-times";
 import { linkHref } from "@/lib/locations";
 import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
@@ -598,7 +598,7 @@ async function waitingList(
     standing.kind === "held" && standing.holdUntil > at
       ? when(standing.holdUntil)
       : null;
-  const hours = `${settings.holdHours} hour${settings.holdHours === 1 ? "" : "s"}`;
+  const hours = durationInWords(Math.round(settings.holdHours * 60));
   const counting = `counting only ${clockWords(settings.waking.start)} to ${clockWords(settings.waking.end)}`;
   return {
     count: list.length,

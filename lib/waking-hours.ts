@@ -14,9 +14,16 @@ export function isClockTime(value: string): boolean {
   return CLOCK.test(value);
 }
 
-function minutesOf(clock: string): number {
+/** "08:30" as minutes after midnight, 510. */
+export function minutesOf(clock: string): number {
   const [h, m] = clock.split(":").map(Number);
   return h! * 60 + m!;
+}
+
+/** Minutes after midnight as an "HH:mm" time of day: 510 is "08:30". */
+export function clockOf(minutes: number): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
 /** Whether the window's start comes before its end, as a window must. */

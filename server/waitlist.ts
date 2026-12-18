@@ -37,7 +37,7 @@ import { sendNotification } from "./notifications/send.ts";
 export type WaitlistSettings = {
   /** Members joining may choose to be asked before they're moved in. */
   askFirst: boolean;
-  /** How long a held spot waits for its answer, counting waking hours only. */
+  /** How long a held spot waits for its answer, counting waking hours only. Fractional: 1.5 is 1 hour 30 minutes. */
   holdHours: number;
   /** The hours of the day a hold counts, in the chapter's time zone. */
   waking: WakingHours;
@@ -81,7 +81,7 @@ export async function getWaitlistSettings(
   return {
     askFirst: rows.get(WAITLIST_SETTING_ROWS.askFirst) === "true",
     holdHours:
-      Number.isInteger(hours) && hours >= 1 && hours <= MAX_HOLD_HOURS
+      hours >= 1 && hours <= MAX_HOLD_HOURS
         ? hours
         : WAITLIST_SETTING_DEFAULTS.holdHours,
     waking: isWakingWindow(waking) ? waking : WAITLIST_SETTING_DEFAULTS.waking,
