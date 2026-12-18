@@ -1261,9 +1261,16 @@ describe("The invitations feature switch and the import page", () => {
     // The invited person's pages, the link's and onboarding, are switched
     // off with these too.
     expect([...feature.paths].sort()).toEqual(
-      ["/members/import", "/members/invitations", "/invite", "/welcome"].sort(),
+      [
+        "/members/import",
+        "/members/update",
+        "/members/invitations",
+        "/invite",
+        "/welcome",
+      ].sort(),
     );
     expect(list.featureForPath("/members/import")).toBe("invitations");
+    expect(list.featureForPath("/members/update")).toBe("invitations");
     expect(list.featureForPath("/members/invitations")).toBe("invitations");
     expect(list.featureForPath("/members")).toBe("roster");
   });
