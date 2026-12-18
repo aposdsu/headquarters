@@ -176,6 +176,22 @@ test("notifications: the Filter popover on desktop", async ({ page }) => {
     "filter-popover.png",
   );
 });
+// Announcements: the banner in each tone, one of several from the executive
+// board, the pop-up window, and the form's two optional sections.
+for (const id of [
+  "announcement-banner-tones",
+  "announcement-banner-exec-paging",
+  "announcement-popup-window",
+  "announcement-sections-off",
+  "announcement-banner-section",
+  "announcement-popup-section",
+]) {
+  test(`announcements: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/announcements");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
 for (const part of [
   "avatars",
   "labels",
