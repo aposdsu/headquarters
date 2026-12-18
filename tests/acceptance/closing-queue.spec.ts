@@ -166,6 +166,10 @@ const rowOf = (page: Page, title: string) =>
     ? MAIN(page).getByRole("link", { name: title })
     : MAIN(page).getByRole("row", { name: new RegExp(title) });
 
+/** An event in the "Closed events to approve" box: a link row at every width. */
+const boxRow = (page: Page, title: string) =>
+  MAIN(page).getByRole("link", { name: title });
+
 const link = (page: Page, title: string) =>
   MAIN(page).getByRole("link", { name: title }).first();
 
@@ -260,13 +264,11 @@ test("Confirm each row shows when it ended, how long it has waited, how many are
       .insert(eventSignUps)
       .values({ eventId: quiet.id, memberId: m.id });
   }
-  await getDb()
-    .insert(eventAttendance)
-    .values({
-      eventId: event.id,
-      memberId: members[0]!.id,
-      summary: "Came at 10",
-    });
+  await getDb().insert(eventAttendance).values({
+    eventId: event.id,
+    memberId: members[0]!.id,
+    summary: "Came at 10",
+  });
 
   const page = await asMember(browser, owner);
   const ended = day(event.endedAt, event.timeZone);
@@ -518,10 +520,10 @@ test("Confirm closed events waiting for a second approval are in the Closed even
     later.id,
   ]);
   await expect(MAIN(page).getByText(ownClose.title)).toHaveCount(0);
-  await expect(rowOf(page, earlier.title)).toContainText(
+  await expect(boxRow(page, earlier.title)).toContainText(
     `Closed ${day(new Date(Date.now() - 3 * DAY), earlier.timeZone)} by Pat Raman${t}`,
   );
-  await expect(rowOf(page, earlier.title)).toContainText(
+  await expect(boxRow(page, earlier.title)).toContainText(
     "2 approved, 1 rejected",
   );
   await expect(link(page, earlier.title)).toHaveAttribute(
@@ -548,9 +550,9 @@ test("Confirm closed events waiting for a second approval are in the Closed even
   await expect(
     secondPage.getByRole("heading", { name: /Closed events to approve/ }),
   ).toBeVisible();
-  await expect(rowOf(secondPage, earlier.title)).toBeVisible();
-  await expect(rowOf(secondPage, later.title)).toBeVisible();
-  await expect(rowOf(secondPage, ownClose.title)).toBeVisible();
+  await expect(boxRow(secondPage, earlier.title)).toBeVisible();
+  await expect(boxRow(secondPage, later.title)).toBeVisible();
+  await expect(boxRow(secondPage, ownClose.title)).toBeVisible();
 });
 
 test("Confirm an approved or reopened event is gone from the Closed events to approve box after the page reloads, and the box is gone when none is left", async ({
@@ -581,7 +583,7 @@ test("Confirm an approved or reopened event is gone from the Closed events to ap
 
   const page = await asMember(browser, owner);
   for (const e of [approved, reopened, waiting]) {
-    await expect(rowOf(page, e.title)).toBeVisible();
+    await expect(boxRow(page, e.title)).toBeVisible();
   }
 
   await getDb()
@@ -590,7 +592,7 @@ test("Confirm an approved or reopened event is gone from the Closed events to ap
     .where(eq(events.id, approved.id));
   await reopen(reopened.id);
   await page.reload();
-  await expect(rowOf(page, waiting.title)).toBeVisible();
+  await expect(boxRow(page, waiting.title)).toBeVisible();
   await expect(MAIN(page).getByText(approved.title)).toHaveCount(0);
   // A reopened event is waiting to be closed again, so it is in that box, once.
   await expect(
