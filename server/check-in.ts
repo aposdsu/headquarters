@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import {
   checkInWindow,
   type CheckInCloses,
@@ -150,35 +150,66 @@ type CheckInRow = {
   offersTypedCode: boolean;
 };
 
+const ROW = {
+  id: events.id,
+  title: events.title,
+  starts: events.startsAt,
+  ends: events.endsAt,
+  checkInOpens: events.checkInOpens,
+  checkInCloses: events.checkInCloses,
+  key: events.checkInKey,
+  latitude: events.checkInLatitude,
+  longitude: events.checkInLongitude,
+  cancelledAt: events.cancelledAt,
+  locations: events.locations,
+  offersTypedCode: events.offersTypedCode,
+};
+
+/**
+ * The events whose code can be typed now: offering it, with check-in open.
+ * In a steady order, so each keeps its own code as others open. Server only.
+ */
+export async function openTypedEvents(
+  db: Database,
+  at = now(),
+): Promise<CheckInRow[]> {
+  if (!(await getCheckInSettings(db)).typed) return [];
+  // Check-in never opens more than 30 minutes before the start, nor after the end.
+  const rows = await db
+    .select(ROW)
+    .from(events)
+    .where(
+      and(
+        eq(events.offersTypedCode, true),
+        isNull(events.cancelledAt),
+        lte(events.startsAt, new Date(at.getTime() + 30 * 60_000)),
+        gte(events.endsAt, at),
+      ),
+    )
+    .orderBy(asc(events.startsAt), asc(events.id));
+  return rows.map(asRow).filter((row) => windowOf(row, at).state === "open");
+}
+
 /** What check-in needs of an event, its secret key included. Server only. */
 export async function checkInRow(
   db: Database,
   eventId: string,
 ): Promise<CheckInRow | null> {
-  const [row] = await db
-    .select({
-      id: events.id,
-      title: events.title,
-      starts: events.startsAt,
-      ends: events.endsAt,
-      checkInOpens: events.checkInOpens,
-      checkInCloses: events.checkInCloses,
-      key: events.checkInKey,
-      latitude: events.checkInLatitude,
-      longitude: events.checkInLongitude,
-      cancelledAt: events.cancelledAt,
-      locations: events.locations,
-      offersTypedCode: events.offersTypedCode,
-    })
-    .from(events)
-    .where(eq(events.id, eventId));
-  return row
-    ? {
-        ...row,
-        checkInOpens: row.checkInOpens as CheckInOpens,
-        checkInCloses: row.checkInCloses as CheckInCloses,
-      }
-    : null;
+  const [row] = await db.select(ROW).from(events).where(eq(events.id, eventId));
+  return row ? asRow(row) : null;
+}
+
+function asRow(
+  row: Omit<CheckInRow, "checkInOpens" | "checkInCloses"> & {
+    checkInOpens: string;
+    checkInCloses: string;
+  },
+): CheckInRow {
+  return {
+    ...row,
+    checkInOpens: row.checkInOpens as CheckInOpens,
+    checkInCloses: row.checkInCloses as CheckInCloses,
+  };
 }
 
 export function windowOf(row: CheckInRow, at = now()): CheckInWindow {

@@ -19,7 +19,7 @@ export async function checkInHere(input: unknown) {
 export async function typeCode(input: unknown) {
   const result = await checkInByCode(getDb(), await getRequestActor(), input);
   // The event page under the sheet now says they're checked in.
-  if (result.ok) refresh();
+  if (result.ok && "id" in result.data) refresh();
   return result;
 }
 

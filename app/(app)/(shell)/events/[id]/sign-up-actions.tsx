@@ -430,7 +430,17 @@ function CheckInWays({
             </h3>
           )}
           <p>Type the code from the organiser&apos;s screen.</p>
-          <TypedCodeForm eventId={id} onDone={onDone} />
+          <TypedCodeForm
+            onResult={(result) => {
+              // The code says which event, which may not be this one.
+              if (result.outcome === "not-signed-up") {
+                toast.error(`You're not signed up for ${result.title}.`);
+              } else if (result.id !== id) {
+                toast.success(`You're checked in to ${result.title}.`);
+              }
+              onDone();
+            }}
+          />
         </div>
       )}
       {photo && (

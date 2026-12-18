@@ -6,22 +6,26 @@ import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { cn, within15s } from "@/lib/utils";
 
-// The code from the organiser's screen, typed by a member who can't scan it.
+// The code from an organiser's screen, typed by a member who can't scan it,
+// on the event page's sheet and on the typed-code page.
 
-const EXPIRED =
-  "That code has expired. Type the one on the organiser's screen now.";
+const LENGTH = 6;
 const REFUSED = {
-  "not-signed-up":
-    "You're not signed up for this event. Ask the organiser to add you to the list.",
-  closed: "Check-in has closed. Ask the organiser to check you in.",
+  expired: "That code has expired. Type the one on the organiser's screen now.",
+  "none-open":
+    "No event has check-in open right now. Check the time on the event page, or ask the organiser.",
 } as const;
 
+type Answer = Extract<Awaited<ReturnType<typeof typeCode>>, { ok: true }>;
+export type TypedResult = Extract<Answer["data"], { id: string }>;
+
 export function TypedCodeForm({
-  eventId,
-  onDone,
+  onResult,
+  autoFocus = false,
 }: {
-  eventId: string;
-  onDone: () => void;
+  /** The event the code was for, and what happened. */
+  onResult: (result: TypedResult) => void;
+  autoFocus?: boolean;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,25 +33,29 @@ export function TypedCodeForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !code.trim()) return;
+    if (busy) return;
+    if (code.trim().length < LENGTH) {
+      return setError("Type all 6 characters of the code.");
+    }
     setBusy(true);
     let answer: Awaited<ReturnType<typeof typeCode>> | null = null;
     try {
-      answer = await within15s(typeCode({ eventId, code }));
+      answer = await within15s(typeCode({ code }));
     } catch {
       answer = null;
     }
     setBusy(false);
+    if (answer && !answer.ok && answer.error === "not-signed-in") {
+      // Signed out while the page was open: sign in and come back.
+      return location.assign("/?next=%2Fcheck-in");
+    }
     if (!answer?.ok) {
       // Placeholder copy, not yet worded by the designer.
       return setError("Couldn't check you in. Try again.");
     }
-    const { outcome } = answer.data;
-    if (outcome === "expired") return setError(EXPIRED);
-    if (outcome === "not-signed-up" || outcome === "closed") {
-      return setError(REFUSED[outcome]);
-    }
-    onDone();
+    const { data } = answer;
+    if (!("id" in data)) return setError(REFUSED[data.outcome]);
+    onResult(data);
   };
 
   return (
@@ -61,16 +69,21 @@ export function TypedCodeForm({
               setCode(e.target.value);
               setError(undefined);
             }}
-            maxLength={6}
+            maxLength={LENGTH}
+            placeholder="6 letters and numbers"
+            autoFocus={autoFocus}
             autoCapitalize="characters"
             autoComplete="off"
             spellCheck={false}
-            className={cn(fieldClass(), "font-mono uppercase")}
+            className={cn(
+              fieldClass(),
+              "font-mono uppercase placeholder:normal-case",
+            )}
           />
         )}
       </Field>
       <Button type="submit" variant="primary" busy={busy}>
-        Check in
+        {busy ? "Checking…" : "Check in"}
       </Button>
     </form>
   );

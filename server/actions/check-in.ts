@@ -9,6 +9,7 @@ import {
   getCheckInSettings,
   NEAR_METERS,
   listCheckIns,
+  openTypedEvents,
   waysIn,
   windowOf,
   type CheckInMethod,
@@ -18,10 +19,11 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import {
   checkPass,
-  checkTypedCode,
+  codeStep,
   makeCode,
-  makeTypedCode,
+  matchTypedCode,
   nextCodeAt,
+  typedCodes,
 } from "../check-in/codes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -34,6 +36,7 @@ import {
   members,
   storedFiles,
 } from "../db/schema.ts";
+import { linkKind } from "../../lib/locations.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadPhotoUrls } from "../members/photos.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -328,28 +331,40 @@ const selfAudit = (summary: string) => (_input: unknown, result: SelfResult) =>
       }
     : null;
 
-/** A member typing the code from the organiser's screen: no location check. */
+/**
+ * A member typing the code from an organiser's screen. The code alone says
+ * which event, among those with check-in open. No location check, so only the
+ * typed code counts here, never what the QR code holds.
+ */
 export const checkInByCode = defineAction({
   name: "check-in.typed",
-  input: z.object({ eventId: z.uuid(), code: z.string().trim().max(20) }),
-  // Anyone who can read the current code off the organiser's screen.
+  input: z.object({ code: z.string().trim().max(20) }),
+  // Anyone who can read a current code off an organiser's screen.
   permission: "any-member",
   feature: FEATURE,
-  run: async ({ tx, actor, input }): Promise<SelfResult> => {
-    const found = await selfCheckIn(tx, actor, input.eventId);
-    const { row, at } = found;
-    if (!found.ways.typed) throw new NotFound("Typing the code");
+  run: async ({
+    tx,
+    actor,
+    input,
+  }): Promise<
+    | { outcome: "none-open" | "expired" }
+    | (SelfResult & { place: string | null })
+  > => {
+    const at = now();
+    const open = await openTypedEvents(tx, at);
+    if (!open.length) return { outcome: "none-open" };
+    const eventId = matchTypedCode(input.code, open, at);
+    if (!eventId) return { outcome: "expired" };
+    const found = await selfCheckIn(tx, actor, eventId);
+    const { row } = found;
     const result = (outcome: SelfOutcome, when?: Date) => ({
       id: row.id,
       title: row.title,
+      place: row.locations.find((l) => !linkKind(l.text))?.text ?? null,
       outcome,
       at: when,
     });
-    if (found.closed) return result("closed", found.closesAt);
     if (found.done) return result("already", found.done);
-    if (!checkTypedCode(input.code, row.id, row.key, at)) {
-      return result("expired");
-    }
     if (!found.signedUp && !found.settings.withoutSignUp) {
       return result("not-signed-up");
     }
@@ -357,7 +372,10 @@ export const checkInByCode = defineAction({
     if (!added.length) return result("already", at);
     return result(found.signedUp ? "checked-in" : "added", at);
   },
-  audit: selfAudit("Checked in to an event with the typed code"),
+  audit: (_input, typed) =>
+    "id" in typed
+      ? selfAudit("Checked in to an event with the typed code")(_input, typed)
+      : null,
 });
 
 /**
@@ -542,7 +560,11 @@ export const checkInScreen = defineRead({
     const path =
       scanning && placed ? `/check-in/${makeCode(row.id, row.key, at)}` : null;
     const typed =
-      open && ways.typed ? makeTypedCode(row.id, row.key, at) : null;
+      open && ways.typed
+        ? (typedCodes(await openTypedEvents(db, at), codeStep(at)).get(
+            row.id,
+          ) ?? null)
+        : null;
     return {
       title: row.title,
       state: window.state,

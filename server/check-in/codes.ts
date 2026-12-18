@@ -93,30 +93,50 @@ export function checkCode(code: string, key: string, at: Date): CodeCheck {
 // leaving out the ones that read alike (0 and O, 1 and I).
 const TYPED = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-export function makeTypedCode(eventId: string, key: string, at: Date): string {
-  return typedForStep(eventId, key, codeStep(at));
+type Coded = { id: string; key: string };
+
+/**
+ * Each event's code to type for a 20-second step. A typed code alone says
+ * which event it's for, so no two events get the same one: whichever comes
+ * later in the list draws again.
+ */
+export function typedCodes(
+  events: readonly Coded[],
+  step: number,
+): Map<string, string> {
+  const codes = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const { id, key } of events) {
+    let code = "";
+    for (let draw = 0; !code || taken.has(code); draw++) {
+      code = [...mac(key, "typed", id, step, draw).subarray(0, 6)]
+        .map((byte) => TYPED[byte % TYPED.length])
+        .join("");
+    }
+    taken.add(code);
+    codes.set(id, code);
+  }
+  return codes;
 }
 
-function typedForStep(eventId: string, key: string, step: number): string {
-  return [...mac(key, "typed", eventId, step).subarray(0, 6)]
-    .map((byte) => TYPED[byte % TYPED.length])
-    .join("");
-}
-
-/** Whether what a member typed is this event's current code, or the one just before it. */
-export function checkTypedCode(
+/** The event whose current code, or the one just before it, a member typed. */
+export function matchTypedCode(
   typed: string,
-  eventId: string,
-  key: string,
+  events: readonly Coded[],
   at: Date,
-): boolean {
+): string | null {
   const given = typed.replace(/\s/g, "").toUpperCase();
   const current = codeStep(at);
   const steps = [current, current + 1];
   if (at.getTime() - current * CODE_STEP_MS < CODE_GRACE_MS) {
     steps.push(current - 1);
   }
-  return steps.some((step) => typedForStep(eventId, key, step) === given);
+  for (const step of steps) {
+    for (const [id, code] of typedCodes(events, step)) {
+      if (code === given) return id;
+    }
+  }
+  return null;
 }
 
 /** A member's pass after scanning a valid code. */
