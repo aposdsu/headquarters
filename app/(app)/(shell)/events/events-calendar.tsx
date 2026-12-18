@@ -1985,35 +1985,38 @@ function SummaryBox({
               {why}
             </p>
           )}
-          {/* Focusable, so it scrolls with the keyboard. */}
-          <ul
+          {/* Focusable, so it scrolls with the keyboard. A region on the list
+              itself would take away its list role. */}
+          <div
             tabIndex={0}
             role="region"
             aria-label={`${title}, ${rows.length}`}
             className="min-h-0 flex-1 overflow-y-auto"
           >
-            {rows.map((e) => (
-              <li
-                key={e.key}
-                className="border-b border-border-muted last:border-b-0"
-              >
-                <Link
-                  href={`/events/${e.eventId}`}
-                  className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+            <ul>
+              {rows.map((e) => (
+                <li
+                  key={e.key}
+                  className="border-b border-border-muted last:border-b-0"
                 >
-                  <span className="mt-1.5 flex">
-                    <Dot entry={e} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className={cn(SMALL, "block text-fg-muted")}>
-                      {e.when.split(", ").slice(0, 2).join(" · ")}
+                  <Link
+                    href={`/events/${e.eventId}`}
+                    className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+                  >
+                    <span className="mt-1.5 flex">
+                      <Dot entry={e} />
                     </span>
-                    <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                    <span className="min-w-0">
+                      <span className={cn(SMALL, "block text-fg-muted")}>
+                        {e.when.split(", ").slice(0, 2).join(" · ")}
+                      </span>
+                      <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         </>
       )}
       <div className="shrink-0 border-t border-border-muted px-4 py-3">
