@@ -301,9 +301,7 @@ export default async function CalendarsPage() {
                             </StatusLabel>
                           )}
                         </span>
-                        <span
-                          className={cn("block text-fg-muted", TYPE.small)}
-                        >
+                        <span className={cn("block text-fg-muted", TYPE.small)}>
                           {c.googleName ?? c.name} in Google · {whoCanSee(c)}
                           {c.readAt &&
                             (c.readFailedAt
