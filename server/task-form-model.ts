@@ -47,11 +47,7 @@ export type Answer = string | string[];
 /** A member's answers, by question id. */
 export type Answers = Record<string, Answer>;
 
-/**
- * How a question's options and help text are stored in its one jsonb column.
- * Choices are the ones a member picks from; a choice's own fields leave room
- * for where it sends the member next.
- */
+/** How a question's help text and choices are stored in its one jsonb column. */
 export type StoredOptions = {
   help?: string;
   choices?: { label: string }[];

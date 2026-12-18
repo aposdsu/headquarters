@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import { audienceReader, reachedMembers, rowsReaching } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
@@ -534,6 +534,18 @@ export async function getTaskForm(
       ...readOptions(r.options),
     })),
   };
+}
+
+/** How many members have sent a task's form. */
+export async function countSubmissions(
+  db: Database,
+  taskId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(taskSubmissions)
+    .where(eq(taskSubmissions.taskId, taskId));
+  return row?.n ?? 0;
 }
 
 export type OwnSubmission = {
