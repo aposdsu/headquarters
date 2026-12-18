@@ -765,8 +765,6 @@ test("Confirm editing a scheduled announcement from its row keeps it scheduled w
   await click(
     page.getByRole("button", { name: /^(Schedule for|Save changes)/ }),
   );
-  // Leaving before the toast cuts the save off: the page reports it only once
-  // the Server Action has finished.
   await expect(said(page, /^Scheduled for /)).toBeVisible();
   await page.goto("/announcements/manage");
   await click(tab(page, /^Scheduled\s*1$/));
