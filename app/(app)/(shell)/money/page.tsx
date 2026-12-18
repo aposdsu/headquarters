@@ -169,6 +169,7 @@ export default async function MoneyPage({ searchParams }: Props) {
     initials: r.initials,
     detail: r.status ?? "",
     owedCents: r.owedCents,
+    charges: r.charges,
   }));
   return (
     <Page

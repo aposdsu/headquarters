@@ -1,7 +1,12 @@
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { getWhatIOwe, historyStart, treasurerName } from "@/server/dues";
+import {
+  getWhatIOwe,
+  historyStart,
+  treasurerName,
+  unpaid,
+} from "@/server/dues";
 import { requireFeature } from "@/server/features/page";
 import { getRequestActor } from "@/server/request";
 import { termForToday } from "@/server/terms";
@@ -30,20 +35,25 @@ export default async function WhatIOwePage() {
   ]);
   const today = chapterToday(settings.timeZone);
   const owes = account.owedCents > 0;
+  const lateFee = unpaid(account).some((c) => c.kind === "late-fee");
 
   return (
     <Page title="What I owe" width="list">
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_296px] lg:gap-x-6">
         <div className="flex min-w-0 flex-col">
           <ToPayBox account={account} today={today} />
-          {owes && <HowToPayLine treasurer={treasurer} />}
+          {owes && <HowToPayLine treasurer={treasurer} lateFee={lateFee} />}
           <div className="mt-4 md:mt-6">
             <HistoryBox account={account} from={from} />
           </div>
         </div>
         {owes && (
           <div className="hidden lg:block">
-            <HowToPay owedCents={account.owedCents} treasurer={treasurer} />
+            <HowToPay
+              owedCents={account.owedCents}
+              treasurer={treasurer}
+              lateFee={lateFee}
+            />
           </div>
         )}
       </div>
