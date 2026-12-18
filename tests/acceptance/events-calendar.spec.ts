@@ -11,7 +11,7 @@ import {
   makeMember as makeGoogleMember,
   setGoogle,
 } from "./calendar-helpers";
-import { makeAccountType } from "./roster-helpers";
+import { makeAccountType, tag } from "./roster-helpers";
 import {
   MONTH,
   asNewMember,
@@ -510,7 +510,9 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
     calendar,
     starts: `${MONTH}-15T14:00`,
     ends: `${MONTH}-15T16:00`,
-    whoCanSignUp: { accountTypeIds: [(await makeAccountType("Other")).id] },
+    whoCanSignUp: {
+      accountTypeIds: [(await makeAccountType(`Other ${tag()}`)).id],
+    },
   });
   const { context, page } = await asNewMember(browser, "Popover");
   try {

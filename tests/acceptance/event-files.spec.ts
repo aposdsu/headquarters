@@ -518,11 +518,11 @@ test("Confirm removing a saved file from the form asks first, and Cancel keeps i
   await expect(remove).toBeVisible();
 
   await click(remove);
-  await click(
-    page
-      .getByRole("dialog", { name: "Remove Flyer.pdf?" })
-      .getByRole("button", { name: "Remove file" }),
-  );
+  const again = page.getByRole("dialog", { name: "Remove Flyer.pdf?" });
+  await click(again.getByRole("button", { name: "Remove file" }));
+  // The modal dialog hides the page behind it, so wait for it to close
+  // (the delete finished) before leaving the page.
+  await expect(again).toBeHidden();
   await expect(remove).toHaveCount(0);
   await page.goto(`/events/${o.eventId}`);
   await expect(MAIN(page).getByText("No files yet.")).toBeVisible();
@@ -592,6 +592,9 @@ test("Confirm the organiser removes an uploaded file after the confirmation, and
   await expect(confirm.getByText("It's deleted for everyone.")).toBeVisible();
   await shot(page, testInfo, "remove-confirmation");
   await click(confirm.getByRole("button", { name: "Remove file" }));
+  // The modal dialog hides the page behind it, so wait for it to close
+  // (the delete finished) before checking the link or fetching its address.
+  await expect(confirm).toBeHidden();
   await expect(
     MAIN(page).getByRole("link", { name: /Flyer\.pdf/ }),
   ).toHaveCount(0);
