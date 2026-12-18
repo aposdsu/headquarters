@@ -3,7 +3,7 @@
 //   - POST https://oauth2.googleapis.com/token (refresh_token grant): answers
 //     the access token `access-<refresh token>`, so a call shows whose it was.
 //   - POST   /calendar/v3/calendars                       {summary} -> a calendar
-//   - DELETE /calendar/v3/calendars/{id}
+//   - DELETE /calendar/v3/calendars/{id}; PATCH or PUT with {summary} renames it
 //   - POST   /calendar/v3/calendars/{id}/acl              {role, scope}; the default scope's rule
 //                                                         has the id "default"
 //   - DELETE /calendar/v3/calendars/{id}/acl/{ruleId}
@@ -139,6 +139,8 @@ export function createFakeCalendarApi() {
         calendars.delete(calendar.id);
         return new Response(null, { status: 204 });
       }
+      if ((method === "PATCH" || method === "PUT") && body?.summary)
+        calendar.summary = String(body.summary);
       return json(200, { id: calendar.id, summary: calendar.summary });
     }
     if (part === "acl") {
