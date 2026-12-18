@@ -210,7 +210,7 @@ function spokenBefore(e: ViewEntry) {
 function spokenAfter(e: ViewEntry) {
   const words = [
     e.signedUp ? ", signed up" : "",
-    e.clash ? ", clashes with your calendar" : "",
+    e.clash ? ". Clashes with your calendar" : "",
   ].join("");
   return words ? <Spoken>{words}</Spoken> : null;
 }
