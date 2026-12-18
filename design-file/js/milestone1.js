@@ -154,9 +154,12 @@
   };
 
   // The page "Choose them" opens: three selects, the President optional (DESIGN.md › Setup checklist, the steps table). Pass st.inSetup for the setup-time Admin menu.
+  // st.none: no group has a position yet, so the flash stands in for the form (the page opened by its address)
   S.setupExec = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
+    if (st.none) return { nav: 'setup', back: 'Set up APO HQ', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' +
+      U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' }) };
     var form = '<div class="form">' + U.field({ label: 'Executive board', hint: 'Members holding a position in this group are officers.', inp: { value: 'Executive Board', select: true } }) +
       U.field({ label: 'Treasurer', hint: 'This position manages dues and fees.', inp: { value: 'Treasurer', select: true } }) +
       U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: 'Not chosen', select: true } }) + '</div>';
