@@ -805,6 +805,53 @@ describe(
       expect(await added(kept)).toHaveLength(2);
     });
 
+    it("Confirm removing the part of a linked set that was approved last does not tell a member again about the set's linked credit they already held", async () => {
+      const w = await world();
+      await w.insert(w.s.featureSwitches, {
+        name: "linked-events",
+        state: "everyone",
+      });
+      await w.clearSwitches();
+      const kept = await w.member();
+      const ids: string[] = [];
+      for (const hours of ["1h", "2h", "3h"]) {
+        ids.push(
+          await w.create({
+            attendCredit: [{ requirementId: w.service, credit: hours }],
+          }),
+        );
+      }
+      const linked = await w.events.linkEvents(w.db, w.as(w.organiser), {
+        eventIds: ids,
+        name: "Beach weekend",
+      });
+      expect(linked.ok, JSON.stringify(linked)).toBe(true);
+      w.clock.pinClock(w.at("2027-03-02T20:00"));
+      for (const id of ids) {
+        await w.signUp(id, kept);
+        await w.decide(w.organiser, id, [[kept, "approved"]]);
+      }
+      for (const id of ids) await w.close(w.organiser, id);
+      await w.deliver();
+      const added = async () =>
+        ofKind(await w.notificationsOf(kept), "credit-added");
+      expect(await added(), "once the set is complete").toHaveLength(1);
+
+      w.clock.pinClock(w.at("2027-03-03T09:00"));
+      const deleted = await w.events.deleteEvent(w.db, w.as(w.organiser), {
+        id: ids[2],
+        applyTo: "this",
+      });
+      expect(deleted.ok, JSON.stringify(deleted)).toBe(true);
+      await w.deliver();
+
+      expect(await added(), "after the last part is deleted").toHaveLength(1);
+      const held = (await w.db.select().from(w.s.credits)).filter(
+        (c: any) => c.memberId === kept.id && c.source === "linked",
+      );
+      expect(held).toHaveLength(2);
+    });
+
     it("Confirm credit added or removed by hand tells the member who it is for, once", async () => {
       const w = await world();
       const officer = await w.granted("add-credit-by-hand", "Priya Raman");
