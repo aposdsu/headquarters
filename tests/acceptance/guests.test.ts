@@ -28,18 +28,27 @@
 //                                guests whose answer isn't "no"; `signedUpIds` and `signUps`
 //                                stay members only
 //   server/google/calendar-sync.ts  googleCalendarHandlers() carries a "google-event-attendees"
-//                                kind (payload { eventId } only) that writes the event as the
-//                                ordinary event sync does. Every write of an event to Google
-//                                (the "google-event" kind, this one and the daily check) sends
-//                                the guests that have an email as `attendees` ({ email,
-//                                displayName: the name, responseStatus: needsAction | accepted |
-//                                declined | tentative from the answer }) and asks for
-//                                sendUpdates=all, so a guest is emailed Google's invitation
-//                                when they first appear on a write. Adding a guest with an
-//                                email, removing one that has an email and changing the answer
-//                                of one that has an email each queue one such row; nothing
+//                                kind that writes the event as the ordinary event sync does.
+//                                Every write of an event to Google (the "google-event" kind,
+//                                this one and the daily check) sends the guests that have an
+//                                email as `attendees` ({ email, displayName: the name,
+//                                responseStatus: needsAction | accepted | declined | tentative })
+//                                and asks for sendUpdates=all, so a guest is emailed Google's
+//                                invitation when they first appear on a write. Adding a guest
+//                                with an email, removing one that has an email and changing the
+//                                answer of one that has an email each queue one such row; nothing
 //                                about a guest with no email reaches Google, so those queue
-//                                none.
+//                                none. The row's payload is { eventId } for an add and a removal,
+//                                and { eventId, guestId } (the guest whose answer changed) for an
+//                                answer change.
+//
+//   A guest's answer in Google is their real answer (they answer the invitation there, and HQ
+//   does not read answers back), so a write never overwrites one. Before it writes, the sync
+//   reads Google's current copy of the event (nothing to keep when it isn't there), and for a
+//   guest with an email who is already an attendee on that copy it sends the `responseStatus`
+//   Google holds. HQ's own answer goes out for a guest who is new on Google's copy, and for the
+//   guest whose answer an organiser just changed in HQ (the row's `guestId`), as accepted,
+//   tentative, declined or needsAction.
 //
 // Closing an event is not built yet, so what stops a guest earning credit is tested
 // where it can be: a guest is never a member, never on the lists closing reads
@@ -261,6 +270,14 @@ async function world({ guestsOn = true } = {}) {
   const googleId = hyphenless(eventId);
   const onGoogle = () => api.find(googleId)?.event as Row | undefined;
   const attendees = () => (onGoogle()?.attendees ?? []) as Row[];
+  /** Each attendee's answer on Google's copy, by lower-case address. */
+  const statuses = () =>
+    Object.fromEntries(
+      attendees().map((a) => [String(a.email).toLowerCase(), a.responseStatus]),
+    );
+  /** A guest answers the invitation in Google; HQ is not told. */
+  const answersInGoogle = (email: string, status: string) =>
+    api.guestAnswers(googleId, email, status);
   const writes = () =>
     api
       .changes()
@@ -308,6 +325,8 @@ async function world({ guestsOn = true } = {}) {
     googleId,
     onGoogle,
     attendees,
+    statuses,
+    answersInGoogle,
     writes,
   };
 }
@@ -760,8 +779,12 @@ describe("Guests in Google", () => {
     for (const [value, status] of expected) {
       const r = await w.answer(w.organiser, sam.id, value);
       expect(r.ok, messages(r)).toBe(true);
-      const rows = await w.attendeeRows();
-      expect(rows.filter((row) => !row.doneAt)).toHaveLength(1);
+      const pending = (await w.attendeeRows()).filter((row) => !row.doneAt);
+      expect(pending).toHaveLength(1);
+      expect(pending[0].payload).toEqual({
+        eventId: w.eventId,
+        guestId: sam.id,
+      });
       await w.deliver();
       expect(w.attendees(), value).toEqual([
         expect.objectContaining({
@@ -782,7 +805,9 @@ describe("Guests in Google", () => {
     const sam = await w.guestNamed("Sam Rivera");
     const alex = await w.guestNamed("Alex Chen");
     await w.remove(w.organiser, sam.id);
-    expect((await w.attendeeRows()).filter((r) => !r.doneAt)).toHaveLength(1);
+    const pending = (await w.attendeeRows()).filter((r) => !r.doneAt);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].payload).toEqual({ eventId: w.eventId });
     await w.deliver();
     expect(w.attendees().map((a) => a.email)).toEqual(["alex@example.com"]);
 
@@ -829,6 +854,188 @@ describe("Guests in Google", () => {
     await w.sweep();
     expect(w.onGoogle()!.summary).toBe("Beach cleanup, moved");
     expect(w.attendees().map((a) => a.email)).toEqual(["sam@example.com"]);
+  });
+});
+
+describe("Guests' own answers in Google", () => {
+  const SAM = "sam@example.com";
+  const ALEX = "alex@example.com";
+  const JO = "jo@example.com";
+  const THREE: [string, string][] = [
+    ["Sam Rivera", SAM],
+    ["Alex Chen", ALEX],
+    ["Jo Park", JO],
+  ];
+
+  /** Sam and Alex are guests with an address, on Google's copy, not yet answered. */
+  async function invited(w: World) {
+    await w.add(w.organiser, { name: "Sam Rivera", email: SAM });
+    await w.add(w.organiser, { name: "Alex Chen", email: ALEX });
+    await w.deliver();
+    expect(w.statuses()).toEqual({
+      [SAM]: "needsAction",
+      [ALEX]: "needsAction",
+    });
+  }
+
+  it("Confirm a guest who accepted in Google is still accepted on Google after another guest is added, and the new guest goes out as needsAction", async () => {
+    const w = await world();
+    await w.add(w.organiser, { name: "Sam Rivera", email: SAM });
+    await w.deliver();
+    w.answersInGoogle(SAM, "accepted");
+
+    const added = await w.add(w.organiser, { name: "Alex Chen", email: ALEX });
+    expect(added.ok, messages(added)).toBe(true);
+    await w.deliver();
+    expect(w.statuses()).toEqual({ [SAM]: "accepted", [ALEX]: "needsAction" });
+
+    // What HQ sent, not only what Google kept.
+    const writes = w.writes();
+    const last = writes[writes.length - 1]!;
+    expect(last.query.sendUpdates).toBe("all");
+    expect(last.body!.attendees).toHaveLength(2);
+    expect(last.body!.attendees).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ email: SAM, responseStatus: "accepted" }),
+        expect.objectContaining({ email: ALEX, responseStatus: "needsAction" }),
+      ]),
+    );
+  });
+
+  it("Confirm a guest who accepted in Google is still accepted on Google after another guest is removed", async () => {
+    const w = await world();
+    await invited(w);
+    w.answersInGoogle(SAM, "accepted");
+
+    await w.remove(w.organiser, (await w.guestNamed("Alex Chen")).id);
+    await w.deliver();
+    expect(w.statuses()).toEqual({ [SAM]: "accepted" });
+  });
+
+  it("Confirm a guest who accepted in Google is still accepted on Google after an ordinary edit of the event rewrites it, even when HQ holds a different answer for them", async () => {
+    const w = await world();
+    await invited(w);
+    // HQ's own answer for Sam is Maybe; then Sam accepts in Google, where HQ can't see it.
+    await w.answer(w.organiser, (await w.guestNamed("Sam Rivera")).id, "maybe");
+    await w.deliver();
+    expect(w.statuses()[SAM]).toBe("tentative");
+    w.answersInGoogle(SAM, "accepted");
+
+    const renamed = await w.evActions.updateEvent(
+      w.db,
+      { memberId: w.creator.id },
+      { ...w.eventInput({ title: "Beach cleanup, moved" }), id: w.eventId },
+    );
+    expect(renamed.ok, messages(renamed)).toBe(true);
+    await w.deliver();
+    expect(w.onGoogle()!.summary).toBe("Beach cleanup, moved");
+    expect(w.statuses()).toEqual({ [SAM]: "accepted", [ALEX]: "needsAction" });
+  });
+
+  it("Confirm a guest who accepted in Google is still accepted on Google after the daily check puts back a change made in Google", async () => {
+    const w = await world();
+    await invited(w);
+    w.answersInGoogle(SAM, "accepted");
+
+    w.api.edit(w.googleId, { summary: "Changed in Google" });
+    await w.sweep();
+    expect(w.onGoogle()!.summary).toBe("Beach cleanup");
+    expect(w.statuses()).toEqual({ [SAM]: "accepted", [ALEX]: "needsAction" });
+  });
+
+  it("Confirm every answer a guest can give in Google is kept, declined and tentative as well as accepted, while guests who haven't answered, old and new, go out as needsAction", async () => {
+    const w = await world();
+    for (const [name, email] of THREE) {
+      await w.add(w.organiser, { name, email });
+    }
+    await w.deliver();
+    w.answersInGoogle(SAM, "declined");
+    w.answersInGoogle(ALEX, "tentative");
+
+    await w.add(w.organiser, { name: "Kim Lee", email: "kim@example.com" });
+    await w.deliver();
+    expect(w.statuses()).toEqual({
+      [SAM]: "declined",
+      [ALEX]: "tentative",
+      [JO]: "needsAction",
+      "kim@example.com": "needsAction",
+    });
+  });
+
+  it("Confirm an organiser changing one guest's answer in HQ reaches Google for that guest only, queued with that guest's id, while the other guest's answer in Google stays", async () => {
+    const w = await world();
+    await invited(w);
+    // HQ holds Going for Alex; Alex then declines in Google, where HQ can't see it.
+    await w.answer(w.organiser, (await w.guestNamed("Alex Chen")).id, "yes");
+    await w.deliver();
+    expect(w.statuses()[ALEX]).toBe("accepted");
+    w.answersInGoogle(ALEX, "declined");
+
+    const sam = await w.guestNamed("Sam Rivera");
+    const r = await w.answer(w.organiser, sam.id, "maybe");
+    expect(r.ok, messages(r)).toBe(true);
+    const pending = (await w.attendeeRows()).filter((row) => !row.doneAt);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].payload).toEqual({ eventId: w.eventId, guestId: sam.id });
+
+    await w.deliver();
+    expect(w.statuses()).toEqual({ [SAM]: "tentative", [ALEX]: "declined" });
+  });
+
+  it("Confirm answers changed in HQ for two guests before anything is delivered both reach Google, the latest answer each, and a third guest's answer in Google stays", async () => {
+    const w = await world();
+    for (const [name, email] of THREE) {
+      await w.add(w.organiser, { name, email });
+    }
+    await w.deliver();
+    w.answersInGoogle(JO, "accepted");
+
+    const sam = await w.guestNamed("Sam Rivera");
+    const alex = await w.guestNamed("Alex Chen");
+    await w.answer(w.organiser, sam.id, "yes");
+    await w.answer(w.organiser, alex.id, "no");
+    await w.answer(w.organiser, sam.id, "maybe");
+    await w.deliver();
+    expect(w.statuses()).toEqual({
+      [SAM]: "tentative",
+      [ALEX]: "declined",
+      [JO]: "accepted",
+    });
+    for (const row of await w.attendeeRows()) expect(row.doneAt).not.toBeNull();
+  });
+
+  it("Confirm an answer queued for a guest who is removed before it is delivered doesn't stick the outbox, and the others keep their answers in Google", async () => {
+    const w = await world();
+    await invited(w);
+    w.answersInGoogle(ALEX, "accepted");
+
+    const sam = await w.guestNamed("Sam Rivera");
+    await w.answer(w.organiser, sam.id, "yes");
+    await w.remove(w.organiser, sam.id);
+    await w.deliver();
+    for (const row of await w.attendeeRows()) expect(row.doneAt).not.toBeNull();
+    expect(w.statuses()).toEqual({ [ALEX]: "accepted" });
+  });
+
+  it("Confirm a guest's answer in Google is kept when Google holds their address in a different case than HQ does", async () => {
+    const w = await world();
+    await w.add(w.organiser, { name: "Sam Rivera", email: SAM });
+    await w.deliver();
+    // Google keeps the address as the guest's account spells it.
+    w.api.edit(w.googleId, {
+      attendees: [
+        {
+          ...w.attendees()[0],
+          email: "Sam@Example.com",
+          responseStatus: "accepted",
+        },
+      ],
+    });
+
+    await w.add(w.organiser, { name: "Alex Chen", email: ALEX });
+    await w.deliver();
+    expect(w.attendees()).toHaveLength(2);
+    expect(w.statuses()).toEqual({ [SAM]: "accepted", [ALEX]: "needsAction" });
   });
 });
 
