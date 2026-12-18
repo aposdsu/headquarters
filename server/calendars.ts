@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
+import type { AudienceRow } from "./audience.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { calendars, eventCredits, events, requirements } from "./db/schema.ts";
+import {
+  calendarAudiences,
+  calendars,
+  eventCredits,
+  events,
+  requirements,
+} from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import { queueEventCopies } from "./google/member-copies.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
@@ -14,6 +22,7 @@ import { queueSideEffect } from "./jobs/outbox.ts";
 export const CALENDAR_KIND = "google-calendar";
 export const CALENDAR_NAME_KIND = "google-calendar-name";
 export const CALENDAR_DELETE_KIND = "google-calendar-delete";
+export const CALENDAR_SHARING_KIND = "google-calendar-sharing";
 export const EVENT_KIND = "google-event";
 
 /** Whether HQ keeps Google's calendars in step. It's chapter-wide. */
@@ -34,6 +43,21 @@ export async function queueCalendarCreate(
   return queueSideEffect(tx, {
     key: `${CALENDAR_KIND}:${calendarId}${again ? `:${again}` : ""}`,
     kind: CALENDAR_KIND,
+    payload: { calendarId },
+  });
+}
+
+/**
+ * Queues making the Google calendar public or private to match who can see
+ * it in HQ: public for everyone in the chapter, private for anything less.
+ */
+export async function queueCalendarSharing(
+  tx: Database,
+  calendarId: string,
+): Promise<void> {
+  await queueSideEffect(tx, {
+    key: `${CALENDAR_SHARING_KIND}:${calendarId}:${randomUUID()}`,
+    kind: CALENDAR_SHARING_KIND,
     payload: { calendarId },
   });
 }
@@ -126,6 +150,61 @@ export async function eventCalendar(
   return main?.calendar ?? null;
 }
 
+/** Who can see a calendar: its audience rows, or everyone in the chapter with none. */
+export type CalendarAudience = "everyone" | AudienceRow[];
+
+/** Every calendar's audience rows, by calendar. A calendar for everyone has none. */
+export async function loadCalendarAudiences(
+  db: Database,
+): Promise<Map<string, AudienceRow[]>> {
+  const found = new Map<string, AudienceRow[]>();
+  for (const { calendarId, ...row } of await db
+    .select({
+      calendarId: calendarAudiences.calendarId,
+      accountTypeId: calendarAudiences.accountTypeId,
+      groupId: calendarAudiences.groupId,
+      positionId: calendarAudiences.positionId,
+      memberId: calendarAudiences.memberId,
+    })
+    .from(calendarAudiences)) {
+    found.set(calendarId, [...(found.get(calendarId) ?? []), row]);
+  }
+  return found;
+}
+
+/** Who can see one calendar, from the loaded rows. */
+export function whoCanSeeCalendar(
+  rows: Map<string, AudienceRow[]>,
+  calendarId: string | null,
+): CalendarAudience {
+  return (calendarId && rows.get(calendarId)) || "everyone";
+}
+
+/** The calendar an event is on, in `eventsWithCalendar`: its own pick, or its main requirement's. */
+export const calendarOfEvent = sql<
+  string | null
+>`coalesce(${events.calendarId}, ${calendars.id})`;
+
+/** Each event with the calendar it's on, to narrow with `.where`. */
+export function eventsWithCalendar(db: Database) {
+  return db
+    .select({ eventId: events.id, calendarId: calendarOfEvent })
+    .from(events)
+    .leftJoin(
+      eventCredits,
+      and(
+        eq(eventCredits.eventId, events.id),
+        eq(eventCredits.kind, "attending"),
+        eq(eventCredits.position, 0),
+      ),
+    )
+    .leftJoin(
+      calendars,
+      eq(calendars.requirementId, eventCredits.requirementId),
+    )
+    .$dynamic();
+}
+
 export type CalendarSummary = {
   id: string;
   name: string;
@@ -133,6 +212,9 @@ export type CalendarSummary = {
   requirementId: string | null;
   /** Google's id for it, once the outbox has made it there. */
   googleId: string | null;
+  audience: CalendarAudience;
+  /** Events on it that haven't started yet, cancelled ones left out. */
+  upcomingEvents: number;
 };
 
 const summary = {
@@ -143,15 +225,28 @@ const summary = {
   googleId: calendars.googleCalendarId,
 };
 
-/** Every chapter calendar, requirements' first, then the others, by name. */
+/**
+ * Every chapter calendar, requirements' first, then the others, by name,
+ * with who can see each and how many events it has coming up.
+ */
 export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
+  // One after another: inside a transaction they share one connection.
   const rows = await db
     .select(summary)
     .from(calendars)
     .orderBy(asc(calendars.name));
+  const audiences = await loadCalendarAudiences(db);
+  const upcoming = await eventsWithCalendar(db).where(
+    and(gte(events.startsAt, now()), isNull(events.cancelledAt)),
+  );
+  const listed = rows.map((c) => ({
+    ...c,
+    audience: whoCanSeeCalendar(audiences, c.id),
+    upcomingEvents: upcoming.filter((e) => e.calendarId === c.id).length,
+  }));
   return [
-    ...rows.filter((c) => c.requirementId),
-    ...rows.filter((c) => !c.requirementId),
+    ...listed.filter((c) => c.requirementId),
+    ...listed.filter((c) => !c.requirementId),
   ];
 }
 
@@ -159,12 +254,16 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
 export async function getCalendar(
   db: Database,
   id: string,
-): Promise<CalendarSummary | null> {
+): Promise<Omit<CalendarSummary, "upcomingEvents"> | null> {
   const [found] = await db
     .select(summary)
     .from(calendars)
     .where(eq(calendars.id, id));
-  return found ?? null;
+  if (!found) return null;
+  return {
+    ...found,
+    audience: whoCanSeeCalendar(await loadCalendarAudiences(db), id),
+  };
 }
 
 /** The colors of the calendars that aren't a requirement's. */

@@ -2,6 +2,7 @@ import { NoPermission, SettingsList } from "./frame";
 import { loadSettingsGroups } from "./groups";
 import AccountPage from "./account/page";
 import AccountTypesPage from "./chapter/account-types/page";
+import CalendarsPage from "./chapter/calendars/page";
 import CheckInSettingsPage from "./chapter/check-in/page";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
@@ -24,6 +25,7 @@ const PAGES = {
   terms: TermsPage,
   "profile-fields": ProfileFieldsPage,
   "check-in": CheckInSettingsPage,
+  calendars: CalendarsPage,
 };
 
 // Phones list the groups; tablet and desktop open the first one beside the

@@ -1,6 +1,7 @@
 import { getAccountSettings } from "@/server/account-settings";
 import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
+import { listCalendars } from "@/server/calendars";
 import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -32,6 +33,7 @@ export type SettingsGroup = {
     | "account-types"
     | "profile-fields"
     | "check-in"
+    | "calendars"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -48,6 +50,7 @@ export type SettingsGroup = {
     | "users"
     | "id-card"
     | "qr-code"
+    | "calendar-days"
     | "link-2";
   summary: string;
   /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
@@ -197,6 +200,17 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
         ? named.join(", ").replace(/^./, (c) => c.toUpperCase())
         : // Placeholder copy, not yet worded by the designer.
           "Turned off",
+    });
+  }
+  if (on("month-calendar") && can(access, "manage-calendars")) {
+    const calendars = await listCalendars(db);
+    groups.push({
+      slug: "calendars",
+      section: "Chapter",
+      label: "Calendars",
+      href: "/settings/chapter/calendars",
+      icon: "calendar-days",
+      summary: plural(calendars.length, "calendar"),
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

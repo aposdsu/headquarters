@@ -5,6 +5,7 @@ import {
   CALENDAR_DELETE_KIND,
   CALENDAR_KIND,
   CALENDAR_NAME_KIND,
+  CALENDAR_SHARING_KIND,
   EVENT_KIND,
   eventCalendar,
   googleCalendarsOn,
@@ -14,7 +15,12 @@ import {
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { calendars, events, googleEventCopies } from "../db/schema.ts";
+import {
+  calendarAudiences,
+  calendars,
+  events,
+  googleEventCopies,
+} from "../db/schema.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 import type { QStashClient } from "../jobs/qstash.ts";
 import {
@@ -106,8 +112,22 @@ async function readCalendar(db: Database, id: string) {
   return calendar;
 }
 
+/** Whether everyone in the chapter can see the calendar: it has no audience rows. */
+async function forEveryone(db: Database, id: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: calendarAudiences.id })
+    .from(calendarAudiences)
+    .where(eq(calendarAudiences.calendarId, id))
+    .limit(1);
+  return !row;
+}
+
+/** Anyone can see it, so its events' public links work outside the chapter. */
+const PUBLIC_RULE = { role: "reader", scope: { type: "default" } };
+
 /**
- * Makes the calendar in Google, public, and records Google's id. Only this
+ * Makes the calendar in Google, public when it's for everyone in the
+ * chapter, and records Google's id. Only this
  * kind of row makes calendars, one row per calendar, so a calendar is never
  * made twice.
  */
@@ -135,14 +155,14 @@ function createCalendar(deps: Deps): Handler {
     const googleCalendarId = (await readCalendar(db, calendarId))
       ?.googleCalendarId;
     if (!googleCalendarId) return;
-    // Anyone can see it, so its events' public links work outside the
-    // chapter.
-    await step("public", async () => {
-      await request(db, deps, calendarUrl(googleCalendarId, "/acl"), Made, {
-        method: "POST",
-        body: { role: "reader", scope: { type: "default" } },
+    if (await forEveryone(db, calendarId)) {
+      await step("public", async () => {
+        await request(db, deps, calendarUrl(googleCalendarId, "/acl"), Made, {
+          method: "POST",
+          body: PUBLIC_RULE,
+        });
       });
-    });
+    }
     // Its events go in now: their own rows ran before it existed and wait
     // for a later delivery.
     for (const eventId of await eventsBelongingOn(db, calendarId)) {
@@ -179,6 +199,36 @@ function renameCalendar(deps: Deps): Handler {
       method: "PATCH",
       body: { summary: calendar.name },
     });
+  };
+}
+
+/**
+ * Makes the Google calendar public or private to match who can see it in
+ * HQ now. Its events follow the calendar, so their public links stop or
+ * start working with it.
+ */
+function shareCalendar(deps: Deps): Handler {
+  return async ({ payload, db }) => {
+    const { calendarId } = CalendarPayload.parse(payload);
+    const calendar = await readCalendar(db, calendarId);
+    // Not made yet, it's made public or private as it is then.
+    if (!calendar?.googleCalendarId) return;
+    if (await forEveryone(db, calendarId)) {
+      await request(
+        db,
+        deps,
+        calendarUrl(calendar.googleCalendarId, "/acl"),
+        Made,
+        { method: "POST", body: PUBLIC_RULE },
+      );
+    } else {
+      // Google names the rule for "anyone" after its scope.
+      await remove(
+        db,
+        deps,
+        calendarUrl(calendar.googleCalendarId, "/acl/default"),
+      );
+    }
   };
 }
 
@@ -420,6 +470,7 @@ export function googleCalendarHandlers(deps: Deps = {}): Handlers {
   return {
     [CALENDAR_KIND]: createCalendar(deps),
     [CALENDAR_NAME_KIND]: renameCalendar(deps),
+    [CALENDAR_SHARING_KIND]: shareCalendar(deps),
     [CALENDAR_DELETE_KIND]: deleteCalendar(deps),
     [EVENT_KIND]: async ({ payload, step, db }) => {
       const { eventId } = EventPayload.parse(payload);
