@@ -875,7 +875,8 @@ async function tellLinkedCreditGiven(
     await tellCreditChanged(tx, {
       key: `linked:${linkId}:${last.closeApprovedAt!.toISOString()}`,
       memberId,
-      actorId: last.closeApprovedByMemberId,
+      // A close that needed no approval was approved by its closer.
+      actorId: last.closeApprovedByMemberId ?? last.closedByMemberId,
       verb: "added",
       amounts,
       why: set?.name ?? last.title,
