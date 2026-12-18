@@ -200,8 +200,8 @@ export const FEATURES = [
     covers:
       "Creating and editing chapter events, each event's page, and volunteering to chair",
     // The Events page itself is always there; the pages under it are this
-    // feature's.
-    paths: ["/events/*"],
+    // feature's, and so is its Settings group.
+    paths: ["/events/*", "/settings/chapter/events"],
   },
   {
     name: "check-in",

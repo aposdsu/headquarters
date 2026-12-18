@@ -196,3 +196,14 @@ export const removeField = async (input: unknown) =>
 export async function saveCheckIn(input: unknown) {
   return saveCheckInSettings(getDb(), await getRequestActor(), input);
 }
+
+/** Saves the chapter's rules for events: chairs editing, and late cancels. */
+export async function saveEventSettings(input: {
+  chairsCanEditEvents: boolean;
+  cancelAfterStart: boolean;
+}) {
+  return run(changeChapterSettings, {
+    chairsCanEditEvents: input.chairsCanEditEvents,
+    cancelAfterStart: input.cancelAfterStart,
+  });
+}
