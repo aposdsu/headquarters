@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { pinClock, unpinClock } from "@/server/clock.ts";
-import { eventLinks, events, groups, members } from "@/server/db/schema.ts";
+import {
+  chapterSettings,
+  eventLinks,
+  events,
+  groups,
+  members,
+} from "@/server/db/schema.ts";
 import { getLinkedSet } from "@/server/linked-events.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
@@ -18,6 +24,10 @@ let hidden: string;
 beforeAll(async () => {
   t = await createTestDb();
   pinClock(new Date("2027-03-01T20:00:00Z"));
+  // The organiser edits their own events through the chapter's setting.
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "chairsCanEditEvents", value: "true" });
   [{ id: organiser }, { id: member }] = await t.db
     .insert(members)
     .values([

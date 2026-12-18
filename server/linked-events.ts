@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { amountWords } from "../lib/closing-words.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
@@ -10,8 +10,9 @@ import {
   events,
   requirements,
 } from "./db/schema.ts";
+import { eventsWithCalendar } from "./calendars.ts";
 import { canEditEvent, canSeeEvent, getEvent } from "./events.ts";
-import { can, type Access } from "./permissions/check.ts";
+import type { Access } from "./permissions/check.ts";
 import type { Kind } from "./requirements.ts";
 
 // Reads for linked events: the parts of an event's set, for the event form
@@ -138,20 +139,13 @@ export async function linkChoices(
   access: Access,
   eventId: string,
 ): Promise<LinkChoice[]> {
-  const mine = can(access, "create-events")
-    ? undefined
-    : or(
-        eq(events.organiserMemberId, access.memberId),
-        inArray(
-          events.id,
-          db
-            .select({ id: eventChairs.eventId })
-            .from(eventChairs)
-            .where(eq(eventChairs.memberId, access.memberId)),
-        ),
-      );
-  const rows = await db
-    .select({ id: events.id, title: events.title, startsAt: events.startsAt })
+  const open = await db
+    .select({
+      id: events.id,
+      title: events.title,
+      startsAt: events.startsAt,
+      organiserId: events.organiserMemberId,
+    })
     .from(events)
     .where(
       and(
@@ -159,10 +153,34 @@ export async function linkChoices(
         isNull(events.cancelledAt),
         isNull(events.closedAt),
         isNull(events.linkId),
-        mine,
       ),
     )
     .orderBy(desc(events.startsAt));
+  const ids = open.map((r) => r.id);
+  const calendarOf = new Map(
+    ids.length
+      ? (await eventsWithCalendar(db).where(inArray(events.id, ids))).map(
+          (r) => [r.eventId, r.calendarId],
+        )
+      : [],
+  );
+  const chairs = ids.length
+    ? await db
+        .select({
+          eventId: eventChairs.eventId,
+          memberId: eventChairs.memberId,
+        })
+        .from(eventChairs)
+        .where(inArray(eventChairs.eventId, ids))
+    : [];
+  // The same check linking makes, so every choice offered can be linked.
+  const rows = open.filter((r) =>
+    canEditEvent(access, {
+      calendarId: calendarOf.get(r.id) ?? null,
+      organiserId: r.organiserId,
+      chairIds: chairs.filter((c) => c.eventId === r.id).map((c) => c.memberId),
+    }),
+  );
   const main = rows.length
     ? await db
         .select({
