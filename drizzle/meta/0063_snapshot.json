@@ -1,5 +1,5 @@
 {
-  "id": "6de56a71-acfd-4085-a576-d1cfda5a3118",
+  "id": "07ff3008-9c77-4a31-8942-55646d25a5e8",
   "prevId": "2887ad04-9c1b-43e7-87d8-03327872e5bc",
   "version": "7",
   "dialect": "postgresql",
@@ -1699,7 +1699,7 @@
         },
         "dues_payments_one_charge": {
           "name": "dues_payments_one_charge",
-          "value": "num_nonnulls(\"dues_payments\".\"dues_term_id\", \"dues_payments\".\"fee_id\", \"dues_payments\".\"late_fee_term_id\") <= 1"
+          "value": "num_nonnulls(\"dues_payments\".\"dues_term_id\", \"dues_payments\".\"fee_id\", \"dues_payments\".\"late_fee_term_id\") = 1"
         }
       },
       "isRLSEnabled": false
@@ -6661,73 +6661,6 @@
         "position_overrides_effect": {
           "name": "position_overrides_effect",
           "value": "\"position_overrides\".\"effect\" in ('add', 'take-away')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.position_transition_steps": {
-      "name": "position_transition_steps",
-      "schema": "",
-      "columns": {
-        "transition_id": {
-          "name": "transition_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "step": {
-          "name": "step",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "done_by_member_id": {
-          "name": "done_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "done_at": {
-          "name": "done_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "position_transition_steps_transition_id_position_transitions_id_fk": {
-          "name": "position_transition_steps_transition_id_position_transitions_id_fk",
-          "tableFrom": "position_transition_steps",
-          "tableTo": "position_transitions",
-          "columnsFrom": ["transition_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "position_transition_steps_done_by_member_id_members_id_fk": {
-          "name": "position_transition_steps_done_by_member_id_members_id_fk",
-          "tableFrom": "position_transition_steps",
-          "tableTo": "members",
-          "columnsFrom": ["done_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "position_transition_steps_transition_id_step_pk": {
-          "name": "position_transition_steps_transition_id_step_pk",
-          "columns": ["transition_id", "step"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "position_transition_steps_step": {
-          "name": "position_transition_steps_step",
-          "value": "\"position_transition_steps\".\"step\" in ('backup-phone', 'backup-email', 'two-step', 'password', 'outgoing', 'incoming')"
         }
       },
       "isRLSEnabled": false

@@ -1199,6 +1199,10 @@
 .app-ui .tk-box { margin: calc((var(--lh-item) - 16px) / 2 - 14px) -14px -14px -14px; padding: 14px; background: none; border: 0; cursor: pointer; display: grid; place-items: center; border-radius: 6px; } /* a 44px tap area around the 16px box */
 .app-ui .tk-box:disabled { cursor: not-allowed; opacity: .5; }
 .app-ui .tk-link { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: flex-start; padding: var(--row-py) 16px var(--row-py) 12px; }
+/* An icon lead sits inside the link, so the whole row opens the task; the text keeps its place */
+.app-ui .tk-link.tk-in { padding-left: 0; }
+.app-ui .tk-link > .tk-lead { padding: 0 0 0 16px; }
+.app-ui .tk-link > .tk-lead.tk-ic { padding-top: calc((var(--lh-item) - 16px) / 2); }
 /* Progress figures in tables: a small bar, then the figure. */
 .app-ui .rq-pc { display: inline-flex; align-items: center; gap: 8px; }
 .app-ui .rq-pc > span:last-child { min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; } /* the figure sits in its own right-aligned slot after the bar */

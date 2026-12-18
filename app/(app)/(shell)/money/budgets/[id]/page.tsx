@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
-import { getBudget, listBudgets } from "@/server/budgets";
+import { getBudget, isPresident, listBudgets } from "@/server/budgets";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
@@ -19,8 +19,8 @@ import { BudgetDelete, BudgetSide, SeenByLine } from "./side";
 import { Spending } from "./spending";
 
 // One budget: what's spent of it and on what. Whoever keeps the ledger
-// records spending, edits, deletes and chooses who sees it; anyone else it
-// reaches reads it.
+// records spending, edits, deletes and chooses who sees it; the President
+// chooses who sees it too; anyone else it reaches reads it.
 export const instant = false;
 
 type Props = { params: Promise<{ id: string }> };
@@ -35,6 +35,8 @@ export default async function BudgetPage({ params }: Props) {
   const budget = await getBudget(db, access, id);
   if (!budget) notFound();
   const keeps = can(access, "manage-the-ledger");
+  const shares = keeps || (await isPresident(db, access.memberId));
+  const choices = shares ? await budgetChoices(db, access) : null;
   const holderLink =
     can(access, "manage-groups-and-positions") &&
     (await isOn(db, "groups-and-positions", access))
@@ -46,13 +48,12 @@ export default async function BudgetPage({ params }: Props) {
     ? await Promise.all([
         listCategories(db),
         getChapterSettings(db),
-        budgetChoices(db, access),
         termForToday(db).then((term) =>
           term ? listBudgets(db, access, term.id) : [],
         ),
       ])
     : null;
-  const [categories, settings, choices, current] = extra ?? [];
+  const [categories, settings, current] = extra ?? [];
   const today = settings ? chapterToday(settings.timeZone) : "";
   // This term's budgets, and this one when it's from another term.
   const options = current
@@ -84,10 +85,8 @@ export default async function BudgetPage({ params }: Props) {
               {budget.kind === "group" ? "Group" : "Position"} ·{" "}
               {budget.term.name} budget
             </p>
-            {keeps && choices && (
-              <SeenByLine budget={edited} choices={choices} />
-            )}
-            {!keeps && (
+            {choices && <SeenByLine budget={edited} choices={choices} />}
+            {!choices && (
               <p className="text-fg-muted md:hidden">Seen by {seen}</p>
             )}
             <div>
@@ -100,10 +99,10 @@ export default async function BudgetPage({ params }: Props) {
             budget={edited}
             spentCents={budget.spentCents}
             holderLink={holderLink}
+            choices={choices}
             keeps={
-              keeps && choices
+              keeps
                 ? {
-                    choices,
                     termId: budget.termId,
                     categories: categories!,
                     today,

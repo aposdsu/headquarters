@@ -1,24 +1,33 @@
+import { formatDuration } from "@/lib/duration";
+import { minutesOf } from "@/lib/waking-hours";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { waitingCloses } from "@/server/closing";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { getWaitlistSettings } from "@/server/waitlist";
-import { formatDuration } from "@/lib/duration";
-import { minutesOf } from "@/lib/waking-hours";
 import { NoPermission } from "../../frame";
 import { EventsForm } from "./events-form";
 
-// Settings › Chapter › Events: rules for every event in the chapter. For now
-// they are the waiting list's: whether members joining may choose "Ask me
-// first", and how long a spot is held for them.
+// Settings › Chapter › Events: rules for every event in the chapter. The
+// waiting list's section shows only while its own switch is on.
 export const instant = false;
 export default async function EventSettingsPage() {
-  await requireFeature("waiting-list");
+  await requireFeature("events");
   const access = await getRequestAccess();
   if (!access || !can(access, "change-chapter-settings")) {
     return <NoPermission />;
   }
-  const { askFirst, holdHours, waking } = await getWaitlistSettings(getDb());
+  const db = getDb();
+  const [waitingList, { askFirst, holdHours, waking }, settings, waiting] =
+    await Promise.all([
+      isOn(db, "waiting-list", access),
+      getWaitlistSettings(db),
+      getChapterSettings(db),
+      waitingCloses(db),
+    ]);
   return (
     <EventsForm
       saved={{
@@ -26,7 +35,10 @@ export default async function EventSettingsPage() {
         hold: formatDuration(Math.round(holdHours * 60)),
         start: minutesOf(waking.start),
         end: minutesOf(waking.end),
+        closeNeedsApproval: settings.closeNeedsApproval,
       }}
+      waitingList={waitingList}
+      waiting={waiting}
     />
   );
 }
