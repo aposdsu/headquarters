@@ -10,13 +10,8 @@ import { memberPreferences } from "./db/schema.ts";
 // (server/actions/preferences.ts) and read with `getPreference`, which only
 // ever reads the signed-in member's own.
 
-type Preference<S extends z.ZodType> = { schema: S; default: z.output<S> };
-
 /** One registry entry; the default has to satisfy its own schema. */
-function preference<S extends z.ZodType>(
-  schema: S,
-  fallback: z.output<S>,
-): Preference<S> {
+function preference<S extends z.ZodType>(schema: S, fallback: z.output<S>) {
   return { schema, default: fallback };
 }
 
@@ -53,7 +48,9 @@ export async function getPreference<N extends PreferenceName>(
         eq(memberPreferences.name, name),
       ),
     );
-  const entry = preferences[name];
+  const entry: { schema: z.ZodType; default: unknown } = preferences[name];
   const parsed = row && entry.schema.safeParse(row.value);
-  return parsed?.success ? parsed.data : entry.default;
+  // The registry ties each name to its schema's output; TypeScript can't
+  // follow that through a generic name.
+  return (parsed?.success ? parsed.data : entry.default) as PreferenceValue<N>;
 }
