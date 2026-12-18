@@ -9,7 +9,8 @@
 //                               "forbidden" while the switch is off)
 //     linkEvents(db, actor, { eventIds, name, linkId? })
 //         makes a set of the events (two or more), or, with `linkId`, adds the events to that
-//         set; sets events.link_id. Needs `canEditEvent` on every part (anyone else:
+//         set; sets events.link_id. Needs `canEditEvent` on every part (in the test world the organiser has it, as the chapter setting
+//         chairsCanEditEvents is on; anyone else:
 //         not ok, nothing changes). Refused (not ok, nothing changes) once any part of the
 //         set, old or new, is closed.
 //     unlinkEvent(db, actor, { eventId })
@@ -112,8 +113,13 @@ async function world() {
   const service = await requirement("Service");
   const fellowship = await requirement("Fellowship");
 
+  // The organiser can edit their events only while this chapter setting is on.
+  await insert(s.chapterSettings, {
+    name: "chairsCanEditEvents",
+    value: "true",
+  });
   const organiser = await member();
-  const holder = await grantedOnly("close-events");
+  const holder =await grantedOnly("close-events");
   const holder2 = await grantedOnly("close-events");
   const outsider = await member();
   const [a1, a2, a3] = [await member(), await member(), await member()];
