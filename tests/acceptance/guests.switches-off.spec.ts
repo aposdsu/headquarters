@@ -1,42 +1,16 @@
 import { offURL } from "../support/ports";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { SEEDED, click, needsDatabase, openMenu } from "./shell-helpers";
-import { makeAudienceEvent } from "./events-helpers";
+import { SEEDED, needsDatabase, openMenu } from "./shell-helpers";
 
-// With every feature switch off (second server) the event page has no Add
-// guests and nothing on the pages links to guests. The guests have no page of
-// their own, so the actions refusing with only the guests switch off is in
-// guests.test.ts.
+// With every feature switch off (second server) nothing in the menu links to
+// guests. The guests have no page of their own, and the second server switches
+// off events too, so the event page doesn't exist there: neither server can show
+// it with only the guests switch off. The actions refusing with only the guests
+// switch off are in guests.test.ts.
 
 needsDatabase();
 test.use({ baseURL: offURL });
-
-test("Confirm no event page offers Add guests or a guest menu while the guests switch is off, even for the executive board", async ({
-  context,
-  page,
-}) => {
-  const id = await makeAudienceEvent({ title: `Off guests ${Date.now()}` });
-  await signIn(context, SEEDED.exec);
-  await page.goto(`/events/${id}`);
-  await expect(page.getByRole("button", { name: "Add guests" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Add guests" })).toHaveCount(0);
-  // A closed menu has no items, so the menu checks below only mean something
-  // once More actions is open and its other items are showing.
-  await click(
-    page
-      .getByRole("button", { name: "More actions" })
-      .filter({ visible: true })
-      .first(),
-  );
-  await expect(
-    page.getByRole("menuitem", { name: "Cancel event…" }),
-  ).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Add guests" })).toHaveCount(
-    0,
-  );
-  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
-});
 
 test("Confirm no menu entry or link points to guests", async ({
   context,
