@@ -132,6 +132,7 @@ async function world() {
     });
   const major = await field("Major", "short-text");
   const shirt = await field("Shirt colour", "choice", ["Red", "Blue"]);
+  const joined = await field("Pinned on", "date");
 
   const member = async (input: MemberInput): Promise<Person> => {
     const first = input.first ?? "Pat";
@@ -299,7 +300,7 @@ async function world() {
     download,
     update,
     types: { active, associate },
-    fields: { major, shirt },
+    fields: { major, shirt, joined },
     member,
     officer,
     lister,
@@ -675,6 +676,9 @@ describe("importing the member list back", () => {
         "Last signed in",
         "Two-step sign-in",
         "Email bounces",
+        "Family",
+        "Bigs",
+        "Littles",
         "Shoe size",
       ];
       const input = w.file(headings, {
@@ -688,6 +692,9 @@ describe("importing the member list back", () => {
         "Last signed in": "2027-02-01",
         "Two-step sign-in": "On",
         "Email bounces": "Yes",
+        Family: "Oak",
+        Bigs: "Grace Liu",
+        Littles: "Ben Carter",
         "Shoe size": "9",
       });
 
@@ -701,6 +708,14 @@ describe("importing the member list back", () => {
       );
       expect(out).toMatchObject({
         Name: "Names are changed on each member's profile.",
+        "Full first name": "Names are changed on each member's profile.",
+        "PNM class":
+          "It comes from when each member joined, so it isn't changed here.",
+        Position:
+          "Positions aren't member details. Change them in Groups and positions.",
+        Family: "Changed on the family tree.",
+        Bigs: "Changed on the family tree.",
+        Littles: "Changed on the family tree.",
         "Last signed in": "HQ keeps these itself.",
         "Two-step sign-in": "HQ keeps these itself.",
         "Email bounces": "HQ keeps these itself.",
@@ -744,8 +759,15 @@ describe("importing the member list back", () => {
       });
       expect(seen.leftOut).toEqual([]);
       expect(seen.skipped).toEqual([
-        expect.objectContaining({ row: 2, label: "Bad value" }),
+        expect.objectContaining({ row: 2, label: "Bad status" }),
       ]);
+
+      expect(seen.skipped[0].reason).toMatch(
+        /^“Wizard” isn't a status in HQ\. Use .+\.$/,
+      );
+      for (const type of ["Test Active", "Test Associate"]) {
+        expect(seen.skipped[0].reason).toContain(type);
+      }
 
       await w.apply(officer, input);
       expect(await w.statusOf(ana)).toBe(w.types.associate.id);
@@ -767,10 +789,21 @@ describe("importing the member list back", () => {
         .set({ removedAt: NOW })
         .where(eq(w.s.members.id, gone.id));
       const people: Person[] = [];
-      for (const first of ["Ana", "Cam", "Dee", "Eli", "Fay", "Gil"]) {
+      for (const first of [
+        "Ana",
+        "Cam",
+        "Dee",
+        "Eli",
+        "Fay",
+        "Gil",
+        "Hal",
+        "Ira",
+      ]) {
         people.push(await w.member({ first, last: "Rowe" }));
       }
-      const [bad, taken, option, phone, twinA, twinB] = people as [
+      const [bad, taken, option, phone, twinA, twinB, date, both] = people as [
+        Person,
+        Person,
         Person,
         Person,
         Person,
@@ -778,7 +811,14 @@ describe("importing the member list back", () => {
         Person,
         Person,
       ];
-      const headings = ["HQ ID", "Email", "Phone", "Shirt colour", "Major"];
+      const headings = [
+        "HQ ID",
+        "Email",
+        "Phone",
+        "Shirt colour",
+        "Pinned on",
+        "Major",
+      ];
       const row = async (m: Person, cells: Record<string, string>) => ({
         "HQ ID": await w.hqId(m),
         Major: "History",
@@ -793,6 +833,8 @@ describe("importing the member list back", () => {
         { "HQ ID": goneId, Major: "History" },
         await row(twinA, { Email: "twins@example.test" }),
         await row(twinB, { Email: "twins@example.test" }),
+        await row(date, { "Pinned on": "soon" }),
+        await row(both, { Phone: "never", "Shirt colour": "Green" }),
       );
 
       const seen = await w.preview(w.lister, input);
@@ -807,8 +849,25 @@ describe("importing the member list back", () => {
         label: "Email in use",
         reason: "Grace Liu already uses this address.",
       });
-      expect(byRow.get(3)?.label).toBe("Bad value");
-      expect(byRow.get(4)?.label).toBe("Bad value");
+      expect(byRow.get(3)).toMatchObject({
+        label: "Bad choice",
+        reason: "“Plaid” isn't one of Shirt colour's choices.",
+      });
+      expect(byRow.get(4)).toMatchObject({
+        label: "Bad phone",
+        reason: "“call me” isn't a phone number.",
+      });
+      expect(byRow.get(8)).toMatchObject({
+        label: "Bad date",
+        reason: "“soon” isn't a date.",
+      });
+      // One entry for each bad value in the row.
+      expect(
+        seen.skipped
+          .filter((r: any) => r.row === 9)
+          .map((r: any) => r.label)
+          .sort(),
+      ).toEqual(["Bad choice", "Bad phone"]);
       expect(byRow.get(5)).toMatchObject({
         label: "Removed",
         reason: "Ben Carter was removed from the chapter. Restore them first.",
@@ -817,7 +876,7 @@ describe("importing the member list back", () => {
       expect((byRow.get(6) ?? byRow.get(7))?.label).toBe("Email in use");
 
       await w.apply(w.lister, input);
-      for (const m of [bad, taken, option, phone, gone]) {
+      for (const m of [bad, taken, option, phone, date, both, gone]) {
         expect(await w.record(m)).toMatchObject({
           email: m.email,
           phone: null,
