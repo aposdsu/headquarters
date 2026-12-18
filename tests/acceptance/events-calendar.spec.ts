@@ -1,9 +1,17 @@
+import type { Locator } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { calendars, members, requirements } from "../../server/db/schema.ts";
-import { signUpForEvent } from "../../server/actions/events.ts";
+import {
+  calendars,
+  eventAttendanceDecisions,
+  events,
+  eventSignUps,
+  members,
+  requirements,
+} from "../../server/db/schema.ts";
+import { cancelEvent, signUpForEvent } from "../../server/actions/events.ts";
 import { fromWallClock } from "../../server/events.ts";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -28,6 +36,7 @@ import {
   openFilter,
   showChip,
 } from "./events-calendar-helpers";
+import { execMemberId } from "./events-helpers";
 
 // The Events page's calendar views, screens (Playwright, phone and desktop).
 // The server rules (what each view and Show returns, the remembered view,
@@ -702,5 +711,198 @@ test("Confirm someone who can set requirements changes a calendar's color from t
   } finally {
     await context.close();
     await execContext.close();
+  }
+});
+
+/** Whether the text is drawn struck through, by itself or by what holds it. */
+const struckThrough = (text: Locator) =>
+  text.evaluate((el) => {
+    for (let at: Element | null = el; at; at = at.parentElement)
+      if (getComputedStyle(at).textDecorationLine.includes("line-through"))
+        return true;
+    return false;
+  });
+
+test("Confirm every view marks a cancelled event and offers no sign-up for it", async ({
+  browser,
+}, testInfo) => {
+  // A month no other test puts events in, so each day has room to show these.
+  const month = "2033-05";
+  const calendar = await makeCalendar();
+  const make = (title: string, day: number) =>
+    makeCalendarEvent({
+      calendar,
+      title: `${title} ${tag()}`,
+      starts: `${month}-${day}T14:00`,
+      ends: `${month}-${day}T16:00`,
+      attendanceLimit: 20,
+    });
+  const mine = await make("Picnic", 10);
+  const other = await make("Mixer", 11);
+  const on = await make("Hike", 12);
+  const { member, context, page } = await asNewMember(browser, "Cancelled");
+  try {
+    const joined = await signUpForEvent(
+      getDb(),
+      { memberId: member.id },
+      { id: mine.id },
+    );
+    expect(joined.ok, JSON.stringify(joined)).toBe(true);
+    for (const e of [mine, other]) {
+      const done = await cancelEvent(
+        getDb(),
+        { memberId: await execMemberId() },
+        { id: e.id, applyTo: "this" },
+      );
+      expect(done.ok, JSON.stringify(done)).toBe(true);
+    }
+    const row = (title: string) =>
+      main(page).getByRole("listitem").filter({ hasText: title });
+
+    await open(page, "list", `${month}-01`);
+    for (const e of [mine, other]) {
+      await expect(
+        row(e.title).getByText("Cancelled", { exact: true }),
+      ).toBeVisible();
+      await expect(row(e.title)).not.toContainText("spots");
+    }
+    const labels = await row(mine.title).innerText();
+    if (labels.includes("Signed up"))
+      expect(labels.indexOf("Cancelled")).toBeLessThan(
+        labels.indexOf("Signed up"),
+      );
+    await expect(row(on.title)).toBeVisible();
+    await expect(row(on.title)).not.toContainText("Cancelled");
+    await shot(page, testInfo, "cancelled-list");
+
+    const named = (title: string) => new RegExp(`^Cancelled: .*${title}`);
+    const views = isPhone(page) ? ["day"] : ["month", "week", "day"];
+    for (const view of views) {
+      await open(page, view, `${month}-10`);
+      const entry = page.getByRole(isPhone(page) ? "link" : "button", {
+        name: named(mine.title),
+      });
+      await expect(entry, view).toBeVisible();
+      expect(
+        await struckThrough(entry.getByText(mine.title, { exact: true })),
+        `struck through in ${view}`,
+      ).toBe(true);
+      await shot(page, testInfo, `cancelled-${view}`);
+    }
+
+    if (isPhone(page)) {
+      // A phone's month cell is named for its day, so only the line through
+      // the title marks it; tapping goes to the event page, with no popover.
+      await open(page, "month", `${month}-01`);
+      const grid = page.getByRole("grid");
+      const title = (t: string) => grid.getByText(t, { exact: true });
+      await expect(title(mine.title)).toBeVisible();
+      expect(await struckThrough(title(mine.title))).toBe(true);
+      expect(await struckThrough(title(on.title))).toBe(false);
+      await shot(page, testInfo, "cancelled-month");
+      return;
+    }
+
+    await open(page, "month", `${month}-01`);
+    const line = page.getByRole("button", { name: new RegExp(on.title) });
+    await expect(line).not.toHaveAccessibleName(/Cancelled/);
+    expect(await struckThrough(line.getByText(on.title))).toBe(false);
+    for (const e of [mine, other]) {
+      await click(page.getByRole("button", { name: named(e.title) }));
+      const popover = page.getByRole("dialog", { name: new RegExp(e.title) });
+      await expect(
+        popover.getByText("Cancelled.", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        popover.getByRole("link", { name: "Open event" }),
+      ).toBeVisible();
+      await expect(
+        popover.getByRole("button", { name: /Sign up|Cancel sign-up/ }),
+      ).toHaveCount(0);
+      await expect(popover).not.toContainText("spots");
+      await shot(page, testInfo, "cancelled-popover");
+      await page.keyboard.press("Escape");
+      await expect(popover).toHaveCount(0);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm List says Signed up on a past sign-up until the event is closed, then Attended, Excused or Didn't attend", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const make = (title: string) =>
+    makeCalendarEvent({
+      calendar,
+      title: `${title} ${tag()}`,
+      starts: "2020-03-05T14:00",
+      ends: "2020-03-05T16:00",
+    });
+  const attended = await make("Picnic");
+  const excused = await make("Mixer");
+  const missed = await make("Hike");
+  const waiting = await make("Social");
+  const unclosed = await make("Rush");
+  const left = await make("Gala");
+  const { member, context, page } = await asNewMember(browser, "Marks");
+  try {
+    const db = getDb();
+    const closedAt = new Date("2020-03-06T00:00:00Z");
+    for (const e of [attended, excused, missed, waiting, unclosed, left])
+      await db.insert(eventSignUps).values({
+        eventId: e.id,
+        memberId: member.id,
+        cancelledAt: e === left ? closedAt : null,
+      });
+    for (const [e, decision] of [
+      [attended, "approved"],
+      [excused, "excused"],
+      [waiting, "approved"],
+    ] as const)
+      await db
+        .insert(eventAttendanceDecisions)
+        .values({ eventId: e.id, memberId: member.id, decision });
+    for (const e of [attended, excused, missed, waiting, left])
+      await db
+        .update(events)
+        .set({ closedAt, closeApprovedAt: e === waiting ? null : closedAt })
+        .where(eq(events.id, e.id));
+
+    const marks = ["Signed up", "Attended", "Excused", "Didn't attend"];
+    const expected = [
+      [attended, "Attended"],
+      [excused, "Excused"],
+      [missed, "Didn't attend"],
+      [waiting, "Signed up"],
+      [unclosed, "Signed up"],
+    ] as const;
+    const row = (title: string) =>
+      main(page).getByRole("listitem").filter({ hasText: title });
+    const check = async () => {
+      for (const [e, mark] of expected) {
+        for (const other of marks)
+          await expect(
+            row(e.title).getByText(other, { exact: true }),
+            `${e.title}: ${other}`,
+          ).toHaveCount(other === mark ? 1 : 0);
+      }
+    };
+
+    await open(page, "list", "2020-03-01");
+    await check();
+    await expect(row(left.title)).toBeVisible();
+    for (const mark of marks)
+      await expect(
+        row(left.title).getByText(mark, { exact: true }),
+      ).toHaveCount(0);
+    await shot(page, testInfo, "past-marks");
+
+    await page.goto("/events?view=list&date=2020-03-01&show=signed-up");
+    await check();
+    await expect(row(left.title)).toHaveCount(0);
+  } finally {
+    await context.close();
   }
 });

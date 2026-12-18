@@ -4,6 +4,7 @@ import { listAccountTypes } from "@/server/account-types";
 import type { Database } from "@/server/db";
 import { terms } from "@/server/db/schema";
 import { listGroups, pickerMembers } from "@/server/groups";
+import { holdersOf } from "@/server/permissions/last-admin";
 import type { ProfileViewer } from "@/server/profile-fields";
 import type { TaskAudience } from "@/server/tasks";
 import type { FormTerm } from "./task-form";
@@ -70,6 +71,26 @@ export async function formChoices(
       detail: m.detail,
     })),
   ];
+}
+
+/** The people who can be named to approve a form's answers: those who hold "Approve form answers". */
+export async function formApprovers(
+  db: Database,
+  viewer: ProfileViewer,
+): Promise<PickableMember[]> {
+  const [people, holders] = await Promise.all([
+    pickerMembers(db, viewer),
+    holdersOf(db, "approve-form-answers"),
+  ]);
+  return people
+    .filter((m) => holders.has(m.id))
+    .map((m) => ({
+      kind: "member" as const,
+      id: m.id,
+      name: m.name,
+      initials: m.initials,
+      detail: m.detail,
+    }));
 }
 
 /** A saved audience as the picker's ids. */
