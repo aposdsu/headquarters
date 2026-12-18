@@ -397,7 +397,12 @@ export const describeCalendarDelete = defineRead({
   },
 });
 
-/** The choices of `a` inside `b`, and of `b` inside `a`: who both reach today. */
+/**
+ * The choices of `a` inside `b`, and of `b` inside `a`, by how they're built
+ * (the same choice, a position in a chosen group, a type that builds on a
+ * chosen type), never by who they reach today, so nobody who joins later
+ * gains what they couldn't see.
+ */
 function within(reach: Reach, a: Audience, b: Audience): Audience {
   const outA = new Set(outsideWhoCanSee(reach, b, a));
   const outB = new Set(outsideWhoCanSee(reach, a, b));
@@ -436,7 +441,10 @@ async function keepReach(tx: Database, calendarId: string, eventIds: string[]) {
     groupIds: ids("groupId"),
     positionIds: ids("positionId"),
   };
-  const reach = await loadReach(tx, (await termIncludingToday(tx))?.id ?? null);
+  const reach = {
+    ...(await loadReach(tx, (await termIncludingToday(tx))?.id ?? null)),
+    members: new Map(),
+  };
   const moving = await tx
     .select({ id: events.id, whoCanSee: events.whoCanSee })
     .from(events)
