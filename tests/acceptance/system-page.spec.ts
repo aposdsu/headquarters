@@ -11,6 +11,7 @@ import {
   signInMember,
   test,
 } from "./system-page-helpers";
+import { expectInfoButton, expectNextTo } from "./tooltip-helpers";
 import {
   click,
   control,
@@ -160,6 +161,41 @@ test("Confirm a month on pace to run out shows Runs out early with the date, the
     "background-color",
     "rgb(248, 81, 73)",
   );
+});
+
+test("Confirm the Runs out early label has an info button that explains it on hover, focus, click and Enter, and a meter within its limit has none", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setNeon(runsOutEarly);
+  await setBackups([30]);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const label = page.getByText("Runs out early", { exact: true });
+  const button = page.getByRole("button", {
+    name: "About Runs out early",
+    exact: true,
+  });
+  await expectNextTo(label, button);
+  await expectInfoButton(page, testInfo, {
+    button,
+    text: "At this month's pace, the free limit runs out before it resets.",
+    shotName: "about-runs-out-early",
+    outside: page.getByRole("heading", { level: 1, name: "System" }),
+  });
+
+  // Nothing runs out, so there is no label and nothing to explain.
+  await setNeon(withinLimit);
+  await page.reload();
+  await expect(meter(page, /Compute hours/)).toHaveAttribute(
+    "aria-valuetext",
+    /within limit/,
+  );
+  await expect(label).toHaveCount(0);
+  await expect(button).toHaveCount(0);
 });
 
 test("Confirm an admin given 'see the System page' finds System in the Admin menu group and reaches the page from it", async ({
