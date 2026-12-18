@@ -1,5 +1,5 @@
 {
-  "id": "4f05de53-add7-4afd-8f45-ccf05960024a",
+  "id": "07ff3008-9c77-4a31-8942-55646d25a5e8",
   "prevId": "2887ad04-9c1b-43e7-87d8-03327872e5bc",
   "version": "7",
   "dialect": "postgresql",
@@ -1243,23 +1243,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "calendars_name_unique": {
-          "name": "calendars_name_unique",
-          "columns": [
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "calendars_requirement_id_requirements_id_fk": {
           "name": "calendars_requirement_id_requirements_id_fk",
@@ -1715,7 +1699,7 @@
         },
         "dues_payments_one_charge": {
           "name": "dues_payments_one_charge",
-          "value": "num_nonnulls(\"dues_payments\".\"dues_term_id\", \"dues_payments\".\"fee_id\", \"dues_payments\".\"late_fee_term_id\") <= 1"
+          "value": "num_nonnulls(\"dues_payments\".\"dues_term_id\", \"dues_payments\".\"fee_id\", \"dues_payments\".\"late_fee_term_id\") = 1"
         }
       },
       "isRLSEnabled": false

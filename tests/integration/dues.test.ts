@@ -14,7 +14,6 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
   auditLog,
-  duesPayments,
   fees,
   grants,
   memberAccountTypes,
@@ -158,37 +157,6 @@ it("counts a payment toward its own charge only, even with a fee due sooner", as
     ["fee", fee.data.id],
     ["dues", termId],
   ]);
-});
-
-it("spreads a payment from before payments had a charge over what's left, oldest due first", async () => {
-  const fee = await addFee(t.db, actor, {
-    name: "Retreat",
-    amount: "20.00",
-    dueOn: "2027-02-20",
-    memberIds: [jordan],
-  });
-  if (!fee.ok) throw new Error("fee");
-  await pay("10.00", undefined, { kind: "fee", feeId: fee.data.id });
-  // Recorded before each payment had a charge: none is set.
-  await t.db.insert(duesPayments).values({
-    id: crypto.randomUUID(),
-    memberId: jordan,
-    cents: 4000,
-    paidOn: "2027-02-01",
-  });
-  const { charges, payments, owedCents } = await getAccount(t.db, jordan);
-  expect(charges.map((c) => [c.name, c.paidCents])).toEqual([
-    ["Retreat", 2000],
-    ["Spring 2027 dues", 3000],
-  ]);
-  expect(payments.map((p) => p.charge?.kind ?? null)).toEqual(["fee", null]);
-  expect(owedCents).toBe(5500);
-  // What's left on the dues counts the older payment too.
-  expect(await pay("55.01")).toMatchObject({
-    fieldErrors: {
-      amount: ["Spring 2027 dues has $55.00 left. Enter $55.00 or less."],
-    },
-  });
 });
 
 it("refuses a payment over what's left on its charge, though more is owed on others, and a charge the member doesn't owe", async () => {
