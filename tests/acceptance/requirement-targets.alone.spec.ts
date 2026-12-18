@@ -100,21 +100,17 @@ test("Confirm a requirement with a required amount for one account type saves, w
   await makeRequirement(page, `Service ${w.t}`, { [w.base]: "15" });
 
   await requiredAmountsTab(page);
-  const box = MAIN(page);
-  await expect(
-    box
-      .locator("li, tr, div")
-      .filter({ hasText: w.base })
-      .filter({ hasText: /\b15h\b/ })
-      .first(),
-  ).toBeVisible();
+  // A row is the type's name and its amount in two spans with nothing between
+  // them in the page's text, so the row is found by its name and the amount is
+  // read as its own text, never as a word inside the row's text.
+  const row = (type: string) =>
+    MAIN(page)
+      .getByRole("listitem")
+      .filter({ has: page.getByText(type, { exact: true }) });
+  await expect(row(w.base).getByText("15h", { exact: true })).toBeVisible();
   // The types left without an amount still take the one they build on.
   await expect(
-    box
-      .locator("li, tr, div")
-      .filter({ hasText: w.child })
-      .filter({ hasText: `15h, from ${w.base}` })
-      .first(),
+    row(w.child).getByText(`15h, from ${w.base}`, { exact: true }),
   ).toBeVisible();
   await shot(page, testInfo, "required-amount-with-many-account-types");
 });
