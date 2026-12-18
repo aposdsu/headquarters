@@ -905,7 +905,7 @@ function SaveAmounts({
       {change && (
         <DialogContent
           title="Save new required amounts?"
-          description={`This changes what ${members(n)} owe for ${name} this term.`}
+          description={`This changes what ${members(n)} ${n === 1 ? "owes" : "owe"} for ${name} this term.`}
           footer={
             <>
               <DialogClose asChild>
