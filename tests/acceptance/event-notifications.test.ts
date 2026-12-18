@@ -370,6 +370,8 @@ describe("Notifications about events", { timeout: 120_000 }, () => {
 
     const told = new Set<string>();
     for (const [i, change] of changes.entries()) {
+      // Each save is made at its own moment, as real saves are.
+      w.clock.pinClock(w.at(`2027-02-1${i + 1}T12:00`));
       await w.forget();
       w.mails.length = 0;
       await w.update(id, change.over);
