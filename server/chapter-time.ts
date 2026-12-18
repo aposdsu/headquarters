@@ -25,6 +25,21 @@ export function chapterDayStart(
   return new Date(new TZDate(y, m - 1, d + plusDays, timeZone).getTime());
 }
 
+/**
+ * A time of day, on a "YYYY-MM-DD" day in the chapter's time zone, `plusDays`
+ * later (earlier, for a negative number). `hour` is 0 to 23 on the clock
+ * there, so a day with daylight saving still lands on it.
+ */
+export function chapterTimeOnDay(
+  value: string,
+  timeZone: string,
+  hour: number,
+  plusDays = 0,
+): Date {
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  return new Date(new TZDate(y, m - 1, d + plusDays, hour, timeZone).getTime());
+}
+
 /** Today's date in the chapter's time zone, as "YYYY-MM-DD", the way terms store dates. */
 export function chapterToday(timeZone: string): string {
   return formatChapterTime(now(), timeZone, "yyyy-MM-dd");

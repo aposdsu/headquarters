@@ -168,6 +168,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         icon: "inbox",
         anyOf: ["close-events", "edit-all-calendars"],
         orEditor: true,
+        feature: "events",
       },
       {
         label: "Free time",
