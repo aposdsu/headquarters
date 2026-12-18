@@ -30,7 +30,7 @@ import {
   openImport,
   previewRow,
   queuedKindsFor,
-  selectedLabel,
+  settledLabel,
   tablesHolding,
   toPreview,
 } from "./people-import-helpers";
@@ -95,8 +95,8 @@ test("Confirm an officer chooses a CSV, sees a preview of every row's result bef
 
   // The columns, one row each; the ones named like HQ's fields are matched already.
   await expectStep(page, 2, "Match columns");
-  expect(await selectedLabel(columnSelect(page, "Name"))).toBe("Name");
-  expect(await selectedLabel(columnSelect(page, "Email"))).toBe("Email");
+  await settledLabel(columnSelect(page, "Name")).toBe("Name");
+  await settledLabel(columnSelect(page, "Email")).toBe("Email");
   await matchColumn(page, "Phone", "Don't import");
   await shot(page, testInfo, "match-columns");
   await next(page, "Preview import");
@@ -173,11 +173,9 @@ test("Confirm columns whose header says name or email are matched for the office
   await next(page, "Match columns");
   await expectStep(page, 2, "Match columns");
 
-  expect(await selectedLabel(columnSelect(page, "Full name"))).toBe("Name");
-  expect(await selectedLabel(columnSelect(page, "Email address"))).toBe(
-    "Email",
-  );
-  expect(await selectedLabel(columnSelect(page, "Phone"))).toBe("Don't import");
+  await settledLabel(columnSelect(page, "Full name")).toBe("Name");
+  await settledLabel(columnSelect(page, "Email address")).toBe("Email");
+  await settledLabel(columnSelect(page, "Phone")).toBe("Don't import");
   await next(page, "Preview import");
   await expectStep(page, 3, "Check the preview");
   await expect(
@@ -203,9 +201,7 @@ test("Confirm columns named differently from HQ's fields can be matched by hand,
 
   // Nothing is matched for the officer: no header says name or email.
   for (const column of ["Who", "Contact", "Notes"]) {
-    expect(await selectedLabel(columnSelect(page, column)), column).toBe(
-      "Don't import",
-    );
+    await settledLabel(columnSelect(page, column), column).toBe("Don't import");
   }
   // Moving on without a Name is an error, and the step stays.
   await next(page, "Preview import");
@@ -215,7 +211,7 @@ test("Confirm columns named differently from HQ's fields can be matched by hand,
 
   await matchColumn(page, "Who", "Name");
   await matchColumn(page, "Contact", "Email");
-  expect(await selectedLabel(columnSelect(page, "Notes"))).toBe("Don't import");
+  await settledLabel(columnSelect(page, "Notes")).toBe("Don't import");
   await next(page, "Preview import");
   await expectStep(page, 3, "Check the preview");
   const row = previewRow(page, `Hand Match${t}`);
@@ -226,7 +222,7 @@ test("Confirm columns named differently from HQ's fields can be matched by hand,
   // Back goes to the columns, with the match kept.
   await next(page, "Back");
   await expectStep(page, 2, "Match columns");
-  expect(await selectedLabel(columnSelect(page, "Who"))).toBe("Name");
+  await settledLabel(columnSelect(page, "Who")).toBe("Name");
 });
 
 test("Confirm rows with a missing name, a malformed email or a duplicate are marked with the reason in the preview, the rest are imported when the officer presses Import once or twice, and the marked ones are not", async ({
