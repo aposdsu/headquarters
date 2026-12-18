@@ -14,6 +14,7 @@ import {
   terms,
 } from "./db/schema.ts";
 import { loadAccounts } from "./dues.ts";
+import { syncDuesTasks } from "./tasks.ts";
 import { deliverSoon, queuedWorkIn } from "./jobs/outbox.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { sendNotification } from "./notifications/send.ts";
@@ -135,6 +136,11 @@ export async function addLateFees(db: Database): Promise<number> {
         )
         .onConflictDoNothing()
         .returning({ memberId: lateFees.memberId });
+      // A new charge can take money paid without one, so the dues task follows.
+      await syncDuesTasks(
+        tx,
+        rows.map((r) => r.memberId),
+      );
       const names = await loadMemberNames(
         tx,
         rows.map((r) => r.memberId),
