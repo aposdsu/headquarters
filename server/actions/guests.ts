@@ -180,7 +180,7 @@ export const setGuestAnswer = defineAction({
         .update(eventGuests)
         .set({ answer: input.answer })
         .where(eq(eventGuests.id, before.id));
-      if (before.email) await queueGuestSync(tx, eventId);
+      if (before.email) await queueGuestSync(tx, eventId, before.id);
     }
     return { id: before.id, eventId, name: before.name, changed };
   },

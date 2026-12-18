@@ -856,8 +856,8 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 - **Server functions** (`server/actions/guests.ts`), each in run `canEditEvent`, and each queues nothing for a guest with no email:
   - `events.add-guest({ eventId, id?, name, email? })` → refuses a full event (spots taken counts guests whose answer isn't 'no'); inserts; with an email, outbox `google-event-attendees` (Google sends the invitation).
   - `events.remove-guest({ guestId })` → deletes; outbox the same.
-  - `events.set-guest-answer({ guestId, answer })` → updates; outbox the same.
-  - The `google-event-attendees` row writes the event to Google as any event write does. Every write of an event carries its guests with an email as attendees (Google's update replaces the whole event) and asks Google to email them (`sendUpdates=all`); deleting an event asks it too, so guests get Google's cancellation.
+  - `events.set-guest-answer({ guestId, answer })` → updates; outbox the same, with `guestId` in its payload.
+  - The `google-event-attendees` row writes the event to Google as any event write does. Every write of an event carries its guests with an email as attendees (Google's update replaces the whole event) and asks Google to email them (`sendUpdates=all`). Guests answer in Google, so a write first reads Google's copy and sends back each guest's answer there; HQ's answer goes out only for a guest new to the copy and for the guest in the row's `guestId`, whose answer someone just changed in HQ. Deleting an event asks it too, so guests get Google's cancellation.
 - **Queries:** `getEvent` (`server/events.ts`) returns `guests` in the order they were added, and the list shows them first, marked as guests, as DESIGN.md says; `spotsTaken` adds guests not 'no'. Closing never gives guests credit.
 - **Routes:** "Add guests" from More actions on `/events/[id]`.
 

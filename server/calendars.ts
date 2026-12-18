@@ -119,18 +119,23 @@ export async function queueEventSync(
 
 /**
  * Queues writing the event to Google with its guests as they are now, and
- * Google emailing them. Nothing is queued while HQ doesn't keep Google's
- * calendars.
+ * Google emailing them. Guests answer in Google, so a write keeps what Google
+ * holds for each guest; only the guest in `answeredGuestId`, whose answer
+ * someone just changed in HQ, gets HQ's answer. Nothing is queued while HQ
+ * doesn't keep Google's calendars.
  */
 export async function queueGuestSync(
   tx: Database,
   eventId: string,
+  answeredGuestId?: string,
 ): Promise<void> {
   if (!(await googleCalendarsOn(tx))) return;
   await queueSideEffect(tx, {
     key: `${GUEST_KIND}:${eventId}:${randomUUID()}`,
     kind: GUEST_KIND,
-    payload: { eventId },
+    payload: answeredGuestId
+      ? { eventId, guestId: answeredGuestId }
+      : { eventId },
   });
 }
 
