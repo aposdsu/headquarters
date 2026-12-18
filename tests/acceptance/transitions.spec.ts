@@ -75,6 +75,9 @@ test("Confirm adding next term's holders from a position's page starts a hand-ov
     await expect(
       main(page).getByText(`Hand over ${position.name}`),
     ).toBeVisible();
+    await expect(
+      main(page).getByRole("checkbox", { name: `Hand over ${position.name}` }),
+    ).toHaveCount(0);
     await expect(main(page).getByText(`Hand over ${idle.name}`)).toHaveCount(0);
   }
 });
