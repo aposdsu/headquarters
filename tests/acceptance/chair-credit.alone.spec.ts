@@ -270,11 +270,11 @@ test("Confirm taking a chair off the event removes their credit rows on save, an
   await signIn(context, SEEDED.exec);
   const t = tag();
   const requirementId = await makeRequirement(`Service ${t}`);
-  const keeps = await makeMember({ lastName: `Keeps${t}`, signIn: false });
+  const keeps = await makeMember({ lastName: `Keeps${t}`, signIn: true });
   const leaves = await makeMember({
     firstName: "Jordan",
     lastName: `Leaves${t}`,
-    signIn: false,
+    signIn: true,
   });
   const id = await makeEvent({
     title: `Remove chair ${t}`,
@@ -317,7 +317,7 @@ test("Confirm the requirement choices leave out a percentage and a requirement t
   const percent = `Share ${t}`;
   const goodId = await makeRequirement(good);
   await makeRequirement(percent, "percentage");
-  const chair = await makeMember({ lastName: `Pick${t}`, signIn: false });
+  const chair = await makeMember({ lastName: `Pick${t}`, signIn: true });
   const id = await makeEvent({
     title: `Choices ${t}`,
     requirementId: goodId,
@@ -350,7 +350,7 @@ test("Confirm chair credit chosen stays hidden while the setting is off and come
   await signIn(context, SEEDED.exec);
   const t = tag();
   const requirementId = await makeRequirement(`Service ${t}`);
-  const chair = await makeMember({ lastName: `Hidden${t}`, signIn: false });
+  const chair = await makeMember({ lastName: `Hidden${t}`, signIn: true });
   const id = await makeEvent({
     title: `Hidden ${t}`,
     requirementId,
