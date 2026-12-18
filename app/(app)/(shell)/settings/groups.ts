@@ -17,6 +17,7 @@ import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
+import { getWaitlistSettings } from "@/server/waitlist";
 
 // Which Settings groups the signed-in member can open, with each one's
 // summary line. Groups added later go here, before Google connection, each
@@ -229,15 +230,19 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   if (on("events") && can(access, "change-chapter-settings")) {
+    const { askFirst } = await getWaitlistSettings(db);
+    // The settings that are on, by short name, in the page's order.
+    const turnedOn = [
+      on("waiting-list") && askFirst && "Ask me first",
+      settings.closeNeedsApproval && "Closing needs approval",
+    ].filter(Boolean);
     groups.push({
       slug: "events",
       section: "Chapter",
       label: "Events",
       href: "/settings/chapter/events",
       icon: "calendar-check",
-      summary: settings.closeNeedsApproval
-        ? "Closing needs approval"
-        : "Nothing extra turned on",
+      summary: turnedOn.join(" · ") || "Nothing extra turned on",
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

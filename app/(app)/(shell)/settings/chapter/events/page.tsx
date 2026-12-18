@@ -1,24 +1,44 @@
+import { formatDuration } from "@/lib/duration";
+import { minutesOf } from "@/lib/waking-hours";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { waitingCloses } from "@/server/closing";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { getWaitlistSettings } from "@/server/waitlist";
 import { NoPermission } from "../../frame";
 import { EventsForm } from "./events-form";
 
-// Settings › Chapter › Events: rules for every event in the chapter.
+// Settings › Chapter › Events: rules for every event in the chapter. The
+// waiting list's section shows only while its own switch is on.
 export const instant = false;
-export default async function EventsSettingsPage() {
+export default async function EventSettingsPage() {
   await requireFeature("events");
   const access = await getRequestAccess();
   if (!access || !can(access, "change-chapter-settings")) {
     return <NoPermission />;
   }
   const db = getDb();
-  const [{ closeNeedsApproval }, waiting] = await Promise.all([
-    getChapterSettings(db),
-    waitingCloses(db),
-  ]);
-  return <EventsForm saved={{ closeNeedsApproval }} waiting={waiting} />;
+  const [waitingList, { askFirst, holdHours, waking }, settings, waiting] =
+    await Promise.all([
+      isOn(db, "waiting-list", access),
+      getWaitlistSettings(db),
+      getChapterSettings(db),
+      waitingCloses(db),
+    ]);
+  return (
+    <EventsForm
+      saved={{
+        askFirst,
+        hold: formatDuration(Math.round(holdHours * 60)),
+        start: minutesOf(waking.start),
+        end: minutesOf(waking.end),
+        closeNeedsApproval: settings.closeNeedsApproval,
+      }}
+      waitingList={waitingList}
+      waiting={waiting}
+    />
+  );
 }

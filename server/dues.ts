@@ -24,15 +24,17 @@ import {
   shownFirstName,
 } from "./members/name.ts";
 import { TREASURER_ROW } from "./setup.ts";
+import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 import { dayDate } from "../lib/term-dates.ts";
 
 export { addLateFees, getLateFees } from "./late-fees.ts";
 
 // A member's money account: what they've been charged (dues for each term
-// their account type pays, and one-off fees), what they've paid, and what's
-// left. Payments aren't tied to a charge: they go toward the charges oldest
-// due first, so "what's paid" on each charge is worked out here, the one
-// place every screen and action reads it from.
+// their account type pays, one-off fees and late fees), what they've paid,
+// and what's left. Each payment is for one charge. Payments recorded before
+// payments had a charge go toward what's left on the charges, oldest due
+// first. "What's paid" on each charge is worked out here, the one place every
+// screen and action reads it from.
 
 export type Charge = {
   kind: "dues" | "fee" | "late-fee";
@@ -57,9 +59,14 @@ export type Charge = {
    * from when a money officer changed this member's dues. Null for a fee.
    */
   usualCents: number | null;
+  /** A late fee's dues ("Spring 2027 dues"); null for dues and fees. */
+  forDues: string | null;
   /** How much of it payments have covered. */
   paidCents: number;
 };
+
+/** Which charge a payment is for: a term's dues, one fee or one late fee. */
+export type ChargeRef = { kind: Charge["kind"]; id: string };
 
 export type Payment = {
   id: string;
@@ -68,6 +75,8 @@ export type Payment = {
   note: string | null;
   recordedBy: string | null;
   recordedAt: Date;
+  /** The charge it's for; null for one recorded before payments had one. */
+  charge: (ChargeRef & { name: string }) | null;
 };
 
 /**
@@ -101,6 +110,21 @@ export type Account = {
   owedCents: number;
 };
 
+/** "dues:<term id>": one charge, the same way for charges and payments. */
+export const chargeKey = (c: ChargeRef) => `${c.kind}:${c.id}`;
+
+/** The charge a `dues_payments` row is for, from whichever column is set. */
+export function chargeOf(row: {
+  duesTermId: string | null;
+  feeId: string | null;
+  lateFeeTermId: string | null;
+}): ChargeRef | null {
+  if (row.duesTermId) return { kind: "dues", id: row.duesTermId };
+  if (row.feeId) return { kind: "fee", id: row.feeId };
+  if (row.lateFeeTermId) return { kind: "late-fee", id: row.lateFeeTermId };
+  return null;
+}
+
 /** When a charge counts as due, for paying the oldest first. */
 const dueDate = (c: Pick<Charge, "dueOn" | "addedOn">) => c.dueOn ?? c.addedOn;
 
@@ -113,14 +137,53 @@ function byDue(a: Charge, b: Charge): number {
   );
 }
 
-/** Spends the payments on the charges, oldest due first. */
-function applyPayments(charges: Charge[], paidCents: number): Charge[] {
-  let left = paidCents;
+/**
+ * Counts each payment toward its own charge, then spends the payments without
+ * a charge on what's left, oldest due first.
+ */
+function applyPayments(charges: Charge[], payments: Payment[]): Charge[] {
+  const paid = new Map<string, number>();
+  let left = 0;
+  for (const p of payments) {
+    if (!p.charge) left += p.amountCents;
+    else {
+      const key = chargeKey(p.charge);
+      paid.set(key, (paid.get(key) ?? 0) + p.amountCents);
+    }
+  }
   return [...charges].sort(byDue).map((c) => {
-    const paid = Math.min(c.amountCents, left);
-    left -= paid;
-    return { ...c, paidCents: paid };
+    const own = paid.get(chargeKey(c)) ?? 0;
+    const spread = Math.min(Math.max(c.amountCents - own, 0), left);
+    left -= spread;
+    return { ...c, paidCents: own + spread };
   });
+}
+
+/**
+ * Each term's usual dues by account type: the amount set on the type, else on
+ * the nearest type it builds on. A term with no amounts isn't listed.
+ */
+async function loadUsualDues(
+  db: Database,
+): Promise<Map<string, Map<string, TargetRow>>> {
+  const [types, amounts] = await Promise.all([
+    db
+      .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+      .from(accountTypes),
+    db.select().from(duesAmounts),
+  ]);
+  const own = new Map<string, Map<string, number>>();
+  for (const a of amounts) {
+    let term = own.get(a.termId);
+    if (!term) own.set(a.termId, (term = new Map()));
+    term.set(a.accountTypeId, a.cents);
+  }
+  return new Map(
+    [...own].map(([termId, set]) => [
+      termId,
+      new Map(resolveTargets(types, set).map((r) => [r.accountTypeId, r])),
+    ]),
+  );
 }
 
 /**
@@ -138,14 +201,15 @@ export async function loadAccounts(
     ? inArray(members.id, [...memberIds])
     : isNull(members.removedAt);
 
-  const [settings, dues, feeRows, payments, late] = await Promise.all([
+  const [settings, usual, dues, feeRows, payments, late] = await Promise.all([
     getChapterSettings(db),
+    loadUsualDues(db),
     db
       .select({
         memberId: memberAccountTypes.memberId,
+        accountTypeId: memberAccountTypes.accountTypeId,
         termId: terms.id,
         termName: terms.name,
-        usualCents: duesAmounts.cents,
         ownCents: memberDues.cents,
         // Read only for money officers, so it never leaves the database for
         // anyone else.
@@ -163,16 +227,12 @@ export async function loadAccounts(
       })
       .from(memberAccountTypes)
       .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
-      .innerJoin(
-        duesAmounts,
-        and(
-          eq(duesAmounts.termId, memberAccountTypes.termId),
-          eq(duesAmounts.accountTypeId, memberAccountTypes.accountTypeId),
-        ),
-      )
-      .innerJoin(duesTerms, eq(duesTerms.termId, duesAmounts.termId))
+      .innerJoin(duesTerms, eq(duesTerms.termId, memberAccountTypes.termId))
       .innerJoin(terms, eq(terms.id, duesTerms.termId))
-      .innerJoin(accountTypes, eq(accountTypes.id, duesAmounts.accountTypeId))
+      .innerJoin(
+        accountTypes,
+        eq(accountTypes.id, memberAccountTypes.accountTypeId),
+      )
       .leftJoin(
         memberDues,
         and(
@@ -206,6 +266,16 @@ export async function loadAccounts(
         recordedBy: sql<
           string | null
         >`(select ${memberNameSql} from ${members} where ${members.id} = ${duesPayments.recordedByMemberId})`,
+        duesTermId: duesPayments.duesTermId,
+        feeId: duesPayments.feeId,
+        lateFeeTermId: duesPayments.lateFeeTermId,
+        // The charge's name, read here so a payment still names it when the
+        // charge no longer applies to the member.
+        chargeName: sql<string | null>`case
+          when ${duesPayments.duesTermId} is not null then (select ${terms.name} || ' dues' from ${terms} where ${terms.id} = ${duesPayments.duesTermId})
+          when ${duesPayments.feeId} is not null then (select ${fees.name} from ${fees} where ${fees.id} = ${duesPayments.feeId})
+          when ${duesPayments.lateFeeTermId} is not null then 'Late fee'
+        end`,
       })
       .from(duesPayments)
       .innerJoin(members, eq(members.id, duesPayments.memberId))
@@ -242,27 +312,31 @@ export async function loadAccounts(
   const day = (at: Date) =>
     formatChapterTime(at, settings.timeZone, "yyyy-MM-dd");
   for (const d of dues) {
+    const usualCents = usual.get(d.termId)?.get(d.accountTypeId)?.amount;
+    // No amount anywhere up the type's chain: it doesn't pay dues.
+    if (usualCents === null || usualCents === undefined) continue;
     of(d.memberId).charges.push({
       kind: "dues",
       id: d.termId,
       name: `${d.termName} dues`,
       // Changed dues never cost more than the account type pays, even when
       // the member moves to a cheaper type after they were changed.
-      amountCents: Math.min(d.ownCents ?? d.usualCents, d.usualCents),
+      amountCents: Math.min(d.ownCents ?? usualCents, usualCents),
       dueOn: d.dueOn,
       addedOn: day(d.setAt),
       termId: d.termId,
       accountType: d.accountType || d.accountTypeName,
       detail: null,
-      usualCents: d.usualCents,
+      usualCents,
+      forDues: null,
       paidCents: 0,
     });
-    if (d.ownCents !== null && d.ownCents < d.usualCents && d.changedAt) {
+    if (d.ownCents !== null && d.ownCents < usualCents && d.changedAt) {
       of(d.memberId).changes.push({
         termId: d.termId,
         termName: d.termName,
         name: `${d.termName} dues`,
-        fromCents: d.usualCents,
+        fromCents: usualCents,
         toCents: d.ownCents,
         changedOn: day(d.changedAt),
         by: d.changedBy,
@@ -282,6 +356,7 @@ export async function loadAccounts(
       accountType: null,
       detail: null,
       usualCents: null,
+      forDues: null,
       paidCents: 0,
     });
   }
@@ -297,10 +372,24 @@ export async function loadAccounts(
       accountType: null,
       detail: `${l.termName} dues not paid by ${dayDate(l.unpaidBy)}`,
       usualCents: null,
+      forDues: `${l.termName} dues`,
       paidCents: 0,
     });
   }
-  for (const { memberId, ...p } of payments) of(memberId).payments.push(p);
+  for (const {
+    memberId,
+    duesTermId,
+    feeId,
+    lateFeeTermId,
+    chargeName,
+    ...p
+  } of payments) {
+    const ref = chargeOf({ duesTermId, feeId, lateFeeTermId });
+    of(memberId).payments.push({
+      ...p,
+      charge: ref && { ...ref, name: chargeName ?? "" },
+    });
+  }
 
   return new Map(
     [...accounts].map(([memberId, a]) => {
@@ -315,7 +404,7 @@ export async function loadAccounts(
         memberId,
         {
           memberId,
-          charges: applyPayments(a.charges, paid),
+          charges: applyPayments(a.charges, payments),
           payments,
           changes: a.changes.sort((x, y) =>
             y.changedOn.localeCompare(x.changedOn),
@@ -359,6 +448,26 @@ export async function listWhoOwes(
 /** Charges with something still to pay, oldest due first. */
 export const unpaid = (a: Account) =>
   a.charges.filter((c) => c.paidCents < c.amountCents);
+
+/** A charge Record payment can be for: one with something left on it. */
+export type PayableCharge = Pick<
+  Charge,
+  "kind" | "id" | "name" | "amountCents" | "paidCents" | "dueOn" | "forDues"
+>;
+
+/** What Record payment offers for a member: their charges with something left, oldest due first. */
+export const payableCharges = (a: Account): PayableCharge[] =>
+  unpaid(a).map(
+    ({ kind, id, name, amountCents, paidCents, dueOn, forDues }) => ({
+      kind,
+      id,
+      name,
+      amountCents,
+      paidCents,
+      dueOn,
+      forDues,
+    }),
+  );
 
 /** The earliest due date among what's still owed, or null. */
 export function nextDue(a: Account): string | null {
@@ -415,6 +524,8 @@ export type OwesRow = {
   duesCents: number;
   feesCents: number;
   nextDue: string | null;
+  /** What Record payment can be for. */
+  charges: PayableCharge[];
 };
 
 /** Every member still in the chapter, with what they owe now. */
@@ -465,25 +576,26 @@ export async function loadOwesTable(
       duesCents: left("dues"),
       feesCents: left("fee") + left("late-fee"),
       nextDue: a ? nextDue(a) : null,
+      charges: a ? payableCharges(a) : [],
     };
   });
 }
 
 /** The Dues and fees tab: a term's dues per account type, and its one-off fees. */
 export async function loadDuesAndFees(db: Database, termId: string) {
-  const [[due], types, amounts, feeRows, accounts] = await Promise.all([
+  const [[due], types, usual, feeRows, accounts] = await Promise.all([
     db.select().from(duesTerms).where(eq(duesTerms.termId, termId)),
     db
       .select({
         id: accountTypes.id,
         name: accountTypes.name,
         pluralName: accountTypes.pluralName,
-        members: sql<number>`(select count(*)::int from ${memberAccountTypes} join ${members} on ${members.id} = ${memberAccountTypes.memberId} where ${memberAccountTypes.accountTypeId} = ${accountTypes.id} and ${memberAccountTypes.termId} = ${termId} and ${members.removedAt} is null)`,
+        buildsOnId: accountTypes.buildsOnId,
       })
       .from(accountTypes)
       .where(isNull(accountTypes.deletedAt))
       .orderBy(accountTypes.sortOrder, accountTypes.name),
-    db.select().from(duesAmounts).where(eq(duesAmounts.termId, termId)),
+    loadUsualDues(db),
     db
       .select({
         id: fees.id,
@@ -498,7 +610,8 @@ export async function loadDuesAndFees(db: Database, termId: string) {
       .orderBy(fees.createdAt),
     loadAccounts(db),
   ]);
-  const cents = new Map(amounts.map((a) => [a.accountTypeId, a.cents]));
+  const amounts = usual.get(termId);
+  const plural = new Map(types.map((t) => [t.id, t.pluralName || t.name]));
   const paidInFull = new Map<string, number>();
   const typeOf = await db
     .select({
@@ -506,9 +619,14 @@ export async function loadDuesAndFees(db: Database, termId: string) {
       accountTypeId: memberAccountTypes.accountTypeId,
     })
     .from(memberAccountTypes)
-    .where(eq(memberAccountTypes.termId, termId));
+    .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+    .where(
+      and(eq(memberAccountTypes.termId, termId), isNull(members.removedAt)),
+    );
+  const count = new Map<string, number>();
   const changed = new Map<string, number>();
   for (const t of typeOf) {
+    count.set(t.accountTypeId, (count.get(t.accountTypeId) ?? 0) + 1);
     const dues = accounts
       .get(t.memberId)
       ?.charges.find((c) => c.kind === "dues" && c.termId === termId);
@@ -539,7 +657,12 @@ export async function loadDuesAndFees(db: Database, termId: string) {
     dueOn: due?.dueOn ?? null,
     types: types.map((t) => ({
       ...t,
-      cents: cents.get(t.id) ?? null,
+      members: count.get(t.id) ?? 0,
+      // What its members pay, what's set on the type itself, and the type
+      // the amount comes from when it isn't its own.
+      cents: amounts?.get(t.id)?.amount ?? null,
+      ownCents: amounts?.get(t.id)?.own ?? null,
+      from: plural.get(amounts?.get(t.id)?.fromAccountTypeId ?? "") ?? null,
       paidInFull: paidInFull.get(t.id) ?? 0,
       changed: changed.get(t.id) ?? 0,
     })),
