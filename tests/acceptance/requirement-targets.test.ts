@@ -8,7 +8,7 @@
 //         Sets the requirement's targets for the CURRENT term and replaces the
 //         term's whole set: a type left out, or with amount null or "", has no
 //         target of its own. amount is the text typed: a duration for hours, a
-//         whole number for a count, 1 to 100 for a percentage. An id that isn't
+//         whole number for a count, 0 to 100 for a percentage. An id that isn't
 //         an account type (a group or position id, say) -> invalid-input.
 //         A bad amount -> invalid-input, fieldErrors.targets = ["Enter a length of time for Active, like 1:30 or 1h 30m."]
 //     describeTargetChange(db, actor, { id, targets })  (same input, saves nothing)
@@ -304,10 +304,10 @@ describe("Required amounts by account type", () => {
       kind: "percentage",
     });
     expect((await w.set({ [w.active.id]: "75" }, pct.data.id)).ok).toBe(true);
-    for (const amount of ["0", "101"]) {
+    for (const amount of ["-1", "101"]) {
       const r = await w.set({ [w.active.id]: amount }, pct.data.id);
       expect(r.fieldErrors.targets, amount).toEqual([
-        "Enter a percentage from 1 to 100.",
+        "Enter a percentage from 0 to 100.",
       ]);
     }
   });

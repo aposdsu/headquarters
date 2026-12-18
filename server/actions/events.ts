@@ -21,6 +21,7 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "../../lib/check-in-times.ts";
+import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import {
   addDays,
@@ -75,6 +76,10 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import {
+  queueEventChanged,
+  timesAndPlaces,
+} from "../notifications/event-changed.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -180,6 +185,9 @@ const eventFields = z.object({
   // Left out with opening given, it's the starting choice for that opening
   // (halfway, or the first that keeps check-in open long enough).
   checkInCloses: z.enum(CHECK_IN_CLOSES).optional(),
+  // Left out, a new event offers the typed code when it only meets on a
+  // call, and a saved one keeps its own choice.
+  offersTypedCode: z.boolean().optional(),
   // A chapter calendar other than its main requirement's; null for that
   // one. Left out when changing an event, it stays where it is.
   calendarId: z.uuid().nullable().optional(),
@@ -589,7 +597,7 @@ function columns(
   timeZone: string,
   input: Core,
   organiserId: string,
-  saved: CheckInChoice | null = null,
+  saved: (CheckInChoice & { offersTypedCode: boolean }) | null = null,
 ) {
   const at = (wall: string | null) =>
     wall === null ? null : fromWallClock(wall, timeZone);
@@ -625,6 +633,10 @@ function columns(
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
     ...checkIn,
+    offersTypedCode:
+      input.offersTypedCode ??
+      saved?.offersTypedCode ??
+      onlineOnly(input.locations),
     updatedAt: now(),
   };
 }
@@ -646,7 +658,9 @@ async function pickedCalendar(
   const [calendar] = await tx
     .select({ id: calendars.id, requirementId: calendars.requirementId })
     .from(calendars)
-    .where(eq(calendars.id, calendarId));
+    .where(
+      and(eq(calendars.id, calendarId), isNull(calendars.subscribedGoogleId)),
+    );
   if (!calendar) throw new NotFound("That calendar");
   return calendar.requirementId && calendar.requirementId === mainRequirementId
     ? null
@@ -912,6 +926,11 @@ export const updateEvent = withCheckedLinks(
       // The other dates the change reaches, each keeping what it wasn't
       // changed in: only what the organiser changed on this date is changed there.
       const others = await otherDates(tx, actor, event, input.applyTo);
+      // Read before anything is written, to tell what the save moved.
+      const before = await timesAndPlaces(tx, [
+        input.id,
+        ...others.map((o) => o.id),
+      ]);
 
       const wallOf = (at: Date) =>
         formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
@@ -963,6 +982,7 @@ export const updateEvent = withCheckedLinks(
         checkIn:
           submitted.checkInOpens !== event.checkInOpens ||
           submitted.checkInCloses !== event.checkInCloses,
+        typedCode: submitted.offersTypedCode !== event.offersTypedCode,
       };
       const anyChange =
         Object.values(changed).some(Boolean) || changedKinds.length > 0;
@@ -1007,6 +1027,9 @@ export const updateEvent = withCheckedLinks(
           ...(changed.checkIn && {
             checkInOpens: submitted.checkInOpens,
             checkInCloses: submitted.checkInCloses,
+          }),
+          ...(changed.typedCode && {
+            offersTypedCode: submitted.offersTypedCode,
           }),
         };
         const perDate =
@@ -1093,6 +1116,7 @@ export const updateEvent = withCheckedLinks(
         ]);
       }
       await attachEventFiles(tx, actor, input.id, input.files, null);
+      await queueEventChanged(tx, input.id, before, submitted.updatedAt);
       await queueEventSync(tx, input.id);
       if (anyChange) {
         for (const other of others) await queueEventSync(tx, other.id);

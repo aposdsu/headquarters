@@ -200,6 +200,16 @@ export const FEATURES = [
     paths: ["/tasks/*"],
   },
   {
+    name: "transitions",
+    label: "Transitions",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Hand-overs between terms: the hand-over task, and next term's holders getting a position's permissions once it's done",
+    // No pages of its own: the hand-over is a task, and its box is on a
+    // position's page.
+    paths: [],
+  },
+  {
     name: "form-builder",
     label: "Form builder",
     // Placeholder copy, not yet worded by the designer.
@@ -270,6 +280,15 @@ export const FEATURES = [
     // in the member's last view. Chapter calendars and who sees each come
     // with it.
     paths: ["/calendar", "/settings/chapter/calendars"],
+  },
+  {
+    name: "subscribed-calendars",
+    label: "Subscribed calendars",
+    covers: "Adding calendars other chapters share, and their events on Events",
+    paths: [
+      "/settings/chapter/calendars/subscribe",
+      "/settings/chapter/calendars/subscribed",
+    ],
   },
   {
     name: "google-calendars",

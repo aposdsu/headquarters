@@ -278,52 +278,60 @@ async function RequiredAmounts({
     editable ? loadAdjustable(db, r) : [],
   ]);
   const names = new Map(types.map((t) => [t.id, t.name]));
+  const anyAtZero = targets.some((t) => t.amount === 0);
   return (
     <div
       role="tabpanel"
       aria-label="Required amounts"
       className="grid gap-4 lg:grid-cols-2 lg:gap-6"
     >
-      <section className="self-start overflow-hidden rounded-md border border-border-default">
-        <header className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
-          <h2 className={TYPE.itemTitle}>By account type</h2>
-          {editable && (
-            <Link
-              href={`/requirements/${r.id}/edit#targets`}
-              className="relative ml-auto text-link before:absolute before:inset-x-0 before:top-1/2 before:min-h-11 before:-translate-y-1/2 hover:underline lg:before:hidden pointer-coarse:before:block"
-            >
-              Edit amounts
-            </Link>
-          )}
-        </header>
-        <ul>
-          {targets.length === 0 && (
-            // Placeholder copy, not yet worded by the designer.
-            <li className="px-4 py-3 text-fg-muted">
-              The chapter has no account types yet.
-            </li>
-          )}
-          {targets.map((t) => (
-            <li
-              key={t.accountTypeId}
-              className="flex items-baseline gap-2 border-t border-border-muted px-4 py-3 first:border-0"
-            >
-              <span className="min-w-0 flex-1">
-                {names.get(t.accountTypeId)}
-              </span>
-              {t.amount === null ? (
-                <span className="text-fg-muted">Doesn&apos;t owe it</span>
-              ) : (
-                <span className="tabular-nums">
-                  {amountFigure(r.kind, t.amount)}
-                  {t.fromAccountTypeId &&
-                    `, from ${names.get(t.fromAccountTypeId)}`}
+      <div className="self-start">
+        <section className="overflow-hidden rounded-md border border-border-default">
+          <header className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+            <h2 className={TYPE.itemTitle}>By account type</h2>
+            {editable && (
+              <Link
+                href={`/requirements/${r.id}/edit#targets`}
+                className="relative ml-auto text-link before:absolute before:inset-x-0 before:top-1/2 before:min-h-11 before:-translate-y-1/2 hover:underline lg:before:hidden pointer-coarse:before:block"
+              >
+                Edit amounts
+              </Link>
+            )}
+          </header>
+          <ul>
+            {targets.length === 0 && (
+              // Placeholder copy, not yet worded by the designer.
+              <li className="px-4 py-3 text-fg-muted">
+                The chapter has no account types yet.
+              </li>
+            )}
+            {targets.map((t) => (
+              <li
+                key={t.accountTypeId}
+                className="flex items-baseline gap-2 border-t border-border-muted px-4 py-3 first:border-0"
+              >
+                <span className="min-w-0 flex-1">
+                  {names.get(t.accountTypeId)}
                 </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+                {t.amount === null ? (
+                  <span className="text-fg-muted">Doesn&apos;t owe it</span>
+                ) : (
+                  <span className="tabular-nums">
+                    {amountFigure(r.kind, t.amount)}
+                    {t.fromAccountTypeId &&
+                      `, from ${names.get(t.fromAccountTypeId)}`}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+        {anyAtZero && (
+          <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+            A type set to 0 still has this requirement. Its members show as Met.
+          </p>
+        )}
+      </div>
       <AdjustmentsBox
         requirement={{ id: r.id, name: r.name, kind: r.kind }}
         adjustments={adjustments}

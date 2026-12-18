@@ -5,6 +5,8 @@ import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
 import { calendars } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
+import type { Database } from "@/server/db";
+import { listSubscribedCalendars } from "@/server/subscribed-calendars";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
 import { FEATURES, type Feature } from "@/server/features/list";
@@ -229,7 +231,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       label: "Calendars",
       href: "/settings/chapter/calendars",
       icon: "calendar-days",
-      summary: plural(await db.$count(calendars), "calendar"),
+      ...(await calendarsSummary(db, on("subscribed-calendars"))),
     });
   }
   if (on("events") && can(access, "change-chapter-settings")) {
@@ -278,6 +280,25 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   return groups;
+}
+
+// "7 calendars · 1 subscribed", or one HQ can't read in attention.
+async function calendarsSummary(
+  db: Database,
+  subscribedOn: boolean,
+): Promise<{ summary: string; tone?: "attention" }> {
+  const theirs = await listSubscribedCalendars(db);
+  const total =
+    (await db.$count(calendars)) - (subscribedOn ? 0 : theirs.length);
+  if (!subscribedOn || theirs.length === 0) {
+    return { summary: plural(total, "calendar") };
+  }
+  const unread = theirs.find((c) => c.readFailedAt);
+  return unread
+    ? { summary: `${unread.name} can't be read`, tone: "attention" }
+    : {
+        summary: `${plural(total, "calendar")} · ${theirs.length} subscribed`,
+      };
 }
 
 // "Both accounts connected", or "Sending account disconnected" in danger. The

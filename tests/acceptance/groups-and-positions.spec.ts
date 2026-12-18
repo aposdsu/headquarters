@@ -456,7 +456,7 @@ async function workspaceDomain(testInfo: TestInfo) {
   return release;
 }
 
-test("Confirm an admin adds a member to a position's next term holders from its page and they are listed there, with next term's holders told they get the permissions on its first day", async ({
+test("Confirm an admin adds a member to a position's next term holders from its page and they are listed there, with next term's holders told they get the permissions when the hand-over is done or on its first day", async ({
   context,
   page,
 }, testInfo) => {
@@ -472,7 +472,7 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   ).toBeVisible();
   await expect(
     page.getByText(
-      `They get the position's permissions on ${monthDay(seeded.spring2027.startsOn)}. Fall 2026 holders keep theirs until ${monthDay(seeded.fall2026.endsOn)}.`,
+      `They get the position's permissions when the hand-over is done, or on ${monthDay(seeded.spring2027.startsOn)}.`,
     ),
   ).toBeVisible();
   await expect(
@@ -487,7 +487,13 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   await click(picker.getByRole("button", { name: "Add 1 holder" }));
   await expect(picker).toBeHidden();
 
-  await expect(main(page).getByText(early.lastName)).toBeVisible();
+  // The hand-over box names the incoming holder too, so look for the row
+  // with its remove button in the next term's holders.
+  await expect(
+    main(page).getByRole("button", {
+      name: new RegExp(`^Remove .*${early.lastName}`),
+    }),
+  ).toBeVisible();
   await expect(
     page.getByText("No one holds this position in Spring 2027."),
   ).toHaveCount(0);

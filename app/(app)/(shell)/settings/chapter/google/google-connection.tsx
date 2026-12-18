@@ -24,6 +24,8 @@ export type AccountRow = {
   /** Null until the chapter has set the account's address. */
   address: string | null;
   state: "never" | "connected" | "broken";
+  /** Connected, but without a permission HQ asks for now. */
+  reconnect?: boolean;
   connectedOn: string | null;
   connectedBy: string | null;
   /** "Mar 14 at 9:20 AM": when Google ended HQ's access. */
@@ -180,7 +182,9 @@ function AccountItem({ row }: { row: AccountRow }) {
         className={cn(
           "col-start-3 row-start-1",
           // Far right when there is no button beside it.
-          row.state === "connected" && "lg:col-start-4 lg:justify-self-end",
+          row.state === "connected" &&
+            !row.reconnect &&
+            "lg:col-start-4 lg:justify-self-end",
         )}
       >
         {row.state === "connected" ? (
@@ -191,13 +195,13 @@ function AccountItem({ row }: { row: AccountRow }) {
           <StatusLabel>Not connected</StatusLabel>
         )}
       </div>
-      {row.state !== "connected" && row.address && (
+      {(row.state !== "connected" || row.reconnect) && row.address && (
         <ConnectForm
           account={row.account}
           className="col-span-2 col-start-2 row-start-2 md:justify-self-start lg:col-span-1 lg:col-start-4 lg:row-start-1"
         >
           <ConnectButton className="w-full md:w-auto">
-            {row.state === "broken" ? "Reconnect" : "Continue with Google"}
+            {row.state === "never" ? "Continue with Google" : "Reconnect"}
           </ConnectButton>
         </ConnectForm>
       )}
