@@ -1,5 +1,5 @@
 import { TZDate } from "@date-fns/tz";
-import { eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
   CALENDAR_DELETE_KIND,
@@ -8,6 +8,7 @@ import {
   CALENDAR_SHARING_KIND,
   EVENT_KIND,
   eventCalendar,
+  GUEST_KIND,
   googleCalendarsOn,
   queueCalendarCreate,
   queueEventSync,
@@ -18,6 +19,7 @@ import type { Database } from "../db/index.ts";
 import {
   calendarAudiences,
   calendars,
+  eventGuests,
   events,
   googleEventCopies,
 } from "../db/schema.ts";
@@ -276,6 +278,74 @@ type GoogleEvent = z.infer<typeof GoogleEvent>;
 type EventRow = typeof events.$inferSelect;
 type Body = ReturnType<typeof googleBody>;
 
+/** Google's word for a guest's answer. */
+const RESPONSE = {
+  "needs-action": "needsAction",
+  yes: "accepted",
+  no: "declined",
+  maybe: "tentative",
+} as const;
+
+/**
+ * The event's guests who have an email, as Google's attendees. Google's
+ * update replaces the whole event, so every write carries them or they're
+ * dropped from the invitation.
+ */
+async function attendeesOf(db: Database, eventId: string) {
+  const guests = await db
+    .select({
+      id: eventGuests.id,
+      email: eventGuests.email,
+      name: eventGuests.name,
+      answer: eventGuests.answer,
+    })
+    .from(eventGuests)
+    .where(and(eq(eventGuests.eventId, eventId), isNotNull(eventGuests.email)))
+    .orderBy(asc(eventGuests.addedAt), asc(eventGuests.id));
+  return guests.map((g) => ({
+    id: g.id,
+    email: g.email!,
+    displayName: g.name,
+    responseStatus: RESPONSE[g.answer as keyof typeof RESPONSE],
+  }));
+}
+
+const Answers = z.object({
+  status: z.string().optional(),
+  attendees: z
+    .array(
+      z.object({ email: z.string(), responseStatus: z.string().optional() }),
+    )
+    .optional(),
+});
+
+/** What each guest has answered in Google's copy of the event, by email. */
+async function answersOnGoogle(
+  db: Database,
+  deps: Deps,
+  googleCalendarId: string,
+  googleId: string,
+) {
+  const answers = new Map<string, string>();
+  try {
+    const copy = await request(
+      db,
+      deps,
+      eventUrl(googleCalendarId, googleId),
+      Answers,
+    );
+    if (copy.status === "cancelled") return answers;
+    for (const a of copy.attendees ?? []) {
+      if (a.responseStatus)
+        answers.set(a.email.toLowerCase(), a.responseStatus);
+    }
+  } catch (error) {
+    // No copy yet: every guest is new to Google.
+    if (!isGone(error)) throw error;
+  }
+  return answers;
+}
+
 /** HQ's event as Google's copy should be. */
 export function googleBody(event: EventRow, timeZone: string) {
   // An all-day event's dates are the chapter's; Google's end date is the day
@@ -365,6 +435,7 @@ async function syncEvent(
   step: Step,
   eventId: string,
   prefix = "",
+  answeredGuestId?: string,
 ): Promise<void> {
   const googleId = googleEventId(eventId);
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
@@ -374,7 +445,8 @@ async function syncEvent(
   if (!event || !target) {
     if (!current) return;
     await step(`${prefix}delete`, async () => {
-      await remove(db, deps, eventUrl(current, googleId));
+      // Its guests are gone from HQ with it; Google tells them it's off.
+      await remove(db, deps, eventUrl(current, googleId, "?sendUpdates=all"));
       await recordCopy(db, eventId, null);
     });
     return;
@@ -421,25 +493,45 @@ async function syncEvent(
   }
 
   const { timeZone } = await getChapterSettings(db);
-  const body = googleBody(event, timeZone);
-  await step(`${prefix}write`, () =>
-    writeEvent(db, deps, eventId, destination, body),
-  );
+  await step(`${prefix}write`, async () => {
+    const kept = await answersOnGoogle(db, deps, destination, googleId);
+    const attendees = (await attendeesOf(db, eventId)).map(
+      ({ id, ...guest }) => ({
+        ...guest,
+        // Guests answer in Google, so what it holds stands unless HQ just changed it.
+        responseStatus:
+          (id === answeredGuestId ? undefined : kept.get(guest.email)) ??
+          guest.responseStatus,
+      }),
+    );
+    await writeEvent(db, deps, eventId, destination, {
+      ...googleBody(event, timeZone),
+      attendees,
+    });
+  });
 }
 
 /**
  * Replaces Google's copy with `body`, or makes it under HQ's id when it isn't
- * there, so a repeat never makes a second copy.
+ * there, so a repeat never makes a second copy. Google emails the guests: an
+ * invitation to anyone new, and the change to everyone else.
  */
 async function writeEvent(
   db: Database,
   deps: Deps,
   eventId: string,
   googleCalendarId: string,
-  body: Body,
+  body: Body & {
+    attendees: {
+      email: string;
+      displayName: string;
+      responseStatus: string;
+    }[];
+  },
 ) {
+  const query = "?sendUpdates=all";
   const put = () =>
-    request(db, deps, eventUrl(googleCalendarId, body.id), Anything, {
+    request(db, deps, eventUrl(googleCalendarId, body.id) + query, Anything, {
       method: "PUT",
       body,
     });
@@ -448,10 +540,13 @@ async function writeEvent(
   } catch (error) {
     if (!isGone(error)) throw error;
     try {
-      await request(db, deps, calendarUrl(googleCalendarId, "/events"), Made, {
-        method: "POST",
-        body,
-      });
+      await request(
+        db,
+        deps,
+        calendarUrl(googleCalendarId, "/events") + query,
+        Made,
+        { method: "POST", body },
+      );
     } catch (inner) {
       // Google keeps a deleted event's id, so that copy is brought back.
       if (!(inner instanceof GoogleRequestFailed && inner.status === 409))
@@ -462,7 +557,10 @@ async function writeEvent(
   await recordCopy(db, eventId, googleCalendarId);
 }
 
-const EventPayload = z.object({ eventId: z.uuid() });
+const EventPayload = z.object({
+  eventId: z.uuid(),
+  guestId: z.uuid().optional(),
+});
 
 /** The handlers for the kinds server/calendars.ts queues. */
 export function googleCalendarHandlers(deps: Deps = {}): Handlers {
@@ -474,6 +572,11 @@ export function googleCalendarHandlers(deps: Deps = {}): Handlers {
     [EVENT_KIND]: async ({ payload, step, db }) => {
       const { eventId } = EventPayload.parse(payload);
       await syncEvent(db, deps, step, eventId);
+    },
+    // A guest was added, removed or answered for: the same write.
+    [GUEST_KIND]: async ({ payload, step, db }) => {
+      const { eventId, guestId } = EventPayload.parse(payload);
+      await syncEvent(db, deps, step, eventId, "guests:", guestId);
     },
   };
 }
