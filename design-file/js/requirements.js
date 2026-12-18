@@ -461,13 +461,23 @@
     sofar: [
       { name: 'Chapter meetings', status: 'pace', pct: 33, done: '3 of 4 so far (75%)', need: '75% required', aria: '33%, 3 of 4 so far' },
       { name: 'Chapter meetings', status: 'behind', pct: 22, done: '2 of 4 so far (50%)', need: '75% required', aria: '22%, behind, 2 of 4 so far' }
+    ],
+    // Before any counted event is done (the start of term): On pace and the empty track, never Behind, and never "0 of 0".
+    empty: [
+      { name: 'Chapter meetings', status: 'pace', pct: 0, done: '0 of 12 attended', need: 'Needs 9 of the 12 left', aria: '0%, on pace, needs 9 of the 12 left', year: '0 of 12 attended', all: '48 of 70' },
+      { name: 'Chapter meetings', status: 'pace', pct: 0, signed: 22, signedTxt: '2', more: '7 more to sign up for', done: '0 of 12 attended', need: 'Needs 9 of the 12 left', aria: '0%, on pace, needs 9 of the 12 left', year: '0 of 12 attended', all: '48 of 70' },
+      { name: 'Chapter meetings', status: 'pace', pct: 0, done: 'No events yet', need: '75% required', aria: '0%, on pace, no events yet', year: 'no events', all: '48 of 70' },
+      { name: 'Chapter meetings', status: 'pace', pct: 0, done: 'None so far', need: '75% required', aria: '0%, on pace, none so far', year: '0 of 12 attended', all: '48 of 70' },
+      { name: 'Chapter meetings', status: 'met', pct: 100, done: 'No events this term', need: 'Done for this term', aria: '100%, met, no events this term', year: 'no events', all: '48 of 70' }
     ]
   };
   S.reqPct = function (ctx, st) {
     st = st || {};
-    var labels = st.view === 'sofar' ? ['On pace', 'Behind'] : ['On pace: needs 6 of the 8 left', 'Behind: needs more than half of what’s left', 'Can’t meet it this term', 'Met', 'One meeting excused'];
-    var rows = PCT_ROWS[st.view === 'sofar' ? 'sofar' : 'whole'];
-    var body = head(ctx, 'My progress', st.view === 'sofar' ? 'The chapter shows percentage requirements “so far”' : 'Percentage requirements over the whole term (the default)') +
+    var view = st.view === 'sofar' || st.view === 'empty' ? st.view : 'whole';
+    var labels = view === 'sofar' ? ['On pace', 'Behind'] : view === 'empty' ? ['12 meetings planned, none done yet', 'The same on the member’s own rows, with 2 signed up', 'No counted meetings this term yet', 'The “so far” view, none done yet', 'A term that ended with none: Met'] : ['On pace: needs 6 of the 8 left', 'Behind: needs more than half of what’s left', 'Can’t meet it this term', 'Met', 'One meeting excused'];
+    var rows = PCT_ROWS[view];
+    var sub = { sofar: 'The chapter shows percentage requirements “so far”', empty: 'Before any counted event is done (the start of term)', whole: 'Percentage requirements over the whole term (the default)' }[view];
+    var body = head(ctx, 'My progress', sub) +
       '<div class="stack">' + rows.map(function (p, i) { return '<div><p class="t-small muted" style="margin-bottom:8px">' + esc(labels[i]) + '</p>' + U.box({ body: U.progRow(p) }) + '</div>'; }).join('') + '</div>';
     return { nav: 'home', body: body, width: 'form' };
   };
