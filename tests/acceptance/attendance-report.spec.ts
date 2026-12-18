@@ -286,7 +286,10 @@ test("Confirm a To date before the From date is explained, and filters that matc
   await shot(page, testInfo, "attendance dates the wrong way round");
 
   await page.goto(EMPTY);
-  await click(main(page).getByRole("button", { name: "Clear filters" }));
+  // Phones also offer "Clear filters" after the filter chips, so this one is
+  // the button in the box, which is named by its "0 members" header.
+  const box = main(page).getByRole("region", { name: /members$/ });
+  await click(box.getByRole("button", { name: "Clear filters" }));
   // The dates go back to this term, which holds none of the 2019 events.
   await expect(
     main(page).getByText("Nothing matches these filters."),
