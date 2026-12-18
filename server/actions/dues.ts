@@ -30,6 +30,7 @@ import {
   type Account,
   type ChargeRef,
 } from "../dues.ts";
+import { scheduleDuesReminder } from "../dues-reminders.ts";
 import { isOn } from "../features/check.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -281,6 +282,7 @@ export const setDues = defineAction({
       );
     }
     await saveDuesTask(tx, term, input.dueOn);
+    await scheduleDuesReminder(tx, { id: term.id, dueOn: input.dueOn });
     return term;
   },
   audit: (_input, term) => ({

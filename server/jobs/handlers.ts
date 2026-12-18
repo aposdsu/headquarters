@@ -36,6 +36,7 @@ import {
   sendNoticeEmail,
 } from "../email-change.ts";
 import { POST_KIND, postScheduled } from "../actions/announcements.ts";
+import { duesReminderHandlers } from "../dues-reminders.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import {
@@ -67,6 +68,8 @@ export const handlers: Handlers = {
   ...weeklyEventsHandlers(),
   // The email that goes with a notification.
   "notification-email": createNotificationEmailHandler(),
+  // A week before a term's dues are due: tell the members who still owe them.
+  ...duesReminderHandlers(),
   // A link to set a new password, from Forgot password.
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
   // A two-step sign-in code a member asked for.
