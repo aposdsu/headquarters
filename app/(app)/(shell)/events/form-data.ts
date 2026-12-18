@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { formatDuration } from "@/lib/duration";
 import { addDays, repeatWords } from "@/lib/repeat";
 import { timeZoneSummary } from "@/lib/time-zones";
@@ -7,7 +7,13 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import type { Database } from "@/server/db";
-import { eventSignUps, events } from "@/server/db/schema";
+import {
+  eventSignUps,
+  events,
+  requirements as requirementTable,
+  requirementTerms,
+  terms,
+} from "@/server/db/schema";
 import { listAccountTypes } from "@/server/account-types";
 import { loadReach } from "@/server/audience";
 import {
@@ -158,9 +164,7 @@ export async function loadFormData(
   }));
   const known = new Set(requirements.map((r) => r.id));
   const usedIds = event
-    ? [...event.attendCredit, ...event.runCredit, ...event.driverCredit].map(
-        (c) => c.requirementId,
-      )
+    ? [...event.attendCredit, ...event.driverCredit].map((c) => c.requirementId)
     : [];
   const used = await requirementsById(
     db,
@@ -174,6 +178,11 @@ export async function loadFormData(
     })),
   );
   const kinds = new Map(requirements.map((r) => [r.id, r.kind]));
+
+  const chairCredit = await chairCreditChoices(db);
+  const chairKinds = new Map(
+    (chairCredit?.requirements ?? []).map((r) => [r.id, r.kind]),
+  );
 
   let initial: EventValues;
   if (event) {
@@ -198,10 +207,24 @@ export async function loadFormData(
       })),
       description: await descriptionForReading(db, event),
       attendCredit: credit(event.attendCredit),
-      runCredit: credit(event.runCredit),
       driverCredit: credit(event.driverCredit),
       organiserId: event.organiserId ?? access.memberId,
       chairIds: event.chairIds,
+      // Grouped by chair, in the chairs' order.
+      chairCredits: [...event.chairCredits]
+        .sort(
+          (a, b) =>
+            event.chairIds.indexOf(a.memberId) -
+            event.chairIds.indexOf(b.memberId),
+        )
+        .map((c) => ({
+          memberId: c.memberId,
+          requirementId: c.requirementId,
+          credit:
+            chairKinds.get(c.requirementId) === "hours"
+              ? formatDuration(c.amount)
+              : String(c.amount),
+        })),
       volunteerChairs: event.volunteerChairs,
       attendanceLimit: event.attendanceLimit,
       signUpsOpen: event.signUpsOpenAt && when(event.signUpsOpenAt),
@@ -237,10 +260,10 @@ export async function loadFormData(
       locations: [],
       description: "",
       attendCredit: [{ requirementId: "", credit: "" }],
-      runCredit: [],
       driverCredit: [],
       organiserId: access.memberId,
       chairIds: [],
+      chairCredits: [],
       volunteerChairs: null,
       attendanceLimit: null,
       signUpsOpen: null,
@@ -310,5 +333,49 @@ export async function loadFormData(
     uploadSettings,
     checkIn,
     linked,
+    chairCredit,
+  };
+}
+
+/**
+ * While the chapter gives chair credit: every requirement, and each term with
+ * the requirements set for it, so the form can say which ones the event's
+ * date can take as it moves. Null while it's off: the form shows none.
+ */
+async function chairCreditChoices(db: Database) {
+  if (!(await getChapterSettings(db)).chairCredit) return null;
+  const [all, termRows, setFor] = await Promise.all([
+    db
+      .select({
+        id: requirementTable.id,
+        name: requirementTable.name,
+        kind: requirementTable.kind,
+      })
+      .from(requirementTable)
+      .orderBy(asc(requirementTable.createdAt), asc(requirementTable.id)),
+    db
+      .select({
+        id: terms.id,
+        name: terms.name,
+        startsOn: terms.startsOn,
+        endsOn: terms.endsOn,
+        current: terms.isCurrent,
+      })
+      .from(terms),
+    db
+      .select({
+        termId: requirementTerms.termId,
+        requirementId: requirementTerms.requirementId,
+      })
+      .from(requirementTerms),
+  ]);
+  return {
+    requirements: all,
+    terms: termRows.map(({ id, ...term }) => ({
+      ...term,
+      requirementIds: setFor
+        .filter((r) => r.termId === id)
+        .map((r) => r.requirementId),
+    })),
   };
 }
