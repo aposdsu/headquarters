@@ -218,7 +218,9 @@ test("Confirm the queue lists a member's ended, unclosed events oldest first, wi
 
   const page = await asMember(browser, owner);
   const ids = [newest, oldest, middle, upcoming, cancelled].map((e) => e.id);
-  expect(await order(page, ids)).toEqual([oldest.id, middle.id, newest.id]);
+  await expect
+    .poll(() => order(page, ids))
+    .toEqual([oldest.id, middle.id, newest.id]);
   await expect(MAIN(page).getByText(upcoming.title)).toHaveCount(0);
   await expect(MAIN(page).getByText(cancelled.title)).toHaveCount(0);
 
@@ -515,10 +517,9 @@ test("Confirm closed events waiting for a second approval are in the Closed even
   await expect(box.locator("xpath=..")).toContainText(
     /Closed events to approve\s*2/,
   );
-  expect(await order(page, [earlier.id, later.id, ownClose.id])).toEqual([
-    earlier.id,
-    later.id,
-  ]);
+  await expect
+    .poll(() => order(page, [earlier.id, later.id, ownClose.id]))
+    .toEqual([earlier.id, later.id]);
   await expect(MAIN(page).getByText(ownClose.title)).toHaveCount(0);
   await expect(boxRow(page, earlier.title)).toContainText(
     `Closed ${day(new Date(Date.now() - 3 * DAY), earlier.timeZone)} by Pat Raman${t}`,

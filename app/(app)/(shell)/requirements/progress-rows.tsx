@@ -102,6 +102,8 @@ export function ProgressRows({
     return (
       <li
         key={r.requirementId}
+        // So a notification about the member's own credit can open at it.
+        id={own ? `requirement-${r.requirementId}` : undefined}
         className="border-border-muted px-4 py-3 not-first:border-t"
       >
         <div className="flex items-center gap-2">
