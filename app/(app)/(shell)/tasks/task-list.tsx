@@ -25,6 +25,8 @@ export type TaskRowView = {
   state: TaskState;
   /** Ticks itself off, so its row has no checkbox. */
   auto?: boolean;
+  /** Where the row goes when that isn't the task's own page. */
+  href?: string;
 };
 
 type TabValue = "todo" | "done" | "closed";
@@ -97,6 +99,7 @@ export function TaskTabs({
             <TaskRow
               key={t.id}
               task={t}
+              href={t.href}
               lead={
                 t.auto ? (
                   <AutoLead done={t.state === "done"} />

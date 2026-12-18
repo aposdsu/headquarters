@@ -1,3 +1,4 @@
+import { attendanceNoticeHandlers } from "../attendance-notices.ts";
 import { backupOverdueHandlers, checkBackupAge } from "../backups.ts";
 import {
   checkDatabaseHours,
@@ -71,6 +72,8 @@ import { HOLD_KIND, passOnHold } from "../waitlist.ts";
 /** What carries out each kind of outbox row and scheduled job, by `kind`. */
 export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
+  // The "New task" notice when an event ends without a member's attendance.
+  ...attendanceNoticeHandlers(),
   // A member disconnected Google Calendar.
   "google-calendar-revoke": revokeGoogleCalendar(),
   // The Sunday email of the coming week's events.

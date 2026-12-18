@@ -8,8 +8,31 @@ export function doneDay(at: Date, timeZone: string): string {
   return formatChapterTime(at, timeZone, "EEE, MMM d");
 }
 
+/** The line under a task HQ adds for an event: how it ticks off, or how it did. */
+function eventMeta(
+  task: OwnTask,
+  event: NonNullable<OwnTask["event"]>,
+  timeZone: string,
+): string {
+  const submit = event.what === "attendance";
+  if (task.doneAt) {
+    const who = event.doneBy ?? "you";
+    const did = submit
+      ? event.doneBy
+        ? "decided it"
+        : "submitted attendance"
+      : "closed it";
+    return `Done ${doneDay(task.doneAt, timeZone)}, when ${who} ${did}`;
+  }
+  if (submit) return "Added by HQ · Ticks off when you submit attendance";
+  return event.thenApproved
+    ? "Added by HQ · Ticks off when it's closed. Someone else then approves it."
+    : "Added by HQ · Ticks off when it's closed";
+}
+
 /** The row's metadata line, saying when. */
 export function taskMeta(task: OwnTask, timeZone: string): string {
+  if (task.event) return eventMeta(task, task.event, timeZone);
   if (task.doneAt) return `Done ${doneDay(task.doneAt, timeZone)}`;
   switch (task.state) {
     case "closed":
