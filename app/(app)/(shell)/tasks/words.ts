@@ -17,6 +17,8 @@ export function taskMeta(task: OwnTask, timeZone: string): string {
     case "overdue":
       return `Was due ${taskDay(task.dueOn)} · Closes ${taskDay(task.closesOn)}`;
     default:
-      return `Due ${taskDay(task.dueOn)}`;
+      return task.how === "dues"
+        ? `Due ${taskDay(task.dueOn)} · Ticks off when your dues are paid`
+        : `Due ${taskDay(task.dueOn)}`;
   }
 }

@@ -70,7 +70,7 @@ window.SPEC = (function () {
       cell('Loading: header shows, rows are skeleton bars', U.box({ title: 'My tasks', body: U.skelRows(3) }), 420),
       cell('Empty', U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks right now.') }), 420),
       cell('One box failed', U.box({ title: 'My tasks', body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md' }) + '</div>' }) + '</div>' }), 420),
-      cell('Row with focus', U.box({ body: U.row({ title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · $85.00', link: true, cls: 'is-focus', right: U.lbl('attention', 'Due soon') }) }), 420)]);
+      cell('Row with focus', U.box({ body: U.row({ title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', link: true, cls: 'is-focus', right: U.lbl('attention', 'Due soon') }) }), 420)]);
   };
 
   C.progress = function (ctx) {
