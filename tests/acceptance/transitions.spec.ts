@@ -98,7 +98,9 @@ test("Confirm a position with its own account shows the incoming holder the four
   await expect(
     page.getByText("First, take over the position account"),
   ).toBeVisible();
-  await expect(main(page).getByText(position.account!, { exact: true })).toBeVisible();
+  await expect(
+    main(page).getByText(position.account!, { exact: true }),
+  ).toBeVisible();
   for (const step of STEPS) {
     await expect(page.getByRole("checkbox", { name: step })).toBeVisible();
   }
@@ -162,7 +164,9 @@ test("Confirm when one outgoing and one incoming holder have both ticked, the in
     await expect(page.getByRole("checkbox", { name: step })).toBeChecked();
   }
   await expect(
-    page.getByText(new RegExp(`Done by ${memberName(inc).split(" ")[0]}`)).first(),
+    page
+      .getByText(new RegExp(`Done by ${memberName(inc).split(" ")[0]}`))
+      .first(),
   ).toBeVisible();
   await click(page.getByRole("button", { name: "Tick off my part" }));
   await expect(
