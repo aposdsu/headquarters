@@ -19,7 +19,9 @@
 //                  sets: "invitation" | "new-invitation" | "sign-in-link" | null,
 //                  signsInWith? }[] }[]
 //       skipped  { name, label, reason }[]  labels "Unknown HQ ID", "No HQ ID",
-//                "Duplicate", "Bad email", "Email in use", "Removed", "Can't change"
+//                "Duplicate", "Bad email", "Bad status", "Bad phone", "Bad choice",
+//                "Bad date", "Email in use", "Removed", "Can't change"; one
+//                entry per problem, so a row with two bad values has two
 //       leftOut  { column, reason }[]
 //       unchanged  number of rows that match what HQ has
 //     A file with no "HQ ID" column is refused: invalid-input with the message under fieldErrors.file.
@@ -618,6 +620,134 @@ describe("Reading a file before anything is saved", () => {
     });
     for (const skipped of r.data.skipped) expect(skipped.reason).toBeTruthy();
     expect(r.data.changes).toEqual([]);
+  });
+
+  it("Confirm a row with a bad status and a bad date is skipped whole with a label and reason for each, and changes nothing", async () => {
+    const w = await world();
+    // The chapter's account types, in their order.
+    await w.q("update account_types set sort_order = 1 where name = 'Active'");
+    await w.q(
+      "insert into account_types (name, plural_name, sort_order) values ('Potential New Member', '', 0), ('Associate', '', 2), ('Alumni', '', 3)",
+    );
+    const changer = await w.officer(
+      ["manage-the-roster", "edit-member-details", "change-a-members-status"],
+      "status",
+    );
+    const ben = await w.member("Ben", "Carter", "ben@example.test");
+    const columns = ["HQ ID", "Status", "Birthday", "Phone"];
+    const rows = [[ben.id, "Activ", "Feb 30", "555-0700"]];
+    const r = await w.preview(columns, rows, changer);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data.skipped).toEqual([
+      {
+        name: "Ben Carter",
+        label: "Bad status",
+        reason:
+          "“Activ” isn't a status in HQ. Use Potential New Member, Active, Associate or Alumni.",
+      },
+      {
+        name: "Ben Carter",
+        label: "Bad date",
+        reason: "“Feb 30” isn't a date.",
+      },
+    ]);
+    expect(r.data.changes).toEqual([]);
+
+    const before = await w.snapshot();
+    const done = await w.update(columns, rows, changer);
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+    expect(await w.snapshot()).toEqual(before);
+  });
+
+  it("Confirm a bad phone and a bad choice are skipped with their labels and reasons", async () => {
+    const w = await world();
+    const ben = await w.member("Ben", "Carter", "ben@example.test");
+    const ann = await w.member("Ann", "Archer", "ann@example.test");
+    const r = await w.preview(
+      ["HQ ID", "Phone", "Graduation class"],
+      [
+        [ben.id, "619-555", "Spring 2027"],
+        [ann.id, "555-0701", "Sprng 2028"],
+      ],
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data.skipped).toEqual(
+      expect.arrayContaining([
+        {
+          name: "Ben Carter",
+          label: "Bad phone",
+          reason: "“619-555” isn't a phone number.",
+        },
+        {
+          name: "Ann Archer",
+          label: "Bad choice",
+          reason: "“Sprng 2028” isn't one of Graduation class's choices.",
+        },
+      ]),
+    );
+    expect(r.data.skipped).toHaveLength(2);
+    expect(r.data.changes).toEqual([]);
+  });
+
+  it("Confirm each column left out comes with its reason, and Position stays left out for someone who manages groups and positions", async () => {
+    const w = await world();
+    const ben = await w.member("Ben", "Carter", "ben@example.test");
+    const columns = [
+      "HQ ID",
+      "Name",
+      "Full first name",
+      "PNM class",
+      "Position",
+      "Family",
+      "Bigs",
+      "Littles",
+      "Last signed in",
+      "Two-step sign-in",
+      "Email bounces",
+      "Status",
+      "Shoe size",
+    ];
+    const row = columns.map((c) => (c === "HQ ID" ? ben.id : "x"));
+    const manager = await w.officer(
+      ["manage-the-roster", "manage-groups-and-positions"],
+      "positions",
+    );
+    const NAMES = "Names are changed on each member's profile.";
+    const KEEPS = "HQ keeps these itself.";
+    const TREE = "Changed on the family tree.";
+    const reasons = async (who: { id: string }) => {
+      const r = await w.preview(columns, [row], who);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return Object.fromEntries(
+        r.data.leftOut.map((x: any) => [x.column, x.reason]),
+      );
+    };
+    expect(await reasons(manager)).toEqual({
+      Name: NAMES,
+      "Full first name": NAMES,
+      "PNM class":
+        "It comes from when each member joined, so it isn't changed here.",
+      Position:
+        "Positions aren't member details. Change them in Groups and positions.",
+      Family: TREE,
+      Bigs: TREE,
+      Littles: TREE,
+      "Last signed in": KEEPS,
+      "Two-step sign-in": KEEPS,
+      "Email bounces": KEEPS,
+      Status: "Needs Change a member's status.",
+      "Shoe size": "Not one of HQ's columns.",
+    });
+
+    const changer = await w.officer(
+      ["manage-the-roster", "change-a-members-status"],
+      "status",
+    );
+    const withStatus = await reasons(changer);
+    expect(withStatus).not.toHaveProperty("Status");
+    expect(withStatus.Position).toBe(
+      "Positions aren't member details. Change them in Groups and positions.",
+    );
   });
 
   it("Confirm a blank Email cell never removes an email", async () => {
