@@ -42,7 +42,8 @@ export default async function SetDuesPage({ params }: Props) {
           name: t.name,
           plural: t.pluralName || t.name,
           members: t.members,
-          cents: t.cents,
+          cents: t.ownCents,
+          buildsOnId: t.buildsOnId,
         }))}
       />
     </Page>

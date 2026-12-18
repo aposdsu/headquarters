@@ -14,6 +14,8 @@
 //         Safe to run again: it adds nothing a member already has. It never adds one for
 //         a term whose grace period had already ended when late fees were turned on,
 //         and never for one-off fees.
+//     recordPayment takes a charge: { kind: "dues", termId } | { kind: "fee", feeId } | { kind: "late-fee", termId };
+//         a late fee is paid by a payment recorded against it, and is refused until the member has one.
 //     getAccount(db, id).charges and getWhatIOwe(db, actor).charges gain
 //         { kind: "late-fee", name: "Late fee", amountCents,
 //           detail: "Spring 2027 dues not paid by Fri, Mar 26" }   (due date plus grace period)
@@ -144,13 +146,20 @@ async function world() {
     actor,
     clock,
     lateFees,
+    setDues,
     on,
     runOn,
     // A payment can't be dated after today, so the clock moves to the day paid.
-    pay: async (memberId: string, amount: string, paidOn = "2027-03-10") => {
+    pay: async (
+      memberId: string,
+      amount: string,
+      paidOn = "2027-03-10",
+      charge: object = { kind: "dues", termId: term.id },
+    ) => {
       clock.pinClock(new Date(`${paidOn}T20:00:00Z`));
       const r = await actions.recordPayment(db, actor, {
         memberId,
+        charge,
         amount,
         paidOn,
       });
@@ -356,6 +365,40 @@ describe("Adding late fees", () => {
   });
 });
 
+describe("Late fees on inherited dues", () => {
+  it("Confirm a member who owes inherited dues gets the late fee, and one whose type has dues of $0 or who paid the inherited amount gets none", async () => {
+    const w = await world();
+    const type = async (name: string) =>
+      (
+        await w.db
+          .insert(w.s.accountTypes)
+          .values({ name, buildsOnId: w.actives.id })
+          .returning()
+      )[0] as { id: string };
+    const associates = await type("Associates");
+    const honorary = await type("Honorary");
+    const owes = await w.member(associates.id);
+    const paid = await w.member(associates.id);
+    const free = await w.member(honorary.id);
+    const set = await w.actions.setDues(w.db, w.actor, {
+      termId: w.term.id,
+      dueOn: "2027-03-19",
+      amounts: [{ accountTypeId: honorary.id, amount: "0.00" }],
+    });
+    expect(set.ok, JSON.stringify(set)).toBe(true);
+    await w.on();
+    await w.pay(paid.id, "85.00");
+
+    await w.runOn(FEE_DAY);
+
+    expect(await w.lateCharges(owes.id)).toHaveLength(1);
+    expect((await w.account(owes.id)).owedCents).toBe(9500);
+    expect(await w.lateCharges(paid.id)).toEqual([]);
+    expect(await w.lateCharges(free.id)).toEqual([]);
+    expect((await w.account(free.id)).owedCents).toBe(0);
+  });
+});
+
 describe("Never back in time", () => {
   it("Confirm turning late fees on after a term's grace period has ended adds no late fees for that term's dues, then or later", async () => {
     const w = await world();
@@ -382,3 +425,108 @@ describe("Never back in time", () => {
 function clockTo(w: { clock: { pinClock(d: Date): void } }, at: string) {
   w.clock.pinClock(new Date(at));
 }
+
+describe("Late fees and payments toward one charge", () => {
+  it("Confirm dues paid in full before a fee is added stay paid, the fee shows what it costs, and the member gets no late fee", async () => {
+    // The fee is due before the dues, which is where a payment spread
+    // oldest-first would have gone to the fee instead.
+    for (const feeDueOn of ["2027-03-15", "2027-03-25"]) {
+      const w = await world();
+      const jordan = await w.member(w.actives.id);
+      await w.pay(jordan.id, "85.00", "2027-03-10");
+      w.clock.pinClock(new Date("2027-03-12T20:00:00Z"));
+      const added = await w.actions.addFee(w.db, w.actor, {
+        name: "Spring formal",
+        amount: "20.00",
+        dueOn: feeDueOn,
+        memberIds: [jordan.id],
+      });
+      expect(added.ok, JSON.stringify(added)).toBe(true);
+      await w.on("2027-03-12T20:00:00Z");
+      await w.runOn(FEE_DAY);
+      await w.runOn(LATER);
+      const a = await w.account(jordan.id);
+      expect(a.charges).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: "dues", paidCents: 8500 }),
+          expect.objectContaining({
+            kind: "fee",
+            amountCents: 2000,
+            paidCents: 0,
+          }),
+        ]),
+      );
+      expect(a.owedCents).toBe(2000);
+      expect(await w.lateCharges(jordan.id)).toEqual([]);
+    }
+  });
+
+  it("Confirm a member who paid only toward a fee still gets the late fee for unpaid dues, and one who paid the dues in full does not", async () => {
+    const w = await world();
+    await w.setDues("40.00");
+    const feeOnly = await w.member(w.actives.id);
+    const duesPaid = await w.member(w.actives.id);
+    const fee = await w.actions.addFee(w.db, w.actor, {
+      name: "Spring formal",
+      amount: "40.00",
+      memberIds: [feeOnly.id, duesPaid.id],
+    });
+    const feeId = fee.data.id as string;
+    // Equal amounts, with the dues due first: spreading would have put the
+    // fee payment on the dues.
+    await w.pay(feeOnly.id, "40.00", "2027-03-10", { kind: "fee", feeId });
+    await w.pay(duesPaid.id, "40.00", "2027-03-10");
+    await w.on("2027-03-11T20:00:00Z");
+    await w.runOn(FEE_DAY);
+    expect(await w.lateCharges(feeOnly.id)).toHaveLength(1);
+    expect(await w.lateCharges(duesPaid.id)).toEqual([]);
+  });
+
+  it("Confirm a late fee is paid by a payment recorded against it, which leaves the dues and other charges alone, and is refused beyond what's left on it", async () => {
+    const w = await world();
+    const jordan = await w.member(w.actives.id);
+    await w.on();
+    const late = { kind: "late-fee", termId: w.term.id };
+    w.clock.pinClock(new Date("2027-03-10T20:00:00Z"));
+    // Before the member has a late fee there is nothing to pay.
+    expect(
+      (
+        await w.actions.recordPayment(w.db, w.actor, {
+          memberId: jordan.id,
+          charge: late,
+          amount: "5.00",
+          paidOn: "2027-03-10",
+        })
+      ).ok,
+    ).toBe(false);
+    await w.runOn(FEE_DAY);
+    expect((await w.pay(jordan.id, "4.00", "2027-03-27", late)).ok).toBe(true);
+    const over = await w.actions.recordPayment(w.db, w.actor, {
+      memberId: jordan.id,
+      charge: late,
+      amount: "6.01",
+      paidOn: "2027-03-27",
+    });
+    expect(over).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        amount: ["Late fee has $6.00 left. Enter $6.00 or less."],
+      },
+    });
+    const a = await w.account(jordan.id);
+    expect(a.charges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "dues", paidCents: 0 }),
+        expect.objectContaining({ kind: "late-fee", paidCents: 400 }),
+      ]),
+    );
+    expect(a.payments).toEqual([
+      expect.objectContaining({
+        amountCents: 400,
+        charge: { kind: "late-fee", id: w.term.id, name: "Late fee" },
+      }),
+    ]);
+    expect(a.owedCents).toBe(9100);
+  });
+});
