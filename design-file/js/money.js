@@ -236,14 +236,15 @@
   }
 
   // What each account type owes: its own amount, or the one of the type it builds on (DESIGN.md › Setting dues › Amounts).
-  var DUES_OWN = { now: { act: '85.00', pnm: '120.00', asc: '0.00' }, 'new': { act: '85.00', pnm: '120.00', asc: '0.00' }, edit: { act: '90.00', pnm: '120.00', asc: '0.00', leave: '0.00' } };
+  var DUES_OWN = { now: { act: '85.00', pnm: '120.00', asc: '0.00' }, 'new': { act: '85.00', pnm: '120.00', asc: '0.00' }, edit: { act: '90.00', pnm: '120.00', asc: '0.00', leave: '0.00' }, empty: { act: '85.00', pnm: '120.00', asc: '0.00', bad: '50.00' } };
   var DUES_GROUP = { act: 'actives', pnm: 'PNMs', asc: 'associates', half: 'half actives', leave: 'on leave of absence', bad: 'in bad standing', alu: 'alumni' };
-  function duesOf(own) {
+  // none: the types drawn with no members, for the change that affects nobody
+  function duesOf(own, none) {
     var out = {};
     return U.ATYPES.map(function (t) {
       var up = U.atAbove(t[0]), amt = own[t[0]] || '', from = '';
       for (var i = 0; amt === '' && i < up.length; i++) { amt = own[up[i]] || ''; from = up[i]; }
-      var d = { id: t[0], name: t[1], plural: t[2], members: t[3], own: own[t[0]] || '', amt: amt, from: amt === '' ? '' : from, parent: up[0] || '' };
+      var d = { id: t[0], name: t[1], plural: t[2], members: none && none[t[0]] ? 0 : t[3], own: own[t[0]] || '', amt: amt, from: amt === '' ? '' : from, parent: up[0] || '' };
       out[t[0]] = d;
       return d;
     });
@@ -556,11 +557,12 @@
   };
 
   /* ================= Setting dues ================= */
-  // st.mode: edit | new ; st.overlay: confirm ; st.errors
+  // st.mode: edit | new | empty (only a type with no members changes) ; st.overlay: confirm ; st.errors ; st.toast
   S.moneyDuesForm = function (ctx, st) {
     st = st || {};
     var isNew = st.mode === 'new', err = st.errors;
-    var list = duesOf(DUES_OWN[isNew ? 'new' : 'edit']);
+    var none = st.mode === 'empty' ? { bad: 1 } : null;
+    var list = duesOf(DUES_OWN[isNew ? 'new' : st.mode === 'empty' ? 'empty' : 'edit'], none);
     var byId = {};
     list.forEach(function (d) { byId[d.id] = d; });
     var rows = list.map(function (d) {
@@ -571,9 +573,9 @@
       return '<div class="row mn-amtrow"><div class="row-main"><div class="row-title">' + U.esc(d.plural) + '</div><div class="row-meta">' + meta + '</div>' + (bad ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter dollars and cents, like 85.00.</span></div>' : '') + '</div>' +
         '<div class="mn-amtcell">' + moneyInp(bad ? '12o' : d.own, { row: true, ph: ph, state: bad ? 'error' : '' }) + (read && !bad ? '<div class="mn-read t-small muted">' + read + '</div>' : '') + '</div></div>';
     }).join('');
-    // The confirmation lists what changes, each type under its own name (DESIGN.md › Setting dues › Saving confirms)
-    var was = duesOf(DUES_OWN.now);
-    var lines = list.filter(function (d) { return d.amt !== '' && (isNew || d.amt !== was.filter(function (w) { return w.id === d.id; })[0].amt); }).map(function (d) {
+    // The confirmation lists what changes, each type under its own name, leaving out types with no dues or no members (DESIGN.md › Setting dues › Saving confirms)
+    var was = duesOf(DUES_OWN.now, none);
+    var lines = list.filter(function (d) { return d.amt !== '' && d.members > 0 && (isNew || d.amt !== was.filter(function (w) { return w.id === d.id; })[0].amt); }).map(function (d) {
       var w = was.filter(function (x) { return x.id === d.id; })[0];
       return U.row({ title: d.members + ' ' + DUES_GROUP[d.id] + ' owe $' + d.amt + (!isNew ? ', not $' + w.amt : '') + (d.from ? ', as ' + U.esc(U.atype(d.from)[2]) : '') + (Number(d.amt) === 0 && isNew ? ', so they’re paid in full' : '') });
     }).join('');
@@ -581,11 +583,11 @@
       (isNew ? U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) : '') +
       U.field({ label: 'Due date', hint: 'Members get a notification as it comes due.', inp: { value: err ? '' : '03/19/2027', ph: 'mm/dd/yyyy', state: err ? 'error' : '', cls: 'mn-date' }, err: err ? 'Enter a due date.' : null }) +
       '<div class="field"><div class="f-label">Amounts</div><div class="f-hint">Leave one empty to use the account type it builds on. A type that builds on nothing and has no amount doesn’t pay dues. Enter 0.00 for dues of $0.</div>' + U.box({ body: rows }) + '</div>';
-    var green = function (size, cls) { return U.btn('Save dues', { v: 'primary', size: size, cls: cls, act: 'rs:money-dues-form:overlay:confirm' }); };
+    var green = function (size, cls) { return U.btn('Save dues', { v: 'primary', size: size, cls: cls, act: lines ? 'rs:money-dues-form:overlay:confirm' : 'toast:Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, act: 'rs:money:tab:dues' }); };
     var b = bar2(ctx, green, cancel);
     var ov = '';
-    if (st.overlay === 'confirm') ov = isNew
+    if (st.overlay === 'confirm' && lines) ov = isNew
       ? confirm(ctx, { green: true, title: 'Set Spring 2027 dues?', text: 'Members owe these from today, due Fri, Mar 19.', affected: U.box({ body: lines }), btn: 'Set dues', act: 'toast:Saved.' })
       : confirm(ctx, { green: true, title: 'Change Spring 2027 dues?', text: 'Payments already recorded stay. Members whose dues were changed keep their own amount.', affected: U.box({ body: lines }), btn: 'Change dues', act: 'toast:Saved.' });
     return { nav: 'money', back: 'Money', width: 'form', body: head(ctx, isNew ? 'Set dues' : 'Spring 2027 dues') + '<div class="form">' + form + '</div>' + b.foot, actionBar: b.actionBar, overlay: ov, toast: st.toast };

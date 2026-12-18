@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import * as budgets from "@/server/actions/budgets";
 import * as dues from "@/server/actions/dues";
 import * as ledger from "@/server/actions/ledger";
 import { getDb } from "@/server/db";
@@ -78,4 +79,21 @@ export async function deleteEntry(input: unknown) {
 /** The file to save; nothing on the page changes, so nothing refreshes. */
 export async function downloadLedger(input: unknown) {
   return ledger.downloadLedger(getDb(), await getRequestActor(), input);
+}
+
+export async function createBudget(input: unknown) {
+  return run(budgets.createBudget, input);
+}
+
+export async function updateBudget(input: unknown) {
+  return run(budgets.updateBudget, input);
+}
+
+export async function deleteBudget(input: unknown) {
+  // No refresh: the budget's page is gone, so the dialog leaves it instead.
+  return budgets.deleteBudget(getDb(), await getRequestActor(), input);
+}
+
+export async function setBudgetAudience(input: unknown) {
+  return run(budgets.setBudgetAudience, input);
 }

@@ -3034,8 +3034,8 @@ export const ledgerEntries = pgTable(
     enteredOn: date("entered_on", { mode: "string" }).notNull(),
     category: text("category").notNull(),
     note: text("note").notNull(),
-    // The budget an "out" entry was spent from. A budget with entries can't
-    // be deleted.
+    // The budget an "out" entry was spent from. Deleting a budget clears this
+    // first, so its entries stay.
     budgetId: uuid("budget_id").references(() => budgets.id, {
       onDelete: "restrict",
     }),
