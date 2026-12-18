@@ -299,8 +299,8 @@ export const FEATURES = [
     label: "Ledger",
     // Placeholder copy, not yet worded by the designer.
     covers: "The Money page's ledger: money in and out, and its CSV",
-    // Its tab is on the Money page, which the dues switch covers.
-    paths: [],
+    // The Ledger tab is on the Money page, which the dues switch covers.
+    paths: ["/money/budgets"],
   },
   {
     name: "store",

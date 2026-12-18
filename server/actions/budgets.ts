@@ -1,0 +1,191 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import {
+  budgetAudiences,
+  budgets,
+  groups,
+  ledgerEntries,
+  members,
+  positions,
+  terms,
+} from "../db/schema.ts";
+import type { Database } from "../db/index.ts";
+import { defineAction, InvalidInput, NotFound } from "./define.ts";
+
+// Budgets' changes: whoever has "Manage the ledger" gives a group or a
+// position money for a term, changes it, deletes it, and chooses who else
+// sees it.
+
+const PERMISSION = "manage-the-ledger";
+const FEATURE = "ledger";
+
+const name = z.string().trim().min(1).max(100);
+const cents = z
+  .number()
+  .int()
+  // Placeholder copy, not yet worded by the designer.
+  .positive("Enter more than $0.00.")
+  .max(100_000_000);
+
+const recorded = (summary: string) => (_input: unknown, r: Named | null) =>
+  r && { summary, recordType: "budget", recordId: r.id, recordName: r.name };
+type Named = { id: string; name: string };
+
+/** The group or position the budget is for, which must still exist. */
+async function holderName(
+  tx: Database,
+  input: { groupId?: string; positionId?: string },
+): Promise<string> {
+  const table = input.groupId ? groups : positions;
+  const [found] = await tx
+    .select({ name: table.name })
+    .from(table)
+    .where(
+      and(
+        eq(table.id, (input.groupId ?? input.positionId)!),
+        isNull(table.deletedAt),
+      ),
+    );
+  if (!found) {
+    throw new NotFound(input.groupId ? "That group" : "That position");
+  }
+  return found.name;
+}
+
+export const createBudget = defineAction({
+  name: "budgets.create",
+  input: z
+    .object({
+      id: z.uuid().optional(),
+      termId: z.uuid(),
+      groupId: z.uuid().optional(),
+      positionId: z.uuid().optional(),
+      name,
+      cents,
+    })
+    .refine((i) => Boolean(i.groupId) !== Boolean(i.positionId), {
+      message: "Choose a group or a position.",
+      path: ["groupId"],
+    }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const [term] = await tx
+      .select({ name: terms.name })
+      .from(terms)
+      .where(eq(terms.id, input.termId));
+    if (!term) throw new NotFound("That term");
+    const holder = await holderName(tx, input);
+    const [row] = await tx
+      .insert(budgets)
+      .values({
+        id: input.id,
+        termId: input.termId,
+        groupId: input.groupId ?? null,
+        positionId: input.positionId ?? null,
+        name: input.name,
+        cents: input.cents,
+        createdByMemberId: actor.memberId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: budgets.id });
+    if (row) return { id: row.id, name: input.name, made: true };
+    // A retried create finds its own budget; anything else is a second one.
+    if (input.id) {
+      const [same] = await tx
+        .select({ id: budgets.id })
+        .from(budgets)
+        .where(eq(budgets.id, input.id));
+      if (same) return { id: same.id, name: input.name, made: false };
+    }
+    throw new InvalidInput(
+      input.groupId ? "groupId" : "positionId",
+      `${holder} already has a ${term.name} budget.`,
+    );
+  },
+  audit: (input, r) => recorded("Created a budget")(input, r.made ? r : null),
+});
+
+export const updateBudget = defineAction({
+  name: "budgets.update",
+  input: z.object({ budgetId: z.uuid(), name, cents }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [row] = await tx
+      .update(budgets)
+      .set({ name: input.name, cents: input.cents })
+      .where(eq(budgets.id, input.budgetId))
+      .returning({ id: budgets.id, name: budgets.name });
+    if (!row) throw new NotFound("That budget");
+    return row;
+  },
+  audit: recorded("Changed a budget"),
+});
+
+export const deleteBudget = defineAction({
+  name: "budgets.delete",
+  input: z.object({ budgetId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    // Its spending stays in the ledger, without a budget.
+    await tx
+      .update(ledgerEntries)
+      .set({ budgetId: null })
+      .where(eq(ledgerEntries.budgetId, input.budgetId));
+    const [row] = await tx
+      .delete(budgets)
+      .where(eq(budgets.id, input.budgetId))
+      .returning({ id: budgets.id, name: budgets.name });
+    if (!row) throw new NotFound("That budget");
+    return row;
+  },
+  audit: recorded("Deleted a budget"),
+});
+
+export const setBudgetAudience = defineAction({
+  name: "budgets.set-audience",
+  input: z.object({
+    budgetId: z.uuid(),
+    holdersCanSee: z.boolean(),
+    execBoardCanSee: z.boolean(),
+    people: z.object({
+      groupIds: z.array(z.uuid()).max(100),
+      memberIds: z.array(z.uuid()).max(1000),
+    }),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [row] = await tx
+      .update(budgets)
+      .set({
+        holdersCanSee: input.holdersCanSee,
+        execBoardCanSee: input.execBoardCanSee,
+      })
+      .where(eq(budgets.id, input.budgetId))
+      .returning({ id: budgets.id, name: budgets.name });
+    if (!row) throw new NotFound("That budget");
+    const groupIds = [...new Set(input.people.groupIds)];
+    const memberIds = [...new Set(input.people.memberIds)];
+    for (const id of groupIds) await holderName(tx, { groupId: id });
+    for (const id of memberIds) {
+      const [found] = await tx
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.id, id));
+      if (!found) throw new NotFound("That member");
+    }
+    await tx
+      .delete(budgetAudiences)
+      .where(eq(budgetAudiences.budgetId, row.id));
+    const people = [
+      ...groupIds.map((groupId) => ({ budgetId: row.id, groupId })),
+      ...memberIds.map((memberId) => ({ budgetId: row.id, memberId })),
+    ];
+    if (people.length) await tx.insert(budgetAudiences).values(people);
+    return row;
+  },
+  audit: recorded("Changed who can see a budget"),
+});
