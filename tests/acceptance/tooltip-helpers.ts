@@ -164,6 +164,14 @@ export async function expectInfoButton(
   await shot(page, testInfo, `${shotName}-tooltip`);
   await checkAccessibility(page);
 
+  // Tab can leave the button on the very edge of a phone's screen, with no room
+  // under it, and a popover is drawn above its button then. The tooltip part is
+  // done, so centre the button: the popover opens under it from here on.
+  await button.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  await expect(button).toBeInViewport({ ratio: 1 });
+
   // Enter opens the popover and Escape closes it.
   await page.keyboard.press("Enter");
   await expectShown(page, text);
