@@ -697,15 +697,23 @@ test("Confirm a member who is signed up sees the status and Cancel sign-up toget
     await expect(status).toBeVisible();
     const cancel = control(page, "Cancel sign-up").first();
     await expect(cancel).toBeVisible();
-    // One box or bar holds both, not a label floating somewhere else.
-    expect(await sharedBoxHeight(status, cancel)).toBeLessThan(260);
+    // One box or bar holds both, not a label floating somewhere else. Read
+    // again until it settles: signing up redraws the page, and an element found
+    // a moment before can be one that was just replaced, which reads as no box
+    // (or throws) rather than the new one.
+    await expect
+      .poll(() => sharedBoxHeight(status, cancel).catch(() => Infinity))
+      .toBeLessThan(260);
     await expect(
       status.locator("xpath=..").locator("svg.lucide-circle-check"),
     ).toBeVisible();
     if (!isPhone(page)) {
       // The top of the right column.
-      const box = (await status.boundingBox())!;
-      expect(box.x).toBeGreaterThan(900);
+      await expect
+        .poll(
+          async () => (await status.boundingBox().catch(() => null))?.x ?? 0,
+        )
+        .toBeGreaterThan(900);
     }
     await shot(page, testInfo, "signed-up-status");
   } finally {
