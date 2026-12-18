@@ -180,7 +180,11 @@ export function Builder({
       </label>
     </>
   );
-  const columnsPanel = (
+  // While another kind or term is read, its columns aren't known yet: a tick
+  // made now would be undone when they arrive.
+  const columnsPanel = loading ? (
+    <SkeletonRows />
+  ) : (
     <ColumnsPanel
       columns={data.columns}
       chosen={columns}
@@ -197,7 +201,7 @@ export function Builder({
     />
   );
   const filterButton = (
-    <Button>
+    <Button disabled={loading}>
       <SlidersHorizontal aria-hidden />
       Filter
       {on.length > 0 && <span>{on.length}</span>}
