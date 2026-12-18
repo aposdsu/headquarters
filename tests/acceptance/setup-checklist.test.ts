@@ -89,10 +89,10 @@ const KEYS = [
 const EXEC_PERMISSIONS = [
   "approve-form-answers",
   "change-a-members-status",
-  "create-events",
   "create-tasks",
   "delete-an-account",
   "download-csvs",
+  "edit-all-calendars",
   "edit-the-family-tree",
   "manage-calendars",
   "manage-families",
@@ -368,7 +368,7 @@ describe("the steps", () => {
     await w.ok(
       w.roleActions.createRole(w.db, w.actor, {
         name: "Helpers",
-        permissions: ["create-events"],
+        permissions: ["edit-all-calendars"],
       }),
     );
     expect(await w.done()).toEqual(KEYS.slice(0, 6));
@@ -564,7 +564,7 @@ describe("finishing", () => {
     const { term, board, money } = await w.ready();
     const organiser = await w.role("Event organiser");
     const chair = await w.role("Chair");
-    expect(chair.permissions).toContain("create-events");
+    expect(chair.permissions).not.toContain("create-events");
     const before = await w.auditCount();
 
     await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
@@ -587,13 +587,12 @@ describe("finishing", () => {
     ]);
     expect((await w.permissionsState()).grants).toHaveLength(3);
     expect(await w.role("Event organiser")).toEqual(organiser);
-    // Chair is the one starter role finishing touches: it loses Create events
-    // and keeps what else it had.
+    // Chair keeps what it had, and holds no calendar permission.
     expect((await w.role("Chair")).id).toBe(chair.id);
     expect((await w.role("Chair")).permissions.sort()).toEqual(
-      chair.permissions.filter((p) => p !== "create-events").sort(),
+      [...chair.permissions].sort(),
     );
-    expect(organiser.permissions).toContain("create-events");
+    expect(organiser.permissions).not.toContain("create-events");
 
     const finished = (await w.progress()).finished!;
     expect(finished.at).toEqual(NOW);
@@ -637,7 +636,7 @@ describe("finishing", () => {
       for (const permission of [
         "post-announcements",
         "create-tasks",
-        "create-events",
+        "edit-all-calendars",
         "manage-dues-and-fees",
         "manage-the-ledger",
       ]) {
@@ -737,7 +736,7 @@ describe("finishing", () => {
       w.roleActions.updateRole(w.db, w.actor, {
         roleId: exec.id,
         name: "Executive board",
-        permissions: ["create-events"],
+        permissions: ["edit-all-calendars"],
       }),
     );
     const announcements = await w.role("Announcements");
@@ -913,14 +912,12 @@ describe("the starter Chair role", () => {
     expect(await w.named("Chair")).toHaveLength(0);
   });
 
-  it("Confirm a chapter set up earlier gets its Chair role saved, loses Create events from it and gets one system-admin audit entry, once", async () => {
+  it("Confirm a chapter set up earlier gets its Chair role saved, holds no calendar permission and gets one system-admin audit entry, once", async () => {
     const w = await chairWorld();
     await w.finishedEarlier();
     const chair = await w.role("Chair");
-    expect(chair.permissions).toContain("create-events");
-    const others = chair.permissions
-      .filter((p) => p !== "create-events")
-      .sort();
+    expect(chair.permissions).not.toContain("create-events");
+    const others = [...chair.permissions].sort();
 
     const r = await w.addChair();
     expect(r).toMatchObject({ ok: true, data: { added: true } });

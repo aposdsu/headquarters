@@ -173,7 +173,7 @@ async function world() {
 
   const setter = await grantedOnly("set-requirements");
   const manager = await grantedOnly("manage-calendars");
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const requirement = async (name: string, color?: string) =>
     (
       await reqActions.createRequirement(

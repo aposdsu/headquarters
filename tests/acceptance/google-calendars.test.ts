@@ -231,7 +231,7 @@ async function world({ switchOn = true, adding = true } = {}) {
     );
     return r.data?.id as string;
   };
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const actor = { memberId: creator.id };
   const eventInput = (requirementId: string, over = {}) => ({
     title: "Beach cleanup",
@@ -458,7 +458,7 @@ describe("Other calendars", () => {
     for (const c of w.api.calls.filter((c) => c.path !== "/token"))
       expect(c.authorization).toBe(`Bearer access-${CALENDAR_REFRESH}`);
 
-    const outsider = await w.grantedOnly("create-events");
+    const outsider = await w.grantedOnly("edit-all-calendars");
     const refused = await w.calActions.createCalendar(
       w.db,
       { memberId: outsider.id },

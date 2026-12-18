@@ -176,23 +176,23 @@ async function world() {
 }
 
 describe("taking a permission away from one position", () => {
-  it("Confirm an override taking Create events from one position stops its holders creating events while another position in the group, given it by the group's role, still can", async () => {
+  it("Confirm an override taking Edit all calendars from one position stops its holders creating events while another position in the group, given it by the group's role, still can", async () => {
     const w = await world();
     const g = await w.group();
     const chair = await w.position(g.id);
     const other = await w.position(g.id);
     const chairHolder = await w.hold(chair.id);
     const otherHolder = await w.hold(other.id);
-    const organiser = await w.role("Organiser", ["create-events"]);
+    const organiser = await w.role("Organiser", ["edit-all-calendars"]);
     await w.grantTo(organiser.id, { groupId: g.id });
-    expect(await w.has(chairHolder.id, "create-events")).toBe(true);
-    expect(await w.has(otherHolder.id, "create-events")).toBe(true);
+    expect(await w.has(chairHolder.id, "edit-all-calendars")).toBe(true);
+    expect(await w.has(otherHolder.id, "edit-all-calendars")).toBe(true);
 
     const before = await w.auditCount();
-    await w.override(chair.id, "create-events", "take-away");
+    await w.override(chair.id, "edit-all-calendars", "take-away");
 
-    expect(await w.has(chairHolder.id, "create-events")).toBe(false);
-    expect(await w.has(otherHolder.id, "create-events")).toBe(true);
+    expect(await w.has(chairHolder.id, "edit-all-calendars")).toBe(false);
+    expect(await w.has(otherHolder.id, "edit-all-calendars")).toBe(true);
     expect(await w.auditCount()).toBe(before + 1);
   });
 
@@ -201,16 +201,16 @@ describe("taking a permission away from one position", () => {
     const g = await w.group();
     const chair = await w.position(g.id);
     const holder = await w.hold(chair.id);
-    const organiser = await w.role("Organiser", ["create-events"]);
+    const organiser = await w.role("Organiser", ["edit-all-calendars"]);
     await w.grantTo(organiser.id, { positionId: chair.id });
-    const id = await w.override(chair.id, "create-events", "take-away");
-    expect(await w.has(holder.id, "create-events")).toBe(false);
+    const id = await w.override(chair.id, "edit-all-calendars", "take-away");
+    expect(await w.has(holder.id, "edit-all-calendars")).toBe(false);
 
     const r = await w.groupActions.removePositionOverride(w.db, w.actor, {
       overrideId: id,
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
-    expect(await w.has(holder.id, "create-events")).toBe(true);
+    expect(await w.has(holder.id, "edit-all-calendars")).toBe(true);
     expect(await w.read.listPositionOverrides(w.db, chair.id)).toHaveLength(0);
   });
 });
@@ -223,12 +223,12 @@ describe("giving one position an extra permission", () => {
     const other = await w.position(g.id);
     const holder = await w.hold(chair.id);
     const otherHolder = await w.hold(other.id);
-    expect(await w.has(holder.id, "create-events")).toBe(false);
+    expect(await w.has(holder.id, "edit-all-calendars")).toBe(false);
 
-    await w.override(chair.id, "create-events", "add");
+    await w.override(chair.id, "edit-all-calendars", "add");
 
-    expect(await w.has(holder.id, "create-events")).toBe(true);
-    expect(await w.has(otherHolder.id, "create-events")).toBe(false);
+    expect(await w.has(holder.id, "edit-all-calendars")).toBe(true);
+    expect(await w.has(otherHolder.id, "edit-all-calendars")).toBe(false);
   });
 });
 
@@ -237,15 +237,15 @@ describe("listing a position's overrides", () => {
     const w = await world();
     const g = await w.group();
     const chair = await w.position(g.id);
-    await w.override(chair.id, "create-events", "add");
+    await w.override(chair.id, "edit-all-calendars", "add");
     await w.override(chair.id, "manage-the-ledger", "take-away");
 
     const rows = await w.read.listPositionOverrides(w.db, chair.id);
     expect(rows).toHaveLength(2);
     const byPermission = (name: string) =>
       rows.find((r: any) => r.permission === name);
-    expect(byPermission("create-events")).toMatchObject({
-      permission: "create-events",
+    expect(byPermission("edit-all-calendars")).toMatchObject({
+      permission: "edit-all-calendars",
       effect: "add",
       setBy: { id: w.me.id, name: w.me.name },
     });
@@ -253,7 +253,7 @@ describe("listing a position's overrides", () => {
       permission: "manage-the-ledger",
       effect: "take-away",
     });
-    expect(new Date(byPermission("create-events").setAt).getTime()).toBeCloseTo(
+    expect(new Date(byPermission("edit-all-calendars").setAt).getTime()).toBeCloseTo(
       new Date("2027-02-10T20:00:00Z").getTime(),
       -4,
     );
@@ -279,7 +279,7 @@ describe("listing a position's overrides", () => {
     const denied = await w.groupActions.addPositionOverride(
       w.db,
       { memberId: nobody.id },
-      { positionId: chair.id, permission: "create-events", effect: "add" },
+      { positionId: chair.id, permission: "edit-all-calendars", effect: "add" },
     );
     expect(denied.ok).toBe(false);
 
@@ -289,7 +289,7 @@ describe("listing a position's overrides", () => {
     (await load("@root/server/features/check.ts")).clearSwitchCache();
     const off = await w.groupActions.addPositionOverride(w.db, w.actor, {
       positionId: chair.id,
-      permission: "create-events",
+      permission: "edit-all-calendars",
       effect: "add",
     });
     expect(off).toMatchObject({ ok: false, error: "not-found" });

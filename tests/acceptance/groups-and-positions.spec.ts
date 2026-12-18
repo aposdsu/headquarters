@@ -699,7 +699,7 @@ test("Confirm a holder reads their position's page with every box and nothing to
     .returning({ id: roles.id });
   await db
     .insert(rolePermissions)
-    .values({ roleId: role!.id, permission: "create-events" });
+    .values({ roleId: role!.id, permission: "edit-all-calendars" });
   await db
     .insert(grants)
     .values({ roleId: role!.id, termId: THIS_TERM, positionId: made.ids[0]! });

@@ -4,10 +4,10 @@
 //
 // The interface these tests build to (written before any code):
 //   server/features/list.ts   an "events" entry; featureForPath says "events" for /events/new, /events/{id} and /events/{id}/edit, not for /events
-//   server/actions/events.ts  (permission "create-events", feature switch "events")
+//   server/actions/events.ts  (permission "edit-all-calendars", feature switch "events")
 //     createEvent(db, actor, input) -> data { id }
 //     updateEvent(db, actor, { id, ...input })      the organiser, the event's chairs and
-//                                                   anyone with "create events" may; others are forbidden
+//                                                   anyone with Edit all calendars may; others are forbidden
 //     volunteerToChair(db, actor, { id })           signs the member up and adds them as a chair
 //     input: {
 //       title,
@@ -66,7 +66,7 @@
 //     cancelEvent(db, actor, { id, applyTo?: "this"|"following"|"all", message? })
 //         action "events.cancel" -> data { id, title, cancelled: number }
 //         Permission as updateEvent's: the organiser, the event's chairs and anyone
-//         with "create events"; for a series every date in scope must allow it,
+//         with Edit all calendars; for a series every date in scope must allow it,
 //         or it is forbidden and nothing changes. `message` is optional, trimmed,
 //         null when empty. It marks each date in scope that isn't cancelled yet
 //         (`cancelled` is how many it marked; a repeat marks none, changes
@@ -208,7 +208,7 @@ async function world() {
   const service = await requirement("Service");
   const meetings = await requirement("Meetings", "count");
 
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const actor = { memberId: creator.id };
   const base = (over: Record<string, unknown> = {}) => ({
     title: "Beach cleanup",
@@ -456,7 +456,7 @@ describe("What an event needs before it is saved", () => {
 // ---- who may, and the switch ------------------------------------------------
 
 describe("Who may create events, and the events switch", () => {
-  it("Confirm a member without 'create events' is refused on the server, even with other permissions, and nothing is saved", async () => {
+  it("Confirm a member without 'edit all calendars' is refused on the server, even with other permissions, and nothing is saved", async () => {
     const w = await world();
     const other = await w.grantedOnly("set-requirements", "create-tasks");
     const r = await w.create({}, { memberId: other.id });
@@ -475,10 +475,10 @@ describe("Who may create events, and the events switch", () => {
     expect(r.error).toBe("not-signed-in");
   });
 
-  it("Confirm the executive board and the Event organiser role have 'create events' by default", async () => {
+  it("Confirm the executive board and the Event organiser role have 'edit all calendars' by default", async () => {
     const { PERMISSIONS } = await load("@root/server/permissions/list.ts");
     const p = PERMISSIONS.find(
-      (x: { name: string }) => x.name === "create-events",
+      (x: { name: string }) => x.name === "edit-all-calendars",
     );
     expect(p.defaultHolders).toEqual(
       expect.arrayContaining(["executive-board", "event-organiser"]),
@@ -2342,11 +2342,11 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect((await w.get(second)).cancelled.message).toBeNull();
   });
 
-  it("Confirm the organiser, an event's chair and anyone who can create events may cancel it, and everyone else is refused with nothing changed or queued", async () => {
+  it("Confirm the organiser, an event's chair and anyone with Edit all calendars may cancel it, and everyone else is refused with nothing changed or queued", async () => {
     const w = await lifeWorld();
     const chair = await w.person();
     const stranger = await w.person();
-    const otherCreator = await w.grantedOnly("create-events");
+    const otherCreator = await w.grantedOnly("edit-all-calendars");
     const mine = (await w.create({ chairIds: [chair.id] })).data.id as string;
     const viaChair = (await w.create({ chairIds: [chair.id] })).data
       .id as string;
@@ -2382,7 +2382,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
   it("Confirm cancelling an event that is already cancelled changes nothing: not who, when or the message, and nobody is emailed again", async () => {
     const w = await lifeWorld();
     const a = await w.person();
-    const otherCreator = await w.grantedOnly("create-events");
+    const otherCreator = await w.grantedOnly("edit-all-calendars");
     const id = (await w.create()).data.id as string;
     await w.signUp(id, [a.id]);
 
@@ -2896,12 +2896,12 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect(emails.map((r) => r.key)).toEqual([`notification-email:${mine.id}`]);
   });
 
-  it("Confirm the organiser, an event's chair and anyone who can create events may delete it, and everyone else is refused with nothing changed", async () => {
+  it("Confirm the organiser, an event's chair and anyone with Edit all calendars may delete it, and everyone else is refused with nothing changed", async () => {
     const w = await lifeWorld();
     const chair = await w.person();
     const stranger = await w.person();
     const a = await w.person();
-    const otherCreator = await w.grantedOnly("create-events");
+    const otherCreator = await w.grantedOnly("edit-all-calendars");
     const mine = (await w.create()).data.id as string;
     const viaChair = (await w.create({ chairIds: [chair.id] })).data
       .id as string;

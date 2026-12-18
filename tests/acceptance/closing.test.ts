@@ -26,6 +26,9 @@ function access(memberId: string, ...permissions: string[]) {
     accountTypeIds: [],
     permissions: new Map(permissions.map((p) => [p, [{ kind: "member" }]])),
     takenAway: new Map(),
+    roleIds: [] as string[],
+    editsCalendarIds: new Set<string>(),
+    chairsCanEdit: false,
   };
 }
 

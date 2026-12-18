@@ -155,7 +155,7 @@ test("Confirm an admin sees each of a member's permissions with where it comes f
     const g = await w.group("Committee");
     const chair = await w.position(g.id, "Secretary");
     await w.hold(chair.id, person.id);
-    const byGroup = await w.role("Organiser", ["create-events"]);
+    const byGroup = await w.role("Organiser", ["edit-all-calendars"]);
     const byPosition = await w.role("Money", ["manage-the-ledger"]);
     const byType = await w.role("Sharers", ["share-calendars"]);
     const byName = await w.role("Helper", ["email-a-group"]);
@@ -190,7 +190,7 @@ test("Confirm an admin sees each of a member's permissions with where it comes f
     await expect(
       line(
         page,
-        "Create events",
+        "Edit all calendars",
         `${byGroup.name} · Group: ${g.name} · ${TERM}`,
       ),
     ).toBeVisible();
@@ -256,25 +256,25 @@ test("Confirm a permission from two sources shows both", async ({
     const g = await w.group("Committee");
     const chair = await w.position(g.id, "Historian");
     await w.hold(chair.id, person.id);
-    const byGroup = await w.role("Organiser", ["create-events"]);
-    const byName = await w.role("Helper", ["create-events"]);
+    const byGroup = await w.role("Organiser", ["edit-all-calendars"]);
+    const byName = await w.role("Helper", ["edit-all-calendars"]);
     await w.grant(byGroup.id, "group_id", g.id);
     await w.grant(byName.id, "member_id", person.id);
 
     await signIn(context, SEEDED.admin);
     await page.goto(`/members/${person.id}/permissions`);
-    await expect(row(page, "Create events")).toHaveCount(1);
+    await expect(row(page, "Edit all calendars")).toHaveCount(1);
     await expect(
       line(
         page,
-        "Create events",
+        "Edit all calendars",
         `${byGroup.name} · Group: ${g.name} · ${TERM}`,
       ),
     ).toBeVisible();
     await expect(
       line(
         page,
-        "Create events",
+        "Edit all calendars",
         `${byName.name} · Given to ${full(person)} · ${TERM}`,
       ),
     ).toBeVisible();
@@ -296,7 +296,7 @@ test("Confirm a permission that ended last term, or starts next term, isn't list
     const next = await w.position(g.id, "Next chair");
     await w.hold(past.id, person.id, LAST_TERM);
     await w.hold(next.id, person.id, NEXT_TERM);
-    const now = await w.role("Current", ["create-events"]);
+    const now = await w.role("Current", ["edit-all-calendars"]);
     const ended = await w.role("Ended", ["share-calendars"]);
     const heldThen = await w.role("Held then", ["close-events"]);
     const later = await w.role("Later", ["email-a-group"]);
@@ -307,7 +307,7 @@ test("Confirm a permission that ended last term, or starts next term, isn't list
 
     await signIn(context, SEEDED.admin);
     await page.goto(`/members/${person.id}/permissions`);
-    await expect(row(page, "Create events")).toBeVisible();
+    await expect(row(page, "Edit all calendars")).toBeVisible();
     for (const label of ["Share calendars", "Close events", "Email a group"]) {
       await expect(row(page, label)).toHaveCount(0);
     }
@@ -331,11 +331,11 @@ test("Confirm a permission an override takes away is listed only under Taken awa
     const g = await w.group("Committee");
     const chair = await w.position(g.id, "Secretary");
     await w.hold(chair.id, person.id);
-    const organiser = await w.role("Organiser", ["create-events"]);
+    const organiser = await w.role("Organiser", ["edit-all-calendars"]);
     await w.grant(organiser.id, "group_id", g.id);
     await w.override(
       chair.id,
-      "create-events",
+      "edit-all-calendars",
       "take-away",
       setter.id,
       "2026-03-02T20:00:00Z",
@@ -344,11 +344,11 @@ test("Confirm a permission an override takes away is listed only under Taken awa
     await signIn(context, SEEDED.admin);
     await page.goto(`/members/${person.id}/permissions`);
     await expect(boxHeading(page, "Taken away")).toBeVisible();
-    await expect(row(page, "Create events")).toHaveCount(1);
+    await expect(row(page, "Edit all calendars")).toHaveCount(1);
     await expect(
       line(
         page,
-        "Create events",
+        "Edit all calendars",
         `Override on ${chair.name} · set by ${full(setter)}, Mar 2`,
       ),
     ).toBeVisible();
@@ -366,7 +366,7 @@ test("Confirm a member opens Your permissions from the account menu and sees the
   const w = world();
   const person = await makeMember({ lastName: `Own${w.t}`, signIn: true });
   try {
-    const helper = await w.role("Helper", ["create-events"]);
+    const helper = await w.role("Helper", ["edit-all-calendars"]);
     await w.grant(helper.id, "member_id", person.id);
 
     await signIn(context, person.email);
@@ -389,7 +389,7 @@ test("Confirm a member opens Your permissions from the account menu and sees the
     await expect(
       line(
         page,
-        "Create events",
+        "Edit all calendars",
         `${helper.name} · Given to ${full(person)} · ${TERM}`,
       ),
     ).toBeVisible();
@@ -441,7 +441,7 @@ test("Confirm someone with nothing beyond every member sees that said, and a sea
   const nobody = await makeMember({ lastName: `None${w.t}`, signIn: true });
   const person = await makeMember({ lastName: `Find${w.t}` });
   try {
-    const role = await w.role("Helper", ["create-events", "share-calendars"]);
+    const role = await w.role("Helper", ["edit-all-calendars", "share-calendars"]);
     await w.grant(role.id, "member_id", person.id);
 
     await signIn(context, nobody.email);
@@ -462,13 +462,13 @@ test("Confirm someone with nothing beyond every member sees that said, and a sea
     const search = main(page).getByLabel("Search permissions");
     await search.fill("share");
     await expect(row(page, "Share calendars")).toBeVisible();
-    await expect(row(page, "Create events")).toHaveCount(0);
+    await expect(row(page, "Edit all calendars")).toHaveCount(0);
     await search.fill("zzzz");
     await expect(
       main(page).getByText(/No permissions match .zzzz.\./),
     ).toBeVisible();
     await click(control(main(page), "Clear search"));
-    await expect(row(page, "Create events")).toBeVisible();
+    await expect(row(page, "Edit all calendars")).toBeVisible();
   } finally {
     await w.drop();
   }
@@ -487,7 +487,7 @@ test("Confirm only people with Change permissions can open someone else's permis
     const person = await makeMember({ lastName: `Seen${w.t}` });
     const nosy = await makeMember({ lastName: `Nosy${w.t}`, signIn: true });
     const keeper = await makeMember({ lastName: `Keys${w.t}`, signIn: true });
-    const secret = await w.role("Secret", ["create-events"]);
+    const secret = await w.role("Secret", ["edit-all-calendars"]);
     const keys = await w.role("Keys", ["change-permissions"]);
     await w.grant(secret.id, "member_id", person.id);
     await w.grant(keys.id, "member_id", keeper.id);

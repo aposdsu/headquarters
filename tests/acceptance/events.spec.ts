@@ -528,7 +528,7 @@ test("Confirm a member who can sign up sees Volunteer to chair on an event that 
   }
 });
 
-test("Confirm a member without 'create events' has no New event button and the new event page refuses them", async ({
+test("Confirm a member who can't edit any calendar has no New event button and the new event page refuses them", async ({
   context,
   page,
 }) => {

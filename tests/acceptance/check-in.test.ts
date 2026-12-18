@@ -107,7 +107,7 @@ async function world(pinned = new Date(`${DAY}T14:30:00Z`)) {
       { name: "Service", kind: "hours" },
     )
   ).data.id as string;
-  const creator = await grantedOnly("create-events");
+  const creator = await grantedOnly("edit-all-calendars");
   const actor = { memberId: creator.id };
   const base = (over: Record<string, unknown> = {}) => ({
     title: "Beach cleanup",

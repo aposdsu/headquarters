@@ -13,7 +13,7 @@
 //       photos: images added once the event has started; every other image is a
 //       flyer and PDFs are files, both in `files`.
 //   server/actions/event-files.ts (behind the "events" switch, for whoever may
-//   edit the event: its organiser, its chairs and anyone with "create events")
+//   edit the event: its organiser, its chairs and anyone with Edit all calendars)
 //     checkEventFileLink(db, actor, { url })
 //       -> data { opens: "public" | "sign-in" | "not-found" | "unreachable" | "not-a-link",
 //                 name, site, thumbnail }   (name, site, thumbnail null when nothing was read)
@@ -151,7 +151,7 @@ async function world() {
   const files = await load("@root/server/actions/files.ts");
   const lib = await load("@root/server/event-files.ts");
 
-  const organiser = await grantedOnly("create-events");
+  const organiser = await grantedOnly("edit-all-calendars");
   const base = (over: Record<string, unknown> = {}) => ({
     title: "Beach cleanup",
     starts: "2027-03-02T14:00",
@@ -401,7 +401,7 @@ describe("Adding files to an event", () => {
     const unconfirmed = await w.stored(w.organiser, id, {}, false);
     const forOther = await w.stored(w.organiser, other);
     const someoneElses = await w.stored(
-      await w.grantedOnly("create-events"),
+      await w.grantedOnly("edit-all-calendars"),
       id,
     );
     const wrongKind = await (async () => {

@@ -659,7 +659,7 @@ test("Confirm an event that lost a file shows Removed to save space with the dat
     .returning({ id: roles.id });
   await db
     .insert(rolePermissions)
-    .values({ roleId: role!.id, permission: "create-events" });
+    .values({ roleId: role!.id, permission: "edit-all-calendars" });
   await db
     .insert(grants)
     .values({ roleId: role!.id, termId: THIS_TERM, memberId: member.id });

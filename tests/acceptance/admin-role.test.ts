@@ -335,7 +335,7 @@ describe("the admin role and terms", () => {
       clock.pinClock(new Date(day));
       for (const person of [a, b]) {
         expect(await w.has(person.id, "change-permissions"), day).toBe(true);
-        expect(await w.has(person.id, "create-events"), day).toBe(true);
+        expect(await w.has(person.id, "edit-all-calendars"), day).toBe(true);
       }
     }
     const rowsAfter = JSON.stringify(await w.db.select().from(w.s.admins));
@@ -445,7 +445,7 @@ describe("last-admin protection in the other actions", () => {
       await w.roleActions.updateRole(w.db, actor, {
         roleId: only.roleId,
         name: "Renamed",
-        permissions: ["create-events"],
+        permissions: ["edit-all-calendars"],
       }),
     ];
     for (const r of refusals) expectLastAdminRefusal(r, only.name);

@@ -13,7 +13,7 @@
 //     getFreeTime(db, actor, { accountTypeIds, groupIds, positionIds, weekStart })
 //       -> ActionResult<{ members: number; connected: number;
 //                         cells: { start: Date; free: number | null }[] }>
-//       Needs "create-events" and the calendar-reading switch (forbidden / not-found).
+//       Needs "edit-all-calendars" and the calendar-reading switch (forbidden / not-found).
 //       The audience is everyone with one of those account types this term, in one
 //       of those groups' positions or holding one of those positions (counted once).
 //       `weekStart` is the week's Sunday, yyyy-mm-dd, in the chapter's time zone.
@@ -209,7 +209,7 @@ async function world(options: { switchState?: "off" } = {}) {
       .returning();
     await db
       .insert(s.rolePermissions)
-      .values({ roleId: role.id, permission: "create-events" });
+      .values({ roleId: role.id, permission: "edit-all-calendars" });
     await db
       .insert(s.grants)
       .values({ roleId: role.id, termId: term.id, memberId: m.memberId });
@@ -579,7 +579,7 @@ describe("Hidden calendars", () => {
 });
 
 describe("Who may see it", () => {
-  it("Confirm a member without create events is refused, and nothing is read from Google", async () => {
+  it("Confirm a member without Edit all calendars or any calendar to edit is refused, and nothing is read from Google", async () => {
     const w = await world();
     const m = await w.connected([]);
     const result = await w.free({ memberId: m.memberId });
@@ -595,7 +595,7 @@ describe("Who may see it", () => {
     expect(result).toEqual({ ok: false, error: "not-signed-in" });
   });
 
-  it("Confirm a member with create events gets the counts, without HQ asking Google", async () => {
+  it("Confirm a member with Edit all calendars gets the counts, without HQ asking Google", async () => {
     const w = await world();
     const m = await w.connected([
       busy("2027-02-10T18:00:00Z", "2027-02-10T19:00:00Z"),
