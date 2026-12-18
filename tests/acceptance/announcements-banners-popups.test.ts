@@ -577,11 +577,13 @@ describe("who a banner and a pop-up reach", () => {
     expect(await w.popupIds(outside.id)).toEqual([toAll.data.id]);
     expect(await w.bannerIds(bare.id)).toEqual([toAll.data.id]);
 
-    await w.insert(w.s.memberAccountTypes, {
-      memberId: outside.id,
-      termId: w.term.id,
-      accountTypeId: actives.id,
-    });
+    // A member holds one account type a term, so joining Actives is a move.
+    await w.rows(
+      "update member_account_types set account_type_id = $1 where member_id = $2 and term_id = $3",
+      actives.id,
+      outside.id,
+      w.term.id,
+    );
     expect(await w.bannerIds(outside.id)).toContain(toActives.data.id);
     expect(await w.popupIds(outside.id)).toContain(toActives.data.id);
   });
