@@ -88,7 +88,9 @@ export function DuesForm({
     }
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
-    setConfirming(true);
+    // Everything this changes is for types nobody is in: nothing to confirm.
+    if (affected.length && !listed.length) void save();
+    else setConfirming(true);
   }
 
   async function save() {
@@ -122,9 +124,9 @@ export function DuesForm({
     setSaving(false);
   }
 
-  // What the confirmation lists: every type whose dues this sets or changes,
-  // those that follow another type included. A type with no dues isn't listed.
-  const listed = types.flatMap((t) => {
+  // Every type whose dues this sets or changes, those that follow another
+  // type included. A type with no dues isn't one.
+  const affected = types.flatMap((t) => {
     const was = isNew ? null : (before.get(t.id)?.amount ?? null);
     const { amount: cents = null, fromAccountTypeId } = after.get(t.id) ?? {};
     if (cents === null || cents === was) return [];
@@ -134,8 +136,10 @@ export function DuesForm({
     const from = byId.get(fromAccountTypeId ?? "");
     if (from) label += `, as ${from.plural}`;
     if (was === null && cents === 0) label += ", so they're paid in full";
-    return [{ label }];
+    return [{ label, members: t.members }];
   });
+  // What the confirmation lists: a type nobody is in owes nothing.
+  const listed = affected.filter((a) => a.members > 0);
 
   const rows = types.map((t) => {
     const base = byId.get(t.buildsOnId ?? "");
