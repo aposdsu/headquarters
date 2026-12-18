@@ -22,7 +22,7 @@
 //                "Duplicate", "Bad email", "Email in use", "Removed", "Can't change"
 //       leftOut  { column, reason }[]
 //       unchanged  number of rows that match what HQ has
-//     A file with no "HQ ID" column is refused: invalid-input on field "file".
+//     A file with no "HQ ID" column is refused: invalid-input with the message under fieldErrors.file.
 //   updateMembers(db, actor, { id, columns, rows })  action
 //     "members.update-from-list", "manage-the-roster", switch "invitations".
 //     One transaction, one audit entry (none when nothing changes). Returns
@@ -396,7 +396,11 @@ describe("Reading a file before anything is saved", () => {
     expect(r).toMatchObject({
       ok: false,
       error: "invalid-input",
-      field: "file",
+      fieldErrors: {
+        file: [
+          "This file has no HQ ID column. Download the member list and change that file.",
+        ],
+      },
     });
   });
 
