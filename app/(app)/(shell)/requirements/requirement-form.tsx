@@ -190,10 +190,13 @@ export function RequirementForm({
   const hasCap = !blocked && kind !== "percentage";
   const kindOption = KINDS.find((k) => k.value === kind)!;
 
-  const typedTargets = types.map((t) => ({
-    accountTypeId: t.id,
-    amount: kind === "counter" ? null : targets[t.id]?.trim() || null,
-  }));
+  // Only the account types with an amount typed: the others owe nothing of
+  // their own, and sending every one would go past what a save accepts once
+  // a chapter has more than a hundred account types.
+  const typedTargets = types.flatMap((t) => {
+    const amount = kind === "counter" ? "" : (targets[t.id]?.trim() ?? "");
+    return amount ? [{ accountTypeId: t.id, amount }] : [];
+  });
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
