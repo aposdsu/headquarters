@@ -16,7 +16,7 @@ import { queuedReads, removeSubscribed } from "./subscribed-calendar-helpers";
 const CALENDARS = "/settings/chapter/calendars";
 const SUBSCRIBE = `${CALENDARS}/subscribe`;
 // The address the chapter tells other calendar owners to share with.
-const HQ_ADDRESS = "calendar@app.aposdsu.org";
+const HQ_ADDRESS = "calendar@example.test";
 // The key playwright.config.ts gives the app for HQ's own refresh tokens.
 const ENV = {
   GOOGLE_TOKEN_ENCRYPTION_KEY: "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",

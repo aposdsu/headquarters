@@ -61,7 +61,7 @@ afterEach(async () => {
 
 // Wednesday, February 10, 2027, noon in the chapter's time zone.
 const PINNED = new Date("2027-02-10T20:00:00Z");
-const HQ_ADDRESS = "calendar@app.aposdsu.org";
+const HQ_ADDRESS = "calendar@example.test";
 const GAMMA = "gamma123@group.calendar.google.com";
 const GOOGLE_NAME = "Gamma Omicron Chapter Calendar";
 const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
