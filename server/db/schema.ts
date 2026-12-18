@@ -1583,6 +1583,8 @@ export const calendars = pgTable(
       "calendars_subscribed_not_requirement",
       sql`${t.subscribedGoogleId} is null or ${t.requirementId} is null`,
     ),
+    // Requirements', chapter and subscribed calendars never share a name.
+    uniqueIndex("calendars_name_unique").on(sql`lower(${t.name})`),
   ],
 );
 
