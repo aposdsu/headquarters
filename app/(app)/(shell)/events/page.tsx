@@ -118,10 +118,12 @@ async function EventsBody({ searchParams }: Props) {
         large: await getCalendarView(db, access.memberId, "large"),
       }
     : null;
-  const show: Show =
+  const wanted: Show =
     SHOWS[params.show ?? ""] ??
     SHOWS[jar.get(SHOW_COOKIE)?.value ?? ""] ??
     "all";
+  // Fits your free time reads the member's Google Calendar.
+  const show: Show = wanted === "fits" && !reading ? "all" : wanted;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date ?? "")
     ? params.date!
     : today;
@@ -180,6 +182,7 @@ async function EventsBody({ searchParams }: Props) {
       }))}
       google={data.google}
       googleCalendars={data.googleCalendars}
+      fitsFirst={chapter ? (data.fitsFirst?.name ?? null) : null}
       counts={data.counts}
       summaryHidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}
     />

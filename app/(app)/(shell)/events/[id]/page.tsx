@@ -54,6 +54,7 @@ import {
 } from "@/server/events";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { clashWith } from "@/server/free-time";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import {
   addingSettings,
@@ -165,15 +166,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   const connection = reading
     ? await getCalendarConnection(db, access.memberId)
     : null;
-  const [adding, inGoogle] = connection
+  const [adding, inGoogle, clash] = connection
     ? await Promise.all([
         addingSettings(db, access.memberId),
         eventInGoogleCalendar(db, access.memberId, event.id, {
           // Past this the page shows without the "In your Google Calendar" line.
           timeoutMs: MEMBER_WAIT_MS,
         }),
+        // A clash matters only for an event still to come.
+        !event.cancelled && event.ends > loadedAt
+          ? clashWith(db, access.memberId, event, { timeoutMs: MEMBER_WAIT_MS })
+          : null,
       ])
-    : [null, null];
+    : [null, null, null];
   // Adding events (`calendar-adding`) is how a connected member's events
   // reach Google; without it, or without a connection, they save it
   // themselves.
@@ -249,6 +254,17 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     : sameDay
       ? `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "h:mm a")}`
       : `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "EEE, MMM d, h:mm a")}`;
+
+  // "3:00–5:20 PM": the am or pm once, at the end, when both ends share it.
+  const clashTimes = (c: NonNullable<typeof clash>) => {
+    if (c.allDay) return "";
+    const day = time(c.starts, "yyyy-MM-dd") === time(c.ends, "yyyy-MM-dd");
+    if (!day) {
+      return `, ${time(c.starts, "EEE, MMM d, h:mm a")} – ${time(c.ends, "EEE, MMM d, h:mm a")}`;
+    }
+    const shared = time(c.starts, "a") === time(c.ends, "a");
+    return `, ${time(c.starts, shared ? "h:mm" : "h:mm a")}–${time(c.ends, "h:mm a")}`;
+  };
 
   const look = (variant: "default" | "invisible") => ({
     variant,
@@ -383,6 +399,14 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
                   &ldquo;{event.cancelled.message}&rdquo;
                 </span>
               )}
+            </Flash>
+          )}
+          {clash && (
+            <Flash variant="attention">
+              <span className="block">
+                {`Clashes with ${clash.title}${clashTimes(clash)}`}
+              </span>
+              <span className="block">From your Google Calendar</span>
             </Flash>
           )}
           {!event.cancelled && (

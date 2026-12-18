@@ -97,12 +97,17 @@ type Props = {
   period: { title: string; previous: string; next: string; days: string[] };
   entries: ViewEntry[];
   lists: { signedUp: ViewEntry[]; fits: ViewEntry[] | null };
+  /** The requirement the suggestions lead with, when there is one. */
+  fitsFirst: string | null;
   calendars: CalendarRow[];
   google: "ok" | "not-connected" | "failed" | "access-ended";
   googleCalendars: GoogleCalendar[];
   counts: { signedUp: number; fits: number | null };
   summaryHidden: boolean;
 };
+
+const whyLine = (requirement: string) =>
+  `You're behind on ${requirement}, so ${requirement} events come first.`;
 
 const href = (view: ViewName, date: string, show: Show) =>
   `/events?view=${view}&date=${date}${show === "all" ? "" : `&show=${show}`}`;
@@ -223,6 +228,7 @@ export function EventsCalendar(props: Props) {
     period,
     entries,
     lists,
+    fitsFirst,
     calendars,
     google,
     googleCalendars,
@@ -466,6 +472,15 @@ export function EventsCalendar(props: Props) {
               hiddenCount={hiddenCount}
               onShowAll={showAll}
               onShowAllEvents={() => choose("all")}
+              fitsOrder={
+                show === "fits" && lists.fits
+                  ? new Map<string | null, number>(
+                      lists.fits.map((e, i) => [e.eventId, i]),
+                    )
+                  : null
+              }
+              why={fitsFirst && whyLine(fitsFirst)}
+              invite={show === "fits" && google !== "ok"}
             />
           ) : view === "month" ? (
             <MonthView
@@ -499,20 +514,24 @@ export function EventsCalendar(props: Props) {
               }
             />
           )}
-          {chapterCount === 0 && show === "fits" && google !== "ok" && (
-            <p className={cn(SMALL, "pt-2 text-fg-muted")}>
-              Connect Google Calendar to see events that fit your free time.{" "}
-              <Link href={SETTINGS} className="text-link">
-                Connect Google Calendar
-              </Link>
-            </p>
-          )}
+          {view !== "list" &&
+            chapterCount === 0 &&
+            show === "fits" &&
+            google !== "ok" && (
+              <p className={cn(SMALL, "pt-2 text-fg-muted")}>
+                Connect Google Calendar to see events that fit your free time.{" "}
+                <Link href={SETTINGS} className="text-link">
+                  Connect Google Calendar
+                </Link>
+              </p>
+            )}
         </div>
       </div>
       {column && (
         <SummaryColumn
           lists={lists}
           counts={counts}
+          why={fitsFirst && whyLine(fitsFirst)}
           show={show}
           reading={reading}
           onShow={choose}
@@ -1079,6 +1098,9 @@ function ListView({
   hiddenCount,
   onShowAll,
   onShowAllEvents,
+  fitsOrder,
+  why,
+  invite,
 }: {
   entries: ViewEntry[];
   days: string[];
@@ -1088,6 +1110,12 @@ function ListView({
   hiddenCount: number;
   onShowAll: () => void;
   onShowAllEvents: () => void;
+  /** Where each suggestion stands in the order the member needs them, while Fits your free time is chosen. */
+  fitsOrder: Map<string | null, number> | null;
+  /** Why the suggestions are in that order. */
+  why: string | null;
+  /** Not connected: the empty state invites them to connect. */
+  invite: boolean;
 }) {
   const [earlier, setEarlier] = useState(false);
   const current = date.slice(0, 7) === today.slice(0, 7);
@@ -1104,10 +1132,17 @@ function ListView({
     });
   }
   const shown = [...byDay.keys()].sort();
+  // Fits your free time is one list in the order the member needs the events,
+  // each row led by its date, not grouped by day.
+  const ranked = fitsOrder
+    ? entries
+        .filter((e) => e.kind === "chapter")
+        .sort((a, b) => fitsOrder.get(a.eventId)! - fitsOrder.get(b.eventId)!)
+    : null;
   const month = monthName(days[0]!);
   return (
     <div className="flex flex-col gap-4">
-      {current && !earlier && today > days[0]! && (
+      {!ranked && current && !earlier && today > days[0]! && (
         <Button
           variant="invisible"
           className="self-start"
@@ -1116,18 +1151,27 @@ function ListView({
           Show earlier days
         </Button>
       )}
-      {shown.length === 0 ? (
+      {(ranked ? ranked.length === 0 : shown.length === 0) ? (
         <section className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <h3 className={SECTION_TITLE}>
-            {show === "signed-up"
-              ? `You're not signed up for anything in ${month}.`
-              : show === "fits"
-                ? `Nothing fits your free time in ${month}.`
-                : hiddenCount > 0
-                  ? "No events in the calendars you're showing."
-                  : `No events in ${month}.`}
+            {invite
+              ? "Connect Google Calendar to see events that fit your free time."
+              : show === "signed-up"
+                ? `You're not signed up for anything in ${month}.`
+                : show === "fits"
+                  ? `Nothing fits your free time in ${month}.`
+                  : hiddenCount > 0
+                    ? "No events in the calendars you're showing."
+                    : `No events in ${month}.`}
           </h3>
-          {show !== "all" ? (
+          {invite ? (
+            <Link
+              href={SETTINGS}
+              className={cn(buttonClass("default"), "mt-2")}
+            >
+              Connect Google Calendar
+            </Link>
+          ) : show !== "all" ? (
             <Button className="mt-2" onClick={onShowAllEvents}>
               Show all events
             </Button>
@@ -1138,6 +1182,29 @@ function ListView({
               </Button>
             )
           )}
+        </section>
+      ) : ranked ? (
+        <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+          {why && (
+            <p
+              className={cn(
+                SMALL,
+                "border-b border-border-muted px-4 py-3 text-fg-muted",
+              )}
+            >
+              {why}
+            </p>
+          )}
+          <ul>
+            {ranked.map((entry) => (
+              <ListRow
+                key={entry.key}
+                entry={entry}
+                time={`${dayLabel(entry.start.slice(0, 10))} · ${entry.time}`}
+                dated
+              />
+            ))}
+          </ul>
         </section>
       ) : (
         shown.map((d) => (
@@ -1170,7 +1237,16 @@ function ListView({
   );
 }
 
-function ListRow({ entry, time }: { entry: ViewEntry; time: string }) {
+function ListRow({
+  entry,
+  time,
+  dated = false,
+}: {
+  entry: ViewEntry;
+  time: string;
+  /** The time is led by its date, so it takes the line under the title on every screen. */
+  dated?: boolean;
+}) {
   const where =
     entry.kind === "google"
       ? `Your Google Calendar · ${entry.calendarName}`
@@ -1179,15 +1255,17 @@ function ListRow({ entry, time }: { entry: ViewEntry; time: string }) {
           .join(" · ");
   const body = (
     <>
-      <span
-        className={cn(
-          SMALL,
-          "flex w-[72px] shrink-0 items-start gap-1 whitespace-nowrap text-fg-muted tabular-nums max-md:hidden",
-        )}
-      >
-        {entry.inGoogleCalendar && <InGoogle />}
-        {time}
-      </span>
+      {!dated && (
+        <span
+          className={cn(
+            SMALL,
+            "flex w-[72px] shrink-0 items-start gap-1 whitespace-nowrap text-fg-muted tabular-nums max-md:hidden",
+          )}
+        >
+          {entry.inGoogleCalendar && <InGoogle />}
+          {time}
+        </span>
+      )}
       <span className="mt-1.5 flex">
         <Dot entry={entry} />
       </span>
@@ -1202,7 +1280,9 @@ function ListRow({ entry, time }: { entry: ViewEntry; time: string }) {
           {entry.title}
         </span>
         <span className={cn(SMALL, "flex items-center gap-1 text-fg-muted")}>
-          <span className="flex items-center gap-1 md:hidden">
+          <span
+            className={cn("flex items-center gap-1", !dated && "md:hidden")}
+          >
             {entry.inGoogleCalendar && <InGoogle size="size-3.5" />}
             {time}
             {where && " · "}
@@ -1808,12 +1888,14 @@ function WeekStrip({
 function SummaryColumn({
   lists,
   counts,
+  why,
   show,
   reading,
   onShow,
 }: {
   lists: Props["lists"];
   counts: Props["counts"];
+  why: string | null;
   show: Show;
   reading: boolean;
   onShow: (show: Show) => void;
@@ -1836,6 +1918,7 @@ function SummaryColumn({
           title="Fits your free time"
           count={counts.fits}
           rows={lists.fits}
+          why={why}
           empty="Nothing coming up fits your free time."
           chosen={show === "fits"}
           onShow={() => onShow(show === "fits" ? "all" : "fits")}
@@ -1849,6 +1932,7 @@ function SummaryBox({
   title,
   count,
   rows,
+  why,
   empty,
   chosen,
   onShow,
@@ -1856,6 +1940,8 @@ function SummaryBox({
   title: string;
   count: number | null;
   rows: ViewEntry[] | null;
+  /** Why the rows are in their order, pinned under the header. */
+  why?: string | null;
   empty: string;
   chosen: boolean;
   onShow: () => void;
@@ -1888,35 +1974,47 @@ function SummaryBox({
       ) : rows.length === 0 ? (
         <p className={cn(SMALL, "px-4 py-3 text-fg-muted")}>{empty}</p>
       ) : (
-        // Focusable, so it scrolls with the keyboard.
-        <ul
-          tabIndex={0}
-          role="region"
-          aria-label={`${title}, ${rows.length}`}
-          className="min-h-0 flex-1 overflow-y-auto"
-        >
-          {rows.map((e) => (
-            <li
-              key={e.key}
-              className="border-b border-border-muted last:border-b-0"
+        <>
+          {why && (
+            <p
+              className={cn(
+                SMALL,
+                "shrink-0 border-b border-border-muted px-4 py-3 text-fg-muted",
+              )}
             >
-              <Link
-                href={`/events/${e.eventId}`}
-                className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+              {why}
+            </p>
+          )}
+          {/* Focusable, so it scrolls with the keyboard. */}
+          <ul
+            tabIndex={0}
+            role="region"
+            aria-label={`${title}, ${rows.length}`}
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
+            {rows.map((e) => (
+              <li
+                key={e.key}
+                className="border-b border-border-muted last:border-b-0"
               >
-                <span className="mt-1.5 flex">
-                  <Dot entry={e} />
-                </span>
-                <span className="min-w-0">
-                  <span className={cn(SMALL, "block text-fg-muted")}>
-                    {e.when.split(", ").slice(0, 2).join(" · ")}
+                <Link
+                  href={`/events/${e.eventId}`}
+                  className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+                >
+                  <span className="mt-1.5 flex">
+                    <Dot entry={e} />
                   </span>
-                  <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <span className="min-w-0">
+                    <span className={cn(SMALL, "block text-fg-muted")}>
+                      {e.when.split(", ").slice(0, 2).join(" · ")}
+                    </span>
+                    <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <div className="shrink-0 border-t border-border-muted px-4 py-3">
         <a
@@ -1996,7 +2094,9 @@ function EventPopover({
           <p className={cn(SMALL, "mt-3")}>{status}</p>
           {entry.clash && (
             <p className={cn(SMALL, "text-attention-fg")}>
-              Clashes with your calendar.
+              {entry.clashWith
+                ? `Clashes with ${entry.clashWith}.`
+                : "Clashes with your calendar."}
             </p>
           )}
           {entry.inGoogleCalendar && (
