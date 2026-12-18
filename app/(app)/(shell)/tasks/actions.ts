@@ -11,6 +11,11 @@ import {
   markTaskNotDone,
   updateTask,
 } from "@/server/actions/tasks";
+import {
+  completeHandOver,
+  markHandOverStep,
+  tickOffHandOver,
+} from "@/server/actions/transitions";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -55,4 +60,30 @@ export async function sortProgress(input: unknown) {
 
 export async function describeChange(input: unknown) {
   return describeAudienceChange(getDb(), await getRequestActor(), input);
+}
+
+export async function markStep(input: unknown) {
+  const result = await markHandOverStep(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function tickOff(input: unknown) {
+  const result = await tickOffHandOver(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function completeForThem(input: unknown) {
+  const result = await completeHandOver(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
 }

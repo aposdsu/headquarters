@@ -44,7 +44,8 @@ export default async function WhosDonePage({
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const task = await getTask(db, id);
-  if (!task) notFound();
+  // A hand-over task shows who has ticked it on its own page.
+  if (!task || task.how === "transition") notFound();
   const [rows, words, today, { timeZone }] = await Promise.all([
     whosDone(db, task),
     loadAudience(db, task.id).then((a) => audienceWords(db, a)),

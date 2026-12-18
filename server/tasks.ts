@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { audienceReader, reachedMembers, rowsReaching } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
@@ -139,12 +139,13 @@ export type OwnTask = {
 /**
  * A member's tasks in a term, in the Tasks section's three tabs. To do puts
  * overdue first, then soonest due; Done and Closed are newest first. A task
- * the member did stays in Done after it closes.
+ * the member did stays in Done after it closes. Hand-overs' tasks are left
+ * out unless `handOvers` is set.
  */
 export async function listOwnTasks(
   db: Database,
   memberId: string,
-  where: { termId: string },
+  where: { termId: string; handOvers?: boolean },
 ): Promise<{ todo: OwnTask[]; done: OwnTask[]; closed: OwnTask[] }> {
   const [reach, today] = await Promise.all([
     rowsReaching(db, memberId, where.termId, taskAudiences),
@@ -168,7 +169,13 @@ export async function listOwnTasks(
         eq(taskCompletions.memberId, memberId),
       ),
     )
-    .where(and(eq(tasks.termId, where.termId), reach));
+    .where(
+      and(
+        eq(tasks.termId, where.termId),
+        reach,
+        where.handOvers ? undefined : ne(tasks.how, "transition"),
+      ),
+    );
   const own: OwnTask[] = rows.map((r) => {
     const closes = closesOn(r.dueOn, r.endsOn);
     return {
@@ -201,6 +208,8 @@ export async function listOwnTasks(
 export type Task = {
   id: string;
   title: string;
+  /** How it's done: "transition" is a position's hand-over. */
+  how: string;
   instructions: string;
   termId: string;
   termName: string;
@@ -215,6 +224,7 @@ export async function getTask(db: Database, id: string): Promise<Task | null> {
     .select({
       id: tasks.id,
       title: tasks.title,
+      how: tasks.how,
       instructions: tasks.instructions,
       termId: tasks.termId,
       termName: terms.name,

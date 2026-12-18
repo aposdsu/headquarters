@@ -2958,6 +2958,35 @@ export const positionTransitions = pgTable(
 );
 
 /**
+ * A step of a hand-over someone has done, one row each: the four position
+ * account steps the incoming holders do, and each side's tick-off. A row
+ * keeps who did it and when, for the hand-over task's "Done by" lines.
+ */
+export const positionTransitionSteps = pgTable(
+  "position_transition_steps",
+  {
+    transitionId: uuid("transition_id")
+      .notNull()
+      .references(() => positionTransitions.id, { onDelete: "cascade" }),
+    step: text("step").notNull(),
+    doneByMemberId: uuid("done_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    doneAt: timestamp("done_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.transitionId, t.step] }),
+    check(
+      "position_transition_steps_step",
+      sql`${t.step} in ('backup-phone', 'backup-email', 'two-step', 'password', 'outgoing', 'incoming')`,
+    ),
+  ],
+);
+
+/**
  * What a group or a position may spend in a term. What it spent is the
  * ledger's "out" entries against it, added up when read.
  */

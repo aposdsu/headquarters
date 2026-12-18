@@ -7,6 +7,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
@@ -18,15 +19,19 @@ import {
   taskState,
   taskToday,
 } from "@/server/tasks";
+import { loadHandOver } from "@/server/transitions";
 import { Page } from "../../../_shell/page-frame";
 import { DetailGrid, sideButton } from "../../groups/parts";
 import { STATE_LABEL, taskDay } from "../state-label";
 import { doneDay } from "../words";
+import { HandOverTask } from "./hand-over";
 import { MarkDone } from "./mark-done";
 import { NeedsJavaScript } from "../needs-javascript";
 
 // A task: what to do and by when, and for the member it's for, marking it
-// done. Officers who manage tasks also reach Who's done and Edit task.
+// done. Officers who manage tasks also reach Who's done and Edit task. A
+// position's hand-over task has its own body, for the people in it and those
+// who can complete it for them.
 export const instant = false;
 
 export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
@@ -40,6 +45,30 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   const db = getDb();
   const task = await getTask(db, id);
   if (!task) notFound();
+  if (task.how === "transition") {
+    const [on, handOver, forMe, { timeZone }] = await Promise.all([
+      isOn(db, "transitions", access),
+      loadHandOver(db, { taskId: task.id }),
+      isTaskFor(db, task.id, actor.memberId),
+      getChapterSettings(db),
+    ]);
+    const canComplete = access.isAdmin || access.onExecutiveBoard;
+    if (!on || !handOver) notFound();
+    if (!forMe && !canComplete && !can(access, "manage-groups-and-positions")) {
+      notFound();
+    }
+    return (
+      <Page title={task.title} width="list">
+        <NeedsJavaScript />
+        <HandOverTask
+          handOver={handOver}
+          memberId={actor.memberId}
+          canComplete={canComplete}
+          timeZone={timeZone}
+        />
+      </Page>
+    );
+  }
   const manages = can(access, "create-tasks");
   const forMe = await isTaskFor(db, task.id, actor.memberId);
   // A task is shown to the members it's for and to the officers who manage tasks.

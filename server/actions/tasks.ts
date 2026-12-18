@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import {
@@ -12,6 +12,7 @@ import {
 import { reachedMembers } from "../audience.ts";
 import { currentTerm } from "../requirements.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { handOversOn } from "../transitions.ts";
 import {
   closesOn,
   isTaskFor,
@@ -31,7 +32,8 @@ import {
 
 // Tasks officers set for members, and members ticking them off. Only people
 // with "Create tasks" make, change or delete them; a member ticks off their
-// own, until the task closes.
+// own, until the task closes. A hand-over's task belongs to its position, so
+// it's changed only through the hand-over's own actions.
 
 const FEATURE = "tasks" as const;
 
@@ -156,7 +158,7 @@ export const updateTask = defineAction({
     const [task] = await tx
       .update(tasks)
       .set(columns(input))
-      .where(eq(tasks.id, input.id))
+      .where(and(eq(tasks.id, input.id), ne(tasks.how, "transition")))
       .returning({ id: tasks.id, title: tasks.title });
     if (!task) throw new NotFound("That task");
     await saveAudience(tx, task.id, input.audience);
@@ -179,7 +181,7 @@ export const deleteTask = defineAction({
     // Its audience and who did it go with it.
     const [task] = await tx
       .delete(tasks)
-      .where(eq(tasks.id, input.id))
+      .where(and(eq(tasks.id, input.id), ne(tasks.how, "transition")))
       .returning({ id: tasks.id, title: tasks.title });
     if (!task) throw new NotFound("That task");
     return task;
@@ -203,7 +205,7 @@ async function forTicking(tx: Database, taskId: string, memberId: string) {
     })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
-    .where(eq(tasks.id, taskId));
+    .where(and(eq(tasks.id, taskId), ne(tasks.how, "transition")));
   if (!task) throw new NotFound("That task");
   if (!(await isTaskFor(tx, task.id, memberId))) throw new Forbidden();
   if ((await taskToday(tx)) > closesOn(task.dueOn, task.endsOn)) {
@@ -284,7 +286,10 @@ export const viewOwnTasks = defineRead({
   run: async ({ db, actor }) => {
     const term = await currentTerm(db);
     return term
-      ? listOwnTasks(db, actor.memberId, { termId: term.id })
+      ? listOwnTasks(db, actor.memberId, {
+          termId: term.id,
+          handOvers: await handOversOn(db, actor.memberId),
+        })
       : { todo: [], done: [], closed: [] };
   },
 });

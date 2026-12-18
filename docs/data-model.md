@@ -203,6 +203,10 @@ erDiagram
 
 **`grants`**: a role given to one group, position, account type or member for a term. Key: `role_id`, `term_id`, exactly one holder (`grants_one_holder`), unique per role, term and holder; `needs_approval`/`approver_member_id` stored for later proposals and ignored by the check. Delete: hard.
 
+**`position_transitions`**: a position's hand-over from one term's holders to the next, done through its task (`tasks.how` 'transition'). Key: (`position_id`, `to_term_id`) unique, `from_term_id`, `task_id` (unique, cascade), `completed_at`, `completed_by_member_id`. Owner: `server/transitions.ts` and `server/actions/transitions.ts`. Delete: with its task, when an unfinished one loses either side's holders.
+
+**`position_transition_steps`**: a step of a hand-over someone did. Primary key (`transition_id`, `step`), `step` one of the four position account steps ('backup-phone', 'backup-email', 'two-step', 'password') or a side's tick-off ('outgoing', 'incoming'), `done_by_member_id`, `done_at`. Delete: hard (unticking an account step), cascading with the hand-over.
+
 **`position_overrides`**: one permission added to or taken away from a position's holders, with no term. Key: (`position_id`, `permission`) unique, `effect` 'add' | 'take-away', `set_by_member_id`, `set_at`. Delete: hard.
 
 **`admins`**: the admin role, by name, no term. Primary key `member_id`; `added_by_member_id`, `added_at`. Delete: hard, refused if nobody could change permissions afterwards (`lastAdminCheck`).
@@ -280,7 +284,7 @@ erDiagram
 
 **`requirement_overrides`**: one member's lowered amount for a requirement in a term, with the reason only officers see ("adjusted"). Primary key (`requirement_id`, `term_id`, `member_id`).
 
-**`tasks`**: admin work members must get done by a date in a term. Owner: `server/actions/tasks.ts`. Key: `title`, `instructions`, `term_id`, `due_on`, `how` ('tick' now; 'form', 'dues', 'transition' planned), `created_by_member_id`. Closed is worked out when read: the later of `due_on` and the term's last day. Delete: hard, cascading.
+**`tasks`**: admin work members must get done by a date in a term. Owner: `server/actions/tasks.ts`. Key: `title`, `instructions`, `term_id`, `due_on`, `how` ('tick', 'transition'; 'form', 'dues' planned), `created_by_member_id`. Closed is worked out when read: the later of `due_on` and the term's last day. Delete: hard, cascading.
 
 **`task_audiences`**: who a task is for, one target per row, read as of the task's term (see [Audiences](#a-audiences-who-something-is-for)). An account type also reaches the types that build on it.
 
@@ -291,7 +295,7 @@ erDiagram
 - **requirements** (`requirements.ts`, feature `requirements`): `requirements.create`, `.update`, `.delete`, `.set-targets`, `.set-override`, `.remove-override` · set-requirements.
 - **credit** (`credit.ts`, feature `requirements`): `credit.add`, `credit.delete` · add-credit-by-hand.
 - **progress** (`progress.ts`, feature `requirements`): reads `viewMemberProgress`, `viewRequirementProgress` · any-member, checked in run.
-- **tasks** (`tasks.ts`, feature `tasks`): `tasks.create`, `tasks.update`, `tasks.delete` · create-tasks; `tasks.mark-done`, `tasks.mark-not-done` · any-member (a task that's for them); reads `countAudience`, `viewManagedTasks`, `describeAudienceChange` · create-tasks, `viewOwnTasks` · any-member.
+- **tasks** (`tasks.ts`, feature `tasks`): `tasks.create`, `tasks.update`, `tasks.delete` · create-tasks; `tasks.mark-done`, `tasks.mark-not-done` · any-member (a task that's for them, not a hand-over's); reads `countAudience`, `viewManagedTasks`, `describeAudienceChange` · create-tasks, `viewOwnTasks` · any-member.
 
 ## 3. Events
 
@@ -596,7 +600,7 @@ The rest are built already: feature gating (B), the member balance (C), task com
 
 ### Stage 3: each ticket as one slice
 
-Each remaining ticket is one pull request holding its server functions, queries, pages and tests, built to its Data and API section below and behind its feature switch. It adds no migration. A slice that finds a missing or wrong column updates this doc and adds a small migration in the same pull request, under [the rule](#the-rule). The planned exceptions are #141, which moves saved filters out of `officer_table_views.filters` and then drops that column, the Calendars settings ticket's unique calendar name index (see its section), the contract migration that gives every older payment one charge (see [#439](#439-record-a-payment-against-one-charge-switch-dues)), Edit access per calendar deleting the 'create-events' rows from `role_permissions`, and Extra credit for chairs removing 'running' from `event_credits` (see their sections).
+Each remaining ticket is one pull request holding its server functions, queries, pages and tests, built to its Data and API section below and behind its feature switch. It adds no migration. A slice that finds a missing or wrong column updates this doc and adds a small migration in the same pull request, under [the rule](#the-rule). The planned exceptions are #141, which moves saved filters out of `officer_table_views.filters` and then drops that column, the Calendars settings ticket's unique calendar name index (see its section), the contract migration that gives every older payment one charge (see [#439](#439-record-a-payment-against-one-charge-switch-dues)), Edit access per calendar deleting the 'create-events' rows from `role_permissions`, Extra credit for chairs removing 'running' from `event_credits`, and #92 adding `position_transition_steps` (see their sections).
 
 A ticket is ready to build only when its issue has a **Data and API** section matching its section here. Each section below is written to paste into its issue as it stands:
 
@@ -890,11 +894,12 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 #### #92 Transitions between terms (switch `transitions`)
 
 - **Tables read:** `positions`, `position_holders`, `terms`, `grants`, `tasks`, `task_completions`.
-- **Tables added:** `position_transitions`: `id`; `position_id` → positions; `from_term_id`, `to_term_id` → terms; `task_id` → tasks cascade, unique; `completed_at` timestamptz; `completed_by_member_id` → members set null; unique (`position_id`, `to_term_id`). `tasks.how` check adds 'transition'.
+- **Tables added:** `position_transitions`: `id`; `position_id` → positions; `from_term_id`, `to_term_id` → terms; `task_id` → tasks cascade, unique; `completed_at` timestamptz; `completed_by_member_id` → members set null; unique (`position_id`, `to_term_id`). `tasks.how` check adds 'transition'. Added by this slice: `position_transition_steps` (`transition_id` → position_transitions cascade, `step`, `done_by_member_id` → members set null, `done_at`; primary key (`transition_id`, `step`)), since the hand-over task shows who did each account step and each side's tick-off, and when.
 - **Server functions:**
-  - Inside `groups.add-holders` and `groups.assign-positions`: adding next term's holders to a position with this term's holders creates the transition task (audience: outgoing and incoming holders as member targets; due the next term's first day) and the `position_transitions` row, once.
-  - `tasks.mark-done` on a transition task: when one outgoing and one incoming holder have both ticked, sets `completed_at` in the same transaction.
-  - `transitions.complete({ transitionId })` · in run: admins and the executive board → sets `completed_at`.
+  - Inside `groups.add-holders`, `groups.assign-positions` and `groups.remove-holder`: next term's holders who don't hold the position this term, on a position with this term's holders, create the transition task (title "Hand over {position}"; audience: both terms' holders as member targets; due this term's last day, as `DESIGN.md` shows it) and the `position_transitions` row, once; later changes keep the audience in step, and an unfinished one goes when either side is left empty.
+  - `transitions.mark-step({ transitionId, step, done })` · in run: an incoming holder, only for a position with an account, until the incoming side has ticked off.
+  - `transitions.tick-off({ transitionId })` · in run: an outgoing holder (or, when everyone holding it now stays on, one who stays) or an incoming holder once the account steps are done. When one outgoing and one incoming holder have both ticked, sets `completed_at` and marks the task done for everyone in it, in the same transaction. Takes the place of `tasks.mark-done` for a transition task, which refuses it, since it moves permissions (`lastAdminCheck`) and is behind its own switch.
+  - `transitions.complete({ transitionId })` · in run: admins and the executive board → sets `completed_at`, the same way.
 - **Queries:** the permission check (`server/permissions/check.ts`) reads completed transitions: from `completed_at`, the outgoing holders' grants through that position stop and the incoming holders' start, even before their term; a member holding it in both terms keeps it. Admins are untouched. The task page shows the position account's steps first when `positions.account_email` is set.
 - **Routes:** `/tasks/[id]` (transition steps); the position page `/groups/[id]/positions/[positionId]` shows the transition.
 

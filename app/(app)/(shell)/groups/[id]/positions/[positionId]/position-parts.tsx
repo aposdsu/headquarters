@@ -91,8 +91,15 @@ export function Holders({
         addPositionHolders({ positionId, termId: term.id, memberIds: chosen }),
       );
       if (result.ok) {
-        // Placeholder copy, not yet worded by the designer.
-        toast.success("Added.");
+        const added = chosen.flatMap(
+          (id) => members.find((m) => m.id === id)?.name ?? [],
+        );
+        toast.success(
+          result.data.handOver
+            ? `Added ${new Intl.ListFormat("en").format(added)}. The hand-over task is on both terms' holders' task lists.`
+            : // Placeholder copy, not yet worded by the designer.
+              "Added.",
+        );
         setAdding(false);
         setChosen([]);
       } else toast.error(failed);

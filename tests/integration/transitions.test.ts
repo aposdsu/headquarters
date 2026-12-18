@@ -1,0 +1,214 @@
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import {
+  addHolders,
+  removeHolder,
+  setPositionHolders,
+} from "@/server/actions/groups.ts";
+import { markTaskDone, updateTask } from "@/server/actions/tasks.ts";
+import { tickOffHandOver } from "@/server/actions/transitions.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import {
+  featureSwitches,
+  grants,
+  groups,
+  members,
+  positionHolders,
+  positions,
+  positionTransitions,
+  positionTransitionSteps,
+  rolePermissions,
+  roles,
+  tasks,
+  terms,
+} from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { whoCanChangePermissions } from "@/server/permissions/last-admin.ts";
+import { listOwnTasks } from "@/server/tasks.ts";
+import { createTestDb } from "../support/db.ts";
+
+// A position's hand-over around the edges the acceptance tests leave: the
+// last person who can change permissions handing over, holders changing after
+// it starts, a position whose holders all stay on, and the task actions every
+// other task uses.
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let ids: {
+  now: string;
+  next: string;
+  position: string;
+  maya: string;
+  grace: string;
+};
+let saved: string | undefined;
+
+beforeEach(async () => {
+  saved = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+  t = await createTestDb();
+  pinClock(new Date("2027-02-10T20:00:00Z"));
+  const db = t.db;
+  for (const name of ["groups-and-positions", "tasks", "transitions"]) {
+    await db.insert(featureSwitches).values({ name, state: "everyone" });
+  }
+  const [now] = await db
+    .insert(terms)
+    .values({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    })
+    .returning();
+  const [next] = await db
+    .insert(terms)
+    .values({ name: "Fall 2027", startsOn: "2027-08-23", endsOn: "2027-12-17" })
+    .returning();
+  const [group] = await db
+    .insert(groups)
+    .values({ name: "Executive Board", isExecutiveBoard: true })
+    .returning();
+  const [position] = await db
+    .insert(positions)
+    .values({ groupId: group.id, name: "President" })
+    .returning();
+  const [maya, grace] = await db
+    .insert(members)
+    .values([
+      { firstName: "Maya", lastName: "Chen" },
+      { firstName: "Grace", lastName: "Liu" },
+    ])
+    .returning();
+  await db
+    .insert(positionHolders)
+    .values({ positionId: position.id, memberId: maya.id, termId: now.id });
+  // The position is the only way anyone can change permissions.
+  const [role] = await db.insert(roles).values({ name: "Runs HQ" }).returning();
+  await db
+    .insert(rolePermissions)
+    .values(
+      ["change-permissions", "manage-groups-and-positions"].map(
+        (permission) => ({ roleId: role.id, permission }),
+      ),
+    );
+  await db
+    .insert(grants)
+    .values({ roleId: role.id, termId: now.id, positionId: position.id });
+  ids = {
+    now: now.id,
+    next: next.id,
+    position: position.id,
+    maya: maya.id,
+    grace: grace.id,
+  };
+});
+
+afterEach(async () => {
+  unpinClock();
+  clearSwitchCache();
+  await t.close();
+  if (saved === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = saved;
+});
+
+const as = (memberId: string) => ({ memberId });
+
+async function start(memberIds = [ids.grace]) {
+  const added = await addHolders(t.db, as(ids.maya), {
+    positionId: ids.position,
+    termId: ids.next,
+    memberIds,
+  });
+  expect(added.ok).toBe(true);
+  const [row] = await t.db.select().from(positionTransitions);
+  return row;
+}
+
+it("lets the only person who can change permissions hand the position over", async () => {
+  const handOver = await start();
+  const input = { transitionId: handOver.id };
+  expect((await tickOffHandOver(t.db, as(ids.maya), input)).ok).toBe(true);
+  expect((await tickOffHandOver(t.db, as(ids.grace), input)).ok).toBe(true);
+
+  const [done] = await t.db.select().from(positionTransitions);
+  expect(done.completedAt).not.toBeNull();
+  expect([...(await whoCanChangePermissions(t.db))]).toEqual([ids.grace]);
+});
+
+it("drops an unfinished hand-over when its incoming holders are removed", async () => {
+  const handOver = await start();
+  const removed = await removeHolder(t.db, as(ids.maya), {
+    positionId: ids.position,
+    termId: ids.next,
+    memberId: ids.grace,
+  });
+  expect(removed.ok).toBe(true);
+  expect(await t.db.select().from(positionTransitions)).toEqual([]);
+  expect(
+    await t.db.select().from(tasks).where(eq(tasks.id, handOver.taskId)),
+  ).toEqual([]);
+});
+
+it("starts one from Assign positions too, and only once", async () => {
+  const assign = (memberIds: string[]) =>
+    setPositionHolders(t.db, as(ids.maya), {
+      termId: ids.next,
+      positions: [{ positionId: ids.position, memberIds }],
+    });
+  expect((await assign([ids.grace])).ok).toBe(true);
+  expect((await assign([ids.grace])).ok).toBe(true);
+  const rows = await t.db.select().from(positionTransitions);
+  expect(rows).toHaveLength(1);
+  expect(rows[0].fromTermId).toBe(ids.now);
+});
+
+it("lets a holder who stays on tick off the outgoing side when nobody else is leaving", async () => {
+  await t.db
+    .insert(positionHolders)
+    .values({ positionId: ids.position, memberId: ids.maya, termId: ids.next });
+  const handOver = await start();
+  const ticked = await tickOffHandOver(t.db, as(ids.maya), {
+    transitionId: handOver.id,
+  });
+  expect(ticked.ok).toBe(true);
+  const steps = await t.db.select().from(positionTransitionSteps);
+  expect(steps.map((s) => [s.step, s.doneByMemberId])).toEqual([
+    ["outgoing", ids.maya],
+  ]);
+});
+
+it("keeps the task actions every other task uses off a hand-over's task", async () => {
+  const handOver = await start();
+  const id = handOver.taskId;
+  const [role] = await t.db
+    .select()
+    .from(roles)
+    .where(eq(roles.name, "Runs HQ"));
+  await t.db
+    .insert(rolePermissions)
+    .values({ roleId: role.id, permission: "create-tasks" });
+  expect(await markTaskDone(t.db, as(ids.grace), { id })).toEqual({
+    ok: false,
+    error: "not-found",
+  });
+  const changed = await updateTask(t.db, as(ids.maya), {
+    id,
+    title: "Something else",
+    termId: ids.now,
+    dueOn: "2027-05-14",
+    audience: { memberIds: [ids.maya] },
+  });
+  expect(changed).toEqual({ ok: false, error: "not-found" });
+  const [task] = await t.db.select().from(tasks).where(eq(tasks.id, id));
+  expect(task.title).toBe("Hand over President");
+
+  const lists = await Promise.all(
+    [false, true].map((handOvers) =>
+      listOwnTasks(t.db, ids.grace, { termId: ids.now, handOvers }),
+    ),
+  );
+  expect(lists.map((l) => l.todo.map((x) => x.title))).toEqual([
+    [],
+    ["Hand over President"],
+  ]);
+});

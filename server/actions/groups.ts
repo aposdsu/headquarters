@@ -15,6 +15,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
+import { handOversOn, syncHandOver } from "../transitions.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // Groups and positions: the chapter's groups, the positions in each, who
@@ -22,7 +23,8 @@ import { defineAction, InvalidInput, NotFound } from "./define.ts";
 // position holders are the officers). Groups never sit inside other groups,
 // so the inputs refuse any field they don't name. Deleting only marks a group
 // or position deleted, so past terms keep their records; what was given to it
-// (grants, overrides, feature switches) goes.
+// (grants, overrides, feature switches) goes. Changing who holds a position
+// this term or next keeps its hand-over between them in step.
 
 const PERMISSION = "manage-groups-and-positions";
 const FEATURE = "groups-and-positions";
@@ -431,7 +433,7 @@ export const setPositionHolders = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [term] = await tx
       .select({ id: terms.id, name: terms.name })
       .from(terms)
@@ -439,7 +441,7 @@ export const setPositionHolders = defineAction({
     if (!term) throw new NotFound("That term");
     const positionIds = [...new Set(input.positions.map((p) => p.positionId))];
     const live = await tx
-      .select({ id: positions.id })
+      .select({ id: positions.id, name: positions.name })
       .from(positions)
       .where(
         and(inArray(positions.id, positionIds), isNull(positions.deletedAt)),
@@ -473,6 +475,9 @@ export const setPositionHolders = defineAction({
     if (rows.length) {
       await tx.insert(positionHolders).values(rows).onConflictDoNothing();
     }
+    if (await handOversOn(tx, actor.memberId)) {
+      for (const position of live) await syncHandOver(tx, position, term.id);
+    }
     return term;
   },
   audit: (_input, term) => ({
@@ -498,7 +503,7 @@ export const addHolders = defineAction({
   // A position whose override takes "Change permissions" away takes it from
   // whoever is added to it.
   lastAdminCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const position = await livePosition(tx, input.positionId);
     const [term] = await tx
       .select({ id: terms.id })
@@ -521,7 +526,11 @@ export const addHolders = defineAction({
         })),
       )
       .onConflictDoNothing();
-    return position;
+    // Whether the ones added are in a hand-over, for the page to say so.
+    const handOver =
+      (await handOversOn(tx, actor.memberId)) &&
+      (await syncHandOver(tx, position, term.id));
+    return { ...position, handOver };
   },
   audit: (_input, position) =>
     audit("Added holders to a position", "position", position),
@@ -536,7 +545,7 @@ export const removeHolder = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const position = await livePosition(tx, input.positionId);
     const gone = await tx
       .delete(positionHolders)
@@ -548,6 +557,9 @@ export const removeHolder = defineAction({
         ),
       )
       .returning({ memberId: positionHolders.memberId });
+    if (gone.length && (await handOversOn(tx, actor.memberId))) {
+      await syncHandOver(tx, position, input.termId);
+    }
     return { ...position, removed: gone.length > 0 };
   },
   audit: (_input, position) =>
