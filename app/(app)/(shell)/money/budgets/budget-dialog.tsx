@@ -253,6 +253,7 @@ export function BudgetDialog({
                     label="Search groups and positions"
                     title="For"
                     placeholder="Search groups and positions"
+                    // Placeholder copy, not yet worded by the designer.
                     noMatch={(s) => `Nothing matches "${s}".`}
                     error={holderError}
                     inDialog
@@ -325,6 +326,7 @@ export function BudgetDialog({
                   onChange={(people) => set({ people })}
                   label="People and groups"
                   title="People and groups"
+                  // Placeholder copy, not yet worded by the designer.
                   placeholder="Search members and groups"
                 />
               </div>
