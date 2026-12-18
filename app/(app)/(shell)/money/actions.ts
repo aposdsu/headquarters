@@ -1,9 +1,11 @@
 "use server";
 
 import { refresh } from "next/cache";
+import type { OwesFilters } from "@/lib/report-filters";
 import * as budgets from "@/server/actions/budgets";
 import * as dues from "@/server/actions/dues";
 import * as ledger from "@/server/actions/ledger";
+import { copyMemberContacts } from "@/server/actions/reports";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -79,6 +81,24 @@ export async function deleteEntry(input: unknown) {
 /** The file to save; nothing on the page changes, so nothing refreshes. */
 export async function downloadLedger(input: unknown) {
   return ledger.downloadLedger(getDb(), await getRequestActor(), input);
+}
+
+// Who owes what's file and Copy emails get the search and filters on screen,
+// so they hold what it shows.
+export async function downloadWhoOwes(termId: string, filters: OwesFilters) {
+  return dues.downloadWhoOwes(getDb(), await getRequestActor(), {
+    termId,
+    filters,
+  });
+}
+
+export async function copyEmails(termId: string, filters: OwesFilters) {
+  return copyMemberContacts(getDb(), await getRequestActor(), {
+    list: "who-owes",
+    termId,
+    field: "email",
+    filters,
+  });
 }
 
 export async function createBudget(input: unknown) {

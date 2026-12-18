@@ -36,3 +36,17 @@ test("Confirm the Reports addresses answer not found and no menu entry or link p
     }
   }
 });
+
+test("Confirm Member progress answers not found for any term while Reports is off", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  for (const path of [
+    "/reports/progress",
+    "/reports/progress?term=fall-2026",
+  ]) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(404);
+  }
+});

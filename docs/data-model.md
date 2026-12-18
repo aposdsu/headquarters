@@ -525,7 +525,7 @@ erDiagram
 - **feature switches** (`feature-switches.ts`): `feature-switches.change` · in run (system grant "Change feature switches"); system actions `feature-switches.change`, `feature-switches.allow`, `feature-switches.disallow`.
 - **chapter settings** (`chapter-settings.ts`): `chapter-settings.change` · change-chapter-settings; `chapter-settings.set-logo` · change-chapter-settings (feature `chapter-setup`).
 - **menu** (`menu.ts`, feature `chapter-setup`, permission change-the-menu): `menu.show-page`, `menu.move-page`, `menu.add-link`, `menu.edit-link`, `menu.move-link`, `menu.remove-link`. The menu is one `chapter_settings` row.
-- **reports** (`reports.ts`, feature `reports`): reads `viewMemberDetails`, `viewAttendance` · view-reports; `reports.download-member-details`, `reports.download-attendance` · download-csvs.
+- **reports** (`reports.ts`, feature `reports`): reads `viewMemberDetails`, `viewAttendance`, `viewProgressReport` · view-reports; `reports.download-member-details`, `reports.download-attendance`, `reports.download-progress` · download-csvs; read `copyMemberContacts` · view-reports (Who owes what's list: manage-dues-and-fees, feature `dues`).
 - **system admin**: `system.alert-settings`, `system.advisor-email`.
 
 ## Landing: tables in open pull requests
@@ -1045,9 +1045,10 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 - **Tables read:** `credits`, `requirement_targets`, the member balance tables, `members`, `profile_answers`.
 - **Tables added:** none.
-- **Server functions:** `reports.download-progress({ termId })` · download-csvs; `money.download-who-owes({ termId })` · download-csvs, manage-dues-and-fees in run.
-- **Queries:** `progressReport(db, access, termId)` (every member who owes a requirement, progress and target per requirement); `listWhoOwes` (exists) with changed-dues notes only for money officers; `copyContacts(db, access, { list, filters, field })` returns every matching member's email or phone the officer may see.
-- **Routes:** `/reports/progress`; Who owes what on `/money`.
+- **Server functions:** `reports.download-progress({ termId, filters? })` · download-csvs, view-reports in run; `money.download-who-owes({ termId, filters? })` · download-csvs, manage-dues-and-fees in run (switch `dues`). `filters` is the screen's search and filters, so the file holds what the screen shows. Reads for the screens: `viewProgressReport({ termId })` · view-reports; `viewWhoOwes({ termId })` · manage-dues-and-fees (switch `dues`); `copyMemberContacts({ list, termId, field, filters? })` · view-reports for `member-progress` and `whos-behind`, manage-dues-and-fees for `who-owes` (switch `dues`, emails only).
+- **Queries:** `progressReport(db, access, termId)` in `server/progress.ts` (every member who owes a requirement, or has credit on one, with `memberProgress`'s figures for each; `owedCents` only when `access` has manage-dues-and-fees); `whoOwesReport(db, access, termId)` in `server/dues.ts` (every member who owes, each charge with the payments toward it, and the dues a money officer changed, `by` and `note` only for money officers; `listWhoOwes` is unchanged); `copyContacts(db, access, { list, termId, field, filters? })` and `copyableFields(db, access, memberIds, fields)` in `server/reports.ts` (every listed member's email or phone the officer may see, by the profile field's visibility). The search and filters are `lib/report-filters.ts`, one definition for the screen, the file and the copy.
+- **Payments by charge:** each payment is shown under the charge it was recorded for, oldest first; `paymentsByCharge` in `server/dues.ts` lists them, and they add up to the charge's paid amount.
+- **Routes:** `/reports/progress` (the term in `?term=`); Who owes what on `/money`.
 
 #### #154 Report builder and #155 Charts (switch `report-builder`)
 

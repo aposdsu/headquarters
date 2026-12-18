@@ -17,13 +17,16 @@ import {
   positionHolders,
   terms,
 } from "./db/schema.ts";
+import { isOn } from "./features/check.ts";
 import {
   memberInitials,
   memberName,
   memberNameSql,
   shownFirstName,
 } from "./members/name.ts";
+import { can, type Access } from "./permissions/check.ts";
 import { TREASURER_ROW } from "./setup.ts";
+import { unpaidOrderTotals } from "./store.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 import { dayDate } from "../lib/term-dates.ts";
 
@@ -507,9 +510,9 @@ export type OwesRow = {
   name: string;
   firstName: string;
   initials: string;
-  email: string | null;
   /** Their account type in the term shown ("Active"); null without one. */
   status: string | null;
+  accountTypeId: string | null;
   owedCents: number;
   duesCents: number;
   feesCents: number;
@@ -518,34 +521,39 @@ export type OwesRow = {
   charges: PayableCharge[];
 };
 
+/** Every member still in the chapter, with their account type in the term. */
+async function loadTermPeople(db: Database, termId: string) {
+  return db
+    .select({
+      id: members.id,
+      firstName: members.firstName,
+      preferredFirstName: members.preferredFirstName,
+      lastName: members.lastName,
+      status: accountTypes.name,
+      accountTypeId: memberAccountTypes.accountTypeId,
+    })
+    .from(members)
+    .leftJoin(
+      memberAccountTypes,
+      and(
+        eq(memberAccountTypes.memberId, members.id),
+        eq(memberAccountTypes.termId, termId),
+      ),
+    )
+    .leftJoin(
+      accountTypes,
+      eq(accountTypes.id, memberAccountTypes.accountTypeId),
+    )
+    .where(isNull(members.removedAt));
+}
+
 /** Every member still in the chapter, with what they owe now. */
 export async function loadOwesTable(
   db: Database,
   termId: string,
 ): Promise<OwesRow[]> {
   const [people, accounts] = await Promise.all([
-    db
-      .select({
-        id: members.id,
-        firstName: members.firstName,
-        preferredFirstName: members.preferredFirstName,
-        lastName: members.lastName,
-        email: members.email,
-        status: accountTypes.name,
-      })
-      .from(members)
-      .leftJoin(
-        memberAccountTypes,
-        and(
-          eq(memberAccountTypes.memberId, members.id),
-          eq(memberAccountTypes.termId, termId),
-        ),
-      )
-      .leftJoin(
-        accountTypes,
-        eq(accountTypes.id, memberAccountTypes.accountTypeId),
-      )
-      .where(isNull(members.removedAt)),
+    loadTermPeople(db, termId),
     loadAccounts(db),
   ]);
   return people.map((p) => {
@@ -560,8 +568,8 @@ export async function loadOwesTable(
       name,
       firstName: shownFirstName(p),
       initials: memberInitials(p),
-      email: p.email,
       status: p.status,
+      accountTypeId: p.accountTypeId,
       owedCents: a?.owedCents ?? 0,
       duesCents: left("dues"),
       feesCents: left("fee") + left("late-fee"),
@@ -569,6 +577,139 @@ export async function loadOwesTable(
       charges: a ? payableCharges(a) : [],
     };
   });
+}
+
+/**
+ * What each member owes on store orders not paid, which Who owes what counts
+ * in Owes; null while the store is off for the viewer.
+ */
+export async function storeOrdersOwed(
+  db: Database,
+  access: Access,
+): Promise<Map<string, number> | null> {
+  return (await isOn(db, "store", access))
+    ? unpaidOrderTotals(db, { memberId: access.memberId })
+    : null;
+}
+
+/** Rows with Owes counting store orders not paid, and what those come to. */
+export function withStoreOrders<
+  R extends { memberId: string; owedCents: number },
+>(rows: R[], orders: Map<string, number> | null) {
+  return rows.map((r) => {
+    const storeCents = orders?.get(r.memberId) ?? 0;
+    return { ...r, storeCents, owedCents: r.owedCents + storeCents };
+  });
+}
+
+/** A charge in the Who owes what report, with the payments that went toward it. */
+export type WhoOwesCharge = {
+  kind: Charge["kind"];
+  name: string;
+  amountCents: number;
+  paidCents: number;
+  leftCents: number;
+  dueOn: string | null;
+  payments: { paymentId: string; amountCents: number; paidOn: string }[];
+};
+
+/** A member's row in the Who owes what report. */
+export type WhoOwesRow = {
+  memberId: string;
+  name: string;
+  accountType: string | null;
+  accountTypeId: string | null;
+  owedCents: number;
+  /** What is still owed under each kind of charge; they add up to `owedCents`. */
+  duesCents: number;
+  feesCents: number;
+  lateFeesCents: number;
+  /** Store orders not paid, counted in `owedCents`; 0 while the store is off. */
+  storeCents: number;
+  nextDue: string | null;
+  charges: WhoOwesCharge[];
+  /** Dues a money officer changed; `by` and `note` only in a money officer's read. */
+  changes: DuesChange[];
+};
+
+/**
+ * The payments made toward each charge, in the order `charges` are listed,
+ * oldest first. What's listed under a charge adds up to its `paidCents`.
+ */
+function paymentsByCharge(a: Account): WhoOwesCharge["payments"][] {
+  const oldestFirst = [...a.payments].sort(
+    (x, y) =>
+      x.paidOn.localeCompare(y.paidOn) ||
+      x.recordedAt.getTime() - y.recordedAt.getTime(),
+  );
+  return a.charges.map((c) =>
+    oldestFirst
+      .filter((p) => p.charge && chargeKey(p.charge) === chargeKey(c))
+      .map((p) => ({
+        paymentId: p.id,
+        amountCents: p.amountCents,
+        paidOn: p.paidOn,
+      })),
+  );
+}
+
+/**
+ * Who owes what for a term: every member still in the chapter who owes more
+ * than $0, largest balance first (the members `listWhoOwes` lists), with each
+ * charge and the payments toward it, and the dues a money officer changed.
+ * Owes counts store orders not paid, as the screen does.
+ * `paidUp` adds the members who owe nothing, for the "Paid up" and "Everyone"
+ * views. Checks no permission; `access` only decides whether the notes on
+ * changed dues, and who made the change, are in the rows.
+ */
+export async function whoOwesReport(
+  db: Database,
+  access: Access,
+  termId: string,
+  { paidUp = false }: { paidUp?: boolean } = {},
+): Promise<WhoOwesRow[]> {
+  const [people, accounts, orders] = await Promise.all([
+    loadTermPeople(db, termId),
+    loadAccounts(db, undefined, { notes: can(access, "manage-dues-and-fees") }),
+    storeOrdersOwed(db, access),
+  ]);
+  return people
+    .flatMap((p): WhoOwesRow[] => {
+      const a = accounts.get(p.id);
+      const storeCents = orders?.get(p.id) ?? 0;
+      const owedCents = (a?.owedCents ?? 0) + storeCents;
+      if (owedCents <= 0 && !paidUp) return [];
+      const toward = a ? paymentsByCharge(a) : [];
+      const left = (kind: Charge["kind"]) =>
+        (a ? unpaid(a) : [])
+          .filter((c) => c.kind === kind)
+          .reduce((s, c) => s + c.amountCents - c.paidCents, 0);
+      return [
+        {
+          memberId: p.id,
+          name: memberName(p),
+          accountType: p.status,
+          accountTypeId: p.accountTypeId,
+          owedCents,
+          duesCents: left("dues"),
+          feesCents: left("fee"),
+          lateFeesCents: left("late-fee"),
+          storeCents,
+          nextDue: a ? nextDue(a) : null,
+          charges: (a?.charges ?? []).map((c, i) => ({
+            kind: c.kind,
+            name: c.name,
+            amountCents: c.amountCents,
+            paidCents: c.paidCents,
+            leftCents: c.amountCents - c.paidCents,
+            dueOn: c.dueOn,
+            payments: toward[i]!,
+          })),
+          changes: a?.changes ?? [],
+        },
+      ];
+    })
+    .sort((a, b) => b.owedCents - a.owedCents || a.name.localeCompare(b.name));
 }
 
 /** The Dues and fees tab: a term's dues per account type, and its one-off fees. */

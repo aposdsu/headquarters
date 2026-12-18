@@ -16,8 +16,12 @@ import {
   requirementTerms,
   terms,
 } from "./db/schema.ts";
+import { loadAccounts } from "./dues.ts";
 import { countsTowardProgress } from "./events.ts";
+import { memberNameColumns, toMemberName } from "./members/name.ts";
+import { can, type Access } from "./permissions/check.ts";
 import {
+  chapterTypes,
   effectiveTarget,
   effectiveTargets,
   type EffectiveTarget,
@@ -563,4 +567,123 @@ export async function requirementProgress(
     return s ? [{ memberId, ...s }] : [];
   });
   return rows.sort((a, b) => share(a) - share(b));
+}
+
+/** A requirement's column in the Member progress report. */
+export type ProgressReportRequirement = {
+  requirementId: string;
+  name: string;
+  kind: Kind;
+  color: RequirementColor;
+};
+
+/** One member's row in the Member progress report. */
+export type ProgressReportRow = {
+  memberId: string;
+  /** "Ava Lin". */
+  name: string;
+  initials: string;
+  /** Their account type's name this term; null without one. */
+  accountType: string | null;
+  accountTypeId: string | null;
+  /** How many requirements they are behind on. */
+  behindOn: number;
+  /** Where they stand on each requirement they owe or have credit on. */
+  progress: Record<string, Standing>;
+  /** What they still owe in dues and fees: only for a viewer who manages them. */
+  owedCents?: number;
+};
+
+export type ProgressReport = {
+  requirements: ProgressReportRequirement[];
+  members: ProgressReportRow[];
+};
+
+/**
+ * Member progress: every member still in the chapter who owes a requirement
+ * set for the term, or has credit on one, with where they stand on each
+ * (the same figures as memberProgress). Most behind first, then by name.
+ * Checks no permission; `access` only decides whether what a member still
+ * owes in dues and fees is in the rows.
+ */
+export async function progressReport(
+  db: Database,
+  access: Access,
+  termId: string,
+): Promise<ProgressReport> {
+  const requirements = await listRequirements(db, termId);
+  if (requirements.length === 0) return { requirements: [], members: [] };
+
+  const standings = await Promise.all(
+    requirements.map((r) =>
+      requirementProgress(db, { requirementId: r.id, termId }),
+    ),
+  );
+  const ids = [
+    ...new Set(standings.flatMap((rows) => rows.map((s) => s.memberId))),
+  ];
+  const [people, types, accounts] = await Promise.all([
+    ids.length === 0
+      ? []
+      : db
+          .select({
+            ...memberNameColumns,
+            accountTypeId: memberAccountTypes.accountTypeId,
+          })
+          .from(members)
+          .leftJoin(
+            memberAccountTypes,
+            and(
+              eq(memberAccountTypes.memberId, members.id),
+              eq(memberAccountTypes.termId, termId),
+            ),
+          )
+          .where(and(inArray(members.id, ids), isNull(members.removedAt))),
+    chapterTypes(db),
+    can(access, "manage-dues-and-fees") && ids.length > 0
+      ? loadAccounts(db, ids)
+      : null,
+  ]);
+  const typeName = new Map(types.map((t) => [t.id, t.name]));
+
+  const standingOf = standings.map(
+    (rows) => new Map(rows.map((s) => [s.memberId, s])),
+  );
+  const rows = people.map((p): ProgressReportRow => {
+    const progress: Record<string, Standing> = {};
+    requirements.forEach((r, i) => {
+      const found = standingOf[i]!.get(p.id);
+      if (found) {
+        const { memberId: _member, ...standing } = found;
+        progress[r.id] = standing;
+      }
+    });
+    const named = toMemberName(p);
+    return {
+      memberId: p.id,
+      name: named.name,
+      initials: named.initials,
+      accountType: (p.accountTypeId && typeName.get(p.accountTypeId)) || null,
+      accountTypeId: p.accountTypeId,
+      // A requirement that can no longer be met is behind, and worse.
+      behindOn: Object.values(progress).filter(
+        (s) => s.status === "behind" || s.status === "cant-meet",
+      ).length,
+      progress,
+      ...(accounts
+        ? { owedCents: Math.max(0, accounts.get(p.id)?.owedCents ?? 0) }
+        : {}),
+    };
+  });
+  return {
+    requirements: requirements.map((r) => ({
+      requirementId: r.id,
+      name: r.name,
+      kind: r.kind,
+      color: r.color,
+    })),
+    members: rows.sort(
+      (a, b) => b.behindOn - a.behindOn || a.name.localeCompare(b.name),
+    ),
+  };
 }

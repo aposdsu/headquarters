@@ -1,0 +1,131 @@
+import { signIn } from "../support/auth";
+import { expect, test } from "../support/test";
+import { officerWith, query } from "./officer-table-helpers";
+import {
+  arrangeDues,
+  makeTreasurer,
+  openProgress,
+  progressScene,
+  rowOf,
+  searchField,
+} from "./reports-helpers";
+import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import { needsDatabase, shot } from "./shell-helpers";
+
+// Who may see members' contact phone and contact email is one setting for the
+// whole chapter (Profile fields), so these tests run apart from the rest and put
+// it back. An officer who may not see a field gets no button to copy it.
+//
+// Names the screens must carry: Member progress (/reports/progress) and Who owes
+// what (/money) have the small buttons "Copy emails" and "Copy phones" (Who owes
+// what has no "Copy phones" at all).
+
+needsDatabase();
+
+const emailsButton = (page: import("@playwright/test").Page) =>
+  page.getByRole("button", { name: "Copy emails", exact: true });
+const phonesButton = (page: import("@playwright/test").Page) =>
+  page.getByRole("button", { name: "Copy phones", exact: true });
+
+// Every page here lists a whole table of members and each load is followed by
+// an accessibility scan, so the tests get three times the usual time.
+test.beforeEach(() => {
+  test.slow();
+});
+
+// What each field was before a test made it private, put back after the test
+// however it ended: a timeout stops the body before its own cleanup would run,
+// and a field left private would break the next test.
+const before = new Map<string, string>();
+
+test.afterEach(async () => {
+  for (const [key, visibility] of before) {
+    await query("update profile_fields set visibility = $2 where key = $1", [
+      key,
+      visibility,
+    ]);
+  }
+  before.clear();
+});
+
+/** Makes the chapter's built-in field private for everyone, for the body only. */
+async function whilePrivate(key: "phone" | "email", body: () => Promise<void>) {
+  if (!before.has(key)) {
+    const [row] = await query<{ visibility: string }>(
+      "select visibility from profile_fields where key = $1",
+      [key],
+    );
+    before.set(key, row!.visibility);
+  }
+  await query(
+    "update profile_fields set visibility = 'private' where key = $1",
+    [key],
+  );
+  try {
+    await body();
+  } finally {
+    await query("update profile_fields set visibility = $2 where key = $1", [
+      key,
+      before.get(key)!,
+    ]);
+  }
+}
+
+test("Confirm Member progress gives an officer a Copy button only for a contact field they may see, so no Copy phones while phone numbers are private and no Copy emails while emails are", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerWith("view-reports");
+  const s = await progressScene();
+  await signIn(context, officer.email);
+
+  await openProgress(page, s.t);
+  await expect(rowOf(page, s.behind)).toHaveCount(1);
+  await expect(emailsButton(page)).toBeVisible();
+  await expect(phonesButton(page)).toBeVisible();
+
+  await whilePrivate("phone", async () => {
+    await openProgress(page, s.t);
+    await expect(rowOf(page, s.behind)).toHaveCount(1);
+    await expect(emailsButton(page)).toBeVisible();
+    await expect(phonesButton(page)).toHaveCount(0);
+    await shot(page, testInfo, "member-progress-phones-private");
+  });
+
+  await whilePrivate("email", async () => {
+    await openProgress(page, s.t);
+    await expect(rowOf(page, s.behind)).toHaveCount(1);
+    await expect(phonesButton(page)).toBeVisible();
+    await expect(emailsButton(page)).toHaveCount(0);
+  });
+});
+
+test("Confirm Who owes what has no Copy emails while members' contact emails are private to the Treasurer", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Private type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const owes = await makeMember({ lastName: `Owes${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await signIn(context, treasurer.email);
+
+  const open = async () => {
+    await page.goto("/money");
+    await searchField(page).fill(t);
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("row", { name: new RegExp(owes.lastName) }),
+    ).toBeVisible();
+  };
+  await open();
+  await expect(emailsButton(page).first()).toBeVisible();
+
+  await whilePrivate("email", async () => {
+    await open();
+    await expect(emailsButton(page)).toHaveCount(0);
+    await shot(page, testInfo, "who-owes-emails-private");
+  });
+});

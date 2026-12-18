@@ -5,14 +5,20 @@ import { listBudgets, seesAnyBudget, seesEveryBudget } from "@/server/budgets";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { listMoneyTerms, loadOwesTable, type MoneyTerm } from "@/server/dues";
+import {
+  listMoneyTerms,
+  loadOwesTable,
+  storeOrdersOwed,
+  withStoreOrders,
+  type MoneyTerm,
+} from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { ledgerHasEntries, listCategories, listLedger } from "@/server/ledger";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
+import { copyableFields } from "@/server/reports";
 import { getRequestAccess } from "@/server/request";
-import { unpaidOrderTotals } from "@/server/store";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
@@ -102,19 +108,24 @@ export default async function MoneyPage({ searchParams }: Props) {
       ? `/money/budgets?term=${t.slug}`
       : `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
   // Who owes what's counter shows on every tab, so its table loads with them.
-  const [rows, store] = dues
+  const [rows, orders] = dues
     ? await Promise.all([
         loadOwesTable(db, term.id),
-        // Store orders not paid, which Owes counts; null with the store off.
-        isOn(db, "store", access).then((on) =>
-          on ? unpaidOrderTotals(db, { memberId: access.memberId }) : null,
-        ),
+        storeOrdersOwed(db, access),
       ])
     : [[], null];
-  const table = rows.map((r) => {
-    const storeCents = store?.get(r.memberId) ?? 0;
-    return { ...r, storeCents, owedCents: r.owedCents + storeCents };
-  });
+  const table = withStoreOrders(rows, orders);
+  const canCopyEmails =
+    tab === "who-owes" &&
+    table.length > 0 &&
+    (
+      await copyableFields(
+        db,
+        access,
+        table.map((r) => r.memberId),
+        ["email"],
+      )
+    ).length > 0;
   const owing = table.filter((r) => r.owedCents > 0).length;
   const tabs = [
     ...(dues
@@ -231,7 +242,7 @@ export default async function MoneyPage({ searchParams }: Props) {
     detail: r.status ?? "",
     owedCents: r.owedCents,
     charges: r.charges,
-    storeOrder: (store?.get(r.memberId) ?? 0) > 0,
+    storeOrder: (orders?.get(r.memberId) ?? 0) > 0,
   }));
   return (
     <Page
@@ -250,7 +261,14 @@ export default async function MoneyPage({ searchParams }: Props) {
       <NeedsJavaScript />
       <MoneyTabs value={tab} tabs={tabs} />
       {tab === "who-owes" ? (
-        <WhoOwes rows={table} store={store !== null} today={day} />
+        <WhoOwes
+          rows={table}
+          store={orders !== null}
+          today={day}
+          termId={term.id}
+          canDownload={can(access, "download-csvs")}
+          canCopyEmails={canCopyEmails}
+        />
       ) : (
         <Suspense key={term.id} fallback={<TabSkeleton />}>
           <DuesAndFees term={term} />

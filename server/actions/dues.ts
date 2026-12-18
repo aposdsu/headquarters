@@ -1,10 +1,12 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { money, readMoney } from "../../lib/money.ts";
+import { money, moneyText, readMoney } from "../../lib/money.ts";
+import { filterOwes, OWES_SHOWS } from "../../lib/report-filters.ts";
 import { addDays } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import { chapterToday } from "../chapter-time.ts";
+import { toCsv } from "../csv.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -23,15 +25,25 @@ import {
   chargeKey,
   chargeOf,
   loadAccounts,
+  termSlug,
+  whoOwesReport,
   type Account,
   type ChargeRef,
 } from "../dues.ts";
 import { scheduleDuesReminder } from "../dues-reminders.ts";
+import { isOn } from "../features/check.ts";
 import { timeTaskReminders } from "../task-reminders.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
+import { can, loadAccess } from "../permissions/check.ts";
 import { saveDuesTask, syncDuesTasks } from "../tasks.ts";
 import { termForToday } from "../terms.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  defineAction,
+  defineRead,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+} from "./define.ts";
 
 // Dues, recorded payments and one-off fees. The Treasurer (anyone with
 // "Manage dues and fees") sets dues per account type for a term, records
@@ -834,4 +846,102 @@ export const setLateFees = defineAction({
           recordName: "Late fees",
         }
       : null,
+});
+
+/** What Who owes what's search and Filter panel hold, for the file and Copy emails. */
+export const owesFilters = z.object({
+  search: z.string().max(200).optional(),
+  accountTypeId: z.uuid().optional(),
+  overdueOnly: z.boolean().optional(),
+  show: z.enum(OWES_SHOWS).optional(),
+});
+
+/**
+ * The Who owes what report: every member who owes, with each charge and the
+ * payments toward it, and the dues a money officer changed with the reason.
+ */
+export const viewWhoOwes = defineRead({
+  input: z.object({ termId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ db, actor, input }) =>
+    whoOwesReport(db, await loadAccess(db, actor.memberId), input.termId),
+});
+
+/**
+ * Who owes what as a CSV file: the members the screen shows, with its search
+ * and filters applied. Downloading is its own permission on top of managing
+ * dues and fees, and every download is in the audit log (without what it
+ * holds).
+ */
+export const downloadWhoOwes = defineAction({
+  name: "money.download-who-owes",
+  input: z.object({ termId: z.uuid(), filters: owesFilters.optional() }),
+  permission: "download-csvs",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const access = await loadAccess(tx, actor.memberId);
+    if (!can(access, PERMISSION)) throw new Forbidden();
+    const [term] = await tx
+      .select({ name: terms.name })
+      .from(terms)
+      .where(eq(terms.id, input.termId));
+    if (!term) throw new NotFound("That term");
+    const filters = input.filters ?? {};
+    const [rows, { timeZone }, store] = await Promise.all([
+      whoOwesReport(tx, access, input.termId, {
+        paidUp: (filters.show ?? "owe") !== "owe",
+      }),
+      getChapterSettings(tx),
+      isOn(tx, "store", access),
+    ]);
+    return {
+      fileName: `who-owes-${termSlug(term.name)}.csv`,
+      csv: toCsv([
+        [
+          "Member",
+          "Account type",
+          "Owes",
+          "Next due",
+          "Dues",
+          "Fees",
+          "Late fees",
+          ...(store ? ["Store"] : []),
+          "Payments",
+          "Changed dues",
+          "Note",
+        ],
+        ...filterOwes(rows, filters, chapterToday(timeZone)).map((r) => [
+          r.name,
+          r.accountType ?? "",
+          moneyText(r.owedCents),
+          r.nextDue ?? "",
+          moneyText(r.duesCents),
+          moneyText(r.feesCents),
+          moneyText(r.lateFeesCents),
+          ...(store ? [moneyText(r.storeCents)] : []),
+          r.charges
+            .flatMap((c) =>
+              c.payments.map(
+                (p) => `${c.name}: ${moneyText(p.amountCents)} (${p.paidOn})`,
+              ),
+            )
+            .join("; "),
+          r.changes
+            .map(
+              (c) =>
+                `${c.name}: ${moneyText(c.fromCents)} to ${moneyText(c.toCents)}`,
+            )
+            .join("; "),
+          r.changes.flatMap((c) => (c.note ? [c.note] : [])).join("; "),
+        ]),
+      ]),
+    };
+  },
+  audit: () => ({
+    summary: "Downloaded the who owes what report",
+    recordType: "report",
+    recordId: "who-owes",
+    recordName: "Who owes what",
+  }),
 });

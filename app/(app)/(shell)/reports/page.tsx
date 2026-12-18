@@ -56,6 +56,23 @@ export default async function ReportsPage() {
           </li>
           <li>
             <Link
+              href="/reports/progress"
+              className="flex min-h-12 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+            >
+              <span className="min-w-0 flex-1">
+                <span className={cn("block", TYPE.itemTitle)}>
+                  Member progress
+                </span>
+                {/* Placeholder copy, not yet worded by the designer. */}
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  Every member against every requirement this term.
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+            </Link>
+          </li>
+          <li className="border-t border-border-muted">
+            <Link
               href="/reports/member-details"
               className="flex min-h-12 items-center gap-3 px-4 py-3 hover:bg-control-hover"
             >
