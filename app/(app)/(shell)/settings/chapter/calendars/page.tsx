@@ -296,7 +296,12 @@ export default async function CalendarsPage() {
                         <span className="flex items-center justify-between gap-2">
                           <span className={TYPE.itemTitle}>{c.name}</span>
                           {c.readFailedAt && (
-                            <StatusLabel variant="attention">
+                            // On its own background: the attention color is too faint
+                            // on a hovered row.
+                            <StatusLabel
+                              variant="attention"
+                              className="bg-canvas"
+                            >
                               Can&apos;t read
                             </StatusLabel>
                           )}
