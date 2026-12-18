@@ -448,3 +448,18 @@ test("shared files: Manage shared files' table and the tiles on desktop", async 
     "files-tiles-manage-desktop.png",
   );
 });
+
+test("home: its blocks with the term line and Customize", async ({ page }) => {
+  await page.goto("/test/components/home");
+  await expect(page.getByTestId("home-blocks")).toHaveScreenshot(
+    "home-blocks.png",
+  );
+});
+
+test("home: Customize home", async ({ page }) => {
+  await page.goto("/test/components/home");
+  await page.getByRole("button", { name: "Customize home" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Customize home" }),
+  ).toHaveScreenshot("customize-home.png");
+});
