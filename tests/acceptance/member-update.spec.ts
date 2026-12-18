@@ -189,3 +189,31 @@ test("Confirm the Members tab downloads the members the search shows on tablet a
   await expect(page.getByText(/^Downloaded members-.*\.csv\.$/)).toBeVisible();
   await shot(page, testInfo, "members downloaded");
 });
+
+// Its own browser context: the shared page is checked with axe, which can't run
+// where scripts are off.
+test("Confirm without JavaScript both kinds of import are still links, and each of their pages says it needs JavaScript", async ({
+  browser,
+}, testInfo) => {
+  const officer = await officerWith(
+    "manage-the-roster",
+    "invite-and-import-members",
+  );
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  await signIn(context, officer.email);
+  const page = await context.newPage();
+
+  // A menu can't open without JavaScript, so neither choice may sit in one.
+  await page.goto(TABLE);
+  for (const name of [NEW_PEOPLE, FROM_LIST]) {
+    await expect.soft(main(page).getByRole("link", { name })).toBeVisible();
+  }
+  for (const path of [UPDATE, "/members/import"]) {
+    await page.goto(path);
+    await expect
+      .soft(page.getByText("Importing needs JavaScript."))
+      .toBeVisible();
+  }
+  await shot(page, testInfo, "import needs javascript");
+  await context.close();
+});
