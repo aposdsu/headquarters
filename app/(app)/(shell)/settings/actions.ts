@@ -7,6 +7,7 @@ import {
   setChapterLogo,
 } from "@/server/actions/chapter-settings";
 import { saveCheckInSettings } from "@/server/actions/check-in";
+import { saveWaitlistSettings } from "@/server/actions/waitlist";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import {
   createAccountType,
@@ -191,6 +192,10 @@ export const editField = async (input: unknown) => run(editProfileField, input);
 export const moveField = async (input: unknown) => run(moveProfileField, input);
 export const removeField = async (input: unknown) =>
   run(deleteProfileField, input);
+
+/** Saves Chapter settings › Events; the group's summary line changes with it. */
+export const saveEvents = async (input: unknown) =>
+  run(saveWaitlistSettings, input);
 
 /** Saves the chapter's check-in settings. */
 export async function saveCheckIn(input: unknown) {

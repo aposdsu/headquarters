@@ -1,0 +1,415 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { isClockTime, isWakingWindow } from "../../lib/waking-hours.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { formatChapterTime } from "../chapter-time.ts";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import {
+  chapterSettings,
+  eventCarRiders,
+  eventSignUps,
+  eventWaitlist,
+  members,
+} from "../db/schema.ts";
+import {
+  canEditEvent,
+  canSeeEvent,
+  getEvent,
+  isFull,
+  mayJoinEvent,
+  signUpWindow,
+  type EventDetail,
+} from "../events.ts";
+import { queueMemberCopy } from "../google/member-copies.ts";
+import { loadMemberNames } from "../members/name.ts";
+import { sendNotification } from "../notifications/send.ts";
+import { loadAccess } from "../permissions/check.ts";
+import {
+  fillSpot,
+  getWaitlistSettings,
+  giveUpPlace,
+  leaveForSignUpList,
+  loadWaitlist,
+  lockEvent,
+  MAX_HOLD_HOURS,
+  putOnList,
+  takeHeldSpot,
+  WAITLIST_SETTING_ROWS,
+  waitlistClosesAt,
+} from "../waitlist.ts";
+import { removeCar } from "./carpools.ts";
+import {
+  defineAction,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+  type Actor,
+} from "./define.ts";
+
+// Joining and leaving a full event's waiting list, answering a spot held for
+// the member, and changing the sign-up list as someone who can edit the
+// event. Each locks the event's row first, so the spots are counted once.
+
+const FEATURE = "waiting-list";
+
+const forEvent = z.object({ eventId: z.uuid() });
+
+/** The event, locked; not found when it's gone. */
+async function lockedEvent(tx: Database, eventId: string) {
+  await lockEvent(tx, eventId);
+  const event = await getEvent(tx, eventId);
+  if (!event) throw new NotFound("That event");
+  return event;
+}
+
+/** The event, locked, refusing anyone who may not edit it. */
+async function forChangingList(tx: Database, actor: Actor, eventId: string) {
+  const event = await lockedEvent(tx, eventId);
+  if (!canEditEvent(await loadAccess(tx, actor.memberId), event)) {
+    throw new Forbidden();
+  }
+  // Placeholder copy, not yet worded by the designer.
+  if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
+  return event;
+}
+
+/**
+ * Takes the member off the event's sign-up list: their sign-up is marked
+ * cancelled, and they're out of the carpools, their riders told. Changes
+ * nothing for someone not on it. The caller holds the event's row lock and
+ * gives the spot on (fillSpot).
+ */
+export async function takeOffSignUpList(
+  tx: Database,
+  event: Pick<EventDetail, "id" | "title" | "signedUpIds">,
+  memberId: string,
+): Promise<boolean> {
+  if (!event.signedUpIds.includes(memberId)) return false;
+  await tx
+    .update(eventSignUps)
+    .set({ cancelledAt: now() })
+    .where(
+      and(
+        eq(eventSignUps.eventId, event.id),
+        eq(eventSignUps.memberId, memberId),
+      ),
+    );
+  await removeCar(tx, event.id, memberId, event.title);
+  await tx
+    .delete(eventCarRiders)
+    .where(
+      and(
+        eq(eventCarRiders.eventId, event.id),
+        eq(eventCarRiders.memberId, memberId),
+      ),
+    );
+  await queueMemberCopy(tx, event.id, memberId);
+  return true;
+}
+
+export const joinWaitlist = defineAction({
+  name: "events.join-waitlist",
+  input: forEvent.extend({ askFirst: z.boolean().default(false) }),
+  // Anyone the event lets sign up; checked below.
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const event = await lockedEvent(tx, input.eventId);
+    const access = await loadAccess(tx, actor.memberId);
+    if (!canSeeEvent(access, event)) throw new NotFound("That event");
+    if (!mayJoinEvent(access, event)) throw new Forbidden();
+    // Placeholder copy below, not yet worded by the designer.
+    if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
+    if (event.signedUpIds.includes(actor.memberId)) {
+      throw new InvalidInput("", "You're already signed up.");
+    }
+    const at = now();
+    const window = signUpWindow(event, at);
+    if (window.state === "not-open") {
+      throw new InvalidInput("", "Sign-ups haven't opened yet.");
+    }
+    if (window.state === "locked" || at >= waitlistClosesAt(event)) {
+      throw new InvalidInput("", "Sign-ups are locked.");
+    }
+    const list = await loadWaitlist(tx, event.id);
+    const place = list.findIndex((w) => w.memberId === actor.memberId);
+    // Joining again is safe: a retry finds them in line.
+    if (place >= 0) {
+      return { id: event.id, title: event.title, joined: false, place: place + 1 };
+    }
+    if (!isFull(event)) {
+      throw new InvalidInput("", "This event has room. Sign up instead.");
+    }
+    const { askFirst } = await getWaitlistSettings(tx);
+    await tx.insert(eventWaitlist).values({
+      eventId: event.id,
+      memberId: actor.memberId,
+      // The choice counts only while the chapter lets members make it.
+      askFirst: askFirst && input.askFirst,
+    });
+    return {
+      id: event.id,
+      title: event.title,
+      joined: true,
+      place: list.length + 1,
+    };
+  },
+  audit: (_input, r) =>
+    r.joined
+      ? {
+          summary: "Joined an event's waiting list",
+          recordType: "event",
+          recordId: r.id,
+          recordName: r.title,
+        }
+      : null,
+});
+
+export const leaveWaitlist = defineAction({
+  name: "events.leave-waitlist",
+  input: forEvent,
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const event = await lockedEvent(tx, input.eventId);
+    const { was } = await giveUpPlace(
+      tx,
+      event.id,
+      actor.memberId,
+      "event-page",
+    );
+    return { id: event.id, title: event.title, left: was !== "none" };
+  },
+  audit: (_input, r) =>
+    r.left
+      ? {
+          summary: "Left an event's waiting list",
+          recordType: "event",
+          recordId: r.id,
+          recordName: r.title,
+        }
+      : null,
+});
+
+export const acceptSpot = defineAction({
+  name: "events.accept-spot",
+  input: forEvent,
+  // Only the member the spot is held for; checked below.
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const event = await lockedEvent(tx, input.eventId);
+    if (!(await takeHeldSpot(tx, event.id, actor.memberId, "event-page"))) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "This spot isn't held for you anymore.");
+    }
+    return { id: event.id, title: event.title };
+  },
+  audit: (_input, r) => ({
+    summary: "Accepted a spot held on an event's waiting list",
+    recordType: "event",
+    recordId: r.id,
+    recordName: r.title,
+  }),
+});
+
+export const declineSpot = defineAction({
+  name: "events.decline-spot",
+  input: forEvent,
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const event = await lockedEvent(tx, input.eventId);
+    const [entry] = await tx
+      .select({ offeredAt: eventWaitlist.offeredAt })
+      .from(eventWaitlist)
+      .where(
+        and(
+          eq(eventWaitlist.eventId, event.id),
+          eq(eventWaitlist.memberId, actor.memberId),
+        ),
+      );
+    if (!entry?.offeredAt) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "No spot is held for you.");
+    }
+    await giveUpPlace(tx, event.id, actor.memberId, "event-page");
+    return { id: event.id, title: event.title };
+  },
+  audit: (_input, r) => ({
+    summary: "Declined a spot held on an event's waiting list",
+    recordType: "event",
+    recordId: r.id,
+    recordName: r.title,
+  }),
+});
+
+/**
+ * Someone who can edit the event signs members up, at any time, even past
+ * the limit or after sign-ups lock. A member on the waiting list leaves it.
+ * Each is told, unless they added themselves.
+ */
+export const addToEventList = defineAction({
+  name: "events.add-to-list",
+  input: forEvent.extend({
+    memberIds: z.array(z.uuid()).min(1).max(200),
+  }),
+  // The event's organiser, its chairs and anyone who can create events;
+  // checked below.
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const event = await forChangingList(tx, actor, input.eventId);
+    const ids = [...new Set(input.memberIds)];
+    const found = await tx
+      .select({ id: members.id })
+      .from(members)
+      .where(and(inArray(members.id, ids), isNull(members.removedAt)));
+    if (found.length !== ids.length) throw new NotFound("That member");
+    const adding = ids.filter((id) => !event.signedUpIds.includes(id));
+    const { timeZone } = await getChapterSettings(tx);
+    const day = formatChapterTime(event.starts, timeZone, "EEE, MMM d");
+    const by = (await loadMemberNames(tx, [actor.memberId])).get(
+      actor.memberId,
+    );
+    const at = now();
+    for (const memberId of adding) {
+      await leaveForSignUpList(tx, event.id, memberId);
+      await putOnList(tx, event.id, memberId);
+      if (memberId === actor.memberId) continue;
+      await sendNotification(tx, {
+        key: `added-to-list:${event.id}:${memberId}:${at.getTime()}`,
+        memberId,
+        category: "events",
+        kind: "sign-up-confirmed",
+        icon: "circle-check",
+        text: [
+          { text: by?.name ?? "An organiser", bold: true },
+          { text: " signed you up for " },
+          { text: event.title, bold: true },
+          { text: ` on ${day}.` },
+        ],
+        href: `/events/${event.id}`,
+        email: { subject: `You're signed up for ${event.title}, ${day}` },
+      });
+    }
+    // Spots held for anyone added are theirs now, so nothing opens.
+    return { id: event.id, title: event.title, added: adding.length };
+  },
+  audit: (_input, r) =>
+    r.added > 0
+      ? {
+          summary:
+            r.added === 1
+              ? "Added someone to an event's list"
+              : `Added ${r.added} people to an event's list`,
+          recordType: "event",
+          recordId: r.id,
+          recordName: r.title,
+        }
+      : null,
+});
+
+/**
+ * Someone who can edit the event takes a member off its list, at any time.
+ * The member is told, and their spot goes to the next person waiting while
+ * sign-ups are open.
+ */
+export const removeFromEventList = defineAction({
+  name: "events.remove-from-list",
+  input: forEvent.extend({ memberId: z.uuid() }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const event = await forChangingList(tx, actor, input.eventId);
+    const removed = await takeOffSignUpList(tx, event, input.memberId);
+    if (removed && input.memberId !== actor.memberId) {
+      const { timeZone } = await getChapterSettings(tx);
+      const day = formatChapterTime(event.starts, timeZone, "EEE, MMM d");
+      const by = (await loadMemberNames(tx, [actor.memberId])).get(
+        actor.memberId,
+      );
+      await sendNotification(tx, {
+        key: `taken-off-list:${event.id}:${input.memberId}:${now().getTime()}`,
+        memberId: input.memberId,
+        category: "events",
+        kind: "taken-off-list",
+        icon: "calendar-x",
+        // Placeholder copy, not yet worded by the designer.
+        text: [
+          { text: by?.name ?? "An organiser", bold: true },
+          { text: " took you off the list for " },
+          { text: event.title, bold: true },
+          { text: ` on ${day}.` },
+        ],
+        href: `/events/${event.id}`,
+        // Placeholder copy, not yet worded by the designer.
+        email: { subject: `You're off the list for ${event.title}, ${day}` },
+      });
+    }
+    if (removed) await fillSpot(tx, event.id);
+    return { id: event.id, title: event.title, removed };
+  },
+  audit: (_input, r) =>
+    r.removed
+      ? {
+          summary: "Took someone off an event's list",
+          recordType: "event",
+          recordId: r.id,
+          recordName: r.title,
+        }
+      : null,
+});
+
+const clock = z.string().refine(isClockTime, "Enter a time like 08:00.");
+
+/**
+ * The chapter's waiting-list rules: whether members may choose "Ask me
+ * first", and how long a held spot waits, counting only waking hours. Holds
+ * made from then on use them.
+ */
+export const saveWaitlistSettings = defineAction({
+  name: "chapter-settings.waiting-list",
+  input: z.object({
+    askFirst: z.boolean(),
+    holdHours: z.int().min(1).max(MAX_HOLD_HOURS).optional(),
+    waking: z
+      .object({ start: clock, end: clock })
+      // Placeholder copy, not yet worded by the designer.
+      .refine(isWakingWindow, "Start before the end of the day.")
+      .optional(),
+  }),
+  permission: "change-chapter-settings",
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const rows: { name: string; value: string }[] = [
+      { name: WAITLIST_SETTING_ROWS.askFirst, value: String(input.askFirst) },
+    ];
+    if (input.holdHours !== undefined) {
+      rows.push({
+        name: WAITLIST_SETTING_ROWS.holdHours,
+        value: String(input.holdHours),
+      });
+    }
+    if (input.waking) {
+      rows.push(
+        { name: WAITLIST_SETTING_ROWS.wakingStart, value: input.waking.start },
+        { name: WAITLIST_SETTING_ROWS.wakingEnd, value: input.waking.end },
+      );
+    }
+    for (const { name, value } of rows) {
+      await tx
+        .insert(chapterSettings)
+        .values({ name, value })
+        .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
+    }
+    return input;
+  },
+  audit: () => ({
+    summary: "Changed the waiting-list settings",
+    recordType: "chapter-settings",
+    recordId: "events",
+    recordName: "Events",
+  }),
+});

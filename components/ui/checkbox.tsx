@@ -71,6 +71,7 @@ export function CheckboxRow({
   className?: string;
 }) {
   const id = useId();
+  // The label alone names the box; the second line describes it.
   return (
     <label
       htmlFor={id}
@@ -82,14 +83,19 @@ export function CheckboxRow({
     >
       <Box
         id={id}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={detail ? `${id}-detail` : undefined}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onCheckedChange}
       />
       <span className="min-w-0 flex-1">
-        {children}
+        <span id={`${id}-label`}>{children}</span>
         {detail && (
-          <span className="block text-xs leading-[18px] text-fg-muted">
+          <span
+            id={`${id}-detail`}
+            className="block text-xs leading-[18px] text-fg-muted"
+          >
             {detail}
           </span>
         )}
