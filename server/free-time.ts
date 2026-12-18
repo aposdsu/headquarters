@@ -28,7 +28,12 @@ import {
   type MemberGoogleDeps,
 } from "./google/member-calendar.ts";
 import { isOn } from "./features/check.ts";
-import { editsACalendar, loadAccess } from "./permissions/check.ts";
+import {
+  can,
+  editsACalendar,
+  loadAccess,
+  type Access,
+} from "./permissions/check.ts";
 import { termIncludingToday } from "./terms.ts";
 
 // The free-time heat map: for each half hour of
@@ -148,9 +153,21 @@ export type FreeTimeAnswer = {
  * How many of the chosen people are free in each half hour of a week, from
  * those who connected Google Calendar. Reads only what HQ
  * kept, never Google, and returns counts: no member and no event. Needs
- * edit access to a calendar and the `calendar-reading` switch. A connected member
+ * `findsFreeTime` and the `calendar-reading` switch. A connected member
  * whose busy times haven't been read yet counts as free.
  */
+/**
+ * Whether they look for free time: Edit all calendars, or a calendar's
+ * editors while events, which that edit access belongs to, is on.
+ */
+export async function findsFreeTime(
+  db: Database,
+  access: Access,
+): Promise<boolean> {
+  if (can(access, "edit-all-calendars")) return true;
+  return editsACalendar(access) && (await isOn(db, "events", access));
+}
+
 export async function getFreeTime(
   db: Database,
   actor: Actor | null,
@@ -173,7 +190,9 @@ export async function getFreeTime(
       },
     };
   }
-  if (!editsACalendar(access)) return { ok: false, error: "forbidden" };
+  if (!(await findsFreeTime(db, access))) {
+    return { ok: false, error: "forbidden" };
+  }
 
   const input = parsed.data;
   const memberIds = await resolveAudience(db, input);

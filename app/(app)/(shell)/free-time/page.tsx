@@ -4,13 +4,13 @@ import { HeatMap, HeatMapEmpty, HeatMapSkeleton } from "@/components/heat-map";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import {
+  findsFreeTime,
   getFreeTime,
   loadChoices,
   weekRange,
   type Audience,
 } from "@/server/free-time";
 import { getRequestActor } from "@/server/request";
-import { editsACalendar } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
@@ -44,7 +44,9 @@ export default async function FreeTimePage({ searchParams }: Props) {
 
 async function FreeTimeBody({ searchParams }: Props) {
   const access = await getRequestAccess();
-  if (!access || !editsACalendar(access)) return <NoPermission />;
+  if (!access || !(await findsFreeTime(getDb(), access))) {
+    return <NoPermission />;
+  }
   const params = await searchParams;
   const audience: Audience = {
     accountTypeIds: idsOf(params.accountTypes),
