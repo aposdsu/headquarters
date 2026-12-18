@@ -196,6 +196,7 @@ async function world() {
     (await db.insert(table).values(values).returning())[0] as Any;
 
   await db.insert(s.chapterSettings).values([
+    { name: "name", value: "APO" },
     { name: "sendingEmail", value: SENDING },
     { name: "contactEmail", value: "contact@example.test" },
     { name: "timeZone", value: "America/Los_Angeles" },
