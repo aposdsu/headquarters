@@ -7,7 +7,12 @@ import { linkPreviews, linkReads } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { previewImageSrc } from "../../lib/link-preview-image.ts";
-import { checkLinkOpens, type LinkOpens } from "./check.ts";
+import {
+  checkLinkOpens,
+  checkLinkedFile,
+  whyNotOpening,
+  type LinkOpens,
+} from "./check.ts";
 import { readLinkPreview, type LinkPreview } from "./preview.ts";
 import { readUrl, readableUrl } from "./reader.ts";
 
@@ -211,30 +216,33 @@ export async function previewImage(
 export const LINK_CHECK_KEPT_MS = 60 * 60 * 1000;
 
 /**
- * Checks a link opens for anyone and, when it does, reads its preview and
- * marks it as opening, so it can be added within the hour. Counts against the
- * member's limit; past it, the link counts as unreachable for now.
+ * Checks a link opens for anyone, with the link check every linked file uses,
+ * and when it does, keeps its preview and marks it as opening, so it can be
+ * added within the hour. Counts against the member's limit; past it, the link
+ * counts as unreachable for now.
  */
 async function checkAndMark(
   db: Database,
   memberId: string,
   url: URL,
-): Promise<{ opens: LinkOpens; preview: LinkPreview | null }> {
+): Promise<{ opens: LinkToAdd["opens"]; preview: LinkPreview | null }> {
   if (!(await takeRead(db, memberId))) {
     return { opens: "unreachable", preview: null };
   }
-  const opens = await checkLinkOpens(url.href);
-  if (opens !== "public") return { opens, preview: null };
-  const preview = await previewFor(db, memberId, url);
+  const checked = await checkLinkedFile(db, url.href, { preview: true });
+  if (checked.opens !== "yes") {
+    return { opens: whyNotOpening(checked), preview: null };
+  }
+  const { preview } = checked;
   const at = now();
   await db
     .insert(linkPreviews)
     .values({ url: url.href, preview, readAt: at, opensCheckedAt: at })
     .onConflictDoUpdate({
       target: linkPreviews.url,
-      set: { opensCheckedAt: at },
+      set: { preview, readAt: at, opensCheckedAt: at },
     });
-  return { opens, preview };
+  return { opens: "public", preview };
 }
 
 /**
