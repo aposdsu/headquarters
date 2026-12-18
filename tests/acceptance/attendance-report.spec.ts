@@ -22,7 +22,10 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // a link of that name under Reports; filters "From", "To" and "Requirement"
 // ("All requirements"), in the address as ?from=&to=, and on phones behind
 // "Filter" in a sheet "Filter attendance" whose apply button reads
-// "Show <n> events"; a table captioned "Attendance across events, ..." with
+// "Show <n> events"; From and To are HQ's date picker, a button named
+// "From date, <day>" or "To date, <day>" that opens a calendar with "Previous
+// month" and one button per day ("Tue, May 15"); a table captioned
+// "Attendance across events, ..." with
 // columns Member, Attended, then one per event, newest first; a blank cell is
 // read as "Not signed up".
 //
@@ -263,8 +266,9 @@ test("Confirm a To date before the From date is explained, and filters that matc
   const w = await closedEvents();
   const viewer = await officer(`View${tag()}`, "view-reports");
   await signIn(context, viewer.email);
-  // A year with no events at all.
-  await page.goto(`${REPORT}?from=1990-01-01&to=1990-12-31`);
+  // A month with no events at all.
+  const EMPTY = `${REPORT}?from=1990-06-01&to=1990-06-30`;
+  await page.goto(EMPTY);
   await expect(
     main(page).getByText("Nothing matches these filters."),
   ).toBeVisible();
@@ -272,14 +276,16 @@ test("Confirm a To date before the From date is explained, and filters that matc
   if (isPhone(page)) {
     await click(page.getByRole("button", { name: /^Filter/ }));
   }
-  await page.getByLabel("To", { exact: true }).fill("1989-01-01");
+  // To moves to the month before From, through the picker's calendar.
+  await click(page.getByRole("button", { name: /^To date, / }));
+  await click(page.getByRole("button", { name: "Previous month" }));
+  await click(page.getByRole("button", { name: "Tue, May 15" }));
   await expect(
     page.getByText("Choose a To date on or after the From date."),
   ).toBeVisible();
   await shot(page, testInfo, "attendance dates the wrong way round");
-  if (isPhone(page)) await page.keyboard.press("Escape");
 
-  await page.goto(`${REPORT}?from=1990-01-01&to=1990-12-31`);
+  await page.goto(EMPTY);
   await click(main(page).getByRole("button", { name: "Clear filters" }));
   // The dates go back to this term, which holds none of the 2019 events.
   await expect(
