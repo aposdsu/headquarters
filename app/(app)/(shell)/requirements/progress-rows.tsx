@@ -280,12 +280,11 @@ function barWords(r: ProgressRow): string {
   const a = r.attendance;
   if (a ? a.percent === 0 : r.target === 0) return "met, 0 required";
   if (a && a.total === 0) {
-    const none =
-      a.ended
-        ? "no events this term"
-        : a.soFar
-          ? "none so far"
-          : "no events yet";
+    const none = a.ended
+      ? "no events this term"
+      : a.soFar
+        ? "none so far"
+        : "no events yet";
     return `${WORDS[r.status]}, ${none}`;
   }
   if (a?.soFar && a.done === 0) return `${WORDS[r.status]}, none so far`;
