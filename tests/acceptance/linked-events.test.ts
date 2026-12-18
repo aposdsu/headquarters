@@ -119,7 +119,7 @@ async function world() {
     value: "true",
   });
   const organiser = await member();
-  const holder =await grantedOnly("close-events");
+  const holder = await grantedOnly("close-events");
   const holder2 = await grantedOnly("close-events");
   const outsider = await member();
   const [a1, a2, a3] = [await member(), await member(), await member()];
