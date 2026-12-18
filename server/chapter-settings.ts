@@ -43,6 +43,8 @@ export type ChapterSettings = {
   closeNeedsApproval: boolean;
   /** Organisers can give chosen chairs extra credit, given at the close. */
   chairCredit: boolean;
+  /** Percentage requirements show what's done so far, not the whole term. */
+  progressSoFar: boolean;
   /** Who gets the task to close an event once it has ended. */
   closeTaskTo: (typeof CLOSE_TASK_TO)[number];
 };
@@ -61,6 +63,7 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   senderName: null,
   closeNeedsApproval: false,
   chairCredit: false,
+  progressSoFar: false,
   closeTaskTo: "organiser-and-chairs",
 };
 
@@ -79,6 +82,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   senderName: "sender name",
   closeNeedsApproval: "second approval for closing events",
   chairCredit: "extra credit for chairs",
+  progressSoFar: "how percentage requirements show",
   closeTaskTo: "who gets the Close task",
 };
 
@@ -122,6 +126,7 @@ export const chapterSettingsSchema = z.object({
   senderName: z.string().trim().min(1).max(80).nullable(),
   closeNeedsApproval: z.boolean(),
   chairCredit: z.boolean(),
+  progressSoFar: z.boolean(),
   closeTaskTo: z.enum(CLOSE_TASK_TO),
 }) satisfies z.ZodType<ChapterSettings>;
 

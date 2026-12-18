@@ -1179,7 +1179,7 @@ export const credits = pgTable(
 
 /**
  * What members of an account type owe for a requirement in a term, in the
- * kind's unit (minutes for hours, a percentage from 1 to 100). A type with no
+ * kind's unit (minutes for hours, a percentage from 0 to 100). A type with no
  * row takes the amount of the type it builds on; with none there either, it
  * doesn't owe the requirement.
  */

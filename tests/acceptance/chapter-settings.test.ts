@@ -52,6 +52,7 @@ const KEYS = [
   "closeNeedsApproval",
   "closeTaskTo",
   "chairCredit",
+  "progressSoFar",
 ].sort();
 
 async function world() {

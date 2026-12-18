@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { prepareLogo } from "@/lib/prepare-logo";
@@ -24,6 +25,7 @@ type Fields = {
   timeZone: string;
   color: string;
   workspaceDomain: string;
+  progressSoFar: boolean;
 };
 type Errors = Partial<Record<keyof Fields | "logo", string>>;
 
@@ -60,11 +62,14 @@ function check({ name, color, workspaceDomain }: Fields): Errors {
 }
 
 export function GeneralForm({
+  requirements,
   saved,
   logoUrl,
   otherZones,
   accountsOnDomain,
 }: {
+  /** The requirements switch is on, so its section shows and is saved. */
+  requirements: boolean;
   saved: Fields;
   /** How many position accounts are on the saved Workspace domain. */
   accountsOnDomain: number;
@@ -92,12 +97,13 @@ export function GeneralForm({
     }
   }, []);
 
-  const set = (key: keyof Fields) => (value: string) => {
-    const next = { ...fields, [key]: value };
-    setFields(next);
-    // Fields already shown as wrong are checked again as they change.
-    if (checked) setErrors((e) => ({ ...check(next), logo: e.logo }));
-  };
+  const set =
+    (key: Exclude<keyof Fields, "progressSoFar">) => (value: string) => {
+      const next = { ...fields, [key]: value };
+      setFields(next);
+      // Fields already shown as wrong are checked again as they change.
+      if (checked) setErrors((e) => ({ ...check(next), logo: e.logo }));
+    };
 
   const previewUrl =
     logo.kind === "new" ? logo.preview : logo.kind === "saved" ? logoUrl : null;
@@ -191,6 +197,7 @@ export function GeneralForm({
           timeZone: fields.timeZone,
           color: fields.color.trim(),
           workspaceDomain: domain || null,
+          ...(requirements && { progressSoFar: fields.progressSoFar }),
           ...(logo.kind === "new" && { logoFileId: logo.fileId }),
           ...(logo.kind === "removed" && { logoFileId: null }),
         }),
@@ -386,6 +393,31 @@ export function GeneralForm({
           )}
         </Field>
       </div>
+
+      {requirements && (
+        <section className="mt-8">
+          <h2 className={cn("mb-2", TYPE.sectionTitle)}>Requirements</h2>
+          <RadioGroup
+            label="How percentage requirements show"
+            value={fields.progressSoFar ? "so-far" : "term"}
+            onChange={(v) =>
+              setFields({ ...fields, progressSoFar: v === "so-far" })
+            }
+            options={[
+              {
+                value: "term",
+                label: "Over the whole term",
+                hint: "Attended 3 of 12, needs 6 of the 8 left.",
+              },
+              {
+                value: "so-far",
+                label: "So far",
+                hint: "3 of 4 so far (75%).",
+              },
+            ]}
+          />
+        </section>
+      )}
 
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
