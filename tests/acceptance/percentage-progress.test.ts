@@ -21,6 +21,7 @@
 //       owes, with status "behind", "on-pace", "met" or "cant-meet".
 //   server/actions/chapter-settings.ts  changeChapterSettings accepts
 //     { progressSoFar: boolean }; getChapterSettings reads it, false by default.
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -313,6 +314,35 @@ describe("Percentage requirement progress", () => {
     await w.events(1, { state: "ended", cancelled: true });
     expect(await w.figures()).toEqual(
       expect.objectContaining({ attended: 2, total: 4, left: 2, needed: 3 }),
+    );
+  });
+
+  it("Confirm a meeting the member organises or chairs counts for them even when its audiences leave them out", async () => {
+    const w = await world();
+    // Organisers and chairs can always see and join the event they run.
+    const shut = { whoCanSee: w.pledge.id, whoCanSignUp: w.pledge.id };
+    const organised = await w.event({
+      ...shut,
+      state: "done",
+      decision: "approved",
+    });
+    await w.db
+      .update(w.s.events)
+      .set({ organiserMemberId: w.me.id })
+      .where(eq(w.s.events.id, organised.id));
+    const chaired = await w.event(shut);
+    await w.db
+      .insert(w.s.eventChairs)
+      .values({ eventId: chaired.id, memberId: w.me.id });
+    await w.events(1, shut);
+
+    expect(await w.figures()).toEqual(
+      expect.objectContaining({ attended: 1, total: 2, left: 1 }),
+    );
+    // Running an event opens it to nobody else.
+    const peer = await w.member();
+    expect(await w.figures(peer.id)).toEqual(
+      expect.objectContaining({ total: 0, left: 0 }),
     );
   });
 

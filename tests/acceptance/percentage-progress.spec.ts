@@ -39,6 +39,51 @@ test("Confirm a member who attended 3 of the first 4 of 12 meetings reads 3 of 1
   await shot(page, testInfo, "percentage-progress-behind");
 });
 
+test("Confirm a percentage requirement's year, all-time and signed-up figures are counts of meetings, not percentages", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUpMeetings({
+    attended: 3,
+    missed: 1,
+    left: 7,
+    signedUp: 1,
+  });
+  await signIn(context, s.member.email);
+  for (const path of ["/", "/tasks"]) {
+    await page.goto(path);
+    const main = MAIN(page);
+    await expect(
+      main.getByText("3 of 12 attended · 1 signed up"),
+    ).toBeVisible();
+    await expect(
+      main.getByText("This year 3 of 12 attended · All time 3 of 12"),
+    ).toBeVisible();
+    await expect(
+      main.getByRole("img", { name: /^33%, [^%]*\b1 signed up$/ }),
+    ).toBeVisible();
+  }
+  await shot(page, testInfo, "percentage-progress-signed-up");
+});
+
+test("Confirm a member who owes 0% and has attended meetings sees how many, then 0% required", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUpMeetings({ attended: 2, left: 10, percent: 0 });
+  await signIn(context, s.member.email);
+  await page.goto("/tasks");
+  const main = MAIN(page);
+  await expect(main.getByText("2 of 12 attended · 0% required")).toBeVisible();
+  await expect(
+    main.getByText("This year 2 of 12 attended · All time 2 of 12"),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("img", { name: "100%, met, 0 required" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "percentage-progress-zero-attended");
+});
+
 test("Confirm a member who needs 2 of the last 3 meetings shows as behind", async ({
   context,
   page,

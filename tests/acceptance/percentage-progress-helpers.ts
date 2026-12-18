@@ -10,6 +10,7 @@ import {
   eventAttendanceDecisions,
   eventCredits,
   events,
+  eventSignUps,
   requirements,
   requirementTargets,
   requirementTerms,
@@ -25,6 +26,8 @@ export type Meetings = {
   excused?: number;
   /** Meetings not closed yet. */
   left?: number;
+  /** Meetings not over yet that the member is signed up for. */
+  signedUp?: number;
   percent?: number;
 };
 
@@ -41,6 +44,7 @@ export async function setUpMeetings({
   missed = 0,
   excused = 0,
   left = 0,
+  signedUp = 0,
   percent = 75,
 }: Meetings) {
   const db = getDb();
@@ -67,17 +71,22 @@ export async function setUpMeetings({
     ...Array<"missed">(missed).fill("missed"),
     ...Array<"excused">(excused).fill("excused"),
     ...Array<"left">(left).fill("left"),
+    ...Array<"coming">(signedUp).fill("coming"),
   ];
   for (const [i, kind] of kinds.entries()) {
     const day = String((i % 28) + 1).padStart(2, "0");
     const startsAt = new Date(`2026-09-${day}T18:00:00Z`);
-    const done = kind !== "left";
+    const done = kind !== "left" && kind !== "coming";
     const [e] = await db
       .insert(events)
       .values({
         title: `${name} ${i + 1}`,
         startsAt,
-        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        // One still to come ends far off, so it isn't over whenever this runs.
+        endsAt:
+          kind === "coming"
+            ? new Date("2099-01-01T00:00:00Z")
+            : new Date(startsAt.getTime() + 3_600_000),
         closedAt: done ? startsAt : null,
         closeApprovedAt: done ? startsAt : null,
       })
@@ -90,6 +99,11 @@ export async function setUpMeetings({
       requirementId: r!.id,
       amount: 1,
     });
+    if (kind === "coming") {
+      await db
+        .insert(eventSignUps)
+        .values({ eventId: e!.id, memberId: member.id });
+    }
     if (kind === "approved" || kind === "excused") {
       await db
         .insert(eventAttendanceDecisions)
