@@ -20,14 +20,21 @@ import {
   signInMethods,
 } from "./db/schema.ts";
 import { BUSY_WEEKS } from "./google/busy-times.ts";
-import { CALENDAR_PROVIDER } from "./google/member-calendar.ts";
+import { firstClash } from "./calendar-view.ts";
+import type { EventDetail } from "./events.ts";
+import {
+  CALENDAR_PROVIDER,
+  loadOwnEvents,
+  type MemberGoogleDeps,
+} from "./google/member-calendar.ts";
 import { isOn } from "./features/check.ts";
 import { can, loadAccess } from "./permissions/check.ts";
 import { termIncludingToday } from "./terms.ts";
 
 // The free-time heat map: for each half hour of
 // a week, how many of the chosen people are free, from those who connected a
-// Google Calendar. Counts only: nothing here returns a member or an event.
+// Google Calendar. Counts only: nothing in the map returns a member or an
+// event.
 
 export { heatStep, SLOTS };
 export type { Audience };
@@ -268,4 +275,43 @@ export async function countFree(
     }
   }
   return cells;
+}
+
+/**
+ * The busy event in the member's own Google Calendar, from the calendars they
+ * show, that a chapter event overlaps and that isn't its own copy there; the
+ * first by start. Read from Google as the page loads. Null when nothing
+ * overlaps, when they haven't connected Google Calendar, or while
+ * `calendar-reading` is off (Google isn't called then).
+ */
+export async function clashWith(
+  db: Database,
+  memberId: string,
+  event: Pick<EventDetail, "id" | "starts" | "ends">,
+  deps: MemberGoogleDeps = {},
+): Promise<{
+  title: string;
+  starts: Date;
+  ends: Date;
+  allDay: boolean;
+} | null> {
+  if (!(await isOn(db, "calendar-reading", await loadAccess(db, memberId)))) {
+    return null;
+  }
+  const own = await loadOwnEvents(
+    db,
+    memberId,
+    { from: event.starts, to: event.ends },
+    deps,
+  );
+  const clash =
+    own.status === "ok" ? firstClash(own.events, event, memberId) : undefined;
+  return clash
+    ? {
+        title: clash.title,
+        starts: clash.start,
+        ends: clash.end,
+        allDay: clash.allDay,
+      }
+    : null;
 }

@@ -9,7 +9,8 @@ import { now } from "./clock.ts";
 import { checkCode, makeCode, makePass, readCode } from "./check-in/codes.ts";
 import type { Database } from "./db/index.ts";
 import { chapterSettings, eventCheckIns, events } from "./db/schema.ts";
-import { can, type Access } from "./permissions/check.ts";
+import { canCloseEvent } from "./closing.ts";
+import type { Access } from "./permissions/check.ts";
 
 // Reading check-in: the chapter's settings, who has checked in, and what a
 // scanned code says. Changes go through server/actions/check-in.ts.
@@ -125,16 +126,12 @@ export async function memberCheckIn(
   return row?.at ?? null;
 }
 
-/** The organiser, the event's chairs and anyone who can close events run its check-in. */
+/** Whoever can close the event runs its check-in. */
 export function canRunCheckIn(
   access: Access,
   event: { organiserId: string | null; chairIds: string[] },
 ): boolean {
-  return (
-    event.organiserId === access.memberId ||
-    event.chairIds.includes(access.memberId) ||
-    can(access, "close-events")
-  );
+  return canCloseEvent(access, event);
 }
 
 type CheckInRow = {
