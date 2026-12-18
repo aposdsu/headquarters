@@ -81,8 +81,8 @@ window.SPEC = (function () {
       cell('Incoming, part done, in the last 7 days', row('Due Sat, May 22 · 2 of 4 account steps done', 'due'), 420),
       cell('Outgoing from the start; incoming once the steps are done (or with no account)', row('Due Sat, May 22 · Tick off your part'), 420),
       cell('Outgoing, ticked off: waiting for the other side', row('Due Sat, May 22 · Waiting for Grace Liu'), 420),
-      cell('Incoming, ticked off: either outgoing holder can tick', row('Due Sat, May 22 · Waiting for Maya Chen or Ethan Nguyen'), 420),
-      cell('Holds it in both terms: nothing to do', row('Due Sat, May 22 · You keep Treasurer in both terms'), 420),
+      cell('Incoming, ticked off: either outgoing holder can tick', row('Due Sat, May 22 · Waiting for Maya Chen or Sam Rivera'), 420),
+      cell('Holds it in both terms: never ticks it off', row('Due Sat, May 22 · You keep Treasurer in both terms'), 420),
       cell('Done, for everyone in it', row('Done Sun, Mar 21', 'done'), 420),
       cell('The term ended first', row('Closed Sat, May 22', 'closed'), 420)]);
   };
