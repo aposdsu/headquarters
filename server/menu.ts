@@ -105,7 +105,7 @@ type Entry = MenuItem & {
   anyOf?: readonly Permission[];
   /** Also shown for any of these permissions while this other feature is on. */
   orWith?: { anyOf: readonly Permission[]; feature: Feature };
-  /** Also shown to anyone who can edit a calendar, so makes events. */
+  /** Also shown to a calendar's editors, who make events on it. */
   orEditor?: true;
   adminOnly?: boolean;
   /** Shown to an admin the system admin gave "see the System page". */
@@ -164,14 +164,14 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Closing queue",
         href: "/closing-queue",
         icon: "inbox",
-        anyOf: ["close-events"],
+        anyOf: ["close-events", "edit-all-calendars"],
         orEditor: true,
       },
       {
         label: "Free time",
         href: "/free-time",
         icon: "calendar-clock",
-        anyOf: [],
+        anyOf: ["edit-all-calendars"],
         orEditor: true,
         feature: "calendar-reading",
       },
