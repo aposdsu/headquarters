@@ -172,8 +172,8 @@ async function world({
         linked: false,
       }),
     );
-    const body = /<tbody>(.*)<\/tbody>/s.exec(html)![1]!;
-    return [...body.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) =>
+    const body = /<tbody>([\s\S]*)<\/tbody>/.exec(html)![1]!;
+    return [...body.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) =>
       words(m[1]!),
     );
   };
