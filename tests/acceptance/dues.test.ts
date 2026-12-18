@@ -54,10 +54,8 @@
 //                         dueOn: string | null,
 //                         payments: [{ paymentId, amountCents, paidOn }] }],
 //                each charge with what payments have covered, as getAccount counts them, and the payments
-//                toward it, which add up to paidCents: a payment recorded for the charge, with its whole
-//                amount and its own date, and the part of a payment recorded before payments had a charge
-//                that was spent on it (those are spent on what is left, oldest due first, so one that
-//                covers two charges is under both, with the part that went to each as amountCents),
+//                toward it, which add up to paidCents: each payment recorded for the charge, with its whole
+//                amount and its own date (a payment is for one charge, so it is under that charge only),
 //             changes: [{ name, fromCents, toCents, changedOn, by, note? }] for dues a money officer
 //                changed: `by` is who changed them and `note` the reason, both only for a viewer with
 //                "manage-dues-and-fees"; for anyone else `by` is null and the `note` key is left out }
@@ -1368,20 +1366,16 @@ async function reportWorld() {
       dueOn: "2027-03-27",
       unpaidBy: "2027-03-26",
     });
-  /**
-   * A payment recorded before payments had a charge: it has none, and is
-   * spent on what is left, oldest due first.
-   */
-  const payOld = async (memberId: string, amount: string, paidOn: string) => {
-    const id = crypto.randomUUID();
-    await w.db.insert(w.s.duesPayments).values({
-      id,
-      memberId,
-      cents: Math.round(Number(amount) * 100),
-      paidOn,
-      recordedByMemberId: quincy.id,
-    });
-    return id;
+  /** A payment toward the term's dues, or toward the charge given. Returns its id. */
+  const payToward = async (
+    memberId: string,
+    amount: string,
+    paidOn: string,
+    charge: object = w.duesCharge,
+  ) => {
+    const r = await w.pay(memberId, amount, paidOn, charge);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data.id as string;
   };
   const changeDues = async (memberId: string, amount: string) => {
     const r = await w.actions.changeDues(
@@ -1446,7 +1440,7 @@ async function reportWorld() {
     chargeOf,
     addFee,
     lateFee,
-    payOld,
+    payToward,
     changeDues,
     download,
     file,
@@ -1458,11 +1452,10 @@ async function reportWorld() {
 type ReportWorld = Awaited<ReturnType<typeof reportWorld>>;
 
 /**
- * Actives pay $85.00 due Mar 19, and every payment here is one recorded before
- * payments had a charge, so it is spent on what is left, oldest due first.
- * Members:
+ * Actives pay $85.00 due Mar 19, and every payment here is recorded for one
+ * charge. Members:
  *   Cal  dues, a $15.00 fee due Mar 25 and a $10.00 late fee: $110.00, nothing paid
- *   Sam  the same, paid $100.00 once: dues and fee covered, $10.00 left
+ *   Sam  the same, paid $85.00 toward the dues and $15.00 toward the fee: $10.00 left
  *   Ann  dues and the fee, paid $30.00: $55.00 of dues and the fee still owed
  *   Ben  dues only, paid $50.00 and then $20.00: $15.00 left
  *   Jordan  dues changed to $45.00 by Quincy, with a note
@@ -1487,11 +1480,15 @@ async function owedScene(w: ReportWorld) {
   expect(fee.ok, JSON.stringify(fee)).toBe(true);
   await w.lateFee(cal.id, 1000);
   await w.lateFee(sam.id, 1000);
-  const samPayment = await w.payOld(sam.id, "100.00", "2027-02-09");
-  const annPayment = await w.payOld(ann.id, "30.00", "2027-02-09");
-  const benFirst = await w.payOld(ben.id, "50.00", "2027-02-01");
-  const benSecond = await w.payOld(ben.id, "20.00", "2027-02-05");
-  await w.payOld(pat.id, "85.00", "2027-02-09");
+  const samDues = await w.payToward(sam.id, "85.00", "2027-02-09");
+  const samFee = await w.payToward(sam.id, "15.00", "2027-02-09", {
+    kind: "fee",
+    feeId: fee.data.id,
+  });
+  const annPayment = await w.payToward(ann.id, "30.00", "2027-02-09");
+  const benFirst = await w.payToward(ben.id, "50.00", "2027-02-01");
+  const benSecond = await w.payToward(ben.id, "20.00", "2027-02-05");
+  await w.payToward(pat.id, "85.00", "2027-02-09");
   await w.changeDues(jordan.id, "45.00");
   return {
     cal,
@@ -1501,7 +1498,8 @@ async function owedScene(w: ReportWorld) {
     jordan,
     pat,
     gus,
-    samPayment,
+    samDues,
+    samFee,
     annPayment,
     benFirst,
     benSecond,
@@ -1577,8 +1575,8 @@ describe("The Who owes what report", () => {
       [w.actives.id, "85.00"],
       [w.pnms.id, "120.00"],
     ]);
-    await w.payOld(paidUp.id, "85.00", "2027-02-09");
-    await w.payOld(small.id, "10.50", "2027-02-09");
+    await w.payToward(paidUp.id, "85.00", "2027-02-09");
+    await w.payToward(small.id, "10.50", "2027-02-09");
 
     const rows = await w.report(w.quincy);
 
@@ -1613,7 +1611,7 @@ describe("The Who owes what report", () => {
       [free.id, "0.00"],
     ]);
     expect(r.ok, JSON.stringify(r)).toBe(true);
-    await w.payOld(heir.id, "30.00", "2027-02-09");
+    await w.payToward(heir.id, "30.00", "2027-02-09");
 
     const rows = await w.report(w.quincy);
 
@@ -1763,48 +1761,51 @@ describe("The Who owes what report", () => {
     addsUp(row);
   });
 
-  it("Confirm a payment with no charge is still spread oldest due first over what is left after the payments recorded for a charge", async () => {
+  it("Confirm a payment toward a late fee is listed under the late fee only, and a part payment toward the dues under the dues, each with its whole amount and date", async () => {
     const w = await reportWorld();
     const jo = await w.named("Jo", "Mixed");
     await w.setDues([[w.actives.id, "85.00"]]);
     await w.addFee([jo.id], "15.00", "2027-03-25");
-    const charged = await w.pay(jo.id, "30.00", "2027-02-09");
-    expect(charged.ok, JSON.stringify(charged)).toBe(true);
-    // $60.00 recorded before payments had a charge: the $55.00 left of the
-    // dues (due first), then $5.00 of the fee.
-    const old = await w.payOld(jo.id, "60.00", "2027-02-01");
+    await w.lateFee(jo.id, 1000);
+    const part = await w.payToward(jo.id, "30.00", "2027-02-09");
+    const late = await w.payToward(jo.id, "10.00", "2027-02-01", {
+      kind: "late-fee",
+      termId: w.term.id,
+    });
 
     const row = w.rowOf(await w.report(w.quincy), jo);
 
     expect(row).toMatchObject({
-      owedCents: 1000,
-      duesCents: 0,
-      feesCents: 1000,
+      owedCents: 7000,
+      duesCents: 5500,
+      feesCents: 1500,
+      lateFeesCents: 0,
     });
-    const dues = w.chargeOf(row, "dues");
-    expect(dues).toMatchObject({ paidCents: 8500, leftCents: 0 });
-    expect(dues.payments).toHaveLength(2);
-    expect(dues.payments).toEqual(
-      expect.arrayContaining([
-        { paymentId: charged.data.id, amountCents: 3000, paidOn: "2027-02-09" },
-        { paymentId: old, amountCents: 5500, paidOn: "2027-02-01" },
-      ]),
-    );
+    expect(w.chargeOf(row, "dues")).toMatchObject({
+      paidCents: 3000,
+      leftCents: 5500,
+      payments: [{ paymentId: part, amountCents: 3000, paidOn: "2027-02-09" }],
+    });
     expect(w.chargeOf(row, "fee")).toMatchObject({
-      paidCents: 500,
-      leftCents: 1000,
-      payments: [{ paymentId: old, amountCents: 500, paidOn: "2027-02-01" }],
+      paidCents: 0,
+      leftCents: 1500,
+      payments: [],
+    });
+    expect(w.chargeOf(row, "late-fee")).toMatchObject({
+      paidCents: 1000,
+      leftCents: 0,
+      payments: [{ paymentId: late, amountCents: 1000, paidOn: "2027-02-01" }],
     });
     addsUp(row);
   });
 
-  it("Confirm a payment recorded before payments had a charge shows under each charge it covered, oldest due first, and a part payment under the one charge it reached", async () => {
+  it("Confirm each charge lists the payments recorded toward it, whole and with their own dates: one payment, a part payment, and two payments on one charge", async () => {
     const w = await reportWorld();
     const x = await owedScene(w);
     const rows = await w.report(w.quincy);
     for (const r of rows) addsUp(r);
 
-    // $100.00 against $85.00 of dues and a $15.00 fee: $85.00 and $15.00.
+    // $85.00 toward the dues and $15.00 toward the fee: each under its own charge.
     const sam = w.rowOf(rows, x.sam);
     expect(sam).toMatchObject({
       owedCents: 1000,
@@ -1818,7 +1819,7 @@ describe("The Who owes what report", () => {
       leftCents: 0,
       payments: [
         {
-          paymentId: x.samPayment,
+          paymentId: x.samDues,
           amountCents: 8500,
           paidOn: "2027-02-09",
         },
@@ -1829,7 +1830,7 @@ describe("The Who owes what report", () => {
       leftCents: 0,
       payments: [
         {
-          paymentId: x.samPayment,
+          paymentId: x.samFee,
           amountCents: 1500,
           paidOn: "2027-02-09",
         },
@@ -1841,7 +1842,7 @@ describe("The Who owes what report", () => {
       payments: [],
     });
 
-    // $30.00 against $85.00 of dues and a fee after it: dues only.
+    // A part payment of $30.00 toward the dues.
     const ann = w.rowOf(rows, x.ann);
     expect(ann).toMatchObject({
       owedCents: 7000,
