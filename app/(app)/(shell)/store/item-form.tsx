@@ -97,7 +97,7 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
   );
   const [photo, setPhoto] = useState<Photo>({ kind: "saved" });
   const [uploading, setUploading] = useState(false);
-  const [errors, setErrors] = useState<Errors>({});
+  const [reported, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [changed, setChanged] = useState(false);
@@ -109,13 +109,15 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
 
   const priced = oneSize ? [{ key: "one", size: "", price: single }] : rows;
 
-  // Fields already shown as wrong are checked again as they change.
-  useEffect(() => {
-    if (checked) {
-      setErrors((e) => ({ ...check(name, oneSize, priced), photo: e.photo }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- priced follows rows and single
-  }, [checked, name, oneSize, rows, single]);
+  // After a submit, the fields are checked again as they change; the
+  // server's refusals show as sent until the next submit.
+  const errors: Errors = checked
+    ? {
+        ...check(name, oneSize, priced),
+        photo: reported.photo,
+        form: reported.form,
+      }
+    : reported;
 
   // Leaving the page with changes asks first.
   useEffect(() => {
@@ -214,6 +216,7 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
       }
       if (result.error === "invalid-input") {
         const f = result.fieldErrors;
+        setChecked(false);
         setErrors({
           name: f.name?.[0],
           sizes: f.sizes?.[0],
