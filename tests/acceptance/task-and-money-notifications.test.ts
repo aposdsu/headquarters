@@ -259,16 +259,18 @@ async function world() {
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const deps = { fetch: google.fetch, sleep: async () => {}, env };
   const qstash = createFakeQstash();
-  // HQ's own handlers, with only what reaches Gmail given the fake.
+  // HQ's own handlers, with the email going to the fake Gmail. Sending a batch
+  // of email schedules a bounce check 30 minutes later, which reads Gmail's
+  // failure notices; these tests are about who is told, not about bounces, so
+  // that check does nothing (the fake would answer its mailbox search with a 404
+  // and fail every later delivery once it is overdue).
   const real = (await load("@root/server/jobs/handlers.ts")).handlers;
   const handlers = {
     ...real,
     "notification-email": (
       await load("@root/server/notifications/email.ts")
     ).createNotificationEmailHandler(deps),
-    "bounce-check": (
-      await load("@root/server/email/bounces.ts")
-    ).createBounceCheckHandler(deps),
+    "bounce-check": async () => {},
   };
 
   const taskInput = (over: Rec = {}) => ({
