@@ -15,6 +15,7 @@ import {
 } from "../db/schema.ts";
 import { audiences, holderKey } from "../roles.ts";
 import { can, loadAccess } from "./check.ts";
+import type { Permission } from "./list.ts";
 
 // HQ never leaves the chapter with nobody who can change permissions: no
 // admin, and nobody given "Change permissions" through a role today. Every
@@ -25,14 +26,13 @@ export const lastAdminMessage = (name: string) =>
   `HQ can't do this. ${name} is the only person who can change permissions.\nMake someone else an admin first.`;
 
 /**
- * Everyone who can change permissions today: the admins, and whoever else the
- * permission check says has "Change permissions" (a grant reaching them, or an
- * override on a position they hold, less one taking it away). Someone whose
- * password was reset can't sign in until they set a new one, and someone
- * removed from the chapter can't sign in at all, so neither counts.
+ * Everyone who has the permission today: the admins, and whoever else the
+ * permission check says has it (a grant reaching them, or an override on a
+ * position they hold, less one taking it away).
  */
-export async function whoCanChangePermissions(
+export async function holdersOf(
   db: Database,
+  permission: Permission,
 ): Promise<Set<string>> {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
@@ -53,7 +53,7 @@ export async function whoCanChangePermissions(
         and(
           termToday,
           eq(grants.needsApproval, false),
-          eq(rolePermissions.permission, "change-permissions"),
+          eq(rolePermissions.permission, permission),
         ),
       ),
     db
@@ -69,7 +69,7 @@ export async function whoCanChangePermissions(
         and(
           termToday,
           isNull(positions.deletedAt),
-          eq(positionOverrides.permission, "change-permissions"),
+          eq(positionOverrides.permission, permission),
           eq(positionOverrides.effect, "add"),
         ),
       ),
@@ -98,8 +98,20 @@ export async function whoCanChangePermissions(
   // The one place overrides are applied, so this never disagrees with it.
   for (const id of people) {
     if (adminIds.has(id)) continue;
-    if (!can(await loadAccess(db, id), "change-permissions")) people.delete(id);
+    if (!can(await loadAccess(db, id), permission)) people.delete(id);
   }
+  return people;
+}
+
+/**
+ * Everyone who can change permissions today. Someone whose password was
+ * reset can't sign in until they set a new one, and someone removed from the
+ * chapter can't sign in at all, so neither counts.
+ */
+export async function whoCanChangePermissions(
+  db: Database,
+): Promise<Set<string>> {
+  const people = await holdersOf(db, "change-permissions");
   if (people.size === 0) return people;
 
   const lockedOut = await db

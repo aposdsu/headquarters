@@ -10,9 +10,10 @@ import { linkKind, type LinkKind } from "../lib/locations.ts";
 import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
-import { reachesMember } from "./audience.ts";
+import { canSeeCalendar, reachesMember, type AudienceRow } from "./audience.ts";
 import type { Database } from "./db/index.ts";
 import {
+  calendarAudiences,
   calendars,
   eventAttendance,
   eventChairs,
@@ -107,6 +108,8 @@ export type EventDetail = {
    * requirement's.
    */
   calendarId: string | null;
+  /** Who can see that calendar; the event's own Who can see it narrows it. */
+  calendarWhoCanSee: "everyone" | AudienceRow[];
   attendCredit: CreditRow[];
   runCredit: CreditRow[];
   driverCredit: CreditRow[];
@@ -175,6 +178,18 @@ export async function getEvent(
           .select({ id: calendars.id })
           .from(calendars)
           .where(eq(calendars.requirementId, mainRequirementId));
+  const calendarId = event.calendarId ?? mainCalendar?.id ?? null;
+  const calendarRows = calendarId
+    ? await db
+        .select({
+          accountTypeId: calendarAudiences.accountTypeId,
+          groupId: calendarAudiences.groupId,
+          positionId: calendarAudiences.positionId,
+          memberId: calendarAudiences.memberId,
+        })
+        .from(calendarAudiences)
+        .where(eq(calendarAudiences.calendarId, calendarId))
+    : [];
   return {
     id: event.id,
     title: event.title,
@@ -228,7 +243,8 @@ export async function getEvent(
     })),
     descriptionHtml: event.description,
     mainRequirementId,
-    calendarId: event.calendarId ?? mainCalendar?.id ?? null,
+    calendarId,
+    calendarWhoCanSee: calendarRows.length ? calendarRows : "everyone",
     attendCredit,
     runCredit: rows("running"),
     driverCredit: rows("driving"),
@@ -304,17 +320,28 @@ export function isFull(
 }
 
 /**
- * Whether the member may see the event at all. Those who run it, and anyone
- * who can create events, always can.
+ * Whether the member may see the event at all: they see its calendar, and
+ * its own Who can see it includes them, so an event can only narrow its
+ * calendar's audience. Someone signed up keeps seeing it when its calendar
+ * stops being for them. Those who run it, and anyone who can create events,
+ * always can.
  */
 export function canSeeEvent(
   access: Access,
-  event: Pick<EventDetail, "whoCanSee" | "organiserId" | "chairIds">,
+  event: Pick<
+    EventDetail,
+    | "whoCanSee"
+    | "calendarWhoCanSee"
+    | "organiserId"
+    | "chairIds"
+    | "signedUpIds"
+  >,
 ): boolean {
   return (
-    event.whoCanSee === "everyone" ||
     canEditEvent(access, event) ||
-    reachesMember(access, event.whoCanSee)
+    ((canSeeCalendar(access, { audience: event.calendarWhoCanSee }) ||
+      event.signedUpIds.includes(access.memberId)) &&
+      reachesMember(access, event.whoCanSee))
   );
 }
 
@@ -323,7 +350,12 @@ export function mayJoinEvent(
   access: Access,
   event: Pick<
     EventDetail,
-    "whoCanSee" | "whoCanSignUp" | "organiserId" | "chairIds"
+    | "whoCanSee"
+    | "calendarWhoCanSee"
+    | "whoCanSignUp"
+    | "organiserId"
+    | "chairIds"
+    | "signedUpIds"
   >,
 ): boolean {
   if (!canSeeEvent(access, event)) return false;

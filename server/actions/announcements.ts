@@ -38,7 +38,7 @@ export const POST_KIND = "announcement-post";
 
 const ids = z.array(z.uuid()).max(500).default([]);
 
-const audience = z.discriminatedUnion("kind", [
+export const audienceChoice = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("everyone") }),
   z.object({ kind: z.literal("executive-board") }),
   z.object({ kind: z.literal("account-types"), accountTypeIds: ids }),
@@ -59,7 +59,7 @@ const fields = z.object({
     .max(5000),
   imageFileId: z.uuid().nullish(),
   imageDescription: z.string().trim().max(300).nullish(),
-  audience,
+  audience: audienceChoice,
   priority: z.enum(PRIORITIES).default("standard"),
   // Wall-clock time in the chapter's time zone; left out, it posts now.
   postAt: z
@@ -72,7 +72,7 @@ const fields = z.object({
 
 /** The audience's own errors, under "audience" for the form. */
 function chosen(
-  input: { audience: z.output<typeof audience> },
+  input: { audience: z.output<typeof audienceChoice> },
   ctx: z.RefinementCtx,
 ) {
   const a = input.audience;

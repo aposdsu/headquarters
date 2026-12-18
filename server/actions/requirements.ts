@@ -46,6 +46,7 @@ import {
   queueRequirementCalendarDelete,
   saveRequirementCalendar,
 } from "../calendars.ts";
+import { checkCalendarNameFree } from "./calendars.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Manage requirements. A requirement is made for the current term, and only
@@ -254,6 +255,8 @@ export const createRequirement = defineAction({
         .where(eq(requirements.id, input.id));
       if (made) return made;
     }
+    // Its calendar takes its name, and no two calendars share one.
+    await checkCalendarNameFree(tx, input.name);
     const color =
       input.color ??
       nextRequirementColor([
@@ -326,6 +329,11 @@ export const updateRequirement = defineAction({
         .where(eq(credits.requirementId, input.id));
       if (n > 0) throw new InvalidInput("kind", KIND_LOCKED);
     }
+    const [calendar] = await tx
+      .select({ id: calendars.id })
+      .from(calendars)
+      .where(eq(calendars.requirementId, input.id));
+    await checkCalendarNameFree(tx, input.name, calendar?.id);
 
     const [saved] = await tx
       .update(requirements)

@@ -115,6 +115,7 @@ export const config = {
     "/events/:part/carpools/:path*",
     "/check-in/:path*",
     "/settings/chapter/check-in/:path*",
+    "/settings/chapter/calendars/:path*",
     "/reports/:path*",
     "/announcements/:path*",
     "/owe/:path*",
