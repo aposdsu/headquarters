@@ -3,7 +3,7 @@
 // parallel tests never share anything. Dues are arranged through the actions,
 // so only the test about setting dues drives that form.
 import { getDb } from "../../server/db/index.ts";
-import { setDues } from "../../server/actions/dues.ts";
+import { addFee, setDues } from "../../server/actions/dues.ts";
 import {
   accountTypes,
   grants,
@@ -47,6 +47,16 @@ export async function arrangeDues(
     },
   );
   if (!r.ok) throw new Error(`Setting dues failed: ${JSON.stringify(r)}`);
+}
+
+/** A fee for these members, as `actor` (a Treasurer). Returns the fee's id. */
+export async function arrangeFee(
+  actor: { id: string },
+  fee: { name: string; amount: string; dueOn?: string; memberIds: string[] },
+) {
+  const r = await addFee(getDb(), { memberId: actor.id }, fee);
+  if (!r.ok) throw new Error(`Adding a fee failed: ${JSON.stringify(r)}`);
+  return r.data.id;
 }
 
 /**

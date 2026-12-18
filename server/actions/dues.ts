@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { money, readMoney } from "../../lib/money.ts";
 import { addDays } from "../../lib/term-dates.ts";
@@ -19,7 +19,13 @@ import {
   members,
   terms,
 } from "../db/schema.ts";
-import { loadAccounts } from "../dues.ts";
+import {
+  chargeKey,
+  chargeOf,
+  loadAccounts,
+  type Account,
+  type ChargeRef,
+} from "../dues.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
 import { termForToday } from "../terms.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
@@ -79,13 +85,8 @@ async function lockMember(tx: Database, memberId: string): Promise<MemberName> {
   return name;
 }
 
-/**
- * Refuses a change that leaves any of these members paid past what they owe.
- * Their rows are held first (in id order, so two changes can't deadlock), so
- * a payment recorded at the same moment waits and is checked against the
- * change, or is counted here.
- */
-async function refuseCredit(tx: Database, memberIds: readonly string[]) {
+/** Holds these members' rows, in id order so two changes can't deadlock. */
+async function lockMembers(tx: Database, memberIds: readonly string[]) {
   if (!memberIds.length) return;
   await tx
     .select({ id: members.id })
@@ -93,31 +94,84 @@ async function refuseCredit(tx: Database, memberIds: readonly string[]) {
     .where(inArray(members.id, [...memberIds]))
     .orderBy(members.id)
     .for("update");
-  const accounts = await loadAccounts(tx, memberIds);
-  const over = [...accounts.values()].find((a) => a.owedCents < 0);
-  if (!over) return;
-  const name = (await loadMemberNames(tx, [over.memberId])).get(over.memberId)!;
-  const paid = over.payments.reduce((s, p) => s + p.amountCents, 0);
-  throw new InvalidInput(
-    "",
-    `${name.name} has paid ${money(paid)} toward these. Remove a payment first.`,
-  );
 }
 
-/** Refuses a payment bigger than what the member owes now. */
+/**
+ * What's been paid past a charge: its own payments beyond its amount (all of
+ * them when the member no longer owes it), or, for payments without a
+ * charge, past everything the member owes. Zero when nothing is.
+ */
+function paidPast(account: Account): number {
+  const amounts = new Map(account.charges.map((c) => [chargeKey(c), c]));
+  const paid = new Map<string, number>();
+  for (const p of account.payments) {
+    if (!p.charge) continue;
+    const key = chargeKey(p.charge);
+    paid.set(key, (paid.get(key) ?? 0) + p.amountCents);
+  }
+  for (const [key, cents] of paid) {
+    if (cents > (amounts.get(key)?.amountCents ?? 0)) return cents;
+  }
+  return account.owedCents < 0
+    ? account.payments.reduce((s, p) => s + p.amountCents, 0)
+    : 0;
+}
+
+/**
+ * Refuses a change that leaves any of these members paid past a charge, or
+ * past what they owe. Their rows are held first, so a payment recorded at the
+ * same moment waits and is checked against the change, or is counted here.
+ */
+async function refuseCredit(tx: Database, memberIds: readonly string[]) {
+  if (!memberIds.length) return;
+  await lockMembers(tx, memberIds);
+  const accounts = await loadAccounts(tx, memberIds);
+  for (const account of accounts.values()) {
+    const paid = paidPast(account);
+    if (!paid) continue;
+    const name = (await loadMemberNames(tx, [account.memberId])).get(
+      account.memberId,
+    )!;
+    throw new InvalidInput("", paidToward(name, paid));
+  }
+}
+
+const paidToward = (name: MemberName, paid: number) =>
+  `${name.name} has paid ${money(paid)} toward these. Remove a payment first.`;
+
+/**
+ * Refuses a payment bigger than what's left on its charge (counting its own
+ * old amount, when it's being edited). A payment from before payments had a
+ * charge is held to what the member owes in all, as it was recorded.
+ */
 async function refuseOverpaying(
   tx: Database,
   who: MemberName,
+  charge: ChargeRef | null,
   cents: number,
-  ignoring?: string,
+  editing?: string,
 ) {
   const account = (await loadAccounts(tx, [who.id])).get(who.id)!;
-  const back = account.payments.find((p) => p.id === ignoring);
-  const owed = account.owedCents + (back?.amountCents ?? 0);
-  if (cents > owed) {
+  const back = account.payments.find((p) => p.id === editing)?.amountCents ?? 0;
+  if (!charge) {
+    const owed = account.owedCents + back;
+    if (cents > owed) {
+      throw new InvalidInput(
+        "amount",
+        `${who.firstName} owes ${money(owed)}. Enter ${money(owed)} or less.`,
+      );
+    }
+    return;
+  }
+  const on = account.charges.find((c) => chargeKey(c) === chargeKey(charge));
+  if (!on) throw new NotFound("That charge");
+  const left = on.amountCents - on.paidCents + back;
+  if (cents > left) {
     throw new InvalidInput(
       "amount",
-      `${who.firstName} owes ${money(owed)}. Enter ${money(owed)} or less.`,
+      editing
+        ? `${on.name} has ${money(left)} left, counting this payment. Enter ${money(left)} or less.`
+        : `${on.name} has ${money(left)} left. Enter ${money(left)} or less.`,
     );
   }
 }
@@ -223,13 +277,27 @@ export const setDues = defineAction({
   }),
 });
 
-/** A payment made outside HQ, toward the member's dues and fees. */
+const CHARGE_ERROR = "Choose what this payment is for.";
+
+/** The one charge a payment is for: a term's dues, a fee or a late fee. */
+const charge = z.discriminatedUnion(
+  "kind",
+  [
+    z.object({ kind: z.literal("dues"), termId: z.uuid() }),
+    z.object({ kind: z.literal("fee"), feeId: z.uuid() }),
+    z.object({ kind: z.literal("late-fee"), termId: z.uuid() }),
+  ],
+  { error: CHARGE_ERROR },
+);
+
+/** A payment for one charge, toward one of the member's dues or fees. */
 export const recordPayment = defineAction({
   name: "dues.record-payment",
   input: z.object({
     // The form's idempotency key, so a double submit records one payment.
     id: z.uuid().optional(),
     memberId: z.uuid(),
+    charge,
     amount,
     paidOn: date(FUTURE_ERROR),
     note,
@@ -244,8 +312,13 @@ export const recordPayment = defineAction({
       .from(duesPayments)
       .where(eq(duesPayments.id, id));
     if (done) return { id, name: who.name, created: false };
+    const c = input.charge;
+    const ref: ChargeRef =
+      c.kind === "fee"
+        ? { kind: c.kind, id: c.feeId }
+        : { kind: c.kind, id: c.termId };
     await refuseFutureDate(tx, input.paidOn);
-    await refuseOverpaying(tx, who, input.amount);
+    await refuseOverpaying(tx, who, ref, input.amount);
     await tx.insert(duesPayments).values({
       id,
       memberId: who.id,
@@ -253,6 +326,9 @@ export const recordPayment = defineAction({
       paidOn: input.paidOn,
       note: input.note || null,
       recordedByMemberId: actor.memberId,
+      duesTermId: c.kind === "dues" ? c.termId : null,
+      feeId: c.kind === "fee" ? c.feeId : null,
+      lateFeeTermId: c.kind === "late-fee" ? c.termId : null,
     });
     return { id, name: who.name, created: true };
   },
@@ -267,7 +343,7 @@ export const recordPayment = defineAction({
       : null,
 });
 
-/** Changes a recorded payment's amount, date or note. */
+/** Changes a recorded payment's amount, date or note; it keeps its charge. */
 export const editPayment = defineAction({
   name: "dues.edit-payment",
   input: z.object({
@@ -280,13 +356,24 @@ export const editPayment = defineAction({
   feature: FEATURE,
   run: async ({ tx, input }) => {
     const [payment] = await tx
-      .select({ memberId: duesPayments.memberId })
+      .select({
+        memberId: duesPayments.memberId,
+        duesTermId: duesPayments.duesTermId,
+        feeId: duesPayments.feeId,
+        lateFeeTermId: duesPayments.lateFeeTermId,
+      })
       .from(duesPayments)
       .where(eq(duesPayments.id, input.paymentId));
     if (!payment) throw new NotFound("That payment");
     const who = await lockMember(tx, payment.memberId);
     await refuseFutureDate(tx, input.paidOn);
-    await refuseOverpaying(tx, who, input.amount, input.paymentId);
+    await refuseOverpaying(
+      tx,
+      who,
+      chargeOf(payment),
+      input.amount,
+      input.paymentId,
+    );
     await tx
       .update(duesPayments)
       .set({
@@ -460,6 +547,40 @@ export const removeFee = defineAction({
       .for("update");
     if (!fee) throw new NotFound("That fee");
     if (input.memberId) await lockMember(tx, input.memberId);
+    else {
+      const owing = await tx
+        .select({ memberId: memberFees.memberId })
+        .from(memberFees)
+        .where(eq(memberFees.feeId, fee.id));
+      await lockMembers(
+        tx,
+        owing.map((m) => m.memberId),
+      );
+    }
+    // Payments for the fee hold it, so it isn't taken off under them.
+    const [paid] = await tx
+      .select({
+        memberId: duesPayments.memberId,
+        cents: sql<number>`sum(${duesPayments.cents})::int`,
+      })
+      .from(duesPayments)
+      .where(
+        and(
+          eq(duesPayments.feeId, fee.id),
+          input.memberId
+            ? eq(duesPayments.memberId, input.memberId)
+            : undefined,
+        ),
+      )
+      .groupBy(duesPayments.memberId)
+      .orderBy(duesPayments.memberId)
+      .limit(1);
+    if (paid) {
+      const name = (await loadMemberNames(tx, [paid.memberId])).get(
+        paid.memberId,
+      )!;
+      throw new InvalidInput("", paidToward(name, paid.cents));
+    }
     const removed = await tx
       .delete(memberFees)
       .where(
