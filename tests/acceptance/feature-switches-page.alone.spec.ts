@@ -356,9 +356,15 @@ test("Confirm the Permissions page doesn't offer Change feature switches, even t
  * Changes a switch as a developer's command does, one state after another, and
  * gives each entry its own time a second after the last, all in the past. The
  * page lists entries by time and then by a random id, so two written in the
- * same millisecond would come out in either order.
+ * same millisecond would come out in either order. The switch's earlier entries
+ * are removed first, so the ones left from an earlier run (an admin's, written
+ * at the real time, would sort above these) can't change the order on screen.
  */
 async function developerChanges(name: string, states: string[]) {
+  await getDb().$client.query(
+    "delete from audit_log where record_type = 'feature-switch' and record_id = $1",
+    [name],
+  );
   const first = Date.now() - 60_000;
   for (const [i, state] of states.entries()) {
     const since = new Date();
