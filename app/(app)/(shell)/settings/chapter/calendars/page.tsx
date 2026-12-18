@@ -6,6 +6,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { listCalendars, type CalendarSummary } from "@/server/calendars";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
   can,
@@ -97,9 +98,12 @@ export default async function CalendarsPage() {
   await requireFeature("month-calendar");
   const access = await getRequestAccess();
   if (!access) return <NoPermission />;
-  const manages = can(access, "manage-calendars");
-  if (!manages && !editsACalendar(access)) return <NoPermission />;
   const db = getDb();
+  const manages = can(access, "manage-calendars");
+  // Editing a calendar's events belongs to events, so its editors come in
+  // only while that feature is on.
+  const editor = (await isOn(db, "events", access)) && editsACalendar(access);
+  if (!manages && !editor) return <NoPermission />;
   const all = (await listCalendars(db)).filter(
     (c) => manages || canEditCalendar(access, c.id),
   );

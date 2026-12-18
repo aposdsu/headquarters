@@ -9,6 +9,7 @@ import { listCalendarEditors } from "@/server/calendar-editors";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getCalendar, listCalendars } from "@/server/calendars";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can, canEditCalendar } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -38,15 +39,18 @@ export default async function CalendarPage({
   const access = await getRequestAccess();
   if (!access) return <NoPermission />;
   if (!z.uuid().safeParse(id).success) notFound();
-  const manages = can(access, "manage-calendars");
-  const edits = canEditCalendar(access, id);
-  if (!manages && !edits) return <NoPermission />;
   const db = getDb();
+  const manages = can(access, "manage-calendars");
+  // Who edits a calendar's events belongs to events: with it off there's no
+  // Who can edit, and editors without Manage calendars don't come in.
+  const eventsOn = await isOn(db, "events", access);
+  const edits = eventsOn && canEditCalendar(access, id);
+  if (!manages && !edits) return <NoPermission />;
   const calendar = await getCalendar(db, id);
   if (!calendar) notFound();
   const color = calendar.color as RequirementColor;
 
-  const editors = calendar.subscribed ? (
+  const editors = !eventsOn ? null : calendar.subscribed ? (
     <p className={cn("mt-6 text-fg-muted", TYPE.small)}>
       Its events come from Google, so nobody edits them in HQ.
     </p>

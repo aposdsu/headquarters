@@ -112,7 +112,7 @@ export async function loadShell(): Promise<Shell | null> {
         isAdmin: access.isAdmin,
         can: (p) => can(access, p),
         isOn: (f) => on.has(f),
-        editsCalendars: editsACalendar(access),
+        editsCalendars: on.has("events") && editsACalendar(access),
         canSeeSystemPage:
           access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
         canChangeSwitches:

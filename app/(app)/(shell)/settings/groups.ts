@@ -222,10 +222,12 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       summary: venmo ? `Venmo ${venmo}` : "No Venmo account",
     });
   }
-  // A calendar's editors see the group too, with only their calendars.
+  // A calendar's editors see the group too, with only their calendars, while
+  // events, which editing belongs to, is on.
   if (
     on("month-calendar") &&
-    (can(access, "manage-calendars") || editsACalendar(access))
+    (can(access, "manage-calendars") ||
+      (on("events") && editsACalendar(access)))
   ) {
     const ids = await db.select({ id: calendars.id }).from(calendars);
     const shown = can(access, "manage-calendars")

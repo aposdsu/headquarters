@@ -592,7 +592,7 @@ async function findPages(
     isAdmin: access.isAdmin,
     can: (p) => can(access, p),
     isOn: (f) => on.has(f),
-    editsCalendars: editsACalendar(access),
+    editsCalendars: on.has("events") && editsACalendar(access),
   });
   const pages = [
     ...menu.flatMap((g) =>
