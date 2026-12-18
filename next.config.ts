@@ -12,9 +12,12 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
   // /design reads the design file from disk at request time (app/design),
   // so ship design-file/ with that function. tools/ and README.md aren't served.
+  // The help text inside the app shell is read from disk at request time too.
   outputFileTracingIncludes: {
     // The fonts PDF.js reads for a PDF that doesn't carry its own.
     "/api/jobs/*": ["./node_modules/pdfjs-dist/standard_fonts/*"],
+    "/help/in-app": ["./content/help-page.md"],
+    "/system/help": ["./content/help-page.md"],
     "/design/*": [
       "./design-file/index.html",
       "./design-file/css/*.css",

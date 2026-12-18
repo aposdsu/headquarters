@@ -54,6 +54,11 @@ test("money: money field", async ({ page }) => {
   );
 });
 
+test("money: budgets", async ({ page }) => {
+  await page.goto("/test/components/money");
+  await expect(page.getByTestId("budgets")).toHaveScreenshot("budgets.png");
+});
+
 for (const id of ["store-items", "store-your-orders"]) {
   test(`store: ${id}`, async ({ page }) => {
     await page.goto("/test/components/store");

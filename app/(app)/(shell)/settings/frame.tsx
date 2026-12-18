@@ -2,7 +2,9 @@
 
 import {
   Bell,
+  Briefcase,
   Calendar,
+  CalendarCheck,
   CalendarDays,
   CalendarRange,
   ChevronRight,
@@ -39,12 +41,14 @@ const GROUP_ICONS = {
   "id-card": IdCard,
   "calendar-range": CalendarRange,
   "calendar-days": CalendarDays,
+  "calendar-check": CalendarCheck,
   bell: Bell,
   eye: Eye,
   image: ImageIcon,
   "key-round": KeyRound,
   "qr-code": QrCode,
   banknote: Banknote,
+  briefcase: Briefcase,
 };
 
 /**
@@ -228,7 +232,9 @@ export function SettingsList({
                           "block truncate text-[13px] leading-[18px]",
                           g.tone === "danger"
                             ? "font-semibold text-danger-fg"
-                            : "text-fg-muted",
+                            : g.tone === "attention"
+                              ? "font-semibold text-attention-subtle-fg"
+                              : "text-fg-muted",
                         )}
                       >
                         {g.summary}

@@ -270,7 +270,9 @@
     var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + DEL_OF[id] }) + '</div>';
     // Changing what a saved type builds on: the confirmation names what changes for its members (st.overlay: changes).
     var change = confirmIt(ctx, { green: true, title: 'Change what ' + ty[0] + ' builds on?', text: 'Its 3 members get what Active has instead of what Potential New Member has. Amounts set for ' + esc(ty[0]) + ' itself stay.', go: 'Save changes', act: 'rsm:ch-types:overlay=|toast=Saved.',
-      extra: '<div style="margin-top:16px">' + U.box({ body: ['Required amounts: Service 10h → 15h', 'Dues: $120.00 → $85.00', 'Roles: 1 added, 1 no longer given', 'What’s meant for them: 4 announcements, 2 calendars'].map(function (r) { return U.row({ title: esc(r) }); }).join('') }) + '</div>' });
+      extra: '<div style="margin-top:16px">' + U.box({ body: ['Required amounts: Service 10h → 15h', 'Dues: $120.00 → $85.00', 'Roles: 1 added, 1 no longer given', 'What’s meant for them: 4 announcements, 2 calendars'].map(function (r) { return U.row({ title: esc(r) }); }).join('') }) + '</div>' +
+        // Lowering dues below what someone has paid still saves, and says so (Chapter settings › Account types › Builds on).
+        (st.overpaid ? '<div style="margin-top:16px">' + U.flash('attention', 'Ethan Nguyen has paid $120.00 toward Spring 2027 dues, $35.00 more than they’ll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside HQ and change the payment to match.') + '</div>' : '') });
     var overlay = st.overlay === 'changes' ? change : st.overlay ? typeDelete(ctx, st.overlay === 'refuse' ? (id === 'alumni' ? 'alumni' : 'active') : st.overlay === 'builds' ? 'pledge' : id === 'honorary' ? 'honorary' : 'associate') : '';
     return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
   };
@@ -428,9 +430,10 @@
     return frame(ctx, CH, 'google', 'Google connection', body, { lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
   };
 
-  // The admins' warning, on every page. st.which: send | cal | files | fileswrong | both (sending and calendar) | two (the files account and one other) | all
+  // The admins' warning, on every page. st.which: send | cal | files | both (sending and calendar) | two (the files account and one other) | all,
+  // and connected as the wrong account: sendwrong | calwrong | fileswrong | twowrong (2 accounts, one or both wrong) | allwrong (all 3, any wrong)
   function gWarn(which) {
-    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off.'], fileswrong: ['HQ can’t upload files.', 'The files account is connected as the wrong Google account.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts.'] }[which || 'send'];
+    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off.'], sendwrong: ['HQ can’t send email.', 'The sending account is connected as the wrong Google account. 37 emails are waiting.'], calwrong: ['HQ can’t update calendars.', 'The calendar account is connected as the wrong Google account. 5 changes are waiting.'], fileswrong: ['HQ can’t upload files.', 'The files account is connected as the wrong Google account.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts.'], twowrong: ['HQ lost its Google connection.', '2 of HQ’s accounts need reconnecting.'], allwrong: ['HQ lost its Google connection.', 'All 3 of HQ’s accounts need reconnecting.'] }[which || 'send'];
     // An admin warning is a banner under the page header, with no x: it stays until the connection is fixed (Components › Banner).
     return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1] + ' <a href="#" data-go="ch-google">Reconnect</a>');
   }
@@ -448,7 +451,8 @@
     ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 7, 'Mar 10 by System admin'],
     ['blog', 'Blog', 'Posts, the Blog page and its chapter settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
     ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
-    ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed']];
+    ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
+    ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed']];
   function fswOf(key) { return FSW.filter(function (s) { return s[0] === key; })[0] || FSW[4]; }
   function fswLabel(s, v) { return v === 2 ? U.lbl('success', 'Everyone') : v === 1 ? U.lbl('accent', 'Some people') : U.lbl('', 'Off'); }
   function fswWho(s, v) { return v === 1 ? s[4] + ' · ' + s[5] + ' people' : ''; }
@@ -842,7 +846,7 @@
     ['hf', 'Hoodie front.jpg', 'store', null, 1.9, '2027-03-02', 'mc', 'unused'], ['sff', 'Spring formal flyer.png', 'ann', ['Announcement by Hannah Park, Mar 14', 'announcements', 'ann'], 1.6, '2027-03-14', 'hp', 'use'],
     ['cw', 'Crewneck front.jpg', 'store', ['Crewneck sweatshirt in the store', 'store-item', 'store'], 1.4, '2027-03-06', 'mc', 'use'], ['bw', 'Balboa cleanup waiver.pdf', 'event', SF_P3, 1.3, '2027-03-01', 'pr', 'use'],
     ['cv', 'Conservancy waiver.pdf', 'event', SF_E1, 1.2, '2027-03-09', 'pr', 'use'], ['ob', 'Old banner.png', 'desc', null, 1.1, '2027-03-02', 'df', 'unused'],
-    ['tm', 'Trivia night map.png', 'desc', ['Trivia night, Fri, Mar 19', 'event:e3', 'event'], 0.8, '2027-03-12', 'hp', 'use'], ['vr', 'Venmo receipt.png', 'task', ['Spring dues task, Jordan Lee', 'submission', 'task'], 0.6, '2027-03-10', 'jl', 'use'],
+    ['tm', 'Trivia night map.png', 'desc', ['Trivia night, Fri, Mar 19', 'event:e3', 'event'], 0.8, '2027-03-12', 'hp', 'use'], ['sw', 'Signed waiver.png', 'task', ['Sign the risk waiver, Jordan Lee', 'submission', 'task'], 0.6, '2027-03-10', 'jl', 'use'],
     ['ak', 'alex-kim.jpg', 'photo', ['Alex Kim’s profile', 'profile:ak', 'profile'], 0.4, '2027-03-07', 'ak', 'use'], ['prold', 'priya-raman.jpg', 'photo', null, 0.4, '2027-03-02', 'pr', 'unused', ['Mar 12', 'HQ']],
     ['jlp', 'jordan-lee.jpg', 'photo', ['Jordan Lee’s profile', 'profile:jl', 'profile'], 0.3, '2027-03-12', 'jl', 'use'], ['logo', 'apo-logo.png', 'logo', ['Chapter settings', 'ch-general', 'logo'], 0.2, '2027-03-01', 'df', 'use'],
     ['tp', 'test.png', 'desc', null, 0.1, '2027-03-12', '', 'norec']

@@ -4,9 +4,11 @@ import AccountPage from "./account/page";
 import AccountTypesPage from "./chapter/account-types/page";
 import CalendarsPage from "./chapter/calendars/page";
 import CheckInSettingsPage from "./chapter/check-in/page";
+import EventSettingsPage from "./chapter/events/page";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
 import MoneySettingsPage from "./chapter/money/page";
+import PositionsPage from "./chapter/positions/page";
 import GooglePage from "./chapter/google/page";
 import ProfileFieldsPage from "./chapter/profile-fields/page";
 import TermsPage from "./chapter/terms/page";
@@ -28,6 +30,8 @@ const PAGES = {
   "check-in": CheckInSettingsPage,
   money: MoneySettingsPage,
   calendars: CalendarsPage,
+  events: EventSettingsPage,
+  positions: PositionsPage,
 };
 
 // Phones list the groups; tablet and desktop open the first one beside the

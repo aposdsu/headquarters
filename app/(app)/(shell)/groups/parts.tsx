@@ -53,13 +53,13 @@ export function MutedRow({ children }: { children: ReactNode }) {
 export function Affected({
   rows,
 }: {
-  rows: { label: string; names?: string[] }[];
+  rows: { label: ReactNode; key?: string; names?: string[] }[];
 }) {
   return (
     <ul className="mt-3 overflow-hidden rounded-md border border-border-default">
       {rows.map((r) => (
         <li
-          key={r.label}
+          key={r.key ?? String(r.label)}
           className="border-border-muted px-4 py-2 not-first:border-t"
         >
           {r.names?.length ? (
