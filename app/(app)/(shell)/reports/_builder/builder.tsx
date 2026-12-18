@@ -407,7 +407,7 @@ export function Builder({
       {leftOut > 0 && (
         <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
           {leftOut === 1 ? "1 column is" : `${leftOut} columns are`} left out
-          because you can&rsquo;t see {leftOut === 1 ? "it" : "them"}.
+          because you can&apos;t see {leftOut === 1 ? "it" : "them"}.
         </p>
       )}
 

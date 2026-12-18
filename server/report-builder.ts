@@ -130,13 +130,18 @@ const number = (value: number, shown = String(value)) => ({
 const day = (iso: string) => ({ text: shortDate(iso), sort: iso });
 const person = (id: string, name: string) => text(name, `/members/${id}`);
 
+const SHORT_LABELS: Record<string, string> = {
+  email: "Email",
+  phone: "Phone",
+};
+
 async function memberRows(db: Database, access: Access): Promise<ReportData> {
   const details = await loadMemberDetails(db, await profileViewer(db, access));
   return {
     columns: details.columns.map((label, i) => ({
       key: details.keys[i]!,
-      // Short, as the officer table names the sign-in address.
-      label: details.keys[i] === "email" ? "Email" : label,
+      // Short, as the officer table names them.
+      label: SHORT_LABELS[details.keys[i]!] ?? label,
       type: "text",
     })),
     rows: details.rows.map((r) => ({
