@@ -35,8 +35,10 @@ const closer = access("holder", "close-events");
 const other = access("other");
 const holder2 = access("holder2", "close-events");
 
-const answers = (fn: (a: ReturnType<typeof access>) => boolean, who: ReturnType<typeof access>[]) =>
-  who.map(fn);
+const answers = (
+  fn: (a: ReturnType<typeof access>) => boolean,
+  who: ReturnType<typeof access>[],
+) => who.map(fn);
 
 describe("who can close an event", () => {
   const event = { organiserId: "organiser", chairIds: ["chair"] };
@@ -44,7 +46,10 @@ describe("who can close an event", () => {
   it("Confirm canCloseEvent says yes to the organiser, a chair and a Close events holder, and no to anyone else", async () => {
     const { canCloseEvent } = await load("server/closing.ts");
     expect(
-      answers((a) => canCloseEvent(a, event), [organiser, chair, closer, other]),
+      answers(
+        (a) => canCloseEvent(a, event),
+        [organiser, chair, closer, other],
+      ),
     ).toEqual([true, true, true, false]);
   });
 
@@ -60,21 +65,30 @@ describe("who can close an event", () => {
     const { canApproveClose } = await load("server/closing.ts");
     const closedByHolder = { organiserId: "organiser", closedById: "holder" };
     expect(
-      answers((a) => canApproveClose(a, closedByHolder), [
-        organiser,
-        chair,
-        holder2,
-        closer, // the closer, even holding "Close events"
-        other,
-      ]),
+      answers(
+        (a) => canApproveClose(a, closedByHolder),
+        [
+          organiser,
+          chair,
+          holder2,
+          closer, // the closer, even holding "Close events"
+          other,
+        ],
+      ),
     ).toEqual([true, false, true, false, false]);
   });
 
   it("Confirm canApproveClose, for an event closed by its organiser, says no to the organiser and yes to a Close events holder", async () => {
     const { canApproveClose } = await load("server/closing.ts");
-    const closedByOrganiser = { organiserId: "organiser", closedById: "organiser" };
+    const closedByOrganiser = {
+      organiserId: "organiser",
+      closedById: "organiser",
+    };
     expect(
-      answers((a) => canApproveClose(a, closedByOrganiser), [organiser, closer]),
+      answers(
+        (a) => canApproveClose(a, closedByOrganiser),
+        [organiser, closer],
+      ),
     ).toEqual([false, true]);
   });
 
@@ -105,17 +119,18 @@ describe("who can close an event", () => {
       canCloseEvent(removed, { organiserId: "organiser", chairIds: ["chair"] }),
     ).toBe(false);
     expect(
-      canApproveClose(removed, { organiserId: "organiser", closedById: "holder" }),
+      canApproveClose(removed, {
+        organiserId: "organiser",
+        closedById: "holder",
+      }),
     ).toBe(false);
   });
 
   it("Confirm a removed member who closed the event doesn't stop the organiser or a Close events holder approving", async () => {
     const { canApproveClose } = await load("server/closing.ts");
     const event = { organiserId: "organiser", closedById: "removed-closer" };
-    expect(answers((a) => canApproveClose(a, event), [organiser, closer, other])).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    expect(
+      answers((a) => canApproveClose(a, event), [organiser, closer, other]),
+    ).toEqual([true, true, false]);
   });
 });
