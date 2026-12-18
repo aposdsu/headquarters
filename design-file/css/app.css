@@ -1170,6 +1170,17 @@
 .app-ui .tbl tr.link td { cursor: pointer; }
 .app-ui .mn-wrap { overflow-wrap: anywhere; min-width: 0; }
 .app-ui .mn-lead + .field { margin-top: 16px; }
+/* History: a charge's payments and changes, indented under it, the divider starting at the indent (24px on phones, 32px wider) */
+.app-ui .mn-row.mn-sub { position: relative; border-top: 0; padding-left: 40px; }
+.app-ui .mn-row.mn-sub::before { content: ''; position: absolute; top: 0; left: 40px; right: 0; border-top: 1px solid var(--border-muted); }
+.app-ui:not(.sz-phone) .mn-row.mn-sub { padding-left: 48px; }
+.app-ui:not(.sz-phone) .mn-row.mn-sub::before { left: 48px; }
+/* Record payment: the charge as a line when there's only one, and the line saying there's nothing to pay */
+.app-ui .mn-charge { margin: 0; }
+.app-ui .mn-under { margin: 4px 0 0; }
+.app-ui .mn-none { margin: 16px 0 0; }
+/* The store's Orders tab: Mark paid, then the row's "…" (Cancel order…) */
+.app-ui .rs-obtn { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .app-ui .mn-wrap { overflow-wrap: normal; overflow: hidden; }
 .app-ui .mn-wrap a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
