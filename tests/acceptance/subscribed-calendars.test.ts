@@ -269,7 +269,7 @@ describe("Finding a calendar", () => {
     ["public link", embed],
     [
       "embed code",
-      `<iframe src="${embed.replace("&", "&amp;")}" style="border: 0" width="800" height="600" frameborder="0" scrolling="no"></iframe>`,
+      `<iframe src="${embed.replaceAll("&", "&amp;")}" style="border: 0" width="800" height="600" frameborder="0" scrolling="no"></iframe>`,
     ],
     [
       "iCal address",
