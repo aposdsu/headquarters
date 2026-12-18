@@ -94,6 +94,10 @@ export function FilesList({
   // What the member has asked for, shown and built on at once while the
   // server answers, so a second choice made before the first has arrived keeps it.
   const [asked, ask] = useOptimistic(address);
+  const latest = useRef(asked);
+  useEffect(() => {
+    latest.current = asked;
+  });
   const desktop = useMedia(DESKTOP, false);
   const tablet = useMedia(TABLET_UP, false);
   const { total, rows, adders, anyFiles, opened } = screen;
@@ -174,7 +178,10 @@ export function FilesList({
     start(async () => {
       // Kept first, so leaving the page right after still keeps it.
       await saveView?.(view).catch(() => {});
-      router.replace(addressHref(path, { ...asked, q, file: "", view }));
+      // A sort or filter chosen while the choice was being kept goes with it.
+      const now = latest.current;
+      const next = { ...now, q: now.q === asked.q ? q : now.q, file: "", view };
+      router.replace(addressHref(path, next));
     });
   }
 
