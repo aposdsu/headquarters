@@ -1,32 +1,43 @@
-import { Pencil, Users } from "lucide-react";
+import { Pencil, ListChecks, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
+import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import {
   doneAt,
+  getOwnSubmission,
   getTask,
+  getTaskForm,
   isTaskFor,
   taskFrom,
   taskState,
   taskToday,
 } from "@/server/tasks";
 import { Page } from "../../../_shell/page-frame";
-import { DetailGrid, sideButton } from "../../groups/parts";
+import {
+  actionBar,
+  actionBarButton,
+  DetailGrid,
+  sideButton,
+} from "../../groups/parts";
 import { STATE_LABEL, taskDay } from "../state-label";
 import { doneDay } from "../words";
+import { AnswersBox } from "./answers-box";
 import { MarkDone } from "./mark-done";
 import { NeedsJavaScript } from "../needs-javascript";
 
 // A task: what to do and by when, and for the member it's for, marking it
-// done. Officers who manage tasks also reach Who's done and Edit task.
+// done, or for a task done by a form, filling it in and seeing its answers go
+// through. Officers who manage tasks also reach Who's done and Edit task.
 export const instant = false;
 
 export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
@@ -45,14 +56,38 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   // A task is shown to the members it's for and to the officers who manage tasks.
   if (!forMe && !manages) notFound();
 
-  const [done, today, from, { timeZone }] = await Promise.all([
+  const byForm = task.how === "form";
+  const [done, today, from, { timeZone }, own, formOn] = await Promise.all([
     doneAt(db, task.id, actor.memberId),
     taskToday(db),
     taskFrom(db, task),
     getChapterSettings(db),
+    byForm && forMe ? getOwnSubmission(db, access, task.id) : null,
+    byForm ? isOn(db, "form-builder", access) : false,
   ]);
+  const form = own ? await getTaskForm(db, access, task.id) : null;
   const state = forMe ? taskState(task, done, today) : null;
-  const label = state && STATE_LABEL[state];
+  const closed = today > task.closesOn;
+  // A form task's label follows its answers: approved, then closed, then
+  // where the answers stand.
+  const label =
+    byForm && forMe
+      ? own?.state === "approved"
+        ? ({ variant: "success", text: "Approved" } as const)
+        : closed
+          ? STATE_LABEL.closed
+          : own?.state === "sent-back"
+            ? ({ variant: "danger", text: "Sent back" } as const)
+            : own
+              ? ({
+                  variant: "attention",
+                  text: "Waiting for approval",
+                } as const)
+              : state && STATE_LABEL[state]
+      : state && STATE_LABEL[state];
+  const open =
+    byForm && forMe && formOn && !closed && own?.state !== "approved";
+  const answerLink = `/tasks/${task.id}/answer`;
 
   const officer = manages && (
     <div className="flex gap-2 md:flex-col md:gap-0 max-md:[&>*]:flex-1">
@@ -63,6 +98,16 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         <Users aria-hidden />
         Who&rsquo;s done
       </Link>
+      {byForm && formOn && (
+        <Link
+          href={`/tasks/${task.id}/form`}
+          className={buttonClass("default", "control", sideButton)}
+        >
+          <ListChecks aria-hidden />
+          {/* Placeholder copy, not yet worded by the designer. */}
+          Edit form
+        </Link>
+      )}
       <Link
         href={`/tasks/${task.id}/edit`}
         className={buttonClass("default", "control", sideButton)}
@@ -88,33 +133,98 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
               Due {taskDay(task.dueOn)}
               {from && ` · From ${from}`}
             </p>
-            {state === "done" && done && (
+            {!byForm && state === "done" && done && (
               <p className={cn("text-fg-muted", TYPE.small)}>
                 You marked it done on {doneDay(done, timeZone)}.
               </p>
             )}
-            {state === "closed" && (
+            {state === "closed" && !byForm && (
               <p className={cn("text-fg-muted", TYPE.small)}>
                 This task closed on {taskDay(task.closesOn)}, so it can&apos;t
                 be changed.
               </p>
             )}
+            {byForm && forMe && closed && own?.state !== "approved" && (
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                This task closed on {taskDay(task.closesOn)}, so the answers
+                can&apos;t change.
+              </p>
+            )}
+            {own?.state === "sent-back" && !closed && (
+              <Flash variant="danger" className="mt-2">
+                <strong>
+                  Sent back{own.decidedBy ? ` by ${own.decidedBy}` : ""}:
+                </strong>{" "}
+                {own.note}
+              </Flash>
+            )}
           </>
         }
         side={
           <>
-            {state && state !== "closed" && (
+            {!byForm && state && state !== "closed" && (
               <MarkDone id={task.id} done={state === "done"} />
+            )}
+            {open && !own && (
+              <div data-bottom-bar className={actionBar}>
+                <Link
+                  href={answerLink}
+                  className={buttonClass("primary", "control", actionBarButton)}
+                >
+                  Fill in the form
+                </Link>
+              </div>
+            )}
+            {open && own?.state === "sent-back" && (
+              <div data-bottom-bar className={actionBar}>
+                <Link
+                  href={answerLink}
+                  className={buttonClass("primary", "control", actionBarButton)}
+                >
+                  Edit answers
+                </Link>
+              </div>
+            )}
+            {open && own?.state === "submitted" && (
+              <Link
+                href={answerLink}
+                className={buttonClass(
+                  "default",
+                  "control",
+                  "w-full max-lg:hidden",
+                )}
+              >
+                Edit answers
+              </Link>
             )}
             {officer}
           </>
         }
         main={
-          task.instructions && (
-            <p className={cn("max-w-[720px] whitespace-pre-line", TYPE.body)}>
-              {task.instructions}
-            </p>
-          )
+          <>
+            {task.instructions && (
+              <p className={cn("max-w-[720px] whitespace-pre-line", TYPE.body)}>
+                {task.instructions}
+              </p>
+            )}
+            {own && form && (
+              <AnswersBox
+                title="Your answers"
+                questions={form.questions}
+                answers={own.answers}
+              />
+            )}
+            {open && own?.state === "submitted" && (
+              <div className="lg:hidden">
+                <Link
+                  href={answerLink}
+                  className={buttonClass("default", "control")}
+                >
+                  Edit answers
+                </Link>
+              </div>
+            )}
+          </>
         }
       />
     </Page>

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
@@ -7,7 +8,12 @@ import { reachedMembers } from "@/server/audience";
 import { getTask, loadAudience, taskToday } from "@/server/tasks";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
-import { chosenIds, formChoices, formTerms } from "../../form-data";
+import {
+  chosenIds,
+  formApprovers,
+  formChoices,
+  formTerms,
+} from "../../form-data";
 import { TaskForm } from "../../task-form";
 import { NeedsJavaScript } from "../../needs-javascript";
 
@@ -36,10 +42,12 @@ export default async function EditTaskPage({
     taskToday(db),
     loadAudience(db, task.id),
   ]);
-  const [terms, choices, covered] = await Promise.all([
+  const [terms, choices, covered, approvers, formBuilder] = await Promise.all([
     formTerms(db, today, task.termId),
     formChoices(db, viewer),
     reachedMembers(db, audience, task.termId),
+    formApprovers(db, viewer),
+    isOn(db, "form-builder", access),
   ]);
   return (
     <Page title={`Edit ${task.title}`} width="form">
@@ -48,12 +56,16 @@ export default async function EditTaskPage({
         task={{ id: task.id, title: task.title, covers: covered.length }}
         terms={terms}
         choices={choices}
+        approvers={approvers}
+        formBuilder={formBuilder}
         initial={{
           title: task.title,
           instructions: task.instructions,
           termId: task.termId,
           dueOn: task.dueOn,
           chosen: chosenIds(audience),
+          how: task.how === "form" ? "form" : "tick",
+          approverId: task.approverMemberId,
         }}
       />
     </Page>
