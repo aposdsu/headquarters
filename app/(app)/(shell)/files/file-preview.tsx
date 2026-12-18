@@ -81,18 +81,47 @@ export function FilePreview({
   const touch = useRef<{ x: number; y: number } | null>(null);
   const content = useRef<HTMLDivElement>(null);
 
+  // A move waits for the server's answer. A move asked for before the last one
+  // has arrived is kept and made once it has, so two presses are two moves.
+  const heading = useRef(false);
+  const queued = useRef<("previous" | "next")[]>([]);
+  function step(direction: "previous" | "next", repeating = false) {
+    if (heading.current) {
+      // A key held down doesn't pile up moves.
+      if (!repeating) queued.current.push(direction);
+      return;
+    }
+    const to = direction === "next" ? next : previous;
+    if (!to) {
+      queued.current = [];
+      return;
+    }
+    heading.current = true;
+    onMove(to);
+  }
+  const stepNow = useRef(step);
+  useEffect(() => {
+    stepNow.current = step;
+  });
+  useEffect(() => {
+    // Another answer from the server: the move has arrived.
+    heading.current = false;
+    const direction = queued.current.shift();
+    if (direction) stepNow.current(direction);
+  }, [opened]);
+
   // The arrow keys move through the list, unless a field has the keys.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable]")) return;
-      if (e.key === "ArrowLeft" && previous) onMove(previous);
-      if (e.key === "ArrowRight" && next) onMove(next);
+      if (e.key === "ArrowLeft") stepNow.current("previous", e.repeat);
+      if (e.key === "ArrowRight") stepNow.current("next", e.repeat);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [previous, next, onMove]);
+  }, []);
 
   function swipeStart(e: TouchEvent) {
     const t = e.changedTouches[0];
@@ -111,8 +140,7 @@ export function FilePreview({
     ) {
       return;
     }
-    const to = dx < 0 ? next : previous;
-    if (to) onMove(to);
+    step(dx < 0 ? "next" : "previous");
   }
 
   const menu = manage && <FileMenu file={managed(file)} onChoose={onAction} />;
@@ -123,7 +151,7 @@ export function FilePreview({
           type="button"
           aria-label="Previous"
           disabled={!previous}
-          onClick={() => previous && onMove(previous)}
+          onClick={() => step("previous")}
           className={iconButton("disabled:opacity-50")}
         >
           <ChevronLeft aria-hidden />
@@ -134,7 +162,7 @@ export function FilePreview({
           type="button"
           aria-label="Next"
           disabled={!next}
-          onClick={() => next && onMove(next)}
+          onClick={() => step("next")}
           className={iconButton("disabled:opacity-50")}
         >
           <ChevronRight aria-hidden />
