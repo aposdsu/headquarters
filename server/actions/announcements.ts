@@ -190,7 +190,7 @@ function checkedWindow(
   const at = now();
   const noun = key === "banner" ? "banner" : "pop-up";
   const asked = wall.from ? fromWallClock(wall.from, zone) : posting;
-  if (asked.getUTCMinutes() % 15 !== 0) {
+  if (wall.from && asked.getUTCMinutes() % 15 !== 0) {
     // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(`${key}From`, "Pick a time on the quarter hour.");
   }
@@ -200,6 +200,11 @@ function checkedWindow(
     throw new InvalidInput(`${key}Until`, "Pick a time on the quarter hour.");
   }
   const from = asked < posting ? posting : asked;
+  const changed = saved.until?.getTime() !== until.getTime();
+  if (changed && until <= at) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(`${key}Until`, "Pick a time that hasn't passed.");
+  }
   if (until <= from) {
     // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
@@ -207,11 +212,7 @@ function checkedWindow(
       `Pick a time after the ${noun} starts.`,
     );
   }
-  if (saved.until?.getTime() !== until.getTime()) {
-    if (until <= at) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput(`${key}Until`, "Pick a time that hasn't passed.");
-    }
+  if (changed) {
     const limit = Math.max(at.getTime(), posting.getTime()) + WINDOW_DAYS * DAY;
     if (until.getTime() > limit) {
       throw new InvalidInput(

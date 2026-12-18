@@ -30,8 +30,8 @@ export function windowError(
   const from = asDate(w.from);
   const until = asDate(w.until);
   const start = asDate(posting) > from ? asDate(posting) : from;
-  if (until <= start) return `Pick a time after the ${noun} starts.`;
   if (until <= asDate(now)) return "Pick a time that hasn't passed.";
+  if (until <= start) return `Pick a time after the ${noun} starts.`;
   const base = asDate(posting) > asDate(now) ? asDate(posting) : asDate(now);
   if (differenceInMinutes(until, base) > WINDOW_DAYS * 24 * 60) {
     return `A ${noun} can show for up to ${WINDOW_DAYS} days.`;
