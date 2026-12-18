@@ -205,9 +205,9 @@ export const FEATURES = [
     // Placeholder copy, not yet worded by the designer.
     covers:
       "Creating and editing chapter events, each event's page, and volunteering to chair",
-    // The Events page itself is always there; the pages under it and the
-    // chapter's Events settings are this feature's.
-    paths: ["/events/*", "/settings/chapter/events"],
+    // The Events page itself is always there; the pages under it, the
+    // chapter's Events settings and the closing queue are this feature's.
+    paths: ["/events/*", "/settings/chapter/events", "/closing-queue"],
   },
   {
     name: "check-in",
@@ -317,6 +317,15 @@ export const FEATURES = [
     covers: "The Money page's ledger: money in and out, and its CSV",
     // The Ledger tab is on the Money page, which the dues switch covers.
     paths: ["/money/budgets"],
+  },
+  {
+    name: "home-page",
+    label: "Home page",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Customize home: members move and hide the blocks on their home page",
+    // A dialog over home, which stays up (in the starting order) while it's off.
+    paths: [],
   },
   {
     name: "store",

@@ -341,9 +341,9 @@ window.TD = (function () {
   });
   define('edge', 'eventForm', function () {
     // Every validation error at once: no title, the end before the start, a series that ends before it starts, check-in open
-    // under 30 minutes, someone who can't see the event allowed to sign up, linked shares that don't add up. Nobody has
+    // under 30 minutes, someone who can't see the event allowed to sign up. Nobody has
     // connected Google Calendar, so Find a time shows its empty state.
-    return { 'eventForm.st': { errors: true, rep: 'week', seriesErr: true, checkErr: true, signup: 'some', audErr: true, linkErr: true, parts: 3, nobodyConnected: true } };
+    return { 'eventForm.st': { errors: true, rep: 'week', seriesErr: true, checkErr: true, signup: 'some', audErr: true, parts: 3, nobodyConnected: true } };
   });
 
   /* =====================================================================================================
