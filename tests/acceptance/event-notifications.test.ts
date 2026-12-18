@@ -832,7 +832,9 @@ describe(
         await w.decide(w.organiser, id, [[kept, "approved"]]);
       }
       for (const [i, id] of ids.entries()) {
-        w.clock.pinClock(w.at(`2027-03-02T20:${String(i * 5).padStart(2, "0")}`));
+        w.clock.pinClock(
+          w.at(`2027-03-02T20:${String(i * 5).padStart(2, "0")}`),
+        );
         await w.close(w.organiser, id);
       }
       await w.deliver();
