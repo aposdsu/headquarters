@@ -3,7 +3,7 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
-    <Page title="Custom reports" width="list">
+    <Page title="Reports" width="list">
       <div
         aria-busy
         className="overflow-hidden rounded-md border border-border-default bg-canvas"

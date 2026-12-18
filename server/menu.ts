@@ -523,6 +523,8 @@ const WAY_BACK: readonly {
   },
 ];
 
+const TAB_ADDRESSES = new Set(["/reports/progress", "/reports/custom"]);
+
 /**
  * Whether the address is a signed-in page or one below it: every page in
  * the menu, whoever may see it, and the other top-level pages. Home (`/`)
@@ -551,6 +553,8 @@ export function parentOf(
 ): Page | null {
   const pages: Page[] = [...menu.flatMap((g) => g.items), ...OTHER_TOP_LEVEL];
   if (pages.some((p) => p.href === pathname)) return null;
+  // A page's tabs are the page itself, not pages below it.
+  if (TAB_ADDRESSES.has(pathname)) return null;
   const form = SETTINGS_FORMS.find((p) => pathname.startsWith(`${p.href}/`));
   if (form) return form;
   const back = WAY_BACK.find((w) =>

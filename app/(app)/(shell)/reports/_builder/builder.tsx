@@ -61,8 +61,14 @@ export function Builder({
   today,
   now,
   canDownload,
+  readyName,
+  leftOut: initialLeftOut,
 }: {
   saved: Saved | null;
+  /** How many of a saved report's columns this viewer can't see. */
+  leftOut: number;
+  /** A ready-made report's name: it can only be saved as a copy. */
+  readyName?: string;
   initial: Definition;
   initialData: ReportData;
   /** The kinds the officer may report on. */
@@ -78,13 +84,9 @@ export function Builder({
   const router = useRouter();
   const wide = useMedia(TABLET_UP);
   const [data, setData] = useState(initialData);
-  const [definition, setDefinition] = useState(() =>
-    offered(initial, initialData),
-  );
+  const [definition, setDefinition] = useState(initial);
   // Columns a shared report has that this viewer can't see.
-  const [leftOut, setLeftOut] = useState(
-    () => initial.columns.length - offered(initial, initialData).columns.length,
-  );
+  const [leftOut, setLeftOut] = useState(initialLeftOut);
   const [sort, setSort] = useState<Sort | null>(null);
   const [panel, setPanel] = useState<"columns" | "filter" | "settings" | null>(
     null,
@@ -246,6 +248,9 @@ export function Builder({
     });
   }
 
+  /** The report this one started from, saved or ready-made. */
+  const from = saved?.name ?? readyName;
+
   const actions = (
     <>
       {canDownload && columns.length > 0 && (
@@ -264,15 +269,15 @@ export function Builder({
           if (saved?.canChange) write(saved.name, saved.shared, saved.id);
           else {
             setSaving({
-              name: saved
-                ? `${saved.name} (copy)`
+              name: from
+                ? `${from} (copy)`
                 : `${SUBJECT_LABELS[subject]}, ${today}`,
               shared: "me",
             });
           }
         }}
       >
-        {!saved ? "Save" : saved.canChange ? "Save changes" : "Save as a copy"}
+        {saved?.canChange ? "Save changes" : from ? "Save as a copy" : "Save"}
       </Button>
     </>
   );
@@ -296,11 +301,7 @@ export function Builder({
         ];
 
   return (
-    <Page
-      title={saved?.name ?? "New report"}
-      width="full"
-      actions={wide && actions}
-    >
+    <Page title={from ?? "New report"} width="full" actions={wide && actions}>
       {saved && (
         <p
           className={cn(
@@ -443,7 +444,7 @@ export function Builder({
             <SkeletonRows widths={[60, 45, 70, 50, 65]} />
           ) : rows.length > 0 && chosen.length > 0 ? (
             <ReportTable
-              caption={saved?.name ?? `${SUBJECT_LABELS[subject]} report`}
+              caption={from ?? `${SUBJECT_LABELS[subject]} report`}
               columns={tableColumns}
               rows={rows}
               sort={sort}
@@ -499,7 +500,7 @@ export function Builder({
       >
         {saving && (
           <DialogContent
-            title={saved ? "Save a copy" : "Save report"}
+            title={from ? "Save a copy" : "Save report"}
             footer={
               <>
                 <Button onClick={() => setSaving(null)}>Cancel</Button>

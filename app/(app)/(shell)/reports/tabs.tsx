@@ -1,0 +1,44 @@
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+
+// Reports' tabs, each its own address: links, so they work as any page does.
+
+export function ReportsTabs({
+  current,
+  builder,
+}: {
+  current: "progress" | "custom";
+  /** Whether the report builder is on: Custom reports has its own address. */
+  builder: boolean;
+}) {
+  const tabs = [
+    { id: "progress", label: "Member progress", href: "/reports/progress" },
+    {
+      id: "custom",
+      label: "Custom reports",
+      href: builder ? "/reports/custom" : "/reports",
+    },
+  ];
+  return (
+    <nav
+      aria-label="Reports"
+      className="mb-4 flex [scrollbar-width:none] gap-2 overflow-x-auto border-b border-border-default [&::-webkit-scrollbar]:hidden"
+    >
+      {tabs.map((t) => (
+        <Link
+          key={t.id}
+          href={t.href}
+          prefetch={false}
+          aria-current={t.id === current ? "page" : undefined}
+          className={cn(
+            "relative flex h-12 shrink-0 items-center rounded-md px-2 whitespace-nowrap hover:bg-control-hover",
+            t.id === current &&
+              "font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-tab-indicator",
+          )}
+        >
+          {t.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

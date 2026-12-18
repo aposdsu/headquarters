@@ -5,13 +5,13 @@ import { cn } from "@/lib/utils";
 
 /** The ready-made reports, each a link to its own page. */
 export function ReadyMade({
-  money = false,
-  custom = false,
+  builder,
+  money,
 }: {
+  /** While it's on, two of them open in the report view. */
+  builder: boolean;
   /** Also "Who owes what", for those who may see money. */
-  money?: boolean;
-  /** Also the way to Custom reports, while the report builder is on. */
-  custom?: boolean;
+  money: boolean;
 }) {
   // Descriptions other than the first are placeholder copy, not yet worded by
   // the designer.
@@ -21,34 +21,22 @@ export function ReadyMade({
       name: "Attendance across events",
       about: "Who came to each event this term",
     },
-    {
-      href: "/reports/progress",
-      name: "Member progress",
-      about: "Every member against every requirement this term.",
-    },
     ...(money
       ? [
           {
-            href: "/money",
+            href: builder ? "/reports/new?ready=who-owes-what" : "/money",
             name: "Who owes what",
             about: "What each member still owes.",
           },
         ]
       : []),
     {
-      href: "/reports/member-details",
+      href: builder
+        ? "/reports/new?ready=member-details"
+        : "/reports/member-details",
       name: "Member details",
       about: "Every member, with the details you can see.",
     },
-    ...(custom
-      ? [
-          {
-            href: "/reports/custom",
-            name: "Custom reports",
-            about: "Reports you build, save and share.",
-          },
-        ]
-      : []),
   ];
   return (
     <section

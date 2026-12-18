@@ -2,8 +2,11 @@ import { notFound } from "next/navigation";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import {
   DEFAULT_COLUMNS,
+  offered,
+  READY_MADE,
   SUBJECTS,
   type Definition,
+  type ReadyMadeKey,
 } from "@/lib/report-builder";
 import { shortDate } from "@/lib/term-dates";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -23,8 +26,14 @@ import { termForToday } from "@/server/terms";
 import { NoPermission } from "../../settings/frame";
 import { Builder } from "./builder";
 
-/** The report view, for a new report or a saved one. */
-export async function ReportView({ id }: { id?: string }) {
+/** The report view, for a new report, a ready-made one or a saved one. */
+export async function ReportView({
+  id,
+  ready,
+}: {
+  id?: string;
+  ready?: ReadyMadeKey;
+}) {
   await requireFeature("reports");
   await requireFeature("report-builder");
   const access = await getRequestAccess();
@@ -39,7 +48,8 @@ export async function ReportView({ id }: { id?: string }) {
   const saved = id ? (await listSavedReports(db, access, id))[0] : undefined;
   // Someone else's private report is the same as no report.
   if (id && !saved) notFound();
-  const definition: Definition = saved
+  const made = ready ? READY_MADE[ready] : undefined;
+  let definition: Definition = saved
     ? {
         subject: saved.subject,
         term: saved.term,
@@ -48,10 +58,10 @@ export async function ReportView({ id }: { id?: string }) {
         view: saved.view,
       }
     : {
-        subject: "members",
+        subject: made?.subject ?? "members",
         term: "current",
-        columns: DEFAULT_COLUMNS.members,
-        filters: { rows: [] },
+        columns: made?.columns ?? DEFAULT_COLUMNS.members,
+        filters: { rows: made?.filters ?? [] },
         view: "table",
       };
   const [data, terms, current, money, { timeZone }] = await Promise.all([
@@ -62,12 +72,27 @@ export async function ReportView({ id }: { id?: string }) {
     getChapterSettings(db),
   ]);
   const thisTerm = terms.find((t) => t.id === current?.id);
+  // A ready-made report is what this viewer may see of it, with nothing to
+  // say was left out.
+  if (made) {
+    if (made.subject === "money" && !money) notFound();
+    definition = offered(definition, data);
+    if (made.columns.length === 0) {
+      definition.columns = data.columns.map((c) => c.key);
+    }
+  }
   return (
     <Builder
       // Another report starts afresh.
-      key={saved?.id ?? "new"}
+      key={saved?.id ?? ready ?? "new"}
+      readyName={made?.name}
       saved={saved ?? null}
-      initial={definition}
+      // Only what the viewer may see reaches the browser: a filter on a hidden
+      // column would carry its saver's typed value.
+      initial={offered(definition, data)}
+      leftOut={
+        definition.columns.length - offered(definition, data).columns.length
+      }
       initialData={data}
       subjects={SUBJECTS.filter((s) => s !== "money" || money)}
       terms={[

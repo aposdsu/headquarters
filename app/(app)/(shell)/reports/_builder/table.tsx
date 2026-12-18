@@ -21,7 +21,7 @@ const PAGE = 50;
 function total(key: string, rows: ReportRow[]) {
   const sum = rows.reduce((n, r) => n + Number(cellOf(r, key).sort ?? 0), 0);
   if (key === "hours") return formatDuration(sum);
-  if (key === "owes") return money(sum);
+  if (["owes", "dues", "fees"].includes(key)) return money(sum);
   return sum.toLocaleString("en-US");
 }
 

@@ -31,11 +31,35 @@ export const SUBJECT_LABELS: Record<Subject, string> = {
 /** The columns a new report of each kind starts with. */
 export const DEFAULT_COLUMNS: Record<Subject, string[]> = {
   members: ["name"],
-  credit: ["member", "requirement", "hours"],
+  credit: ["member", "requirement", "hours", "count"],
   events: ["event", "date", "attended"],
   attendance: ["member", "event", "mark"],
   money: ["member", "owes"],
 };
+
+/**
+ * The ready-made reports that open in the report view. A column its viewer may
+ * not see is left out; no columns means every one they may see.
+ */
+export const READY_MADE = {
+  "who-owes-what": {
+    name: "Who owes what",
+    subject: "money",
+    columns: ["member", "owes", "next-due", "dues", "fees"],
+    // Only those who still owe.
+    filters: [{ column: "owes", condition: "isnt", value: "$0.00" }],
+  },
+  "member-details": {
+    name: "Member details",
+    subject: "members",
+    columns: [],
+    filters: [],
+  },
+} satisfies Record<
+  string,
+  { name: string; subject: Subject; columns: string[]; filters: FilterRow[] }
+>;
+export type ReadyMadeKey = keyof typeof READY_MADE;
 
 export type ColumnType = "text" | "number" | "date";
 export type ReportColumn = { key: string; label: string; type: ColumnType };

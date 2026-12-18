@@ -2,7 +2,7 @@
 // and the saved reports they may open. A column the viewer may not see is
 // never read into the result, so it can't reach their browser or their file.
 
-import { and, asc, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { MARK_WORDS } from "../lib/attendance.ts";
 import { formatDuration } from "../lib/duration.ts";
 import { money } from "../lib/money.ts";
@@ -19,6 +19,7 @@ import { shortDate } from "../lib/term-dates.ts";
 import { Forbidden, NotFound } from "./actions/define.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart, formatChapterTime } from "./chapter-time.ts";
+import { tallies } from "./attendance.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -28,6 +29,7 @@ import {
   memberDues,
   members,
   requirements,
+  requirementTerms,
   savedReports,
   terms,
 } from "./db/schema.ts";
@@ -69,6 +71,8 @@ export const REPORT_COLUMNS: Record<Subject, ColumnSpec[]> = {
     column("member", "Member"),
     column("requirement", "Requirement"),
     column("hours", "Hours", "number"),
+    // Apart from hours, so a total never adds up two different units.
+    column("count", "Count", "number"),
   ],
   events: [
     column("event", "Event"),
@@ -84,6 +88,9 @@ export const REPORT_COLUMNS: Record<Subject, ColumnSpec[]> = {
   money: [
     column("member", "Member"),
     column("owes", "Owes", "number", "manage-dues-and-fees"),
+    column("next-due", "Next due", "date", "manage-dues-and-fees"),
+    column("dues", "Dues", "number", "manage-dues-and-fees"),
+    column("fees", "Fees", "number", "manage-dues-and-fees"),
     column(
       "dues-change-note",
       "Dues change note",
@@ -128,6 +135,7 @@ const number = (value: number, shown = String(value)) => ({
   sort: value,
 });
 const day = (iso: string) => ({ text: shortDate(iso), sort: iso });
+const blank = { text: "", sort: null };
 const person = (id: string, name: string) => text(name, `/members/${id}`);
 
 const SHORT_LABELS: Record<string, string> = {
@@ -156,44 +164,120 @@ async function memberRows(db: Database, access: Access): Promise<ReportData> {
   };
 }
 
-/** Hours of credit each member has toward each requirement counted in hours. */
-async function creditRows(db: Database, { termId }: Period) {
-  const sums = await db
-    .select({
-      memberId: credits.memberId,
-      requirementId: requirements.id,
-      requirement: requirements.name,
-      minutes: sql<number>`sum(${credits.amount})::int`,
-    })
-    .from(credits)
-    .innerJoin(requirements, eq(requirements.id, credits.requirementId))
-    .innerJoin(members, eq(members.id, credits.memberId))
-    .where(
-      and(
-        eq(requirements.kind, "hours"),
-        isNull(members.removedAt),
-        termId ? eq(credits.termId, termId) : undefined,
-      ),
-    )
-    .groupBy(
-      credits.memberId,
-      requirements.id,
-      requirements.name,
-      requirements.createdAt,
-    )
-    .orderBy(asc(requirements.createdAt), asc(requirements.id));
+/** Events each member attended toward each percentage requirement. */
+async function attendedCounts(db: Database, { termId }: Period) {
+  const [set, everyone, { timeZone }] = await Promise.all([
+    db
+      .select({
+        requirementId: requirements.id,
+        requirement: requirements.name,
+        termId: terms.id,
+        startsOn: terms.startsOn,
+        endsOn: terms.endsOn,
+      })
+      .from(requirementTerms)
+      .innerJoin(
+        requirements,
+        eq(requirements.id, requirementTerms.requirementId),
+      )
+      .innerJoin(terms, eq(terms.id, requirementTerms.termId))
+      .where(
+        and(
+          eq(requirements.kind, "percentage"),
+          termId ? eq(terms.id, termId) : undefined,
+        ),
+      )
+      .orderBy(asc(requirements.createdAt), asc(requirements.id)),
+    db
+      .select({ id: members.id })
+      .from(members)
+      .where(isNull(members.removedAt)),
+    getChapterSettings(db),
+  ]);
+  const ids = everyone.map((m) => m.id);
+  const sums = new Map<
+    string,
+    { memberId: string; requirementId: string; requirement: string; n: number }
+  >();
+  // One after another: inside a transaction they share one connection.
+  for (const t of set) {
+    const attended = await tallies(
+      db,
+      t.requirementId,
+      {
+        termId: t.termId,
+        start: chapterDayStart(t.startsOn, timeZone),
+        end: chapterDayStart(t.endsOn, timeZone, 1),
+      },
+      ids,
+    );
+    for (const [memberId, tally] of attended) {
+      if (!tally.attended) continue;
+      const key = `${memberId}:${t.requirementId}`;
+      sums.set(key, {
+        memberId,
+        requirementId: t.requirementId,
+        requirement: t.requirement,
+        n: (sums.get(key)?.n ?? 0) + tally.attended,
+      });
+    }
+  }
+  return [...sums.values()];
+}
+
+/**
+ * What each member has toward each requirement: hours of credit, or a count of
+ * credits or of events attended.
+ */
+async function creditRows(db: Database, period: Period) {
+  const { termId } = period;
+  const [given, attended] = await Promise.all([
+    db
+      .select({
+        memberId: credits.memberId,
+        requirementId: requirements.id,
+        requirement: requirements.name,
+        kind: requirements.kind,
+        n: sql<number>`sum(${credits.amount})::int`,
+      })
+      .from(credits)
+      .innerJoin(requirements, eq(requirements.id, credits.requirementId))
+      .innerJoin(members, eq(members.id, credits.memberId))
+      .where(
+        and(
+          ne(requirements.kind, "percentage"),
+          isNull(members.removedAt),
+          termId ? eq(credits.termId, termId) : undefined,
+        ),
+      )
+      .groupBy(
+        credits.memberId,
+        requirements.id,
+        requirements.name,
+        requirements.kind,
+        requirements.createdAt,
+      )
+      .orderBy(asc(requirements.createdAt), asc(requirements.id)),
+    attendedCounts(db, period),
+  ]);
+  const sums = [
+    ...given,
+    ...attended.map((a) => ({ ...a, kind: "percentage" })),
+  ];
   const names = await loadMemberNames(db, [
     ...new Set(sums.map((s) => s.memberId)),
   ]);
   return sums
     .map((s): ReportRow => {
       const name = names.get(s.memberId)?.name ?? "";
+      const hours = s.kind === "hours";
       return {
         id: `${s.memberId}:${s.requirementId}`,
         cells: {
           member: person(s.memberId, name),
           requirement: text(s.requirement),
-          hours: number(s.minutes, formatDuration(s.minutes)),
+          hours: hours ? number(s.n, formatDuration(s.n)) : blank,
+          count: hours ? blank : number(s.n),
         },
       };
     })
@@ -277,6 +361,9 @@ async function moneyRows(db: Database, access: Access, { termId }: Period) {
       cells: {
         member: person(r.memberId, r.name),
         owes: number(r.owedCents, money(r.owedCents)),
+        "next-due": r.nextDue ? day(r.nextDue) : blank,
+        dues: number(r.duesCents, money(r.duesCents)),
+        fees: number(r.feesCents, money(r.feesCents)),
         "dues-change-note": text(
           changes
             .filter((c) => c.memberId === r.memberId)
