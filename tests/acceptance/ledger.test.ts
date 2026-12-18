@@ -295,6 +295,7 @@ describe("Recording money in and out", () => {
     });
     const paid = await dues.recordPayment(w.db, w.actor, {
       memberId: payer.id,
+      charge: { kind: "dues", termId: w.term.id },
       amount: "30.00",
       paidOn: "2027-02-10",
     });

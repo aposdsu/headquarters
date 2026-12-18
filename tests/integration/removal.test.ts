@@ -118,9 +118,11 @@ afterEach(async () => {
 const officer = () => ({ memberId: ids.officer });
 const viewer = () => ({
   memberId: ids.officer,
+  isAdmin: false,
+  onExecutiveBoard: false,
   managesRoster: true,
   isOfficer: false,
-  accountTypeId: null,
+  accountTypeIds: [],
   groupIds: [],
   positionIds: [],
 });

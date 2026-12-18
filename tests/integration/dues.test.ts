@@ -14,6 +14,7 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
   auditLog,
+  duesPayments,
   fees,
   grants,
   memberAccountTypes,
@@ -81,10 +82,16 @@ afterEach(async () => {
   await t.close();
 });
 
-const pay = (amount: string, id?: string) =>
+type Charge =
+  | { kind: "dues"; termId: string }
+  | { kind: "fee"; feeId: string }
+  | { kind: "late-fee"; termId: string };
+
+const pay = (amount: string, id?: string, charge?: Charge) =>
   recordPayment(t.db, actor, {
     id,
     memberId: jordan,
+    charge: charge ?? { kind: "dues", termId },
     amount,
     paidOn: "2027-02-10",
   });
@@ -108,6 +115,7 @@ it("records a payment once for a double submit, with one audit entry naming the 
 it("refuses a payment dated after today in the chapter's time zone", async () => {
   const r = await recordPayment(t.db, actor, {
     memberId: jordan,
+    charge: { kind: "dues", termId },
     amount: "10.00",
     paidOn: "2027-02-11",
   });
@@ -117,29 +125,116 @@ it("refuses a payment dated after today in the chapter's time zone", async () =>
   });
 });
 
-it("pays the oldest due first: a fee due before the dues is covered first", async () => {
-  await addFee(t.db, actor, {
+it("counts a payment toward its own charge only, even with a fee due sooner", async () => {
+  const fee = await addFee(t.db, actor, {
     name: "Retreat",
     amount: "20.00",
     dueOn: "2027-02-20",
     memberIds: [jordan],
   });
-  await pay("50.00");
-  const { charges } = await getAccount(t.db, jordan);
+  if (!fee.ok) throw new Error("fee");
+  await pay("30.00");
+  const { charges, payments } = await getAccount(t.db, jordan);
   expect(charges.map((c) => [c.name, c.paidCents])).toEqual([
-    ["Retreat", 2000],
+    ["Retreat", 0],
     ["Spring 2027 dues", 3000],
   ]);
+  expect(payments[0]!.charge).toEqual({
+    kind: "dues",
+    id: termId,
+    name: "Spring 2027 dues",
+  });
   const [row] = await loadOwesTable(t.db, termId).then((rows) =>
     rows.filter((r) => r.memberId === jordan),
   );
   expect(row).toMatchObject({
-    owedCents: 5500,
+    owedCents: 7500,
     duesCents: 5500,
-    feesCents: 0,
-    nextDue: "2027-03-19",
+    feesCents: 2000,
+    nextDue: "2027-02-20",
     status: "Active",
   });
+  expect(row!.charges.map((c) => [c.kind, c.id])).toEqual([
+    ["fee", fee.data.id],
+    ["dues", termId],
+  ]);
+});
+
+it("spreads a payment from before payments had a charge over what's left, oldest due first", async () => {
+  const fee = await addFee(t.db, actor, {
+    name: "Retreat",
+    amount: "20.00",
+    dueOn: "2027-02-20",
+    memberIds: [jordan],
+  });
+  if (!fee.ok) throw new Error("fee");
+  await pay("10.00", undefined, { kind: "fee", feeId: fee.data.id });
+  // Recorded before each payment had a charge: none is set.
+  await t.db.insert(duesPayments).values({
+    id: crypto.randomUUID(),
+    memberId: jordan,
+    cents: 4000,
+    paidOn: "2027-02-01",
+  });
+  const { charges, payments, owedCents } = await getAccount(t.db, jordan);
+  expect(charges.map((c) => [c.name, c.paidCents])).toEqual([
+    ["Retreat", 2000],
+    ["Spring 2027 dues", 3000],
+  ]);
+  expect(payments.map((p) => p.charge?.kind ?? null)).toEqual(["fee", null]);
+  expect(owedCents).toBe(5500);
+  // What's left on the dues counts the older payment too.
+  expect(await pay("55.01")).toMatchObject({
+    fieldErrors: {
+      amount: ["Spring 2027 dues has $55.00 left. Enter $55.00 or less."],
+    },
+  });
+});
+
+it("refuses a payment over what's left on its charge, though more is owed on others, and a charge the member doesn't owe", async () => {
+  const fee = await addFee(t.db, actor, {
+    name: "Retreat",
+    amount: "20.00",
+    memberIds: [jordan],
+  });
+  if (!fee.ok) throw new Error("fee");
+  expect(
+    await pay("20.01", undefined, { kind: "fee", feeId: fee.data.id }),
+  ).toMatchObject({
+    fieldErrors: {
+      amount: ["Retreat has $20.00 left. Enter $20.00 or less."],
+    },
+  });
+  expect(
+    await pay("5.00", undefined, { kind: "late-fee", termId }),
+  ).toMatchObject({ ok: false, error: "not-found" });
+  expect(
+    await recordPayment(t.db, actor, {
+      memberId: jordan,
+      amount: "5.00",
+      paidOn: "2027-02-10",
+    }),
+  ).toMatchObject({
+    fieldErrors: { charge: ["Choose what this payment is for."] },
+  });
+  expect((await getAccount(t.db, jordan)).payments).toEqual([]);
+});
+
+it("pays a charge in parts", async () => {
+  await pay("60.00");
+  await pay("25.00");
+  const { charges, owedCents } = await getAccount(t.db, jordan);
+  expect(charges[0]).toMatchObject({ amountCents: 8500, paidCents: 8500 });
+  expect(owedCents).toBe(0);
+  expect(await pay("0.01")).toMatchObject({
+    fieldErrors: {
+      amount: ["Spring 2027 dues has $0.00 left. Enter $0.00 or less."],
+    },
+  });
+  const [row] = await loadOwesTable(t.db, termId).then((rows) =>
+    rows.filter((r) => r.memberId === jordan),
+  );
+  expect(row).toMatchObject({ owedCents: 0, duesCents: 0, charges: [] });
 });
 
 it("lets an edited payment use what it already covered, and no more", async () => {
@@ -152,7 +247,11 @@ it("lets an edited payment use what it already covered, and no more", async () =
       paidOn: "2027-02-09",
     }),
   ).toMatchObject({
-    fieldErrors: { amount: ["Jordan owes $85.00. Enter $85.00 or less."] },
+    fieldErrors: {
+      amount: [
+        "Spring 2027 dues has $85.00 left, counting this payment. Enter $85.00 or less.",
+      ],
+    },
   });
   const done = await editPayment(t.db, actor, {
     paymentId: payment.id,
@@ -175,21 +274,29 @@ it("never leaves credit: lowering dues or a fee below what's paid, or removing a
     memberIds: [jordan],
   });
   if (!fee.ok) throw new Error("fee");
-  await pay("125.00");
-  const credit = {
+  await pay("85.00");
+  await pay("40.00", undefined, { kind: "fee", feeId: fee.data.id });
+  const credit = (paid: string) => ({
     ok: false,
     error: "invalid-input",
     fieldErrors: {
-      "": ["Jordan Lee has paid $125.00 toward these. Remove a payment first."],
+      "": [`Jordan Lee has paid ${paid} toward these. Remove a payment first.`],
     },
-  };
+  });
   expect(
     await setDues(t.db, actor, {
       termId,
       dueOn: "2027-03-19",
       amounts: [{ accountTypeId: typeId, amount: "80.00" }],
     }),
-  ).toEqual(credit);
+  ).toEqual(credit("$85.00"));
+  expect(
+    await setDues(t.db, actor, {
+      termId,
+      dueOn: "2027-03-19",
+      amounts: [{ accountTypeId: typeId, amount: "" }],
+    }),
+  ).toEqual(credit("$85.00"));
   expect(
     await editFee(t.db, actor, {
       feeId: fee.data.id,
@@ -197,10 +304,20 @@ it("never leaves credit: lowering dues or a fee below what's paid, or removing a
       name: "Formal",
       amount: "39.99",
     }),
-  ).toEqual(credit);
+  ).toEqual(credit("$40.00"));
+  expect(
+    await editFee(t.db, actor, {
+      feeId: fee.data.id,
+      name: "Formal",
+      amount: "39.99",
+    }),
+  ).toEqual(credit("$40.00"));
   expect(
     await removeFee(t.db, actor, { feeId: fee.data.id, memberId: jordan }),
-  ).toEqual(credit);
+  ).toEqual(credit("$40.00"));
+  expect(await removeFee(t.db, actor, { feeId: fee.data.id })).toEqual(
+    credit("$40.00"),
+  );
   expect((await getAccount(t.db, jordan)).owedCents).toBe(0);
 });
 

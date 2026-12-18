@@ -61,7 +61,8 @@ jobs:
     # Pinned: on ubuntu-latest's newer image (26.04) Playwright can't install
     # the system fonts it needs, so `playwright install-deps` fails.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Usually 8 to 14 minutes, so 15 left no room for a slow runner.
+    timeout-minutes: 25
     services: &postgres
       postgres:
         # Google's copy of Docker Hub: anonymous Docker Hub pulls get rate-limited
@@ -123,7 +124,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 20 spec files at both widths can be 340 tests or more, which has taken 15
+    # minutes on top of the build.
+    timeout-minutes: 25
     services: *postgres
     steps:
       # The pull request's merge commit, and the base it was merged onto (HEAD^1).
@@ -134,11 +137,15 @@ jobs:
         with:
           playwright: true
           next-cache: true
-      # --only-changed also picks every spec that imports a changed test helper.
-      # When that's most of the suite (a change to a helper every spec uses), one
-      # runner can't finish it in time, so it's left to the merge queue's six.
-      # The -alone projects run with --no-deps, since their dependencies would
-      # otherwise come back unfiltered and run the whole suite first.
+      # --only-changed also picks every spec that imports a changed file, test
+      # helpers included. When that's more than 20 spec files (a change to a
+      # helper or a list most specs use), one runner can't finish them in time,
+      # so they're left to the merge queue's six. The specs the change itself
+      # adds or edits still run here, so a new spec doesn't meet the app for the
+      # first time in the queue; only if those alone are over 20 does the queue
+      # run everything. The -alone projects run with --no-deps, since their
+      # dependencies would otherwise come back unfiltered and run the whole
+      # suite first.
       - name: Run agency.json commands
         run: |
           set -euo pipefail
@@ -154,8 +161,15 @@ jobs:
             changed="--only-changed=HEAD^1 --pass-with-no-tests"
             files=$(pnpm exec playwright test --list $changed --project=phone --project=desktop | sed -n 's/^Total: .* in \([0-9]*\) files\{0,1\}$/\1/p')
             if [ "${files:-0}" -gt 20 ]; then
-              echo "::notice::This change picks $files spec files, so the merge queue runs them across six runners instead."
-              continue
+              # --no-renames: a renamed spec counts as added, so it runs too.
+              own=$(git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- 'tests/acceptance/*.spec.ts')
+              count=$(echo $own | wc -w)
+              if [ "$count" -eq 0 ] || [ "$count" -gt 20 ]; then
+                echo "::notice::This change picks $files spec files, so the merge queue runs them across six runners instead."
+                continue
+              fi
+              echo "::notice::This change picks $files spec files, so the merge queue runs the rest across six runners. The $count it adds or changes run here."
+              changed="$(echo $own) --pass-with-no-tests"
             fi
             for projects in "--project=phone --project=desktop" "--project=phone-alone --no-deps" "--project=desktop-alone --no-deps"; do
               echo "::group::e2e: $cmd $changed $projects"

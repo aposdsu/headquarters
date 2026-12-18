@@ -31,6 +31,8 @@ const HELP: Record<string, string> = {
     "Their events wait in the Closing queue until someone with Create events approves them.",
   "download-csvs":
     "Every Download CSV in HQ, on top of the page's own permission.",
+  "manage-the-store":
+    "The store's items and orders. It doesn't show anyone's dues.",
 };
 
 type Errors = { name?: string; permissions?: string };

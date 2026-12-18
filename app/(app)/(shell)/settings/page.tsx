@@ -6,6 +6,7 @@ import CalendarsPage from "./chapter/calendars/page";
 import CheckInSettingsPage from "./chapter/check-in/page";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
+import MoneySettingsPage from "./chapter/money/page";
 import GooglePage from "./chapter/google/page";
 import ProfileFieldsPage from "./chapter/profile-fields/page";
 import TermsPage from "./chapter/terms/page";
@@ -25,6 +26,7 @@ const PAGES = {
   terms: TermsPage,
   "profile-fields": ProfileFieldsPage,
   "check-in": CheckInSettingsPage,
+  money: MoneySettingsPage,
   calendars: CalendarsPage,
 };
 

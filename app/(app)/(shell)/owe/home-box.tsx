@@ -12,7 +12,15 @@ import { getDb } from "@/server/db";
 import { dueLabel, getWhatIOwe, unpaid } from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
-import { chargeMeta, DueLabel, MoneyBox, MutedRow } from "../money/parts";
+import { getVenmoAccount, listUnpaidOrders } from "@/server/store";
+import {
+  chargeMeta,
+  DueLabel,
+  MoneyBox,
+  MutedRow,
+  owedTotal,
+} from "../money/parts";
+import { storeOrderRows } from "./store-rows";
 import { TryAgain } from "../requirements/try-again";
 
 const SHOWN = 3;
@@ -20,7 +28,8 @@ const SHOWN = 3;
 /**
  * What I owe on the home page: up to three things still owed, each a link to
  * What I owe, with the due label on the meta line so long titles keep their
- * room. Nothing while the dues switch is off.
+ * room, then store orders not paid, each a link to its order. Nothing while
+ * the dues switch is off.
  */
 export async function WhatIOweBox() {
   const access = await getRequestAccess();
@@ -59,10 +68,14 @@ async function Owed() {
   const db = getDb();
   let account: Awaited<ReturnType<typeof getWhatIOwe>>;
   let settings: Awaited<ReturnType<typeof getChapterSettings>>;
+  let orders: Awaited<ReturnType<typeof listUnpaidOrders>>;
+  let venmo: string | null;
   try {
-    [account, settings] = await Promise.all([
+    [account, settings, orders, venmo] = await Promise.all([
       getWhatIOwe(db, actor),
       getChapterSettings(db),
+      listUnpaidOrders(db, actor, actor.memberId),
+      getVenmoAccount(db),
     ]);
   } catch {
     // Only this box failed: the rest of Home still works.
@@ -75,21 +88,38 @@ async function Owed() {
     );
   }
   const today = chapterToday(settings.timeZone);
-  const rows = unpaid(account);
+  const others = storeOrderRows(orders, { member: true, venmo: !!venmo });
+  // Charges first, oldest due first, then store orders, as To pay lists them.
+  const rows = [
+    ...unpaid(account).map((c) => ({
+      key: `${c.kind}-${c.id}`,
+      title: c.name,
+      meta: (
+        <>
+          <DueLabel dueOn={c.dueOn} today={today} />
+          {c.kind === "late-fee"
+            ? chargeMeta(c)
+            : c.dueOn
+              ? dueText(c.dueOn, today)
+              : `Added ${dayDate(c.addedOn)}`}
+        </>
+      ),
+      amountCents: c.amountCents - c.paidCents,
+      href: "/owe",
+    })),
+    ...others.map((r) => ({ ...r, href: r.href ?? "/owe" })),
+  ];
   const row =
     "flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover";
   return box(
     <>
       {rows.length === 0 && <MutedRow>You don&apos;t owe anything.</MutedRow>}
-      {rows.slice(0, SHOWN).map((c) => (
-        <li
-          key={`${c.kind}-${c.id}`}
-          className="border-border-muted not-first:border-t"
-        >
-          <Link href="/owe" className={row}>
+      {rows.slice(0, SHOWN).map((r) => (
+        <li key={r.key} className="border-border-muted not-first:border-t">
+          <Link href={r.href} className={row}>
             <span className="min-w-0 flex-1">
               <span className={cn("block truncate", TYPE.itemTitle)}>
-                {c.name}
+                {r.title}
               </span>
               <span
                 className={cn(
@@ -97,17 +127,10 @@ async function Owed() {
                   TYPE.small,
                 )}
               >
-                <DueLabel dueOn={c.dueOn} today={today} />
-                {c.kind === "late-fee"
-                  ? chargeMeta(c)
-                  : c.dueOn
-                    ? dueText(c.dueOn, today)
-                    : `Added ${dayDate(c.addedOn)}`}
+                {r.meta}
               </span>
             </span>
-            <span className="tabular-nums">
-              {money(c.amountCents - c.paidCents)}
-            </span>
+            <span className="tabular-nums">{money(r.amountCents)}</span>
           </Link>
         </li>
       ))}
@@ -121,7 +144,9 @@ async function Owed() {
       {rows.length > 1 && (
         <li className="flex min-h-11 items-center border-t border-border-muted bg-canvas-subtle px-4 py-3 font-semibold">
           <span className="flex-1">Total</span>
-          <span className="tabular-nums">{money(account.owedCents)}</span>
+          <span className="tabular-nums">
+            {money(owedTotal(account, others))}
+          </span>
         </li>
       )}
     </>,
