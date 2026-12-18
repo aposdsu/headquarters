@@ -742,7 +742,12 @@ test("Confirm every view marks a cancelled event and offers no sign-up for it", 
   const on = await make("Hike", 12);
   const { member, context, page } = await asNewMember(browser, "Cancelled");
   try {
-    await signUpForEvent(getDb(), { memberId: member.id }, { id: mine.id });
+    const joined = await signUpForEvent(
+      getDb(),
+      { memberId: member.id },
+      { id: mine.id },
+    );
+    expect(joined.ok, JSON.stringify(joined)).toBe(true);
     for (const e of [mine, other]) {
       const done = await cancelEvent(
         getDb(),
