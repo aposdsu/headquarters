@@ -64,13 +64,16 @@ export default async function WhosDonePage({
         </p>
       }
       actions={
-        <Link
-          href={`/tasks/${task.id}/edit`}
-          className={buttonClass("default", "control", "md:h-10")}
-        >
-          <Pencil aria-hidden />
-          Edit task
-        </Link>
+        // The dues task follows the term's dues, so it has no edit form.
+        task.how !== "dues" && (
+          <Link
+            href={`/tasks/${task.id}/edit`}
+            className={buttonClass("default", "control", "md:h-10")}
+          >
+            <Pencil aria-hidden />
+            Edit task
+          </Link>
+        )
       }
     >
       <NeedsJavaScript />

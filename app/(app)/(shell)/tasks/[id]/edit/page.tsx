@@ -31,8 +31,9 @@ export default async function EditTaskPage({
   if (!viewer || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const task = await getTask(db, id);
-  // A hand-over task is changed only through its hand-over.
-  if (!task || task.how === "transition") notFound();
+  // A hand-over task is changed only through its hand-over, and the dues
+  // task follows the term's dues, so neither has an edit form.
+  if (!task || task.how === "transition" || task.how === "dues") notFound();
   const [today, audience] = await Promise.all([
     taskToday(db),
     loadAudience(db, task.id),

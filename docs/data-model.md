@@ -284,7 +284,7 @@ erDiagram
 
 **`requirement_overrides`**: one member's lowered amount for a requirement in a term, with the reason only officers see ("adjusted"). Primary key (`requirement_id`, `term_id`, `member_id`).
 
-**`tasks`**: admin work members must get done by a date in a term. Owner: `server/actions/tasks.ts`. Key: `title`, `instructions`, `term_id`, `due_on`, `how` ('tick', 'transition'; 'form', 'dues' planned), `created_by_member_id`. Closed is worked out when read: the later of `due_on` and the term's last day. Delete: hard, cascading.
+**`tasks`**: admin work members must get done by a date in a term. Owner: `server/actions/tasks.ts`. Key: `title`, `instructions`, `term_id`, `due_on`, `how` ('tick', 'dues', 'transition'; 'form' planned), `created_by_member_id`. Closed is worked out when read: the later of `due_on` and the term's last day. Delete: hard, cascading.
 
 **`task_audiences`**: who a task is for, one target per row, read as of the task's term (see [Audiences](#a-audiences-who-something-is-for)). An account type also reaches the types that build on it.
 
