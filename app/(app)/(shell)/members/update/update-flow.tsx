@@ -114,6 +114,13 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   // invitations.
   const [updateId] = useState(() => crypto.randomUUID());
 
+  const details = checked?.changes.flatMap((c) => c.details) ?? [];
+  const invitations = details.filter(
+    (d) => d.sets === "invitation" || d.sets === "new-invitation",
+  ).length;
+  const links = details.filter((d) => d.sets === "sign-in-link").length;
+  const changing = checked?.changes.length ?? 0;
+
   // Each step has its own address, so the browser's back button works. The
   // file isn't kept, so an address past step 1 only works while the page is.
   const go = useCallback((next: number) => {
@@ -220,13 +227,6 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
       setUpdating(false);
     }
   }
-
-  const details = checked?.changes.flatMap((c) => c.details) ?? [];
-  const invitations = details.filter(
-    (d) => d.sets === "invitation" || d.sets === "new-invitation",
-  ).length;
-  const links = details.filter((d) => d.sets === "sign-in-link").length;
-  const changing = checked?.changes.length ?? 0;
 
   return (
     <Page title={TITLE[step - 1]} width="list" titleInContent>
