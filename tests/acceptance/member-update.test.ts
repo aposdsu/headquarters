@@ -217,7 +217,7 @@ async function world() {
   });
   const emailOf = async (id: string) =>
     (await q("select email from members where id = $1", [id]))[0]!.email;
-  const outboxKinds = async () =>
+  const outboxKinds = async (): Promise<string[]> =>
     (await q("select kind from outbox")).map((r) => r.kind as string);
 
   /** A member from the plain import without an email, so they have an invitation. */
@@ -699,7 +699,7 @@ describe("Updating members from the file", () => {
     });
     expect(await w.emailOf(gains.id)).toBe("nia@example.test");
     expect(await w.emailOf(stays.id)).toBeNull();
-    const kinds = await w.outboxKinds();
+    const kinds: string[] = await w.outboxKinds();
     expect(kinds.filter((k) => k.startsWith("invite-email"))).toHaveLength(1);
     expect(
       (
