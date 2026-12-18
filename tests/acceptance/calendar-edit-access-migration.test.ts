@@ -15,7 +15,10 @@
 //      except the starter Chair role (the role the chairRoleId chapter setting
 //      names, or the one named "Chair" while that setting isn't set); rows that
 //      exist are not repeated;
-//   2. delete every "create-events" row from role_permissions;
+//   2. give the roles named "Event organiser" and "Executive board" that held
+//      "create-events" the "edit-all-calendars" permission, so they reach
+//      calendars made later, then delete every "create-events" row from
+//      role_permissions;
 //   3. rename any calendar whose name another calendar has (any case) by adding
 //      " (2)", " (3)" and so on, a requirement's calendar keeping its name, and
 //      then add a unique index on lower(calendars.name).
@@ -108,6 +111,9 @@ async function before(chairSetting: "unset" | "named" = "unset") {
   await give(helpers, "create-events", "create-tasks");
   const bare = await role("Event helpers");
   await give(bare, "create-events");
+  const exec =
+    (await named("Executive board")) ?? (await role("Executive board"));
+  await give(exec, "create-events");
   const quiet = await role("Money team");
   await give(quiet, "manage-the-ledger");
   let starter = chair;
@@ -186,6 +192,7 @@ async function before(chairSetting: "unset" | "named" = "unset") {
     organiser,
     helpers,
     bare,
+    exec,
     quiet,
     starter,
     serviceCalendar,
@@ -203,7 +210,7 @@ describe("the migration that gives calendars their editors", () => {
     const w = await before();
     await w.run();
 
-    const holders = [w.organiser, w.helpers, w.bare].sort();
+    const holders = [w.organiser, w.helpers, w.bare, w.exec].sort();
     for (const calendar of [w.serviceCalendar, w.meetings, w.clash, ...w.three])
       expect(await w.roleIdsOn(calendar)).toEqual(holders);
     // A subscribed calendar is read from Google, so nobody edits it in HQ.
@@ -218,7 +225,7 @@ describe("the migration that gives calendars their editors", () => {
     await w.run();
     expect(await w.roleIdsOn(w.meetings)).not.toContain(w.starter);
     expect(await w.roleIdsOn(w.meetings)).toEqual(
-      expect.arrayContaining([w.organiser, w.helpers, w.bare]),
+      expect.arrayContaining([w.organiser, w.helpers, w.bare, w.exec]),
     );
   });
 
@@ -233,7 +240,7 @@ describe("the migration that gives calendars their editors", () => {
         .filter((r) => r.role_id)
         .map((r) => r.role_id)
         .sort(),
-    ).toEqual([w.organiser, w.helpers, w.bare].sort());
+    ).toEqual([w.organiser, w.helpers, w.bare, w.exec].sort());
   });
 
   it("Confirm no role holds Create events afterwards, the others keep their permissions, and a role left with nothing still exists with its editor rows", async () => {
@@ -254,6 +261,9 @@ describe("the migration that gives calendars their editors", () => {
         .map((r) => r.permission)
         .sort();
     expect(await held(w.helpers)).toEqual(["create-tasks"]);
+    // organiser and chair are the database's own starter roles, so they hold
+    // more than this test gave them: the Chair has post-announcements from the
+    // migration that made it, and the organiser also gains edit-all-calendars.
     expect(await held(w.organiser)).toContain("close-events");
     expect(await held(w.chair)).toContain("create-tasks");
     expect(await held(w.quiet)).toEqual(["manage-the-ledger"]);
@@ -262,6 +272,26 @@ describe("the migration that gives calendars their editors", () => {
       await w.rows("select 1 from roles where id = $1", [w.bare]),
     ).toHaveLength(1);
     expect(await w.roleIdsOn(w.meetings)).toContain(w.bare);
+  });
+
+  it("Confirm the Event organiser role and an Executive board role that held Create events now hold Edit all calendars, and no other role does", async () => {
+    const w = await before();
+    await w.run();
+    const holders = (
+      await w.rows(
+        "select role_id from role_permissions where permission = 'edit-all-calendars'",
+      )
+    )
+      .map((r) => r.role_id)
+      .sort();
+    expect(holders).toContain(w.organiser);
+    expect(holders).toContain(w.exec);
+    for (const other of [w.helpers, w.bare, w.chair, w.quiet])
+      expect(holders).not.toContain(other);
+    // Their per-calendar editor rows stay.
+    expect(await w.roleIdsOn(w.meetings)).toEqual(
+      expect.arrayContaining([w.organiser, w.exec]),
+    );
   });
 
   it("Confirm calendars sharing a name in any case are renamed with (2), (3) and so on, a requirement's calendar keeping its name, and no two share a name afterwards", async () => {
