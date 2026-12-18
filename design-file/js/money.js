@@ -51,13 +51,23 @@
     return U.row({ title: title, meta: meta, right: '<span class="mn-amt tnum">' + it.amt + '</span>', link: !!(it.link || o.allLinks), go: it.go || o.go, cls: 'mn-row' });
   }
   function totalRow(label, amt) { return '<div class="row mn-total"><div class="row-main">' + esc(label) + '</div><span class="mn-amt tnum">' + amt + '</span></div>'; }
-  function histRow(h, treasurer) {
+  // h.of: the charge a payment or change is under, which a screen reader hears with it (it's indented under that charge on screen).
+  function histRow(h, treasurer, sub) {
     var right = '<span class="mn-amt tnum' + (h.struck ? ' mn-struck' : h.pending ? ' muted' : '') + '">' + h.amt + '</span>';
-    var more = treasurer && h.menu ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + h.t + ', ' + h.date, size: 'md', act: h.menuAct }) : '';
-    var t = '<span class="mn-tl">' + esc(h.t) + (h.lbl ? U.lbl(h.lbl[0], h.lbl[1]) : '') + '</span>';
+    var more = treasurer && h.menu ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + h.t + (h.of ? ' toward ' + h.of : '') + ', ' + h.date, size: 'md', act: h.menuAct }) : '';
+    var t = '<span class="mn-tl">' + esc(h.t) + (h.of ? '<span class="sr-only"> toward ' + esc(h.of) + '</span>' : '') + (h.lbl ? U.lbl(h.lbl[0], h.lbl[1]) : '') + '</span>';
     var extra = treasurer && h.reason ? lockLine(h.reason) + (h.note ? '<div class="row-meta">' + esc(h.note) + '</div>' : '') : '';
-    return '<div class="row mn-row"><div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + h.date + (h.meta ? ' · ' + h.meta : '') + '</div>' + extra + '</div><div class="mn-end">' + right + more + '</div></div>';
+    return '<div class="row mn-row' + (sub ? ' mn-sub' : '') + '"><div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + h.date + (h.meta ? ' · ' + h.meta : '') + '</div>' + extra + '</div><div class="mn-end">' + right + more + '</div></div>';
   }
+  // History: each charge, newest first, and under it, oldest first and indented, its changes and the payments toward it
+  // (DESIGN.md › What I owe › History box: each payment is for one charge).
+  function histRows(list, treasurer) {
+    return list.map(function (c) {
+      return histRow(c, treasurer) + (c.subs || []).map(function (h) { var x = {}; for (var k in h) x[k] = h[k]; x.of = x.of || c.t; return histRow(x, treasurer, true); }).join('');
+    }).join('');
+  }
+  var PAID = ['success', 'Paid'];
+  function pay(date, meta, amt, more) { var p = { t: 'Payment', date: date, meta: meta, amt: MINUS + amt }; for (var k in more || {}) p[k] = more[k]; return p; }
 
   // The signed-in member's (Alex Kim's) money, by state.
   function aliceItems(state) {
@@ -76,14 +86,15 @@
   }
   var ALEX_TOTAL = { changed: '$75.00', default: '$115.00', overdue: '$210.00', store: '$35.00' };
   var ALEX_HIST = [
-    { t: 'Payment', date: 'Tue, Mar 2', meta: 'Recorded by Maya Chen · Venmo', amt: MINUS + '$45.00' },
     { t: 'Spring formal ticket', date: 'Mon, Mar 8', amt: '$40.00' },
-    { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }
+    { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00', subs: [pay('Tue, Mar 2', 'Recorded by Maya Chen · Venmo', '$45.00')] }
   ];
-  // What "Show earlier" adds under the history: last term's entries (placeholder).
+  // Changed to $45.00, so the $45.00 paid covers them: the dues read Paid.
+  var ALEX_HIST_CHANGED = [ALEX_HIST[0], { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00', lbl: PAID,
+    subs: [pay('Tue, Mar 2', 'Recorded by Maya Chen · Venmo', '$45.00'), { t: 'Dues changed', date: 'Wed, Mar 10', meta: '$85.00 to $45.00', amt: MINUS + '$40.00' }] }];
+  // What "Show earlier" adds under the history: an earlier term's charges (placeholder).
   var EARLIER = [
-    { t: 'Payment', date: 'Fri, Sep 18', meta: 'Recorded by Maya Chen · Cash', amt: MINUS + '$85.00' },
-    { t: 'Fall 2026 dues', date: 'Mon, Aug 31', meta: 'Actives', amt: '$85.00' }
+    { t: 'Fall 2026 dues', date: 'Mon, Aug 31', meta: 'Actives', amt: '$85.00', lbl: PAID, subs: [pay('Fri, Sep 18', 'Recorded by Maya Chen · Cash', '$85.00')] }
   ];
 
   function toPayBox(ctx, items, o) {
@@ -93,10 +104,11 @@
     return U.box({ title: 'To pay', counter: items.length, aside: '<span class="tnum strong mn-aside-amt">' + o.total + '</span>', body: items.map(function (it) { return payRow(it); }).join('') + total });
   }
   // Desktop's right column on What I owe (DESIGN.md › What I owe › How to pay).
-  function howToPay(total) {
+  // late: a late fee is owed, so it says a late fee is paid on its own.
+  function howToPay(total, late) {
     return U.box({ title: 'How to pay', body: '<div class="fact-l"><span class="k">Total</span><span class="tnum strong">' + total + '</span></div><div class="fact-l"><span class="k">Pay to</span><span>' + esc(nm('mc')) + '</span></div>' +
       '<div class="fact-l"><span class="k">Venmo</span><span class="mn-code"><span class="t-mono">@apo-sdsu</span>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy Venmo account', size: 'sm', act: 'toast:Copied.' }) + '</span></div>' +
-      '<p class="t-small muted mn-howto-in">Payments show here once they’re recorded.</p>' });
+      '<p class="t-small muted mn-howto-in">Say what each payment is for. ' + (late ? 'A late fee is paid on its own: paying the dues doesn’t cover it. ' : '') + 'Payments show here once they’re recorded.</p>' });
   }
 
   /* ================= What I owe (member) ================= */
@@ -113,14 +125,14 @@
     else if (s === 'failed') body = U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:owe:state:default' }) + '</div>' });
     // Nothing owed: the empty state, History still under it ("Nothing yet this term or last." when it's empty).
     else if (s === 'none') body = U.box({ title: 'To pay', body: U.empty({ icon: 'wallet', title: 'You don’t owe anything', text: 'Dues, fees and store orders show here when there’s something to pay.' }) }) +
-      gap + U.box({ title: 'History', body: tdHist && !tdHist.length ? U.emptyRow('Nothing yet this term or last.') : (tdHist || [{ t: 'Payment', date: 'Fri, Mar 12', meta: 'Recorded by Maya Chen · Cash', amt: MINUS + '$85.00' }, { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }]).map(function (h) { return histRow(h); }).join('') });
+      gap + U.box({ title: 'History', body: tdHist && !tdHist.length ? U.emptyRow('Nothing yet this term or last.') : histRows(tdHist || [{ t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00', lbl: PAID, subs: [pay('Fri, Mar 12', 'Recorded by Maya Chen · Cash', '$85.00')] }]) });
     else {
       var items = tdItems || aliceItems(s), tot = tdItems ? td('owe.total') : ALEX_TOTAL[s] || ALEX_TOTAL.default;
-      var hist = U.box({ title: 'History', body: (tdHist || (s === 'changed' ? [{ t: 'Spring 2027 dues changed', date: 'Wed, Mar 10', meta: '$85.00 to $45.00', amt: MINUS + '$40.00' }].concat(ALEX_HIST) : ALEX_HIST)).concat(st.earlier ? EARLIER : []).map(function (h) { return histRow(h); }).join('') + (st.earlier ? '' : U.row({ title: '<span class="linkish">Show earlier</span>', link: true, act: 'rs:owe:earlier:true' })) });
+      var hist = U.box({ title: 'History', body: histRows((tdHist || (s === 'changed' ? ALEX_HIST_CHANGED : ALEX_HIST)).concat(st.earlier ? EARLIER : [])) + (st.earlier ? '' : U.row({ title: '<span class="linkish">Show earlier</span>', link: true, act: 'rs:owe:earlier:true' })) });
       // Summary column (DESIGN.md › Page patterns › Summary column): How to pay and the due dates beside the list (above it on phones).
       var hid = !!st.sumHidden, dues = tdItems ? td('owe.due', []) : [['Spring 2027 dues', s === 'overdue' ? '<span class="ad-bad">Overdue</span>' : 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26']];
       var dueBox = U.box({ title: 'Due dates', body: dues.map(function (r) { return '<div class="sum-row"><span class="k">' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join('') });
-      return { nav: 'owe', body: head(ctx, 'What I owe', null, SCR.hideSummaryBtn(ctx, hid, 'rs:owe:sumHidden:' + !hid, 'payment details')) + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [howToPay(tot)] : [howToPay(tot), dueBox], hid, 'Payment details'), toast: st.toast };
+      return { nav: 'owe', body: head(ctx, 'What I owe', null, SCR.hideSummaryBtn(ctx, hid, 'rs:owe:sumHidden:' + !hid, 'payment details')) + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [howToPay(tot)] : [howToPay(tot, items.some(function (it) { return it.t === 'Late fee'; })), dueBox], hid, 'Payment details'), toast: st.toast };
     }
     return { nav: 'owe', body: col(head(ctx, 'What I owe') + body), toast: st.toast };
   };
@@ -250,7 +262,7 @@
       : U.box({ title: 'Spring 2027 dues', aside: '<span class="t-small muted">Due Fri, Mar 19</span>' + U.btn('Edit', { size: 'sm', act: 'rs:money-dues-form:mode:edit' }), body: duesOf(DUES_OWN.now).map(function (d) { return duesBoxRow(d, st); }).join('') });
     var late = U.box({ body: U.row({ title: 'Late fees', meta: st.lateOn ? '$10.00, added 7 days after dues are due' : 'Off', link: true, act: 'rs:money-late-fees:on:' + (st.lateOn ? 'true' : 'false') }) });
     // st.noTicket: before the Spring formal ticket is added (DESIGN.md › Add fee); st.fresh: dues just set, nobody has paid yet.
-    var feeList = [['Spring formal ticket', '$40.00 each · 23 members · Due Fri, Mar 26'], ['Retreat bus fee', '$10.00 each · 31 members · Due Fri, Apr 2']].slice(st.noTicket ? 1 : 0);
+    var feeList = [['Spring formal ticket', '$40.00 each · 23 members · 15 paid in full · Due Fri, Mar 26'], ['Retreat bus fee', '$10.00 each · 31 members · Due Fri, Apr 2']].slice(st.noTicket ? 1 : 0);
     var fees = U.box({ title: 'One-off fees', counter: st.noFees ? 0 : feeList.length, body: st.noFees ? U.emptyRow('No one-off fees this term.') :
       feeList.map(function (f) { return '<div class="row"><div class="row-main"><div class="row-title">' + f[0] + '</div><div class="row-meta">' + f[1] + '</div></div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f[0], size: bsz(ctx), act: 'rs:money:overlay:editfee' }) + '</div>'; }).join('') });
     return col(term + '<div class="stack">' + dues + late + fees + '</div>');
@@ -323,22 +335,69 @@
   }
 
   /* ---------- Dialogs ---------- */
+  // Record payment (DESIGN.md › Money › Record payment): each payment is for one charge, chosen under "What it's for".
+  // Jordan Lee's charges with something left, in To pay's order: [key, name, what's left and when it's due, left, the hint].
+  var JL_CHARGES = [['dues', 'Spring 2027 dues', '$55.00 left of $85.00 · Due Fri, Mar 19', '$55.00'], ['ticket', 'Spring formal ticket', '$40.00 left · Due Fri, Mar 26', '$40.00']];
+  // A select with each charge's line under its name (Which control to use), nothing chosen to start, so a payment never lands on a charge by default.
+  function chargeSelect(ctx, o) {
+    var cur = JL_CHARGES.filter(function (c) { return c[0] === o.cur; })[0];
+    var items = JL_CHARGES.map(function (c) {
+      var on = !!cur && c[0] === cur[0];
+      return '<a href="#" class="menu-item sel-opt ds-opt" role="option" aria-selected="' + on + '" data-act="rs:' + o.scr + ':overlay:pay' + c[0] + '"><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t"><span>' + esc(c[1]) + '</span><span class="ds-d">' + esc(c[2]) + '</span></span></a>';
+    }).join('');
+    var val = o.disabled ? '<span class="ph-text">Choose a member first</span>' : cur ? '<span class="vt">' + esc(cur[1]) + '</span>' : '<span class="ph-text">Choose what it’s for</span>';
+    var btn = '<button type="button" class="inp select selbtn' + (o.open ? ' focus' : '') + (o.err ? ' error' : '') + (o.disabled ? ' disabled' : '') + '" aria-haspopup="listbox" aria-expanded="' + !!o.open + '" aria-label="What it’s for' + (cur ? ', ' + esc(cur[1]) : '') + '"' + (o.disabled ? ' disabled' : ' data-act="rs:' + o.scr + ':overlay:' + (o.open ? 'pay' : 'payopen') + '"') + '><span class="v">' + val + '</span>' + I('chevron-down', 16) + '</button>';
+    var anchor = '<span class="sel-anchor ds-anchor"' + (ctx.size === 'phone' ? '' : ' style="max-width:320px"') + '>' + btn + (o.open ? '<div class="popover menu open-in sel-menu ds-menu" role="listbox" aria-label="What it’s for">' + items + '</div>' : '') + '</span>';
+    return '<div class="field"><div class="f-label"><span>What it’s for</span></div>' + anchor + (cur ? '<div class="ds-help">' + esc(cur[2]) + '</div>' : '') +
+      (o.err ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose what this payment is for.</span></div>' : '') + '</div>';
+  }
+  function lineField(label, html, under) { return '<div class="field"><div class="f-label"><span>' + label + '</span></div><p class="mn-charge">' + html + '</p>' + (under ? '<p class="t-small muted mn-under">' + under + '</p>' : '') + '</div>'; }
+  // o.fixed: from the member's account (Jordan Lee) ; o.who: jl (two charges) | mb (one charge) | hp (paid up: nothing to pay) | none (no member yet)
+  // o.charge: the chosen charge's key ; o.open: its list open ; o.err: Record payment with none chosen ; o.over: more than is left ; o.edit
   function payDialog(ctx, o) {
     o = o || {};
-    var who = o.fixed ? '<div class="field"><div class="f-label">Member</div>' + U.box({ body: '<div class="chosen">' + U.av(M('jl'), 32) + '<div class="row-main"><div class="row-title">Jordan Lee</div><div class="row-meta">Active · owes $123.00</div></div></div>' }) + '</div>'
-      : U.field({ label: 'Member', input: '<div class="inp mn-pick">' + U.av(M('jl'), 24) + '<span class="v"><span class="vt">Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Jordan Lee', size: 'md', cls: 'clear' }) + '</div>' });
-    var body = who + moneyField('Amount', o.over ? '110.00' : '95.00', { use: '$95.00', hint: 'Jordan owes $95.00 in dues and fees. Store orders are marked paid in the store.', err: o.over ? 'Jordan owes $95.00. Enter $95.00 or less.' : null }) +
-      U.field({ label: 'Date paid', inp: { value: '03/15/2027', cls: 'mn-date' } }) + U.field({ label: 'Note', opt: true, hint: 'Jordan sees this too.', inp: { value: o.over ? '' : 'Venmo', ph: 'Venmo, cash or a check number' } });
-    return SCR.modal(ctx, { title: o.edit ? 'Edit payment' : 'Record payment', body: '<div class="form mn-dlg">' + body + '</div>', foot: dlgFoot(ctx, g(ctx, o.edit ? 'Save payment' : 'Record payment', o.over ? 'close-overlay' : 'toast:Recorded $95.00 from Jordan Lee.')), stack: true, cls: 'wide' });
+    var scr = o.fixed ? 'money-member' : 'money', who = o.edit || o.fixed ? 'jl' : (o.who || 'jl'), m = who === 'none' ? null : M(who), d = isD(ctx);
+    var member = o.fixed || o.edit ? '<div class="field"><div class="f-label">Member</div>' + U.box({ body: '<div class="chosen">' + U.av(M('jl'), 32) + '<div class="row-main"><div class="row-title">Jordan Lee</div><div class="row-meta">Active · owes $123.00</div></div></div>' }) + '</div>'
+      : !m ? U.field({ label: 'Member', inp: { icon: 'search', ph: 'Search members', state: 'focus' } })
+      : U.field({ label: 'Member', input: '<div class="inp mn-pick">' + U.av(m, 24) + '<span class="v"><span class="vt">' + esc(U.name(m)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear ' + U.name(m), size: 'md', cls: 'clear' }) + '</div>' });
+    var date = U.field({ label: 'Date paid', inp: { value: o.edit ? '03/05/2027' : '03/15/2027', cls: 'mn-date' } });
+    var note = function (first, v) { return U.field({ label: 'Note', opt: true, hint: first + ' sees this too.', inp: { value: v, ph: 'Venmo, cash or a check number' } }); };
+    var body, green, act = 'close-overlay', title = o.edit ? 'Edit payment' : 'Record payment';
+    if (who === 'hp') {
+      // Nothing left on any dues or fee: one line in place of the other fields, and Record payment disabled.
+      body = member + '<p class="t-small muted mn-none">Hannah Park has no dues or fees to pay.</p>';
+      green = U.btn('Record payment', { v: 'primary', size: d ? 'md' : 'lg', disabled: true });
+      return SCR.modal(ctx, { title: title, body: '<div class="form mn-dlg">' + body + '</div>', foot: dlgFoot(ctx, green), stack: true, cls: 'wide' });
+    }
+    if (o.edit) {
+      // A payment keeps its charge; its own old amount doesn't count against what's left.
+      body = member + lineField('What it’s for', 'Spring 2027 dues', 'A payment stays with its charge. To change the charge, remove the payment and record it again.') +
+        moneyField('Amount', '30.00', { use: '$85.00', hint: 'Jordan owes $55.00 on Spring 2027 dues, besides this payment.' }) + date + note('Jordan', 'Cash');
+      act = 'toast:Saved.';
+    } else if (who === 'mb') {
+      // One charge with something left: already chosen, shown as a line. Marcus's store order isn't a charge.
+      body = member + lineField('What it’s for', 'Spring 2027 dues · <span class="tnum">$85.00</span> left · Due Fri, Mar 19') +
+        moneyField('Amount', '85.00', { use: '$85.00', hint: 'Marcus owes $85.00 on Spring 2027 dues. Store orders are marked paid in the store.' }) + date + note('Marcus', 'Venmo');
+      act = 'toast:Recorded $85.00 toward Spring 2027 dues from Marcus Brown. Their dues task is done.';
+    } else {
+      var c = JL_CHARGES.filter(function (x) { return x[0] === (o.over ? 'dues' : o.charge); })[0];
+      var amount = !c || who === 'none' ? moneyField('Amount', '') : moneyField('Amount', o.over ? '95.00' : c[3].slice(1), { use: c[3], hint: 'Jordan owes ' + c[3] + ' on ' + c[1] + '. Store orders are marked paid in the store.', err: o.over ? c[1] + ' has ' + c[3] + ' left. Enter ' + c[3] + ' or less.' : null });
+      body = member + chargeSelect(ctx, { scr: scr, cur: c && c[0], open: o.open, err: o.err, disabled: who === 'none' }) + amount + date + note(who === 'none' ? 'The member' : 'Jordan', c ? 'Venmo' : '');
+      act = !c ? (who === 'none' ? 'close-overlay' : 'rs:' + scr + ':overlay:payerr') : o.over ? 'close-overlay'
+        : o.fixed && c[0] === 'dues' ? 'rsm:money-member:overlay=|paid=true'
+        : 'toast:Recorded ' + c[3] + ' toward ' + c[1] + ' from Jordan Lee.' + (c[0] === 'dues' ? ' Their dues task is done.' : '');
+    }
+    return SCR.modal(ctx, { title: title, body: '<div class="form mn-dlg">' + body + '</div>', foot: dlgFoot(ctx, g(ctx, o.edit ? 'Save payment' : 'Record payment', act)), stack: true, cls: 'wide' });
   }
   function feeDialog(ctx, o) {
     o = o || {};
     var chosen = o.one ? U.box({ cls: 'mn-chosen', body: U.chosen({ lead: U.av(M('jl'), 32), name: 'Jordan Lee', meta: 'Member' }) })
       : U.box({ cls: 'mn-chosen', body: U.chosen({ lead: U.av(null, 32, { icon: 'users', square: true }), name: 'Spring formal guests', meta: 'Group · 23 members' }) }) + '<p class="t-small muted" style="margin-top:8px">Covers 23 members</p>';
-    var body = U.field({ label: 'What it’s for', inp: { value: o.one ? 'Retreat bus fee' : 'Spring formal ticket', ph: 'Spring formal ticket' } }) + moneyField('Amount', o.amt || (o.one ? '10.00' : o.edit ? '45.00' : '40.00')) +
+    var body = U.field({ label: 'What it’s for', inp: { value: o.one ? 'Retreat bus fee' : 'Spring formal ticket', ph: 'Spring formal ticket' } }) +
+      moneyField('Amount', o.amt || (o.one ? '10.00' : o.edit ? '45.00' : '40.00'), { err: o.paidErr ? 'Hannah Park has paid $40.00 toward Spring formal ticket. Enter $40.00 or more, or change that payment first.' : null }) +
       U.field({ label: 'Due date', opt: true, hint: 'Without one, it’s due now.', inp: { value: o.one ? '04/02/2027' : '03/26/2027' } }) +
       (o.edit ? '<p class="t-small muted" style="margin-top:16px">Changes it for the 23 members who have it.</p>' : U.field({ label: 'Members', inp: { icon: 'search', ph: 'Search people, groups and positions' } }) + chosen);
-    if (o.edit) return SCR.modal(ctx, { title: 'Edit fee', cls: 'wide', body: '<div class="form mn-dlg">' + body + '</div>', foot: dlgFoot(ctx, g(ctx, 'Save fee', 'rs:money:overlay:changefee')), stack: true });
+    if (o.edit) return SCR.modal(ctx, { title: 'Edit fee', cls: 'wide', body: '<div class="form mn-dlg">' + body + '</div>', foot: dlgFoot(ctx, g(ctx, 'Save fee', o.amt === '20.00' && !o.paidErr ? 'rs:money:overlay:editfeepaid' : o.paidErr ? 'close-overlay' : 'rs:money:overlay:changefee')), stack: true });
     return SCR.modal(ctx, { title: 'Add fee', body: '<div class="form mn-dlg">' + body + '</div>', cls: 'wide', foot: dlgFoot(ctx, g(ctx, o.one ? 'Add fee' : 'Add fee for 23 members', 'toast:' + (o.one ? 'Added Retreat bus fee for Jordan Lee.' : 'Added Spring formal ticket for 23 members.'))), stack: true });
   }
   function duesDialog(ctx, o) {
@@ -392,13 +451,16 @@
     // The ledger's Filter on phones (Filter panel): the From, To and Category fields the wider screens show inline, in a sheet.
     if (o === 'lfilter' && tab === 'ledger') ov = SCR.sheet(ctx, { title: 'Filter', body: '<div class="form">' + U.field({ label: 'From', inp: { value: '01/19/2027' } }) + U.field({ label: 'To', inp: { value: '05/14/2027' } }) + U.field({ label: 'Category', inp: { value: 'Fundraising', select: true } }) + '</div>',
       foot: '<div class="ev-ffoot">' + U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:money:filtered=false|overlay=' }) + U.btn('Show 2 entries', { v: 'primary', size: 'lg', act: 'rsm:money:filtered=true|overlay=' }) + '</div>' });
-    if (o === 'pay' || o === 'payover') ov = payDialog(ctx, { over: o === 'payover' });
+    // Record payment from the page header: Jordan Lee has two charges, Marcus Brown one, Hannah Park (paid up) nothing to pay; paynomember before anyone's chosen.
+    var PAYS = { pay: {}, payopen: { open: true }, payerr: { err: true }, paydues: { charge: 'dues' }, payticket: { charge: 'ticket' }, payover: { over: true }, payone: { who: 'mb' }, paynothing: { who: 'hp' }, paynomember: { who: 'none' } };
+    if (PAYS[o]) ov = payDialog(ctx, PAYS[o]);
     if (o === 'fee' || o === 'editfee') ov = feeDialog(ctx, { edit: o === 'editfee', amt: st.feeAmt });
     if (o === 'changefee') ov = confirm(ctx, { green: true, title: 'Change Spring formal ticket to $45.00?', text: '23 members will owe $5.00 more.', btn: 'Change fee', act: 'toast:Saved.' });
     if (o === 'removefee') ov = confirm(ctx, { title: 'Remove Spring formal ticket?', text: '23 members won’t owe it.', btn: 'Remove fee', act: 'toast:Removed.' });
     // Never more than owed: a fee someone has paid toward can't be lowered below that or removed.
-    if (o === 'editfeepaid') ov = refuse(ctx, 'Spring formal ticket can’t be $20.00', 'Hannah Park has paid $40.00 toward these. Remove a payment first.');
-    if (o === 'removefeepaid') ov = refuse(ctx, 'Spring formal ticket can’t be removed', 'Hannah Park has paid $40.00 toward these. Remove a payment first.');
+    // Refusals from payments: under the amount when it's typed; a refusing dialog in place of the confirmation when it's removed.
+    if (o === 'editfeepaid') ov = feeDialog(ctx, { edit: true, amt: '20.00', paidErr: true });
+    if (o === 'removefeepaid') ov = refuse(ctx, 'Spring formal ticket can’t be removed', 'Hannah Park has paid $40.00 toward it. Remove that payment first.');
     if (o === 'entry' || o === 'entryout' || o === 'entryover' || o === 'editentry' || o === 'entryfresh' || o === 'newcat') ov = entryDialog(ctx, { out: o === 'entryout', over: o === 'entryover', edit: o === 'editentry', fresh: o === 'entryfresh', newcat: o === 'newcat' });
     if (o === 'delentry') ov = confirm(ctx, { title: 'Delete this entry?', text: '$86.40 out, Supplies, Sat, Mar 6. It comes off the ledger and its budget.', btn: 'Delete entry', act: 'toast:Deleted.' });
     if (o === 'budget' || o === 'budgetdup') ov = budgetDialog(ctx, { dup: o === 'budgetdup' });
@@ -442,46 +504,49 @@
   }
 
   /* ================= A member's account (Treasurer) ================= */
-  // st.overlay: pay | payover | editpay | fee | change | changezero | changeerr | changemulti | removepay | removefee | putback ; st.changed
-  // st.paid: $95.00 recorded, so dues and fees are paid (toast as DESIGN.md › Record payment › After unless st.toast is given)
+  // st.overlay: pay | payopen | payerr | paydues | payticket | payover | editpay | fee | change | changezero | changeerr | changemulti | removepay | removepaydone | removefee | putback ; st.changed
+  // st.paid: $55.00 recorded toward the dues, so they're paid (toast as DESIGN.md › Record payment › After unless st.toast is given)
+  // st.clear: nothing left on any dues or fee, only a store order: no Record payment
   S.moneyMember = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), m = M('jl'), w = st.changed ? 'done' : null, paid = !!st.paid;
-    var toast = paid && !('toast' in st) ? U.toast('Recorded $95.00 from Jordan Lee. Their dues task is done.', 'ok', 'Undo') : st.toast;
-    // The $30.00 cash payment on Mar 5 went toward the dues (oldest due first), so the dues read part paid.
+    var d = isD(ctx), m = M('jl'), w = st.changed ? 'done' : null, clear = !!st.clear, paid = !!st.paid || clear;
+    var toast = st.paid && !('toast' in st) ? U.toast('Recorded $55.00 toward Spring 2027 dues from Jordan Lee. Their dues task is done.', 'ok', 'Undo') : st.toast;
+    // The $30.00 cash payment on Mar 5 was recorded toward the dues, so the dues read part paid.
     var items = [
       { t: 'Spring 2027 dues', lbl: ['attention', 'Due soon'], meta: '$85.00 · $30.00 paid · Due Fri, Mar 19', amt: '$55.00' },
       { t: 'Spring formal ticket', meta: 'Due Fri, Mar 26', amt: '$40.00' },
       { t: 'Service polo, L', meta: 'Store order 1041 · Not paid', amt: '$28.00', link: true, go: 'store-orders' }
     ];
     if (w === 'done') items[0] = { t: 'Spring 2027 dues', lbl: ['attention', 'Due soon'], meta: '$45.00 · $30.00 paid · Due Fri, Mar 19', amt: '$15.00' };
-    if (paid) items = items.slice(2);
-    var total = paid ? '$28.00' : w === 'done' ? '$83.00' : '$123.00';
-    var hist = [];
-    if (paid) hist.push({ t: 'Payment', date: 'Mon, Mar 15', meta: 'Recorded by Maya Chen · Venmo', amt: MINUS + '$95.00', menu: true, menuAct: 'rs:money-member:overlay:removepay' });
-    if (w === 'done') hist.push({ t: 'Spring 2027 dues changed', date: 'Mon, Mar 15', meta: 'By Maya Chen · $85.00 to $45.00', amt: MINUS + '$40.00', reason: 'Hardship request form, Mar 12.', menu: true, menuAct: 'rs:money-member:overlay:putback' });
-    hist = hist.concat([
-      { t: 'Payment', date: 'Fri, Mar 5', meta: 'Recorded by Maya Chen · Cash', amt: MINUS + '$30.00', menu: true, menuAct: 'rs:money-member:overlay:removepay' },
-      { t: 'Spring formal ticket', date: 'Mon, Mar 1', amt: '$40.00', menu: true, menuAct: 'rs:money-member:overlay:removefee' },
-      { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }
-    ]);
+    if (paid) items = items.slice(clear ? 2 : 1);
+    var total = clear ? '$28.00' : paid ? '$68.00' : w === 'done' ? '$83.00' : '$123.00';
+    // History: each charge with its payments and changes under it, oldest first, each with its "…".
+    var duesSubs = [pay('Fri, Mar 5', 'Recorded by Maya Chen · Cash', '$30.00', { menu: true, menuAct: 'rs:money-member:overlay:removepay' })];
+    if (w === 'done') duesSubs.push({ t: 'Dues changed', date: 'Mon, Mar 15', meta: 'By Maya Chen · $85.00 to $45.00', amt: MINUS + '$40.00', reason: 'Hardship request form, Mar 12.', menu: true, menuAct: 'rs:money-member:overlay:putback' });
+    if (paid) duesSubs.push(pay('Mon, Mar 15', 'Recorded by Maya Chen · Venmo', '$55.00', { menu: true, menuAct: 'rs:money-member:overlay:removepaydone' }));
+    var hist = [
+      { t: 'Spring formal ticket', date: 'Mon, Mar 1', amt: '$40.00', lbl: clear ? PAID : null, menu: true, menuAct: 'rs:money-member:overlay:removefee', subs: clear ? [pay('Tue, Mar 16', 'Recorded by Maya Chen · Venmo', '$40.00', { menu: true, menuAct: 'rs:money-member:overlay:removepay' })] : [] },
+      { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00', lbl: paid ? PAID : null, subs: duesSubs }
+    ];
     var main = U.box({ title: 'To pay', counter: items.length, aside: '<span class="tnum strong mn-aside-amt">' + total + '</span>', body: items.map(function (it) { return payRow(it); }).join('') + (items.length > 1 ? totalRow('Total', total) : '') }) + '<div class="mn-gap"></div>' +
-      U.box({ title: 'History', body: hist.map(function (h) { return histRow(h, true); }).join('') });
+      U.box({ title: 'History', body: histRows(hist, true) });
     var labels = '<div class="labels mn-labels">' + U.lbl('', 'Active') + '</div>';
     var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1>' + labels;
     var duesBtn = function (v, size) { return paid ? '' : U.btn('Change dues…', { v: v, size: size, icon: v === 'invisible' ? 'pencil' : null, act: 'rs:money-member:overlay:change' }); };
     var ov = '', o = st.overlay;
-    if (o === 'pay' || o === 'payover' || o === 'editpay') ov = payDialog(ctx, { fixed: true, over: o === 'payover', edit: o === 'editpay' });
+    var PAYS = { pay: {}, payopen: { open: true }, payerr: { err: true }, paydues: { charge: 'dues' }, payticket: { charge: 'ticket' }, payover: { over: true }, editpay: { edit: true } };
+    if (PAYS[o]) { var po = { fixed: true }; for (var pk in PAYS[o]) po[pk] = PAYS[o][pk]; ov = payDialog(ctx, po); }
     if (o === 'removefee') ov = confirm(ctx, { title: 'Remove Spring formal ticket?', text: 'Jordan Lee won’t owe it.', btn: 'Remove fee', act: 'toast:Removed.' });
     if (o === 'fee') ov = feeDialog(ctx, { one: true });
     if (o === 'change' || o === 'changezero' || o === 'changeerr' || o === 'changemulti') ov = duesDialog(ctx, { zero: o === 'changezero', err: o === 'changeerr', multi: o === 'changemulti' });
-    if (o === 'removepay') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $30.00 more. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
+    if (o === 'removepay') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $30.00 more on Spring 2027 dues. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
+    if (o === 'removepaydone') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $55.00 more on Spring 2027 dues, and their dues task opens again. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
     if (o === 'putback') ov = confirm(ctx, { title: 'Put Jordan Lee’s dues back to $85.00?', text: 'Jordan Lee will owe $40.00 more for Spring 2027 dues.', btn: 'Put back', act: 'toast:Saved.' });
-    var facts = U.box({ body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (paid ? '$0.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees</div></span></div><div class="fact-l"><span class="k">Status</span><span>Active</span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" title="' + esc(m.email) + '" data-act="toast:Copied.">' + esc(m.email) + '</a></span></div>' });
-    var bar = U.btn('Record payment', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-member:overlay:pay' });
+    var facts = U.box({ body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (clear ? 'No dues or fees' : (paid ? '$40.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees') + '</div></span></div><div class="fact-l"><span class="k">Status</span><span>Active</span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" title="' + esc(m.email) + '" data-act="toast:Copied.">' + esc(m.email) + '</a></span></div>' });
+    var bar = clear ? null : U.btn('Record payment', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-member:overlay:pay' });
     // Tablet and desktop: the detail page's two columns. Tablets leave Record payment in the sticky action bar.
     if (ctx.size !== 'phone') {
-      var green = d ? U.btn('Record payment', { v: 'primary', size: 'lg', full: true, act: 'rs:money-member:overlay:pay' }) : '';
+      var green = d && !clear ? U.btn('Record payment', { v: 'primary', size: 'lg', full: true, act: 'rs:money-member:overlay:pay' }) : '';
       var more = '<div>' + U.btn('Add fee', { v: 'invisible', icon: 'plus', size: d ? null : 'lg', act: 'rs:money-member:overlay:fee' }) + duesBtn('invisible', d ? null : 'lg') + '</div>';
       var side = '<div class="side">' + green + facts + more + '<a href="#" data-go="profile:jl" class="t-small">View profile</a></div>';
       return { nav: 'money', back: 'Money', body: '<div class="detail"><div>' + title + main + '</div>' + side + '</div>', actionBar: d ? null : bar, overlay: ov, toast: toast };

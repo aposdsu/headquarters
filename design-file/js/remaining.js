@@ -350,28 +350,37 @@
     if (ctx.size === 'tablet') return { nav: 'store', back: 'Store', body: '<div class="rs-item2">' + photo('Chapter hoodie', 'sq') + '<div>' + info + '</div></div>', actionBar: order('bar', 'grow') };
     return { nav: 'store', back: 'Store', width: 'form', body: photo('Chapter hoodie', 'rs-hero') + '<div style="margin-top:16px">' + info + '</div>', actionBar: order('bar', 'grow') };
   };
-  // st.paid | st.picked | st.noVenmo
+  // Cancelling an order that isn't paid (DESIGN.md › The chapter store): red "Cancel order" and "Keep order", so two buttons never both say Cancel.
+  function cancelOrder(ctx, title, text, act) {
+    var red = U.btn('Cancel order', { v: 'danger', size: bsz(ctx), act: act }), keep = U.btn('Keep order', { size: bsz(ctx), act: 'close-overlay' });
+    return isP(ctx) ? SCR.sheet(ctx, { title: title, body: '<p>' + text + '</p>', foot: red + keep, stack: true }) : SCR.dialog(ctx, { title: title, body: '<p>' + text + '</p>', foot: keep + red });
+  }
+  // st.paid | st.picked | st.noVenmo | st.overlay: cancel
   S.storeOrder = function (ctx, st) {
     st = st || {};
+    // Not paid yet: Cancel order…, where Delete goes (last on the page on phones and tablets, last in the right column on desktop).
+    var cancelBtn = U.btn('Cancel order…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:store-order:overlay:cancel' }), cancelRow = '<div style="margin-top:24px">' + cancelBtn + '</div>';
+    var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel order 1042?', 'It’s removed, and you won’t owe its $35.00.', 'rsm:store:overlay=|toast=Order 1042 cancelled.') : '';
     var code = function (v) { return '<div class="codebox"><span class="t-mono">' + v + '</span>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy ' + v, act: 'toast:Copied.', size: 'lg' }) + '</div>'; };
     var body;
     if (st.paid || st.picked) {
-      body = '<h1 class="t-page">Order 1042 is paid</h1><div class="labels" style="margin:8px 0 16px">' + (st.picked ? U.lbl('done', 'Picked up') : U.lbl('success', 'Paid')) + '</div><p>' + (st.picked ? 'Picked up Thu, Mar 25.' : 'Pick it up from the Treasurer.') + '</p>' +
+      body = '<h1 class="t-page">Order 1042 is paid</h1><div class="labels" style="margin:8px 0 16px">' + (st.picked ? U.lbl('done', 'Picked up') : U.lbl('success', 'Paid')) + '</div><p>' + (st.picked ? 'Picked up Thu, Mar 25.' : 'Pick it up from whoever runs the store.') + '</p>' +
         '<div style="margin-top:16px">' + U.box({ body: '<div class="fact-l"><span class="k">Item</span><span>Chapter hoodie, M</span></div><div class="fact-l"><span class="k">Paid</span><span class="tnum">$35.00</span></div>' }) + '</div>';
     } else {
-      body = '<h1 class="t-page">Order 1042 placed</h1><p style="margin:8px 0 16px">' + (st.noVenmo ? 'Pay the Treasurer the way the chapter asks.' : 'Pay for it on Venmo. The Treasurer marks it paid, and you’ll get a notification.') + '</p>' +
-        (st.noVenmo ? '' : U.box({ body: '<div class="fact-l"><span class="k">Pay</span><span class="tnum">$35.00</span></div><div class="fact-l"><span class="k">To</span><span>' + code('@apo-sdsu') + '</span></div><div class="fact-l"><span class="k">Note</span><span>' + code('Order 1042') + '<div class="t-small muted" style="margin-top:4px">So the Treasurer can match your payment.</div></span></div>' }));
+      body = '<h1 class="t-page">Order 1042 placed</h1><p style="margin:8px 0 16px">' + (st.noVenmo ? 'Pay the Treasurer the way the chapter asks.' : 'Pay for it on Venmo. You’ll get a notification when it’s marked paid.') + '</p>' +
+        (st.noVenmo ? '' : U.box({ body: '<div class="fact-l"><span class="k">Pay</span><span class="tnum">$35.00</span></div><div class="fact-l"><span class="k">To</span><span>' + code('@apo-sdsu') + '</span></div><div class="fact-l"><span class="k">Note</span><span>' + code('Order 1042') + '<div class="t-small muted" style="margin-top:4px">So your payment can be matched to the order.</div></span></div>' }));
       // Paying is the next step: Open Venmo in the sticky bar on phones and tablets, the right column on desktop.
       if (!st.noVenmo) {
         var venmo = function (size, cls, full) { return U.btn('Open Venmo', { icon: 'external-link', size: size, cls: cls, full: full, act: 'toast:Opens in a new tab.' }); };
         var backLink = '<a href="#" data-go="store">Back to the store</a>';
-        if (isD(ctx)) return { nav: 'store', back: 'Store', body: '<div class="detail"><div>' + body + '</div><div class="side">' + venmo('lg', '', true) + '<div>' + backLink + '</div></div></div>', toast: st.toast };
-        return { nav: 'store', back: 'Store', width: 'form', body: body + '<div style="margin-top:16px">' + backLink + '</div>', actionBar: venmo('bar', 'grow'), toast: st.toast };
+        if (isD(ctx)) return { nav: 'store', back: 'Store', body: '<div class="detail"><div>' + body + '</div><div class="side">' + venmo('lg', '', true) + '<div>' + backLink + '</div>' + cancelBtn + '</div></div>', overlay: ov, toast: st.toast };
+        return { nav: 'store', back: 'Store', width: 'form', body: body + '<div style="margin-top:16px">' + backLink + '</div>' + cancelRow, actionBar: venmo('bar', 'grow'), overlay: ov, toast: st.toast };
       }
+      body += cancelRow;
     }
-    return { nav: 'store', back: 'Store', width: 'form', body: body, toast: st.toast };
+    return { nav: 'store', back: 'Store', width: 'form', body: body, overlay: ov, toast: st.toast };
   };
-  // st.tab: unpaid | paid | picked | all ; st.selected ; st.toast ; st.markedPaid (Jordan Lee's order 1041 just marked paid)
+  // st.tab: unpaid | paid | picked | all ; st.selected ; st.toast ; st.markedPaid (Jordan Lee's order 1041 just marked paid) ; st.overlay: cancel
   S.storeOrders = function (ctx, st) {
     st = st || {};
     var tab = st.tab || 'unpaid', sel = !!st.selected, mp = !!st.markedPaid;
@@ -386,7 +395,8 @@
     var TH = { mem: '<th class="sticky-col">Member</th>', order: '<th>Order</th>', both: '<th>Order</th>', item: '<th>Item and size</th>', total: '<th class="r">Total</th>', date: '<th>Ordered</th>', status: '<th>Status</th>', btn: '<th><span class="sr-only">Actions</span></th>' };
     var tr = rows.map(function (o, i) {
       var m = D.member(o[1]) || people(1)[0];
-      var btn = o[5] === 'unpaid' ? U.btn('Mark paid', { size: 'sm', act: o[0] === '1041' ? 'rs:store-orders:markedPaid:true' : 'toast:Marked paid. ' + U.name(m) + ' was notified.' }) : o[5] === 'paid' ? U.btn('Mark picked up', { size: 'sm', act: 'toast:Marked picked up.' }) : '';
+      var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for order ' + o[0], size: 'md', act: o[0] === '1042' ? 'rs:store-orders:overlay:cancel' : null });
+      var btn = o[5] === 'unpaid' ? '<span class="rs-obtn">' + U.btn('Mark paid', { size: 'sm', act: o[0] === '1041' ? 'rs:store-orders:markedPaid:true' : 'toast:Marked paid. ' + U.name(m) + ' was notified.' }) + more + '</span>' : o[5] === 'paid' ? U.btn('Mark picked up', { size: 'sm', act: 'toast:Marked picked up.' }) : '';
       var cb = '<span class="cb' + (sel && i < 3 ? ' on' : '') + '" role="checkbox" aria-checked="' + (sel && i < 3) + '" aria-label="Select order ' + o[0] + '">' + (sel && i < 3 ? I('check', 16) : '') + '</span>';
       var c = { mem: '<td class="sticky-col nw strong">' + (d ? '' : cb) + esc(U.name(m)) + '</td>', order: '<td class="tnum">' + o[0] + '</td>', both: '<td class="tnum nw">' + o[0] + ' · ' + o[4] + '</td>', item: '<td class="nw">' + esc(o[2]) + '</td>', total: '<td class="r tnum">$' + o[3] + '</td>', date: '<td class="nw">' + o[4] + '</td>', status: '<td>' + U.lbl(label[o[5]][0], label[o[5]][1]) + '</td>', btn: '<td>' + btn + '</td>' };
       return '<tr>' + (d ? '<td class="cbcol">' + cb + '</td>' : '') + cols.map(function (k) { return c[k]; }).join('') + '</tr>';
@@ -398,7 +408,8 @@
       : U.emptyRow('No orders waiting to be paid.');
     var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: mp ? 3 : 4, cur: true, act: 'rs:store-orders:tab:orders' }]) + '</div><div style="height:16px"></div>' +
       (sel ? '<section class="box"><div class="box-h" style="padding:0">' + headRow + '</div>' + table + '</section>' : U.box({ head: headRow, aside: aside, body: table }));
-    return { nav: 'store', width: isD(ctx) ? 'wide' : '', body: body, toast: toast };
+    var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel Alex Kim’s order 1042?', 'It’s removed from the orders, and Alex Kim won’t owe its $35.00.', 'rsm:store-orders:overlay=|toast=Order 1042 cancelled.') : '';
+    return { nav: 'store', width: isD(ctx) ? 'wide' : '', body: body, overlay: ov, toast: toast };
   };
   // st.mode: edit (default, the hoodie, which has orders) | new (blank)
   S.storeItemForm = function (ctx, st) {
