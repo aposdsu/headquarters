@@ -441,3 +441,18 @@ test("shared files: the list's table on desktop", async ({ page }) => {
     "files-list-table.png",
   );
 });
+
+test("home: its blocks with the term line and Customize", async ({ page }) => {
+  await page.goto("/test/components/home");
+  await expect(page.getByTestId("home-blocks")).toHaveScreenshot(
+    "home-blocks.png",
+  );
+});
+
+test("home: Customize home", async ({ page }) => {
+  await page.goto("/test/components/home");
+  await page.getByRole("button", { name: "Customize home" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Customize home" }),
+  ).toHaveScreenshot("customize-home.png");
+});

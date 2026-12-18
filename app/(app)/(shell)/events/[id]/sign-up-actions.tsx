@@ -45,7 +45,11 @@ export type SignUpState =
   | { window: "not-open"; opens: string }
   /** They can see the event, but it's for others to sign up for. */
   | { window: "not-allowed" }
-  | { window: "closed" };
+  /**
+   * Closed, or closed and waiting for a second approval, with a small line:
+   * who closed it, or what waiting means for a member on the list.
+   */
+  | { window: "closed"; waiting: boolean; under: string | null };
 
 /**
  * The waiting list, while it's open: where the member stands on it, and
@@ -77,6 +81,12 @@ type Note = { text: string; forEveryone: boolean };
 export type CheckInAction =
   { kind: "run" } | { kind: "scan" } | { kind: "done"; time: string } | null;
 
+/**
+ * Closing's place in the bar, for those who can close the event: "Close
+ * event" once it ends, "Open closing" while the close waits for approval.
+ */
+export type ClosingAction = "close" | "open-closing" | null;
+
 const NOTE_LIMIT = 200;
 
 type Result =
@@ -95,6 +105,7 @@ export function SignUpActions({
   state,
   note: savedNote,
   checkIn = null,
+  closing = null,
   attendance,
   riders = 0,
   waitlist = null,
@@ -105,6 +116,7 @@ export function SignUpActions({
   waitlist?: WaitlistView | null;
   note: Note;
   checkIn?: CheckInAction;
+  closing?: ClosingAction;
   attendance: Attendance | null;
   /** How many ride in the member's car, told if they cancel. */
   riders?: number;
@@ -205,10 +217,43 @@ export function SignUpActions({
   let status: ReactNode = null;
   let main: ReactNode = null;
   let noteButton = false;
-  if (state.window === "closed") {
+  if (state.window === "closed" && state.waiting) {
+    status =
+      closing === "open-closing" ? (
+        <Status icon={<Clock aria-hidden className="text-attention-fg" />}>
+          Waiting for approval
+        </Status>
+      ) : (
+        <Status
+          icon={<Clock aria-hidden className="text-attention-fg" />}
+          under={state.under ?? undefined}
+        >
+          Closed, waiting for approval
+        </Status>
+      );
+    if (closing === "open-closing") {
+      main = (
+        <Link
+          href={`/events/${id}/close`}
+          className={buttonClass(
+            "default",
+            "bar",
+            "order-2 lg:h-10 lg:w-full lg:font-medium",
+          )}
+        >
+          Open closing
+        </Link>
+      );
+    }
+  } else if (state.window === "closed") {
     status = (
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
         <StatusLabel variant="done">Closed</StatusLabel>
+        {state.under && (
+          <span className={cn("min-w-0 truncate text-fg-muted", TYPE.small)}>
+            {state.under}
+          </span>
+        )}
       </div>
     );
   } else if (state.window === "not-allowed") {
@@ -411,6 +456,23 @@ export function SignUpActions({
       >
         Checked in
       </Status>
+    );
+  }
+
+  // Once the event ends, its organiser and chairs close it from here.
+  if (closing === "close") {
+    noteButton = false;
+    main = (
+      <Link
+        href={`/events/${id}/close`}
+        className={buttonClass(
+          "primary",
+          "bar",
+          "order-2 flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium",
+        )}
+      >
+        Close event
+      </Link>
     );
   }
 
