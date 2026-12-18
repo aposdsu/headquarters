@@ -51,6 +51,7 @@ const KEYS = [
   "senderName",
   "closeNeedsApproval",
   "chairCredit",
+  "progressSoFar",
 ].sort();
 
 async function world() {
