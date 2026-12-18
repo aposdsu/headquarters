@@ -95,6 +95,10 @@ describe("parentOf", () => {
       label: "Account",
       href: "/settings/account",
     });
+    expect(parentOf("/settings/chapter/calendars/new", menu)).toMatchObject({
+      label: "Calendars",
+      href: "/settings/chapter/calendars",
+    });
   });
 });
 
