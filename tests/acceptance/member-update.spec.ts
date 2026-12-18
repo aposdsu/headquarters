@@ -14,8 +14,9 @@ import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { grantOnly } from "./invitations-helpers";
+import { openTable, TABLE } from "./officer-table-helpers";
 import { csv, csvFile, main, next } from "./people-import-helpers";
-import { makeMember, searchField, tag } from "./roster-helpers";
+import { makeMember, tag } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
@@ -126,7 +127,7 @@ test("Confirm Membership's Import asks which kind for someone who may do both", 
     "invite-and-import-members",
   );
   await signIn(context, officer.email);
-  await page.goto("/members");
+  await page.goto(TABLE);
 
   await click(control(main(page), "Import"));
   const choice = (name: string) =>
@@ -157,7 +158,7 @@ test("Confirm someone without Manage the roster is refused Update members from H
   await shot(page, testInfo, "update members refused");
 
   // With only the other kind of import, the button goes straight there.
-  await page.goto("/members");
+  await page.goto(TABLE);
   await click(control(main(page), "Import"));
   await expect(page).toHaveURL(/\/members\/import$/);
 });
@@ -170,8 +171,7 @@ test("Confirm the Members tab downloads the members the search shows on tablet a
   await makeMember({ lastName: last });
   const officer = await officerWith("manage-the-roster", "download-csvs");
   await signIn(context, officer.email);
-  await page.goto("/members");
-  await searchField(page).fill(last);
+  await openTable(page, last);
   await expect(
     main(page).getByRole("link", { name: `Pat ${last}` }),
   ).toBeVisible();
