@@ -270,12 +270,15 @@ test("Confirm a member cancels their own unpaid order from the order page and it
   await expect(dialog).toBeVisible();
   await shot(page, testInfo, "store-cancel-order");
   await click(dialog.getByRole("button", { name: /Cancel order/ }));
+  await expect(page.getByText(/^Order \d+ cancelled\.$/)).toBeVisible();
 
   await page.goto("/store");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Paid");
   await page.goto(`/store/orders/${doomed}`);
-  await expect(page.getByRole("heading", { name: /not found/i })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /no longer available/i }),
+  ).toBeVisible();
 });
 
 test("Confirm someone with Manage dues and fees but not Manage the store has no Orders tab or New item and can't open the orders list", async ({
