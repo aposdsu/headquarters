@@ -28,11 +28,18 @@
 //   "not-found"):
 //     chooseLeaders { groupId, positionId }: marks the group the executive
 //                   board and remembers the position as the Treasurer.
+//                   It also takes `presidentPositionId`: an id saves the
+//                   President, null clears it, left out changes nothing. The
+//                   step is done with or without a President.
+//     choosePositions { positionId (the Treasurer's), presidentPositionId:
+//                   id or null }: the two positions only, for Settings.
 //     finishSetup   {}: "invalid-input" until the five required steps are
 //                   done. Calling it again changes nothing.
 //
 // Two settings rows other tests and the seed rely on:
 //   chapter_settings "treasurerPositionId": the chosen position's id.
+//   chapter_settings "presidentPositionId": the same for the President; no row
+//   while none is chosen.
 //   chapter_settings "setupFinishedAt": when setup was finished, ISO 8601.
 //   That row alone means finished (`by` null): the seeded chapter is an
 //   established one and has it.
@@ -993,5 +1000,105 @@ describe("the starter Chair role", () => {
     expect(await w.chairId()).toBeNull();
     expect(await w.role("Chair")).toEqual(chair);
     expect(await w.auditCount()).toBe(before);
+  });
+});
+
+describe("choosing the President", () => {
+  async function chosen(w: Awaited<ReturnType<typeof world>>) {
+    const rows = (await w.db.select().from(w.s.chapterSettings)) as {
+      name: string;
+      value: string;
+    }[];
+    const value = (name: string) =>
+      rows.find((r) => r.name === name)?.value ?? null;
+    return {
+      treasurer: value("treasurerPositionId"),
+      president: value("presidentPositionId"),
+    };
+  }
+
+  it("Confirm the setup step saves an optional President beside the Treasurer, keeps it when left out and clears it when not chosen", async () => {
+    const w = await world();
+    const { board, president, money } = await w.ready();
+    // Setup doesn't wait for a President.
+    expect((await chosen(w)).president).toBeNull();
+    expect((await w.step("leaders")).done).toBe(true);
+
+    const base = { groupId: board.id, positionId: money.id };
+    const save = (extra: object) =>
+      w.ok(w.actions.chooseLeaders(w.db, w.actor, { ...base, ...extra }));
+    await save({ presidentPositionId: president.id });
+    expect(await chosen(w)).toEqual({
+      treasurer: money.id,
+      president: president.id,
+    });
+    await save({});
+    expect((await chosen(w)).president).toBe(president.id);
+    await save({ presidentPositionId: null });
+    expect((await chosen(w)).president).toBeNull();
+    expect((await w.step("leaders")).summary).toBe("Board · Money person");
+
+    const missing = await w.actions.chooseLeaders(w.db, w.actor, {
+      ...base,
+      presidentPositionId: "00000000-0000-4000-8000-000000000000",
+    });
+    expect(missing).toMatchObject({ ok: false, error: "not-found" });
+    expect((await chosen(w)).president).toBeNull();
+  });
+
+  it("Confirm Settings saves the Treasurer and President only for someone who can change permissions, and gives nobody a permission", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const { president, money } = await w.ready();
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+    const before = await w.permissionsState();
+    const audits = await w.auditCount();
+    const save = (
+      input: object,
+      actor: { memberId: string } | null = w.actor,
+    ) => w.actions.choosePositions(w.db, actor, input);
+
+    await w.ok(
+      save({ positionId: money.id, presidentPositionId: president.id }),
+    );
+    expect(await chosen(w)).toEqual({
+      treasurer: money.id,
+      president: president.id,
+    });
+    await w.ok(save({ positionId: president.id, presidentPositionId: null }));
+    const after = { treasurer: president.id, president: null };
+    expect(await chosen(w)).toEqual(after);
+    expect(await w.auditCount()).toBe(audits + 2);
+    expect(await w.permissionsState()).toEqual(before);
+    // The executive board is left as it was.
+    expect((await w.step("leaders")).summary).toBe("Board · President");
+
+    const gone = "00000000-0000-4000-8000-000000000000";
+    for (const input of [
+      { positionId: gone, presidentPositionId: null },
+      { positionId: money.id, presidentPositionId: gone },
+    ]) {
+      expect(await save(input)).toMatchObject({
+        ok: false,
+        error: "not-found",
+      });
+    }
+    const input = { positionId: money.id, presidentPositionId: president.id };
+    const plain = await w.member();
+    expect(await save(input, { memberId: plain.id })).toMatchObject({
+      ok: false,
+      error: "forbidden",
+    });
+    expect(await save(input, null)).toMatchObject({
+      ok: false,
+      error: "not-signed-in",
+    });
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(w.s.featureSwitches.name, "chapter-setup"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(await save(input)).toMatchObject({ ok: false, error: "not-found" });
+    expect(await chosen(w)).toEqual(after);
   });
 });

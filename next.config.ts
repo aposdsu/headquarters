@@ -9,7 +9,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   // /design reads the design file from disk at request time (app/design),
   // so ship design-file/ with that function. tools/ and README.md aren't served.
+  // The help text inside the app shell is read from disk at request time too.
   outputFileTracingIncludes: {
+    "/help/in-app": ["./content/help-page.md"],
+    "/system/help": ["./content/help-page.md"],
     "/design/*": [
       "./design-file/index.html",
       "./design-file/css/*.css",
