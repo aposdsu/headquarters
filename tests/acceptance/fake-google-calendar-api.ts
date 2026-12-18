@@ -27,7 +27,9 @@
 // shows each date only with singleEvents=true. Writing to one is a 403, and
 // `fail` makes reads answer 404 or 403 or time out. A calendar nobody shared
 // is a 404.
-// Every call is recorded in `calls`. An event is kept as the body HQ sent.
+// Every call is recorded in `calls`. An event is kept as the body HQ sent, so a
+// write replaces the attendees and their answers with what it carried;
+// `guestAnswers` changes one attendee's answer as a guest answering in Google.
 export type GoogleBody = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type FakeCall = {
   method: string;
@@ -400,6 +402,26 @@ export function createFakeCalendarApi() {
       for (const c of calendars.values())
         if (c.events.has(eventId))
           c.events.set(eventId, { ...c.events.get(eventId), ...patch });
+    },
+    /**
+     * A guest answers the invitation in Google: their entry on the event's
+     * attendee list takes this `responseStatus` (accepted, declined, tentative
+     * or needsAction), whatever case their address is kept in. Nobody else's
+     * entry changes, and HQ is not told.
+     */
+    guestAnswers(eventId: string, email: string, responseStatus: string) {
+      for (const c of calendars.values()) {
+        const event = c.events.get(eventId);
+        if (!event) continue;
+        c.events.set(eventId, {
+          ...event,
+          attendees: ((event.attendees ?? []) as GoogleBody[]).map((a) =>
+            String(a.email).toLowerCase() === email.toLowerCase()
+              ? { ...a, responseStatus }
+              : a,
+          ),
+        });
+      }
     },
     /** Someone deletes the event in Google itself. */
     remove(eventId: string) {
