@@ -40,6 +40,8 @@ import { cn } from "@/lib/utils";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { parentOf } from "@/server/menu";
 import { AccountMenu, useSignOut } from "./account-menu";
+import { AnnouncementBanners } from "./announcement-banners";
+import { AnnouncementPopups } from "./announcement-popups";
 import { BellBadge, BellProvider, bellLabel, useBellCount } from "./bell";
 import { signOutAction } from "./sign-out-action";
 import type { Shell } from "./load";
@@ -95,9 +97,11 @@ export function AppShell({
                   collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
                 )}
               >
+                <AnnouncementBanners />
                 <GoogleWarningBanner />
                 {children}
               </main>
+              <AnnouncementPopups />
               <TabBar />
               <Toaster />
             </ReportBugProvider>

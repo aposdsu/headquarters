@@ -2,6 +2,12 @@ import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import {
+  liveBanners,
+  unseenPopups,
+  type BannerView,
+  type PopupView,
+} from "@/server/announcements";
+import {
   appName,
   CHAPTER_SETTING_DEFAULTS,
   getChapterSettings,
@@ -64,6 +70,10 @@ export type Shell = {
   onboarding?: true;
   /** The admins' warning, for someone who can reconnect Google; null if nothing is broken. */
   googleWarning: GoogleWarning | null;
+  /** Announcement banners live for this member now, latest first. */
+  banners: BannerView[];
+  /** Announcement pop-ups this member hasn't seen whose window includes now, latest first. */
+  popups: PopupView[];
 };
 
 /** The shell writes it into a <style> tag, so only ever a #RRGGBB color. */
@@ -101,6 +111,10 @@ export async function loadShell(): Promise<Shell | null> {
   if (on.has("calendar-reading")) {
     after(() => refreshBusyTimesIfStale(db, actor.memberId));
   }
+  // Read as the page loads: nothing checks a window on a timer.
+  const [banners, popups] = on.has("announcements")
+    ? await Promise.all([liveBanners(db, access), unseenPopups(db, access)])
+    : [[], []];
   const color = shellColor(settings.color);
   return {
     appName: appName(settings),
@@ -146,6 +160,8 @@ export async function loadShell(): Promise<Shell | null> {
     googleWarning: (await mayManageGoogle(db, access))
       ? googleWarning(await loadGoogleStatus(db))
       : null,
+    banners,
+    popups,
   };
 }
 
@@ -171,6 +187,8 @@ export async function loadSystemShell(email: string): Promise<Shell> {
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
     googleWarning: null,
+    banners: [],
+    popups: [],
   };
 }
 

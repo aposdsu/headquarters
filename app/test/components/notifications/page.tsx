@@ -37,6 +37,8 @@ export default async function NotificationExamplesPage() {
         testing: [],
         collapsed: false,
         googleWarning: null,
+        banners: [],
+        popups: [],
       }}
     >
       <NotificationExamples />

@@ -30,8 +30,11 @@ import {
 import { Select } from "@/components/ui/select";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
+import { windowError, type When } from "@/lib/announcement-windows";
 import {
+  BANNER_TEXT_MAX,
   loneLinks,
+  namesLine,
   type AnnouncementAudience,
   type Priority,
 } from "@/lib/announcements";
@@ -49,10 +52,17 @@ import {
   update,
 } from "../actions";
 import type { FormData } from "./form-data";
+import {
+  BannerSection,
+  bannerTextOf,
+  OptionalSection,
+  PopupSection,
+  popupTextOf,
+  type BannerState,
+  type PopupState,
+} from "./window-fields";
 
 type Kind = AnnouncementAudience["kind"];
-/** A wall-clock time in the chapter's time zone. */
-type When = { date: string; time: number };
 
 const WHO: { value: Kind; label: string }[] = [
   { value: "everyone", label: "Everyone" },
@@ -157,6 +167,28 @@ export function AnnouncementForm({
   const [scheduling, setScheduling] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  // "Show from" starts as now, on the quarter hour just gone.
+  const today = chapterWhen(data.nowIso, data.timeZone);
+  const startNow: When = { ...today, time: today.time - (today.time % 15) };
+  const savedWindow = (w: { from: string; until: string } | undefined) => ({
+    from: w ? chapterWhen(w.from, data.timeZone) : startNow,
+    until: w ? chapterWhen(w.until, data.timeZone) : null,
+  });
+  const [banner, setBanner] = useState<BannerState>(() => ({
+    on: Boolean(draft?.banner),
+    text: draft?.banner?.text ?? "",
+    textTouched: Boolean(draft?.banner),
+    tone: draft?.banner?.tone ?? "warning",
+    window: savedWindow(draft?.banner ?? undefined),
+  }));
+  const [popup, setPopup] = useState<PopupState>(() => ({
+    on: Boolean(draft?.popup),
+    title: draft?.popup?.title ?? "",
+    text: draft?.popup?.text ?? "",
+    textTouched: Boolean(draft?.popup),
+    window: savedWindow(draft?.popup ?? undefined),
+  }));
 
   const lone = loneLinks(text);
   const shownCards = cards.filter(
@@ -292,6 +324,28 @@ export function AnnouncementForm({
     if (kind === "custom" && !chosen.length) {
       found.audience = "Choose who it's for.";
     }
+    // A window already saved and not changed is left alone, even once ended.
+    const posting = postAt ?? today;
+    const changed = (w: When | null, saved: string | undefined) =>
+      !saved || !w || wall(w) !== wall(chapterWhen(saved, data.timeZone));
+    if (banner.on) {
+      const shown = bannerTextOf(banner, text);
+      if (!shown.trim()) found.bannerText = "Write the banner text.";
+      else if (shown.length > BANNER_TEXT_MAX) {
+        found.bannerText = "Keep the banner to 120 characters.";
+      }
+      const problem = windowError("banner", banner.window, today, posting);
+      if (problem && changed(banner.window.until, draft?.banner?.until)) {
+        found.bannerUntil = problem;
+      }
+    }
+    if (popup.on) {
+      if (!popup.title.trim()) found.popupTitle = "Give the pop-up a title.";
+      const problem = windowError("pop-up", popup.window, today, posting);
+      if (problem && changed(popup.window.until, draft?.popup?.until)) {
+        found.popupUntil = problem;
+      }
+    }
     setErrors(found);
     if (Object.keys(found).length) return;
     setSaving(true);
@@ -304,6 +358,19 @@ export function AnnouncementForm({
       priority,
       postAt: postAt ? wall(postAt) : null,
       cardLinks: shownCards.filter((c) => c.preview).map((c) => c.url),
+      // Collapsing a section turns it off: leaving its fields out ends it.
+      ...(banner.on && {
+        bannerText: bannerTextOf(banner, text),
+        bannerTone: banner.tone,
+        bannerFrom: wall(banner.window.from),
+        bannerUntil: wall(banner.window.until!),
+      }),
+      ...(popup.on && {
+        popupTitle: popup.title,
+        popupText: popupTextOf(popup, text),
+        popupFrom: wall(popup.window.from),
+        popupUntil: wall(popup.window.until!),
+      }),
     };
     try {
       const result = await within15s(draft ? update(input) : post(input));
@@ -346,6 +413,20 @@ export function AnnouncementForm({
 
   const typeCount = covers(typeIds);
   const chosenCount = covers(chosen);
+  // What the pop-up's preview says it's for, as a row would.
+  const audienceLine =
+    kind === "everyone"
+      ? "Everyone"
+      : kind === "executive-board"
+        ? "Executive board"
+        : kind === "account-types"
+          ? namesLine(
+              data.accountTypes
+                .filter((t) => typeIds.includes(t.id))
+                .map((t) => t.plural),
+            )
+          : // Placeholder copy, not yet worded by the designer.
+            "Chosen people";
 
   return (
     <Page title={draft ? "Edit announcement" : "New announcement"} width="form">
@@ -521,6 +602,44 @@ export function AnnouncementForm({
             {errors.postAt}
           </FieldError>
         )}
+
+        <div className="flex flex-col gap-4">
+          <OptionalSection
+            title="Show a banner"
+            open={banner.on}
+            onToggle={() => setBanner((b) => ({ ...b, on: !b.on }))}
+          >
+            <BannerSection
+              state={banner}
+              onChange={setBanner}
+              announcementText={text}
+              poster={data.poster.name}
+              execBoard={kind === "executive-board"}
+              today={today.date}
+              now={today}
+              error={errors.bannerUntil}
+              textError={errors.bannerText}
+            />
+          </OptionalSection>
+          <OptionalSection
+            title="Show a pop-up when members open HQ"
+            open={popup.on}
+            onToggle={() => setPopup((p) => ({ ...p, on: !p.on }))}
+          >
+            <PopupSection
+              state={popup}
+              onChange={setPopup}
+              announcementText={text}
+              poster={data.poster}
+              execBoard={kind === "executive-board"}
+              audienceLine={audienceLine}
+              today={today.date}
+              now={today}
+              error={errors.popupUntil}
+              titleError={errors.popupTitle}
+            />
+          </OptionalSection>
+        </div>
 
         <div className="flex flex-wrap gap-2">
           {draft?.posted ? (

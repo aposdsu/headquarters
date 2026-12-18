@@ -1,0 +1,452 @@
+"use client";
+
+import { format, parseISO } from "date-fns";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { AnnouncementBannerStrip } from "@/components/announcement-banner";
+import {
+  PopupBody,
+  PopupCloseMark,
+  PopupHeader,
+} from "@/components/announcement-popup";
+import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Field, fieldClass } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
+import { QUARTER_HOURS, type TimeOption } from "@/components/ui/time-picker";
+import { TYPE } from "@/components/ui/type";
+import type { When, WindowState } from "@/lib/announcement-windows";
+import { BANNER_TEXT_MAX, type BannerTone } from "@/lib/announcements";
+import { cn } from "@/lib/utils";
+
+// The announcement form's two optional sections, "Show a banner" and "Show a
+// pop-up when members open HQ": each a disclosure row that turns the option
+// on when it opens and off when it collapses, keeping what was typed until the
+// form closes, with its fields and a live preview of what members see.
+
+export type BannerState = {
+  on: boolean;
+  text: string;
+  /** Until the poster edits it, the banner text follows the announcement's first line. */
+  textTouched: boolean;
+  tone: BannerTone;
+  window: WindowState;
+};
+
+export type PopupState = {
+  on: boolean;
+  title: string;
+  text: string;
+  /** Until the poster edits it, the pop-up text follows the announcement's text. */
+  textTouched: boolean;
+  window: WindowState;
+};
+
+const TONES: {
+  value: BannerTone;
+  label: string;
+  tone: "danger" | "attention" | "accent";
+}[] = [
+  { value: "urgent", label: "Urgent", tone: "danger" },
+  { value: "warning", label: "Warning", tone: "attention" },
+  { value: "notice", label: "Notice", tone: "accent" },
+];
+
+const firstLine = (text: string) => text.split("\n")[0]!.trim();
+
+/** The banner text as it stands: what was typed, or else the announcement's first line. */
+export const bannerTextOf = (state: BannerState, announcementText: string) =>
+  state.textTouched ? state.text : firstLine(announcementText);
+
+/** The pop-up text as it stands: what was typed, or else the announcement's text. */
+export const popupTextOf = (state: PopupState, announcementText: string) =>
+  state.textTouched ? state.text : announcementText;
+
+/**
+ * One optional section: a full-width disclosure row, one button with
+ * aria-expanded, that turns the option on when it opens. Collapsed it reads
+ * "Off" under its name; open it shows its fields inside the box.
+ */
+export function OptionalSection({
+  title,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const panel = useId();
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <div className="rounded-md border border-border-default">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={onToggle}
+        className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-1.5 text-left hover:bg-control-hover lg:min-h-10"
+      >
+        <Chevron aria-hidden className="size-4 shrink-0 text-fg-muted" />
+        <span className="min-w-0">
+          <span className={cn("block", TYPE.itemTitle)}>{title}</span>
+          {!open && (
+            <span className={cn("block text-fg-muted", TYPE.small)}>Off</span>
+          )}
+        </span>
+      </button>
+      {open && (
+        <div
+          id={panel}
+          className="flex flex-col gap-4 border-t border-border-muted p-4"
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A quarter-hour time, chosen from a list and never typed, so what's picked
+ * is exactly when it happens.
+ */
+function QuarterHours({
+  label,
+  value,
+  options,
+  error,
+  onChange,
+  className,
+}: {
+  label: string;
+  value: number | null;
+  options: TimeOption[];
+  error?: string;
+  onChange: (minutes: number) => void;
+  className?: string;
+}) {
+  return (
+    <Select
+      aria-label={label}
+      value={value === null ? "" : String(value)}
+      onChange={(minutes) => onChange(Number(minutes))}
+      options={options.map((o) => ({
+        value: String(o.minutes),
+        label: o.label,
+      }))}
+      placeholder="Time"
+      error={error}
+      className={className}
+    />
+  );
+}
+
+/** "Show from" and "Until": each a date and a quarter-hour time. */
+function Window({
+  idBase,
+  window,
+  onChange,
+  today,
+  now,
+  untilError,
+}: {
+  idBase: string;
+  window: WindowState;
+  onChange: (window: WindowState) => void;
+  today: string;
+  now: When;
+  untilError?: string;
+}) {
+  // Today's past times are left out of the lists.
+  const fromTimes =
+    window.from.date === now.date
+      ? QUARTER_HOURS.filter((o) => o.minutes >= now.time)
+      : QUARTER_HOURS;
+  const untilTimes =
+    window.until?.date === now.date
+      ? QUARTER_HOURS.filter((o) => o.minutes > now.time)
+      : QUARTER_HOURS;
+  return (
+    <div className="flex flex-col gap-4">
+      <fieldset>
+        <legend className="font-semibold">Show from</legend>
+        <div className="mt-1 flex flex-col gap-2 md:flex-row">
+          <DatePicker
+            label="Show from"
+            value={window.from.date}
+            onChange={(date) =>
+              onChange({ ...window, from: { ...window.from, date } })
+            }
+            today={today}
+            className="md:flex-1"
+          />
+          <QuarterHours
+            label="Show from time"
+            value={window.from.time}
+            options={fromTimes}
+            onChange={(time) =>
+              onChange({ ...window, from: { ...window.from, time } })
+            }
+            className="md:w-[112px] md:shrink-0"
+          />
+        </div>
+      </fieldset>
+      <fieldset
+        aria-describedby={untilError ? `${idBase}-until-error` : undefined}
+      >
+        <legend className="font-semibold">Until</legend>
+        <div className="mt-1 flex flex-col gap-2 md:flex-row">
+          <DatePicker
+            label="Until"
+            value={window.until?.date ?? ""}
+            onChange={(date) =>
+              onChange({
+                ...window,
+                until: { date, time: window.until?.time ?? 9 * 60 },
+              })
+            }
+            today={today}
+            className="md:flex-1"
+          />
+          <QuarterHours
+            label="Until time"
+            value={window.until?.time ?? null}
+            options={untilTimes}
+            error={untilError}
+            onChange={(time) =>
+              onChange({
+                ...window,
+                until: { date: window.until?.date ?? today, time },
+              })
+            }
+            className="md:w-[112px] md:shrink-0"
+          />
+        </div>
+        {untilError && (
+          <p
+            id={`${idBase}-until-error`}
+            className={cn("mt-1 text-danger-fg", TYPE.small)}
+          >
+            {untilError}
+          </p>
+        )}
+      </fieldset>
+    </div>
+  );
+}
+
+/** "What members see", under a section's fields: inert, so its controls do nothing. */
+function Preview({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div>
+      <p className={cn("font-semibold text-fg-muted", TYPE.small)}>
+        What members see
+      </p>
+      <div
+        // The preview's x, links and buttons do nothing.
+        inert
+        className={cn(
+          "mt-2 overflow-hidden rounded-md bg-canvas-subtle",
+          className,
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function BannerSection({
+  state,
+  onChange,
+  announcementText,
+  poster,
+  execBoard,
+  today,
+  now,
+  error,
+  textError,
+}: {
+  state: BannerState;
+  onChange: (next: BannerState) => void;
+  announcementText: string;
+  poster: string;
+  execBoard: boolean;
+  today: string;
+  now: When;
+  /** The window's error, once the form has been tried. */
+  error?: string;
+  /** "Write the banner text." from the server, or the form. */
+  textError?: string;
+}) {
+  const shownText = bannerTextOf(state, announcementText);
+  const length = shownText.length;
+  const tooLong = length > BANNER_TEXT_MAX;
+  return (
+    <>
+      <Field
+        id="banner-text"
+        label="Banner text"
+        aside={
+          <span
+            className={cn(
+              "tabular-nums",
+              tooLong ? "text-danger-fg" : "text-fg-muted",
+              TYPE.small,
+            )}
+          >
+            {length} / {BANNER_TEXT_MAX}
+          </span>
+        }
+        error={
+          tooLong
+            ? "Keep the banner to 120 characters."
+            : (textError ?? undefined)
+        }
+      >
+        {(props) => (
+          <input
+            {...props}
+            value={shownText}
+            onChange={(e) =>
+              onChange({ ...state, text: e.target.value, textTouched: true })
+            }
+            className={cn(
+              fieldClass(tooLong || textError ? "error" : undefined),
+            )}
+          />
+        )}
+      </Field>
+      <div>
+        <p className="font-semibold" id="banner-tone-label">
+          Tone
+        </p>
+        <div className="mt-1">
+          <SegmentedControl
+            label="Tone"
+            value={state.tone}
+            options={TONES}
+            onChange={(tone) => onChange({ ...state, tone })}
+          />
+        </div>
+      </div>
+      <Window
+        idBase="banner"
+        window={state.window}
+        onChange={(window) => onChange({ ...state, window })}
+        today={today}
+        now={now}
+        untilError={error}
+      />
+      <Preview>
+        <AnnouncementBannerStrip
+          className="mx-0"
+          tone={state.tone}
+          poster={poster}
+          execBoard={execBoard}
+          text={shownText || "Banner text"}
+          readItHref="#"
+          onClose={() => {}}
+        />
+      </Preview>
+    </>
+  );
+}
+
+export function PopupSection({
+  state,
+  onChange,
+  announcementText,
+  poster,
+  execBoard,
+  audienceLine,
+  today,
+  now,
+  error,
+  titleError,
+}: {
+  state: PopupState;
+  onChange: (next: PopupState) => void;
+  announcementText: string;
+  poster: { name: string; initials: string };
+  execBoard: boolean;
+  audienceLine: string;
+  today: string;
+  now: When;
+  error?: string;
+  titleError?: string;
+}) {
+  const shownText = popupTextOf(state, announcementText);
+  return (
+    <>
+      <Field id="popup-title" label="Title" error={titleError}>
+        {(props) => (
+          <input
+            {...props}
+            value={state.title}
+            maxLength={200}
+            onChange={(e) => onChange({ ...state, title: e.target.value })}
+            className={fieldClass(titleError)}
+          />
+        )}
+      </Field>
+      <Field id="popup-text" label="Text">
+        {(props) => (
+          <textarea
+            {...props}
+            value={shownText}
+            rows={4}
+            maxLength={5000}
+            onChange={(e) =>
+              onChange({ ...state, text: e.target.value, textTouched: true })
+            }
+            className={cn(fieldClass(), "h-auto py-2 md:h-auto lg:h-auto")}
+          />
+        )}
+      </Field>
+      <Window
+        idBase="popup"
+        window={state.window}
+        onChange={(window) => onChange({ ...state, window })}
+        today={today}
+        now={now}
+        untilError={error}
+      />
+      <Preview className="flex justify-center p-4">
+        <div className="w-80 max-w-full rounded-lg border border-border-default bg-canvas text-[15px] leading-[22px] shadow-overlay lg:text-sm lg:leading-5">
+          <PopupHeader
+            title="News from the chapter"
+            close={<PopupCloseMark />}
+          />
+          <div className="px-4 pb-4">
+            <PopupBody
+              popup={{
+                title: state.title || "Pop-up title",
+                text: shownText,
+                poster: { ...poster, photoUrl: null },
+                postedOn: format(parseISO(today), "EEE, MMM d"),
+                audienceLine,
+                execBoard,
+                image: null,
+                cards: [],
+              }}
+            />
+          </div>
+          <div className="flex justify-end border-t border-border-default p-4">
+            <Button>Close</Button>
+          </div>
+        </div>
+      </Preview>
+    </>
+  );
+}

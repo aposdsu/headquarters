@@ -54,6 +54,16 @@ export function IconSegmentedControl<V extends string>({
   );
 }
 
+// A segment's own variant when it's the chosen one (Announcements' banner tone).
+const TONE = {
+  danger:
+    "data-[state=checked]:bg-danger-muted data-[state=checked]:text-danger-fg dark:data-[state=checked]:border-danger-border",
+  attention:
+    "data-[state=checked]:bg-attention-muted data-[state=checked]:text-attention-fg dark:data-[state=checked]:border-attention-border",
+  accent:
+    "data-[state=checked]:bg-accent-muted data-[state=checked]:text-link dark:data-[state=checked]:border-accent-border",
+};
+
 /**
  * Segmented control in words: one choice from 2 to 4, segments sharing the
  * width (full width on phones, at most 320px wider up, or the whole width
@@ -71,7 +81,13 @@ export function SegmentedControl<V extends string>({
   /** The group's accessible name, usually its field's label. */
   label: string;
   value: V | "";
-  options: readonly { value: V; label: string; icon?: LucideIcon }[];
+  options: readonly {
+    value: V;
+    label: string;
+    icon?: LucideIcon;
+    /** The chosen segment's variant: its muted background and text color. */
+    tone?: keyof typeof TONE;
+  }[];
   onChange: (value: V) => void;
   /** Fills its container at every size, as in a dialog. */
   fill?: boolean;
@@ -96,7 +112,8 @@ export function SegmentedControl<V extends string>({
             "relative flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border border-transparent px-2 text-base leading-6 text-fg-default md:h-10 lg:h-8 lg:text-sm lg:leading-5",
             // A 44px tap area on phones around the 36px segment.
             "max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1",
-            "data-[state=checked]:border-border-field data-[state=checked]:bg-canvas data-[state=checked]:font-semibold dark:data-[state=checked]:border-fg-muted",
+            "data-[state=checked]:border-border-field data-[state=checked]:font-semibold dark:data-[state=checked]:border-fg-muted",
+            o.tone ? TONE[o.tone] : "data-[state=checked]:bg-canvas",
           )}
         >
           {o.icon && (
