@@ -10,6 +10,7 @@ import {
   fileInAddress,
   makeMember,
   makeOfficer,
+  nameOfFile,
   notificationCount,
   opener,
   openedByAClick,
@@ -211,6 +212,8 @@ test("Confirm Rename… opens Rename file with Name in HQ focused and selected a
   await shot(page, testInfo, "renamed");
 
   // Only its name in HQ changed: Drive, its address and the other file didn't.
+  // (Read once the table has the new name, so nothing is read before the save.)
+  await expect.poll(() => nameOfFile(doc.id)).toBe(newName);
   const inDrive = await driveFileNow(doc.driveId!);
   expect(inDrive?.name).toBe(title);
   expect(
@@ -307,7 +310,7 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
   await expect(entries(page, keep.name)).toHaveCount(1);
   await shot(page, testInfo, "removed");
 
-  expect(await stillListed(doc.id)).toBe(false);
+  await expect.poll(() => stillListed(doc.id)).toBe(false);
   expect(await stillListed(keep.id)).toBe(true);
   const inDrive = await driveFileNow(doc.driveId!);
   expect(inDrive, "the file is still in Drive").not.toBeNull();
@@ -360,18 +363,26 @@ test("Confirm removing a link from outside Drive says the page or file at the li
   await expect(
     page.getByText("Removed from the list.", { exact: true }),
   ).toBeVisible();
+  // The dialog closing is what comes after the removal; while it is open the page
+  // behind it is hidden from the accessibility tree and no row can be found.
+  await expect(confirm).toBeHidden();
   await expect(entries(page, link.name)).toHaveCount(0);
-  expect(await stillListed(link.id)).toBe(false);
+  await expect(entries(page, gone.name)).toHaveCount(1);
+  await expect.poll(() => stillListed(link.id)).toBe(false);
 
+  // The first toast may still be showing, so the second removal is told by the
+  // dialog closing and by the list, not by the toast's words.
   const second = await openRowMenu(page, gone.name);
   await click(second.getByRole("menuitem", { name: `Remove${ELLIPSIS}` }));
   const again = dialogs(page).filter({ hasText: `Remove ${gone.name}?` });
   await click(again.getByRole("button", { name: "Remove file", exact: true }));
+  await expect(again).toBeHidden();
   await expect(
-    page.getByText("Removed from the list.", { exact: true }),
+    MAIN(page).getByText(`No files match "${t}".`),
+    "the search that found both files finds nothing now",
   ).toBeVisible();
   await expect(entries(page, t)).toHaveCount(0);
-  expect(await stillListed(gone.id)).toBe(false);
+  await expect.poll(() => stillListed(gone.id)).toBe(false);
 });
 
 // ---- files that no longer open ---------------------------------------------------------------
@@ -491,6 +502,6 @@ test("Confirm the preview of a file on Manage shared files has the More for <nam
   await searchBox(page).fill(t);
   await expect(entries(page, t)).toHaveCount(1);
   await expect(entries(page, removed.name)).toHaveCount(0);
-  expect(await stillListed(removed.id)).toBe(false);
+  await expect.poll(() => stillListed(removed.id)).toBe(false);
   expect(await stillListed(renamed.id)).toBe(true);
 });

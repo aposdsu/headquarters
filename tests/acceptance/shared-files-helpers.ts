@@ -478,6 +478,15 @@ export async function slugOfFile(id: string) {
   return row?.slug ?? null;
 }
 
+/** The name the table holds for the file now, or null when it is gone. */
+export async function nameOfFile(id: string) {
+  const [row] = await getDb()
+    .select({ name: sharedFiles.name })
+    .from(sharedFiles)
+    .where(eq(sharedFiles.id, id));
+  return row?.name ?? null;
+}
+
 /** Whether the file is still in the table. */
 export async function stillListed(id: string) {
   const rows = await getDb()
