@@ -50,7 +50,10 @@ export type OfficerTable = {
   /** The officer's columns after Name, in order. */
   chosen: string[];
   rowsPerPage: string;
-  filters: { name: string; filter: unknown }[];
+  /** Whether the officer may save the filter they've built, and use saved ones. */
+  canSaveFilters: boolean;
+  /** The officer's own saved filters, by name. */
+  filters: { id: string; name: string; filter: Filter }[];
   termName: string | null;
   /** What "Graduate…" needs, or null when it isn't offered. */
   graduation: Graduation | null;

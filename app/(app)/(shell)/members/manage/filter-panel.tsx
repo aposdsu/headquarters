@@ -2,6 +2,7 @@
 
 import { Bookmark, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MultiCombobox } from "@/components/multi-combobox";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -60,7 +61,8 @@ export function FilterPanel({
   columns: Column[];
   filter: Filter;
   onChange: (filter: Filter) => void;
-  saved: { name: string; filter: unknown }[];
+  /** The officer's saved filters, or null when they can't save or use them. */
+  saved: { id: string; name: string; filter: unknown }[] | null;
   onSave: () => void;
 }) {
   const all = [NAME_COLUMN, ...columns];
@@ -73,12 +75,13 @@ export function FilterPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      {saved.length > 0 && (
+      {saved && saved.length > 0 && (
         <Labelled label="Saved filters">
           <select
+            aria-label="Saved filters"
             value=""
             onChange={(e) => {
-              const found = saved.find((s) => s.name === e.target.value);
+              const found = saved.find((s) => s.id === e.target.value);
               if (found) {
                 onChange({ ...NO_FILTER, ...(found.filter as Filter) });
               }
@@ -89,41 +92,22 @@ export function FilterPanel({
               Choose a saved filter
             </option>
             {saved.map((s) => (
-              <option key={s.name}>{s.name}</option>
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
             ))}
           </select>
         </Labelled>
       )}
       {EVERYDAY.map(([id, key, label, any]) => (
-        <Labelled key={id} label={label}>
-          {/* Each choice adds to the ones on; the chips take them off. */}
-          <select
-            value=""
-            onChange={(e) =>
-              onChange({ ...filter, [key]: [...filter[key], e.target.value] })
-            }
-            className={inputClass()}
-          >
-            <option value="" disabled>
-              {filter[key].length
-                ? filter[key]
-                    .map(
-                      (v) =>
-                        column(id)?.options?.find((o) => o.value === v)
-                          ?.label ?? v,
-                    )
-                    .join(", ")
-                : any}
-            </option>
-            {column(id)
-              ?.options?.filter((o) => !filter[key].includes(o.value))
-              .map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-          </select>
-        </Labelled>
+        <MultiCombobox
+          key={id}
+          label={label}
+          placeholder={any}
+          options={column(id)?.options ?? []}
+          value={filter[key]}
+          onChange={(value) => onChange({ ...filter, [key]: value })}
+        />
       ))}
       <Labelled label="Last signed in">
         <select
@@ -272,14 +256,16 @@ export function FilterPanel({
           Add a filter
         </Button>
       </div>
-      <button
-        type="button"
-        onClick={onSave}
-        className="flex items-center gap-2 self-start text-link"
-      >
-        <Bookmark aria-hidden className="size-4" />
-        Save this filter
-      </button>
+      {saved && (
+        <button
+          type="button"
+          onClick={onSave}
+          className="flex items-center gap-2 self-start text-link"
+        >
+          <Bookmark aria-hidden className="size-4" />
+          Save this filter
+        </button>
+      )}
       <button
         type="button"
         onClick={() => onChange(NO_FILTER)}

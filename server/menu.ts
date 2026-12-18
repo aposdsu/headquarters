@@ -147,7 +147,12 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         icon: "megaphone",
         feature: "announcements",
       },
-      { label: "Store", href: "/store", icon: "shopping-bag" },
+      {
+        label: "Store",
+        href: "/store",
+        icon: "shopping-bag",
+        feature: "store",
+      },
     ],
   },
   {
@@ -538,8 +543,8 @@ export function parentOf(
     !pages.some((p) => p.href === "/groups")
   )
     return { label: "Your profile", href: "/profile" };
-  // An event's check-in screen goes back to its event.
-  const checkIn = /^(\/events\/[^/]+)\/check-in$/.exec(pathname);
+  // An event's check-in screen and carpools go back to the event.
+  const checkIn = /^(\/events\/[^/]+)\/(?:check-in|carpools)$/.exec(pathname);
   if (checkIn) return { label: "Event", href: checkIn[1]! };
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),

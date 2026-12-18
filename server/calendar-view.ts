@@ -1,4 +1,6 @@
-import { and, count, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { canSeeCalendar, type AudienceRow } from "./audience.ts";
+import { loadCalendarAudiences, whoCanSeeCalendar } from "./calendars.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -9,7 +11,7 @@ import {
   eventSignUps,
   hiddenChapterCalendars,
 } from "./db/schema.ts";
-import { canSeeEvent, mayJoinEvent, signUpWindow } from "./events.ts";
+import { canSeeEvent, isFull, mayJoinEvent, signUpWindow } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import {
   loadOwnEvents,
@@ -20,6 +22,8 @@ import {
 import { googleEventId } from "./google/calendar-sync.ts";
 import { eventLink, memberEventId } from "./google/member-copies.ts";
 import { loadAccess, type Access } from "./permissions/check.ts";
+import { memberProgress } from "./progress.ts";
+import { currentTerm } from "./requirements.ts";
 
 // What the Events page's calendar shows a member: the chapter events they can
 // see, from the calendars they haven't hidden, with their own Google events
@@ -43,6 +47,8 @@ export type ChapterEntry = {
   inGoogleCalendar: boolean;
   /** It overlaps a busy Google event that isn't its own copy. */
   clash: boolean;
+  /** The first such Google event, by start; set exactly when `clash` is. */
+  clashWith: { title: string; starts: Date; ends: Date } | null;
   /** For the popover and list rows. */
   place: string | null;
   calendarName: string | null;
@@ -68,6 +74,12 @@ export type CalendarView = {
   entries: Entry[];
   /** The summary boxes: every upcoming sign-up, and every event that fits. */
   lists: { signedUp: ChapterEntry[]; fits: ChapterEntry[] | null };
+  /**
+   * The requirement the member is most behind on that some event in
+   * `lists.fits` gives credit for, which is the one the list leads with; null
+   * when none does or while `lists.fits` is null.
+   */
+  fitsFirst: { requirementId: string; name: string } | null;
   calendars: {
     id: string;
     name: string;
@@ -84,14 +96,21 @@ export type CalendarView = {
 
 type EventRow = typeof events.$inferSelect & {
   calendarId: string | null;
+  calendarWhoCanSee: "everyone" | AudienceRow[];
   color: string;
   calendarName: string | null;
   spotsTaken: number;
   chairIds: string[];
+  signedUpIds: string[];
 };
 
 /** The events overlapping [from, to), with the calendar each is on and its chairs. */
-async function eventsBetween(db: Database, from: Date, to: Date | null) {
+async function eventsBetween(
+  db: Database,
+  audiences: Map<string, AudienceRow[]>,
+  from: Date,
+  to: Date | null,
+) {
   const rows = await db
     .select()
     .from(events)
@@ -129,20 +148,12 @@ async function eventsBetween(db: Database, from: Date, to: Date | null) {
         .from(calendars)
     ).map((c) => [c.id, c]),
   );
-  const taken = new Map(
-    (
-      await db
-        .select({ eventId: eventSignUps.eventId, n: count() })
-        .from(eventSignUps)
-        .where(
-          and(
-            inArray(eventSignUps.eventId, ids),
-            isNull(eventSignUps.cancelledAt),
-          ),
-        )
-        .groupBy(eventSignUps.eventId)
-    ).map((r) => [r.eventId, r.n]),
-  );
+  const signUps = await db
+    .select({ eventId: eventSignUps.eventId, memberId: eventSignUps.memberId })
+    .from(eventSignUps)
+    .where(
+      and(inArray(eventSignUps.eventId, ids), isNull(eventSignUps.cancelledAt)),
+    );
   const chairs = await db
     .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
     .from(eventChairs)
@@ -153,9 +164,13 @@ async function eventsBetween(db: Database, from: Date, to: Date | null) {
     return {
       ...e,
       calendarId,
+      calendarWhoCanSee: whoCanSeeCalendar(audiences, calendarId),
       color: (calendarId && known.get(calendarId)?.color) || "gray",
       calendarName: (calendarId && known.get(calendarId)?.name) || null,
-      spotsTaken: taken.get(e.id) ?? 0,
+      signedUpIds: signUps
+        .filter((s) => s.eventId === e.id)
+        .map((s) => s.memberId),
+      spotsTaken: signUps.filter((s) => s.eventId === e.id).length,
       chairIds: chairs.filter((c) => c.eventId === e.id).map((c) => c.memberId),
     };
   });
@@ -163,6 +178,8 @@ async function eventsBetween(db: Database, from: Date, to: Date | null) {
 
 const audienceOf = (e: EventRow) => ({
   whoCanSee: e.whoCanSee ?? ("everyone" as const),
+  calendarWhoCanSee: e.calendarWhoCanSee,
+  signedUpIds: e.signedUpIds,
   whoCanSignUp: e.whoCanSignUp ?? ("everyone-who-can-see" as const),
   organiserId: e.organiserMemberId,
   chairIds: e.chairIds,
@@ -191,6 +208,28 @@ const overlaps = (
   b: { start: Date; end: Date },
 ) => a.starts < b.end && b.start < a.ends;
 
+/**
+ * The busy Google event, starting first, that overlaps the event and isn't
+ * the member's own copy of it.
+ */
+export function firstClash(
+  busy: GoogleEvent[],
+  event: { id: string; starts: Date; ends: Date },
+  memberId: string,
+): GoogleEvent | undefined {
+  return busy
+    .filter(
+      (g) => g.busy && !isCopyOf(g, event.id, memberId) && overlaps(event, g),
+    )
+    .sort((a, b) => a.start.getTime() - b.start.getTime())[0];
+}
+
+const span = (e: EventRow) => ({
+  id: e.id,
+  starts: e.startsAt,
+  ends: e.endsAt,
+});
+
 /** The events the member is signed up for, cancelled sign-ups left out. */
 async function theirs(db: Database, memberId: string, eventIds: string[]) {
   if (eventIds.length === 0) return { signedUp: new Set<string>() };
@@ -208,8 +247,9 @@ async function theirs(db: Database, memberId: string, eventIds: string[]) {
 }
 
 /**
- * Upcoming open events the member may sign up for, aren't signed up for, and
- * that don't clash with their busy Google events.
+ * Upcoming events still on, open and with room left, that the member may sign
+ * up for, isn't signed up for, and that don't clash with their busy Google
+ * events.
  */
 function fitting(
   rows: EventRow[],
@@ -222,6 +262,7 @@ function fitting(
   return rows.filter(
     (e) =>
       e.startsAt > at &&
+      !e.cancelledAt &&
       !signedUp.has(e.id) &&
       signUpWindow(
         {
@@ -231,14 +272,63 @@ function fitting(
         },
         at,
       ).state === "open" &&
+      !isFull(e) &&
       mayJoinEvent(access, audienceOf(e)) &&
-      !busy.some(
-        (g) =>
-          g.busy &&
-          !isCopyOf(g, e.id, memberId) &&
-          overlaps({ starts: e.startsAt, ends: e.endsAt }, g),
-      ),
+      !firstClash(busy, span(e), memberId),
   );
+}
+
+/**
+ * The events in the order the member needs them: those that give credit for
+ * the requirement they're most behind on, then the next most behind, then the
+ * rest, each group by start time. `leadsWith` is the most behind requirement
+ * that any of the events gives credit for.
+ */
+async function byNeed(db: Database, memberId: string, fits: EventRow[]) {
+  const term = fits.length ? await currentTerm(db) : null;
+  const behind = term
+    ? (await memberProgress(db, { memberId, termId: term.id })).filter(
+        (r) => r.status === "behind",
+      )
+    : [];
+  const rank = new Map<string, number>();
+  if (behind.length) {
+    const place = new Map(behind.map((r, i) => [r.requirementId, i]));
+    const credited = await db
+      .select({
+        eventId: eventCredits.eventId,
+        requirementId: eventCredits.requirementId,
+      })
+      .from(eventCredits)
+      .where(
+        and(
+          inArray(
+            eventCredits.eventId,
+            fits.map((e) => e.id),
+          ),
+          eq(eventCredits.kind, "attending"),
+        ),
+      );
+    for (const c of credited) {
+      const i = place.get(c.requirementId);
+      if (i !== undefined) {
+        rank.set(c.eventId, Math.min(rank.get(c.eventId) ?? i, i));
+      }
+    }
+  }
+  const first = rank.size ? behind[Math.min(...rank.values())]! : null;
+  return {
+    fits: [...fits].sort(
+      (a, b) =>
+        (rank.get(a.id) ?? behind.length) - (rank.get(b.id) ?? behind.length) ||
+        a.startsAt.getTime() - b.startsAt.getTime() ||
+        a.title.localeCompare(b.title),
+    ),
+    leadsWith: first && {
+      requirementId: first.requirementId,
+      name: first.name,
+    },
+  };
 }
 
 /**
@@ -261,6 +351,7 @@ export async function loadCalendarView(
         .where(eq(hiddenChapterCalendars.memberId, memberId))
     ).map((h) => h.id),
   );
+  const audiences = await loadCalendarAudiences(db);
   const calendarList = (
     await db
       .select({
@@ -270,11 +361,17 @@ export async function loadCalendarView(
         requirementId: calendars.requirementId,
       })
       .from(calendars)
-  ).map(({ requirementId, ...c }) => ({
-    ...c,
-    hidden: hidden.has(c.id),
-    isRequirement: requirementId !== null,
-  }));
+  )
+    .filter((c) =>
+      canSeeCalendar(access, {
+        audience: whoCanSeeCalendar(audiences, c.id),
+      }),
+    )
+    .map(({ requirementId, ...c }) => ({
+      ...c,
+      hidden: hidden.has(c.id),
+      isRequirement: requirementId !== null,
+    }));
 
   const visible = (rows: EventRow[]) =>
     rows.filter(
@@ -282,8 +379,8 @@ export async function loadCalendarView(
         canSeeEvent(access, audienceOf(e)) &&
         !(e.calendarId && hidden.has(e.calendarId)),
     );
-  const inPeriod = visible(await eventsBetween(db, from, to));
-  const upcoming = visible(await eventsBetween(db, at, null));
+  const inPeriod = visible(await eventsBetween(db, audiences, from, to));
+  const upcoming = visible(await eventsBetween(db, audiences, at, null));
   const mine = await theirs(db, memberId, [
     ...new Set([...inPeriod, ...upcoming].map((e) => e.id)),
   ]);
@@ -297,6 +394,7 @@ export async function loadCalendarView(
   // Fits your free time looks at every upcoming event, whatever the period,
   // so its count matches the summary box.
   let fits: EventRow[] | null = null;
+  let fitsFirst: CalendarView["fitsFirst"] = null;
   if (own.status === "ok") {
     const candidates = fitting(
       upcoming,
@@ -316,7 +414,11 @@ export async function loadCalendarView(
             { from: at, to: new Date(last) },
             deps,
           ).then((r) => (r.status === "ok" ? r.events : googleEvents));
-    fits = fitting(upcoming, access, memberId, mine.signedUp, busy, at);
+    ({ fits, leadsWith: fitsFirst } = await byNeed(
+      db,
+      memberId,
+      fitting(upcoming, access, memberId, mine.signedUp, busy, at),
+    ));
   }
 
   const copies = new Set<GoogleEvent>();
@@ -332,8 +434,7 @@ export async function loadCalendarView(
       },
       at,
     ).state;
-    const full =
-      e.attendanceLimit !== null && e.spotsTaken >= e.attendanceLimit;
+    const clashing = firstClash(googleEvents, span(e), memberId);
     return {
       kind: "chapter",
       eventId: e.id,
@@ -345,12 +446,10 @@ export async function loadCalendarView(
       color: e.color,
       signedUp,
       inGoogleCalendar: own.length > 0,
-      clash: googleEvents.some(
-        (g) =>
-          g.busy &&
-          !isCopyOf(g, e.id, memberId) &&
-          overlaps({ starts: e.startsAt, ends: e.endsAt }, g),
-      ),
+      clash: !!clashing,
+      clashWith: clashing
+        ? { title: clashing.title, starts: clashing.start, ends: clashing.end }
+        : null,
       place: e.locations[0]?.text ?? null,
       calendarName: e.calendarName,
       spotsTaken: e.spotsTaken,
@@ -360,7 +459,7 @@ export async function loadCalendarView(
           ? null
           : signedUp
             ? "cancel"
-            : !full && mayJoinEvent(access, audienceOf(e))
+            : !isFull(e) && mayJoinEvent(access, audienceOf(e))
               ? "sign-up"
               : null,
       window,
@@ -401,6 +500,7 @@ export async function loadCalendarView(
       signedUp: upcoming.filter((e) => mine.signedUp.has(e.id)).map(toEntry),
       fits: fits ? fits.map(toEntry) : null,
     },
+    fitsFirst,
     calendars: calendarList,
     google: own.status,
     googleCalendars: own.status === "ok" ? own.calendars : [],

@@ -142,6 +142,7 @@ async function world() {
     pay: (amount: string) =>
       actions.recordPayment(db, actor, {
         memberId: jordan.id,
+        charge: { kind: "dues", termId: term.id },
         amount,
         paidOn: "2027-02-10",
       }),

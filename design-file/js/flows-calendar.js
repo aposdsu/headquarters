@@ -213,13 +213,13 @@
 
     /* ---------- Cancelling or deleting an event ---------- */
     { page: 'Calendar and Google', id: 'cal-cancel', title: 'Cancelling or deleting an event', who: ['Organiser, chair or admin'], ref: 'Layout › The event page for organisers › Cancel event…, Delete event…',
-      intro: 'Cancelling keeps the event in HQ, marked cancelled, and emails everyone signed up. Deleting removes it for good, with its sign-up list, files and check-ins. Both sit in More actions.',
+      intro: 'Cancelling keeps the event in HQ, marked cancelled, and tells everyone signed up, in HQ and by email. Deleting removes it for good, with its sign-up list, files and check-ins. Both sit in More actions.',
       lanes: [
         { label: 'Cancelling', steps: [
           st('ev-org', {}, 'The organiser’s event page', null, 'Taps <b>More actions</b>', 'More actions'),
           st('ev-org', { overlay: 'more' }, 'More actions', null, 'Taps <b>Cancel event…</b>', 'Cancel event…', { id: 'mo' }),
           st('ev-org', { overlay: 'cancel' }, 'Cancel this event?', 'An optional message goes in the email. It lists the 16 people told. The way out is Keep event.', 'Taps <b>Cancel event</b>', 'Cancel event'),
-          st('ev-org', { cancelled: true }, 'Cancelled', 'Toast “Cancelled. Emails are on their way.” It never counts toward anyone’s progress. More actions now holds only Delete event.', 'Members open it', null),
+          st('ev-org', { cancelled: true }, 'Cancelled', 'Toast “Cancelled. Everyone signed up is being told.” It never counts toward anyone’s progress. More actions now holds only Delete event.', 'Members open it', null),
           st('event', { id: 'e1', cancelled: true, calPR: true, guests: true }, 'What a member sees', 'No sign-up, check-in or note buttons. “Includes 2 guests” shows for members too. The calendar strikes it through.', null, null, M)] },
         { label: 'One event of a series', from: 'mo', act: 'Taps <b>Cancel event…</b>', steps: [
           st('ev-org', { overlay: 'cancel', repeat: true }, 'Cancel one of a series', 'This event, this and following events, or all events.', null, null)] },

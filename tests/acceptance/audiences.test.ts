@@ -521,6 +521,7 @@ describe("events, announcements and free time use it", () => {
     };
     const event = {
       whoCanSee: aud,
+      calendarWhoCanSee: "everyone",
       whoCanSignUp: "everyone-who-can-see",
       organiserId: out,
       chairIds: [],

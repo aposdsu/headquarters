@@ -304,37 +304,19 @@ export async function saveMemberRows(
   return result;
 }
 
-const filterSchema = z.record(z.string(), z.unknown());
-
-/** Remembers an officer's columns, rows per page and saved filters. */
+/** Remembers an officer's columns and rows per page. */
 export const saveOfficerTableView = defineAction({
   name: "members.save-officer-table-view",
   input: z.object({
     columns: z.array(z.string().max(64)).max(200).nullable().optional(),
     rowsPerPage: z.enum(["25", "50", "100", "All"]).optional(),
-    filter: z
-      .object({
-        name: z.string().trim().min(1).max(80),
-        filter: filterSchema,
-      })
-      .optional(),
   }),
   permission: "any-member",
   feature: "roster",
   run: async ({ tx, actor, input }) => {
-    const [view] = await tx
-      .select({ filters: officerTableViews.filters })
-      .from(officerTableViews)
-      .where(eq(officerTableViews.memberId, actor.memberId));
     const set = {
       ...(input.columns !== undefined && { columns: input.columns }),
       ...(input.rowsPerPage && { rowsPerPage: input.rowsPerPage }),
-      ...(input.filter && {
-        filters: [
-          ...(view?.filters ?? []).filter((f) => f.name !== input.filter!.name),
-          input.filter,
-        ],
-      }),
     };
     if (!Object.keys(set).length) return;
     await tx
