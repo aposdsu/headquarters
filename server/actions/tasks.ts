@@ -168,6 +168,15 @@ async function checkHow(
   }
 }
 
+/** The dues task follows the term's dues, so it isn't edited or deleted by hand. */
+async function refuseDuesTask(tx: Database, taskId: string) {
+  const [task] = await tx
+    .select({ how: tasks.how })
+    .from(tasks)
+    .where(eq(tasks.id, taskId));
+  if (task?.how === "dues") throw new Forbidden();
+}
+
 export const createTask = defineAction({
   name: "tasks.create",
   // The id is the form's idempotency key, so a double submit makes one task.
@@ -209,6 +218,7 @@ export const updateTask = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     await needTerm(tx, input.termId);
+    await refuseDuesTask(tx, input.id);
     const [before] = await tx
       .select({ how: tasks.how })
       .from(tasks)
@@ -238,6 +248,7 @@ export const deleteTask = defineAction({
   permission: "create-tasks",
   feature: FEATURE,
   run: async ({ tx, input }) => {
+    await refuseDuesTask(tx, input.id);
     // Its audience and who did it go with it.
     const [task] = await tx
       .delete(tasks)
@@ -260,6 +271,7 @@ async function forTicking(tx: Database, taskId: string, memberId: string) {
     .select({
       id: tasks.id,
       title: tasks.title,
+      how: tasks.how,
       dueOn: tasks.dueOn,
       endsOn: terms.endsOn,
     })
@@ -267,6 +279,8 @@ async function forTicking(tx: Database, taskId: string, memberId: string) {
     .innerJoin(terms, eq(terms.id, tasks.termId))
     .where(eq(tasks.id, taskId));
   if (!task) throw new NotFound("That task");
+  // A dues task ticks itself off; nobody ticks or unticks it.
+  if (task.how === "dues") throw new Forbidden();
   if (!(await isTaskFor(tx, task.id, memberId))) throw new Forbidden();
   if ((await taskToday(tx)) > closesOn(task.dueOn, task.endsOn)) {
     throw new Closed("That task");

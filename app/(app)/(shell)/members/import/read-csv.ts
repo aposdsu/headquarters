@@ -32,7 +32,7 @@ export function isCsv(file: { name: string; type: string }): boolean {
 }
 
 /** Reads a CSV file's text: the first row names the columns. */
-export function readCsv(text: string): ReadResult {
+export function readCsv(text: string, most = MAX_PEOPLE): ReadResult {
   const parsed = Papa.parse<string[]>(text, { skipEmptyLines: "greedy" });
   // A file with one column has no delimiter to find; that's fine.
   if (parsed.errors.some((e) => e.type !== "Delimiter")) {
@@ -44,9 +44,9 @@ export function readCsv(text: string): ReadResult {
   if (!head || rows.length === 0) {
     return { error: "This file has no people in it. Choose another one." };
   }
-  if (rows.length > MAX_PEOPLE) {
+  if (rows.length > most) {
     return {
-      error: `This file has more than ${MAX_PEOPLE.toLocaleString("en-US")} people. Split it and import each part.`,
+      error: `This file has more than ${most.toLocaleString("en-US")} people. Split it and import each part.`,
     };
   }
   const records = rows.map((row) => head.map((_, i) => (row[i] ?? "").trim()));
@@ -65,14 +65,17 @@ export function readCsv(text: string): ReadResult {
 }
 
 /** Reads the chosen file, or says why it can't be used. */
-export async function readFile(file: File): Promise<ReadResult> {
+export async function readFile(
+  file: File,
+  most = MAX_PEOPLE,
+): Promise<ReadResult> {
   if (!isCsv(file)) {
     return { error: "HQ can't use this kind of file. Choose a CSV." };
   }
   if (file.size > MAX_BYTES) {
     return { error: "This file is over 5 MB. Choose a smaller one." };
   }
-  return readCsv(await file.text());
+  return readCsv(await file.text(), most);
 }
 
 /** HQ's field for a column; for an APOonline export, the export's heading. */

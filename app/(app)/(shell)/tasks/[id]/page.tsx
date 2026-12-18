@@ -66,6 +66,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
     byForm ? isOn(db, "form-builder", access) : false,
   ]);
   const form = own ? await getTaskForm(db, access, task.id) : null;
+  const auto = task.how === "dues";
   const state = forMe ? taskState(task, done, today) : null;
   const closed = today > task.closesOn;
   // A form task's label follows its answers: approved, then closed, then
@@ -108,13 +109,15 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
           Edit form
         </Link>
       )}
-      <Link
-        href={`/tasks/${task.id}/edit`}
-        className={buttonClass("default", "control", sideButton)}
-      >
-        <Pencil aria-hidden />
-        Edit task
-      </Link>
+      {!auto && (
+        <Link
+          href={`/tasks/${task.id}/edit`}
+          className={buttonClass("default", "control", sideButton)}
+        >
+          <Pencil aria-hidden />
+          Edit task
+        </Link>
+      )}
     </div>
   );
 
@@ -133,7 +136,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
               Due {taskDay(task.dueOn)}
               {from && ` · From ${from}`}
             </p>
-            {!byForm && state === "done" && done && (
+            {!byForm && state === "done" && done && !auto && (
               <p className={cn("text-fg-muted", TYPE.small)}>
                 You marked it done on {doneDay(done, timeZone)}.
               </p>
@@ -162,7 +165,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         }
         side={
           <>
-            {!byForm && state && state !== "closed" && (
+            {!byForm && state && state !== "closed" && !auto && (
               <MarkDone id={task.id} done={state === "done"} />
             )}
             {open && !own && (
@@ -202,10 +205,26 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         }
         main={
           <>
-            {task.instructions && (
-              <p className={cn("max-w-[720px] whitespace-pre-line", TYPE.body)}>
-                {task.instructions}
-              </p>
+            {auto && state && state !== "closed" ? (
+              <Flash
+                variant="info"
+                action={
+                  <Link href="/owe" className="text-link">
+                    What I owe
+                  </Link>
+                }
+              >
+                This ticks itself off when the Treasurer records your dues in
+                full or changes them to $0.00.
+              </Flash>
+            ) : (
+              task.instructions && (
+                <p
+                  className={cn("max-w-[720px] whitespace-pre-line", TYPE.body)}
+                >
+                  {task.instructions}
+                </p>
+              )
             )}
             {own && form && (
               <AnswersBox

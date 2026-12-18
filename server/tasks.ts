@@ -4,6 +4,7 @@ import { audienceReader, reachedMembers, rowsReaching } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
+import { loadAccounts, loadUsualDues } from "./dues.ts";
 import {
   accountTypes,
   groups,
@@ -136,9 +137,13 @@ export async function isTaskFor(
   return (await taskAudience(db, taskId)).includes(memberId);
 }
 
+/** How a task is done: "dues" tasks tick themselves off. */
+export type TaskHow = (typeof tasks.$inferSelect)["how"];
+
 export type OwnTask = {
   id: string;
   title: string;
+  how: TaskHow;
   dueOn: string;
   closesOn: string;
   doneAt: Date | null;
@@ -163,6 +168,7 @@ export async function listOwnTasks(
     .selectDistinct({
       id: tasks.id,
       title: tasks.title,
+      how: tasks.how,
       dueOn: tasks.dueOn,
       endsOn: terms.endsOn,
       doneAt: taskCompletions.doneAt,
@@ -183,6 +189,7 @@ export async function listOwnTasks(
     return {
       id: r.id,
       title: r.title,
+      how: r.how,
       dueOn: r.dueOn,
       closesOn: closes,
       doneAt: r.doneAt,
@@ -211,13 +218,12 @@ export type Task = {
   id: string;
   title: string;
   instructions: string;
+  how: TaskHow;
   termId: string;
   termName: string;
   dueOn: string;
   closesOn: string;
   createdByMemberId: string | null;
-  /** "tick" for members ticking it off, "form" for a form they fill in. */
-  how: string;
   /** Who is told of each submission to a form task. */
   approverMemberId: string | null;
 };
@@ -229,12 +235,12 @@ export async function getTask(db: Database, id: string): Promise<Task | null> {
       id: tasks.id,
       title: tasks.title,
       instructions: tasks.instructions,
+      how: tasks.how,
       termId: tasks.termId,
       termName: terms.name,
       dueOn: tasks.dueOn,
       endsOn: terms.endsOn,
       createdByMemberId: tasks.createdByMemberId,
-      how: tasks.how,
       approverMemberId: tasks.approverMemberId,
     })
     .from(tasks)
@@ -586,4 +592,111 @@ export async function getOwnSubmission(
     note: row.note,
     decidedBy,
   };
+}
+
+/**
+ * Creates or updates a term's one dues task, due when the dues are, for every
+ * account type that pays them (an amount of $0 included), then ticks it off
+ * for the members who have nothing left to pay. With no type paying dues, the
+ * term has no dues task.
+ */
+export async function saveDuesTask(
+  db: Database,
+  term: { id: string; name: string },
+  dueOn: string,
+): Promise<void> {
+  const [usual, types] = await Promise.all([
+    loadUsualDues(db),
+    db
+      .select({ id: accountTypes.id })
+      .from(accountTypes)
+      .where(isNull(accountTypes.deletedAt)),
+  ]);
+  const paying = types.filter(
+    (t) => (usual.get(term.id)?.get(t.id)?.amount ?? null) !== null,
+  );
+  if (!paying.length) {
+    await db.delete(tasks).where(eq(tasks.duesTermId, term.id));
+    return;
+  }
+  const [task] = await db
+    .insert(tasks)
+    .values({
+      // Placeholder copy, not yet worded by the designer.
+      title: `Pay ${term.name} dues`,
+      termId: term.id,
+      dueOn,
+      how: "dues",
+      duesTermId: term.id,
+    })
+    .onConflictDoUpdate({ target: tasks.duesTermId, set: { dueOn } })
+    .returning({ id: tasks.id });
+  await db.delete(taskAudiences).where(eq(taskAudiences.taskId, task!.id));
+  await db
+    .insert(taskAudiences)
+    .values(paying.map((t) => ({ taskId: task!.id, accountTypeId: t.id })));
+  const holders = await db
+    .select({ memberId: memberAccountTypes.memberId })
+    .from(memberAccountTypes)
+    .where(eq(memberAccountTypes.termId, term.id));
+  await syncDuesTasks(
+    db,
+    holders.map((h) => h.memberId),
+  );
+}
+
+/**
+ * Ticks off, or reopens, these members' dues tasks to match what they've
+ * paid: done once the term's dues are covered (dues of $0 are covered from
+ * the start). Called by everything that changes what a member owes or has
+ * paid. A closed task stays as it is.
+ */
+export async function syncDuesTasks(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<void> {
+  if (!memberIds.length) return;
+  const [rows, today] = await Promise.all([
+    db
+      .select({
+        id: tasks.id,
+        termId: tasks.duesTermId,
+        dueOn: tasks.dueOn,
+        endsOn: terms.endsOn,
+      })
+      .from(tasks)
+      .innerJoin(terms, eq(terms.id, tasks.termId))
+      .where(eq(tasks.how, "dues")),
+    taskToday(db),
+  ]);
+  const open = rows.filter((t) => today <= closesOn(t.dueOn, t.endsOn));
+  if (!open.length) return;
+  const accounts = await loadAccounts(db, memberIds);
+  for (const task of open) {
+    const covered: string[] = [];
+    const uncovered: string[] = [];
+    for (const [memberId, account] of accounts) {
+      const dues = account.charges.find(
+        (c) => c.kind === "dues" && c.termId === task.termId,
+      );
+      const done = dues && dues.paidCents >= dues.amountCents;
+      (done ? covered : uncovered).push(memberId);
+    }
+    if (covered.length) {
+      await db
+        .insert(taskCompletions)
+        .values(covered.map((memberId) => ({ taskId: task.id, memberId })))
+        .onConflictDoNothing();
+    }
+    if (uncovered.length) {
+      await db
+        .delete(taskCompletions)
+        .where(
+          and(
+            eq(taskCompletions.taskId, task.id),
+            inArray(taskCompletions.memberId, uncovered),
+          ),
+        );
+    }
+  }
 }

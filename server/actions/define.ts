@@ -334,6 +334,13 @@ export function defineRead<S extends z.ZodType, T>(
     } catch (error) {
       if (error instanceof NotFound) return { ok: false, error: "not-found" };
       if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
+      if (error instanceof InvalidInput) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          fieldErrors: { [error.field]: [error.message] },
+        };
+      }
       throw error;
     }
   };

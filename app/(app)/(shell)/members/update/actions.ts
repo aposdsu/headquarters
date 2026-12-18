@@ -1,0 +1,27 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { downloadMembers } from "@/server/actions/member-download";
+import {
+  previewMemberUpdate,
+  updateMembers,
+} from "@/server/actions/member-update";
+import { getDb } from "@/server/db";
+import { getRequestActor } from "@/server/request";
+
+// The member list's Server Actions: downloading it, checking a file of it and
+// updating from that file. The actions hold every rule.
+
+export async function downloadList(input: unknown) {
+  return downloadMembers(getDb(), await getRequestActor(), input);
+}
+
+export async function check(input: unknown) {
+  return previewMemberUpdate(getDb(), await getRequestActor(), input);
+}
+
+export async function runUpdate(input: unknown) {
+  const result = await updateMembers(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
