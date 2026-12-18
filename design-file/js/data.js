@@ -258,7 +258,9 @@ window.DATA = (function () {
     subCals: ['Gamma Omicron'],
     subEvents: [
       { d: 20, s: 10, e: 14, k: 'x', t: 'Inter-chapter service day', cal: 'Gamma Omicron', place: 'Chicano Park', pub: true, desc: 'Every chapter in the section is welcome. We’re repainting the kiosk murals and clearing the planters. Bring water and closed-toe shoes.' },
-      { d: 26, s: 18, e: 21, k: 'x', t: 'Gamma Omicron chartering banquet', cal: 'Gamma Omicron', place: 'Town and Country, Atlas Ballroom', pub: true, desc: 'Our 40th chartering banquet. Tickets for visiting brothers are $35 at the door.' }
+      { d: 26, s: 18, e: 21, k: 'x', t: 'Gamma Omicron chartering banquet', cal: 'Gamma Omicron', place: 'Town and Country, Atlas Ballroom', pub: true, desc: 'Our 40th chartering banquet. Tickets for visiting brothers are $35 at the door.' },
+      // No title in Google: HQ shows it as Untitled event.
+      { d: 23, s: 12, e: 13, k: 'x', t: 'Untitled event', cal: 'Gamma Omicron', pub: true }
     ],
     googleCals: ['Personal', 'CS classes', 'Holidays in United States'],
     // Requirement and calendar colors (DESIGN.md): requirements first (Service, Fellowship, Leadership, Chapter meetings), then other calendars.
