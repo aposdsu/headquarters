@@ -32,10 +32,12 @@ const decode = (s: string) =>
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&");
 
+// Left escaped: the whole text is decoded once, after the tags are gone.
 const attribute = (tag: string, name: string) =>
-  decode(new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? "");
+  new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 
 /**
  * The saved message as plain text: list items as "- ", links as their text
