@@ -9,12 +9,14 @@ import { TYPE } from "@/components/ui/type";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import {
+  PAGE_SIZES,
   PHONE_MOST,
   PHONE_STEP,
   SORT_WORDS,
   addressHref,
   filtersOn,
   firstDirection,
+  parseAddress,
   type FilesAddress,
   type Sort,
   type View,
@@ -178,8 +180,7 @@ export function FilesList({
   // ---- what's on this page of the list ----
   const lastPage = Math.max(1, Math.ceil(total / address.size));
   const page = Math.min(address.page, lastPage);
-  const paged = desktop;
-  const visible = paged
+  const visible = desktop
     ? rows.slice((page - 1) * address.size, page * address.size)
     : rows.slice(0, address.show);
   const hidden = total - visible.length;
@@ -342,13 +343,13 @@ export function FilesList({
         </section>
 
         {total > 0 &&
-          (paged
-            ? total > 25 && (
+          (desktop
+            ? total > PAGE_SIZES[0] && (
                 <Pagination
                   all={false}
                   size={String(address.size) as PageSize}
                   onSize={(size) =>
-                    go({ size: Number(size) as FilesAddress["size"], page: 1 })
+                    go({ size: parseAddress({ size }).size, page: 1 })
                   }
                   from={(page - 1) * address.size + 1}
                   to={Math.min(page * address.size, total)}

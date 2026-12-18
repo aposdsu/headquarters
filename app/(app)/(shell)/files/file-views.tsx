@@ -92,7 +92,7 @@ function Menu({
 }: {
   file: ScreenRow;
   onAction: (action: FileAction) => void;
-  className: string;
+  className?: string;
 }) {
   return (
     <FileMenu file={managed(file)} onChoose={onAction} className={className} />
@@ -317,7 +317,7 @@ export function Table({
               </td>
               {manage && (
                 <td className="px-2">
-                  <Menu file={file} onAction={props.onAction} className="" />
+                  <Menu file={file} onAction={props.onAction} />
                 </td>
               )}
             </tr>

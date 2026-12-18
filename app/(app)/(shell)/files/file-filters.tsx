@@ -30,10 +30,11 @@ import { cn } from "@/lib/utils";
 import {
   SORT_WORDS,
   filtersOn,
+  parseAddress,
   type FilesAddress,
   type Sort,
 } from "@/server/shared-files/address";
-import { KIND_FILTER, type FileKind } from "@/server/shared-files/kinds";
+import { KIND_FILTER } from "@/server/shared-files/kinds";
 
 // The list's controls: the Sort menu, the filters (three dropdown buttons on
 // desktop, a Filter button opening a sheet on phones and a popover on
@@ -157,7 +158,7 @@ export function DesktopFilters({
         label="Kind"
         value={address.kind}
         choices={KIND_CHOICES}
-        onChoose={(kind) => onChange({ kind: kind as FileKind | "" })}
+        onChoose={(kind) => onChange({ kind: parseAddress({ kind }).kind })}
       />
       <FilterMenu
         label="Added by"
@@ -170,7 +171,7 @@ export function DesktopFilters({
         value={address.status}
         choices={STATUS_CHOICES}
         onChoose={(status) =>
-          onChange({ status: status as FilesAddress["status"] })
+          onChange({ status: parseAddress({ status }).status })
         }
       />
     </>
@@ -198,7 +199,9 @@ function PanelFields({
             {...props}
             value={address.kind || ANY}
             onChange={(v) =>
-              onChange({ kind: v === ANY ? "" : (v as FileKind) })
+              onChange({
+                kind: parseAddress({ kind: v === ANY ? "" : v }).kind,
+              })
             }
             options={pick(KIND_CHOICES)}
           />

@@ -33,16 +33,12 @@ import { KindIcon } from "./kind-icon";
 // the preview and a shared link opens it.
 
 /** How long Google's viewer gets to answer before there's no preview. */
-export const PREVIEW_WAIT_MS = 10_000;
+const PREVIEW_WAIT_MS = 10_000;
 /** A sideways swipe at least this long moves to the next or previous file. */
 const SWIPE_PX = 60;
 
 const iconButton = (extra?: string) =>
   cn(buttonClass("invisible", "icon"), "text-fg-muted", extra);
-
-export function openLabel(file: Pick<SharedFileRow, "driveFileId">) {
-  return file.driveFileId ? "Open in Google Drive" : "Open link";
-}
 
 function OpenButton({
   file,
@@ -59,7 +55,7 @@ function OpenButton({
       className={buttonClass("default", "control", className)}
     >
       <ExternalLink aria-hidden />
-      {openLabel(file)}
+      {file.driveFileId ? "Open in Google Drive" : "Open link"}
     </a>
   );
 }

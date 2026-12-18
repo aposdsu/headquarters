@@ -101,6 +101,7 @@ export function FileMenu({
   );
 }
 
+// Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't save that. Try again.";
 
 /** Rename (a dialog, a sheet on phones) or the removal's confirmation. */
@@ -155,6 +156,7 @@ function RenameDialog({
         setError(result.fieldErrors.name?.[0] ?? FAILED);
       } else if (result.error === "not-found") {
         // Someone removed it since the page loaded.
+        // Placeholder copy, not yet worded by the designer.
         toast.error("That file isn't in the list anymore.");
         onDone();
       } else {
@@ -248,7 +250,8 @@ function RemoveDialog({
       description={
         file.fromDrive
           ? "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified."
-          : "Members won't see it in HQ anymore. The page or file at the link isn't changed, and nobody is notified."
+          : // Placeholder copy, not yet worded by the designer.
+            "Members won't see it in HQ anymore. The page or file at the link isn't changed, and nobody is notified."
       }
       footer={
         <>
@@ -260,8 +263,6 @@ function RemoveDialog({
           </Button>
         </>
       }
-    >
-      {null}
-    </DialogContent>
+    />
   );
 }
