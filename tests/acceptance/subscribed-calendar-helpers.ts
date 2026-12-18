@@ -2,6 +2,7 @@
 // events seeded straight into the database, seen only by one member, and the
 // background reads queued for it. Not a test file.
 import { randomUUID } from "node:crypto";
+import { TZDate } from "@date-fns/tz";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -11,6 +12,7 @@ import {
   outbox,
   subscribedCalendarEvents,
 } from "../../server/db/schema.ts";
+import { today } from "./calendar-helpers";
 
 export const READ_KIND = "subscribed-calendar-read";
 export const HOUR = 3_600_000;
@@ -23,7 +25,7 @@ export async function memberIdOf(email: string): Promise<string> {
   return row!.id;
 }
 
-/** A subscribed calendar with one event happening now, for `memberId` to see. */
+/** A subscribed calendar with one event at noon today, for `memberId` to see. */
 export async function seedSubscribed(
   memberId: string,
   { readAt = new Date(), readFailedAt = null as Date | null } = {},
@@ -32,6 +34,10 @@ export async function seedSubscribed(
   const name = `Gamma ${tag}`;
   const googleName = `Gamma Omicron ${tag}`;
   const title = `Rush mixer ${tag}`;
+  // Noon to 1 pm today in the chapter's time zone: an event around "now"
+  // spans two days near midnight and shows as two rows.
+  const [year, month, day] = today().split("-").map(Number);
+  const noon = new TZDate(year!, month! - 1, day!, 12, "America/Los_Angeles");
   const db = getDb();
   const [calendar] = await db
     .insert(calendars)
@@ -52,8 +58,8 @@ export async function seedSubscribed(
     calendarId: calendar!.id,
     googleEventId: `event-${tag}`,
     title,
-    startsAt: new Date(Date.now() - HOUR),
-    endsAt: new Date(Date.now() + HOUR),
+    startsAt: new Date(noon.getTime()),
+    endsAt: new Date(noon.getTime() + HOUR),
     location: "Storm Hall",
     description: "<p>Bring a friend.</p>",
     htmlLink: "https://www.google.com/calendar/event?eid=1",
