@@ -3,6 +3,7 @@ import { Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
+import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { AudienceRow } from "@/server/audience";
@@ -292,27 +293,23 @@ export default async function CalendarsPage() {
                         style={{ backgroundColor: `var(--cal-${c.color})` }}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className={cn(TYPE.itemTitle, "block")}>
-                          {c.name}
+                        <span className="flex items-center justify-between gap-2">
+                          <span className={TYPE.itemTitle}>{c.name}</span>
+                          {c.readFailedAt && (
+                            <StatusLabel variant="attention">
+                              Can&apos;t read
+                            </StatusLabel>
+                          )}
                         </span>
-                        <span className={cn("block text-fg-muted", TYPE.small)}>
+                        <span
+                          className={cn("block text-fg-muted", TYPE.small)}
+                        >
                           {c.googleName ?? c.name} in Google · {whoCanSee(c)}
-                          {!c.readFailedAt &&
-                            c.readAt &&
-                            ` · Updated ${timeAgo(c.readAt, now())}`}
+                          {c.readAt &&
+                            (c.readFailedAt
+                              ? ` · Last read ${formatChapterTime(c.readAt, timeZone, "EEE, MMM d")}`
+                              : ` · Updated ${timeAgo(c.readAt, now())}`)}
                         </span>
-                        {c.readFailedAt && (
-                          <span
-                            className={cn(
-                              "block text-attention-fg",
-                              TYPE.small,
-                            )}
-                          >
-                            Can&apos;t read
-                            {c.readAt &&
-                              ` · Last read ${formatChapterTime(c.readAt, timeZone, "EEE, MMM d")}`}
-                          </span>
-                        )}
                       </span>
                     </Link>
                   </li>

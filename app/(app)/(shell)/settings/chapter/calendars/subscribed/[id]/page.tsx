@@ -114,13 +114,17 @@ export default async function SubscribedCalendarPage({
         others={[]}
         timeZone={timeZone}
         subscribed={{ googleName }}
+        footer={
+          <>
+            <p className={cn("mt-6 text-fg-muted", TYPE.small)}>
+              Its events come from Google, so nobody edits them in HQ.
+            </p>
+            <div className="mt-8">
+              <RemoveCalendar calendarId={id} name={row.name} />
+            </div>
+          </>
+        }
       />
-      <p className={cn("mt-6 text-fg-muted", TYPE.small)}>
-        Its events come from Google, so nobody edits them in HQ.
-      </p>
-      <div className="mt-8">
-        <RemoveCalendar calendarId={id} name={row.name} />
-      </div>
     </div>
   );
 }

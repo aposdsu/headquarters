@@ -7,6 +7,7 @@ import {
   readRefreshToken,
   type GoogleAccount,
 } from "./tokens.ts";
+import { googleUrl } from "./urls.ts";
 
 // The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
@@ -115,7 +116,7 @@ export async function googleRequest<T>(
   // ponytail: a new access token for every request; cache it until it
   // expires if token calls ever show up in Google's quota.
   const tokenResponse = await call(
-    TOKEN_URL,
+    googleUrl(TOKEN_URL, env),
     {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },

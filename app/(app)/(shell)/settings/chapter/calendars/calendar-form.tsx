@@ -3,7 +3,7 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { MemberPicker } from "@/components/member-picker";
@@ -72,6 +72,7 @@ export function CalendarForm({
   others,
   timeZone,
   subscribed,
+  footer,
 }: {
   calendar: {
     id: string;
@@ -88,6 +89,8 @@ export function CalendarForm({
     googleName: string;
     add?: { googleId: string; public: boolean };
   };
+  /** Last on the page, inside the room kept for the phone's bottom bar. */
+  footer?: ReactNode;
 }) {
   const router = useRouter();
   const [id] = useState(() => calendar?.id ?? crypto.randomUUID());
@@ -479,6 +482,8 @@ export function CalendarForm({
           </Button>
         </div>
       )}
+
+      {footer}
 
       <Dialog open={change !== null} onOpenChange={() => setChange(null)}>
         <DialogContent
