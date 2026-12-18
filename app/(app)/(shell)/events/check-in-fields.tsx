@@ -1,5 +1,7 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
+import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
@@ -13,6 +15,7 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "@/lib/check-in-times";
+import { linkKind, onlineOnly } from "@/lib/locations";
 import { formatTime } from "@/lib/times";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +36,7 @@ export function CheckInFields({
   closes,
   onOpens,
   onCloses,
+  typed,
   errors,
 }: {
   times: WallTimes;
@@ -40,6 +44,12 @@ export function CheckInFields({
   closes: CheckInCloses;
   onOpens: (value: CheckInOpens) => void;
   onCloses: (value: CheckInCloses) => void;
+  /** The typed code choice, or null where the chapter doesn't allow it. */
+  typed: {
+    checked: boolean;
+    locations: { text: string }[];
+    onChange: (value: boolean) => void;
+  } | null;
   errors: Record<string, string>;
 }) {
   const opensList = opensChoices(times);
@@ -101,6 +111,47 @@ export function CheckInFields({
         Members can check in from {from} to {to}. You can check people in by
         hand at any time, even after it closes.
       </p>
+      {typed && <TypedCodeChoice {...typed} />}
     </section>
+  );
+}
+
+function TypedCodeChoice({
+  checked,
+  locations,
+  onChange,
+}: {
+  checked: boolean;
+  locations: { text: string }[];
+  onChange: (value: boolean) => void;
+}) {
+  const filled = locations.filter((l) => l.text.trim() !== "");
+  const links = filled.filter((l) => linkKind(l.text)).length;
+  return (
+    <CheckboxRow
+      checked={checked}
+      onCheckedChange={onChange}
+      detail={
+        <>
+          For members who can&apos;t scan the QR code, like those joining a
+          call. The check-in screen shows a 6-character code for them to type.
+          {links > 0 && links < filled.length && (
+            <span className="block">
+              This event is in person and online. Tick it so people on the call
+              can check in.
+            </span>
+          )}
+          {onlineOnly(filled) && !checked && (
+            <span className="flex gap-1 text-attention-fg">
+              <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
+              Nobody can scan a code over a call. Without the typed code, you
+              check people in by hand.
+            </span>
+          )}
+        </>
+      }
+    >
+      Members can type the code
+    </CheckboxRow>
   );
 }

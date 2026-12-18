@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   checkCode,
   checkPass,
+  codeStep,
+  matchTypedCode,
   makeCode,
   makePass,
+  typedCodes,
   readCode,
 } from "@/server/check-in/codes";
 
@@ -72,5 +75,37 @@ describe("check-in codes", () => {
       ),
     ).toBe("forged");
     expect(checkPass(pass, other, member, key, at(1))).toBe("forged");
+  });
+});
+
+describe("the code to type", () => {
+  const events = [
+    { id: event, key: "a-secret" },
+    { id: other, key: "another" },
+  ];
+  const at = new Date("2027-03-02T14:00:00Z");
+  const after = (ms: number) => new Date(at.getTime() + ms);
+  const code = typedCodes(events, codeStep(at)).get(event)!;
+
+  it("is six characters that don't read alike", () => {
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+  });
+
+  it("finds its event, however it's typed", () => {
+    const loose = ` ${code.slice(0, 3).toLowerCase()} ${code.slice(3)} `;
+    expect(matchTypedCode(loose, events, at)).toBe(event);
+  });
+
+  it("lasts its 20 seconds and 10 more", () => {
+    expect(matchTypedCode(code, events, after(29_999))).toBe(event);
+    expect(matchTypedCode(code, events, after(30_000))).toBeNull();
+  });
+
+  it("is never the same for two events", () => {
+    // Listed twice, the event draws the same code first, so it has to redraw.
+    const twice = [events[0]!, events[0]!];
+    expect(typedCodes(twice, 1).get(event)).not.toBe(
+      typedCodes([events[0]!], 1).get(event),
+    );
   });
 });

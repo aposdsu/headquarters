@@ -21,6 +21,7 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "../../lib/check-in-times.ts";
+import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import {
   addDays,
@@ -180,6 +181,9 @@ const eventFields = z.object({
   // Left out with opening given, it's the starting choice for that opening
   // (halfway, or the first that keeps check-in open long enough).
   checkInCloses: z.enum(CHECK_IN_CLOSES).optional(),
+  // Left out, a new event offers the typed code when it only meets on a
+  // call, and a saved one keeps its own choice.
+  offersTypedCode: z.boolean().optional(),
   // A chapter calendar other than its main requirement's; null for that
   // one. Left out when changing an event, it stays where it is.
   calendarId: z.uuid().nullable().optional(),
@@ -589,7 +593,7 @@ function columns(
   timeZone: string,
   input: Core,
   organiserId: string,
-  saved: CheckInChoice | null = null,
+  saved: (CheckInChoice & { offersTypedCode: boolean }) | null = null,
 ) {
   const at = (wall: string | null) =>
     wall === null ? null : fromWallClock(wall, timeZone);
@@ -625,6 +629,10 @@ function columns(
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
     ...checkIn,
+    offersTypedCode:
+      input.offersTypedCode ??
+      saved?.offersTypedCode ??
+      onlineOnly(input.locations),
     updatedAt: now(),
   };
 }
@@ -963,6 +971,7 @@ export const updateEvent = withCheckedLinks(
         checkIn:
           submitted.checkInOpens !== event.checkInOpens ||
           submitted.checkInCloses !== event.checkInCloses,
+        typedCode: submitted.offersTypedCode !== event.offersTypedCode,
       };
       const anyChange =
         Object.values(changed).some(Boolean) || changedKinds.length > 0;
@@ -1007,6 +1016,9 @@ export const updateEvent = withCheckedLinks(
           ...(changed.checkIn && {
             checkInOpens: submitted.checkInOpens,
             checkInCloses: submitted.checkInCloses,
+          }),
+          ...(changed.typedCode && {
+            offersTypedCode: submitted.offersTypedCode,
           }),
         };
         const perDate =
