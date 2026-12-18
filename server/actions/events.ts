@@ -664,7 +664,9 @@ async function pickedCalendar(
   const [calendar] = await tx
     .select({ id: calendars.id, requirementId: calendars.requirementId })
     .from(calendars)
-    .where(eq(calendars.id, calendarId));
+    .where(
+      and(eq(calendars.id, calendarId), isNull(calendars.subscribedGoogleId)),
+    );
   if (!calendar) throw new NotFound("That calendar");
   return calendar.requirementId && calendar.requirementId === mainRequirementId
     ? null

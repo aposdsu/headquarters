@@ -1564,6 +1564,8 @@ export const calendars = pgTable(
     subscribedGoogleId: text("subscribed_google_id").unique(),
     // What Google calls the subscribed calendar.
     googleName: text("google_name"),
+    // Whether anyone can open it in Google, as last seen.
+    subscribedPublic: boolean("subscribed_public").notNull().default(false),
     // Google's token for reading only what changed since the last read.
     syncToken: text("sync_token"),
     readAt: timestamp("read_at", { withTimezone: true }),

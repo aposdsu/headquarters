@@ -137,6 +137,7 @@ function createCalendar(deps: Deps): Handler {
     const { calendarId } = CalendarPayload.parse(payload);
     const calendar = await readCalendar(db, calendarId);
     if (!calendar) return; // deleted in HQ before it was made
+    if (calendar.subscribedGoogleId) return; // someone else's
     if (!calendar.googleCalendarId) {
       const { timeZone } = await getChapterSettings(db);
       await step("create", async () => {
@@ -635,7 +636,12 @@ export async function checkGoogleCalendars(
   const unmade = await db
     .select({ id: calendars.id })
     .from(calendars)
-    .where(isNull(calendars.googleCalendarId));
+    .where(
+      and(
+        isNull(calendars.googleCalendarId),
+        isNull(calendars.subscribedGoogleId),
+      ),
+    );
   for (const { id } of unmade) {
     await queueCalendarCreate(db, id, today);
     result.queued++;

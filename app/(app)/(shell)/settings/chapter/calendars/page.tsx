@@ -3,6 +3,7 @@ import { Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
+import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { AudienceRow } from "@/server/audience";
@@ -14,6 +15,13 @@ import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { listRequirements } from "@/server/requirements";
+import { isOn } from "@/server/features/check";
+import { listSubscribedCalendars } from "@/server/subscribed-calendars";
+import { loadCalendarAudiences, whoCanSeeCalendar } from "@/server/calendars";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
+import { now } from "@/server/clock";
+import { timeAgo } from "@/lib/time-ago";
 import { NoPermission } from "../../frame";
 
 // Settings › Chapter › Calendars: every calendar the chapter has, the
@@ -146,7 +154,16 @@ export default async function CalendarsPage() {
     (await listRequirements(db)).map((r, i) => [r.id, i] as const),
   );
   const own = all.filter((c) => !c.requirementId);
-  const rows = own.flatMap((c) =>
+  // Null while subscribed calendars are switched off for this member.
+  const theirs = (await isOn(db, "subscribed-calendars", access))
+    ? await listSubscribedCalendars(db)
+    : null;
+  const audiences = theirs?.length ? await loadCalendarAudiences(db) : null;
+  const subscribed = (theirs ?? []).map((c) => ({
+    ...c,
+    audience: whoCanSeeCalendar(audiences!, c.id),
+  }));
+  const rows = [...own, ...subscribed].flatMap((c) =>
     c.audience === "everyone" ? [] : c.audience,
   );
   const named = await audienceNames(db, rows);
@@ -155,7 +172,7 @@ export default async function CalendarsPage() {
     .from(groups)
     .where(and(eq(groups.isExecutiveBoard, true), isNull(groups.deletedAt)));
 
-  const whoCanSee = (c: CalendarSummary) => {
+  const whoCanSee = (c: Pick<CalendarSummary, "audience">) => {
     if (c.audience === "everyone") return "Everyone in the chapter";
     if (c.audience.length === 1 && c.audience[0]!.groupId === board?.id)
       return "Executive board";
@@ -182,6 +199,17 @@ export default async function CalendarsPage() {
     >
       <Plus aria-hidden />
       New calendar
+    </Link>
+  );
+
+  const { timeZone } = await getChapterSettings(db);
+  const addTheirs = (size: "small" | "bar", className?: string) => (
+    <Link
+      href={`${LIST}/subscribe`}
+      className={buttonClass("default", size, className)}
+    >
+      <Plus aria-hidden />
+      Add subscribed calendar
     </Link>
   );
 
@@ -236,6 +264,73 @@ export default async function CalendarsPage() {
           </Box>
           <div className="mt-2 md:hidden">{add("bar", "w-full")}</div>
         </div>
+        {theirs && (
+          <div>
+            <Box
+              id="subscribed-calendars"
+              title="Subscribed calendars"
+              count={subscribed.length}
+              add={addTheirs("small")}
+            >
+              {subscribed.length === 0 ? (
+                <li className="px-4 py-3 text-fg-muted">
+                  No subscribed calendars. Add one another chapter shares with
+                  you.
+                </li>
+              ) : (
+                subscribed.map((c) => (
+                  <li
+                    key={c.id}
+                    className="border-border-muted not-first:border-t"
+                  >
+                    <Link
+                      href={`${LIST}/subscribed/${c.id}`}
+                      className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-control-hover lg:min-h-11"
+                    >
+                      <span
+                        aria-hidden
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: `var(--cal-${c.color})` }}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className={TYPE.itemTitle}>{c.name}</span>
+                          {c.readFailedAt && (
+                            // On its own background: the attention color is too faint
+                            // on a hovered row.
+                            <StatusLabel
+                              variant="attention"
+                              className="bg-canvas"
+                            >
+                              Can&apos;t read
+                            </StatusLabel>
+                          )}
+                        </span>
+                        <span className={cn("block text-fg-muted", TYPE.small)}>
+                          {c.googleName ?? c.name} in Google · {whoCanSee(c)}
+                          {c.readAt ? (
+                            c.readFailedAt ? (
+                              ` · Last read ${formatChapterTime(c.readAt, timeZone, "EEE, MMM d")}`
+                            ) : (
+                              ` · Updated ${timeAgo(c.readAt, now())}`
+                            )
+                          ) : c.readFailedAt ? (
+                            <span className="text-attention-subtle-fg">
+                              {" · Never read"}
+                            </span>
+                          ) : (
+                            " · Not read yet"
+                          )}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))
+              )}
+            </Box>
+            <div className="mt-2 md:hidden">{addTheirs("bar", "w-full")}</div>
+          </div>
+        )}
       </div>
     </div>
   );

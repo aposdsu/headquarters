@@ -9,7 +9,9 @@
 //   POST /revoke                       revokes a refresh token
 //   GET  /v1/userinfo, /oauth2/v3/userinfo   the signed-in account's email and name
 //   GET  /calendar/v3/users/me/calendarList
-//   GET  /calendar/v3/calendars/{id}/events
+//   GET  /calendar/v3/calendars/{id}/events   with the calendar's name (`summary`),
+//        `timeZone` and a `nextSyncToken` (a read with a syncToken finds nothing
+//        new); 404 for a calendar the account can't see
 //   POST /calendar/v3/calendars/{id}/events   adds the event the caller sent (id, summary,
 //        description, start, end, iCalUID) to that calendar; 409 for an id already there
 //   PUT, PATCH, DELETE .../events/{eventId}   change or remove it; 404 when it isn't there
@@ -90,6 +92,7 @@ type Event = {
   id?: string;
   description?: string;
   iCalUID?: string;
+  location?: string;
 };
 type Calendar = { id: string; name: string; events: Event[] };
 type Account = {
@@ -699,11 +702,17 @@ createServer(async (req, res) => {
         const field = (v: string) =>
           v.length === 10 ? { date: v } : { dateTime: v };
         return send(res, 200, {
-          items: calendar.events
+          summary: calendar.name,
+          timeZone: "America/Los_Angeles",
+          nextSyncToken: `sync-${calendar.id}`,
+          items: (url.searchParams.has("syncToken") ? [] : calendar.events)
             .filter((e) => Date.parse(e.start) < max && Date.parse(e.end) > min)
             .map((e, i) => ({
               id: e.id ?? `${calendar.id}-${i}`,
+              status: "confirmed",
               summary: e.title,
+              location: e.location,
+              htmlLink: `https://www.google.com/calendar/event?eid=${i}`,
               description: e.description,
               iCalUID: e.iCalUID,
               start: field(e.start),
