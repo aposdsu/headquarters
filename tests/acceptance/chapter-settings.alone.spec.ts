@@ -200,6 +200,7 @@ test("Confirm changing who sees every budget lists those losing it first, and sa
   restore = await setPositions(treasurer.id, chief.id);
   await signIn(context, SEEDED.admin);
   await page.goto(ADDRESS);
+  await expect(select(page, "Treasurer")).toBeVisible();
 
   await select(page, "Treasurer").selectOption(nextTreasurer.id);
   await save(page);
@@ -304,6 +305,7 @@ test("Confirm once setup is finished, the setup step's Save asks before changing
   restore = await setPositions(treasurer.id, null);
   await signIn(context, SEEDED.admin);
   await page.goto("/setup/leaders");
+  await expect(select(page, "President")).toBeVisible();
 
   await select(page, "President").selectOption(chief.id);
   await press(page.getByRole("button", { name: "Save", exact: true }));
