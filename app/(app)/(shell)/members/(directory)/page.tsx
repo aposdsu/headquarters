@@ -6,8 +6,8 @@ import { requireFeature } from "@/server/features/page";
 import { loadMemberFamilies } from "@/server/family-tree";
 import { loadRoster } from "@/server/members/roster";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
-import { MembersDirectory } from "./directory";
-import { VIEW_COOKIE } from "./view-cookie";
+import { MembersDirectory } from "../directory";
+import { VIEW_COOKIE } from "../view-cookie";
 
 // Members: the chapter's directory, a tab per status this term. Everyone's on
 // one page; search, tabs, the view and paging happen in the browser, since a
