@@ -548,7 +548,7 @@
       : closed ? '<p class="measure">Write a paragraph about the service project that meant the most to you this term.</p>'
       : '<p class="measure">Read the chapter bylaws before the pledge retreat. They’re in <a href="#" data-go="files">Shared files</a>, under Chapter documents. Bring one question to the retreat.</p>';
     var note = '';
-    if (kind === 'auto') note = '<div>' + U.flash('info', 'This ticks itself off when the Treasurer records your dues in full or changes them to $0.00.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
+    if (kind === 'auto') note = '<div>' + U.flash('info', 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
     if (done && kind !== 'auto') note = '<p class="t-small muted" style="margin-top:16px">You marked it done on Wed, Mar 10.</p>';
     if (closed) note = '<p class="t-small muted" style="margin-top:16px">This task closed on Fri, May 14, so it can’t be changed.</p>';
     var green = null;
