@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { StatusLabel } from "@/components/ui/status-label";
-import { ACCOUNT_STEPS, type HandOver } from "@/server/transitions";
+import { ACCOUNT_STEPS, type Transition } from "@/server/transitions";
 import { Box } from "../../../parts";
-import { completeWords, sideLine } from "../../../../tasks/[id]/hand-over";
-import { CompleteForThem } from "../../../../tasks/[id]/hand-over-parts";
+import { completeWords, sideLine } from "../../../../tasks/[id]/transition";
+import { CompleteForThem } from "../../../../tasks/[id]/transition-parts";
 
-// A position's hand-over to next term, on its page: where it stands, a link
+// A position's transition to next term, on its page: where it stands, a link
 // to its task, and "Complete it for them" for admins and the executive board.
 
 const LABEL = {
@@ -16,12 +16,12 @@ const LABEL = {
   closed: { variant: "done", text: "Closed" },
 } as const;
 
-export function HandOverBox({
-  handOver: h,
+export function TransitionBox({
+  transition: h,
   canComplete,
   timeZone,
 }: {
-  handOver: HandOver;
+  transition: Transition;
   canComplete: boolean;
   timeZone: string;
 }) {

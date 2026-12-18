@@ -12,7 +12,7 @@ import {
 import { reachedMembers } from "../audience.ts";
 import { currentTerm } from "../requirements.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { handOversOn } from "../transitions.ts";
+import { transitionsOn } from "../transitions.ts";
 import {
   closesOn,
   isTaskFor,
@@ -32,8 +32,8 @@ import {
 
 // Tasks officers set for members, and members ticking them off. Only people
 // with "Create tasks" make, change or delete them; a member ticks off their
-// own, until the task closes. A hand-over's task belongs to its position, so
-// it's changed only through the hand-over's own actions.
+// own, until the task closes. A transition's task belongs to its position, so
+// it's changed only through the transition's own actions.
 
 const FEATURE = "tasks" as const;
 
@@ -288,7 +288,7 @@ export const viewOwnTasks = defineRead({
     return term
       ? listOwnTasks(db, actor.memberId, {
           termId: term.id,
-          handOvers: await handOversOn(db, actor.memberId),
+          transitions: await transitionsOn(db, actor.memberId),
         })
       : { todo: [], done: [], closed: [] };
   },

@@ -81,7 +81,7 @@ export type Access = {
  * Reads a member's access for today (in the chapter's time zone). The term
  * whose dates include today decides everything, not the term marked current:
  * a position counts from its term's first day to its last, unless its
- * hand-over to next term finished sooner: from then on it counts for next
+ * transition to next term finished sooner: from then on it counts for next
  * term's holders instead (someone holding it in both keeps it). Every grant,
  * whatever it's given to, counts only during its term. Between terms only
  * admins have permissions. Grants that need approval aren't used yet.
@@ -95,7 +95,7 @@ export async function loadAccess(
 ): Promise<Access> {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
-  // The position's finished hand-over from this holding's term, or into it
+  // The position's finished transition from this holding's term, or into it
   // from today's term.
   const fromTerms = alias(terms, "from_terms");
   const handedOver = (side: "from" | "to") =>

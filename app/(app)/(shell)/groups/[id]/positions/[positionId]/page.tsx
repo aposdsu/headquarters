@@ -22,7 +22,7 @@ import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listGrants, listRoles } from "@/server/roles";
 import { listTerms, termForToday } from "@/server/terms";
-import { loadHandOver } from "@/server/transitions";
+import { loadTransition } from "@/server/transitions";
 import { Page } from "../../../../../_shell/page-frame";
 import { grantLine } from "../../../../permissions/parts";
 import { NoPermission } from "../../../../settings/frame";
@@ -33,11 +33,11 @@ import {
   PositionAccount,
   RenamePosition,
 } from "./position-parts";
-import { HandOverBox } from "./hand-over-box";
+import { TransitionBox } from "./transition-box";
 import { PositionPermissions } from "./position-permissions";
 
 // A position's page: who holds it this term and next, its own Google
-// account, its hand-over to next term (once transitions are switched on),
+// account, its transition to next term (once transitions are switched on),
 // what it can do (the roles that reach it and its overrides, once roles and
 // grants are switched on), and its actions. Its holders see it read only.
 export const instant = false;
@@ -79,7 +79,7 @@ export default async function PositionPage({ params }: Props) {
   const holds = [...position.holderIds, ...nextIds].includes(access.memberId);
   if (!manage && !holds) return denied;
 
-  const [rolesOn, handOversOn] = await Promise.all([
+  const [rolesOn, transitionsOn] = await Promise.all([
     isOn(db, "roles-and-grants", access),
     isOn(db, "transitions", access),
   ]);
@@ -110,9 +110,9 @@ export default async function PositionPage({ params }: Props) {
     rolesOn && term ? listGrants(db, term.id) : [],
     rolesOn ? listRoles(db) : [],
   ]);
-  const handOver =
-    handOversOn && next
-      ? await loadHandOver(db, { positionId: position.id, toTermId: next.id })
+  const transition =
+    transitionsOn && next
+      ? await loadTransition(db, { positionId: position.id, toTermId: next.id })
       : null;
   // The grants that reach the position: its own, and its group's.
   const reaching = termGrants.filter(
@@ -187,10 +187,10 @@ export default async function PositionPage({ params }: Props) {
                 positionName={position.name}
                 term={{ id: next.id, name: next.name }}
                 aside={`From ${day(next.startsOn)}`}
-                // Without hand-overs, positions follow the terms' dates.
+                // Without transitions, positions follow the terms' dates.
                 note={
                   term &&
-                  (handOversOn
+                  (transitionsOn
                     ? `They get the position's permissions when the hand-over is done, or on ${day(next.startsOn)}.`
                     : `They get the position's permissions on ${day(next.startsOn)}. ${term.name} holders keep theirs until ${day(term.endsOn)}.`)
                 }
@@ -222,9 +222,9 @@ export default async function PositionPage({ params }: Props) {
                 </Box>
               )
             )}
-            {handOver && (
-              <HandOverBox
-                handOver={handOver}
+            {transition && (
+              <TransitionBox
+                transition={transition}
                 canComplete={access.isAdmin || access.onExecutiveBoard}
                 timeZone={settings.timeZone}
               />

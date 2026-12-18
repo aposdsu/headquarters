@@ -9,7 +9,7 @@ import type { MemberName } from "@/server/members/name";
 import {
   ACCOUNT_STEPS,
   type AccountStep,
-  type HandOver,
+  type Transition,
   type Side,
 } from "@/server/transitions";
 import { Box, DetailGrid } from "../../groups/parts";
@@ -18,9 +18,9 @@ import {
   CompleteForThem,
   TickOff,
   type StepRow,
-} from "./hand-over-parts";
+} from "./transition-parts";
 
-// The hand-over task: a position's handover from this term's holders to
+// The transition task: a position moving from this term's holders to
 // next term's. The incoming holders take over the position's own account
 // first, then one holder from each side ticks it off; admins and the
 // executive board can complete it for them.
@@ -55,7 +55,7 @@ const namesOf = (people: MemberName[]) => people.map((p) => p.name);
 const day = (date: string) => format(parseISO(date), "MMM d");
 
 /** "Hand-over done. Grace Liu has Treasurer's permissions now. Maya Chen's have ended." */
-export function doneLine(h: HandOver): string {
+export function doneLine(h: Transition): string {
   const incoming = namesOf(h.people.incoming);
   const ended = h.people.outgoing.map((p) => `${p.name}'s`);
   return [
@@ -66,8 +66,8 @@ export function doneLine(h: HandOver): string {
     .join(" ");
 }
 
-/** The confirmation for completing a hand-over without the side that hasn't ticked. */
-export function completeWords(h: HandOver) {
+/** The confirmation for completing a transition without the side that hasn't ticked. */
+export function completeWords(h: Transition) {
   const without = h.steps.outgoing ? h.people.incoming : h.outgoingSide;
   const outgoing = namesOf(h.people.outgoing);
   const incoming = namesOf(h.people.incoming);
@@ -86,12 +86,12 @@ export function completeWords(h: HandOver) {
   };
 }
 
-const accountStepsLeft = (h: HandOver) =>
+const accountStepsLeft = (h: Transition) =>
   ACCOUNT_STEPS.filter((s) => !h.steps[s]).length;
 
 /** Where a side stands: "Waiting for Maya Chen" or "Ticked off by Maya Chen, Mar 21". */
 export function sideLine(
-  h: HandOver,
+  h: Transition,
   side: Side,
   timeZone: string,
 ): { done: boolean; text: string } {
@@ -107,13 +107,13 @@ export function sideLine(
   return { done: false, text: `Waiting for ${orList(namesOf(waiting))}` };
 }
 
-export function HandOverTask({
-  handOver: h,
+export function TransitionTask({
+  transition: h,
   memberId,
   canComplete,
   timeZone,
 }: {
-  handOver: HandOver;
+  transition: Transition;
   memberId: string;
   /** Admins and the executive board. */
   canComplete: boolean;

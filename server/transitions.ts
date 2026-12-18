@@ -17,7 +17,7 @@ import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { taskAudience, taskToday } from "./tasks.ts";
 
-// Transitions: a position's hand-over from one term's holders to the next.
+// Transitions: a position passing from one term's holders to the next.
 // Giving next term's holders a position that has holders now starts one, as a
 // task on both terms' holders' lists. Once one outgoing and one incoming
 // holder have ticked it off, or an admin or the executive board completes it
@@ -25,7 +25,7 @@ import { taskAudience, taskToday } from "./tasks.ts";
 // and takes it from the outgoing ones. A position with its own Google account
 // has four account steps the incoming holders do first.
 
-/** The position account steps, in the order the hand-over task lists them. */
+/** The position account steps, in the order the transition task lists them. */
 export const ACCOUNT_STEPS = [
   "backup-phone",
   "backup-email",
@@ -39,7 +39,7 @@ type Step = AccountStep | Side;
 type TermDates = { id: string; name: string; startsOn: string; endsOn: string };
 
 /** The term whose dates include today and the one after it, when both exist. */
-export async function handOverTerms(
+export async function transitionTerms(
   db: Database,
 ): Promise<{ from: TermDates; to: TermDates } | null> {
   const [today, all] = await Promise.all([
@@ -62,7 +62,7 @@ export async function handOverTerms(
 }
 
 /**
- * Who's in a hand-over: outgoing holders hold the position only in its first
+ * Who's in a transition: outgoing holders hold the position only in its first
  * term, incoming only in the next, and staying in both.
  */
 export type People = {
@@ -107,17 +107,17 @@ async function peopleIn(
 export const outgoingSide = (p: People) =>
   p.outgoing.length ? p.outgoing : p.staying;
 
-/** Which side of a hand-over this member ticks off, if either. */
+/** Which side of a transition this member ticks off, if either. */
 export function sideOf(people: People, memberId: string): Side | null {
   if (people.incoming.includes(memberId)) return "incoming";
   return outgoingSide(people).includes(memberId) ? "outgoing" : null;
 }
 
 /**
- * Whether hand-overs are on for this member. The member's access is read only
+ * Whether transitions are on for this member. The member's access is read only
  * when the switch is on for some people.
  */
-export async function handOversOn(
+export async function transitionsOn(
   db: Database,
   memberId: string,
 ): Promise<boolean> {
@@ -126,18 +126,18 @@ export async function handOversOn(
 }
 
 /**
- * Keeps a position's hand-over in step with its holders after they change
+ * Keeps a position's transition in step with its holders after they change
  * this term or next. It starts once next term has holders who don't hold the
  * position now and it has holders now, and its task is on both terms'
  * holders' lists. One that hasn't finished goes when either side is left
  * empty; a finished one stays as it is. True while an unfinished one exists.
  */
-export async function syncHandOver(
+export async function syncTransition(
   tx: Database,
   position: { id: string; name: string },
   termId: string,
 ): Promise<boolean> {
-  const pair = await handOverTerms(tx);
+  const pair = await transitionTerms(tx);
   if (!pair || (termId !== pair.from.id && termId !== pair.to.id)) {
     return false;
   }
@@ -191,7 +191,7 @@ export async function syncHandOver(
   return true;
 }
 
-/** A hand-over row with what deciding on it needs. */
+/** A transition row with what deciding on it needs. */
 type Row = {
   id: string;
   taskId: string;
@@ -219,10 +219,10 @@ const rowColumns = {
 };
 
 /**
- * A hand-over for changing it, locked until the change commits so two ticks
+ * A transition for changing it, locked until the change commits so two ticks
  * at once can't both miss each other. Null when there's none.
  */
-export async function lockHandOver(
+export async function lockTransition(
   tx: Database,
   transitionId: string,
 ): Promise<(Row & { endsOn: string; people: People; done: Set<Step> }) | null> {
@@ -265,13 +265,13 @@ export const stepsLeft = (accountEmail: string | null, done: Set<Step>) =>
   accountEmail !== null && ACCOUNT_STEPS.some((s) => !done.has(s));
 
 /**
- * Finishes a hand-over now: from this moment the permission check moves the
+ * Finishes a transition now: from this moment the permission check moves the
  * position to the incoming holders, and its task is done for everyone in it.
  * False when it had already finished.
  */
-export async function finishHandOver(
+export async function finishTransition(
   tx: Database,
-  handOver: { id: string; taskId: string },
+  transition: { id: string; taskId: string },
   memberId: string,
 ): Promise<boolean> {
   const at = now();
@@ -280,19 +280,19 @@ export async function finishHandOver(
     .set({ completedAt: at, completedByMemberId: memberId })
     .where(
       and(
-        eq(positionTransitions.id, handOver.id),
+        eq(positionTransitions.id, transition.id),
         isNull(positionTransitions.completedAt),
       ),
     )
     .returning({ id: positionTransitions.id });
   if (finished.length === 0) return false;
-  const everyone = await taskAudience(tx, handOver.taskId);
+  const everyone = await taskAudience(tx, transition.taskId);
   if (everyone.length) {
     await tx
       .insert(taskCompletions)
       .values(
         everyone.map((id) => ({
-          taskId: handOver.taskId,
+          taskId: transition.taskId,
           memberId: id,
           doneAt: at,
         })),
@@ -305,10 +305,10 @@ export async function finishHandOver(
 /** Done in the last 7 days before the term's last day reads as due soon. */
 const DUE_SOON_DAYS = 7;
 
-export type HandOverState =
+export type TransitionState =
   "not-started" | "in-progress" | "due-soon" | "done" | "closed";
 
-export type HandOver = {
+export type Transition = {
   id: string;
   taskId: string;
   position: {
@@ -330,14 +330,14 @@ export type HandOver = {
   steps: Partial<Record<Step, { by: MemberName | null; at: Date }>>;
   completedAt: Date | null;
   completedBy: MemberName | null;
-  state: HandOverState;
+  state: TransitionState;
 };
 
-/** A hand-over as its task and its position's page show it, or null. */
-export async function loadHandOver(
+/** A transition as its task and its position's page show it, or null. */
+export async function loadTransition(
   db: Database,
   where: { taskId: string } | { positionId: string; toTermId: string },
-): Promise<HandOver | null> {
+): Promise<Transition | null> {
   const [row] = await db
     .select(rowColumns)
     .from(positionTransitions)
@@ -379,7 +379,7 @@ export async function loadHandOver(
       .flatMap((id) => names.get(id) ?? [])
       .sort((a, b) => a.name.localeCompare(b.name));
   const soon = format(addDays(parseISO(today), DUE_SOON_DAYS), "yyyy-MM-dd");
-  const state: HandOverState = row.completedAt
+  const state: TransitionState = row.completedAt
     ? "done"
     : today > from.endsOn
       ? "closed"

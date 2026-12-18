@@ -13,7 +13,7 @@ import type { ActionResult } from "@/server/actions/define";
 import { actionBar, actionBarButton, sideButton } from "../../groups/parts";
 import { completeForThem, markStep, tickOff } from "../actions";
 
-// The hand-over task's controls: the incoming holders' account steps, each
+// The transition task's controls: the incoming holders' account steps, each
 // side's "Tick off my part", and "Complete it for them" for admins and the
 // executive board.
 
@@ -140,7 +140,7 @@ export function CompleteForThem({
   invisible = true,
 }: {
   transitionId: string;
-  /** "Complete the hand-over without Maya Chen?" */
+  /** "Complete the transition without Maya Chen?" */
   title: string;
   description: string;
   /** The attention flash while the account steps aren't all done. */

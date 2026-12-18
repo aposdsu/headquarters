@@ -95,7 +95,7 @@ export function Holders({
           (id) => members.find((m) => m.id === id)?.name ?? [],
         );
         toast.success(
-          result.data.handOver
+          result.data.transition
             ? `Added ${new Intl.ListFormat("en").format(added)}. The hand-over task is on both terms' holders' task lists.`
             : // Placeholder copy, not yet worded by the designer.
               "Added.",

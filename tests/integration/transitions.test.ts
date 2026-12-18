@@ -6,7 +6,7 @@ import {
   setPositionHolders,
 } from "@/server/actions/groups.ts";
 import { markTaskDone, updateTask } from "@/server/actions/tasks.ts";
-import { tickOffHandOver } from "@/server/actions/transitions.ts";
+import { tickOffTransition } from "@/server/actions/transitions.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   featureSwitches,
@@ -27,7 +27,7 @@ import { whoCanChangePermissions } from "@/server/permissions/last-admin.ts";
 import { listOwnTasks } from "@/server/tasks.ts";
 import { createTestDb } from "../support/db.ts";
 
-// A position's hand-over around the edges the acceptance tests leave: the
+// A position's transition around the edges the acceptance tests leave: the
 // last person who can change permissions handing over, holders changing after
 // it starts, a position whose holders all stay on, and the task actions every
 // other task uses.
@@ -125,18 +125,18 @@ async function start(memberIds = [ids.grace]) {
 }
 
 it("lets the only person who can change permissions hand the position over", async () => {
-  const handOver = await start();
-  const input = { transitionId: handOver.id };
-  expect((await tickOffHandOver(t.db, as(ids.maya), input)).ok).toBe(true);
-  expect((await tickOffHandOver(t.db, as(ids.grace), input)).ok).toBe(true);
+  const transition = await start();
+  const input = { transitionId: transition.id };
+  expect((await tickOffTransition(t.db, as(ids.maya), input)).ok).toBe(true);
+  expect((await tickOffTransition(t.db, as(ids.grace), input)).ok).toBe(true);
 
   const [done] = await t.db.select().from(positionTransitions);
   expect(done.completedAt).not.toBeNull();
   expect([...(await whoCanChangePermissions(t.db))]).toEqual([ids.grace]);
 });
 
-it("drops an unfinished hand-over when its incoming holders are removed", async () => {
-  const handOver = await start();
+it("drops an unfinished transition when its incoming holders are removed", async () => {
+  const transition = await start();
   const removed = await removeHolder(t.db, as(ids.maya), {
     positionId: ids.position,
     termId: ids.next,
@@ -145,7 +145,7 @@ it("drops an unfinished hand-over when its incoming holders are removed", async 
   expect(removed.ok).toBe(true);
   expect(await t.db.select().from(positionTransitions)).toEqual([]);
   expect(
-    await t.db.select().from(tasks).where(eq(tasks.id, handOver.taskId)),
+    await t.db.select().from(tasks).where(eq(tasks.id, transition.taskId)),
   ).toEqual([]);
 });
 
@@ -166,9 +166,9 @@ it("lets a holder who stays on tick off the outgoing side when nobody else is le
   await t.db
     .insert(positionHolders)
     .values({ positionId: ids.position, memberId: ids.maya, termId: ids.next });
-  const handOver = await start();
-  const ticked = await tickOffHandOver(t.db, as(ids.maya), {
-    transitionId: handOver.id,
+  const transition = await start();
+  const ticked = await tickOffTransition(t.db, as(ids.maya), {
+    transitionId: transition.id,
   });
   expect(ticked.ok).toBe(true);
   const steps = await t.db.select().from(positionTransitionSteps);
@@ -177,9 +177,9 @@ it("lets a holder who stays on tick off the outgoing side when nobody else is le
   ]);
 });
 
-it("keeps the task actions every other task uses off a hand-over's task", async () => {
-  const handOver = await start();
-  const id = handOver.taskId;
+it("keeps the task actions every other task uses off a transition's task", async () => {
+  const transition = await start();
+  const id = transition.taskId;
   const [role] = await t.db
     .select()
     .from(roles)
@@ -203,8 +203,8 @@ it("keeps the task actions every other task uses off a hand-over's task", async 
   expect(task.title).toBe("Hand over President");
 
   const lists = await Promise.all(
-    [false, true].map((handOvers) =>
-      listOwnTasks(t.db, ids.grace, { termId: ids.now, handOvers }),
+    [false, true].map((transitions) =>
+      listOwnTasks(t.db, ids.grace, { termId: ids.now, transitions }),
     ),
   );
   expect(lists.map((l) => l.todo.map((x) => x.title))).toEqual([

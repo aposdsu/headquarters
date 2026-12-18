@@ -74,7 +74,7 @@ export async function holdersOf(
           eq(positionOverrides.effect, "add"),
         ),
       ),
-    // Next term's holders of a position whose hand-over from today's term
+    // Next term's holders of a position whose transition from today's term
     // has finished hold it today, beyond the term's own holders below.
     db
       .select({ memberId: positionHolders.memberId })

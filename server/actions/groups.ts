@@ -15,7 +15,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
-import { handOversOn, syncHandOver } from "../transitions.ts";
+import { transitionsOn, syncTransition } from "../transitions.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // Groups and positions: the chapter's groups, the positions in each, who
@@ -24,7 +24,7 @@ import { defineAction, InvalidInput, NotFound } from "./define.ts";
 // so the inputs refuse any field they don't name. Deleting only marks a group
 // or position deleted, so past terms keep their records; what was given to it
 // (grants, overrides, feature switches) goes. Changing who holds a position
-// this term or next keeps its hand-over between them in step.
+// this term or next keeps its transition between them in step.
 
 const PERMISSION = "manage-groups-and-positions";
 const FEATURE = "groups-and-positions";
@@ -475,8 +475,8 @@ export const setPositionHolders = defineAction({
     if (rows.length) {
       await tx.insert(positionHolders).values(rows).onConflictDoNothing();
     }
-    if (await handOversOn(tx, actor.memberId)) {
-      for (const position of live) await syncHandOver(tx, position, term.id);
+    if (await transitionsOn(tx, actor.memberId)) {
+      for (const position of live) await syncTransition(tx, position, term.id);
     }
     return term;
   },
@@ -526,11 +526,11 @@ export const addHolders = defineAction({
         })),
       )
       .onConflictDoNothing();
-    // Whether the ones added are in a hand-over, for the page to say so.
-    const handOver =
-      (await handOversOn(tx, actor.memberId)) &&
-      (await syncHandOver(tx, position, term.id));
-    return { ...position, handOver };
+    // Whether the ones added are in a transition, for the page to say so.
+    const transition =
+      (await transitionsOn(tx, actor.memberId)) &&
+      (await syncTransition(tx, position, term.id));
+    return { ...position, transition };
   },
   audit: (_input, position) =>
     audit("Added holders to a position", "position", position),
@@ -557,8 +557,8 @@ export const removeHolder = defineAction({
         ),
       )
       .returning({ memberId: positionHolders.memberId });
-    if (gone.length && (await handOversOn(tx, actor.memberId))) {
-      await syncHandOver(tx, position, input.termId);
+    if (gone.length && (await transitionsOn(tx, actor.memberId))) {
+      await syncTransition(tx, position, input.termId);
     }
     return { ...position, removed: gone.length > 0 };
   },

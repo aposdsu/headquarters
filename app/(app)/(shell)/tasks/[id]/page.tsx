@@ -19,18 +19,18 @@ import {
   taskState,
   taskToday,
 } from "@/server/tasks";
-import { loadHandOver } from "@/server/transitions";
+import { loadTransition } from "@/server/transitions";
 import { Page } from "../../../_shell/page-frame";
 import { DetailGrid, sideButton } from "../../groups/parts";
 import { STATE_LABEL, taskDay } from "../state-label";
 import { doneDay } from "../words";
-import { HandOverTask } from "./hand-over";
+import { TransitionTask } from "./transition";
 import { MarkDone } from "./mark-done";
 import { NeedsJavaScript } from "../needs-javascript";
 
 // A task: what to do and by when, and for the member it's for, marking it
 // done. Officers who manage tasks also reach Who's done and Edit task. A
-// position's hand-over task has its own body, for the people in it and those
+// position's transition task has its own body, for the people in it and those
 // who can complete it for them.
 export const instant = false;
 
@@ -46,22 +46,22 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   const task = await getTask(db, id);
   if (!task) notFound();
   if (task.how === "transition") {
-    const [on, handOver, forMe, { timeZone }] = await Promise.all([
+    const [on, transition, forMe, { timeZone }] = await Promise.all([
       isOn(db, "transitions", access),
-      loadHandOver(db, { taskId: task.id }),
+      loadTransition(db, { taskId: task.id }),
       isTaskFor(db, task.id, actor.memberId),
       getChapterSettings(db),
     ]);
     const canComplete = access.isAdmin || access.onExecutiveBoard;
-    if (!on || !handOver) notFound();
+    if (!on || !transition) notFound();
     if (!forMe && !canComplete && !can(access, "manage-groups-and-positions")) {
       notFound();
     }
     return (
       <Page title={task.title} width="list">
         <NeedsJavaScript />
-        <HandOverTask
-          handOver={handOver}
+        <TransitionTask
+          transition={transition}
           memberId={actor.memberId}
           canComplete={canComplete}
           timeZone={timeZone}

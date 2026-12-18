@@ -12,9 +12,9 @@ import {
   updateTask,
 } from "@/server/actions/tasks";
 import {
-  completeHandOver,
-  markHandOverStep,
-  tickOffHandOver,
+  completeTransition,
+  markTransitionStep,
+  tickOffTransition,
 } from "@/server/actions/transitions";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
@@ -63,7 +63,7 @@ export async function describeChange(input: unknown) {
 }
 
 export async function markStep(input: unknown) {
-  const result = await markHandOverStep(
+  const result = await markTransitionStep(
     getDb(),
     await getRequestActor(),
     input,
@@ -73,13 +73,17 @@ export async function markStep(input: unknown) {
 }
 
 export async function tickOff(input: unknown) {
-  const result = await tickOffHandOver(getDb(), await getRequestActor(), input);
+  const result = await tickOffTransition(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
   if (result.ok) refresh();
   return result;
 }
 
 export async function completeForThem(input: unknown) {
-  const result = await completeHandOver(
+  const result = await completeTransition(
     getDb(),
     await getRequestActor(),
     input,

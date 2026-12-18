@@ -139,13 +139,13 @@ export type OwnTask = {
 /**
  * A member's tasks in a term, in the Tasks section's three tabs. To do puts
  * overdue first, then soonest due; Done and Closed are newest first. A task
- * the member did stays in Done after it closes. Hand-overs' tasks are left
- * out unless `handOvers` is set.
+ * the member did stays in Done after it closes. Transitions' tasks are left
+ * out unless `transitions` is set.
  */
 export async function listOwnTasks(
   db: Database,
   memberId: string,
-  where: { termId: string; handOvers?: boolean },
+  where: { termId: string; transitions?: boolean },
 ): Promise<{ todo: OwnTask[]; done: OwnTask[]; closed: OwnTask[] }> {
   const [reach, today] = await Promise.all([
     rowsReaching(db, memberId, where.termId, taskAudiences),
@@ -173,7 +173,7 @@ export async function listOwnTasks(
       and(
         eq(tasks.termId, where.termId),
         reach,
-        where.handOvers ? undefined : ne(tasks.how, "transition"),
+        where.transitions ? undefined : ne(tasks.how, "transition"),
       ),
     );
   const own: OwnTask[] = rows.map((r) => {
@@ -208,7 +208,7 @@ export async function listOwnTasks(
 export type Task = {
   id: string;
   title: string;
-  /** How it's done: "transition" is a position's hand-over. */
+  /** How it's done: "transition" is a position's transition. */
   how: string;
   instructions: string;
   termId: string;
