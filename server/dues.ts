@@ -633,11 +633,8 @@ export type WhoOwesRow = {
 };
 
 /**
- * Which payments went toward each charge, in the order `charges` are paid: the
- * payments recorded for it, then the part of the payments recorded before
- * payments had a charge that was spent on what was left, oldest due first (so
- * one of those that covers two charges is under both, each with its part).
- * What's listed under a charge adds up to its `paidCents`.
+ * The payments made toward each charge, in the order `charges` are listed,
+ * oldest first. What's listed under a charge adds up to its `paidCents`.
  */
 function paymentsByCharge(a: Account): WhoOwesCharge["payments"][] {
   const oldestFirst = [...a.payments].sort(
@@ -645,29 +642,15 @@ function paymentsByCharge(a: Account): WhoOwesCharge["payments"][] {
       x.paidOn.localeCompare(y.paidOn) ||
       x.recordedAt.getTime() - y.recordedAt.getTime(),
   );
-  const queue = oldestFirst
-    .filter((p) => !p.charge)
-    .map((p) => ({ id: p.id, paidOn: p.paidOn, left: p.amountCents }));
-  let at = 0;
-  return a.charges.map((c) => {
-    const toward: WhoOwesCharge["payments"] = oldestFirst
+  return a.charges.map((c) =>
+    oldestFirst
       .filter((p) => p.charge && chargeKey(p.charge) === chargeKey(c))
       .map((p) => ({
         paymentId: p.id,
         amountCents: p.amountCents,
         paidOn: p.paidOn,
-      }));
-    const own = toward.reduce((sum, p) => sum + p.amountCents, 0);
-    for (let need = c.paidCents - own; need > 0 && queue[at];) {
-      const p = queue[at]!;
-      const part = Math.min(p.left, need);
-      toward.push({ paymentId: p.id, amountCents: part, paidOn: p.paidOn });
-      p.left -= part;
-      need -= part;
-      if (p.left === 0) at++;
-    }
-    return toward;
-  });
+      })),
+  );
 }
 
 /**
