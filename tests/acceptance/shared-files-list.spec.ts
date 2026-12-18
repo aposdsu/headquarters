@@ -125,8 +125,12 @@ test("Confirm a Drive file reads 'Google Doc · Updated <day>' and a link reads 
     await expect(canva).toContainText("Web page");
     await expect(dropbox).toContainText("PDF");
     // A link has no date of its own: a dash, said as "Not known".
-    await expect(canva.getByText("Not known")).toHaveCount(1);
-    await expect(dropbox.getByText("Not known")).toHaveCount(1);
+    for (const link of [canva, dropbox]) {
+      await expect(link).toContainText("–");
+      await expect(
+        link.getByText("Not known").or(link.getByLabel("Not known")).first(),
+      ).toBeAttached();
+    }
   }
   for (const link of [canva, dropbox])
     await expect(link, "a link has no Updated").not.toContainText("Updated");
