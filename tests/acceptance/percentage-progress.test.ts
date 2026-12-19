@@ -509,3 +509,243 @@ describe('The "so far" view setting', () => {
     expect((await getChapterSettings(w.db)).progressSoFar).toBe(true);
   });
 });
+
+// Who could join an event is the event page's rule: someone who can edit its
+// calendar (an editor of it, or Edit all calendars) sees and joins it whatever
+// its audiences say, except that an event's own "who can sign up" still has to
+// reach them; Manage calendars lets someone see every calendar but changes
+// nothing about the event's own audience. Percentage progress counts exactly
+// the events a member could join.
+describe("Percentage progress counts every event a member could join", () => {
+  type World = Awaited<ReturnType<typeof world>>;
+
+  /** A calendar for the requirement that only pledges are in. */
+  async function pledgeCalendar(w: World, name = "Meetings calendar") {
+    const calendar = await w.insert(w.s.calendars, {
+      name,
+      color: "blue",
+      requirementId: w.meetings.id,
+    });
+    await w.db
+      .insert(w.s.calendarAudiences)
+      .values({ calendarId: calendar.id, accountTypeId: w.pledge.id });
+    return calendar;
+  }
+
+  async function holder(w: World, ...permissions: string[]) {
+    const m = await w.member();
+    const role = await w.insert(w.s.roles, { name: `Role ${m.id}` });
+    for (const permission of permissions)
+      await w.db
+        .insert(w.s.rolePermissions)
+        .values({ roleId: role.id, permission });
+    await w.db
+      .insert(w.s.grants)
+      .values({ roleId: role.id, termId: w.term.id, memberId: m.id });
+    return { m, role };
+  }
+
+  /** The same figures on the screen's own row and in the percentage figures. */
+  async function counted(w: World, memberId: string) {
+    const f = await w.figures(memberId);
+    const row = await w.row(memberId);
+    expect(row.attendance.total, "the member's progress row").toBe(f.total);
+    return { total: f.total, left: f.left };
+  }
+
+  it("Confirm a member who can edit every calendar has events outside their audience counted", async () => {
+    const w = await world();
+    const { m: editor } = await holder(w, "edit-all-calendars");
+    const outsider = await w.member();
+    await w.events(2);
+    await w.events(2, { whoCanSee: w.pledge.id });
+    await w.events(1, { whoCanSee: w.pledge.id, state: "done" });
+    await w.events(1, { whoCanSee: w.pledge.id, cancelled: true });
+
+    expect(await counted(w, editor.id)).toEqual({ total: 5, left: 4 });
+    // Someone with no permission still has only the open events.
+    expect(await counted(w, outsider.id)).toEqual({ total: 2, left: 2 });
+  });
+
+  it("Confirm a member who edits an event's calendar has its events counted when the calendar or the event leaves them out", async () => {
+    const w = await world();
+    const calendar = await pledgeCalendar(w);
+    const byMember = await w.member();
+    await w.db
+      .insert(w.s.calendarEditors)
+      .values({ calendarId: calendar.id, memberId: byMember.id });
+    const { m: byRole, role } = await holder(w);
+    await w.db
+      .insert(w.s.calendarEditors)
+      .values({ calendarId: calendar.id, roleId: role.id });
+    const outsider = await w.member();
+    // Left out by the calendar, and left out by the event itself.
+    await w.events(2);
+    await w.events(1, { whoCanSee: w.pledge.id });
+
+    expect(await counted(w, byMember.id)).toEqual({ total: 3, left: 3 });
+    expect(await counted(w, byRole.id)).toEqual({ total: 3, left: 3 });
+    expect(await counted(w, outsider.id)).toEqual({ total: 0, left: 0 });
+  });
+
+  it("Confirm someone who edits an event's calendar still needs the event's own sign-up audience to reach them", async () => {
+    const w = await world();
+    const { m: editor } = await holder(w, "edit-all-calendars");
+    await w.events(2, { whoCanSignUp: w.pledge.id });
+    await w.events(1);
+    expect(await counted(w, editor.id)).toEqual({ total: 1, left: 1 });
+  });
+
+  it("Confirm Manage calendars counts events on calendars they couldn't otherwise see, but not events whose own audience leaves them out", async () => {
+    const w = await world();
+    await pledgeCalendar(w);
+    const { m: manager } = await holder(w, "manage-calendars");
+    const outsider = await w.member();
+    await w.events(2);
+    await w.events(1, { whoCanSee: w.pledge.id });
+
+    expect(await counted(w, manager.id)).toEqual({ total: 2, left: 2 });
+    expect(await counted(w, outsider.id)).toEqual({ total: 0, left: 0 });
+  });
+
+  it("Confirm an event's organiser and chairs still have the events they run counted when its calendar and audiences leave them out", async () => {
+    const w = await world();
+    await pledgeCalendar(w);
+    const shut = { whoCanSee: w.pledge.id, whoCanSignUp: w.pledge.id };
+    const organiser = await w.member();
+    const chair = await w.member();
+    const organised = await w.event(shut);
+    await w.db
+      .update(w.s.events)
+      .set({ organiserMemberId: organiser.id })
+      .where(eq(w.s.events.id, organised.id));
+    const chaired = await w.event(shut);
+    await w.db
+      .insert(w.s.eventChairs)
+      .values({ eventId: chaired.id, memberId: chair.id });
+
+    expect(await counted(w, organiser.id)).toEqual({ total: 1, left: 1 });
+    expect(await counted(w, chair.id)).toEqual({ total: 1, left: 1 });
+  });
+
+  it("Confirm a member outside an event's audience with no special permission doesn't have it counted", async () => {
+    const w = await world();
+    const calendar = await pledgeCalendar(w);
+    const other = await w.insert(w.s.calendars, {
+      name: "Socials",
+      color: "red",
+    });
+    const editsOther = await w.member();
+    await w.db
+      .insert(w.s.calendarEditors)
+      .values({ calendarId: other.id, memberId: editsOther.id });
+    const { m: unrelated } = await holder(w, "set-requirements");
+    const plain = await w.member();
+    await w.events(3);
+    await w.events(1, { whoCanSee: w.pledge.id });
+    await w.events(1, { state: "done", whoCanSee: w.pledge.id });
+
+    for (const person of [plain, editsOther, unrelated]) {
+      expect(await counted(w, person.id)).toEqual({ total: 0, left: 0 });
+    }
+    expect(calendar.id).toBeTruthy();
+  });
+});
+
+// How many queries a member's progress makes must not grow with each
+// percentage requirement or each earlier term: a requirement's events are
+// read for every requirement at once and the audiences once per term, however
+// many there are. Counted at the database driver, over the whole of
+// memberProgress, with events in every requirement and every term so no
+// shortcut for "nothing to count" hides a difference.
+describe("Percentage progress reads the database a fixed number of times", () => {
+  async function queriesFor(requirements: number, earlierTerms: number) {
+    const w = await world();
+    const reqs = [w.meetings];
+    for (let i = 1; i < requirements; i++)
+      reqs.push(await w.requirement(`Requirement ${i}`));
+
+    const windows = [{ term: w.term }];
+    for (let i = 0; i < earlierTerms; i++) {
+      const year = 2026 - i;
+      const term = await w.insert(w.s.terms, {
+        name: `Earlier ${year}`,
+        startsOn: `${year}-09-01`,
+        endsOn: `${year}-12-15`,
+        isCurrent: false,
+      });
+      await w.db.insert(w.s.memberAccountTypes).values({
+        memberId: w.me.id,
+        termId: term.id,
+        accountTypeId: w.active.id,
+      });
+      for (const r of reqs)
+        await w.db
+          .insert(w.s.requirementTerms)
+          .values({ requirementId: r.id, termId: term.id });
+      windows.push({ term });
+    }
+    let day = 0;
+    for (const { term } of windows) {
+      const year = term.startsOn.slice(0, 4);
+      for (const r of reqs) {
+        const e = await w.insert(w.s.events, {
+          title: `Counted ${++day}`,
+          startsAt: new Date(
+            `${year}-10-${String((day % 27) + 1).padStart(2, "0")}T18:00:00Z`,
+          ),
+          endsAt: new Date(
+            `${year}-10-${String((day % 27) + 1).padStart(2, "0")}T19:00:00Z`,
+          ),
+          closedAt: new Date("2027-10-01T00:00:00Z"),
+          closeApprovedAt: new Date("2027-10-01T00:00:00Z"),
+          whoCanSee: {
+            accountTypeIds: [w.active.id],
+            groupIds: [],
+            positionIds: [],
+          },
+        });
+        await w.db.insert(w.s.eventCredits).values({
+          eventId: e.id,
+          kind: "attending",
+          position: 0,
+          requirementId: r.id,
+          amount: 1,
+        });
+      }
+    }
+
+    // Count what the database driver is asked, from here on.
+    const client = w.client;
+    let count = 0;
+    for (const method of ["query", "exec"]) {
+      const original = client[method].bind(client);
+      client[method] = (...args: unknown[]) => {
+        count++;
+        return original(...args);
+      };
+    }
+    const { memberProgress } = await load("server/progress.ts");
+    const rows = await memberProgress(w.db, {
+      memberId: w.me.id,
+      termId: w.term.id,
+    });
+    expect(
+      rows.filter((r: { kind: string }) => r.kind === "percentage"),
+    ).toHaveLength(requirements);
+    expect(count, "queries made").toBeGreaterThan(0);
+    return count;
+  }
+
+  it("Confirm four percentage requirements take no more queries than one", async () => {
+    const one = await queriesFor(1, 1);
+    const four = await queriesFor(4, 1);
+    expect(four).toBeLessThanOrEqual(one);
+  });
+
+  it("Confirm three earlier terms take no more queries than one", async () => {
+    const one = await queriesFor(1, 1);
+    const three = await queriesFor(1, 3);
+    expect(three).toBeLessThanOrEqual(one);
+  });
+});
