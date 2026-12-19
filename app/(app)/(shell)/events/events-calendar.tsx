@@ -277,9 +277,9 @@ export function EventsCalendar(props: Props) {
     startPicking(() => {
       setShownShow(next);
       setCookie(SHOW_COOKIE, next);
-      router.push(href(view, date, next));
+      router.push(href(shownView, date, next));
     });
-  const go = (to: string) => router.push(href(view, to, shownShow));
+  const go = (to: string) => router.push(href(shownView, to, shownShow));
 
   const [, startSaving] = useTransition();
   const [shownCalendars, setShownCalendars] = useOptimistic(
