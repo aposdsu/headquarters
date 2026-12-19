@@ -601,6 +601,31 @@ export async function requirementProgress(
   return rows.sort((a, b) => share(a) - share(b));
 }
 
+/**
+ * How many members are behind on each requirement in a term, by requirement
+ * id: the rows of its progress table (requirementProgress) that are behind or
+ * can no longer be met. A counter-only requirement has nobody behind.
+ */
+export async function behindCounts(
+  db: Database,
+  termId: string,
+  requirementIds: readonly string[],
+): Promise<Map<string, number>> {
+  const standings = await Promise.all(
+    requirementIds.map((requirementId) =>
+      requirementProgress(db, { requirementId, termId }),
+    ),
+  );
+  return new Map(
+    requirementIds.map((id, i) => [
+      id,
+      standings[i]!.filter(
+        (s) => s.status === "behind" || s.status === "cant-meet",
+      ).length,
+    ]),
+  );
+}
+
 /** A requirement's column in the Member progress report. */
 export type ProgressReportRequirement = {
   requirementId: string;
