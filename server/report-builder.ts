@@ -199,19 +199,24 @@ async function attendedCounts(db: Database, { termId }: Period) {
     string,
     { memberId: string; requirementId: string; requirement: string; n: number }
   >();
-  // One after another: inside a transaction they share one connection.
-  for (const t of set) {
-    const attended = await tallies(
-      db,
-      t.requirementId,
+  const windows = new Map(
+    set.map((t) => [
+      t.termId,
       {
         termId: t.termId,
         start: chapterDayStart(t.startsOn, timeZone),
         end: chapterDayStart(t.endsOn, timeZone, 1),
       },
-      ids,
-    );
-    for (const [memberId, tally] of attended) {
+    ]),
+  );
+  const tallyOf = await tallies(
+    db,
+    [...new Set(set.map((t) => t.requirementId))],
+    [...windows.values()],
+    ids,
+  );
+  for (const t of set) {
+    for (const [memberId, tally] of tallyOf(t.requirementId, t.termId)) {
       if (!tally.attended) continue;
       const key = `${memberId}:${t.requirementId}`;
       sums.set(key, {

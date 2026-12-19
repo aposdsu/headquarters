@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
-import { audienceReader, type AudienceRow } from "./audience.ts";
+import type { AudienceRow } from "./audience.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -11,7 +11,8 @@ import {
   events,
   eventSignUps,
 } from "./db/schema.ts";
-import { countsTowardProgress } from "./events.ts";
+import { countsTowardProgress, mayJoinEvent } from "./events.ts";
+import { loadTermAccess } from "./permissions/check.ts";
 
 // Attendance at a percentage requirement's events: the ones whose main credit
 // is the requirement and the member could sign up for. An event is done once
@@ -57,26 +58,42 @@ export function against(percent: number, t: Tally) {
   };
 }
 
+/** A term and the times its events start between, as tallies counts them. */
+export type TermWindow = { termId: string; start: Date; end: Date };
+
 /**
- * Each member's tally for a requirement's events starting in a term's window,
- * in a fixed number of queries however many members.
+ * Each member's tally for each requirement's events starting in each term's
+ * window, as a lookup by requirement and term, in a fixed number of queries
+ * however many requirements, terms and members. An event counts for a member
+ * who could join it (the event page's rule, with what they held that term),
+ * and for anyone signed up or approved as attending, who was let in.
  */
 export async function tallies(
   db: Database,
-  requirementId: string,
-  window: { termId: string; start: Date; end: Date },
+  requirementIds: readonly string[],
+  windows: readonly TermWindow[],
   memberIds: readonly string[],
-): Promise<Map<string, Tally>> {
-  const result = new Map(memberIds.map((id) => [id, { ...NO_EVENTS }]));
+): Promise<(requirementId: string, termId: string) => Map<string, Tally>> {
+  const found = new Map<string, Map<string, Tally>>();
+  const lookup = (requirementId: string, termId: string) =>
+    found.get(`${requirementId}:${termId}`) ??
+    new Map(memberIds.map((id) => [id, { ...NO_EVENTS }]));
+  if (!requirementIds.length || !windows.length || !memberIds.length) {
+    return lookup;
+  }
+  const from = new Date(Math.min(...windows.map((w) => w.start.getTime())));
+  const until = new Date(Math.max(...windows.map((w) => w.end.getTime())));
   const list = await db
     .select({
       id: events.id,
+      startsAt: events.startsAt,
       endsAt: events.endsAt,
       approvedAt: events.closeApprovedAt,
       whoCanSee: events.whoCanSee,
       whoCanSignUp: events.whoCanSignUp,
       organiserId: events.organiserMemberId,
       calendarId: events.calendarId,
+      requirementId: eventCredits.requirementId,
     })
     .from(events)
     .innerJoin(
@@ -89,14 +106,14 @@ export async function tallies(
     )
     .where(
       and(
-        eq(eventCredits.requirementId, requirementId),
+        inArray(eventCredits.requirementId, [...requirementIds]),
         countsTowardProgress,
-        gte(events.startsAt, window.start),
-        lt(events.startsAt, window.end),
+        gte(events.startsAt, from),
+        lt(events.startsAt, until),
       ),
     )
     .orderBy(asc(events.startsAt));
-  if (list.length === 0 || memberIds.length === 0) return result;
+  if (list.length === 0) return lookup;
   const ids = list.map((e) => e.id);
   // One after another: inside a transaction they share one connection.
   const chairs = await db
@@ -121,68 +138,101 @@ export async function tallies(
     .from(eventAttendanceDecisions)
     .where(inArray(eventAttendanceDecisions.eventId, ids));
   // An event with no calendar of its own is on its main requirement's.
-  const [main] = await db
-    .select({ id: calendars.id })
+  const mains = await db
+    .select({ id: calendars.id, requirementId: calendars.requirementId })
     .from(calendars)
-    .where(eq(calendars.requirementId, requirementId));
-  const calendarIds = [
-    ...new Set(list.flatMap((e) => e.calendarId ?? main?.id ?? [])),
-  ];
+    .where(inArray(calendars.requirementId, [...requirementIds]));
+  const mainOf = new Map(mains.map((c) => [c.requirementId, c.id]));
+  const calendarOf = (e: (typeof list)[number]) =>
+    e.calendarId ?? mainOf.get(e.requirementId) ?? null;
+  const calendarIds = [...new Set(list.flatMap((e) => calendarOf(e) ?? []))];
   const audiences = calendarIds.length
     ? await db
-        .select()
+        .select({
+          calendarId: calendarAudiences.calendarId,
+          accountTypeId: calendarAudiences.accountTypeId,
+          groupId: calendarAudiences.groupId,
+          positionId: calendarAudiences.positionId,
+          memberId: calendarAudiences.memberId,
+        })
         .from(calendarAudiences)
         .where(inArray(calendarAudiences.calendarId, calendarIds))
     : [];
-  const reached = await audienceReader(db, window.termId);
-  const pairs = (rows: { eventId: string; memberId: string }[]) =>
-    new Set(rows.map((r) => `${r.eventId}:${r.memberId}`));
-  const chairing = pairs(chairs);
-  const signed = pairs(signUps);
+  const termOf = (e: (typeof list)[number]) =>
+    windows.filter((w) => e.startsAt >= w.start && e.startsAt < w.end);
+  const accessIn = await loadTermAccess(
+    db,
+    [...new Set(list.flatMap((e) => termOf(e).map((w) => w.termId)))],
+    memberIds,
+  );
+
+  const byEvent = <T extends { eventId: string; memberId: string }>(
+    rows: T[],
+  ) => {
+    const map = new Map<string, string[]>();
+    for (const r of rows) {
+      map.set(r.eventId, [...(map.get(r.eventId) ?? []), r.memberId]);
+    }
+    return map;
+  };
+  const chairsOf = byEvent(chairs);
+  const signedUpOf = byEvent(signUps);
   const decided = new Map(
     decisions.map((d) => [`${d.eventId}:${d.memberId}`, d.decision]),
   );
-  const onCalendar = new Map<string, Set<string>>();
-  for (const id of calendarIds) {
-    const rows: AudienceRow[] = audiences.filter((a) => a.calendarId === id);
-    // A calendar with no audience rows is everyone's.
-    onCalendar.set(id, new Set(reached(rows.length ? rows : "everyone")));
+  const calendarAudience = new Map<string, AudienceRow[]>();
+  for (const { calendarId, ...row } of audiences) {
+    calendarAudience.set(calendarId, [
+      ...(calendarAudience.get(calendarId) ?? []),
+      row,
+    ]);
   }
   const at = now();
 
   for (const e of list) {
-    const calendarId = e.calendarId ?? main?.id;
-    const seers = new Set(reached(e.whoCanSee ?? "everyone"));
-    // No restriction of its own: everyone who can see it may sign up.
-    const joiners = e.whoCanSignUp && new Set(reached(e.whoCanSignUp));
-    for (const [memberId, t] of result) {
-      const key = `${e.id}:${memberId}`;
-      const decision = decided.get(key);
-      // Those who run it can always join it, and someone signed up, or
-      // approved as attending, was let in.
-      const allowed =
-        chairing.has(key) ||
-        e.organiserId === memberId ||
-        signed.has(key) ||
-        decision === "approved" ||
-        ((!calendarId || onCalendar.get(calendarId)!.has(memberId)) &&
-          seers.has(memberId) &&
-          (!joiners || joiners.has(memberId)));
-      if (!allowed) continue;
-      const done = e.approvedAt !== null;
-      if (done && decision === "excused") {
-        t.excused++;
-        continue;
+    const calendarId = calendarOf(e);
+    const signedUpIds = signedUpOf.get(e.id) ?? [];
+    const shape: Parameters<typeof mayJoinEvent>[1] = {
+      whoCanSee: e.whoCanSee ?? "everyone",
+      whoCanSignUp: e.whoCanSignUp ?? "everyone-who-can-see",
+      calendarId,
+      // A calendar with no audience rows is everyone's.
+      calendarWhoCanSee:
+        (calendarId && calendarAudience.get(calendarId)) || "everyone",
+      organiserId: e.organiserId,
+      chairIds: chairsOf.get(e.id) ?? [],
+      signedUpIds,
+    };
+    for (const w of termOf(e)) {
+      const key = `${e.requirementId}:${w.termId}`;
+      let counts = found.get(key);
+      if (!counts) {
+        counts = new Map(memberIds.map((id) => [id, { ...NO_EVENTS }]));
+        found.set(key, counts);
       }
-      t.total++;
-      if (done) {
-        t.done++;
-        if (decision === "approved") t.attended++;
-      } else {
-        t.left++;
-        if (e.endsAt > at && signed.has(key)) t.signedUp++;
+      for (const [memberId, t] of counts) {
+        const decision = decided.get(`${e.id}:${memberId}`);
+        const signed = signedUpIds.includes(memberId);
+        const allowed =
+          signed ||
+          decision === "approved" ||
+          mayJoinEvent(accessIn(w.termId, memberId), shape);
+        if (!allowed) continue;
+        const done = e.approvedAt !== null;
+        if (done && decision === "excused") {
+          t.excused++;
+          continue;
+        }
+        t.total++;
+        if (done) {
+          t.done++;
+          if (decision === "approved") t.attended++;
+        } else {
+          t.left++;
+          if (e.endsAt > at && signed) t.signedUp++;
+        }
       }
     }
   }
-  return result;
+  return lookup;
 }
