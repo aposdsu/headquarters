@@ -25,7 +25,7 @@ async function buttonWords(reading: boolean, hidden: boolean) {
       createElement(SummaryToggle, { reading }),
     ),
   );
-  const button = html.match(/<button[^>]*>(.*?)<\/button>/s)?.[1] ?? "";
+  const button = html.match(/<button[^>]*>([\s\S]*?)<\/button>/)?.[1] ?? "";
   return button
     .split(/<[^>]*>/)
     .join("")
