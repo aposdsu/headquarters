@@ -137,8 +137,7 @@ test("Confirm the Behind figure is danger red when above 0 and muted 0 otherwise
   const none = await setUp("hours", [{ minutes: 6000 }]);
   await signIn(context, SEEDED.exec);
   await openList(page);
-  const cell = (name: string) =>
-    rowOf(page, name).getByRole("cell").last();
+  const cell = (name: string) => rowOf(page, name).getByRole("cell").last();
   await expect(cell(some.name)).toHaveText("1");
   await expect(cell(none.name)).toHaveText("0");
   const color = (c: Locator) => c.evaluate((e) => getComputedStyle(e).color);
@@ -186,7 +185,9 @@ test("Confirm the Behind figure counts only the members the progress table shows
 
   await page.goto(`/requirements/${s.id}`);
   await expect(MAIN(page).getByRole("table")).toBeVisible();
-  const rows = MAIN(page).getByRole("row").filter({ hasText: /Count[0-9a-f]{8}/ });
+  const rows = MAIN(page)
+    .getByRole("row")
+    .filter({ hasText: /Count[0-9a-f]{8}/ });
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: "Behind" })).toHaveCount(2);
 });
