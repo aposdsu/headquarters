@@ -210,24 +210,23 @@ export async function closeFilter(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
-// Months handed out so far by this worker, and where this run starts. Workers
-// have a block of months each, so no two tests of one run share a month; the
-// run's own offset keeps a run on a database an earlier run used from
-// stacking onto the same months.
+// Months handed out so far by this worker. Each worker counts up through a
+// block of months of its own, so no two tests of a run share a month. A run has
+// its own throwaway database, so nothing from an earlier run is in the way. A
+// block is 360 months (30 years from 2040): one worker running this spec ten
+// times over asks for about 330, and a worker started again after a failure
+// has a new index, so it never reuses a block.
 let handedOut = 0;
-const RUN_OFFSET = Math.floor(Math.random() * 600);
-const MONTHS_PER_WORKER = 60;
+const MONTHS_PER_WORKER = 360;
 
 /**
  * A month (yyyy-mm) no other test of this run puts events in. Every test shares
  * one database and a month cell shows only three events before "N more", so a
  * test that finds its event as a button in a month cell or a row in a day's
- * list needs a month that is empty but for its own events. Each worker draws
- * from its own block of months, counting up, so two tests never get the same.
+ * list needs a month that is empty but for its own events.
  */
 export function ownMonth() {
-  const slot = handedOut++ % MONTHS_PER_WORKER;
-  const n = RUN_OFFSET + test.info().workerIndex * MONTHS_PER_WORKER + slot;
+  const n = test.info().workerIndex * MONTHS_PER_WORKER + handedOut++;
   const year = 2040 + Math.floor(n / 12);
   return `${year}-${String((n % 12) + 1).padStart(2, "0")}`;
 }
