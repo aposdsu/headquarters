@@ -1,7 +1,6 @@
-import type { Locator } from "@playwright/test";
+import type { BrowserContext, Locator } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { test, expect as baseExpect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendars,
@@ -25,6 +24,9 @@ import {
   asNewMember,
   chooseShow,
   chooseView,
+  clickReady,
+  clickUntil,
+  closeContext,
   closeFilter,
   currentView,
   filterButton,
@@ -35,6 +37,8 @@ import {
   period,
   openFilter,
   showChip,
+  untick,
+  signedInPage,
 } from "./events-calendar-helpers";
 import { execMemberId } from "./events-helpers";
 
@@ -87,6 +91,12 @@ import { execMemberId } from "./events-helpers";
 
 needsDatabase();
 
+// A busy machine renders these pages slowly, so a wait here is longer than
+// Playwright's 5 seconds, and so is the test; a wait ends the moment the page
+// shows what it waits for, so a quiet machine pays nothing for the longer limit.
+const expect = baseExpect.configure({ timeout: 15_000 });
+test.describe.configure({ timeout: 60_000 });
+
 const onPhone = () => test.info().project.name.startsWith("phone");
 
 test("Confirm the page opens on List on a phone and Month on a larger screen the first time", async ({
@@ -98,7 +108,7 @@ test("Confirm the page opens on List on a phone and Month on a larger screen the
     expect(await currentView(page)).toBe(isPhone(page) ? "List" : "Month");
     await shot(page, testInfo, "first-view");
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -134,7 +144,7 @@ test("Confirm the view switch offers List, Day, Week and Month (List, Day and Mo
     await expect(page).toHaveURL(/\/events(\?|$)/);
     expect(await currentView(page)).toBe(picked);
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -147,25 +157,39 @@ test("Confirm the toolbar is one aligned row of equal-height controls on a large
     const names = isPhone(page)
       ? ["Previous", "Next", "Today", "View and filter"]
       : ["Today", "Previous", "Next", "Filter"];
-    const boxes = [];
-    for (const name of names) {
-      const control = page
-        .getByRole("button", { name: new RegExp(`^${name}`) })
-        .or(page.getByRole("link", { name: new RegExp(`^${name}`) }))
-        .first();
-      await expect(control, name).toBeVisible();
-      boxes.push((await control.boundingBox())!);
-    }
-    const heading = (await period(page).first().boundingBox())!;
-    const middles = [...boxes, heading].map((b) => b.y + b.height / 2);
-    expect(
-      Math.max(...middles) - Math.min(...middles),
-      "one line",
-    ).toBeLessThan(3);
+    for (const name of names)
+      await expect(
+        page
+          .getByRole("button", { name: new RegExp(`^${name}`) })
+          .or(page.getByRole("link", { name: new RegExp(`^${name}`) }))
+          .first(),
+        name,
+      ).toBeVisible();
+    await expect(period(page).first()).toHaveText(/\S/);
+    // Measured until the layout has stopped moving, since fonts and the
+    // hydrated page can still shift the row after the controls first appear.
+    await expect(async () => {
+      const boxes = [];
+      for (const name of names) {
+        const control = page
+          .getByRole("button", { name: new RegExp(`^${name}`) })
+          .or(page.getByRole("link", { name: new RegExp(`^${name}`) }))
+          .first();
+        boxes.push((await control.boundingBox())!);
+      }
+      const heading = (await period(page).first().boundingBox())!;
+      const middles = [...boxes, heading].map((b) => b.y + b.height / 2);
+      expect(
+        Math.max(...middles) - Math.min(...middles),
+        "one line",
+      ).toBeLessThan(3);
+      if (!isPhone(page)) {
+        for (const box of boxes) expect(box.height).toBe(32);
+        const view = page.getByRole("radiogroup", { name: "View" });
+        expect((await view.boundingBox())!.height).toBe(32);
+      }
+    }).toPass({ timeout: 15_000 });
     if (!isPhone(page)) {
-      for (const box of boxes) expect(box.height).toBe(32);
-      const view = page.getByRole("radiogroup", { name: "View" });
-      expect((await view.boundingBox())!.height).toBe(32);
       await expect(page.getByRole("button", { name: "Calendars" })).toHaveCount(
         0,
       );
@@ -175,7 +199,7 @@ test("Confirm the toolbar is one aligned row of equal-height controls on a large
     }
     await shot(page, testInfo, "toolbar");
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -185,9 +209,7 @@ test("Confirm the Filter panel holds Show with counters, then HQ calendars and Y
   const calendar = await makeCalendar();
   const mine = await makeCalendarEvent({ calendar });
   const g = await makeGoogleMember();
-  const context = await browser.newContext();
-  await signIn(context, g.email);
-  const page = await context.newPage();
+  const { context, page } = await signedInPage(browser, g.email);
   try {
     await setGoogle(g.address, [
       { id: g.address, name: "Personal", events: [] },
@@ -223,16 +245,23 @@ test("Confirm the Filter panel holds Show with counters, then HQ calendars and Y
       panel.getByRole("checkbox", { name: "CS classes" }),
     ).toBeChecked();
     await shot(page, testInfo, "filter-panel");
-    await click(
+    await untick(
       panel.getByRole("checkbox", { name: new RegExp(`^${calendar.name}`) }),
     );
-    await click(panel.getByRole("menuitemradio", { name: /^Your sign-ups/ }));
+    await closeFilter(page);
+    // Each change is saved by a round trip, so the second waits for the first
+    // to show in the button, or it is made from the page as it was before.
+    await expect(filterButton(page)).toHaveAccessibleName(
+      isPhone(page) ? "View and filter, 1 on" : "Filter 1",
+    );
+    const again = await openFilter(page);
+    await click(again.getByRole("menuitemradio", { name: /^Your sign-ups/ }));
     await closeFilter(page);
     await expect(filterButton(page)).toHaveAccessibleName(
       isPhone(page) ? "View and filter, 2 on" : "Filter 2",
     );
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -251,7 +280,7 @@ test("Confirm unticking a calendar drops its events from the view, ticking bring
     await expect(main(page).getByText(gone.title)).toBeVisible();
     await expect(main(page).getByText(stays.title)).toBeVisible();
     const panel = await openFilter(page);
-    await click(
+    await untick(
       panel.getByRole("checkbox", { name: new RegExp(`^${hidden.name}`) }),
     );
     await closeFilter(page);
@@ -261,11 +290,13 @@ test("Confirm unticking a calendar drops its events from the view, ticking bring
       main(page).getByText(/^Showing \d+ of \d+ calendars\.$/),
     ).toBeVisible();
     await page.reload();
+    await expect(main(page).getByText(stays.title)).toBeVisible();
     await expect(main(page).getByText(gone.title)).toHaveCount(0);
-    await click(main(page).getByRole("link", { name: "Show all" }));
-    await expect(main(page).getByText(gone.title)).toBeVisible();
+    await clickUntil(main(page).getByRole("link", { name: "Show all" }), () =>
+      expect(main(page).getByText(gone.title)).toBeVisible(),
+    );
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -276,9 +307,7 @@ test("Confirm Your sign-ups shows only the member's sign-ups and their own Googl
   const mine = await makeCalendarEvent({ calendar });
   const other = await makeCalendarEvent({ calendar });
   const g = await makeGoogleMember();
-  const context = await browser.newContext();
-  await signIn(context, g.email);
-  const page = await context.newPage();
+  const { context, page } = await signedInPage(browser, g.email);
   try {
     await setGoogle(g.address, [
       {
@@ -319,11 +348,12 @@ test("Confirm Your sign-ups shows only the member's sign-ups and their own Googl
     await expect(showChip(page, "Your sign-ups")).toBeVisible();
     await expect(page).toHaveURL(/show=signed-up/);
     await open(page, "list");
-    await click(showChip(page, "Your sign-ups"));
-    await expect(showChip(page, "Your sign-ups")).toHaveCount(0);
+    await clickUntil(showChip(page, "Your sign-ups"), () =>
+      expect(showChip(page, "Your sign-ups")).toHaveCount(0),
+    );
     await expect(main(page).getByText(other.title)).toBeVisible();
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -348,19 +378,19 @@ test("Confirm List shows the month by day with Show earlier days and Previous in
     await expect(
       page.getByRole("button", { name: "Show earlier days" }),
     ).toBeVisible();
-    const before = await period(page).first().textContent();
-    await click(
-      page
-        .getByRole("button", { name: /^Previous/ })
-        .or(page.getByRole("link", { name: /^Previous/ }))
-        .first(),
-    );
-    await expect(period(page).first()).not.toHaveText(before!);
+    await expect(period(page).first()).toHaveText(/\S/);
+    const before = (await period(page).first().textContent())!;
+    const previous = page
+      .getByRole("button", { name: /^Previous/ })
+      .or(page.getByRole("link", { name: /^Previous/ }))
+      .first();
+    await clickReady(previous);
+    await expect(period(page).first()).not.toHaveText(before);
     await expect(
       page.getByRole("button", { name: "Show earlier days" }),
     ).toHaveCount(0);
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -382,9 +412,7 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
       }),
     );
   const g = await makeGoogleMember();
-  const context = await browser.newContext();
-  await signIn(context, g.email);
-  const page = await context.newPage();
+  const { context, page } = await signedInPage(browser, g.email);
   try {
     await setGoogle(g.address, [
       { id: g.address, name: "Personal", events: [] },
@@ -406,20 +434,26 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
     ).toBeVisible();
     for (const e of made)
       await expect(column.getByText(e.title)).toHaveCount(1);
-    const box = (await column.boundingBox())!;
     const height = page.viewportSize()!.height;
-    expect(
-      box.y + box.height,
-      "the column reaches the bottom of the screen",
-    ).toBeGreaterThan(height - 48);
+    await expect
+      .poll(
+        async () => {
+          const box = (await column.boundingBox())!;
+          return box.y + box.height;
+        },
+        { message: "the column reaches the bottom of the screen" },
+      )
+      .toBeGreaterThan(height - 48);
     await shot(page, testInfo, "summary-column");
-    await click(column.getByRole("link", { name: "Show on calendar" }).first());
-    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await clickUntil(
+      column.getByRole("link", { name: "Show on calendar" }).first(),
+      () => expect(showChip(page, "Your sign-ups")).toBeVisible(),
+    );
     await expect(
       column.getByRole("link", { name: "Show all events" }),
     ).toBeVisible();
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -431,21 +465,24 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
   try {
     await open(page, "month");
     await expect(page.getByRole("complementary")).toBeVisible();
-    await click(
+    await clickUntil(
       page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      () => expect(page.getByRole("complementary")).toHaveCount(0),
     );
-    await expect(page.getByRole("complementary")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Show sign-ups and free time" }),
     ).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("complementary")).toHaveCount(0);
-    await click(
+    await expect(
       page.getByRole("button", { name: "Show sign-ups and free time" }),
+    ).toBeVisible();
+    await expect(page.getByRole("complementary")).toHaveCount(0);
+    await clickUntil(
+      page.getByRole("button", { name: "Show sign-ups and free time" }),
+      () => expect(page.getByRole("complementary")).toBeVisible(),
     );
-    await expect(page.getByRole("complementary")).toBeVisible();
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -458,19 +495,25 @@ test("Confirm Month fills the height left under the header on a large screen", a
     await open(page, "month");
     const grid = page.getByRole("grid");
     await expect(grid).toBeVisible();
-    const box = (await grid.boundingBox())!;
-    expect(box.y + box.height).toBeGreaterThan(
-      page.viewportSize()!.height - 40,
-    );
-    expect(
-      await page.evaluate(
-        () => document.scrollingElement!.scrollHeight <= window.innerHeight + 1,
-      ),
-      "the page itself doesn't scroll",
-    ).toBe(true);
+    await expect
+      .poll(async () => {
+        const box = (await grid.boundingBox())!;
+        return box.y + box.height;
+      })
+      .toBeGreaterThan(page.viewportSize()!.height - 40);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              document.scrollingElement!.scrollHeight <= window.innerHeight + 1,
+          ),
+        { message: "the page itself doesn't scroll" },
+      )
+      .toBe(true);
     await shot(page, testInfo, "month-fills");
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -486,6 +529,10 @@ test("Confirm on a phone the header stays in place while the hours of Day scroll
       page.getByRole("button", { name: "Today" }),
       filterButton(page),
     ];
+    for (const h of header) await expect(h).toBeVisible();
+    await expect(
+      page.getByText("12 PM", { exact: true }).first(),
+    ).toBeVisible();
     const before = await Promise.all(
       header.map(async (h) => (await h.boundingBox())!.y),
     );
@@ -502,7 +549,7 @@ test("Confirm on a phone the header stays in place while the hours of Day scroll
     expect(after).toEqual(before);
     await shot(page, testInfo, "day-scrolled");
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -510,37 +557,42 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
   browser,
 }, testInfo) => {
   const calendar = await makeCalendar();
-  const open1 = await makeCalendarEvent({
-    calendar,
-    starts: `${MONTH}-27T14:00`,
-    ends: `${MONTH}-27T16:00`,
-  });
-  const closed = await makeCalendarEvent({
-    calendar,
-    starts: `${MONTH}-28T14:00`,
-    ends: `${MONTH}-28T16:00`,
-    whoCanSignUp: {
-      accountTypeIds: [(await makeAccountType(`Other ${tag()}`)).id],
-    },
-  });
-  const { context, page } = await asNewMember(browser, "Popover");
+  // Made side by side: each is its own database write, and none needs another.
+  const [open1, closed, { context, page }] = await Promise.all([
+    makeCalendarEvent({
+      calendar,
+      starts: `${MONTH}-27T14:00`,
+      ends: `${MONTH}-27T16:00`,
+    }),
+    makeAccountType(`Other ${tag()}`).then((other) =>
+      makeCalendarEvent({
+        calendar,
+        starts: `${MONTH}-28T14:00`,
+        ends: `${MONTH}-28T16:00`,
+        whoCanSignUp: { accountTypeIds: [other.id] },
+      }),
+    ),
+    asNewMember(browser, "Popover"),
+  ]);
   try {
     if (isPhone(page)) {
       await open(page, "day", `${MONTH}-27`);
-      await click(
+      await clickUntil(
         page
           .getByRole("link", { name: new RegExp(open1.title) })
           .or(page.getByRole("button", { name: new RegExp(open1.title) }))
           .first(),
+        () => expect(page).toHaveURL(new RegExp(`/events/${open1.id}`)),
       );
-      await expect(page).toHaveURL(new RegExp(`/events/${open1.id}`));
       return;
     }
     await open(page, "month");
-    await click(
-      page.getByRole("button", { name: new RegExp(open1.title) }).first(),
-    );
     const popover = page.getByRole("dialog", { name: new RegExp(open1.title) });
+    // The event's button does nothing until the page has hydrated.
+    await clickUntil(
+      page.getByRole("button", { name: new RegExp(open1.title) }).first(),
+      () => expect(popover).toBeVisible(),
+    );
     await expect(
       popover.getByRole("link", { name: open1.title }),
     ).toBeVisible();
@@ -554,12 +606,14 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
       popover.getByRole("button", { name: "Cancel sign-up" }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
-    await click(
-      page.getByRole("button", { name: new RegExp(closed.title) }).first(),
-    );
+    await expect(popover).toHaveCount(0);
     const refused = page.getByRole("dialog", {
       name: new RegExp(closed.title),
     });
+    await clickUntil(
+      page.getByRole("button", { name: new RegExp(closed.title) }).first(),
+      () => expect(refused).toBeVisible(),
+    );
     await expect(
       refused.getByRole("link", { name: "Open event" }),
     ).toBeVisible();
@@ -567,7 +621,7 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
       0,
     );
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -596,7 +650,7 @@ test("Confirm on a phone the month lists each day's events by title and tapping 
     await expect(page).toHaveURL(/date=2030-03-16/);
     await expect(page.getByText(e.title).first()).toBeVisible();
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -615,9 +669,7 @@ test("Confirm a Google copy of a chapter event shows once, as the chapter event 
     ends: `${MONTH}-19T16:00`,
   });
   const g = await makeGoogleMember();
-  const context = await browser.newContext();
-  await signIn(context, g.email);
-  const page = await context.newPage();
+  const { context, page } = await signedInPage(browser, g.email);
   try {
     const at = (day: number, hour: number) =>
       fromWallClock(
@@ -653,7 +705,7 @@ test("Confirm a Google copy of a chapter event shows once, as the chapter event 
     await expect(row(clashing.title)).not.toContainText("In Google Calendar");
     await shot(page, testInfo, "google-copy");
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -662,13 +714,15 @@ test("Confirm someone who can set requirements changes a calendar's color from t
 }, testInfo) => {
   const calendar = await makeCalendar("blue");
   await makeCalendarEvent({ calendar });
-  const { context: execContext, page: execPage } = await (async () => {
-    const context = await browser.newContext();
-    await signIn(context, SEEDED.exec);
-    return { context, page: await context.newPage() };
-  })();
-  const { context, page } = await asNewMember(browser, "Colors");
+  const { context: execContext, page: execPage } = await signedInPage(
+    browser,
+    SEEDED.exec,
+  );
+  let context: BrowserContext | undefined;
   try {
+    const member = await asNewMember(browser, "Colors");
+    context = member.context;
+    const page = member.page;
     await open(page, "list");
     const plain = await openFilter(page);
     await expect(
@@ -709,8 +763,8 @@ test("Confirm someone who can set requirements changes a calendar's color from t
       .where(eq(requirements.id, calendar.requirementId));
     expect(requirement!.color).toBe("red");
   } finally {
-    await context.close();
-    await execContext.close();
+    await closeContext(context);
+    await closeContext(execContext);
   }
 });
 
@@ -825,7 +879,7 @@ test("Confirm every view marks a cancelled event and offers no sign-up for it", 
       await expect(popover).toHaveCount(0);
     }
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -903,6 +957,6 @@ test("Confirm List says Signed up on a past sign-up until the event is closed, t
     await check();
     await expect(row(left.title)).toHaveCount(0);
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });

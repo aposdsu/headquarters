@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { Browser, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
-import { expect } from "../support/test";
+import { expect as baseExpect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import { calendars } from "../../server/db/schema.ts";
 import { createEvent } from "../../server/actions/events.ts";
@@ -16,6 +16,12 @@ import { makeMember, tag } from "./roster-helpers";
 // its own member, so parallel tests never see each other's events. Events
 // are in March 2030, far from today, and the page is opened with its view and
 // date in the address (`/events?view=month&date=2030-03-01`).
+
+// A busy machine renders these pages slowly (the server reads Google's fake and
+// the database before the page settles), so every wait here is longer than
+// Playwright's 5 seconds. A wait still ends the moment the page shows what it
+// waits for, so a longer limit costs nothing when the machine is quiet.
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 export const MONTH = "2030-03";
 
@@ -73,14 +79,71 @@ export async function makeCalendarEvent(
   };
 }
 
+/**
+ * Closes a browser context without ever throwing. A test that timed out has
+ * already lost its context, and a failure to close it in a `finally` would hide
+ * the real error behind a second one.
+ */
+export async function closeContext(context: BrowserContext | undefined) {
+  await context?.close().catch(() => {});
+}
+
+/** A browser context signed in as that email, with one page; closed again if signing in fails. */
+export async function signedInPage(browser: Browser, email: string) {
+  const context = await browser.newContext();
+  try {
+    await signIn(context, email);
+    return { context, page: await context.newPage() };
+  } catch (error) {
+    await closeContext(context);
+    throw error;
+  }
+}
+
 export async function asNewMember(browser: Browser, lastName: string) {
   const member = await makeMember({
     lastName: `${lastName}${randomUUID().slice(0, 4)}`,
     signIn: true,
   });
-  const context = await browser.newContext();
-  await signIn(context, member.email);
-  return { member, context, page: await context.newPage() };
+  return { member, ...(await signedInPage(browser, member.email)) };
+}
+
+/**
+ * Clicks `target` once the page has hydrated it, then waits for `done`. A click
+ * that lands before React has attached its handler does nothing, and clicking
+ * again to make up for it can cancel the first click's navigation on a slow
+ * machine, so this waits for the handler instead.
+ */
+export async function clickUntil(target: Locator, done: () => Promise<void>) {
+  await clickReady(target);
+  await done();
+}
+
+export async function clickReady(target: Locator) {
+  await expect(target).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        target.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated the control" },
+    )
+    .toBe(true);
+  await click(target);
+}
+
+/**
+ * Unticks a calendar's checkbox and waits for it to show unticked. A click the
+ * page didn't take (it was still settling) leaves the box ticked, so it is
+ * clicked again; a box that is already unticked is never clicked, so the retry
+ * can't tick it back.
+ */
+export async function untick(checkbox: Locator) {
+  await expect(async () => {
+    if (await checkbox.isChecked()) await click(checkbox);
+    await expect(checkbox).not.toBeChecked({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 export const open = (page: Page, view: string, date = `${MONTH}-01`) =>
@@ -102,10 +165,10 @@ export const filterButton = (page: Page) =>
 
 /** The Filter panel: a popover on tablet and desktop, a sheet on phones. */
 export async function openFilter(page: Page): Promise<Locator> {
-  await click(filterButton(page));
   const panel = page.getByRole("dialog", {
     name: isPhone(page) ? "View and filter" : /^Filter/,
   });
+  await clickReady(filterButton(page));
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -119,52 +182,58 @@ export async function closeFilter(page: Page) {
 export async function chooseView(page: Page, view: string) {
   if (isPhone(page)) {
     const panel = await openFilter(page);
-    await click(panel.getByRole("menuitemradio", { name: view, exact: true }));
+    await clickReady(
+      panel.getByRole("menuitemradio", { name: view, exact: true }),
+    );
     await expect(page.getByRole("dialog")).toHaveCount(0);
   } else {
-    await click(
-      page
-        .getByRole("radiogroup", { name: "View" })
-        .getByRole("radio", { name: view, exact: true }),
-    );
+    const radio = page
+      .getByRole("radiogroup", { name: "View" })
+      .getByRole("radio", { name: view, exact: true });
+    await clickReady(radio);
+    await expect(radio).toBeChecked();
   }
 }
 
-/** The view that's showing now. */
+/** The view that's showing now, once the page has settled on one. */
 export async function currentView(page: Page): Promise<string> {
   const names = isPhone(page)
     ? ["List", "Day", "Month"]
     : ["List", "Day", "Week", "Month"];
-  if (isPhone(page)) {
-    const panel = await openFilter(page);
-    for (const name of names) {
-      const item = panel.getByRole("menuitemradio", { name, exact: true });
-      if ((await item.getAttribute("aria-checked")) === "true") {
-        await closeFilter(page);
-        return name;
-      }
-    }
-    await closeFilter(page);
-    return "none";
+  const panel = isPhone(page) ? await openFilter(page) : undefined;
+  const checked = (name: string) =>
+    panel
+      ? panel.getByRole("menuitemradio", { name, exact: true, checked: true })
+      : page
+          .getByRole("radiogroup", { name: "View" })
+          .getByRole("radio", { name, exact: true, checked: true });
+  let found = "none";
+  try {
+    await expect
+      .poll(
+        async () => {
+          for (const name of names) {
+            if ((await checked(name).count()) > 0) return (found = name);
+          }
+          return "none";
+        },
+        { message: "a view is chosen" },
+      )
+      .not.toBe("none");
+  } finally {
+    if (panel) await closeFilter(page);
   }
-  for (const name of names) {
-    const radio = page
-      .getByRole("radiogroup", { name: "View" })
-      .getByRole("radio", { name, exact: true });
-    if (await radio.isChecked()) return name;
-  }
-  return "none";
+  return found;
 }
 
 export type Show = "All events" | "Your sign-ups" | "Fits your free time";
 
 export async function chooseShow(page: Page, show: Show) {
   const panel = await openFilter(page);
-  await click(
-    panel.getByRole("menuitemradio", {
-      name: new RegExp(`^${show}`),
-    }),
-  );
+  const item = panel.getByRole("menuitemradio", {
+    name: new RegExp(`^${show}`),
+  });
+  await click(item);
   await closeFilter(page);
 }
 
