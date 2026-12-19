@@ -9,12 +9,19 @@ import {
 import { attendedWords } from "../../lib/attended-words.ts";
 import { formatDuration } from "../../lib/duration.ts";
 import { moneyText } from "../../lib/money.ts";
+import {
+  CONDITION_KEYS,
+  SUBJECTS,
+  type Definition,
+} from "../../lib/report-builder.ts";
 import { filterProgress, PROGRESS_SHOWS } from "../../lib/report-filters.ts";
 import { shortDate } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import { toCsv } from "../csv.ts";
-import { terms } from "../db/schema.ts";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { savedReports, terms } from "../db/schema.ts";
 import { termSlug } from "../dues.ts";
 import { loadMemberDetails } from "../members/details.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -24,6 +31,13 @@ import {
   type ProgressReportRequirement,
   type Standing,
 } from "../progress.ts";
+import {
+  listSavedReports,
+  refuseHidden,
+  reportData,
+  runReport,
+  seesMoney,
+} from "../report-builder.ts";
 import {
   attendanceReport,
   copyContacts,
@@ -286,5 +300,190 @@ export const downloadAttendance = defineAction({
     recordType: "report",
     recordId: "attendance",
     recordName: "Attendance across events",
+  }),
+});
+
+// The report builder: a report an officer puts together, saves and downloads.
+
+const definitionShape = {
+  subject: z.enum(SUBJECTS),
+  term: z.union([z.enum(["current", "all"]), z.uuid()]),
+  columns: z
+    .array(z.string().max(64))
+    // Placeholder copy, not yet worded by the designer.
+    .min(1, "Choose at least one column.")
+    .max(100),
+  filters: z.object({
+    rows: z
+      .array(
+        z.object({
+          column: z.string().max(64),
+          condition: z.enum(CONDITION_KEYS),
+          value: z.string().max(200),
+        }),
+      )
+      .max(20),
+  }),
+  view: z.enum(["table", "bar", "line"]),
+};
+
+const reportName = z
+  .string()
+  .trim()
+  .min(1, "Enter a name for the report.")
+  // Placeholder copy, not yet worded by the designer.
+  .max(100, "Use 100 characters or fewer.");
+
+/** Everything the viewer may see of one kind of thing in one term. */
+export const viewReportData = defineRead({
+  input: z.object({
+    subject: definitionShape.subject,
+    term: definitionShape.term,
+  }),
+  permission: "view-reports",
+  feature: "report-builder",
+  run: async ({ db, actor, input }) =>
+    reportData(
+      db,
+      await loadAccess(db, actor.memberId),
+      input.subject,
+      input.term,
+    ),
+});
+
+/**
+ * A saved report the actor may change: their own, or for an admin any shared
+ * one. Someone else's private report doesn't exist for anybody but its saver.
+ */
+async function changeable(tx: Database, memberId: string, reportId: string) {
+  const access = await loadAccess(tx, memberId);
+  const [report] = await tx
+    .select()
+    .from(savedReports)
+    .where(eq(savedReports.id, reportId))
+    .for("update");
+  const mine = report?.memberId === memberId;
+  if (!report || (!mine && !report.shared)) {
+    throw new NotFound("That report");
+  }
+  const hiddenMoney =
+    report.subject === "money" && !(await seesMoney(tx, access));
+  if ((!mine && !access.isAdmin) || hiddenMoney) throw new Forbidden();
+  return { report, mine };
+}
+
+const reportEntry = (summary: string, r: { id: string; name: string }) => ({
+  summary,
+  recordType: "report",
+  recordId: r.id,
+  recordName: r.name,
+});
+
+/**
+ * Saves a new report as the actor's, or changes a saved one. Only its saver
+ * decides who it's shared with.
+ */
+export const saveReport = defineAction({
+  name: "reports.save",
+  input: z.object({
+    id: z.uuid().optional(),
+    name: reportName,
+    shared: z.boolean(),
+    ...definitionShape,
+  }),
+  permission: "view-reports",
+  feature: "report-builder",
+  run: async ({ tx, actor, input }) => {
+    const { id, ...values } = input;
+    const found = id ? await changeable(tx, actor.memberId, id) : null;
+    const access = await loadAccess(tx, actor.memberId);
+    refuseHidden(
+      values,
+      await reportData(tx, access, values.subject, values.term),
+    );
+    if (!found) {
+      const [made] = await tx
+        .insert(savedReports)
+        .values({ ...values, memberId: actor.memberId })
+        .returning({ id: savedReports.id });
+      return { id: made!.id, name: values.name };
+    }
+    await tx
+      .update(savedReports)
+      .set({
+        ...values,
+        shared: found.mine ? values.shared : found.report.shared,
+        updatedAt: now(),
+      })
+      .where(eq(savedReports.id, found.report.id));
+    return { id: found.report.id, name: values.name };
+  },
+  audit: (input, report) =>
+    reportEntry(input.id ? "Changed a report" : "Saved a report", report),
+});
+
+export const renameReport = defineAction({
+  name: "reports.rename",
+  input: z.object({ reportId: z.uuid(), name: reportName }),
+  permission: "view-reports",
+  feature: "report-builder",
+  run: async ({ tx, actor, input }) => {
+    const { report } = await changeable(tx, actor.memberId, input.reportId);
+    await tx
+      .update(savedReports)
+      .set({ name: input.name, updatedAt: now() })
+      .where(eq(savedReports.id, report.id));
+    return { id: report.id, name: input.name };
+  },
+  audit: (_input, report) => reportEntry("Renamed a report", report),
+});
+
+export const deleteReport = defineAction({
+  name: "reports.delete",
+  input: z.object({ reportId: z.uuid() }),
+  permission: "view-reports",
+  feature: "report-builder",
+  run: async ({ tx, actor, input }) => {
+    const { report } = await changeable(tx, actor.memberId, input.reportId);
+    await tx.delete(savedReports).where(eq(savedReports.id, report.id));
+    return { id: report.id, name: report.name };
+  },
+  audit: (_input, report) => reportEntry("Deleted a report", report),
+});
+
+/** A built report as a CSV file, saved or not. */
+export const downloadCustomReport = defineAction({
+  name: "reports.download-custom",
+  input: z.object({
+    reportId: z.uuid().optional(),
+    definition: z.object(definitionShape),
+  }),
+  permission: "download-csvs",
+  feature: "report-builder",
+  run: async ({ tx, actor, input }) => {
+    const definition: Definition = input.definition;
+    const access = await loadAccess(tx, actor.memberId);
+    const report = await runReport(tx, access, definition);
+    const { timeZone } = await getChapterSettings(tx);
+    // Only a report the actor may open lends the file's entry its name.
+    const [saved] = input.reportId
+      ? await listSavedReports(tx, access, input.reportId)
+      : [];
+    return {
+      fileName: `${definition.subject}-${chapterToday(timeZone)}.csv`,
+      csv: toCsv([
+        report.columns.map((c) => c.label),
+        ...report.rows.map((row) =>
+          report.columns.map((c) => row.cells[c.key]?.text ?? ""),
+        ),
+      ]),
+      saved: saved && { id: saved.id, name: saved.name },
+    };
+  },
+  audit: (_input, result) => ({
+    summary: "Downloaded a custom report",
+    recordType: "report",
+    recordId: result.saved?.id ?? "custom",
+    recordName: result.saved?.name ?? "Custom report",
   }),
 });

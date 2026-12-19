@@ -67,10 +67,13 @@ test("Confirm an officer opens Member details from Reports and downloads a CSV o
     main(page).getByText("Ready-made", { exact: true }),
   ).toBeVisible();
   await click(main(page).getByRole("link", { name: /^Member details/ }));
-  await expect(page).toHaveURL(new RegExp(`${REPORT}$`));
+  // With the report builder on, the row opens in the report view.
+  await expect(page).toHaveURL(/\/reports\/new\?ready=/);
   await expect(
     page.getByRole("heading", { name: "Member details", level: 1 }),
   ).toBeVisible();
+
+  await page.goto(REPORT);
   // The way back is in the app bar on phones and beside the title on desktop.
   const bar = isPhone(page) ? page.getByRole("banner") : main(page);
   await expect(

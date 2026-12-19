@@ -4,12 +4,14 @@ import { viewProgressReport } from "@/server/actions/reports";
 import { getDb } from "@/server/db";
 import { listMoneyTerms } from "@/server/dues";
 import { requireFeature } from "@/server/features/page";
+import { isOn } from "@/server/features/check";
 import { can } from "@/server/permissions/check";
 import { chapterTypes } from "@/server/requirements";
 import { copyableFields } from "@/server/reports";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { termForToday } from "@/server/terms";
 import { NoPermission } from "../../settings/frame";
+import { ReportsTabs } from "../tabs";
 import { ProgressView } from "./progress-view";
 
 // Member progress: every member who owes a requirement this term, against
@@ -24,7 +26,7 @@ export default async function MemberProgressPage({ searchParams }: Props) {
   const access = await getRequestAccess();
   if (!access || !can(access, "view-reports")) {
     return (
-      <Page title="Member progress" width="full">
+      <Page title="Reports" width="full">
         <NoPermission />
       </Page>
     );
@@ -41,7 +43,7 @@ export default async function MemberProgressPage({ searchParams }: Props) {
     terms.at(-1);
   if (!term) {
     return (
-      <Page title="Member progress" width="full">
+      <Page title="Reports" width="full">
         {/* Placeholder copy, not yet worded by the designer. */}
         <p className="text-fg-muted">Add a term first, in Settings › Terms.</p>
       </Page>
@@ -62,6 +64,12 @@ export default async function MemberProgressPage({ searchParams }: Props) {
   ]);
   return (
     <ProgressView
+      tabs={
+        <ReportsTabs
+          current="progress"
+          builder={await isOn(db, "report-builder", access)}
+        />
+      }
       report={result.data}
       terms={terms}
       term={term}

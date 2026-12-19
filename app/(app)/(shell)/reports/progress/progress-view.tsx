@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { CopyContactButtons } from "@/components/copy-contact-buttons";
 import { DownloadCsvButton } from "@/components/download-csv-button";
@@ -95,7 +95,10 @@ export function ProgressView({
   types,
   copyable,
   canDownload,
+  tabs,
 }: {
+  /** Reports' tabs, under the header. */
+  tabs: ReactNode;
   report: ProgressReport;
   terms: MoneyTerm[];
   term: MoneyTerm;
@@ -264,7 +267,7 @@ export function ProgressView({
   if (requirements.length === 0) {
     return (
       <Page
-        title="Member progress"
+        title="Reports"
         width="full"
         period={
           <PeriodTitle
@@ -274,6 +277,7 @@ export function ProgressView({
           />
         }
       >
+        {tabs}
         <section className="rounded-md border border-border-default px-4 py-6 text-center">
           <h2 className={TYPE.sectionTitle}>No requirements yet</h2>
           <p className="text-fg-muted">
@@ -286,7 +290,7 @@ export function ProgressView({
 
   return (
     <Page
-      title="Member progress"
+      title="Reports"
       width="full"
       period={
         <PeriodTitle
@@ -301,6 +305,7 @@ export function ProgressView({
         )
       }
     >
+      {tabs}
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative block min-w-48 flex-1 md:max-w-[320px]">
           <span className="sr-only">Search members</span>
