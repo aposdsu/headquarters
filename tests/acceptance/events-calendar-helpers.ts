@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
-import { expect as baseExpect } from "../support/test";
+import { expect as baseExpect, test } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import { calendars } from "../../server/db/schema.ts";
 import { createEvent } from "../../server/actions/events.ts";
@@ -130,9 +130,11 @@ export async function clickUntil(target: Locator, done: () => Promise<void>) {
 }
 
 /**
- * Like `clickUntil`, but clicks again while `target` is still there and `done`
- * hasn't come true, for a click whose effect (a save, then a refresh) may take
- * long or be dropped on a busy machine. Only for clicks that are safe to repeat.
+ * Like `clickUntil`, but when `done` has not come true within its own wait it
+ * clicks again (while `target` is still there) and waits once more, for a click
+ * whose effect (a save, then a refresh) may be dropped on a busy machine. The
+ * second click happens only after the first visibly didn't take, and only
+ * suits clicks that are safe to repeat.
  */
 export async function clickAgainUntil(
   target: Locator,
@@ -140,8 +142,12 @@ export async function clickAgainUntil(
 ) {
   await clickReady(target);
   await expect(async () => {
-    if (await target.isVisible()) await click(target);
-    await done();
+    try {
+      await done();
+    } catch (error) {
+      if (await target.isVisible()) await click(target);
+      throw error;
+    }
   }).toPass({ timeout: 40_000 });
 }
 
@@ -204,17 +210,25 @@ export async function closeFilter(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
+// Months handed out so far by this worker. Each worker counts up through a
+// block of months of its own, so no two tests of a run share a month. A run has
+// its own throwaway database, so nothing from an earlier run is in the way. A
+// block is 360 months (30 years from 2040): one worker running this spec ten
+// times over asks for about 330, and a worker started again after a failure
+// has a new index, so it never reuses a block.
+let handedOut = 0;
+const MONTHS_PER_WORKER = 360;
+
 /**
- * A month (yyyy-mm) no other test, and no other run of the same test, puts
- * events in. Every test shares one database and a month cell shows only three
- * events before "N more", so a test that finds its event as a button in a
- * month cell or a row in a day's list needs a month that is empty but for its
- * own events.
+ * A month (yyyy-mm) no other test of this run puts events in. Every test shares
+ * one database and a month cell shows only three events before "N more", so a
+ * test that finds its event as a button in a month cell or a row in a day's
+ * list needs a month that is empty but for its own events.
  */
 export function ownMonth() {
-  const year = 2040 + Math.floor(Math.random() * 60);
-  const month = 1 + Math.floor(Math.random() * 12);
-  return `${year}-${String(month).padStart(2, "0")}`;
+  const n = test.info().workerIndex * MONTHS_PER_WORKER + handedOut++;
+  const year = 2040 + Math.floor(n / 12);
+  return `${year}-${String((n % 12) + 1).padStart(2, "0")}`;
 }
 
 /** The label a month cell starts with for a day, such as "Sat, Mar 16". */
