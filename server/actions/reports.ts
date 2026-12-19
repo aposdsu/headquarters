@@ -325,6 +325,13 @@ const definitionShape = {
       .max(20),
   }),
   view: z.enum(["table", "bar", "line"]),
+  chart: z
+    .object({
+      shows: z.string().max(64),
+      forEach: z.string().max(64),
+      by: z.enum(["week", "month"]).optional(),
+    })
+    .optional(),
 };
 
 const reportName = z

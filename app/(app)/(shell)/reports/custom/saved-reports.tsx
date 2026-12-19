@@ -61,6 +61,7 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
         columns: r.columns,
         filters: r.filters,
         view: r.view,
+        chart: r.chart,
         shared,
       }),
     );

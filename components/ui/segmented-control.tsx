@@ -88,6 +88,8 @@ export function SegmentedControl<V extends string>({
     icon?: LucideIcon;
     /** The chosen segment's variant: its muted background and text color. */
     tone?: keyof typeof TONE;
+    /** This choice isn't available now. */
+    disabled?: boolean;
   }[];
   onChange: (value: V) => void;
   /** Fills its container at every size, as in a dialog. */
@@ -112,7 +114,9 @@ export function SegmentedControl<V extends string>({
         <RadioGroup.Item
           key={o.value}
           value={o.value}
+          disabled={o.disabled}
           className={cn(
+            "data-disabled:cursor-not-allowed data-disabled:opacity-50",
             "relative flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border border-transparent px-2 text-base leading-6 text-fg-default md:h-10 lg:h-8 lg:text-sm lg:leading-5",
             // A 44px tap area on phones around the 36px segment.
             "max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1",

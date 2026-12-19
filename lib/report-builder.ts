@@ -77,13 +77,24 @@ export type ReportData = { columns: ReportColumn[]; rows: ReportRow[] };
 
 export type FilterRow = { column: string; condition: string; value: string };
 
+export type View = "table" | "bar" | "line";
+
+/** What a chart plots: a number column, for each of another column. */
+export type Chart = {
+  shows: string;
+  forEach: string;
+  /** A line's dates: by week or by month. */
+  by?: "week" | "month";
+};
+
 export type Definition = {
   subject: Subject;
   /** "current", "all", or a term's id. */
   term: string;
   columns: string[];
   filters: { rows: FilterRow[] };
-  view: "table" | "bar" | "line";
+  view: View;
+  chart?: Chart;
 };
 
 export const CONDITION_KEYS = Object.keys(CONDITIONS) as [
@@ -150,8 +161,13 @@ export function sortRows(rows: ReportRow[], sort: Sort | null): ReportRow[] {
 /** The definition without what this data doesn't offer the viewer. */
 export function offered(definition: Definition, data: ReportData): Definition {
   const known = new Set(data.columns.map((c) => c.key));
+  const { chart } = definition;
   return {
     ...definition,
+    chart:
+      chart && known.has(chart.shows) && known.has(chart.forEach)
+        ? chart
+        : undefined,
     columns: definition.columns.filter((k) => known.has(k)),
     filters: {
       rows: definition.filters.rows.filter(

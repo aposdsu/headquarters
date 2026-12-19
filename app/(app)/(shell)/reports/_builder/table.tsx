@@ -5,25 +5,23 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
-import { formatDuration } from "@/lib/duration";
-import { money } from "@/lib/money";
 import {
   cellOf,
   type ReportColumn,
   type ReportRow,
   type Sort,
 } from "@/lib/report-builder";
+import { written } from "@/lib/report-chart";
 import { cn } from "@/lib/utils";
 
 const PAGE = 50;
 
 /** A number column's total, written as its cells are. */
-function total(key: string, rows: ReportRow[]) {
-  const sum = rows.reduce((n, r) => n + Number(cellOf(r, key).sort ?? 0), 0);
-  if (key === "hours") return formatDuration(sum);
-  if (["owes", "dues", "fees"].includes(key)) return money(sum);
-  return sum.toLocaleString("en-US");
-}
+const total = (key: string, rows: ReportRow[]) =>
+  written(
+    key,
+    rows.reduce((n, r) => n + Number(cellOf(r, key).sort ?? 0), 0),
+  );
 
 export function ReportTable({
   caption,
