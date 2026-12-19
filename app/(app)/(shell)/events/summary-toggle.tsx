@@ -34,9 +34,14 @@ export function useSummary() {
   return summary;
 }
 
-/** "Hide sign-ups and free time" / "Show sign-ups and free time", desktop only. */
-export function SummaryToggle() {
+/**
+ * "Hide sign-ups and free time" / "Show sign-ups and free time", desktop only.
+ * Without calendar reading the column holds only Your sign-ups, so it says
+ * "Hide your sign-ups" / "Show your sign-ups".
+ */
+export function SummaryToggle({ reading }: { reading: boolean }) {
   const { hidden, toggle } = useSummary();
+  const what = reading ? "sign-ups and free time" : "your sign-ups";
   return (
     <Button className="hidden lg:inline-flex" onClick={toggle}>
       {hidden ? (
@@ -44,7 +49,7 @@ export function SummaryToggle() {
       ) : (
         <PanelRightClose aria-hidden />
       )}
-      {hidden ? "Show sign-ups and free time" : "Hide sign-ups and free time"}
+      {hidden ? `Show ${what}` : `Hide ${what}`}
     </Button>
   );
 }

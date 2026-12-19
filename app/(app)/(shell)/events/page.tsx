@@ -53,6 +53,9 @@ export default async function EventsPage({ searchParams }: Props) {
   // Desktop's column of sign-ups and free time comes with the calendar views;
   // its Hide button is one of the page header's buttons.
   const column = !!access && (await isOn(getDb(), "month-calendar", access));
+  // Without calendar reading the column has no free time box.
+  const reading =
+    !!access && column && (await isOn(getDb(), "calendar-reading", access));
   return (
     <SummaryProvider hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}>
       <Page
@@ -61,7 +64,7 @@ export default async function EventsPage({ searchParams }: Props) {
         actions={
           (column || canCreate) && (
             <>
-              {column && <SummaryToggle />}
+              {column && <SummaryToggle reading={reading} />}
               {canCreate && (
                 <Link
                   href="/events/new"
