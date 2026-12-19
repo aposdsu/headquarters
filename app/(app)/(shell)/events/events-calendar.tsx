@@ -9,8 +9,6 @@ import {
   CircleCheck,
   ExternalLink,
   Palette,
-  PanelRightClose,
-  PanelRightOpen,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -32,7 +30,7 @@ import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
-import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
+import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { cn, saved } from "@/lib/utils";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
@@ -46,6 +44,7 @@ import {
   showGoogleCalendar,
   signUp,
 } from "./actions";
+import { useSummary } from "./summary-toggle";
 
 // The Events page's calendar: the toolbar (one header row on phones), the
 // Filter panel (a popover, or the View and filter sheet on phones), and the
@@ -108,7 +107,6 @@ type Props = {
   google: "ok" | "not-connected" | "failed" | "access-ended";
   googleCalendars: GoogleCalendar[];
   counts: { signedUp: number; fits: number | null };
-  summaryHidden: boolean;
 };
 
 const whyLine = (requirement: string) =>
@@ -116,10 +114,6 @@ const whyLine = (requirement: string) =>
 
 const href = (view: ViewName, date: string, show: Show) =>
   `/events?view=${view}&date=${date}${show === "all" ? "" : `&show=${show}`}`;
-
-const setCookie = (name: string, value: string) => {
-  document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
-};
 
 /** Phones are under 768px, the design's tablet breakpoint. */
 function useIsPhone() {
@@ -251,7 +245,7 @@ export function EventsCalendar(props: Props) {
   } = props;
   const router = useRouter();
   const phone = useIsPhone();
-  const [summaryHidden, setSummaryHidden] = useState(props.summaryHidden);
+  const { hidden: summaryHidden } = useSummary();
   const [open, setOpen] = useState<{
     id: string;
     anchor: HTMLElement;
@@ -365,11 +359,6 @@ export function EventsCalendar(props: Props) {
   const fill = !phone || view === "day" || view === "month";
   const bodyRef = useFillHeight(fill && !chooseView);
   const column = months && !phone && !summaryHidden;
-  const toggleSummary = () => {
-    const next = !summaryHidden;
-    setCookie(SUMMARY_COOKIE, next ? "hidden" : "shown");
-    setSummaryHidden(next);
-  };
 
   // Until the browser has opened the member's last view, nothing to read.
   if (chooseView) return <div aria-busy className="min-h-40" />;
@@ -420,21 +409,6 @@ export function EventsCalendar(props: Props) {
           )}
           {filterable && (
             <FilterPopover count={filters}>{panel(false)}</FilterPopover>
-          )}
-          {months && (
-            <Button
-              className="hidden lg:inline-flex lg:h-8"
-              onClick={toggleSummary}
-            >
-              {summaryHidden ? (
-                <PanelRightOpen aria-hidden />
-              ) : (
-                <PanelRightClose aria-hidden />
-              )}
-              {summaryHidden
-                ? "Show sign-ups and free time"
-                : "Hide sign-ups and free time"}
-            </Button>
           )}
         </div>
 
