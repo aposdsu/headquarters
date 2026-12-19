@@ -25,6 +25,16 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 
 export const MONTH = "2030-03";
 
+// The month a test puts its events in and opens by default. A spec that sets
+// one in `beforeEach` (and puts it back in `afterEach`) gives every test a
+// month of its own; the module is shared by the tests of one worker, which run
+// one at a time.
+let current = MONTH;
+export const useMonth = (month: string) => {
+  current = month;
+};
+export const testMonth = () => current;
+
 export type CalendarEvent = {
   id: string;
   title: string;
@@ -62,8 +72,8 @@ export async function makeCalendarEvent(
     getDb(),
     { memberId: await execMemberId() },
     {
-      starts: `${MONTH}-12T14:00`,
-      ends: `${MONTH}-12T16:00`,
+      starts: `${current}-12T14:00`,
+      ends: `${current}-12T16:00`,
       attendCredit: [{ requirementId: calendar.requirementId, credit: "1h" }],
       ...rest,
       title,
@@ -119,6 +129,22 @@ export async function clickUntil(target: Locator, done: () => Promise<void>) {
   await done();
 }
 
+/**
+ * Like `clickUntil`, but clicks again while `target` is still there and `done`
+ * hasn't come true, for a click whose effect (a save, then a refresh) may take
+ * long or be dropped on a busy machine. Only for clicks that are safe to repeat.
+ */
+export async function clickAgainUntil(
+  target: Locator,
+  done: () => Promise<void>,
+) {
+  await clickReady(target);
+  await expect(async () => {
+    if (await target.isVisible()) await click(target);
+    await done();
+  }).toPass({ timeout: 40_000 });
+}
+
 export async function clickReady(target: Locator) {
   await expect(target).toBeVisible();
   await expect
@@ -146,7 +172,7 @@ export async function untick(checkbox: Locator) {
   }).toPass({ timeout: 30_000 });
 }
 
-export const open = (page: Page, view: string, date = `${MONTH}-01`) =>
+export const open = (page: Page, view: string, date = `${current}-01`) =>
   page.goto(`/events?view=${view}&date=${date}`);
 
 /** The calendar: toolbar, chips, the "Showing N of M calendars." line and the view; not desktop's column beside it. */

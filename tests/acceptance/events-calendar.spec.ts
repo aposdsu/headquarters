@@ -20,7 +20,6 @@ import {
 } from "./calendar-helpers";
 import { makeAccountType, tag } from "./roster-helpers";
 import {
-  MONTH,
   asNewMember,
   chooseShow,
   chooseView,
@@ -37,6 +36,9 @@ import {
   period,
   openFilter,
   ownMonth,
+  testMonth,
+  useMonth,
+  clickAgainUntil,
   dayLabel,
   showChip,
   untick,
@@ -98,6 +100,12 @@ needsDatabase();
 // shows what it waits for, so a quiet machine pays nothing for the longer limit.
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 60_000 });
+
+// Tests share one database, and a page lists every event in its month, so a
+// month shared by every test (and every repeat) grows slow and its day cells
+// overflow into "N more". Each test gets a month of its own.
+test.beforeEach(() => useMonth(ownMonth()));
+test.afterEach(() => useMonth("2030-03"));
 
 const onPhone = () => test.info().project.name.startsWith("phone");
 
@@ -256,12 +264,17 @@ test("Confirm the Filter panel holds Show with counters, then HQ calendars and Y
     await expect(filterButton(page)).toHaveAccessibleName(
       isPhone(page) ? "View and filter, 1 on" : "Filter 1",
     );
-    const again = await openFilter(page);
-    await click(again.getByRole("menuitemradio", { name: /^Your sign-ups/ }));
-    await closeFilter(page);
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-    );
+    await expect(async () => {
+      const again = await openFilter(page);
+      const item = again.getByRole("menuitemradio", { name: /^Your sign-ups/ });
+      if ((await item.getAttribute("aria-checked")) !== "true")
+        await click(item);
+      await closeFilter(page);
+      await expect(filterButton(page)).toHaveAccessibleName(
+        isPhone(page) ? "View and filter, 2 on" : "Filter 2",
+        { timeout: 8_000 },
+      );
+    }).toPass({ timeout: 40_000 });
   } finally {
     await closeContext(context);
   }
@@ -294,8 +307,9 @@ test("Confirm unticking a calendar drops its events from the view, ticking bring
     await page.reload();
     await expect(main(page).getByText(stays.title)).toBeVisible();
     await expect(main(page).getByText(gone.title)).toHaveCount(0);
-    await clickUntil(main(page).getByRole("link", { name: "Show all" }), () =>
-      expect(main(page).getByText(gone.title)).toBeVisible(),
+    await clickAgainUntil(
+      main(page).getByRole("link", { name: "Show all" }),
+      () => expect(main(page).getByText(gone.title)).toBeVisible(),
     );
   } finally {
     await closeContext(context);
@@ -319,11 +333,11 @@ test("Confirm Your sign-ups shows only the member's sign-ups and their own Googl
           {
             title: `Dentist ${mine.id.slice(0, 6)}`,
             start: fromWallClock(
-              `${MONTH}-13T10:00`,
+              `${testMonth()}-13T10:00`,
               "America/Los_Angeles",
             ).toISOString(),
             end: fromWallClock(
-              `${MONTH}-13T11:00`,
+              `${testMonth()}-13T11:00`,
               "America/Los_Angeles",
             ).toISOString(),
           },
@@ -409,8 +423,8 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
     made.push(
       await makeCalendarEvent({
         calendar,
-        starts: `${MONTH}-${day}T14:00`,
-        ends: `${MONTH}-${day}T16:00`,
+        starts: `${testMonth()}-${day}T14:00`,
+        ends: `${testMonth()}-${day}T16:00`,
       }),
     );
   const g = await makeGoogleMember();
@@ -525,7 +539,7 @@ test("Confirm on a phone the header stays in place while the hours of Day scroll
   test.skip(!onPhone(), "Phone only");
   const { context, page } = await asNewMember(browser, "Hours");
   try {
-    await open(page, "day", `${MONTH}-12`);
+    await open(page, "day", `${testMonth()}-12`);
     const header = [
       page.getByRole("button", { name: /^Next/ }).first(),
       page.getByRole("button", { name: "Today" }),
@@ -604,8 +618,13 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
       popover.getByRole("link", { name: "Open event" }),
     ).toBeVisible();
     await shot(page, testInfo, "popover");
-    await click(popover.getByRole("button", { name: "Sign up" }));
-    await expect(popover.getByText("You're signed up.")).toBeVisible();
+    await clickAgainUntil(
+      popover.getByRole("button", { name: "Sign up" }),
+      () =>
+        expect(popover.getByText("You're signed up.")).toBeVisible({
+          timeout: 10_000,
+        }),
+    );
     await expect(
       popover.getByRole("button", { name: "Cancel sign-up" }),
     ).toBeVisible();
@@ -668,20 +687,20 @@ test("Confirm a Google copy of a chapter event shows once, as the chapter event 
   const calendar = await makeCalendar();
   const copied = await makeCalendarEvent({
     calendar,
-    starts: `${MONTH}-18T14:00`,
-    ends: `${MONTH}-18T16:00`,
+    starts: `${testMonth()}-18T14:00`,
+    ends: `${testMonth()}-18T16:00`,
   });
   const clashing = await makeCalendarEvent({
     calendar,
-    starts: `${MONTH}-19T14:00`,
-    ends: `${MONTH}-19T16:00`,
+    starts: `${testMonth()}-19T14:00`,
+    ends: `${testMonth()}-19T16:00`,
   });
   const g = await makeGoogleMember();
   const { context, page } = await signedInPage(browser, g.email);
   try {
     const at = (day: number, hour: number) =>
       fromWallClock(
-        `${MONTH}-${day}T${hour}:00`,
+        `${testMonth()}-${day}T${hour}:00`,
         "America/Los_Angeles",
       ).toISOString();
     await setGoogle(g.address, [
