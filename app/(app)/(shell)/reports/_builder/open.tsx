@@ -56,6 +56,7 @@ export async function ReportView({
         columns: saved.columns,
         filters: saved.filters,
         view: saved.view,
+        chart: saved.chart,
       }
     : {
         subject: made?.subject ?? "members",

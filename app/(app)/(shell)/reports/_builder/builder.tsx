@@ -1,6 +1,15 @@
 "use client";
 
-import { Columns3, Lock, SlidersHorizontal, Users, X } from "lucide-react";
+import {
+  ChartBar,
+  ChartLine,
+  Columns3,
+  Lock,
+  SlidersHorizontal,
+  Table,
+  Users,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -11,6 +20,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
@@ -24,7 +34,13 @@ import {
   type ReportData,
   type Sort,
   type Subject,
+  type View,
 } from "@/lib/report-builder";
+import {
+  chartChoice,
+  chartColumns,
+  type ChartChoice,
+} from "@/lib/report-chart";
 import { shortDate } from "@/lib/term-dates";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
@@ -32,6 +48,7 @@ import { CONDITIONS, rowIsOn } from "@/server/members/table-view";
 import { TablePanel } from "../../members/manage/table-panel";
 import { actionBar, actionBarButton } from "../../groups/parts";
 import { download, load, save } from "./actions";
+import { ReportChart } from "./chart";
 import { ColumnsPanel, FiltersPanel } from "./panels";
 import { ReportTable } from "./table";
 
@@ -106,6 +123,10 @@ export function Builder({
     (k) => data.columns.find((c) => c.key === k) ?? [],
   );
   const rows = sortRows(filterRows(data, filters, now), sort);
+  const plottable = chartColumns(chosen);
+  const hasNumber = plottable.numbers.length > 0;
+  const choice = chartChoice(definition.view, definition.chart, chosen);
+  const view: View = choice?.view ?? "table";
   const on = filters.rows.filter(rowIsOn);
   const termLabel =
     definition.term === "all"
@@ -139,7 +160,14 @@ export function Builder({
   const reset = (to: Subject) => {
     setStartOver(null);
     read(
-      { ...definition, subject: to, columns: [], filters: { rows: [] } },
+      {
+        ...definition,
+        subject: to,
+        columns: [],
+        filters: { rows: [] },
+        view: "table",
+        chart: undefined,
+      },
       true,
     );
   };
@@ -220,6 +248,49 @@ export function Builder({
       {filtersPanel}
     </TablePanel>
   );
+
+  /** Changes one part of the chart, keeping the rest as drawn. */
+  const plot = (part: Partial<NonNullable<Definition["chart"]>>) =>
+    choice &&
+    setDefinition({
+      ...definition,
+      view: choice.view,
+      chart: {
+        shows: choice.shows.key,
+        forEach: choice.forEach.key,
+        by: choice.by,
+        ...part,
+      },
+    });
+  const viewSwitch = (
+    <SegmentedControl
+      label="View"
+      value={view}
+      disabled={loading}
+      onChange={(next) => setDefinition({ ...definition, view: next })}
+      options={[
+        { value: "table", label: "Table", icon: Table },
+        {
+          value: "bar",
+          label: "Bar",
+          icon: ChartBar,
+          disabled: !hasNumber || plottable.texts.length === 0,
+        },
+        {
+          value: "line",
+          label: "Line",
+          icon: ChartLine,
+          disabled: !hasNumber || plottable.dates.length === 0,
+        },
+      ]}
+    />
+  );
+  // The second line is placeholder copy, not yet worded by the designer.
+  const noChart = !hasNumber
+    ? "Add a number column, like Hours, to see a chart."
+    : plottable.dates.length === 0
+      ? "Add a date column to see a line chart."
+      : null;
 
   /** Saves the definition under a name; a saved report stays where it is. */
   function write(name: string, shared: boolean, id?: string) {
@@ -347,6 +418,7 @@ export function Builder({
                 {columnsPanel}
               </TablePanel>
               {filterPanel}
+              <div className="ml-auto w-80">{viewSwitch}</div>
             </>
           )}
         </div>
@@ -409,6 +481,16 @@ export function Builder({
           })}
         </div>
       )}
+      {!wide && (
+        <div className="sticky top-14 z-10 mt-3 bg-canvas py-1">
+          {viewSwitch}
+        </div>
+      )}
+      {noChart && !loading && (
+        <p className={cn("mt-1 text-fg-muted md:text-right", TYPE.small)}>
+          {noChart}
+        </p>
+      )}
       {leftOut > 0 && (
         <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
           {leftOut === 1 ? "1 column is" : `${leftOut} columns are`} left out
@@ -434,9 +516,9 @@ export function Builder({
         <section
           aria-labelledby="report-box"
           aria-busy={loading}
-          className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas max-md:mb-24"
+          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24"
         >
-          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2">
+          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[102px] max-md:z-10">
             <h2
               id="report-box"
               className={cn(TYPE.sectionTitle, "tabular-nums")}
@@ -446,6 +528,11 @@ export function Builder({
           </div>
           {loading ? (
             <SkeletonRows widths={[60, 45, 70, 50, 65]} />
+          ) : rows.length > 0 && choice ? (
+            <>
+              <ChartSelects choice={choice} columns={chosen} onChange={plot} />
+              <ReportChart rows={rows} choice={choice} />
+            </>
           ) : rows.length > 0 && chosen.length > 0 ? (
             <ReportTable
               caption={from ?? `${SUBJECT_LABELS[subject]} report`}
@@ -560,5 +647,60 @@ export function Builder({
         )}
       </Dialog>
     </Page>
+  );
+}
+
+/** What the chart plots: the number, and what each bar or point stands for. */
+function ChartSelects({
+  choice,
+  columns,
+  onChange,
+}: {
+  choice: ChartChoice;
+  columns: ReportData["columns"];
+  onChange: (part: Partial<NonNullable<Definition["chart"]>>) => void;
+}) {
+  const { numbers, texts, dates } = chartColumns(columns);
+  const bar = choice.view === "bar";
+  const across = bar
+    ? texts.map((c) => ({ value: c.key, label: c.label }))
+    : dates.flatMap((c) =>
+        (["week", "month"] as const).map((by) => ({
+          value: `${c.key}:${by}`,
+          label: `${c.label}, by ${by}`,
+        })),
+      );
+  const showsLabel = bar ? "Bars show" : "The line shows";
+  return (
+    <div className="flex flex-wrap gap-2 px-4 pt-3">
+      <label className="flex min-w-0 flex-1 flex-col gap-1 md:flex-none">
+        <span className="font-semibold">{showsLabel}</span>
+        <Select
+          aria-label={showsLabel}
+          value={choice.shows.key}
+          onChange={(shows) => onChange({ shows })}
+          options={numbers.map((c) => ({ value: c.key, label: c.label }))}
+          className="md:w-48"
+        />
+      </label>
+      <label className="flex min-w-0 flex-1 flex-col gap-1 md:flex-none">
+        <span className="font-semibold">For each</span>
+        <Select
+          aria-label="For each"
+          value={
+            bar ? choice.forEach.key : `${choice.forEach.key}:${choice.by}`
+          }
+          onChange={(value) => {
+            const [forEach = "", by] = value.split(":");
+            onChange({
+              forEach,
+              by: by === "week" || by === "month" ? by : undefined,
+            });
+          }}
+          options={across}
+          className="md:w-48"
+        />
+      </label>
+    </div>
   );
 }

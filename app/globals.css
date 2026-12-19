@@ -43,6 +43,8 @@
   --fg-muted: #59636e;
   --link: #0969da;
   --accent-emphasis: #0969da;
+  /* A chart's one series. */
+  --chart-1: var(--accent-emphasis);
   --accent-muted: #ddf4ff;
   /* The info flash's border. */
   --accent-border: #54aeff66;

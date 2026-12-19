@@ -15,7 +15,9 @@
 //                money       "member", "owes", "dues-change-note"
 //     filters  { rows: [{ column, condition, value }] }, as the officer
 //              table's filter rows ("contains", "is", ...)
-//     view     "table"
+//     view     "table" | "bar" | "line"
+//     chart    optional, what a chart plots: { shows: a number column's key,
+//              forEach: a column key, by?: "week" | "month" (a line's dates) }
 //   server/actions/reports.ts
 //     saveReport(db, actor, { id?, name, ...definition, shared })
 //       "reports.save", answers { ok: true, data: { id } }
@@ -27,7 +29,8 @@
 //       "<subject>-<today>.csv"
 //   server/report-builder.ts
 //     REPORT_COLUMNS, runReport(db, access, definition) (throws for a column
-//     the viewer can't see), listSavedReports(db, access) (each with id, name)
+//     the viewer can't see), listSavedReports(db, access) (each with id, name,
+//     view and chart)
 //   All are behind the "report-builder" switch.
 //
 // "Now" is 2027-04-01.
@@ -644,5 +647,81 @@ describe("Report builder: while its switch is off", () => {
     ]) {
       expect(featureForPath(path), path).toBe("reports");
     }
+  });
+});
+
+describe("Report builder: charts", () => {
+  it("Confirm a saved report keeps its view and what its chart plots, and a change replaces them", async () => {
+    const w = await world();
+    const viewer = await w.officer("Viewer", "view-reports");
+    const { listSavedReports } = await load("server/report-builder.ts");
+    const { loadAccess } = await load("server/permissions/check.ts");
+    const kept = async () => {
+      const [report] = await listSavedReports(
+        w.db,
+        await loadAccess(w.db, viewer.id),
+      );
+      return { view: report.view, chart: report.chart };
+    };
+    const events = {
+      ...definition("events", ["event", "date", "attended"]),
+      name: "Turnout",
+      shared: false,
+    };
+    const byWeek = { shows: "attended", forEach: "date", by: "week" };
+
+    const r = await w.save(viewer, {
+      ...events,
+      view: "line",
+      chart: byWeek,
+    } as Parameters<typeof w.save>[1]);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await kept()).toEqual({ view: "line", chart: byWeek });
+
+    const byEvent = { shows: "attended", forEach: "event" };
+    const changed = await w.save(viewer, {
+      ...events,
+      id: r.data.id,
+      view: "bar",
+      chart: byEvent,
+    } as Parameters<typeof w.save>[1]);
+    expect(changed.ok, JSON.stringify(changed)).toBe(true);
+    expect(await kept()).toEqual({ view: "bar", chart: byEvent });
+
+    const refused = await w.save(viewer, {
+      ...events,
+      id: r.data.id,
+      view: "line",
+      chart: { ...byWeek, by: "day" },
+    } as Parameters<typeof w.save>[1]);
+    expect(refused).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(await kept()).toEqual({ view: "bar", chart: byEvent });
+  });
+
+  it("Confirm saving a report again with no chart clears the one it had", async () => {
+    const w = await world();
+    const viewer = await w.officer("Viewer", "view-reports");
+    const { listSavedReports } = await load("server/report-builder.ts");
+    const { loadAccess } = await load("server/permissions/check.ts");
+    const events = {
+      ...definition("events", ["event", "date", "attended"]),
+      name: "Turnout",
+      shared: false,
+    };
+    const made = await w.save(viewer, {
+      ...events,
+      view: "bar",
+      chart: { shows: "attended", forEach: "event" },
+    } as Parameters<typeof w.save>[1]);
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+
+    const again = await w.save(viewer, { ...events, id: made.data.id });
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    const [report] = await listSavedReports(
+      w.db,
+      await loadAccess(w.db, viewer.id),
+    );
+    expect(report.view).toBe("table");
+    expect(report.chart).toBeUndefined();
   });
 });

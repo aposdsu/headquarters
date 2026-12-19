@@ -417,6 +417,9 @@ export function refuseHidden(definition: Definition, data: ReportData) {
   const asked = [
     ...definition.columns,
     ...definition.filters.rows.map((r) => r.column).filter(Boolean),
+    ...(definition.chart
+      ? [definition.chart.shows, definition.chart.forEach]
+      : []),
   ];
   if (asked.some((key) => !known.has(key))) throw new Forbidden();
 }
@@ -495,6 +498,7 @@ export async function listSavedReports(
         columns: report.columns as string[],
         filters: report.filters as Definition["filters"],
         view: report.view as Definition["view"],
+        chart: (report.chart as Definition["chart"]) ?? undefined,
         shared: report.shared,
         mine,
         canChange: mine || access.isAdmin,
