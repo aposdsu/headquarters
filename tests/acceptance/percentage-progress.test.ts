@@ -29,7 +29,13 @@ async function load(specifier: string): Promise<any> {
   return import(/* @vite-ignore */ "../../" + specifier);
 }
 
-type Opened = { db: any; close: () => Promise<void> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Opened = {
+  db: any;
+  client: any;
+  close: () => Promise<void>;
+};
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 let savedSwitches: string | undefined;
 beforeEach(() => {
@@ -665,7 +671,9 @@ describe("Percentage progress reads the database a fixed number of times", () =>
     for (let i = 1; i < requirements; i++)
       reqs.push(await w.requirement(`Requirement ${i}`));
 
-    const windows = [{ term: w.term }];
+    const windows: { term: { id: string; startsOn: string } }[] = [
+      { term: w.term as { id: string; startsOn: string } },
+    ];
     for (let i = 0; i < earlierTerms; i++) {
       const year = 2026 - i;
       const term = await w.insert(w.s.terms, {
@@ -683,7 +691,7 @@ describe("Percentage progress reads the database a fixed number of times", () =>
         await w.db
           .insert(w.s.requirementTerms)
           .values({ requirementId: r.id, termId: term.id });
-      windows.push({ term });
+      windows.push({ term: { id: term.id, startsOn: `${year}-09-01` } });
     }
     let day = 0;
     for (const { term } of windows) {
