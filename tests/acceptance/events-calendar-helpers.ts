@@ -144,16 +144,14 @@ export async function clickReady(target: Locator) {
 }
 
 /**
- * Unticks a calendar's checkbox and waits for it to show unticked. A click the
- * page didn't take (it was still settling) leaves the box ticked, so it is
- * clicked again; a box that is already unticked is never clicked, so the retry
- * can't tick it back.
+ * Unticks a calendar's checkbox once the page has hydrated it, and waits for it
+ * to show unticked. The box's state is optimistic, so it shows at once; a click
+ * that didn't take is a bug to see, not one to click again.
  */
 export async function untick(checkbox: Locator) {
-  await expect(async () => {
-    if (await checkbox.isChecked()) await click(checkbox);
-    await expect(checkbox).not.toBeChecked({ timeout: 3_000 });
-  }).toPass({ timeout: 30_000 });
+  await expect(checkbox).toBeChecked();
+  await clickReady(checkbox);
+  await expect(checkbox).not.toBeChecked();
 }
 
 export const open = (page: Page, view: string, date = `${current}-01`) =>
