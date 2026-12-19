@@ -23,13 +23,12 @@ import { can, type Access } from "./permissions/check.ts";
 import {
   chapterTypes,
   effectiveTarget,
-  effectiveTargets,
   type EffectiveTarget,
-  getRequirement,
   inChapter,
   type Kind,
   listRequirements,
   memberTargets,
+  targetsOf,
 } from "./requirements.ts";
 
 // A member's progress on each requirement, worked out from their credits
@@ -539,12 +538,31 @@ export async function requirementProgress(
   db: Database,
   where: { requirementId: string; termId: string },
 ): Promise<RequirementProgressRow[]> {
-  const [w, r, owed, given] = await Promise.all([
+  const all = await requirementsProgress(db, {
+    requirementIds: [where.requirementId],
+    termId: where.termId,
+  });
+  return all.get(where.requirementId) ?? [];
+}
+
+/**
+ * Each requirement's progress rows in a term, by requirement id (see
+ * requirementProgress), in a fixed number of queries however many
+ * requirements and members. A requirement not set for the term has none.
+ */
+export async function requirementsProgress(
+  db: Database,
+  where: { requirementIds: readonly string[]; termId: string },
+): Promise<Map<string, RequirementProgressRow[]>> {
+  const result = new Map<string, RequirementProgressRow[]>();
+  if (where.requirementIds.length === 0) return result;
+  const [w, set, owedOf, given] = await Promise.all([
     termWindow(db, where.termId),
-    getRequirement(db, where.requirementId, where.termId),
-    effectiveTargets(db, where.requirementId, where.termId),
+    listRequirements(db, where.termId),
+    targetsOf(db, where.requirementIds, where.termId),
     db
       .select({
+        requirementId: credits.requirementId,
         memberId: credits.memberId,
         termId: credits.termId,
         amount: credits.amount,
@@ -554,18 +572,26 @@ export async function requirementProgress(
       .from(credits)
       .where(
         and(
-          eq(credits.requirementId, where.requirementId),
+          inArray(credits.requirementId, [...where.requirementIds]),
           inChapter(db, credits.memberId),
         ),
       ),
   ]);
-  if (!w || !r) return [];
-  if (r.kind === "percentage") {
-    const records = (await attendanceRecords(db, w, [r.id], [...owed.keys()]))(
-      r.id,
-    );
-    return [...owed]
-      .flatMap(([memberId, target]) =>
+  if (!w) return result;
+  const shown = set.filter((r) => where.requirementIds.includes(r.id));
+  const percentages = shown.filter((r) => r.kind === "percentage");
+  const recordsOf = await attendanceRecords(
+    db,
+    w,
+    percentages.map((r) => r.id),
+    [...new Set(percentages.flatMap((r) => [...owedOf.get(r.id)!.keys()]))],
+  );
+  const inWindow = new Set(w.upTo);
+  for (const r of shown) {
+    const owed = owedOf.get(r.id)!;
+    if (r.kind === "percentage") {
+      const records = recordsOf(r.id);
+      const rows = [...owed].flatMap(([memberId, target]) =>
         target.amount === null
           ? []
           : [
@@ -579,26 +605,34 @@ export async function requirementProgress(
                 ),
               },
             ],
-      )
-      .sort((a, b) => share(a) - share(b));
-  }
-  const inWindow = new Set(w.upTo);
-  const byMember = new Map<string, Given[]>();
-  for (const c of given) {
-    if (!inWindow.has(c.termId)) continue;
-    byMember.set(c.memberId, [...(byMember.get(c.memberId) ?? []), c]);
-  }
-  const ids = new Set([...owed.keys(), ...byMember.keys()]);
-  const rows = [...ids].flatMap((memberId): RequirementProgressRow[] => {
-    const s = standing(
-      w,
-      r.cap,
-      owed.get(memberId) ?? NOTHING_OWED,
-      byMember.get(memberId) ?? [],
+      );
+      result.set(
+        r.id,
+        rows.sort((a, b) => share(a) - share(b)),
+      );
+      continue;
+    }
+    const byMember = new Map<string, Given[]>();
+    for (const c of given) {
+      if (c.requirementId !== r.id || !inWindow.has(c.termId)) continue;
+      byMember.set(c.memberId, [...(byMember.get(c.memberId) ?? []), c]);
+    }
+    const ids = new Set([...owed.keys(), ...byMember.keys()]);
+    const rows = [...ids].flatMap((memberId): RequirementProgressRow[] => {
+      const s = standing(
+        w,
+        r.cap,
+        owed.get(memberId) ?? NOTHING_OWED,
+        byMember.get(memberId) ?? [],
+      );
+      return s ? [{ memberId, ...s }] : [];
+    });
+    result.set(
+      r.id,
+      rows.sort((a, b) => share(a) - share(b)),
     );
-    return s ? [{ memberId, ...s }] : [];
-  });
-  return rows.sort((a, b) => share(a) - share(b));
+  }
+  return result;
 }
 
 /**
@@ -611,15 +645,11 @@ export async function behindCounts(
   termId: string,
   requirementIds: readonly string[],
 ): Promise<Map<string, number>> {
-  const standings = await Promise.all(
-    requirementIds.map((requirementId) =>
-      requirementProgress(db, { requirementId, termId }),
-    ),
-  );
+  const standings = await requirementsProgress(db, { requirementIds, termId });
   return new Map(
-    requirementIds.map((id, i) => [
+    requirementIds.map((id) => [
       id,
-      standings[i]!.filter(
+      (standings.get(id) ?? []).filter(
         (s) => s.status === "behind" || s.status === "cant-meet",
       ).length,
     ]),
@@ -671,11 +701,11 @@ export async function progressReport(
   const requirements = await listRequirements(db, termId);
   if (requirements.length === 0) return { requirements: [], members: [] };
 
-  const standings = await Promise.all(
-    requirements.map((r) =>
-      requirementProgress(db, { requirementId: r.id, termId }),
-    ),
-  );
+  const byRequirement = await requirementsProgress(db, {
+    requirementIds: requirements.map((r) => r.id),
+    termId,
+  });
+  const standings = requirements.map((r) => byRequirement.get(r.id) ?? []);
   const ids = [
     ...new Set(standings.flatMap((rows) => rows.map((s) => s.memberId))),
   ];
