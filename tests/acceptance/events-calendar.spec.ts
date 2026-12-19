@@ -1137,7 +1137,8 @@ const addMonths = (month: string, months: number) => {
 /** The first Sunday on or after the 8th of the month: a week's date in the address. */
 const aSunday = (month: string) => {
   let date = `${month}-08`;
-  while (new Date(`${date}T12:00:00Z`).getUTCDay() !== 0) date = addDays(date, 1);
+  while (new Date(`${date}T12:00:00Z`).getUTCDay() !== 0)
+    date = addDays(date, 1);
   return date;
 };
 
