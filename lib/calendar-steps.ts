@@ -11,6 +11,16 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const shiftDays = (d: string, n: number) =>
   iso(new Date(day(d).getTime() + n * DAY_MS));
 
+/**
+ * Whether `value` is a real date written "2030-03-12". "2030-02-31" isn't: some
+ * browsers roll it over to March and others can't read it at all.
+ */
+export function isCalendarDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = day(value);
+  return !Number.isNaN(d.getTime()) && iso(d) === value;
+}
+
 /** The Sunday on or before `date`. */
 export const sundayOf = (date: string) =>
   shiftDays(date, -day(date).getUTCDay());
