@@ -264,60 +264,8 @@ export async function effectiveTargets(
   termId: string,
   memberIds?: readonly string[],
 ): Promise<Map<string, EffectiveTarget>> {
-  if (memberIds && memberIds.length === 0) return new Map();
-  const [targets, held, overrides] = await Promise.all([
-    listTargets(db, requirementId, termId),
-    db
-      .select({
-        memberId: memberAccountTypes.memberId,
-        accountTypeId: memberAccountTypes.accountTypeId,
-      })
-      .from(memberAccountTypes)
-      .where(
-        and(
-          eq(memberAccountTypes.termId, termId),
-          memberIds
-            ? inArray(memberAccountTypes.memberId, [...memberIds])
-            : inChapter(db, memberAccountTypes.memberId),
-        ),
-      ),
-    db
-      .select({
-        memberId: requirementOverrides.memberId,
-        amount: requirementOverrides.amount,
-      })
-      .from(requirementOverrides)
-      .where(
-        and(
-          eq(requirementOverrides.requirementId, requirementId),
-          eq(requirementOverrides.termId, termId),
-          memberIds
-            ? inArray(requirementOverrides.memberId, [...memberIds])
-            : inChapter(db, requirementOverrides.memberId),
-        ),
-      ),
-  ]);
-  const byType = new Map(targets.map((t) => [t.accountTypeId, t]));
-  const result = new Map<string, EffectiveTarget>();
-  for (const id of memberIds ?? []) {
-    result.set(id, { amount: null, source: "none" });
-  }
-  for (const h of held) {
-    const t = byType.get(h.accountTypeId);
-    result.set(
-      h.memberId,
-      t?.amount == null
-        ? { amount: null, source: "none" }
-        : {
-            amount: t.amount,
-            source: t.fromAccountTypeId ? "inherited" : "account-type",
-          },
-    );
-  }
-  for (const o of overrides) {
-    result.set(o.memberId, { amount: o.amount, source: "override" });
-  }
-  return result;
+  const all = await targetsOf(db, [requirementId], termId, memberIds);
+  return all.get(requirementId)!;
 }
 
 /**
@@ -331,8 +279,25 @@ export async function memberTargets(
   termId: string,
   memberId: string,
 ): Promise<Map<string, EffectiveTarget>> {
-  if (requirementIds.length === 0) return new Map();
+  const all = await targetsOf(db, requirementIds, termId, [memberId]);
+  return new Map([...all].map(([id, owed]) => [id, owed.get(memberId)!]));
+}
+
+/**
+ * What members owe for each of some requirements in a term (see
+ * effectiveTargets), by requirement id and then member id, in a fixed number
+ * of queries however many requirements.
+ */
+export async function targetsOf(
+  db: Database,
+  requirementIds: readonly string[],
+  termId: string,
+  memberIds?: readonly string[],
+): Promise<Map<string, Map<string, EffectiveTarget>>> {
   const ids = [...requirementIds];
+  if (ids.length === 0 || (memberIds && memberIds.length === 0)) {
+    return new Map(ids.map((id) => [id, new Map()]));
+  }
   const [types, own, held, overrides] = await Promise.all([
     chapterTypes(db),
     db
@@ -349,17 +314,23 @@ export async function memberTargets(
         ),
       ),
     db
-      .select({ accountTypeId: memberAccountTypes.accountTypeId })
+      .select({
+        memberId: memberAccountTypes.memberId,
+        accountTypeId: memberAccountTypes.accountTypeId,
+      })
       .from(memberAccountTypes)
       .where(
         and(
-          eq(memberAccountTypes.memberId, memberId),
           eq(memberAccountTypes.termId, termId),
+          memberIds
+            ? inArray(memberAccountTypes.memberId, [...memberIds])
+            : inChapter(db, memberAccountTypes.memberId),
         ),
       ),
     db
       .select({
         requirementId: requirementOverrides.requirementId,
+        memberId: requirementOverrides.memberId,
         amount: requirementOverrides.amount,
       })
       .from(requirementOverrides)
@@ -367,33 +338,44 @@ export async function memberTargets(
         and(
           inArray(requirementOverrides.requirementId, ids),
           eq(requirementOverrides.termId, termId),
-          eq(requirementOverrides.memberId, memberId),
+          memberIds
+            ? inArray(requirementOverrides.memberId, [...memberIds])
+            : inChapter(db, requirementOverrides.memberId),
         ),
       ),
   ]);
-  const typeId = held[0]?.accountTypeId;
   return new Map(
-    ids.map((id): [string, EffectiveTarget] => {
-      const override = overrides.find((o) => o.requirementId === id);
-      if (override)
-        return [id, { amount: override.amount, source: "override" }];
-      const t = resolveTargets(
+    ids.map((id) => {
+      const targets = resolveTargets(
         types,
         new Map(
           own
             .filter((o) => o.requirementId === id)
             .map((o) => [o.accountTypeId, o.amount]),
         ),
-      ).find((r) => r.accountTypeId === typeId);
-      return [
-        id,
-        t?.amount == null
-          ? { amount: null, source: "none" }
-          : {
-              amount: t.amount,
-              source: t.fromAccountTypeId ? "inherited" : "account-type",
-            },
-      ];
+      );
+      const byType = new Map(targets.map((t) => [t.accountTypeId, t]));
+      const result = new Map<string, EffectiveTarget>();
+      for (const memberId of memberIds ?? []) {
+        result.set(memberId, { amount: null, source: "none" });
+      }
+      for (const h of held) {
+        const t = byType.get(h.accountTypeId);
+        result.set(
+          h.memberId,
+          t?.amount == null
+            ? { amount: null, source: "none" }
+            : {
+                amount: t.amount,
+                source: t.fromAccountTypeId ? "inherited" : "account-type",
+              },
+        );
+      }
+      for (const o of overrides) {
+        if (o.requirementId !== id) continue;
+        result.set(o.memberId, { amount: o.amount, source: "override" });
+      }
+      return [id, result];
     }),
   );
 }
