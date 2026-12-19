@@ -36,6 +36,8 @@ import {
   open,
   period,
   openFilter,
+  ownMonth,
+  dayLabel,
   showChip,
   untick,
   signedInPage,
@@ -557,18 +559,20 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
   browser,
 }, testInfo) => {
   const calendar = await makeCalendar();
+  // A month of its own: in a shared one the day's cell can hide this event behind "N more".
+  const month = ownMonth();
   // Made side by side: each is its own database write, and none needs another.
   const [open1, closed, { context, page }] = await Promise.all([
     makeCalendarEvent({
       calendar,
-      starts: `${MONTH}-27T14:00`,
-      ends: `${MONTH}-27T16:00`,
+      starts: `${month}-27T14:00`,
+      ends: `${month}-27T16:00`,
     }),
     makeAccountType(`Other ${tag()}`).then((other) =>
       makeCalendarEvent({
         calendar,
-        starts: `${MONTH}-28T14:00`,
-        ends: `${MONTH}-28T16:00`,
+        starts: `${month}-28T14:00`,
+        ends: `${month}-28T16:00`,
         whoCanSignUp: { accountTypeIds: [other.id] },
       }),
     ),
@@ -576,7 +580,7 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
   ]);
   try {
     if (isPhone(page)) {
-      await open(page, "day", `${MONTH}-27`);
+      await open(page, "day", `${month}-27`);
       await clickUntil(
         page
           .getByRole("link", { name: new RegExp(open1.title) })
@@ -586,7 +590,7 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
       );
       return;
     }
-    await open(page, "month");
+    await open(page, "month", `${month}-01`);
     const popover = page.getByRole("dialog", { name: new RegExp(open1.title) });
     // The event's button does nothing until the page has hydrated.
     await clickUntil(
@@ -629,25 +633,29 @@ test("Confirm on a phone the month lists each day's events by title and tapping 
   browser,
 }) => {
   const calendar = await makeCalendar();
+  // A month of its own, so no other test's events crowd the day.
+  const month = ownMonth();
   const e = await makeCalendarEvent({
     calendar,
-    starts: `${MONTH}-16T14:00`,
-    ends: `${MONTH}-16T16:00`,
+    starts: `${month}-16T14:00`,
+    ends: `${month}-16T16:00`,
   });
   test.skip(!onPhone(), "Phone only");
   const { context, page } = await asNewMember(browser, "Phone month");
   try {
-    await open(page, "month");
+    await open(page, "month", `${month}-01`);
     await expect(
       page.getByRole("grid").getByText(e.title.slice(0, 6)).first(),
     ).toBeVisible();
     await click(
       page.getByRole("button", {
-        name: /^Sat, Mar 16, \d+ events?, open in Day view$/,
+        name: new RegExp(
+          `^${dayLabel(month, 16)}, \\d+ events?, open in Day view$`,
+        ),
       }),
     );
     await expect(page).toHaveURL(/view=day/);
-    await expect(page).toHaveURL(/date=2030-03-16/);
+    await expect(page).toHaveURL(new RegExp(`date=${month}-16`));
     await expect(page.getByText(e.title).first()).toBeVisible();
   } finally {
     await closeContext(context);
@@ -780,8 +788,9 @@ const struckThrough = (text: Locator) =>
 test("Confirm every view marks a cancelled event and offers no sign-up for it", async ({
   browser,
 }, testInfo) => {
-  // A month no other test puts events in, so each day has room to show these.
-  const month = "2033-05";
+  // A month no other test, or other run of this one, puts events in, so each
+  // day has room to show these.
+  const month = ownMonth();
   const calendar = await makeCalendar();
   const make = (title: string, day: number) =>
     makeCalendarEvent({

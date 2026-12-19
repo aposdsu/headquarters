@@ -178,6 +178,31 @@ export async function closeFilter(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
+/**
+ * A month (yyyy-mm) no other test, and no other run of the same test, puts
+ * events in. Every test shares one database and a month cell shows only three
+ * events before "N more", so a test that finds its event as a button in a
+ * month cell or a row in a day's list needs a month that is empty but for its
+ * own events.
+ */
+export function ownMonth() {
+  const year = 2040 + Math.floor(Math.random() * 60);
+  const month = 1 + Math.floor(Math.random() * 12);
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+/** The label a month cell starts with for a day, such as "Sat, Mar 16". */
+export function dayLabel(month: string, day: number) {
+  return new Date(
+    `${month}-${String(day).padStart(2, "0")}T12:00:00Z`,
+  ).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 /** The view switch: radios on tablet and desktop, menu radio items in the phone sheet. */
 export async function chooseView(page: Page, view: string) {
   if (isPhone(page)) {
