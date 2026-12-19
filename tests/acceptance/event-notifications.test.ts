@@ -239,10 +239,12 @@ async function world() {
   };
 
   // An ended event also gives whoever hasn't sent attendance a task, with a
-  // notice of its own. That one is left out: these tests are about the rest.
+  // notice of its own. Only that one is left out (it is the only "New task"
+  // notice these tests expect); any other task notice still shows up.
   const allNotifications = async (): Promise<any[]> =>
     ((await db.select().from(s.notifications)) as any[]).filter(
-      (n) => n.kind !== "task-added",
+      (n) =>
+        !(n.kind === "task-added" && /^task-added:attendance:/.test(n.key)),
     );
   const notificationsOf = async (m: Person): Promise<any[]> =>
     (await allNotifications()).filter((n) => n.memberId === m.id);

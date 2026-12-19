@@ -64,6 +64,7 @@ The test author reads this file before writing any test and adds a line when a t
 ## Rules for specific areas
 
 - Chapter-wide settings: a test that changes one (two-step sign-in, chapter or system settings, feature switch rows, setup state, HQ's Google connection) goes in `<feature>.alone.spec.ts` (`.alone.switches-off.spec.ts`) and puts it back, unless no other spec file reads what it changes; a lock alone isn't enough, because a new test that reads the setting won't know to take it.
+- Current term: a test that needs a term today falls inside uses `currentTestTerm()` (`acceptance/current-term-helpers.ts`), never written-out term dates, because grants, holdings and permissions count only inside a term and fixed dates start failing once the real term ends.
 - No fixed waits: wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
 - Role queries skip what a modal dialog hides: while one is open the rest of the page has `aria-hidden`, so a row looks gone at once. Assert that something is gone, and read the database, only after the dialog has closed.
 - Don't run another CI job's command (lint, typecheck, the screenshot suite) inside the e2e suite: check that CI runs it instead.
