@@ -31,7 +31,7 @@
       "Bash(bun add *)",
       "Bash(pip install *)",
       "Bash(npx skills add *)",
-      "Bash(claude plugin install *)",
+      "Bash(claude plugin install *)"
     ]
   },
   "hooks": {
