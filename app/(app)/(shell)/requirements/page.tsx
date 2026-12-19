@@ -5,11 +5,13 @@ import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { RequirementLabel } from "@/components/requirement-label";
+import { StatusLabel } from "@/components/ui/status-label";
 import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { viewManagedTasks } from "@/server/actions/tasks";
+import { behindCounts } from "@/server/progress";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { taskToday } from "@/server/tasks";
 import {
@@ -28,8 +30,7 @@ import { TermSelect } from "./term-select";
 
 // Manage requirements, behind `requirements`: the requirements list and, for
 // people with "Create tasks" while tasks are on, the tasks they set. Someone
-// with only one of the two gets that list with no tabs. Who's behind
-// (progress) isn't tracked yet: until then the table shows 0.
+// with only one of the two gets that list with no tabs.
 export const instant = false;
 
 type Props = { searchParams: Promise<{ term?: string; tab?: string }> };
@@ -165,6 +166,15 @@ async function List({
   const [rows, targets] = termId
     ? await Promise.all([listRequirements(db, termId), termTargets(db, termId)])
     : [[], new Map<string, { accountType: string; amount: number }[]>()];
+  const behind =
+    termId && rows.length
+      ? await behindCounts(
+          db,
+          termId,
+          rows.map((r) => r.id),
+        )
+      : new Map<string, number>();
+  const behindOn = (r: Requirement) => behind.get(r.id) ?? 0;
   // "Potential New Member 10h", joined by the caller.
   const required = (r: Requirement) =>
     (targets.get(r.id) ?? []).map(
@@ -199,6 +209,9 @@ async function List({
                   </span>
                 )}
               </span>
+              {behindOn(r) > 0 && (
+                <StatusLabel variant="danger">{behindOn(r)} behind</StatusLabel>
+              )}
               <ChevronRight aria-hidden className="size-4 text-fg-muted" />
             </Link>
           </li>
@@ -239,8 +252,15 @@ async function List({
               <td className="px-4 py-2">
                 <OutsideCredit r={r} />
               </td>
-              <td className="px-4 py-2 text-right text-fg-muted tabular-nums">
-                0
+              <td
+                className={cn(
+                  "px-4 py-2 text-right tabular-nums",
+                  behindOn(r) > 0
+                    ? "font-semibold text-danger-fg"
+                    : "text-fg-muted",
+                )}
+              >
+                {behindOn(r)}
               </td>
             </tr>
           ))}
