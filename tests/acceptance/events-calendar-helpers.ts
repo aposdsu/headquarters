@@ -129,28 +129,6 @@ export async function clickUntil(target: Locator, done: () => Promise<void>) {
   await done();
 }
 
-/**
- * Like `clickUntil`, but when `done` has not come true within its own wait it
- * clicks again (while `target` is still there) and waits once more, for a click
- * whose effect (a save, then a refresh) may be dropped on a busy machine. The
- * second click happens only after the first visibly didn't take, and only
- * suits clicks that are safe to repeat.
- */
-export async function clickAgainUntil(
-  target: Locator,
-  done: () => Promise<void>,
-) {
-  await clickReady(target);
-  await expect(async () => {
-    try {
-      await done();
-    } catch (error) {
-      if (await target.isVisible()) await click(target);
-      throw error;
-    }
-  }).toPass({ timeout: 40_000 });
-}
-
 export async function clickReady(target: Locator) {
   await expect(target).toBeVisible();
   await expect

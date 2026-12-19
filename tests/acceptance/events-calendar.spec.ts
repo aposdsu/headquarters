@@ -38,7 +38,6 @@ import {
   ownMonth,
   testMonth,
   useMonth,
-  clickAgainUntil,
   dayLabel,
   showChip,
   untick,
@@ -259,22 +258,68 @@ test("Confirm the Filter panel holds Show with counters, then HQ calendars and Y
       panel.getByRole("checkbox", { name: new RegExp(`^${calendar.name}`) }),
     );
     await closeFilter(page);
-    // Each change is saved by a round trip, so the second waits for the first
-    // to show in the button, or it is made from the page as it was before.
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 1 on" : "Filter 1",
+    // The second change comes straight after the first, without waiting for
+    // the first save to show; both must stick.
+    const again = await openFilter(page);
+    await clickReady(
+      again.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
     );
-    await expect(async () => {
-      const again = await openFilter(page);
-      const item = again.getByRole("menuitemradio", { name: /^Your sign-ups/ });
-      if ((await item.getAttribute("aria-checked")) !== "true")
-        await click(item);
-      await closeFilter(page);
-      await expect(filterButton(page)).toHaveAccessibleName(
-        isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-        { timeout: 8_000 },
-      );
-    }).toPass({ timeout: 40_000 });
+    await closeFilter(page);
+    await expect(filterButton(page)).toHaveAccessibleName(
+      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
+      { timeout: 30_000 },
+    );
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a second filter change made while the first is still saving shows at once and stays", async ({
+  browser,
+}) => {
+  const calendar = await makeCalendar();
+  await makeCalendarEvent({ calendar });
+  const { context, page } = await asNewMember(browser, "Quick");
+  try {
+    await open(page, "list");
+    await expect(filterButton(page)).toBeVisible();
+    // Hold every save on its way to the server, so the first change is still
+    // saving when the second is made.
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.method() === "POST" && request.headers()["next-action"])
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      await route.continue().catch(() => {});
+    });
+    const panel = await openFilter(page);
+    await untick(
+      panel.getByRole("checkbox", { name: new RegExp(`^${calendar.name}`) }),
+    );
+    await closeFilter(page);
+    const again = await openFilter(page);
+    await clickReady(
+      again.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
+    );
+    await closeFilter(page);
+    // Well under the hold: the choice shows without waiting for the saves.
+    const shortly = { timeout: 3_000 };
+    await expect(filterButton(page)).toHaveAccessibleName(
+      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
+      shortly,
+    );
+    await expect(showChip(page, "Your sign-ups")).toBeVisible(shortly);
+    await expect(page).toHaveURL(/show=signed-up/, shortly);
+    // After the saves finish, and after a reload, both are still on.
+    await expect(filterButton(page)).toHaveAccessibleName(
+      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
+      { timeout: 30_000 },
+    );
+    await page.unroute("**/*");
+    await page.reload();
+    await expect(filterButton(page)).toHaveAccessibleName(
+      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
+    );
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
   } finally {
     await closeContext(context);
   }
@@ -307,9 +352,8 @@ test("Confirm unticking a calendar drops its events from the view, ticking bring
     await page.reload();
     await expect(main(page).getByText(stays.title)).toBeVisible();
     await expect(main(page).getByText(gone.title)).toHaveCount(0);
-    await clickAgainUntil(
-      main(page).getByRole("link", { name: "Show all" }),
-      () => expect(main(page).getByText(gone.title)).toBeVisible(),
+    await clickUntil(main(page).getByRole("link", { name: "Show all" }), () =>
+      expect(main(page).getByText(gone.title)).toBeVisible({ timeout: 30_000 }),
     );
   } finally {
     await closeContext(context);
@@ -708,12 +752,10 @@ test("Confirm tapping a chapter event opens its page on a phone and a popover wi
       popover.getByRole("link", { name: "Open event" }),
     ).toBeVisible();
     await shot(page, testInfo, "popover");
-    await clickAgainUntil(
-      popover.getByRole("button", { name: "Sign up" }),
-      () =>
-        expect(popover.getByText("You're signed up.")).toBeVisible({
-          timeout: 10_000,
-        }),
+    await clickUntil(popover.getByRole("button", { name: "Sign up" }), () =>
+      expect(popover.getByText("You're signed up.")).toBeVisible({
+        timeout: 30_000,
+      }),
     );
     await expect(
       popover.getByRole("button", { name: "Cancel sign-up" }),
