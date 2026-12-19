@@ -813,12 +813,15 @@ async function showLine(page: Page, by: "week" | "month") {
   await choose(page, "For each", `Date, by ${by}`);
 }
 
-/** The hidden table's value for the row naming this. */
+/**
+ * The hidden table's value for the row headed by this. It matches the row's
+ * header, because a row's whole text runs the header and value together.
+ */
 const value = (page: Page, row: string | RegExp) =>
   main(page)
     .getByRole("table")
     .getByRole("row")
-    .filter({ hasText: row })
+    .filter({ has: page.getByRole("rowheader", { name: row }) })
     .getByRole("cell")
     .last();
 
