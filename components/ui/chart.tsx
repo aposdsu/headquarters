@@ -5,7 +5,7 @@ import { ResponsiveContainer } from "recharts";
 import { cn } from "@/lib/utils";
 
 // shadcn/ui's chart container: a Recharts chart that fills its box, its text
-// in the label type and muted color.
+// in the label type.
 
 export function ChartContainer({
   className,
@@ -17,7 +17,7 @@ export function ChartContainer({
   return (
     <div
       className={cn(
-        "w-full text-xs leading-[18px] tabular-nums [&_.recharts-cartesian-axis-tick_text]:fill-fg-muted [&_.recharts-surface]:outline-hidden",
+        "w-full text-xs leading-[18px] tabular-nums [&_.recharts-surface]:outline-hidden",
         className,
       )}
     >

@@ -190,12 +190,14 @@ function Trend({ list, choice, name }: Drawn) {
                 dataKey="label"
                 axisLine={false}
                 tickLine={false}
+                tick={{ fill: "var(--fg-muted)" }}
                 minTickGap={8}
                 padding={{ left: 8, right: 8 }}
               />
               <YAxis
                 axisLine={false}
                 tickLine={false}
+                tick={{ fill: "var(--fg-muted)" }}
                 tickCount={5}
                 allowDecimals={false}
                 domain={[0, "auto"]}
