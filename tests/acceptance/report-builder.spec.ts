@@ -884,7 +884,8 @@ test("Confirm a report switches to a bar chart, largest first, and back to the t
   await showBars(page);
   await expect(view(page, "Bar")).toBeChecked();
   await expect(chart(page)).toBeVisible();
-  await expect(rows(page, t).first()).not.toBeInViewport();
+  // The data table, with its date, is gone.
+  await expect(columnHeader(page, "Date")).toHaveCount(0);
   const text = (await chart(page).textContent())!;
   const at = ["Bee", "Ay", "Sea"].map((word) => text.indexOf(`${word} ${t}`));
   expect(at[0], text).toBeGreaterThanOrEqual(0);
@@ -908,6 +909,7 @@ test("Confirm a report switches to a bar chart, largest first, and back to the t
 
   await click(view(page, "Table"));
   await expect(rows(page, t)).toHaveCount(3);
+  await expect(columnHeader(page, "Date")).toBeVisible();
   await expect(chart(page)).toHaveCount(0);
 });
 
