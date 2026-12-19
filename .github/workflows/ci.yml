@@ -29,14 +29,16 @@ env:
   CHAPTER_CONTACT_EMAIL: contact@example.org
 
 jobs:
-  # Says whether the change touches only docs and design files, which can't
-  # change the app, so the jobs below can be skipped. Anything else, CI and test
-  # files included, runs everything.
+  # Says whether the change touches only docs, design files and agent settings
+  # (.claude/), which can't change the app, so the jobs below can be skipped.
+  # Anything else, CI and test files included, runs everything except, when
+  # nothing that draws a component changed, the screenshot comparison.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.diff.outputs.docs_only }}
+      screenshots: ${{ steps.diff.outputs.screenshots }}
     steps:
       - uses: actions/checkout@v5
       - name: List the changed files
@@ -47,10 +49,19 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$BASE"
           files=$(git diff --name-only "$BASE" HEAD)
-          other=$(grep -vE '^(docs/|design-file/|\.impeccable/|[^/]+\.md$)' <<< "$files" || true)
+          other=$(grep -vE '^(docs/|design-file/|\.impeccable/|\.claude/|[^/]+\.md$)' <<< "$files" || true)
           if [ -n "$files" ] && [ -z "$other" ]; then
-            echo "Only docs and design files changed, so the app checks are skipped."
+            echo "Only docs, design files and agent settings changed, so the app checks are skipped."
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
+          # The component pictures come from the app and tests/screenshots. Other
+          # tests, the configs that only run them, and the agency's scripts can't
+          # change how a component looks.
+          drawn=$(grep -vE '^(tests/(unit|integration|acceptance)/|playwright\.config\.ts$|vitest\.config\.mts$|scripts/agency/)' <<< "$other" || true)
+          if [ -z "$files" ] || [ -n "$drawn" ]; then
+            echo "screenshots=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$other" ]; then
+            echo "Nothing that draws a component changed, so the screenshot comparison is skipped."
           fi
 
   # Lint, typecheck and Vitest (unit, integration and the acceptance tests with
@@ -239,7 +250,7 @@ jobs:
   # Compares each component example with its saved pictures.
   screenshots:
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: needs.changes.outputs.screenshots == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services: *postgres
@@ -271,8 +282,10 @@ jobs:
 
   # The one required check. Runs even when a job above failed or was cancelled,
   # since a skipped required check would count as passed. A skipped job passes
-  # only when `changes` found docs and design files alone, or when it's the
-  # end-to-end job meant for the other event (pull request or merge queue).
+  # only when `changes` found docs, design files and agent settings alone, when
+  # it's the screenshot job and `changes` found nothing that draws a component,
+  # or when it's the end-to-end job meant for the other event (pull request or
+  # merge queue).
   ci:
     if: always()
     needs: [changes, quick, e2e-changed, e2e, screenshots]
@@ -282,6 +295,8 @@ jobs:
       - name: Every job passed
         env:
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          SCREENSHOTS: ${{ needs.changes.outputs.screenshots }}
+          CHANGES: ${{ needs.changes.result }}
           EVENT: ${{ github.event_name }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
@@ -289,6 +304,7 @@ jobs:
             job="${pair%%=*}"; result="${pair#*=}"
             if [ "$result" = success ]; then continue; fi
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = screenshots ] && [ "$CHANGES" = success ] && [ "$SCREENSHOTS" != true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && [ "$EVENT" = merge_group ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "$EVENT" = pull_request ]; then continue; fi
             echo "::error::$job didn't pass ($result). Open it above to see why."
