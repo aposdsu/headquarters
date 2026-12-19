@@ -51,7 +51,7 @@ Pictures depend on the operating system's fonts, so they're only taken on Linux.
 2. Run `pnpm screenshots:update`.
 3. Check the changed `.png` files in the pull request's diff, and commit them.
 
-On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On Windows and macOS `scripts/on-linux.ts` runs the same command inside Playwright's Linux image, so Docker must be running. It copies the worktree's files into the container instead of mounting the folder (see the file sharing rule above) and copies `tests/screenshots/` back, so only the pictures that changed are rewritten.
+On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On Windows and macOS `scripts/on-linux.ts` runs the same command inside Playwright's Linux image, so Docker must be running. It copies the worktree's files into the container instead of mounting the folder (see the file sharing rule above) and copies `tests/screenshots/` back, so only the pictures that changed are rewritten. It also starts a throwaway Postgres beside the container (the same image as `pnpm e2e:local`), migrates and seeds it, and gives the container made-up values for the variables CI sets (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CHAPTER_NAME`, `CHAPTER_CONTACT_EMAIL`); nothing from your environment or `.env` files reaches it. The database is removed when the run ends, failed or not, and a crashed run's leftovers are removed at the next start. If Docker isn't running it says so and stops before packing anything.
 
 ## Naming and references
 

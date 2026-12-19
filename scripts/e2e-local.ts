@@ -10,8 +10,13 @@
 
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
-import { setTimeout as sleep } from "node:timers/promises";
-import { staleNames } from "./e2e-stale.ts";
+import {
+  docker,
+  exitUnlessDockerRuns,
+  newPostgresName,
+  postgresURL,
+  startPostgres,
+} from "./throwaway-postgres.ts";
 
 const args = process.argv.slice(2);
 if (args.length === 0) {
@@ -21,17 +26,7 @@ if (args.length === 0) {
   process.exit(1);
 }
 
-function docker(...dockerArgs: string[]) {
-  const r = spawnSync("docker", dockerArgs, { encoding: "utf8" });
-  return { ok: r.status === 0, out: (r.stdout ?? "").trim() };
-}
-
-if (!docker("info").ok) {
-  console.error(
-    "Docker isn't running. Start Docker Desktop, wait until it says it's running, then try again.",
-  );
-  process.exit(1);
-}
+exitUnlessDockerRuns();
 
 function isFree(port: number) {
   return new Promise<boolean>((resolve) => {
@@ -65,17 +60,7 @@ function pnpm(pnpmArgs: string[], env: NodeJS.ProcessEnv) {
     .status;
 }
 
-// A crashed or killed run never reaches its cleanup and leaves its database
-// running, so each start removes the ones whose run is gone. Runs still going
-// are left alone.
-const leftovers = staleNames(
-  docker("ps", "--filter", "name=hq-e2e-", "--format", "{{.Names}}")
-    .out.split(/\s+/)
-    .filter(Boolean),
-);
-if (leftovers.length > 0) docker("rm", "--force", ...leftovers);
-
-const name = `hq-e2e-${process.pid}-${Date.now()}`;
+const name = newPostgresName();
 // Ctrl+C reaches Playwright too; wait for it to stop, then remove the database.
 // A terminate signal does the same, so the database isn't left behind.
 let stopped = false;
@@ -84,48 +69,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
 
 let code = 1;
 try {
-  console.log("Starting a throwaway Postgres in Docker...");
-  const run = spawnSync(
-    "docker",
-    [
-      "run",
-      "--detach",
-      "--rm",
-      "--name",
-      name,
-      "--env",
-      "POSTGRES_USER=app",
-      "--env",
-      "POSTGRES_PASSWORD=app",
-      "--env",
-      "POSTGRES_DB=app",
-      "--publish",
-      "127.0.0.1::5432",
-      "postgres:17",
-    ],
-    { stdio: ["ignore", "ignore", "inherit"] },
-  );
-  if (run.status !== 0) throw new Error("Docker couldn't start Postgres.");
-
+  await startPostgres(name, ["--publish", "127.0.0.1::5432"], () => stopped);
   const port = docker("port", name, "5432/tcp").out.split(":").pop();
-  // Over TCP: while it sets itself up, Postgres listens on its socket only.
-  let ready = false;
-  for (let i = 0; i < 120 && !ready && !stopped; i++) {
-    ready = docker(
-      "exec",
-      name,
-      "pg_isready",
-      "-h",
-      "127.0.0.1",
-      "-U",
-      "app",
-    ).ok;
-    if (!ready) await sleep(500);
-  }
-  if (stopped) throw new Error("Stopped.");
-  if (!ready) throw new Error("Postgres didn't start within a minute.");
-
-  const url = `postgres://app:app@127.0.0.1:${port}/app`;
+  const url = postgresURL(`127.0.0.1:${port}`);
   const env = {
     ...process.env,
     // Both, so .env.local's addresses (the shared development database) are
