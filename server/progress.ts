@@ -29,6 +29,7 @@ import {
   inChapter,
   type Kind,
   listRequirements,
+  memberTargets,
 } from "./requirements.ts";
 
 // A member's progress on each requirement, worked out from their credits
@@ -227,19 +228,26 @@ type AttendanceRecord = {
 type Sum = { attended: number; total: number; done: number };
 
 /**
- * Members' attendance for a percentage requirement: this term, and the earlier
- * terms it was set for in which they had an account type.
+ * Members' attendance for percentage requirements, as a lookup by
+ * requirement: this term, and the earlier terms each was set for in which
+ * they had an account type. A fixed number of queries however many
+ * requirements, terms and members.
  */
 async function attendanceRecords(
   db: Database,
   w: Window,
-  requirementId: string,
+  requirementIds: readonly string[],
   memberIds: readonly string[],
-): Promise<Map<string, AttendanceRecord>> {
-  const set = await db
-    .select({ termId: requirementTerms.termId })
-    .from(requirementTerms)
-    .where(eq(requirementTerms.requirementId, requirementId));
+): Promise<(requirementId: string) => Map<string, AttendanceRecord>> {
+  const set = requirementIds.length
+    ? await db
+        .select({
+          requirementId: requirementTerms.requirementId,
+          termId: requirementTerms.termId,
+        })
+        .from(requirementTerms)
+        .where(inArray(requirementTerms.requirementId, [...requirementIds]))
+    : [];
   const windows = w.windows.filter((t) =>
     set.some((s) => s.termId === t.termId),
   );
@@ -254,32 +262,40 @@ async function attendanceRecords(
           .where(inArray(memberAccountTypes.memberId, [...memberIds]))
       : [];
   const had = new Set(typed.map((t) => `${t.memberId}:${t.termId}`));
-  const records = new Map<string, AttendanceRecord>(
-    memberIds.map((id) => [
-      id,
-      {
-        term: { ...NO_EVENTS },
-        year: { attended: 0, total: 0, done: 0 },
-        allTime: { attended: 0, total: 0, done: 0 },
-      },
-    ]),
-  );
-  for (const window of windows) {
-    const own = await tallies(db, requirementId, window, memberIds);
-    for (const [memberId, record] of records) {
-      const t = own.get(memberId)!;
-      if (window.termId === w.termId) record.term = t;
-      else if (!had.has(`${memberId}:${window.termId}`)) continue;
-      const add = (sum: Sum) => {
-        sum.attended += t.attended;
-        sum.total += t.total;
-        sum.done += t.done;
-      };
-      add(record.allTime);
-      if (w.sameYear.has(window.termId)) add(record.year);
+  const tallyOf = await tallies(db, requirementIds, windows, memberIds);
+  return (requirementId) => {
+    const records = new Map<string, AttendanceRecord>(
+      memberIds.map((id) => [
+        id,
+        {
+          term: { ...NO_EVENTS },
+          year: { attended: 0, total: 0, done: 0 },
+          allTime: { attended: 0, total: 0, done: 0 },
+        },
+      ]),
+    );
+    const own = windows.filter((t) =>
+      set.some(
+        (s) => s.requirementId === requirementId && s.termId === t.termId,
+      ),
+    );
+    for (const window of own) {
+      const counted = tallyOf(requirementId, window.termId);
+      for (const [memberId, record] of records) {
+        const t = counted.get(memberId)!;
+        if (window.termId === w.termId) record.term = t;
+        else if (!had.has(`${memberId}:${window.termId}`)) continue;
+        const add = (sum: Sum) => {
+          sum.attended += t.attended;
+          sum.total += t.total;
+          sum.done += t.done;
+        };
+        add(record.allTime);
+        if (w.sameYear.has(window.termId)) add(record.year);
+      }
     }
-  }
-  return records;
+    return records;
+  };
 }
 
 /** Where one member stands on a percentage requirement. */
@@ -345,7 +361,10 @@ export async function percentageProgress(
     effectiveTarget(db, requirementId, termId, memberId),
   ]);
   const t = w
-    ? (await tallies(db, requirementId, w, [memberId])).get(memberId)!
+    ? (await tallies(db, [requirementId], [w], [memberId]))(
+        requirementId,
+        w.termId,
+      ).get(memberId)!
     : NO_EVENTS;
   return {
     attended: t.attended,
@@ -379,8 +398,11 @@ export async function memberProgress(
   if (!w || shown.length === 0) return [];
 
   const [owed, given, attending] = await Promise.all([
-    Promise.all(
-      shown.map((r) => effectiveTarget(db, r.id, where.termId, where.memberId)),
+    memberTargets(
+      db,
+      shown.map((r) => r.id),
+      where.termId,
+      where.memberId,
     ),
     db
       .select({
@@ -425,24 +447,32 @@ export async function memberProgress(
       .groupBy(eventCredits.requirementId),
   ]);
   const signedUp = new Map(attending.map((c) => [c.requirementId, c.amount]));
+  // Every percentage requirement they owe, read at once.
+  const recordsOf = await attendanceRecords(
+    db,
+    w,
+    shown.flatMap((r) =>
+      r.kind === "percentage" && owed.get(r.id)!.amount !== null ? r.id : [],
+    ),
+    [where.memberId],
+  );
 
   const rows: ProgressRow[] = [];
-  for (const [i, r] of shown.entries()) {
+  for (const r of shown) {
     let s: Standing | null;
     let coming = signedUp.get(r.id) ?? 0;
+    const target = owed.get(r.id)!;
     if (r.kind === "percentage") {
-      const percent = owed[i]!.amount;
+      const percent = target.amount;
       if (percent === null) continue;
-      const record = (
-        await attendanceRecords(db, w, r.id, [where.memberId])
-      ).get(where.memberId)!;
-      s = attendanceStanding(w, percent, owed[i]!, record);
+      const record = recordsOf(r.id).get(where.memberId)!;
+      s = attendanceStanding(w, percent, target, record);
       coming = record.term.signedUp;
     } else {
       s = standing(
         w,
         r.cap,
-        owed[i]!,
+        target,
         given.filter((c) => c.requirementId === r.id),
       );
     }
@@ -531,7 +561,9 @@ export async function requirementProgress(
   ]);
   if (!w || !r) return [];
   if (r.kind === "percentage") {
-    const records = await attendanceRecords(db, w, r.id, [...owed.keys()]);
+    const records = (await attendanceRecords(db, w, [r.id], [...owed.keys()]))(
+      r.id,
+    );
     return [...owed]
       .flatMap(([memberId, target]) =>
         target.amount === null

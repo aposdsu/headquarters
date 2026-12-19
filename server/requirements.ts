@@ -320,6 +320,84 @@ export async function effectiveTargets(
   return result;
 }
 
+/**
+ * What one member owes for each of some requirements in a term, by
+ * requirement id (see effectiveTargets), in a fixed number of queries however
+ * many requirements.
+ */
+export async function memberTargets(
+  db: Database,
+  requirementIds: readonly string[],
+  termId: string,
+  memberId: string,
+): Promise<Map<string, EffectiveTarget>> {
+  if (requirementIds.length === 0) return new Map();
+  const ids = [...requirementIds];
+  const [types, own, held, overrides] = await Promise.all([
+    chapterTypes(db),
+    db
+      .select({
+        requirementId: requirementTargets.requirementId,
+        accountTypeId: requirementTargets.accountTypeId,
+        amount: requirementTargets.amount,
+      })
+      .from(requirementTargets)
+      .where(
+        and(
+          inArray(requirementTargets.requirementId, ids),
+          eq(requirementTargets.termId, termId),
+        ),
+      ),
+    db
+      .select({ accountTypeId: memberAccountTypes.accountTypeId })
+      .from(memberAccountTypes)
+      .where(
+        and(
+          eq(memberAccountTypes.memberId, memberId),
+          eq(memberAccountTypes.termId, termId),
+        ),
+      ),
+    db
+      .select({
+        requirementId: requirementOverrides.requirementId,
+        amount: requirementOverrides.amount,
+      })
+      .from(requirementOverrides)
+      .where(
+        and(
+          inArray(requirementOverrides.requirementId, ids),
+          eq(requirementOverrides.termId, termId),
+          eq(requirementOverrides.memberId, memberId),
+        ),
+      ),
+  ]);
+  const typeId = held[0]?.accountTypeId;
+  return new Map(
+    ids.map((id): [string, EffectiveTarget] => {
+      const override = overrides.find((o) => o.requirementId === id);
+      if (override)
+        return [id, { amount: override.amount, source: "override" }];
+      const t = resolveTargets(
+        types,
+        new Map(
+          own
+            .filter((o) => o.requirementId === id)
+            .map((o) => [o.accountTypeId, o.amount]),
+        ),
+      ).find((r) => r.accountTypeId === typeId);
+      return [
+        id,
+        t?.amount == null
+          ? { amount: null, source: "none" }
+          : {
+              amount: t.amount,
+              source: t.fromAccountTypeId ? "inherited" : "account-type",
+            },
+      ];
+    }),
+  );
+}
+
 /** What one member owes for a requirement in a term (see effectiveTargets). */
 export async function effectiveTarget(
   db: Database,

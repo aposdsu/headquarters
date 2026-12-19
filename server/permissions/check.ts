@@ -13,6 +13,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { typeChain } from "../../lib/audience.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -228,6 +229,56 @@ export async function loadAccess(
     .from(calendarEditors)
     .where(or(...editorReaches));
 
+  return assembleAccess({
+    memberId,
+    isAdmin: admin.length > 0,
+    held,
+    accountTypeId,
+    accountTypeIds,
+    granted,
+    editsCalendarIds: new Set(editing.map((e) => e.calendarId)),
+    chairsCanEdit: settings.chairsCanEditEvents,
+  });
+}
+
+/** A position a member holds, one row for each of its overrides. */
+type HeldRow = {
+  positionId: string;
+  groupId: string;
+  onBoard: boolean;
+  overrideId: string | null;
+  permission: string | null;
+  effect: "add" | "take-away" | null;
+};
+
+/** A grant reaching the member, one row for each permission its role holds. */
+type GrantRow = {
+  permission: string | null;
+  roleId: string;
+  roleName: string;
+  termId: string;
+  groupId: string | null;
+  positionId: string | null;
+  accountTypeId: string | null;
+  memberId: string | null;
+};
+
+/**
+ * A member's access from what they hold: their positions with their
+ * overrides, their account type, the grants that reach them and the
+ * calendars they edit.
+ */
+function assembleAccess(from: {
+  memberId: string;
+  isAdmin: boolean;
+  held: readonly HeldRow[];
+  accountTypeId: string | null;
+  accountTypeIds: string[];
+  granted: readonly GrantRow[];
+  editsCalendarIds: ReadonlySet<string>;
+  chairsCanEdit: boolean;
+}): Access {
+  const { held, granted, isAdmin } = from;
   const permissions = new Map<Permission, Source[]>();
   const add = (permission: Permission, source: Source) =>
     permissions.set(permission, [
@@ -235,7 +286,7 @@ export async function loadAccess(
       source,
     ]);
 
-  if (admin.length) {
+  if (isAdmin) {
     for (const { name } of PERMISSIONS) add(name, { kind: "admin" });
   }
   for (const g of granted) {
@@ -270,7 +321,7 @@ export async function loadAccess(
       positionId: o.positionId,
     };
     if (o.effect === "add") add(o.permission, source);
-    else if (!admin.length) {
+    else if (!isAdmin) {
       takenAway.set(o.permission, [
         ...(takenAway.get(o.permission) ?? []),
         source,
@@ -281,18 +332,162 @@ export async function loadAccess(
   for (const permission of takenAway.keys()) permissions.delete(permission);
 
   return {
-    memberId,
-    isAdmin: admin.length > 0,
-    groupIds,
-    positionIds,
+    memberId: from.memberId,
+    isAdmin,
+    groupIds: unique(held.map((h) => h.groupId)),
+    positionIds: unique(held.map((h) => h.positionId)),
     onExecutiveBoard: held.some((h) => h.onBoard),
-    accountTypeId,
-    accountTypeIds,
+    accountTypeId: from.accountTypeId,
+    accountTypeIds: from.accountTypeIds,
     permissions,
-    roleIds,
-    editsCalendarIds: new Set(editing.map((e) => e.calendarId)),
-    chairsCanEdit: settings.chairsCanEditEvents,
+    roleIds: unique(granted.map((g) => g.roleId)),
+    editsCalendarIds: from.editsCalendarIds,
+    chairsCanEdit: from.chairsCanEdit,
     takenAway,
+  };
+}
+
+/**
+ * Members' access in each of some terms, read the way loadAccess reads today's
+ * but from what they held in that term: its positions, its account type and
+ * its grants. Gives a lookup by term and member, in a fixed number of queries
+ * however many terms and members.
+ */
+export async function loadTermAccess(
+  db: Database,
+  termIds: readonly string[],
+  memberIds: readonly string[],
+): Promise<(termId: string, memberId: string) => Access> {
+  const inTerms = [...termIds];
+  const who = [...memberIds];
+  const some = inTerms.length > 0 && who.length > 0;
+  // One after another: inside a transaction they share one connection.
+  const settings = await getChapterSettings(db);
+  const admin = some
+    ? await db
+        .select({ memberId: admins.memberId })
+        .from(admins)
+        .where(inArray(admins.memberId, who))
+    : [];
+  const held = some
+    ? await db
+        .select({
+          termId: positionHolders.termId,
+          memberId: positionHolders.memberId,
+          positionId: positionHolders.positionId,
+          groupId: positions.groupId,
+          onBoard: groups.isExecutiveBoard,
+          overrideId: positionOverrides.id,
+          permission: positionOverrides.permission,
+          effect: positionOverrides.effect,
+        })
+        .from(positionHolders)
+        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+        .innerJoin(groups, eq(groups.id, positions.groupId))
+        .leftJoin(
+          positionOverrides,
+          eq(positionOverrides.positionId, positionHolders.positionId),
+        )
+        .where(
+          and(
+            inArray(positionHolders.termId, inTerms),
+            inArray(positionHolders.memberId, who),
+            // A deleted position gives nothing; its rows stay for past terms.
+            isNull(positions.deletedAt),
+          ),
+        )
+    : [];
+  const typed = some
+    ? await db
+        .select({
+          termId: memberAccountTypes.termId,
+          memberId: memberAccountTypes.memberId,
+          accountTypeId: memberAccountTypes.accountTypeId,
+        })
+        .from(memberAccountTypes)
+        .where(
+          and(
+            inArray(memberAccountTypes.termId, inTerms),
+            inArray(memberAccountTypes.memberId, who),
+          ),
+        )
+    : [];
+  const types = typed.length
+    ? await db
+        .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+        .from(accountTypes)
+    : [];
+  const granted = some
+    ? await db
+        .select({
+          permission: rolePermissions.permission,
+          roleId: roles.id,
+          roleName: roles.name,
+          termId: grants.termId,
+          groupId: grants.groupId,
+          positionId: grants.positionId,
+          accountTypeId: grants.accountTypeId,
+          memberId: grants.memberId,
+        })
+        .from(grants)
+        .innerJoin(roles, eq(roles.id, grants.roleId))
+        // A role holding no permission still makes its holders a calendar's editors.
+        .leftJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+        .where(
+          and(inArray(grants.termId, inTerms), eq(grants.needsApproval, false)),
+        )
+    : [];
+  const editors = some ? await db.select().from(calendarEditors) : [];
+
+  const buildsOn = new Map(
+    types.flatMap((t) => (t.buildsOnId ? [[t.id, t.buildsOnId] as const] : [])),
+  );
+  const adminIds = new Set(admin.map((a) => a.memberId));
+  const found = new Map<string, Access>();
+  return (termId, memberId) => {
+    const key = `${termId}:${memberId}`;
+    const known = found.get(key);
+    if (known) return known;
+    const theirs = held.filter(
+      (h) => h.termId === termId && h.memberId === memberId,
+    );
+    const groupIds = new Set(theirs.map((h) => h.groupId));
+    const positionIds = new Set(theirs.map((h) => h.positionId));
+    const accountTypeId =
+      typed.find((t) => t.termId === termId && t.memberId === memberId)
+        ?.accountTypeId ?? null;
+    const accountTypeIds = accountTypeId
+      ? typeChain(buildsOn, accountTypeId)
+      : [];
+    const reaching = granted.filter(
+      (g) =>
+        g.termId === termId &&
+        (g.memberId === memberId ||
+          (g.groupId !== null && groupIds.has(g.groupId)) ||
+          (g.positionId !== null && positionIds.has(g.positionId)) ||
+          (g.accountTypeId !== null &&
+            accountTypeIds.includes(g.accountTypeId))),
+    );
+    const roleIds = new Set(reaching.map((g) => g.roleId));
+    const editing = editors.filter(
+      (e) =>
+        e.memberId === memberId ||
+        (e.roleId !== null && roleIds.has(e.roleId)) ||
+        (e.groupId !== null && groupIds.has(e.groupId)) ||
+        (e.positionId !== null && positionIds.has(e.positionId)),
+    );
+    const access = assembleAccess({
+      memberId,
+      isAdmin: adminIds.has(memberId),
+      held: theirs,
+      accountTypeId,
+      accountTypeIds,
+      granted: reaching,
+      editsCalendarIds: new Set(editing.map((e) => e.calendarId)),
+      chairsCanEdit: settings.chairsCanEditEvents,
+    });
+    found.set(key, access);
+    return access;
   };
 }
 
