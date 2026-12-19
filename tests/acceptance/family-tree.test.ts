@@ -16,6 +16,7 @@
 // lineFamilies (rootId, familyId); a line with no row is in No family.
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { currentTestTerm } from "./current-term-helpers";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -51,12 +52,7 @@ async function world(switchState = "everyone") {
   const insert = async (table: unknown, values: any) =>
     (await db.insert(table).values(values).returning())[0] as { id: string };
 
-  const term = await insert(s.terms, {
-    name: "Fall 2026",
-    startsOn: "2026-08-24",
-    endsOn: "2026-12-18",
-    isCurrent: true,
-  });
+  const term = await insert(s.terms, currentTestTerm());
   await insert(s.featureSwitches, { name: "family-tree", state: switchState });
 
   let n = 0;
