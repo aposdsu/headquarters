@@ -697,4 +697,31 @@ describe("Report builder: charts", () => {
     expect(refused).toMatchObject({ ok: false, error: "invalid-input" });
     expect(await kept()).toEqual({ view: "bar", chart: byEvent });
   });
+
+  it("Confirm saving a report again with no chart clears the one it had", async () => {
+    const w = await world();
+    const viewer = await w.officer("Viewer", "view-reports");
+    const { listSavedReports } = await load("server/report-builder.ts");
+    const { loadAccess } = await load("server/permissions/check.ts");
+    const events = {
+      ...definition("events", ["event", "date", "attended"]),
+      name: "Turnout",
+      shared: false,
+    };
+    const made = await w.save(viewer, {
+      ...events,
+      view: "bar",
+      chart: { shows: "attended", forEach: "event" },
+    } as Parameters<typeof w.save>[1]);
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+
+    const again = await w.save(viewer, { ...events, id: made.data.id });
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    const [report] = await listSavedReports(
+      w.db,
+      await loadAccess(w.db, viewer.id),
+    );
+    expect(report.view).toBe("table");
+    expect(report.chart).toBeUndefined();
+  });
 });
