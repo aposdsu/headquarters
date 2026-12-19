@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ChartColumn,
+  ChartBar,
   ChartLine,
   Columns3,
   Lock,
@@ -273,7 +273,7 @@ export function Builder({
         {
           value: "bar",
           label: "Bar",
-          icon: ChartColumn,
+          icon: ChartBar,
           disabled: !hasNumber || plottable.texts.length === 0,
         },
         {

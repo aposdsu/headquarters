@@ -419,6 +419,8 @@ export const saveReport = defineAction({
       .update(savedReports)
       .set({
         ...values,
+        // An omitted chart would keep the old one.
+        chart: values.chart ?? null,
         shared: found.mine ? values.shared : found.report.shared,
         updatedAt: now(),
       })
