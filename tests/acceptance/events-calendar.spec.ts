@@ -1120,3 +1120,234 @@ test("Confirm List says Signed up on a past sign-up until the event is closed, t
     await closeContext(context);
   }
 });
+
+// Previous and Next, clicked quickly while the page's loads are held back.
+
+const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+const addDays = (date: string, days: number) => {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return isoDate(d);
+};
+const addMonths = (month: string, months: number) => {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y!, m! - 1 + months, 1, 12));
+  return isoDate(d).slice(0, 7);
+};
+/** The first Sunday on or after the 8th of the month: a week's date in the address. */
+const aSunday = (month: string) => {
+  let date = `${month}-08`;
+  while (new Date(`${date}T12:00:00Z`).getUTCDay() !== 0)
+    date = addDays(date, 1);
+  return date;
+};
+
+const previousButton = (page: Page) =>
+  page
+    .getByRole("button", { name: /^Previous/ })
+    .or(page.getByRole("link", { name: /^Previous/ }))
+    .first();
+const nextButton = (page: Page) =>
+  page
+    .getByRole("button", { name: /^Next/ })
+    .or(page.getByRole("link", { name: /^Next/ }))
+    .first();
+
+/** Holds every page load (the fetches a navigation makes) for a few seconds. */
+async function holdLoads(page: Page) {
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (
+      request.method() === "GET" &&
+      (request.headers()["rsc"] || request.url().includes("_rsc="))
+    )
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+    await route.continue().catch(() => {});
+  });
+}
+
+/** The heading a view shows for a date, read from a plain load. */
+async function headingFor(page: Page, view: string, date: string) {
+  await open(page, view, date);
+  await expect(period(page).first()).toHaveText(/\S/);
+  return (await period(page).first().textContent())!;
+}
+
+async function expectSettledOn(
+  page: Page,
+  view: string,
+  date: string,
+  heading: string,
+) {
+  const slow = { timeout: 30_000 };
+  await expect(page).toHaveURL(new RegExp(`date=${date}`), slow);
+  await expect(period(page).first()).toHaveText(heading, slow);
+  // It stays: nothing brings the old period back afterwards.
+  await page.waitForTimeout(2_000);
+  await expect(page).toHaveURL(new RegExp(`date=${date}`));
+  await expect(period(page).first()).toHaveText(heading);
+  await page.unroute("**/*");
+  await page.reload();
+  await expect(page).toHaveURL(new RegExp(`date=${date}`));
+  await expect(period(page).first()).toHaveText(heading);
+  await expect(page).toHaveURL(new RegExp(`view=${view}`));
+}
+
+test("Confirm clicking Next twice quickly in Month view moves two months and stays there", async ({
+  browser,
+}, testInfo) => {
+  const month = testMonth();
+  const target = `${addMonths(month, 2)}-01`;
+  const { context, page } = await asNewMember(browser, "Twice");
+  try {
+    const heading = await headingFor(page, "month", target);
+    await open(page, "month", `${month}-01`);
+    await expect(period(page).first()).not.toHaveText(heading);
+    await holdLoads(page);
+    await clickReady(nextButton(page));
+    await clickReady(nextButton(page));
+    await expectSettledOn(page, "month", target, heading);
+    await shot(page, testInfo, "two-months-ahead");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm clicking Previous twice quickly in Month view moves two months back and stays there", async ({
+  browser,
+}) => {
+  const month = testMonth();
+  const target = `${addMonths(month, -2)}-01`;
+  const { context, page } = await asNewMember(browser, "TwiceBack");
+  try {
+    const heading = await headingFor(page, "month", target);
+    await open(page, "month", `${month}-01`);
+    await holdLoads(page);
+    await clickReady(previousButton(page));
+    await clickReady(previousButton(page));
+    await expectSettledOn(page, "month", target, heading);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm clicking Next twice quickly in Week view moves two weeks and stays there", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "phones have no Week view");
+  const start = aSunday(testMonth());
+  const target = addDays(start, 14);
+  const { context, page } = await asNewMember(browser, "WeekTwice");
+  try {
+    const heading = await headingFor(page, "week", target);
+    await open(page, "week", start);
+    await holdLoads(page);
+    await clickReady(nextButton(page));
+    await clickReady(nextButton(page));
+    await expectSettledOn(page, "week", target, heading);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm clicking Previous twice quickly in Week view moves two weeks back and stays there", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "phones have no Week view");
+  const start = aSunday(testMonth());
+  const target = addDays(start, -14);
+  const { context, page } = await asNewMember(browser, "WeekBack");
+  try {
+    const heading = await headingFor(page, "week", target);
+    await open(page, "week", start);
+    await holdLoads(page);
+    await clickReady(previousButton(page));
+    await clickReady(previousButton(page));
+    await expectSettledOn(page, "week", target, heading);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm clicking Next twice quickly in Day view moves two days and stays there", async ({
+  browser,
+}) => {
+  const start = `${testMonth()}-10`;
+  const target = addDays(start, 2);
+  const { context, page } = await asNewMember(browser, "DayTwice");
+  try {
+    const heading = await headingFor(page, "day", target);
+    await open(page, "day", start);
+    await holdLoads(page);
+    await clickReady(nextButton(page));
+    await clickReady(nextButton(page));
+    await expectSettledOn(page, "day", target, heading);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm clicking Previous twice quickly in Day view moves two days back and stays there", async ({
+  browser,
+}) => {
+  const start = `${testMonth()}-10`;
+  const target = addDays(start, -2);
+  const { context, page } = await asNewMember(browser, "DayBack");
+  try {
+    const heading = await headingFor(page, "day", target);
+    await open(page, "day", start);
+    await holdLoads(page);
+    await clickReady(previousButton(page));
+    await clickReady(previousButton(page));
+    await expectSettledOn(page, "day", target, heading);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm showing a hidden calendar straight after Next keeps the new month and shows the calendar's events", async ({
+  browser,
+}, testInfo) => {
+  const month = testMonth();
+  const next = addMonths(month, 1);
+  const calendar = await makeCalendar();
+  const later = await makeCalendarEvent({
+    calendar,
+    starts: `${next}-12T14:00`,
+    ends: `${next}-12T16:00`,
+  });
+  const { context, page } = await asNewMember(browser, "ShowAfterNext");
+  try {
+    const heading = await headingFor(page, "month", `${next}-01`);
+    await open(page, "month", `${month}-01`);
+    const panel = await openFilter(page);
+    await untick(
+      panel.getByRole("checkbox", { name: new RegExp(`^${calendar.name}`) }),
+    );
+    await closeFilter(page);
+    // The calendar stays hidden after a reload, so the save has finished.
+    await page.reload();
+    await expect(
+      main(page).getByText(/^Showing \d+ of \d+ calendars\.$/),
+    ).toBeVisible();
+    await holdLoads(page);
+    await clickReady(nextButton(page));
+    // Ticks the hidden calendar in the Filter panel: one click, straight after Next.
+    const again = await openFilter(page);
+    const box = again.getByRole("checkbox", {
+      name: new RegExp(`^${calendar.name}`),
+    });
+    await expect(box).not.toBeChecked();
+    await clickReady(box);
+    await expect(box).toBeChecked();
+    await closeFilter(page);
+    await expectSettledOn(page, "month", `${next}-01`, heading);
+    await expect(
+      main(page).getByText(/^Showing \d+ of \d+ calendars\.$/),
+    ).toHaveCount(0);
+    await expect(main(page).getByText(later.title)).toBeVisible();
+    await shot(page, testInfo, "next-then-show-all");
+  } finally {
+    await closeContext(context);
+  }
+});

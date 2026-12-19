@@ -4,6 +4,7 @@ import Link from "next/link";
 import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
+import { isCalendarDate } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getCalendarView } from "@/server/actions/calendar-view";
@@ -140,9 +141,7 @@ async function EventsBody({ searchParams }: Props) {
     "all";
   // Fits your free time reads the member's Google Calendar.
   const show: Show = wanted === "fits" && !reading ? "all" : wanted;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date ?? "")
-    ? params.date!
-    : today;
+  const date = isCalendarDate(params.date ?? "") ? params.date! : today;
   const period = periodFor(view, date, timeZone);
   const data = await loadCalendarView(db, access.memberId, {
     from: period.from,
@@ -182,12 +181,7 @@ async function EventsBody({ searchParams }: Props) {
       today={today}
       now={formatChapterTime(now(), timeZone, "yyyy-MM-dd'T'HH:mm")}
       show={show}
-      period={{
-        title: period.title,
-        previous: period.previous,
-        next: period.next,
-        days: period.days,
-      }}
+      period={{ title: period.title, days: period.days }}
       entries={viewEntries(
         chapter
           ? data.entries
