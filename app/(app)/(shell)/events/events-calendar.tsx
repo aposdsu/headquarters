@@ -259,20 +259,27 @@ export function EventsCalendar(props: Props) {
     router.replace(href(want === "week" && mobile ? "day" : want, date, show));
   }, [chooseView, date, show, router]);
 
-  // The picked view shows at once, while the page for it loads.
+  // The picked view and Show show at once, while the page for them loads.
+  // The page can't arrive until any calendar change still saving has saved
+  // and refreshed (React holds every transition until a pending async one
+  // ends), so without this a Show chosen straight after unticking a calendar
+  // would look ignored for as long as that save takes.
   const [, startPicking] = useTransition();
   const [shownView, setShownView] = useOptimistic(view);
+  const [shownShow, setShownShow] = useOptimistic(show);
   const pick = (next: ViewName) =>
     startPicking(() => {
       setShownView(next);
       void saveView({ screen: phone ? "phone" : "large", view: next });
-      router.push(href(next, date, show));
+      router.push(href(next, date, shownShow));
     });
-  const choose = (next: Show) => {
-    setCookie(SHOW_COOKIE, next);
-    router.push(href(view, date, next));
-  };
-  const go = (to: string) => router.push(href(view, to, show));
+  const choose = (next: Show) =>
+    startPicking(() => {
+      setShownShow(next);
+      setCookie(SHOW_COOKIE, next);
+      router.push(href(shownView, date, next));
+    });
+  const go = (to: string) => router.push(href(shownView, to, shownShow));
 
   const [, startSaving] = useTransition();
   const [shownCalendars, setShownCalendars] = useOptimistic(
@@ -314,13 +321,13 @@ export function EventsCalendar(props: Props) {
       router.refresh();
     });
   const clearAll = () => {
-    if (show !== "all") choose("all");
+    if (shownShow !== "all") choose("all");
     showAll();
   };
 
   const hiddenCount = shownCalendars.filter((c) => c.hidden).length;
   const hiddenGoogle = shownGoogle.filter((c) => !c.shown).length;
-  const filters = (show === "all" ? 0 : 1) + hiddenCount + hiddenGoogle;
+  const filters = (shownShow === "all" ? 0 : 1) + hiddenCount + hiddenGoogle;
   const views: ViewName[] = !months
     ? ["list"]
     : phone
@@ -337,7 +344,7 @@ export function EventsCalendar(props: Props) {
       views={sheet ? views : []}
       view={shownView}
       onView={pick}
-      show={show}
+      show={shownShow}
       onShow={choose}
       counts={counts}
       reading={reading}
@@ -412,15 +419,15 @@ export function EventsCalendar(props: Props) {
           )}
         </div>
 
-        {show !== "all" && (
+        {shownShow !== "all" && (
           <div>
             <button
               type="button"
-              aria-label={`Remove filter: ${SHOW_LABELS[show]}`}
+              aria-label={`Remove filter: ${SHOW_LABELS[shownShow]}`}
               onClick={() => choose("all")}
               className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] font-semibold hover:bg-control-hover"
             >
-              {SHOW_LABELS[show]}
+              {SHOW_LABELS[shownShow]}
               <X aria-hidden className="size-3.5" />
             </button>
           </div>
@@ -480,7 +487,7 @@ export function EventsCalendar(props: Props) {
               today={today}
               phone={phone}
               onOpen={(id, anchor) => setOpen({ id, anchor })}
-              onDay={(d) => router.push(href("day", d, show))}
+              onDay={(d) => router.push(href("day", d, shownShow))}
             />
           ) : (
             <TimeGrid
@@ -491,7 +498,7 @@ export function EventsCalendar(props: Props) {
               phone={phone}
               week={view === "week"}
               onOpen={(id, anchor) => setOpen({ id, anchor })}
-              onDay={(d) => router.push(href("day", d, show))}
+              onDay={(d) => router.push(href("day", d, shownShow))}
               strip={
                 phone && view === "day" ? (
                   <WeekStrip
@@ -522,7 +529,7 @@ export function EventsCalendar(props: Props) {
           lists={lists}
           counts={counts}
           why={fitsFirst && whyLine(fitsFirst)}
-          show={show}
+          show={shownShow}
           reading={reading}
           onShow={choose}
         />
