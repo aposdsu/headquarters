@@ -51,6 +51,15 @@ import {
 //   "Filter" are in a sheet "Report settings" that an "Edit" button opens.
 // - The dialog "Save report" ("Save a copy"): "Name", the radios "Only me" and
 //   "Everyone with View reports", and "Save report".
+// - Charts: a radio group "View" with the radios "Table", "Bar" and "Line".
+//   With Bar or Line chosen, the selects "Bars show" or "The line shows" (the
+//   number columns, by label) and "For each" (Bar: a text column by label;
+//   Line: "<date column>, by week" or "<date column>, by month"; a week starts
+//   on Sunday and is named by that day, as "Sep 13").
+// - The chart takes the table's place: an element with the role "img", named
+//   "<Shows> by <what>, ..." ("Attended by event, 3 events, highest <name>,
+//   3"; "Attended by month, ..."), holding the bars or the line and its labels,
+//   then a visually hidden table of the same data, the only table on the page.
 //
 // SHARED STATE: every test makes its own officers, members and reports, with a
 // tag in their names, and filters each table to them.
@@ -131,6 +140,8 @@ async function savedReport(
     search: string;
     shared?: boolean;
     columns?: string[];
+    /** Anything else about the definition, over the members defaults. */
+    more?: Record<string, unknown>;
   },
 ) {
   const actions: Record<string, unknown> = await import(
@@ -157,6 +168,7 @@ async function savedReport(
         },
         view: "table",
         shared: report.shared ?? false,
+        ...report.more,
       },
     );
     expect(r.ok, JSON.stringify(r)).toBe(true);
@@ -724,4 +736,335 @@ test("Confirm a new credit report starts with Member, Requirement, Hours and Cou
   for (const name of ["Next due", "Dues", "Fees"]) {
     await expect(columnHeader(page, name)).toBeVisible();
   }
+});
+
+// Charts.
+
+/**
+ * A saved events report (table view) over three of this test's own events:
+ * Ay (September 14, 2 attended), Bee (September 16, 3) and Sea (October 5, 1).
+ */
+async function chartScene(context: BrowserContext) {
+  const t = tag();
+  const viewer = await officer(`View${t}`, "view-reports");
+  const people = [];
+  for (const n of [1, 2, 3]) {
+    people.push(await makeMember({ lastName: `Came${n}${t}` }));
+  }
+  for (const [word, date, attended] of [
+    ["Ay", "2026-09-14", 2],
+    ["Bee", "2026-09-16", 3],
+    ["Sea", "2026-10-05", 1],
+  ] as const) {
+    const startsAt = new Date(`${date}T19:00:00Z`);
+    const [event] = await getDb()
+      .insert(events)
+      .values({
+        title: `${word} ${t}`,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: startsAt,
+        closeApprovedAt: startsAt,
+      })
+      .returning({ id: events.id });
+    await getDb()
+      .insert(eventAttendanceDecisions)
+      .values(
+        people.slice(0, attended).map((m) => ({
+          eventId: event!.id,
+          memberId: m.id,
+          decision: "approved" as const,
+        })),
+      );
+  }
+  const id = await savedReport(viewer, {
+    name: `Chart ${t}`,
+    search: t,
+    columns: ["event", "date", "attended"],
+    more: {
+      subject: "events",
+      filters: {
+        rows: [{ column: "event", condition: "contains", value: t }],
+      },
+    },
+  });
+  await signIn(context, viewer.email);
+  return { t, id };
+}
+
+const view = (page: Page, name: "Table" | "Bar" | "Line") =>
+  page
+    .getByRole("radiogroup", { name: "View" })
+    .getByRole("radio", { name, exact: true });
+const select = (page: Page, name: string) =>
+  page.getByRole("combobox", { name, exact: true });
+const chart = (page: Page) =>
+  main(page).getByRole("img", { name: /^Attended by / });
+
+async function showBars(page: Page) {
+  await click(view(page, "Bar"));
+  await choose(page, "Bars show", "Attended");
+  await choose(page, "For each", "Event");
+}
+
+async function showLine(page: Page, by: "week" | "month") {
+  await click(view(page, "Line"));
+  await choose(page, "The line shows", "Attended");
+  await choose(page, "For each", `Date, by ${by}`);
+}
+
+/** The hidden table's value for the row naming this. */
+const value = (page: Page, row: string | RegExp) =>
+  main(page)
+    .getByRole("table")
+    .getByRole("row")
+    .filter({ hasText: row })
+    .getByRole("cell")
+    .last();
+
+/**
+ * What a chart draws in one color: the size of every filled shape and every
+ * stroked line in it, and each piece of text with its color.
+ */
+async function drawn(target: Locator, color: string) {
+  return target.evaluate((root, color) => {
+    const filled: { tag: string; width: number; height: number }[] = [];
+    const stroked: string[] = [];
+    const texts: { text: string; color: string }[] = [];
+    for (const el of [root, ...root.querySelectorAll("*")]) {
+      const style = getComputedStyle(el);
+      const svg = el instanceof SVGElement;
+      const box = el.getBoundingClientRect();
+      const fills = svg
+        ? el instanceof SVGGeometryElement && style.fill === color
+        : style.backgroundColor === color;
+      if (fills && box.width > 0 && box.height > 0) {
+        filled.push({ tag: el.tagName, width: box.width, height: box.height });
+      }
+      if (el instanceof SVGGeometryElement && style.stroke === color) {
+        stroked.push(el.tagName);
+      }
+      const own = [...el.childNodes]
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent!.trim())
+        .join("");
+      if (own && box.width > 0) {
+        // SVG text is painted by its fill, other text by its color.
+        texts.push({ text: own, color: svg ? style.fill : style.color });
+      }
+    }
+    return { filled, stroked, texts };
+  }, color);
+}
+
+function contrast(a: string, b: string) {
+  const luminance = (color: string) => {
+    const [r, g, bl] = color
+      .match(/[\d.]+/g)!
+      .slice(0, 3)
+      .map((v) => {
+        const c = Number(v) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+test("Confirm a report switches to a bar chart, largest first, and back to the table", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { t, id } = await chartScene(context);
+  await page.goto(`/reports/${id}`);
+  await expect(view(page, "Table")).toBeChecked();
+  await expect(rows(page, t)).toHaveCount(3);
+
+  await showBars(page);
+  await expect(view(page, "Bar")).toBeChecked();
+  await expect(chart(page)).toBeVisible();
+  await expect(rows(page, t).first()).not.toBeInViewport();
+  const text = (await chart(page).textContent())!;
+  const at = ["Bee", "Ay", "Sea"].map((word) => text.indexOf(`${word} ${t}`));
+  expect(at[0], text).toBeGreaterThanOrEqual(0);
+  expect(at[1], text).toBeGreaterThan(at[0]!);
+  expect(at[2], text).toBeGreaterThan(at[1]!);
+  // One bar per event, as long as its number: 3, 2 and 1.
+  const series = await chart(page).evaluate((el) => {
+    const probe = el.appendChild(document.createElement("span"));
+    probe.style.color = "var(--chart-1)";
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  const widths = (await drawn(chart(page), series)).filled
+    .map((b) => b.width)
+    .sort((a, b) => b - a);
+  expect(widths).toHaveLength(3);
+  expect(widths[0]! / widths[2]!).toBeCloseTo(3, 0);
+  expect(widths[1]! / widths[2]!).toBeCloseTo(2, 0);
+  await shot(page, testInfo, "bar chart");
+
+  await click(view(page, "Table"));
+  await expect(rows(page, t)).toHaveCount(3);
+  await expect(chart(page)).toHaveCount(0);
+});
+
+test("Confirm a report switches to a line chart of its numbers by week or by month", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { id } = await chartScene(context);
+  await page.goto(`/reports/${id}`);
+
+  await showLine(page, "month");
+  await expect(view(page, "Line")).toBeChecked();
+  await expect(chart(page)).toHaveAccessibleName(/^Attended by month/);
+  await expect(value(page, /Sep/)).toHaveText("5");
+  await expect(value(page, /Oct/)).toHaveText("1");
+  await shot(page, testInfo, "line chart by month");
+
+  await choose(page, "For each", "Date, by week");
+  await expect(chart(page)).toHaveAccessibleName(/^Attended by week/);
+  await expect(value(page, /Sep 13\b/)).toHaveText("5");
+  await expect(value(page, /Oct 4\b/)).toHaveText("1");
+  await shot(page, testInfo, "line chart by week");
+});
+
+test("Confirm a report with no number column can't be shown as a chart, and says what to add", async ({
+  context,
+  page,
+}, testInfo) => {
+  const viewer = await officer(`View${tag()}`, "view-reports");
+  await signIn(context, viewer.email);
+  await page.goto(NEW);
+  await expect(view(page, "Table")).toBeChecked();
+  await expect(view(page, "Bar")).toBeDisabled();
+  await expect(view(page, "Line")).toBeDisabled();
+  await expect(
+    main(page).getByText("Add a number column, like Hours, to see a chart."),
+  ).toBeVisible();
+  await shot(page, testInfo, "no number column");
+});
+
+test("Confirm a report saved as a chart opens again as that chart", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { id } = await chartScene(context);
+  await page.goto(`/reports/${id}`);
+  await showLine(page, "week");
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+
+  await page.goto(`/reports/${id}`);
+  await expect(view(page, "Line")).toBeChecked();
+  await expect(select(page, "The line shows")).toHaveText("Attended");
+  await expect(select(page, "For each")).toHaveText("Date, by week");
+  await expect(chart(page)).toHaveAccessibleName(/^Attended by week/);
+  await shot(page, testInfo, "saved chart reopened");
+});
+
+// The design tokens' values, as the browser computes them.
+const TOKENS = {
+  light: {
+    series: "rgb(9, 105, 218)",
+    canvas: "rgb(255, 255, 255)",
+    gridline: "rgb(222, 227, 232)",
+  },
+  dark: {
+    series: "rgb(31, 111, 235)",
+    canvas: "rgb(13, 17, 23)",
+    gridline: "rgb(47, 53, 61)",
+  },
+};
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`Confirm charts in ${scheme} mode use the design's colors, with readable contrast`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { series, canvas, gridline } = TOKENS[scheme];
+    const { id } = await chartScene(context);
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`/reports/${id}`);
+    // A shape needs 3:1 against what it's on, text 4.5:1.
+    expect(contrast(series, canvas)).toBeGreaterThanOrEqual(3);
+
+    /** The background the chart is painted on. */
+    const behind = () =>
+      chart(page).evaluate((el) => {
+        let at: Element | null = el;
+        while (at) {
+          const color = getComputedStyle(at).backgroundColor;
+          if (color !== "rgba(0, 0, 0, 0)") return color;
+          at = at.parentElement;
+        }
+        return "none";
+      });
+    const readable = (texts: { text: string; color: string }[]) => {
+      expect(texts.length).toBeGreaterThan(0);
+      for (const { text, color } of texts) {
+        expect(color, `"${text}" never takes the series color`).not.toBe(
+          series,
+        );
+        expect(contrast(color, canvas), text).toBeGreaterThanOrEqual(4.5);
+      }
+    };
+
+    await showBars(page);
+    await expect(chart(page)).toBeVisible();
+    expect(await behind()).toBe(canvas);
+    const bars = await drawn(chart(page), series);
+    expect(bars.filled).toHaveLength(3);
+    readable(bars.texts);
+    await shot(page, testInfo, `bar chart ${scheme}`);
+
+    await showLine(page, "month");
+    await expect(chart(page)).toHaveAccessibleName(/^Attended by month/);
+    expect(await behind()).toBe(canvas);
+    await expect
+      .poll(async () => (await drawn(chart(page), series)).stroked.length)
+      .toBeGreaterThan(0);
+    const line = await drawn(chart(page), series);
+    // The dot on the last point.
+    expect(line.filled.map((s) => s.tag)).toContain("circle");
+    readable(line.texts);
+    expect((await drawn(chart(page), gridline)).stroked.length).toBeGreaterThan(
+      0,
+    );
+    await shot(page, testInfo, `line chart ${scheme}`);
+  });
+}
+
+test("Confirm a screen reader gets a chart's name and its data as a table", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { t, id } = await chartScene(context);
+  await page.goto(`/reports/${id}`);
+  const table = main(page).getByRole("table");
+  const header = (name: string) =>
+    table.getByRole("columnheader", { name, exact: true });
+
+  await showBars(page);
+  await expect(chart(page)).toHaveAccessibleName(
+    new RegExp(`^Attended by event, 3 events, highest Bee ${t}, 3`),
+  );
+  await expect(table).toHaveCount(1);
+  await expect(header("Event")).toHaveCount(1);
+  await expect(header("Attended")).toHaveCount(1);
+  await expect(rows(page, t)).toHaveCount(3);
+  await expect(value(page, `Ay ${t}`)).toHaveText("2");
+  await expect(value(page, `Bee ${t}`)).toHaveText("3");
+  await expect(value(page, `Sea ${t}`)).toHaveText("1");
+
+  await showLine(page, "month");
+  await expect(chart(page)).toHaveAccessibleName(/^Attended by month/);
+  await expect(table).toHaveCount(1);
+  await expect(header("Attended")).toHaveCount(1);
+  await expect(value(page, /Sep/)).toHaveText("5");
+  await expect(value(page, /Oct/)).toHaveText("1");
+  await shot(page, testInfo, "chart with its table");
 });
