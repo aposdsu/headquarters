@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { test, expect as baseExpect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -497,6 +497,96 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
       page.getByRole("button", { name: "Show sign-ups and free time" }),
       () => expect(page.getByRole("complementary")).toBeVisible(),
     );
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/** The page header: the row holding the "Events" title and the page's buttons. */
+const pageHeader = (page: Page) =>
+  page
+    .locator("header")
+    .filter({ has: page.getByRole("heading", { name: "Events", level: 1 }) });
+
+/** Waits for the layout to settle, then checks the button sits in the page header, clear of the column's heading. */
+async function expectButtonInHeader(
+  page: Page,
+  name: string,
+  newEvent: boolean,
+) {
+  const header = pageHeader(page);
+  const button = header.getByRole("button", { name });
+  await expect(button, `${name} is in the page header`).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Calendar" })
+      .getByRole("button", { name }),
+    `${name} is not in the Calendar region`,
+  ).toHaveCount(0);
+  const newButton = header
+    .getByRole("link", { name: "New event" })
+    .or(header.getByRole("button", { name: "New event" }));
+  await expect(newButton).toHaveCount(newEvent ? 1 : 0);
+  await expect(async () => {
+    const box = (await button.boundingBox())!;
+    const title = (await header
+      .getByRole("heading", { name: "Events", level: 1 })
+      .boundingBox())!;
+    expect(box.y, "inside the header row").toBeLessThan(title.y + title.height);
+    expect(box.y + box.height).toBeGreaterThan(title.y);
+    if (newEvent) {
+      const next = (await newButton.boundingBox())!;
+      expect(next.x - (box.x + box.width), "8px before New event").toBeCloseTo(
+        8,
+        0,
+      );
+    }
+    const heading = page.getByRole("heading", { name: /^Your sign-ups/ });
+    if (await heading.count()) {
+      const h = (await heading.first().boundingBox())!;
+      const overlaps =
+        box.x < h.x + h.width &&
+        h.x < box.x + box.width &&
+        box.y < h.y + h.height &&
+        h.y < box.y + box.height;
+      expect(overlaps, "the button overlaps the Your sign-ups heading").toBe(
+        false,
+      );
+    }
+  }).toPass({ timeout: 15_000 });
+}
+
+test("Confirm Hide sign-ups and free time is in the page header 8px before New event and clear of the Your sign-ups heading", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Phones have no column and no button");
+  const { context, page } = await signedInPage(browser, SEEDED.exec);
+  try {
+    await open(page, "month");
+    await expect(
+      page.getByRole("heading", { name: /^Your sign-ups/ }),
+    ).toBeVisible();
+    await expectButtonInHeader(page, "Hide sign-ups and free time", true);
+    await shot(page, testInfo, "hide-button-in-header");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm Show sign-ups and free time is in the page header too when the column is hidden", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Phones have no column and no button");
+  const { context, page } = await asNewMember(browser, "Show in header");
+  try {
+    await open(page, "month");
+    await expectButtonInHeader(page, "Hide sign-ups and free time", false);
+    await clickUntil(
+      page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      () => expect(page.getByRole("complementary")).toHaveCount(0),
+    );
+    await expectButtonInHeader(page, "Show sign-ups and free time", false);
+    await shot(page, testInfo, "show-button-in-header");
   } finally {
     await closeContext(context);
   }

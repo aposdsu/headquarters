@@ -25,6 +25,7 @@ import { can, editsACalendar } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../_shell/page-frame";
 import { EventsCalendar } from "./events-calendar";
+import { SummaryProvider, SummaryToggle } from "./summary-toggle";
 
 // The Events page: every chapter event the member can see, as a list or, with
 // `month-calendar` on, on a calendar (Day, Week and Month), with their own
@@ -44,36 +45,46 @@ const SHOWS: Record<string, Show> = {
 
 export default async function EventsPage({ searchParams }: Props) {
   await connection();
-  const access = await getRequestAccess();
+  const [access, jar] = await Promise.all([getRequestAccess(), cookies()]);
   const canCreate =
     !!access &&
     editsACalendar(access) &&
     (await isOn(getDb(), "events", access));
+  // Desktop's column of sign-ups and free time comes with the calendar views;
+  // its Hide button is one of the page header's buttons.
+  const column = !!access && (await isOn(getDb(), "month-calendar", access));
   return (
-    <Page
-      title="Events"
-      width="full"
-      actions={
-        canCreate && (
-          <Link
-            href="/events/new"
-            aria-label="New event"
-            className={buttonClass(
-              "primary",
-              "control",
-              "max-md:size-10 max-md:px-0",
-            )}
-          >
-            <Plus aria-hidden />
-            <span className="max-md:sr-only">New event</span>
-          </Link>
-        )
-      }
-    >
-      <Suspense fallback={<ListSkeleton />}>
-        <EventsBody searchParams={searchParams} />
-      </Suspense>
-    </Page>
+    <SummaryProvider hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}>
+      <Page
+        title="Events"
+        width="full"
+        actions={
+          (column || canCreate) && (
+            <>
+              {column && <SummaryToggle />}
+              {canCreate && (
+                <Link
+                  href="/events/new"
+                  aria-label="New event"
+                  className={buttonClass(
+                    "primary",
+                    "control",
+                    "max-md:size-10 max-md:px-0",
+                  )}
+                >
+                  <Plus aria-hidden />
+                  <span className="max-md:sr-only">New event</span>
+                </Link>
+              )}
+            </>
+          )
+        }
+      >
+        <Suspense fallback={<ListSkeleton />}>
+          <EventsBody searchParams={searchParams} />
+        </Suspense>
+      </Page>
+    </SummaryProvider>
   );
 }
 
@@ -199,7 +210,6 @@ async function EventsBody({ searchParams }: Props) {
       googleCalendars={data.googleCalendars}
       fitsFirst={chapter ? (data.fitsFirst?.name ?? null) : null}
       counts={data.counts}
-      summaryHidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}
     />
   );
 }
