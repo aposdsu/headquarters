@@ -1,6 +1,12 @@
 import { TZDate } from "@date-fns/tz";
 import type { ChapterEntry, Entry } from "./calendar-view.ts";
 import { formatChapterTime } from "./chapter-time.ts";
+import {
+  monthFrom,
+  shiftDays as shift,
+  stepsFrom,
+  sundayOf,
+} from "../lib/calendar-steps.ts";
 
 // The period each Events view shows, and its entries as the page draws them:
 // wall-clock times in the chapter's time zone, so the browser never has to
@@ -21,13 +27,10 @@ export type Period = {
   days: string[];
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 // Days are dates, "2030-03-12", worked out in UTC so the machine's own time
 // zone never shifts them.
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const shift = (d: string, n: number) =>
-  iso(new Date(day(d).getTime() + n * DAY_MS));
 const format = (d: Date, pattern: string) =>
   formatChapterTime(d, "UTC", pattern);
 
@@ -42,29 +45,20 @@ export function periodFor(
     return new TZDate(y!, m! - 1, dd!, timeZone);
   };
   const first = `${date.slice(0, 7)}-01`;
-  const nextMonth = iso(
-    new Date(
-      Date.UTC(day(first).getUTCFullYear(), day(first).getUTCMonth() + 1, 1),
-    ),
-  );
-  const lastMonth = iso(
-    new Date(
-      Date.UTC(day(first).getUTCFullYear(), day(first).getUTCMonth() - 1, 1),
-    ),
-  );
+  const nextMonth = monthFrom(date, 1);
+  const steps = stepsFrom(view, date);
   const month = format(day(first), "MMMM yyyy");
   if (view === "day") {
     return {
       from: at(date),
       to: at(shift(date, 1)),
       title: format(day(date), "EEE, MMM d"),
-      previous: shift(date, -1),
-      next: shift(date, 1),
+      ...steps,
       days: [date],
     };
   }
   if (view === "week") {
-    const sunday = shift(date, -day(date).getUTCDay());
+    const sunday = sundayOf(date);
     const saturday = shift(sunday, 6);
     const sameMonth = sunday.slice(0, 7) === saturday.slice(0, 7);
     return {
@@ -73,8 +67,7 @@ export function periodFor(
       title: sameMonth
         ? `${format(day(sunday), "MMM d")} – ${format(day(saturday), "d, yyyy")}`
         : `${format(day(sunday), "MMM d")} – ${format(day(saturday), "MMM d, yyyy")}`,
-      previous: shift(sunday, -7),
-      next: shift(sunday, 7),
+      ...steps,
       days: Array.from({ length: 7 }, (_, i) => shift(sunday, i)),
     };
   }
@@ -88,8 +81,7 @@ export function periodFor(
       from: at(shown[0]!),
       to: at(shift(shown[shown.length - 1]!, 1)),
       title: month,
-      previous: lastMonth,
-      next: nextMonth,
+      ...steps,
       days: shown,
     };
   }
@@ -99,8 +91,7 @@ export function periodFor(
     from: at(first),
     to: at(nextMonth),
     title: month,
-    previous: lastMonth,
-    next: nextMonth,
+    ...steps,
     days,
   };
 }

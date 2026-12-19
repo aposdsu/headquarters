@@ -182,12 +182,7 @@ async function EventsBody({ searchParams }: Props) {
       today={today}
       now={formatChapterTime(now(), timeZone, "yyyy-MM-dd'T'HH:mm")}
       show={show}
-      period={{
-        title: period.title,
-        previous: period.previous,
-        next: period.next,
-        days: period.days,
-      }}
+      period={{ title: period.title, days: period.days }}
       entries={viewEntries(
         chapter
           ? data.entries

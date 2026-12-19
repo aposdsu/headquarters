@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
+import { stepsFrom } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { cn, saved } from "@/lib/utils";
@@ -98,7 +99,7 @@ type Props = {
   /** The chapter's wall-clock time now, "2030-03-12T14:05". */
   now: string;
   show: Show;
-  period: { title: string; previous: string; next: string; days: string[] };
+  period: { title: string; days: string[] };
   entries: ViewEntry[];
   lists: { signedUp: ViewEntry[]; fits: ViewEntry[] | null };
   /** The requirement the suggestions lead with, when there is one. */
@@ -259,27 +260,34 @@ export function EventsCalendar(props: Props) {
     router.replace(href(want === "week" && mobile ? "day" : want, date, show));
   }, [chooseView, date, show, router]);
 
-  // The picked view and Show show at once, while the page for them loads.
-  // The page can't arrive until any calendar change still saving has saved
-  // and refreshed (React holds every transition until a pending async one
-  // ends), so without this a Show chosen straight after unticking a calendar
-  // would look ignored for as long as that save takes.
+  // The picked view, Show and period count at once, while the page for them
+  // loads. The page can't arrive until any calendar change still saving has
+  // saved and refreshed (React holds every transition until a pending async
+  // one ends), so without this a Show chosen straight after unticking a
+  // calendar would look ignored for as long as that save takes. Previous and
+  // Next step from the period just picked, so two quick clicks move two.
   const [, startPicking] = useTransition();
   const [shownView, setShownView] = useOptimistic(view);
   const [shownShow, setShownShow] = useOptimistic(show);
+  const [shownDate, setShownDate] = useOptimistic(date);
   const pick = (next: ViewName) =>
     startPicking(() => {
       setShownView(next);
       void saveView({ screen: phone ? "phone" : "large", view: next });
-      router.push(href(next, date, shownShow));
+      router.push(href(next, shownDate, shownShow));
     });
   const choose = (next: Show) =>
     startPicking(() => {
       setShownShow(next);
       setCookie(SHOW_COOKIE, next);
-      router.push(href(shownView, date, next));
+      router.push(href(shownView, shownDate, next));
     });
-  const go = (to: string) => router.push(href(shownView, to, shownShow));
+  const go = (to: string) =>
+    startPicking(() => {
+      setShownDate(to);
+      router.push(href(shownView, to, shownShow));
+    });
+  const steps = stepsFrom(shownView, shownDate);
 
   const [, startSaving] = useTransition();
   const [shownCalendars, setShownCalendars] = useOptimistic(
@@ -381,13 +389,13 @@ export function EventsCalendar(props: Props) {
       >
         {/* Phones: one header row. */}
         <div className="flex min-h-11 items-center gap-1 md:hidden">
-          <IconNav label="Previous" onClick={() => go(period.previous)}>
+          <IconNav label="Previous" onClick={() => go(steps.previous)}>
             <ChevronLeft aria-hidden />
           </IconNav>
           <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
             {period.title}
           </h2>
-          <IconNav label="Next" onClick={() => go(period.next)}>
+          <IconNav label="Next" onClick={() => go(steps.next)}>
             <ChevronRight aria-hidden />
           </IconNav>
           <Button size="small" onClick={() => go(today)}>
@@ -403,10 +411,10 @@ export function EventsCalendar(props: Props) {
           <Button className="lg:h-8" onClick={() => go(today)}>
             Today
           </Button>
-          <IconNav label="Previous" onClick={() => go(period.previous)}>
+          <IconNav label="Previous" onClick={() => go(steps.previous)}>
             <ChevronLeft aria-hidden />
           </IconNav>
-          <IconNav label="Next" onClick={() => go(period.next)}>
+          <IconNav label="Next" onClick={() => go(steps.next)}>
             <ChevronRight aria-hidden />
           </IconNav>
           <h2 className={cn(SECTION_TITLE, "truncate")}>{period.title}</h2>
