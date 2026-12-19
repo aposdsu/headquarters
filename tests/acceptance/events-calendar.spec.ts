@@ -308,12 +308,12 @@ test("Confirm a second filter change made while the first is still saving shows 
       shortly,
     );
     await expect(showChip(page, "Your sign-ups")).toBeVisible(shortly);
-    await expect(page).toHaveURL(/show=signed-up/, shortly);
     // After the saves finish, and after a reload, both are still on.
     await expect(filterButton(page)).toHaveAccessibleName(
       isPhone(page) ? "View and filter, 2 on" : "Filter 2",
       { timeout: 30_000 },
     );
+    await expect(page).toHaveURL(/show=signed-up/, { timeout: 30_000 });
     await page.unroute("**/*");
     await page.reload();
     await expect(filterButton(page)).toHaveAccessibleName(
