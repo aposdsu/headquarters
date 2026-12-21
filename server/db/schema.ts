@@ -1851,6 +1851,21 @@ export const events = pgTable(
       { onDelete: "set null" },
     ),
     cancelMessage: text("cancel_message"),
+    // An event suggested by a member who can't edit its calendar: 'waiting'
+    // until one of the calendar's editors decides, then null (approved, an
+    // ordinary event) or 'declined'. While it's set, only the suggester and
+    // those editors see the event, and it counts nowhere.
+    suggestedByMemberId: uuid("suggested_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    suggestionState: text("suggestion_state"),
+    suggestionDecidedByMemberId: uuid(
+      "suggestion_decided_by_member_id",
+    ).references(() => members.id, { onDelete: "set null" }),
+    suggestionDecidedAt: timestamp("suggestion_decided_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -1893,6 +1908,10 @@ export const events = pgTable(
     check(
       "events_close_approver_not_closer",
       sql`${t.closeApprovedByMemberId} is null or ${t.closeApprovedByMemberId} is distinct from ${t.closedByMemberId}`,
+    ),
+    check(
+      "events_suggestion_state",
+      sql`${t.suggestionState} is null or ${t.suggestionState} in ('waiting', 'declined')`,
     ),
     index("events_starts_at_idx").on(t.startsAt),
     index("events_series_idx").on(t.seriesId),
