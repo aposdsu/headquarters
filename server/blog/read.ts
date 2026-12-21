@@ -96,7 +96,7 @@ export type PostCard = {
   featured: boolean;
 };
 
-export type PostQuery = {
+type PostQuery = {
   q?: string;
   categoryId?: string;
   tag?: string;

@@ -132,7 +132,7 @@ export async function savedFields(
 }
 
 /** Whether another published post has this address. */
-export async function slugTaken(tx: Database, postId: string, slug: string) {
+async function slugTaken(tx: Database, postId: string, slug: string) {
   return (
     (await tx.$count(
       blogPosts,

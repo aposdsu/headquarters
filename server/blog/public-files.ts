@@ -2,7 +2,7 @@
 // without signing in. Nothing here reads the database, so the routes that
 // serve them never wake it.
 
-export const PUBLIC_FOLDER = "blog-public";
+const PUBLIC_FOLDER = "blog-public";
 export const FEED_KEY = `${PUBLIC_FOLDER}/feed.xml`;
 export const POST_LIST_KEY = `${PUBLIC_FOLDER}/posts.json`;
 
@@ -64,7 +64,7 @@ export type PublicPost = {
   socialImage: string | null;
 };
 
-export type FeedChannel = { title: string; link: string; self: string };
+type FeedChannel = { title: string; link: string; self: string };
 
 /** The RSS 2.0 feed, valid with no posts too. */
 export function buildFeed(

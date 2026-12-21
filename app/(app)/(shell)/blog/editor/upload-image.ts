@@ -2,7 +2,7 @@ import { within15s } from "@/lib/utils";
 import { finishImageUpload, startImageUpload } from "../actions";
 
 // Placeholder copy, not yet worded by the designer.
-export const IMAGE_FAILED = "Couldn't add the image. Try again.";
+const IMAGE_FAILED = "Couldn't add the image. Try again.";
 
 /** Stores an image for the post, ready for its fields to use. */
 export async function uploadBlogImage(
