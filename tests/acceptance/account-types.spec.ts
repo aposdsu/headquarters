@@ -55,8 +55,9 @@ const PNM_ID = "00000002-0000-4000-8000-000000000001";
 const ACTIVE_ID = "00000002-0000-4000-8000-000000000002";
 
 const main = (page: Page) => page.getByRole("main");
+// Exact, because other tests' types stay in the list.
 const more = (page: Page, name: string) =>
-  page.getByRole("button", { name: `More for ${name}` });
+  page.getByRole("button", { name: `More for ${name}`, exact: true });
 
 async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
@@ -481,20 +482,19 @@ test("Confirm the list, the new form and a type's form pass the accessibility ch
 
 // ---- changing what a saved type builds on ----------------------------------
 
+// The types and members these tests leave behind are named so that no search
+// for a seeded type or person, such as "Associate" or "Nguyen", also finds them.
+
 /**
  * A type of this test's own that builds on one of its own, with another to
  * change to. The two it can build on have this term's dues when given.
  */
 async function movingType(duesAmounts?: { from: string; to: string }) {
   const t = tag();
-  const from = await makeNamedType(`From ${t}`, `Froms ${t}`);
-  const to = await makeNamedType(`To ${t}`, `Tos ${t}`);
-  const type = await makeNamedType(
-    `Associate ${t}`,
-    `Associates ${t}`,
-    from.id,
-  );
-  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const from = await makeNamedType(`Zqbase ${t}`, `Zqbases ${t}`);
+  const to = await makeNamedType(`Zqtarget ${t}`, `Zqtargets ${t}`);
+  const type = await makeNamedType(`Zqmover ${t}`, `Zqmovers ${t}`, from.id);
+  const treasurer = await makeTreasurer(`Zqpayee${t}`);
   if (duesAmounts) {
     await arrangeDues(treasurer, from.id, duesAmounts.from);
     await arrangeDues(treasurer, to.id, duesAmounts.to);
@@ -532,7 +532,7 @@ async function paidMember(
   lastName: string,
   amount: string,
 ) {
-  const member = await makeMember({ firstName: "Ethan", lastName, typeId });
+  const member = await makeMember({ firstName: "Zed", lastName, typeId });
   const yesterday = new Date(Date.now() - 86_400_000)
     .toISOString()
     .slice(0, 10);
@@ -556,7 +556,7 @@ test("Confirm changing what a type with members builds on lists what changes for
   const db = getDb();
   const { t, from, to, type } = await movingType({ from: "120", to: "85" });
   for (const n of [1, 2, 3]) {
-    await makeMember({ lastName: `Moved${n}${t}`, typeId: type.id });
+    await makeMember({ lastName: `Zqheld${n}${t}`, typeId: type.id });
   }
 
   const [service] = await db
@@ -674,7 +674,7 @@ test("Confirm the confirmation says when a member has paid more dues than they'l
     from: "120",
     to: "85",
   });
-  await paidMember(treasurer, type.id, `Nguyen${t}`, "120.00");
+  await paidMember(treasurer, type.id, `Zqover${t}`, "120.00");
 
   await signIn(context, SEEDED.admin);
   await changeBuildsOn(page, type.id, to.name);
@@ -682,7 +682,7 @@ test("Confirm the confirmation says when a member has paid more dues than they'l
     name: `Change what ${type.name} builds on?`,
   });
   await expect(dialog).toContainText(
-    `Ethan Nguyen${t} has paid $120.00 toward ${seedTerms.fall2026.name} dues, $35.00 more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside HQ and change the payment to match.`,
+    `Zed Zqover${t} has paid $120.00 toward ${seedTerms.fall2026.name} dues, $35.00 more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside HQ and change the payment to match.`,
     { timeout: 15_000 },
   );
   await shot(page, testInfo, "account-types-builds-on-overpaid");
@@ -699,8 +699,8 @@ test("Confirm the confirmation sums up several members who have paid more dues t
     from: "120",
     to: "85",
   });
-  await paidMember(treasurer, type.id, `Most${t}`, "120.00");
-  await paidMember(treasurer, type.id, `Less${t}`, "100.00");
+  await paidMember(treasurer, type.id, `Zqmost${t}`, "120.00");
+  await paidMember(treasurer, type.id, `Zqless${t}`, "100.00");
 
   await signIn(context, SEEDED.admin);
   await changeBuildsOn(page, type.id, to.name);
@@ -731,12 +731,12 @@ test("Confirm a type nobody has this term, a new type, and a change that leaves 
   expect(await buildsOnOf(type.id)).toBe(to.id);
 
   // A new type that builds on another.
-  await createType(page, `New ${t}`, `News ${t}`, from.name);
+  await createType(page, `Zqfresh ${t}`, `Zqfreshes ${t}`, from.name);
 
   // Members have it, but only its name changes.
-  await makeMember({ lastName: `Kept${t}`, typeId: type.id });
+  await makeMember({ lastName: `Zqkept${t}`, typeId: type.id });
   await page.goto(`${LIST}/${type.id}`);
-  await page.getByLabel("Name", { exact: true }).fill(`Renamed ${t}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Zqrenamed ${t}`);
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
   await shot(page, testInfo, "account-types-saved-without-asking");
