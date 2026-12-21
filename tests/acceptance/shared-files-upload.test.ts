@@ -762,6 +762,23 @@ describe("Cancelling an upload", () => {
       parents: [w.folder],
     });
   });
+
+  it("Confirm cancelling an upload whose file Google wouldn't share moves the file to Drive's trash", async () => {
+    const w = await world();
+    const upload = await w.uploaded();
+    await drive.put({
+      ...(await drive.file(upload.driveFileId))!,
+      shareable: false,
+    });
+    const r = await w.call("finishSharedFileUpload", {
+      driveFileId: upload.driveFileId,
+      name: "Locked",
+    });
+    expect(r.ok && r.data.status === "added", JSON.stringify(r)).toBe(false);
+    await w.call("cancelSharedFileUpload", upload);
+    expect(await w.files()).toEqual([]);
+    expect((await drive.file(upload.driveFileId))!.trashed).toBe(true);
+  });
 });
 
 describe("A new version of an uploaded file", () => {
