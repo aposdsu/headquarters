@@ -495,6 +495,7 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Done text | Subtle canvas | 4.74 | 5.79 |
 | Default text | Accent / success / attention / danger muted | 13.89 / 14.19 / 14.66 / 13.78 | 15.53 / 14.60 / 14.68 / 15.84 |
 | Muted text | Accent muted | 5.37 | 5.80 |
+| Muted text (a reported message's time) | Danger muted | 5.33 | 5.92 |
 | White | Primary button | 4.52 | 4.63 |
 | White | Primary button, hover | 4.94 | 6.51 |
 | White | Danger button | 5.36 | 4.61 |
@@ -686,7 +687,8 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 | Events | `calendar-days` | Notifications | `bell` |
 | Search | `search` | Collapse the sidebar | `panel-left-close` |
 | Blog (built in milestone 4) | `newspaper` | Manage shared files | `folder-cog` |
-| Manage announcements | `square-pen` | | |
+| Manage announcements | `square-pen` | Messages (off at launch) | `message-square` |
+| Message reports (off at launch) | `flag` | | |
 | Expand the sidebar | `panel-left-open` | Free time | `calendar-clock` |
 
   Settings is one page for the member's own settings and the chapter's (see Settings), so it has one name and one icon, `settings`.
@@ -2561,6 +2563,7 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
   | `roles-and-grants` | Roles and grants | Permissions: roles, and giving them to people for a term |
   | `requirements` | Requirements | Manage requirements: what members owe each term |
   | `subscribed-calendars` | Subscribed calendars | Adding calendars other chapters share, and their events on Events |
+  | `messages` | Private messages | Messages between members, and Message reports |
 
   A switch added later gets its line here in the same PR that designs its feature.
 - **Loading:** the header row and 5 skeleton rows (phones: 3). **Empty:** "No feature switches. Every feature is out for everyone." **Failed:** the page failed flash.
@@ -3990,6 +3993,142 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Don't make a category label do anything but filter by its category.
 - Don't paginate the feed or add "Show more": it's one endless list.
 
+### Messages (private messages, off at launch)
+
+**Designed 2026-12-21** behind its own feature switch, `messages` (Feature switches). Kingsley: "similar to linkedin or facebook messanger, something simple as those", with both the full page and a small window on computers, "like LinkedIn", and Seen, reactions, "Typing…" and editing "within 5 minutes" in the first version. It borrows how those products work, not how they look: it's drawn in HQ's own boxes, colors and type. Until the switch is on, nothing here shows: no menu item, no icon in the app bar, no bar on desktop, no Message button on profiles, no Privacy box, no notification kinds.
+
+**The design file** draws every state below on its Messages page.
+
+**Who does what**
+- **Every member who can sign in** can message any other, one to one or in a group of up to 20 people. No permission is needed.
+- **Only the people in a conversation can read it.** Officers and admins can't, except for a message someone in it reports.
+- **The executive board and admins** open Message reports. That's fixed, not a permission that can be given on the Permissions page.
+- While the switch is on for some people only, New message finds only the people who have it.
+
+**Where it shows**
+- **Menu:** "Messages" (`message-square`), last in the top group, on the sidebar, the tablet's More and the phone's drawer. It never fills a phone tab: the tab bar keeps its four. A counter at the row's right end (Components › Counter) says how many conversations have something unread.
+- **App bar (phones and tablets):** a Messages icon button just before the bell, the same size and badge as the bell (Bell and notifications). `aria-label` "Messages, 2 unread". It opens Messages, and it's current there.
+- **The count** is conversations, not messages: five new messages in one group count once. A muted conversation never counts. More than 99 shows "99+".
+- **A member's profile:** a default "Message" button (`message-square`) under their name, on other members' profiles only. It opens the conversation, or a new one: in the window on desktop, on the Messages page on phones and tablets.
+- **Notifications page:** messages aren't listed there. The bell and Messages each count their own.
+- **Search** finds the Messages page, never what was written.
+
+**The page** (`/messages`, and `/messages/{conversation}`)
+- **Phones:** one thing at a time. The list has the app bar and tab bar. A conversation takes the whole screen, with neither: its own 56px header holds the back chevron, the avatar, the name and "…".
+- **Tablets and desktop:** the list on the left (264px on tablets, 320px on desktop) with a right border, the conversation beside it. Both fill the height and scroll on their own. Nothing chosen: the empty state "Pick a conversation." with "Or start a new one.".
+- The header row holds "Messages" and "New message" (default, `square-pen`; "New" on tablets), then the search field.
+
+**The list**
+- **A row,** 64px: a 40px avatar (a group: a 40px square with 6px corners and the `users` icon), the name, the time at the right end, and under them the last message in small `fg-muted`, cut to one line. "You: " starts your own; a group's starts with the sender's first name.
+- **Unread:** the name and message in 600 `fg-default`, and a badge with the number of new messages. The open row has the `control-hover` background. Muted: a 16px `bell-off` after the name.
+- **Order:** the latest message first. **Time:** "2:14 PM" today, "Yesterday", the weekday within a week ("Sat"), then "Mar 10".
+- **A group without a name** shows its people's first names: "Noah, Grace, Ethan".
+- **Search conversations** filters by people's and groups' names as you type.
+- 30 load at a time as the list scrolls, with two skeleton rows at the bottom.
+
+**A conversation**
+- **Header:** avatar, name, and a small line: their position, or their account type without one; a group's says "6 people" and opens Group details. "Muted · " comes first when it's muted.
+- **Bubbles:** 12px radius, 8px 12px padding, a 1px border, up to 88% of the width with the options button beside it (596px at most). Others' are `canvas-subtle` on the left, yours `accent-muted` on the right. A side and a fill both say whose it is, and a screen reader hears the name first.
+- **Grouping:** messages from one person within 5 minutes sit 2px apart and share one time under the last. In a group, their 24px avatar and name are above the first.
+- **Days** are a centred small 600 line: "Today", "Yesterday", "Fri, Mar 12". What happened to the group is a centred `fg-muted` line: "Hannah Park added Aisha Mohammed · 12:05 PM", "Grace Liu left", "Noah Williams removed Ethan Nguyen", "Priya Raman named the group Spring formal".
+- **Text and links only.** Web addresses become links and open in a new tab. Nothing else is formatted, and HQ fetches no preview. Line breaks are kept.
+- **New:** opening a conversation with unread messages puts an `accent-emphasis` line with "New" above the first, and scrolls to it.
+- **A message that arrives while you're scrolled up** doesn't move your place: a pill "1 new message" (`arrow-down`) floats above the box and scrolls to it.
+- **Read** means on screen: HQ marks messages read only while the conversation is open, the page is visible and its window has focus, as on the notifications page.
+- **Seen** shows after the time under your last message only: "11:20 AM · Seen", or "Seen by 3" in a group (tapping it lists their names).
+- **Typing:** a small `fg-muted` line above the box: "Jordan is typing…", "Grace and Ethan are typing…", "3 people are typing…". It has a line of its own, so nothing jumps, and it goes about 12 seconds after they stop. No moving dots.
+- **Older messages** load 50 at a time on scrolling up. At the very start: "Messages older than 12 months are deleted."
+- **A new conversation,** before the first message: their 48px avatar and name, and "Only the two of you can read this. Messages are deleted after 12 months." A group: "Only the people in this group can read it. Messages are deleted after 12 months."
+- **"…" menu:** one to one: View profile, Mute (or Unmute), then Block Jordan in `danger-fg`. A group: Group details, Mute, then Leave group.
+
+**Writing and sending**
+- **The box** is a field, "Write a message", that grows to 5 lines and then scrolls, with a `send` icon button after it, in `link` once there's something to send. On desktop Enter sends and Shift+Enter starts a new line. On phones and tablets the keyboard's return key starts a new line and the button sends.
+- **The message shows at once** with "Sending…" under it, which becomes the time. After 15 seconds: "Not sent." in `danger-fg` with "Try again" and "Delete" links. Trying again never sends it twice.
+- **What was typed is kept** for that conversation until it's sent, the tab closes or the member signs out.
+- **Up to 2,000 characters.** Longer: "Messages can be up to 2,000 characters. This one is 2,143.", and Send is off.
+- **More than 30 in a minute:** "You're sending messages too quickly. Wait a minute and try again."
+- **Offline:** an attention band under the header, "You're offline. Messages send when you reconnect.", and "Waiting to send" under each. The list says "You're offline. These may be out of date."
+- **Reconnecting** for more than 3 seconds: an info band, "Reconnecting…". Shorter drops say nothing.
+
+**A message's options**
+- Tapping a message opens its options under it; tapping again closes them. With a mouse or keyboard, a 28px "…" button ("Message options") also shows beside it on hover or focus.
+- **Six reactions** in a row of 44px buttons: 👍 Thumbs up, ❤️ Heart, 😂 Laughing, 🎉 Celebrate, 😮 Surprised, 😢 Sad. They're what the member sends, so they're the one place an emoji is content. One each: choosing another replaces it, and choosing the same one takes it back.
+- **Reactions show** as 24px pills under the message, each with its count; yours has an `accent-emphasis` border and `accent-muted` fill. Hover, focus or the open options say who.
+- **Then,** on one line: the time, Edit (yours, for 5 minutes), Copy, and Delete (yours) or Report (someone else's).
+- **Editing** happens in the box: "Editing your message" with "Cancel" above it, and a `check` button to save. The message then says "Edited" after its time. If the 5 minutes run out first, the text stays in the box and the line reads "It's been more than 5 minutes, so that message can't be changed. You can send this as a new one."
+- **Deleting** works at any time. "Delete this message?", "It's deleted for everyone in the conversation, and they see "Message deleted" in its place. Someone may already have read it.", danger "Delete message". In its place, a dashed bubble: "Message deleted", or "You deleted this message." for you.
+- Reacting, editing and deleting don't count as something unread and never notify.
+
+**New message** (a dialog; a sheet on phones)
+- Search members, focused, over a list of every member with a checkbox, their position or account type under the name. The chosen ones are chips under the field.
+- **One person:** "Next" opens the conversation. Nothing is sent, and they see nothing, until the first message.
+- **Two or more:** a "Group name" field appears (optional, up to 60 characters; its placeholder is the first names it would show), and the button is "Start group".
+- **Errors,** under the chips: "Maya Chen can't be added to this group." (whatever the reason, so it never says who blocked whom), "You blocked Maya Chen. Unblock them to add them.", "A group can have 20 people, you included."
+- Nobody matches: "No members match "{search}"." Failed: the toast "Couldn't start the conversation. Try again."
+
+**Group details** (a dialog; a sheet on phones)
+- The name with "Started by Hannah Park" and "Rename"; a People box with "6 of 20" and "Add people"; "Mute this group"; and "Leave group" (danger outline).
+- **Anyone in the group** can rename it and add people. **Only the person who started it** can remove people, with an x on each row. When that person leaves, it's whoever has been in longest.
+- **Add people** says "They see messages from now on, not earlier ones." The button counts: "Add 1 person". People already in it are listed, off, with "Already in the group".
+- **Remove:** "Remove Grace Liu from the group?", "Grace stops getting this group's messages. The group sees that you removed Grace.", danger "Remove".
+- **Leave:** "Leave Spring formal?", "You stop getting this group's messages, and it goes from your list. The others see that you left. Anyone in the group can add you back.", danger "Leave group".
+- Someone removed while the group is open sees "You're no longer in this group." in place of the box; it's gone from their list next time.
+
+**Muting** stops the push, the email and the count for that conversation until it's unmuted. It still moves up the list, with its unread badge. The others aren't told.
+
+**Blocking**
+- "Block Jordan Lee?", with a list: "Jordan can't message you or add you to a group.", "In groups you're both in, Jordan's messages are hidden from you.", "Jordan isn't told, and you can unblock at any time." Then "You still see each other in the rest of HQ, such as events and Members." Danger "Block".
+- **For the one who blocked,** the box becomes "You blocked Jordan." with "Unblock". In a shared group, each of Jordan's messages is a dashed bubble: "Message from someone you blocked. Show".
+- **For the one blocked,** the box becomes "Jordan can't get messages right now." The same line shows for anyone who can't get messages for any reason, so it never says who blocked whom.
+- Someone removed from the chapter: "This person is no longer in the chapter." A deleted account shows as "Former member" with the plain `user` icon, and their messages are gone.
+
+**Reporting a message** (a dialog; a sheet on phones)
+- "Report this message?" shows the message, then "What's wrong?": Harassment or bullying, Someone may be unsafe, Spam or a scam, Something else. Nothing chosen: "Choose what's wrong." Then "Anything they should know" (optional).
+- Always under it: "The executive board and admins get this message, the 10 before it (yours included) and your name. Jordan isn't told. If someone is in danger, call 911."
+- **Sent:** "Report sent", "The executive board and admins were told. One of them will look at it and may contact you.", with "Block Jordan too" and "Done".
+
+**Message reports** (`/message-reports`, `flag`, last in the Officer group, for the executive board and admins)
+- **The list:** tabs Open (with a counter) and Closed. A row: the reported member, then what's wrong, who reported it and when. Closed rows add who closed it and what was done. Empty: "No open reports." "When a member reports a message, it shows here and you're notified."
+- **A report:** the title "Report about Ryan Cooper". "The message and the 10 before it" lists them plainly, not as bubbles, each with its name and time. The reported one has a `danger-muted` background and a danger "Reported" label. An edited one adds "Before the edit: …". A side column (on top on phones and tablets) holds "About this report" and "What you can do".
+- **Under it:** "Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on Mar 15, 2028."
+- **Close report** (green): "What was done" (optional, seen only by people who can open reports), and "Zoe is told that someone looked at the report, not what was done." A closed report can be reopened.
+- **Turn off sending** (danger outline): "Turn off sending for Ryan Cooper?", "Ryan can't write messages, react or start conversations until someone turns it back on. Ryan sees that sending is off and is asked to talk to the executive board.", "Ryan can still read messages and use the rest of HQ." Afterwards the box says since when, with "Turn on sending".
+- **The member it happens to** sees, in place of the box: "Sending messages is turned off for you. Talk to the executive board if you have questions."
+- **Nobody opens a report about themselves.** It isn't in their list, they aren't notified, and its address says "This report doesn't exist or was deleted.", as for one that isn't there.
+
+**The bar and window** (desktop only)
+- **The bar** sits at the bottom right of every page except Messages, 24px from the right: 288 × 40px, `canvas-subtle`, 1px `border-default`, 12px top corners, the overlay shadow. It holds `message-square`, "Messages", the badge and a chevron. Clicking it opens the list above it, 440px tall, with "New message" and "See all" at the bottom.
+- **The window:** choosing a conversation opens it beside the bar, 320 × 440px, with "…", `maximize-2` ("Open in Messages") and an x. One at a time: another conversation replaces it. It works like the page in every other way.
+- It stays open from page to page in that tab. Escape closes it when focus is inside.
+- **Dialogs, sheets and the details panel cover it.** Toasts sit above it. Pages keep 64px of space under their last row, so the bar never hides anything for good.
+- It never opens by itself: a new message changes the badge and nothing else.
+- A member can turn it off in Settings › Privacy.
+
+**Settings**
+- **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from a conversation with them."
+- **Notifications** adds a "Messages" group: "Someone messages you" (push on, email off, with "The email comes at most once a day, in the morning, if you haven't opened it by then."), and for people who can open reports, "A member reports a message" (both on).
+
+**Paused until the reset.** HQ's message service has a daily limit, which starts again at 5:00 PM in summer and 4:00 PM in winter, Pacific time. If it's reached:
+- the list shows "Messages are paused until 5:00 PM." with "HQ reached today's limit for messages. Everything else in HQ works, and nothing you sent is lost.";
+- a conversation already open stays readable, its box replaced by "Messages are paused until 5:00 PM. HQ reached today's limit for messages. What you typed is kept.";
+- the time is always in the chapter's time zone, and it comes back by itself.
+
+**Loading and failing** follow Components › Loading and Error states: 7 skeleton rows for the list, 4 skeleton bubbles for a conversation, "Still loading…" after 10 seconds, then "Couldn't load your messages." or "Couldn't load this conversation." with "Try again". Failed actions use a toast: "Couldn't delete the message. Try again.", "Couldn't save your change. Try again.", "Couldn't add your reaction. Try again.", "Couldn't leave the group. Try again.", "Couldn't block Jordan. Try again.", "Couldn't send the report. Try again."
+
+**Accessibility**
+- The messages are a `role="log"` region, so a new one is read out politely as "Jordan Lee: Yep, bringing the good camera." Seen and typing aren't announced.
+- Opening a conversation puts focus in the box on desktop, and on the conversation's name on phones, so the keyboard doesn't cover it.
+- Every message's options can be reached with Tab, and Escape closes them and returns to the message.
+- With reduce motion on, nothing slides or fades.
+- Without JavaScript the page says "Messages need JavaScript. Turn it on in your browser to read and send them."
+
+**Don't**
+- Don't show what a message says in a push notification, an email, the notifications page or the audit log.
+- Don't tell anyone they were blocked, muted or reported, or let an error give it away.
+- Don't add a list of who's online. "Typing…" is the only sign that someone is there.
+- Don't add channels, photos, files, voice notes, calls, replies to one message, forwarding or search inside messages. They're left for later.
+- Don't open the window or play a sound when a message arrives.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows and the app bar have no shadow. Only things that float above the page get one:
@@ -4759,6 +4898,10 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog post (built in milestone 4) | Submitted, for people with "Publish blog posts" | `newspaper` | **Jordan Lee** submitted **Beach cleanup recap** for approval. | Beach cleanup recap is waiting for approval | The post, with Approve and publish |
 | Blog post (built in milestone 4) | Published, for its author | `circle-check` | Your post **Beach cleanup recap** was published. | Your post was published: Beach cleanup recap | The post |
 | Blog post (built in milestone 4) | Sent back, for its author | `circle-alert` | **Diego Flores** sent back **Beach cleanup recap**: "Add who drove and the total hours." | Your post was sent back: Beach cleanup recap | The post's editor, with the note |
+| Someone messages you (Messages, off at launch) | One conversation; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people") | The conversation |
+| A member reports a message (Messages, off at launch) | To the executive board and admins, never to the person reported | `flag` | A member reported a message. | A member reported a message | The report |
+| Your report (always in HQ only, no setting) | The report is closed, for the person who sent it | `flag` | Someone looked at the message you reported. Thank you for telling us. | None | Nothing: the row isn't a link |
+| Sending messages (always in HQ only, no setting) | Turned off or on for a member | `ban` / `circle-check` | Sending messages is turned off for you. Talk to the executive board if you have questions. (On: You can send messages again.) | None | Messages |
 | Meeting minutes, shared files | | | As Shared files and Meeting minutes say. | | |
 | Event to close (officers) | The day after the event, then again on day 5 if still open | `inbox` | **Beach cleanup at Mission Bay** is waiting for you to close it. | Close Beach cleanup at Mission Bay | The closing list |
 | Close to approve (officers; Kingsley, 2026-12-17) | An event is closed while closing needs a second approval, to everyone who can approve it | `check-check` | **Priya Raman** closed **Beach cleanup at Mission Bay**. It's waiting for your approval. | Approve the close: Beach cleanup at Mission Bay | The Close event page, with Approve |
@@ -4855,6 +4998,9 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog search | No posts match "{search}". | Clear search |
 | Blog, Your drafts | No drafts. | none |
 | Blog, Waiting for approval | Nothing is waiting for approval. | none |
+| Messages (off at launch) | No messages yet. Message anyone in the chapter, or start a group of up to 20. | none (the header's New message) |
+| Messages search | No conversations match "{search}". Search finds people and group names, not what was said. | none |
+| Message reports | No open reports. When a member reports a message, it shows here and you're notified. | none |
 | Announcements, Scheduled | Nothing scheduled. | none |
 | Announcements search | No announcements match "{search}". | Clear search |
 | A post's comments | No comments yet. Be the first. | none |

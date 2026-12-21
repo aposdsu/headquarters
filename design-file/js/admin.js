@@ -450,7 +450,7 @@
     ['two-step-sign-in', 'Two-step sign-in', 'Two-step sign-in for admins and members', 0, '', 0, 'Never changed'],
     ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 7, 'Mar 10 by System admin'],
     ['blog', 'Blog', 'Posts, the Blog page and its chapter settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
-    ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
+    ['messages', 'Private messages', 'Messages between members, and Message reports', 0, '', 0, 'Never changed'],
     ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
     ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed']];
   function fswOf(key) { return FSW.filter(function (s) { return s[0] === key; })[0] || FSW[4]; }

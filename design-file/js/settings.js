@@ -198,8 +198,10 @@
     ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [0, 0]], ['You’re falling behind on a requirement', '', [1, 1]]]],
     ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', '', [1, 0]]]],
     ['Money', [['Dues are coming due, or a late fee is added', '', [1, 1]], ['A store order is marked paid', '', [0, 1]]]],
+    // Only while Messages is switched on (msgsOn). Messages have their own count in the menu and no row on the notifications page.
+    ['Messages', [['Someone messages you', 'The email comes at most once a day, in the morning, if you haven’t opened it by then.', [1, 0]]], 'msgsOn'],
     ['Chapter news', [['An announcement is posted', 'Urgent banners always come as push.', [0, 0]], ['A blog post is published (built in milestone 4)', '', [0, 0]], ['Your blog post is published or sent back', '', [1, 1]], ['Meeting minutes are posted or updated', '', [0, 0]], ['A file is added to shared files', '', [0, 0]], ['A file you shared stopped opening', '', [1, 1]]]],
-    ['For officers', [['An event is waiting for you to close it', '', [1, 0]], ['A form is waiting for your approval', '', [1, 0]],
+    ['For officers', [['A member reports a message', '', [1, 1], 'msgsOn'], ['An event is waiting for you to close it', '', [1, 0]], ['A form is waiting for your approval', '', [1, 0]],
       // Only while closing needs a second approval (Kingsley, 2026-12-17; st.closeApproval): a fourth item names the state that shows the row.
       ['A closed event is waiting for your approval', '', [1, 0], 'closeApproval'],
       // For people with Manage calendars, only while subscribed calendars are switched on (st.subCals).
@@ -214,7 +216,7 @@
   }
   // st.push: off | blocked | ios | on ; st.loading ; st.failed ; st.member (no officer kinds) ; st.over (changed values, from the demo)
   S.setNotifications = function (ctx, st) {
-    st = st || {};
+    st = st || {}; if (ctx.msgs) st.msgsOn = true;
     var d = isD(ctx), push = st.push || 'off';
     var fl = { off: U.flash('info', 'Push goes to devices where you turn it on.', null, { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
       blocked: U.flash('attention', 'This browser blocks notifications from HQ.', 'Allow them in the browser’s site settings to get push here.'),
@@ -224,7 +226,7 @@
     if (st.loading) {
       rows = ''; for (var i = 0; i < 5; i++) rows += '<tr><td><span class="skel" style="width:' + [70, 55, 80, 60, 50][i] + '%"></span></td><td class="c"><span class="skel blk sk16"></span></td><td class="c"><span class="skel blk sk16"></span></td></tr>';
     } else {
-      rows = KINDS.filter(function (g) { return !(st.member && g[0] === 'For officers'); }).map(function (g) {
+      rows = KINDS.filter(function (g) { return !(st.member && g[0] === 'For officers') && !(g[2] && !st[g[2]]); }).map(function (g) {
         var gi = KINDS.indexOf(g);
         return '<tr class="grp"><td colspan="3">' + g[0] + '</td></tr>' + g[1].map(function (k, ki) {
           if (k[3] && !st[k[3]]) return '';
@@ -248,6 +250,7 @@
       : 'Your visits aren’t recorded. When something breaks, HQ still sends an error report, without your name or anything you typed.';
     var body = st.loading ? U.box({ title: 'Recordings', body: U.skelRows(1) })
       : U.box({ title: 'Recordings', body: '<div class="row" style="display:block">' + U.switchRow('Record my visits', on, 'set-rec') + '<p class="row-meta" style="margin-top:4px">' + text + ' <a href="#" data-go="privacy">Privacy notice</a></p></div>' });
+    if (ctx.msgs && window.MSGS) body += '<div style="margin-top:16px">' + MSGS.privacyBox(ctx, st) + '</div>'; // while Messages is on
     return frame(ctx, 'privacy', 'Privacy', body, { toast: st.toast });
   };
 
