@@ -493,9 +493,12 @@ test("Confirm a different member who signs in on the same tab sees none of what 
   await expectStored(page, newEmail);
 
   await fillSignIn(page, second);
-  await expect(
-    page.getByRole("button", { name: "Sign in", exact: true }),
-  ).toHaveCount(0);
+  // Only a finished sign-in leaves the sign-in screen. The button is renamed
+  // while the request is in flight, so its absence would not show that, and
+  // opening another page then would cancel the sign-in.
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/settings/account/email",
+  );
   await page.goto("/settings/account/email");
   // The kept copy goes first, so an empty field isn't just one not filled yet.
   await expectNotStored(page, newEmail);
