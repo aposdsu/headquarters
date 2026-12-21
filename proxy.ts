@@ -4,12 +4,23 @@ import { PATH_HEADER } from "@/app/(app)/_shell/path-header";
 import { isSignedInPath } from "@/server/menu";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
-import { eventsGate } from "@/server/events-gate";
-import { featureGate } from "@/server/features/gate";
-import { groupEmailGate } from "@/server/group-email-gate";
-import { NOTIFICATION_GONE } from "@/server/notifications/model";
-import { requirementsGate } from "@/server/requirements-gate";
+import routeRules from "@/server/route-rules/index.generated";
 import { systemGate } from "@/server/system-gate";
+
+/**
+ * A file under server/route-rules/: a kind of request that answers 404
+ * before its page renders. Each feature's rule is its own file, so adding one
+ * edits no shared line.
+ */
+export type RouteRule = {
+  /** When it's checked: lower first, ties by file name. */
+  order: number;
+  notFound: (request: NextRequest) => boolean | Promise<boolean>;
+};
+
+const RULES: readonly RouteRule[] = [...routeRules].sort(
+  (a, b) => a.order - b.order,
+);
 
 export async function proxy(request: NextRequest) {
   const response = await route(request);
@@ -64,20 +75,10 @@ async function route(request: NextRequest): Promise<Response> {
     });
   }
 
-  // Test-only pages, switched-off features, the system admin's pages for
-  // chapter accounts, a requirement's pages for members who can't set
-  // requirements, an event's pages for members who may not see it, and a
-  // group email's page for members who can't email a group answer 404 before
-  // they render.
-  if (
-    system === "not-found" ||
-    pathname === NOTIFICATION_GONE ||
-    (await featureGate(pathname, request.headers)) === "not-found" ||
-    (await requirementsGate(pathname, request.headers)) === "not-found" ||
-    (await eventsGate(request.method, pathname, request.headers)) ===
-      "not-found" ||
-    (await groupEmailGate(pathname, request.headers)) === "not-found"
-  ) {
+  // The system admin's pages for chapter accounts, then each route rule in
+  // order (test-only pages, switched-off features, pages a member may not
+  // see), answer 404 before they render.
+  if (system === "not-found" || (await notFound(request))) {
     // Next's own not-found route: it renders app's not-found page. It isn't a
     // documented rewrite target, but the switches-off e2e spec checks the 404,
     // so a Next upgrade that changes it fails CI. The status is set here
@@ -89,6 +90,14 @@ async function route(request: NextRequest): Promise<Response> {
   return NextResponse.next({ request: { headers: withPath(request) } });
 }
 
+/** Whether a route rule answers 404, checking them in order until one does. */
+async function notFound(request: NextRequest): Promise<boolean> {
+  for (const rule of RULES) {
+    if (await rule.notFound(request)) return true;
+  }
+  return false;
+}
+
 /** The request's headers with its path set, overwritten so a visitor can't supply their own. */
 function withPath(request: NextRequest): Headers {
   const forwarded = new Headers(request.headers);
@@ -97,63 +106,9 @@ function withPath(request: NextRequest): Headers {
 }
 
 export const config = {
-  // Every page, for the content security policy, which also covers every
-  // feature's paths (server/features/list.ts); they're listed too, so a
-  // narrower first entry can't drop them. Built files, images and Better
-  // Auth's API need neither.
-  matcher: [
-    "/((?!_next/static|_next/image|api/|favicon.ico).*)",
-    "/setup/:path*",
-    "/settings/chapter/:path*",
-    "/settings/google-calendar/:path*",
-    "/notifications/:path*",
-    "/settings/notifications/:path*",
-    "/members/:path*",
-    "/members/invitations/:path*",
-    "/members/import/:path*",
-    "/members/update/:path*",
-    "/members/removed/:path*",
-    "/members/family-tree/:path*",
-    "/profile/:path*",
-    "/settings/chapter/profile-fields/:path*",
-    "/free-time/:path*",
-    "/calendar/:path*",
-    "/requirements/:path*",
-    "/admin/audit/:path*",
-    "/groups/:path*",
-    "/reset-required/:path*",
-    "/invite/:path*",
-    "/welcome/:path*",
-    "/permissions/:path*",
-    "/two-step/:path*",
-    "/settings/account/two-step/:path*",
-    "/events/:path+",
-    "/closing-queue/:path*",
-    "/events/:part/check-in/:path*",
-    "/events/:part/carpools/:path*",
-    "/check-in/:path*",
-    "/settings/chapter/check-in/:path*",
-    "/settings/chapter/calendars/:path*",
-    "/settings/chapter/calendars/subscribe/:path*",
-    "/settings/chapter/calendars/subscribed/:path*",
-    "/settings/chapter/events/:path*",
-    "/reports/:path*",
-    "/reports/progress/:path*",
-    "/reports/attendance/:path*",
-    "/reports/member-details/:path*",
-    "/reports/custom/:path*",
-    "/reports/new/:path*",
-    "/reports/:path+",
-    "/announcements/:path*",
-    "/owe/:path*",
-    "/money/:path*",
-    "/money/budgets/:path*",
-    "/store/:path*",
-    "/files/:path*",
-    "/leaderboards/:path*",
-    "/group-email/:path*",
-    "/tasks/:path+",
-    "/tasks/:part/form/:path*",
-    "/tasks/:part/answer/:path*",
-  ],
+  // Every page, for the content security policy and the route rules (every
+  // feature's paths included; a test checks they all reach the proxy). Built
+  // files, images and Better Auth's API need neither. Next reads the matcher
+  // without running this file, so it stays a written-out constant.
+  matcher: ["/((?!_next/static|_next/image|api/|favicon.ico).*)"],
 };

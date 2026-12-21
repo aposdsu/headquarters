@@ -39,6 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# Each list's index, built from its folder by `pnpm lists` (scripts/lists.ts).
+*.generated.ts
 
 # agency
 .agency/

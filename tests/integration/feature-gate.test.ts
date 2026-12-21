@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { featureSwitches } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
@@ -60,16 +59,23 @@ it("lets a request with no session cookie through without reading switches", asy
   ).toBe("pass");
 });
 
-it("has every feature's paths in the proxy's matcher", () => {
-  const proxy = readFileSync("proxy.ts", "utf8");
+it("sends every feature's paths, and the pages under them, through the proxy", async () => {
+  const { unstable_doesMiddlewareMatch } =
+    await import("next/experimental/testing/server");
+  const { config } = await import("@/proxy");
   for (const f of FEATURES) {
     for (const p of f.paths as readonly string[]) {
-      // "/events/*" is the pages under /events, matched as "/events/:path+";
-      // a "*" between slashes is any one part, matched as ":part".
-      const entry = p.endsWith("/*")
-        ? `"${p.slice(0, -2)}/:path+"`
-        : `"${p.replaceAll("/*/", "/:part/")}/:path*"`;
-      expect(proxy, `${f.name}: ${p}`).toContain(entry);
+      // A "*" part stands for any one part.
+      const page = p.replaceAll("*", "x");
+      for (const url of [page, `${page}/y`]) {
+        expect(
+          unstable_doesMiddlewareMatch({
+            config,
+            url: `http://localhost:3000${url}`,
+          }),
+          `${f.name}: ${url}`,
+        ).toBe(true);
+      }
     }
   }
 });
