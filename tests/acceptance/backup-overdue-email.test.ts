@@ -24,9 +24,9 @@
 //       send through server/email/send.ts sendEmails(), passing `google`.
 //   server/jobs/handlers.ts wires `...backupOverdueHandlers()` into `handlers`.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { featureSource, jobWorkSource } from "./job-work-source.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -272,10 +272,7 @@ describe("Overdue backup email", () => {
   });
 
   it("Confirm the feature list names the backup-overdue-email switch", async () => {
-    const src = readFileSync(
-      new URL("../../server/features/list.ts", import.meta.url),
-      "utf8",
-    );
+    const src = featureSource("backup-overdue-email");
     expect(src).toMatch(/backup-overdue-email/);
   });
 
@@ -358,10 +355,7 @@ describe("Overdue backup email", () => {
   it("Confirm the real daily sweep is wired to the overdue email's handlers", async () => {
     const { handlers } = await load("@root/server/jobs/handlers.ts");
     expect(Object.keys(handlers).length).toBeGreaterThan(0);
-    const src = readFileSync(
-      new URL("../../server/jobs/handlers.ts", import.meta.url),
-      "utf8",
-    );
+    const src = jobWorkSource();
     expect(src).toMatch(/backupOverdueHandlers\s*\(/);
   });
 });

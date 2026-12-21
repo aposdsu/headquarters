@@ -1,5 +1,10 @@
+import { execFileSync } from "node:child_process";
 import { withPostHogConfig } from "@posthog/nextjs-config";
 import type { NextConfig } from "next";
+import {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_BUILD,
+} from "next/constants";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -35,6 +40,25 @@ const nextConfig: NextConfig = {
   },
 };
 
+// The lists kept as one file per entry (feature switches, menu entries,
+// background work, route rules) are built into gitignored indexes by
+// `pnpm lists`. `pnpm dev` and `pnpm build` build them first; starting Next
+// any other way with one missing or out of date stops here, saying so.
+function config(phase: string): NextConfig {
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD) {
+    execFileSync(
+      process.execPath,
+      [
+        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+        "scripts/lists.ts",
+        "--check",
+      ],
+      { stdio: "inherit" },
+    );
+  }
+  return nextConfig;
+}
+
 // Production builds upload source maps to PostHog, so its errors point to
 // the right line, then delete them so they aren't served.
 // POSTHOG_API_KEY is a personal key allowed to write error tracking, and
@@ -43,10 +67,10 @@ const nextConfig: NextConfig = {
 const { VERCEL_ENV, POSTHOG_API_KEY, POSTHOG_PROJECT_ID } = process.env;
 
 export default VERCEL_ENV === "production" && POSTHOG_API_KEY
-  ? withPostHogConfig(nextConfig, {
+  ? withPostHogConfig(config, {
       personalApiKey: POSTHOG_API_KEY,
       projectId: POSTHOG_PROJECT_ID,
       // A failed upload is logged, not a failed release.
       sourcemaps: { failOnError: false },
     })
-  : nextConfig;
+  : config;

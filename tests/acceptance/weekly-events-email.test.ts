@@ -37,10 +37,10 @@
 // list), one whose sign-ups are already locked does not. "The coming week" is
 // from the Sunday 6:00 PM send time to the end of the following Saturday.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
+import { jobWorkSource } from "./job-work-source.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -816,10 +816,7 @@ describe("The Sunday job", () => {
       "@root/server/email/weekly-events.ts",
     );
     expect(typeof handlers[WEEKLY_EVENTS_KIND]).toBe("function");
-    const src = readFileSync(
-      new URL("../../server/jobs/handlers.ts", import.meta.url),
-      "utf8",
-    );
+    const src = jobWorkSource();
     expect(src).toMatch(/weeklyEventsHandlers\s*\(/);
     expect(src).toMatch(/createWeeklyEventsTask\s*\(/);
   });

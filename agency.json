@@ -13,7 +13,7 @@
   "commands": {
     "install": "pnpm install --frozen-lockfile",
     "lint": "pnpm lint",
-    "typecheck": "pnpm exec next typegen && pnpm exec tsc --noEmit",
+    "typecheck": "pnpm lists && pnpm exec next typegen && pnpm exec tsc --noEmit",
     "test": "pnpm test",
     "build": "pnpm build",
     "e2e": "pnpm e2e",

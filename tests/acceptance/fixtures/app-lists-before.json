@@ -1,0 +1,1673 @@
+{
+  "features": [
+    {
+      "name": "audit-log",
+      "label": "Audit log",
+      "covers": "The Audit log page: every change, who made it and when",
+      "paths": ["/admin/audit"]
+    },
+    {
+      "name": "backup-overdue-email",
+      "label": "Backup overdue email",
+      "covers": "The email to the system admin and the advisor when a backup is late",
+      "paths": []
+    },
+    {
+      "name": "bug-reports",
+      "label": "Bug reports",
+      "covers": "Report a bug in the menu, which posts a public GitHub issue",
+      "paths": []
+    },
+    {
+      "name": "calendar-reading",
+      "label": "Calendar reading",
+      "covers": "Connecting a Google Calendar, your own events on the calendar, and Free time",
+      "paths": ["/settings/google-calendar", "/free-time"]
+    },
+    {
+      "name": "chapter-setup",
+      "label": "Chapter setup",
+      "covers": "The setup checklist, and the chapter's name, time zone, logo, color and menu",
+      "paths": ["/setup", "/settings/chapter"]
+    },
+    {
+      "name": "family-tree",
+      "label": "Family tree",
+      "covers": "The family tree, families, and bigs and littles on profiles",
+      "paths": ["/members/family-tree"]
+    },
+    {
+      "name": "force-password-reset",
+      "label": "Force password reset",
+      "covers": "Making a member choose a new password at their next sign-in",
+      "paths": ["/reset-required"],
+      "signedOut": true
+    },
+    {
+      "name": "two-step-sign-in",
+      "label": "Two-step sign-in",
+      "covers": "The two-step sign-in rules, setting it up, and the code at sign-in",
+      "paths": ["/two-step", "/settings/account/two-step"],
+      "signedOut": true
+    },
+    {
+      "name": "google-sign-in",
+      "label": "Google sign-in",
+      "covers": "Signing in with Google, and connecting a Google account in Settings",
+      "paths": []
+    },
+    {
+      "name": "graduation-order",
+      "label": "Graduation order",
+      "covers": "The graduation order, and graduating members from Membership",
+      "paths": []
+    },
+    {
+      "name": "groups-and-positions",
+      "label": "Groups and positions",
+      "covers": "Groups, their positions, and who holds each one each term",
+      "paths": ["/groups"]
+    },
+    {
+      "name": "member-timeline",
+      "label": "Member timeline",
+      "covers": "The timeline on a member's profile, and officers' private notes",
+      "paths": []
+    },
+    {
+      "name": "shared-files",
+      "label": "Shared files",
+      "covers": "The Shared files and Manage shared files pages, and adding a file by link",
+      "paths": ["/files"]
+    },
+    {
+      "name": "notifications",
+      "label": "Notifications",
+      "covers": "The bell, the Notifications page, and the notifications HQ sends",
+      "paths": ["/notifications", "/settings/notifications"]
+    },
+    {
+      "name": "invitations",
+      "label": "Invitations",
+      "covers": "Inviting by email, importing a spreadsheet, and accepting an invitation",
+      "paths": [
+        "/members/invitations",
+        "/members/import",
+        "/members/update",
+        "/invite",
+        "/welcome"
+      ],
+      "signedOut": true
+    },
+    {
+      "name": "apoonline-import",
+      "label": "APOonline import",
+      "covers": "Importing APOonline's member export: its columns recognised, its account types matched to HQ's, and members already imported found again",
+      "paths": []
+    },
+    {
+      "name": "roster",
+      "label": "Members",
+      "covers": "The Members page, profiles, and the chapter's profile fields",
+      "paths": ["/members", "/profile", "/settings/chapter/profile-fields"]
+    },
+    {
+      "name": "remove-members",
+      "label": "Removing members",
+      "covers": "Removing a member from the chapter after seeing what changes, the Removed tab, and restoring a removed member",
+      "paths": ["/members/removed"]
+    },
+    {
+      "name": "roles-and-grants",
+      "label": "Roles and grants",
+      "covers": "Permissions: roles, and giving them to people for a term",
+      "paths": ["/permissions"]
+    },
+    {
+      "name": "requirements",
+      "label": "Requirements",
+      "covers": "Manage requirements: what members owe each term",
+      "paths": ["/requirements"]
+    },
+    {
+      "name": "tasks",
+      "label": "Tasks",
+      "covers": "Tasks officers set for members, ticked off on Requirements and followed on Manage requirements",
+      "paths": ["/tasks/*"]
+    },
+    {
+      "name": "transitions",
+      "label": "Transitions",
+      "covers": "Hand-overs between terms: the hand-over task, and next term's holders getting a position's permissions once it's done",
+      "paths": []
+    },
+    {
+      "name": "form-builder",
+      "label": "Form builder",
+      "covers": "Tasks done by a form: building its questions, members filling it in, and sending answers",
+      "paths": ["/tasks/*/form", "/tasks/*/answer"]
+    },
+    {
+      "name": "events",
+      "label": "Events",
+      "covers": "Creating and editing chapter events, each event's page, and volunteering to chair",
+      "paths": ["/events/*", "/settings/chapter/events", "/closing-queue"]
+    },
+    {
+      "name": "check-in",
+      "label": "Check-in",
+      "covers": "Checking in to events with the organiser's changing QR code, checking people in by hand, and the chapter's check-in settings",
+      "paths": [
+        "/events/*/check-in",
+        "/check-in",
+        "/settings/chapter/check-in"
+      ],
+      "signedOut": true
+    },
+    {
+      "name": "carpools",
+      "label": "Carpools",
+      "covers": "Offering to drive to an event and taking a seat in a member's car",
+      "paths": ["/events/*/carpools"]
+    },
+    {
+      "name": "waiting-list",
+      "label": "Waiting lists",
+      "covers": "Joining the waiting list of a full event, spots held for members who ask first, and adding or taking people off an event's list",
+      "paths": []
+    },
+    {
+      "name": "guests",
+      "label": "Guests",
+      "covers": "Adding guests to an event by email or by name, and changing their answers",
+      "paths": []
+    },
+    {
+      "name": "linked-events",
+      "label": "Linked events",
+      "covers": "Linking events into a set whose credit comes once a member has attended every part",
+      "paths": []
+    },
+    {
+      "name": "month-calendar",
+      "label": "Calendar views",
+      "covers": "Day, Week and Month on the Events page, Filter, the summary boxes and calendar colors",
+      "paths": ["/calendar", "/settings/chapter/calendars"]
+    },
+    {
+      "name": "subscribed-calendars",
+      "label": "Subscribed calendars",
+      "covers": "Adding calendars other chapters share, and their events on Events",
+      "paths": [
+        "/settings/chapter/calendars/subscribe",
+        "/settings/chapter/calendars/subscribed"
+      ]
+    },
+    {
+      "name": "google-calendars",
+      "label": "Google calendars",
+      "covers": "A public Google calendar for each requirement and chapter calendar, kept in step with HQ's events",
+      "paths": []
+    },
+    {
+      "name": "calendar-adding",
+      "label": "Adding events to Google Calendar",
+      "covers": "Adding the events members sign up for to their own Google Calendar, once Google approves the permission",
+      "paths": []
+    },
+    {
+      "name": "member-filters",
+      "label": "Member filters",
+      "covers": "Saving filters on the officer table to use again, and filtering the Members page",
+      "paths": []
+    },
+    {
+      "name": "reports",
+      "label": "Reports",
+      "covers": "Reports, starting with the Member details report and its CSV",
+      "paths": [
+        "/reports",
+        "/reports/progress",
+        "/reports/attendance",
+        "/reports/member-details"
+      ]
+    },
+    {
+      "name": "report-builder",
+      "label": "Report builder",
+      "covers": "Building, saving, sharing and downloading your own reports",
+      "paths": ["/reports/custom", "/reports/new", "/reports/*"]
+    },
+    {
+      "name": "group-email",
+      "label": "Group email",
+      "covers": "Writing one email to chosen members, and the emails sent",
+      "paths": ["/group-email"]
+    },
+    {
+      "name": "leaderboards",
+      "label": "Leaderboards",
+      "covers": "The Leaderboards page: each requirement's members ranked by credit",
+      "paths": ["/leaderboards"]
+    },
+    {
+      "name": "announcements",
+      "label": "Announcements",
+      "covers": "Announcements, Manage announcements, and announcements on home and in Search",
+      "paths": ["/announcements"]
+    },
+    {
+      "name": "dues",
+      "label": "Dues",
+      "covers": "What I owe, and the Money page's dues, fees and recorded payments",
+      "paths": ["/owe", "/money"]
+    },
+    {
+      "name": "ledger",
+      "label": "Ledger",
+      "covers": "The Money page's ledger: money in and out, and its CSV",
+      "paths": ["/money/budgets"]
+    },
+    {
+      "name": "home-page",
+      "label": "Home page",
+      "covers": "Customize home: members move and hide the blocks on their home page",
+      "paths": []
+    },
+    {
+      "name": "store",
+      "label": "Store",
+      "covers": "The chapter store: items, ordering, cancelling, and marking orders paid and picked up",
+      "paths": ["/store"]
+    }
+  ],
+  "menu": [
+    {
+      "heading": null,
+      "items": [
+        {
+          "label": "Home",
+          "href": "/",
+          "icon": "house"
+        },
+        {
+          "label": "Events",
+          "href": "/events",
+          "icon": "calendar-days"
+        },
+        {
+          "label": "Requirements",
+          "href": "/tasks",
+          "icon": "list-checks"
+        },
+        {
+          "label": "What I owe",
+          "href": "/owe",
+          "icon": "wallet",
+          "feature": "dues"
+        }
+      ]
+    },
+    {
+      "heading": "Chapter",
+      "items": [
+        {
+          "label": "Members",
+          "href": "/members",
+          "icon": "users",
+          "feature": "roster"
+        },
+        {
+          "label": "Leaderboards",
+          "href": "/leaderboards",
+          "icon": "list-ordered",
+          "feature": "leaderboards"
+        },
+        {
+          "label": "Shared files",
+          "href": "/files",
+          "icon": "folder",
+          "feature": "shared-files"
+        },
+        {
+          "label": "Announcements",
+          "href": "/announcements",
+          "icon": "megaphone",
+          "feature": "announcements"
+        },
+        {
+          "label": "Store",
+          "href": "/store",
+          "icon": "shopping-bag",
+          "feature": "store"
+        }
+      ]
+    },
+    {
+      "heading": "Officer",
+      "items": [
+        {
+          "label": "Closing queue",
+          "href": "/closing-queue",
+          "icon": "inbox",
+          "anyOf": ["close-events", "edit-all-calendars"],
+          "orEditor": true,
+          "feature": "events"
+        },
+        {
+          "label": "Free time",
+          "href": "/free-time",
+          "icon": "calendar-clock",
+          "anyOf": ["edit-all-calendars"],
+          "orEditor": true,
+          "feature": "calendar-reading"
+        },
+        {
+          "label": "Manage requirements",
+          "href": "/requirements",
+          "icon": "clipboard-list",
+          "anyOf": ["set-requirements", "add-credit-by-hand"],
+          "orWith": {
+            "anyOf": ["create-tasks"],
+            "feature": "tasks"
+          },
+          "feature": "requirements"
+        },
+        {
+          "label": "Money",
+          "href": "/money",
+          "icon": "banknote",
+          "anyOf": ["manage-dues-and-fees"],
+          "orWith": {
+            "anyOf": ["manage-the-ledger"],
+            "feature": "ledger"
+          },
+          "orBudgets": true,
+          "feature": "dues"
+        },
+        {
+          "label": "Reports",
+          "href": "/reports",
+          "icon": "chart-column",
+          "anyOf": ["view-reports"],
+          "feature": "reports"
+        },
+        {
+          "label": "Group email",
+          "href": "/group-email",
+          "icon": "mail",
+          "anyOf": ["email-a-group"],
+          "feature": "group-email"
+        },
+        {
+          "label": "Manage announcements",
+          "href": "/announcements/manage",
+          "icon": "square-pen",
+          "anyOf": ["post-announcements"],
+          "feature": "announcements"
+        },
+        {
+          "label": "Manage shared files",
+          "href": "/files/manage",
+          "icon": "folder-cog",
+          "anyOf": ["manage-shared-files"],
+          "feature": "shared-files"
+        },
+        {
+          "label": "Membership",
+          "href": "/members/manage",
+          "icon": "user-plus",
+          "feature": "roster",
+          "anyOf": [
+            "invite-and-import-members",
+            "manage-the-roster",
+            "remove-members",
+            "delete-an-account",
+            "change-a-members-status"
+          ]
+        },
+        {
+          "label": "Membership",
+          "href": "/members/invitations",
+          "icon": "user-plus",
+          "feature": "invitations",
+          "unless": "roster",
+          "anyOf": ["invite-and-import-members"]
+        },
+        {
+          "label": "Groups and positions",
+          "href": "/groups",
+          "icon": "network",
+          "anyOf": ["manage-groups-and-positions"],
+          "feature": "groups-and-positions"
+        }
+      ]
+    },
+    {
+      "heading": "Admin",
+      "items": [
+        {
+          "label": "Permissions",
+          "href": "/permissions",
+          "icon": "key-round",
+          "anyOf": ["change-permissions"],
+          "feature": "roles-and-grants"
+        },
+        {
+          "label": "Audit log",
+          "href": "/admin/audit",
+          "icon": "scroll-text",
+          "anyOf": ["see-the-audit-log"],
+          "feature": "audit-log"
+        },
+        {
+          "label": "System",
+          "href": "/system",
+          "icon": "gauge",
+          "systemPage": true
+        },
+        {
+          "label": "Feature switches",
+          "href": "/system/feature-switches",
+          "icon": "toggle-right",
+          "switches": true
+        },
+        {
+          "label": "Setup checklist",
+          "href": "/setup",
+          "icon": "list-checks",
+          "adminOnly": true,
+          "feature": "chapter-setup"
+        }
+      ]
+    }
+  ],
+  "buildMenu": {
+    "fullAccess": [
+      {
+        "heading": null,
+        "items": [
+          {
+            "label": "Home",
+            "href": "/",
+            "icon": "house"
+          },
+          {
+            "label": "Events",
+            "href": "/events",
+            "icon": "calendar-days"
+          },
+          {
+            "label": "Requirements",
+            "href": "/tasks",
+            "icon": "list-checks"
+          },
+          {
+            "label": "What I owe",
+            "href": "/owe",
+            "icon": "wallet"
+          }
+        ]
+      },
+      {
+        "heading": "Chapter",
+        "items": [
+          {
+            "label": "Members",
+            "href": "/members",
+            "icon": "users"
+          },
+          {
+            "label": "Leaderboards",
+            "href": "/leaderboards",
+            "icon": "list-ordered"
+          },
+          {
+            "label": "Shared files",
+            "href": "/files",
+            "icon": "folder"
+          },
+          {
+            "label": "Announcements",
+            "href": "/announcements",
+            "icon": "megaphone"
+          },
+          {
+            "label": "Store",
+            "href": "/store",
+            "icon": "shopping-bag"
+          }
+        ]
+      },
+      {
+        "heading": "Officer",
+        "items": [
+          {
+            "label": "Closing queue",
+            "href": "/closing-queue",
+            "icon": "inbox"
+          },
+          {
+            "label": "Free time",
+            "href": "/free-time",
+            "icon": "calendar-clock"
+          },
+          {
+            "label": "Manage requirements",
+            "href": "/requirements",
+            "icon": "clipboard-list"
+          },
+          {
+            "label": "Money",
+            "href": "/money",
+            "icon": "banknote"
+          },
+          {
+            "label": "Reports",
+            "href": "/reports",
+            "icon": "chart-column"
+          },
+          {
+            "label": "Group email",
+            "href": "/group-email",
+            "icon": "mail"
+          },
+          {
+            "label": "Manage announcements",
+            "href": "/announcements/manage",
+            "icon": "square-pen"
+          },
+          {
+            "label": "Manage shared files",
+            "href": "/files/manage",
+            "icon": "folder-cog"
+          },
+          {
+            "label": "Membership",
+            "href": "/members/manage",
+            "icon": "user-plus"
+          },
+          {
+            "label": "Groups and positions",
+            "href": "/groups",
+            "icon": "network"
+          }
+        ]
+      },
+      {
+        "heading": "Admin",
+        "items": [
+          {
+            "label": "Permissions",
+            "href": "/permissions",
+            "icon": "key-round"
+          },
+          {
+            "label": "Audit log",
+            "href": "/admin/audit",
+            "icon": "scroll-text"
+          },
+          {
+            "label": "System",
+            "href": "/system",
+            "icon": "gauge"
+          },
+          {
+            "label": "Feature switches",
+            "href": "/system/feature-switches",
+            "icon": "toggle-right"
+          },
+          {
+            "label": "Setup checklist",
+            "href": "/setup",
+            "icon": "list-checks"
+          }
+        ]
+      }
+    ],
+    "withoutMembersPage": [
+      {
+        "heading": null,
+        "items": [
+          {
+            "label": "Home",
+            "href": "/",
+            "icon": "house"
+          },
+          {
+            "label": "Events",
+            "href": "/events",
+            "icon": "calendar-days"
+          },
+          {
+            "label": "Requirements",
+            "href": "/tasks",
+            "icon": "list-checks"
+          },
+          {
+            "label": "What I owe",
+            "href": "/owe",
+            "icon": "wallet"
+          }
+        ]
+      },
+      {
+        "heading": "Chapter",
+        "items": [
+          {
+            "label": "Leaderboards",
+            "href": "/leaderboards",
+            "icon": "list-ordered"
+          },
+          {
+            "label": "Shared files",
+            "href": "/files",
+            "icon": "folder"
+          },
+          {
+            "label": "Announcements",
+            "href": "/announcements",
+            "icon": "megaphone"
+          },
+          {
+            "label": "Store",
+            "href": "/store",
+            "icon": "shopping-bag"
+          }
+        ]
+      },
+      {
+        "heading": "Officer",
+        "items": [
+          {
+            "label": "Closing queue",
+            "href": "/closing-queue",
+            "icon": "inbox"
+          },
+          {
+            "label": "Free time",
+            "href": "/free-time",
+            "icon": "calendar-clock"
+          },
+          {
+            "label": "Manage requirements",
+            "href": "/requirements",
+            "icon": "clipboard-list"
+          },
+          {
+            "label": "Money",
+            "href": "/money",
+            "icon": "banknote"
+          },
+          {
+            "label": "Reports",
+            "href": "/reports",
+            "icon": "chart-column"
+          },
+          {
+            "label": "Group email",
+            "href": "/group-email",
+            "icon": "mail"
+          },
+          {
+            "label": "Manage announcements",
+            "href": "/announcements/manage",
+            "icon": "square-pen"
+          },
+          {
+            "label": "Manage shared files",
+            "href": "/files/manage",
+            "icon": "folder-cog"
+          },
+          {
+            "label": "Membership",
+            "href": "/members/invitations",
+            "icon": "user-plus"
+          },
+          {
+            "label": "Groups and positions",
+            "href": "/groups",
+            "icon": "network"
+          }
+        ]
+      },
+      {
+        "heading": "Admin",
+        "items": [
+          {
+            "label": "Permissions",
+            "href": "/permissions",
+            "icon": "key-round"
+          },
+          {
+            "label": "Audit log",
+            "href": "/admin/audit",
+            "icon": "scroll-text"
+          },
+          {
+            "label": "System",
+            "href": "/system",
+            "icon": "gauge"
+          },
+          {
+            "label": "Feature switches",
+            "href": "/system/feature-switches",
+            "icon": "toggle-right"
+          },
+          {
+            "label": "Setup checklist",
+            "href": "/setup",
+            "icon": "list-checks"
+          }
+        ]
+      }
+    ],
+    "noPermissions": [
+      {
+        "heading": null,
+        "items": [
+          {
+            "label": "Home",
+            "href": "/",
+            "icon": "house"
+          },
+          {
+            "label": "Events",
+            "href": "/events",
+            "icon": "calendar-days"
+          },
+          {
+            "label": "Requirements",
+            "href": "/tasks",
+            "icon": "list-checks"
+          },
+          {
+            "label": "What I owe",
+            "href": "/owe",
+            "icon": "wallet"
+          }
+        ]
+      },
+      {
+        "heading": "Chapter",
+        "items": [
+          {
+            "label": "Members",
+            "href": "/members",
+            "icon": "users"
+          },
+          {
+            "label": "Leaderboards",
+            "href": "/leaderboards",
+            "icon": "list-ordered"
+          },
+          {
+            "label": "Shared files",
+            "href": "/files",
+            "icon": "folder"
+          },
+          {
+            "label": "Announcements",
+            "href": "/announcements",
+            "icon": "megaphone"
+          },
+          {
+            "label": "Store",
+            "href": "/store",
+            "icon": "shopping-bag"
+          }
+        ]
+      }
+    ],
+    "chapterSettings": [
+      {
+        "heading": null,
+        "items": [
+          {
+            "label": "Home",
+            "href": "/",
+            "icon": "house"
+          },
+          {
+            "label": "Events",
+            "href": "/events",
+            "icon": "calendar-days"
+          },
+          {
+            "label": "Requirements",
+            "href": "/tasks",
+            "icon": "list-checks"
+          },
+          {
+            "label": "What I owe",
+            "href": "/owe",
+            "icon": "wallet"
+          }
+        ]
+      },
+      {
+        "heading": "Chapter",
+        "items": [
+          {
+            "label": "Store",
+            "href": "/store",
+            "icon": "shopping-bag"
+          },
+          {
+            "label": "Members",
+            "href": "/members",
+            "icon": "users"
+          },
+          {
+            "label": "Announcements",
+            "href": "/announcements",
+            "icon": "megaphone"
+          }
+        ]
+      },
+      {
+        "heading": "Officer",
+        "items": [
+          {
+            "label": "Closing queue",
+            "href": "/closing-queue",
+            "icon": "inbox"
+          },
+          {
+            "label": "Manage requirements",
+            "href": "/requirements",
+            "icon": "clipboard-list"
+          },
+          {
+            "label": "Money",
+            "href": "/money",
+            "icon": "banknote"
+          },
+          {
+            "label": "Reports",
+            "href": "/reports",
+            "icon": "chart-column"
+          },
+          {
+            "label": "Group email",
+            "href": "/group-email",
+            "icon": "mail"
+          },
+          {
+            "label": "Manage announcements",
+            "href": "/announcements/manage",
+            "icon": "square-pen"
+          },
+          {
+            "label": "Manage shared files",
+            "href": "/files/manage",
+            "icon": "folder-cog"
+          },
+          {
+            "label": "Membership",
+            "href": "/members/manage",
+            "icon": "user-plus"
+          },
+          {
+            "label": "Groups and positions",
+            "href": "/groups",
+            "icon": "network"
+          }
+        ]
+      },
+      {
+        "heading": "Admin",
+        "items": [
+          {
+            "label": "Permissions",
+            "href": "/permissions",
+            "icon": "key-round"
+          },
+          {
+            "label": "Audit log",
+            "href": "/admin/audit",
+            "icon": "scroll-text"
+          },
+          {
+            "label": "System",
+            "href": "/system",
+            "icon": "gauge"
+          },
+          {
+            "label": "Feature switches",
+            "href": "/system/feature-switches",
+            "icon": "toggle-right"
+          },
+          {
+            "label": "Setup checklist",
+            "href": "/setup",
+            "icon": "list-checks"
+          }
+        ]
+      },
+      {
+        "heading": "Links",
+        "items": [
+          {
+            "label": "Chapter site",
+            "href": "https://example.org",
+            "icon": "external-link",
+            "external": true
+          }
+        ]
+      }
+    ],
+    "setupPending": [
+      {
+        "heading": null,
+        "items": [
+          {
+            "label": "Home",
+            "href": "/",
+            "icon": "house"
+          },
+          {
+            "label": "Events",
+            "href": "/events",
+            "icon": "calendar-days"
+          },
+          {
+            "label": "Requirements",
+            "href": "/tasks",
+            "icon": "list-checks"
+          },
+          {
+            "label": "What I owe",
+            "href": "/owe",
+            "icon": "wallet"
+          }
+        ]
+      },
+      {
+        "heading": "Chapter",
+        "items": [
+          {
+            "label": "Members",
+            "href": "/members",
+            "icon": "users"
+          },
+          {
+            "label": "Leaderboards",
+            "href": "/leaderboards",
+            "icon": "list-ordered"
+          },
+          {
+            "label": "Shared files",
+            "href": "/files",
+            "icon": "folder"
+          },
+          {
+            "label": "Announcements",
+            "href": "/announcements",
+            "icon": "megaphone"
+          },
+          {
+            "label": "Store",
+            "href": "/store",
+            "icon": "shopping-bag"
+          }
+        ]
+      },
+      {
+        "heading": "Officer",
+        "items": [
+          {
+            "label": "Closing queue",
+            "href": "/closing-queue",
+            "icon": "inbox"
+          },
+          {
+            "label": "Free time",
+            "href": "/free-time",
+            "icon": "calendar-clock"
+          },
+          {
+            "label": "Manage requirements",
+            "href": "/requirements",
+            "icon": "clipboard-list"
+          },
+          {
+            "label": "Money",
+            "href": "/money",
+            "icon": "banknote"
+          },
+          {
+            "label": "Reports",
+            "href": "/reports",
+            "icon": "chart-column"
+          },
+          {
+            "label": "Group email",
+            "href": "/group-email",
+            "icon": "mail"
+          },
+          {
+            "label": "Manage announcements",
+            "href": "/announcements/manage",
+            "icon": "square-pen"
+          },
+          {
+            "label": "Manage shared files",
+            "href": "/files/manage",
+            "icon": "folder-cog"
+          },
+          {
+            "label": "Membership",
+            "href": "/members/manage",
+            "icon": "user-plus"
+          },
+          {
+            "label": "Groups and positions",
+            "href": "/groups",
+            "icon": "network"
+          }
+        ]
+      },
+      {
+        "heading": "Admin",
+        "items": [
+          {
+            "label": "Setup checklist",
+            "href": "/setup",
+            "icon": "list-checks"
+          },
+          {
+            "label": "Permissions",
+            "href": "/permissions",
+            "icon": "key-round"
+          },
+          {
+            "label": "Audit log",
+            "href": "/admin/audit",
+            "icon": "scroll-text"
+          },
+          {
+            "label": "System",
+            "href": "/system",
+            "icon": "gauge"
+          },
+          {
+            "label": "Feature switches",
+            "href": "/system/feature-switches",
+            "icon": "toggle-right"
+          }
+        ]
+      }
+    ]
+  },
+  "menuPageGroups": {
+    "plain": [
+      {
+        "heading": "Your pages",
+        "pages": [
+          {
+            "label": "Home",
+            "href": "/",
+            "icon": "house",
+            "shown": true,
+            "first": true,
+            "alwaysShown": true,
+            "phoneTab": false
+          },
+          {
+            "label": "Events",
+            "href": "/events",
+            "icon": "calendar-days",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          },
+          {
+            "label": "Requirements",
+            "href": "/tasks",
+            "icon": "list-checks",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          },
+          {
+            "label": "What I owe",
+            "href": "/owe",
+            "icon": "wallet",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          }
+        ]
+      },
+      {
+        "heading": "Chapter",
+        "pages": [
+          {
+            "label": "Members",
+            "href": "/members",
+            "icon": "users",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Leaderboards",
+            "href": "/leaderboards",
+            "icon": "list-ordered",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Shared files",
+            "href": "/files",
+            "icon": "folder",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Announcements",
+            "href": "/announcements",
+            "icon": "megaphone",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Store",
+            "href": "/store",
+            "icon": "shopping-bag",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          }
+        ]
+      },
+      {
+        "heading": "Officer",
+        "pages": [
+          {
+            "label": "Closing queue",
+            "href": "/closing-queue",
+            "icon": "inbox",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Free time",
+            "href": "/free-time",
+            "icon": "calendar-clock",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage requirements",
+            "href": "/requirements",
+            "icon": "clipboard-list",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Money",
+            "href": "/money",
+            "icon": "banknote",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Reports",
+            "href": "/reports",
+            "icon": "chart-column",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Group email",
+            "href": "/group-email",
+            "icon": "mail",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage announcements",
+            "href": "/announcements/manage",
+            "icon": "square-pen",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage shared files",
+            "href": "/files/manage",
+            "icon": "folder-cog",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Membership",
+            "href": "/members/manage",
+            "icon": "user-plus",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
+          },
+          {
+            "label": "Groups and positions",
+            "href": "/groups",
+            "icon": "network",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
+          }
+        ]
+      }
+    ],
+    "arranged": [
+      {
+        "heading": "Your pages",
+        "pages": [
+          {
+            "label": "Home",
+            "href": "/",
+            "icon": "house",
+            "shown": true,
+            "first": true,
+            "alwaysShown": true,
+            "phoneTab": false
+          },
+          {
+            "label": "Events",
+            "href": "/events",
+            "icon": "calendar-days",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          },
+          {
+            "label": "Requirements",
+            "href": "/tasks",
+            "icon": "list-checks",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          },
+          {
+            "label": "What I owe",
+            "href": "/owe",
+            "icon": "wallet",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          }
+        ]
+      },
+      {
+        "heading": "Chapter",
+        "pages": [
+          {
+            "label": "Store",
+            "href": "/store",
+            "icon": "shopping-bag",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Members",
+            "href": "/members",
+            "icon": "users",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Leaderboards",
+            "href": "/leaderboards",
+            "icon": "list-ordered",
+            "shown": false,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Shared files",
+            "href": "/files",
+            "icon": "folder",
+            "shown": false,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Announcements",
+            "href": "/announcements",
+            "icon": "megaphone",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          }
+        ]
+      },
+      {
+        "heading": "Officer",
+        "pages": [
+          {
+            "label": "Closing queue",
+            "href": "/closing-queue",
+            "icon": "inbox",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Free time",
+            "href": "/free-time",
+            "icon": "calendar-clock",
+            "shown": false,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage requirements",
+            "href": "/requirements",
+            "icon": "clipboard-list",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Money",
+            "href": "/money",
+            "icon": "banknote",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Reports",
+            "href": "/reports",
+            "icon": "chart-column",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Group email",
+            "href": "/group-email",
+            "icon": "mail",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage announcements",
+            "href": "/announcements/manage",
+            "icon": "square-pen",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage shared files",
+            "href": "/files/manage",
+            "icon": "folder-cog",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Membership",
+            "href": "/members/manage",
+            "icon": "user-plus",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
+          },
+          {
+            "label": "Groups and positions",
+            "href": "/groups",
+            "icon": "network",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
+          }
+        ]
+      }
+    ],
+    "withoutMembersPage": [
+      {
+        "heading": "Your pages",
+        "pages": [
+          {
+            "label": "Home",
+            "href": "/",
+            "icon": "house",
+            "shown": true,
+            "first": true,
+            "alwaysShown": true,
+            "phoneTab": false
+          },
+          {
+            "label": "Events",
+            "href": "/events",
+            "icon": "calendar-days",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          },
+          {
+            "label": "Requirements",
+            "href": "/tasks",
+            "icon": "list-checks",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          },
+          {
+            "label": "What I owe",
+            "href": "/owe",
+            "icon": "wallet",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": true
+          }
+        ]
+      },
+      {
+        "heading": "Chapter",
+        "pages": [
+          {
+            "label": "Leaderboards",
+            "href": "/leaderboards",
+            "icon": "list-ordered",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Shared files",
+            "href": "/files",
+            "icon": "folder",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Announcements",
+            "href": "/announcements",
+            "icon": "megaphone",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Store",
+            "href": "/store",
+            "icon": "shopping-bag",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          }
+        ]
+      },
+      {
+        "heading": "Officer",
+        "pages": [
+          {
+            "label": "Closing queue",
+            "href": "/closing-queue",
+            "icon": "inbox",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Free time",
+            "href": "/free-time",
+            "icon": "calendar-clock",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage requirements",
+            "href": "/requirements",
+            "icon": "clipboard-list",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Money",
+            "href": "/money",
+            "icon": "banknote",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Reports",
+            "href": "/reports",
+            "icon": "chart-column",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Group email",
+            "href": "/group-email",
+            "icon": "mail",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage announcements",
+            "href": "/announcements/manage",
+            "icon": "square-pen",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Manage shared files",
+            "href": "/files/manage",
+            "icon": "folder-cog",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Membership",
+            "href": "/members/invitations",
+            "icon": "user-plus",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
+          },
+          {
+            "label": "Groups and positions",
+            "href": "/groups",
+            "icon": "network",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
+          }
+        ]
+      }
+    ]
+  },
+  "signedInPaths": {
+    "/members/42": true,
+    "/events/abc/check-in": true,
+    "/reports/custom": true,
+    "/files/manage": true,
+    "/notifications": true,
+    "/help": false,
+    "/groups/1/positions/2": true,
+    "/tasks/new": true,
+    "/system": false,
+    "/system/feature-switches": false,
+    "/": false
+  }
+}

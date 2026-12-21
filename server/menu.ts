@@ -1,8 +1,10 @@
 import type { Feature } from "./features/list.ts";
 import type { Permission } from "./permissions/list.ts";
+import menuEntries from "./menu-entries/index.generated.ts";
 
-// The menu's groups and pages, in the order the shell shows them. Each page
-// shows only with its permission and while its feature is on. Addresses of
+// The menu's groups and pages, in the order the shell shows them, each page
+// in a file under ./menu-entries/ so adding one edits no shared line. Each
+// page shows only with its permission and while its feature is on. Addresses of
 // pages not built yet are provisional until the page exists. The chapter
 // reorders and hides pages within the first three groups and adds its own
 // links (Chapter settings › Menu); this file stays free of the database so
@@ -119,177 +121,36 @@ type Entry = MenuItem & {
   unless?: Feature;
 };
 
-const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
-  {
-    heading: null,
-    items: [
-      { label: "Home", href: "/", icon: "house" },
-      { label: "Events", href: "/events", icon: "calendar-days" },
-      { label: "Requirements", href: "/tasks", icon: "list-checks" },
-      { label: "What I owe", href: "/owe", icon: "wallet", feature: "dues" },
-    ],
-  },
-  {
-    heading: "Chapter",
-    items: [
-      { label: "Members", href: "/members", icon: "users", feature: "roster" },
-      {
-        label: "Leaderboards",
-        href: "/leaderboards",
-        icon: "list-ordered",
-        feature: "leaderboards",
-      },
-      {
-        label: "Shared files",
-        href: "/files",
-        icon: "folder",
-        feature: "shared-files",
-      },
-      {
-        label: "Announcements",
-        href: "/announcements",
-        icon: "megaphone",
-        feature: "announcements",
-      },
-      {
-        label: "Store",
-        href: "/store",
-        icon: "shopping-bag",
-        feature: "store",
-      },
-    ],
-  },
-  {
-    heading: "Officer",
-    items: [
-      {
-        label: "Closing queue",
-        href: "/closing-queue",
-        icon: "inbox",
-        anyOf: ["close-events", "edit-all-calendars"],
-        orEditor: true,
-        feature: "events",
-      },
-      {
-        label: "Free time",
-        href: "/free-time",
-        icon: "calendar-clock",
-        anyOf: ["edit-all-calendars"],
-        orEditor: true,
-        feature: "calendar-reading",
-      },
-      {
-        label: "Manage requirements",
-        href: "/requirements",
-        icon: "clipboard-list",
-        // "approve-form-answers" joins for the Tasks tab when form tasks are
-        // built, so nobody is shown a page they can't use until then.
-        anyOf: ["set-requirements", "add-credit-by-hand"],
-        orWith: { anyOf: ["create-tasks"], feature: "tasks" },
-        feature: "requirements",
-      },
-      {
-        label: "Money",
-        href: "/money",
-        icon: "banknote",
-        anyOf: ["manage-dues-and-fees"],
-        orWith: { anyOf: ["manage-the-ledger"], feature: "ledger" },
-        orBudgets: true,
-        feature: "dues",
-      },
-      {
-        label: "Reports",
-        href: "/reports",
-        icon: "chart-column",
-        anyOf: ["view-reports"],
-        feature: "reports",
-      },
-      {
-        label: "Group email",
-        href: "/group-email",
-        icon: "mail",
-        anyOf: ["email-a-group"],
-        feature: "group-email",
-      },
-      {
-        label: "Manage announcements",
-        href: "/announcements/manage",
-        icon: "square-pen",
-        anyOf: ["post-announcements"],
-        feature: "announcements",
-      },
-      {
-        label: "Manage shared files",
-        href: "/files/manage",
-        icon: "folder-cog",
-        anyOf: ["manage-shared-files"],
-        feature: "shared-files",
-      },
-      {
-        label: "Membership",
-        href: "/members/manage",
-        icon: "user-plus",
-        feature: "roster",
-        anyOf: [
-          "invite-and-import-members",
-          "manage-the-roster",
-          "remove-members",
-          "delete-an-account",
-          "change-a-members-status",
-        ],
-      },
-      // While the Members tab is off, Membership is its Invitations tab.
-      {
-        label: "Membership",
-        href: "/members/invitations",
-        icon: "user-plus",
-        feature: "invitations",
-        unless: "roster",
-        anyOf: ["invite-and-import-members"],
-      },
-      {
-        label: "Groups and positions",
-        href: "/groups",
-        icon: "network",
-        anyOf: ["manage-groups-and-positions"],
-        feature: "groups-and-positions",
-      },
-    ],
-  },
-  {
-    heading: "Admin",
-    items: [
-      {
-        label: "Permissions",
-        href: "/permissions",
-        icon: "key-round",
-        anyOf: ["change-permissions"],
-        feature: "roles-and-grants",
-      },
-      {
-        label: "Audit log",
-        href: "/admin/audit",
-        icon: "scroll-text",
-        anyOf: ["see-the-audit-log"],
-        feature: "audit-log",
-      },
-      { label: "System", href: "/system", icon: "gauge", systemPage: true },
-      {
-        label: "Feature switches",
-        href: "/system/feature-switches",
-        icon: "toggle-right",
-        switches: true,
-      },
-      {
-        label: "Setup checklist",
-        href: "/setup",
-        icon: "list-checks",
-        adminOnly: true,
-        feature: "chapter-setup",
-      },
-    ],
-  },
-];
+/** A page's file under ./menu-entries/: each file's default export is a list of these. */
+export type MenuEntry = Entry & {
+  /** Its group: "Top" is the first one, with no heading. */
+  group: "Top" | "Chapter" | "Officer" | "Admin";
+  /**
+   * Where it sits in its group: lower first, ties by address. Leave gaps so
+   * a page can go between two others.
+   */
+  order: number;
+};
+
+const GROUPS = [
+  { group: "Top", heading: null },
+  { group: "Chapter", heading: "Chapter" },
+  { group: "Officer", heading: "Officer" },
+  { group: "Admin", heading: "Admin" },
+] as const;
+
+/** The menu's groups and their pages, built from ./menu-entries/. */
+export const MENU: readonly {
+  heading: MenuGroup["heading"];
+  items: Entry[];
+}[] = GROUPS.map(({ group, heading }) => ({
+  heading,
+  items: menuEntries
+    .flat()
+    .filter((e) => e.group === group)
+    .sort((a, b) => a.order - b.order || (a.href < b.href ? -1 : 1))
+    .map(({ group: _group, order: _order, ...entry }) => entry),
+}));
 
 /** The groups the chapter can reorder and hide pages in: all but Admin. */
 const CUSTOMIZABLE = 3;

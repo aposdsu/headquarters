@@ -3,7 +3,7 @@
 // Project modules are loaded with load() so a missing module fails only the
 // test that needs it. "Now" is pinned to 2027-02-10T20:00Z.
 import { afterEach, describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { jobWorkSource } from "./job-work-source.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -97,10 +97,7 @@ describe("Backup check in the daily sweep", () => {
     expect(dailyTasks.length).toBeGreaterThan(0);
     // The real list holds a closure over the live error client, which a test
     // can't observe, so check the wiring in the source.
-    const src = readFileSync(
-      new URL("../../server/jobs/handlers.ts", import.meta.url),
-      "utf8",
-    );
+    const src = jobWorkSource();
     expect(src).toMatch(/checkBackupAge\s*\(/);
   });
 });

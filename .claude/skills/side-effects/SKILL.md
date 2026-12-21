@@ -14,7 +14,8 @@ The code is in `server/jobs/`:
 | `outbox.ts` | `queueSideEffect`, `processOutbox` and the `Step` a handler gets |
 | `schedule.ts` | `scheduleJob`, and the sweep's `handOverJobs` |
 | `slots.ts` | `slotFor`: reminders to the slot before, deadlines to the slot after |
-| `handlers.ts` | the two lists you add to: `handlers` and `dailyTasks` |
+| `work/` | one file per feature: its `handlers` and its `daily` tasks |
+| `handlers.ts` | the `handlers` and `dailyTasks` lists, built from `work/` |
 | `routes.ts` | the delivery and sweep routes (`/api/jobs/deliver`, `/api/jobs/sweep`), and `jobCallsToday` for the System page |
 | `qstash.ts` | the only code that talks to QStash |
 
@@ -34,13 +35,17 @@ The code is in `server/jobs/`:
    - The **payload** holds ids, not copies of names or addresses: the handler reads the current record, so a member who fixed their email before delivery gets it at the new address.
    - If the action's transaction rolls back, the row is gone too and nothing is sent. `defineAction` asks QStash for a delivery once the change commits; you don't.
 
-2. **Add a handler** for the kind in `server/jobs/handlers.ts`, in its own file next to what it sends (`server/email/invite.ts`, say):
+2. **Add a handler** for the kind, written next to what it sends (`server/email/invite.ts`, say), and list it in the feature's file under `server/jobs/work/` (make one for a new feature, then run `pnpm lists`, which install, typecheck, dev, build and test also run):
 
    ```ts
-   export const handlers: Handlers = {
-     "invite-email": sendInviteEmail,
-   };
+   export default {
+     handlers: {
+       "invite-email": sendInviteEmail,
+     },
+   } satisfies Work;
    ```
+
+   Each kind is handled by one file; two files with the same kind fail at startup.
 
    The handler gets `{ payload, step, db }`. Validate the payload with zod first, since it's whatever was stored.
 
@@ -125,7 +130,7 @@ await scheduleJob(tx, getQStash(), {
 
 ## Daily work
 
-Add a task to `dailyTasks` in `server/jobs/handlers.ts`. The sweep runs once a day at 6:00 am chapter time (a QStash schedule set up in production), after handing over jobs and retrying the outbox. Each task gets `{ db, qstash }`. A task must be safe to run twice: if one throws, the others still run, the sweep answers 500 and QStash repeats the whole sweep.
+Add the task to the `daily` list of the feature's file under `server/jobs/work/`, with an `order` for where it runs among the others (lower first; leave gaps). The sweep runs once a day at 6:00 am chapter time (a QStash schedule set up in production), after handing over jobs and retrying the outbox. Each task gets `{ db, qstash }`. A task must be safe to run twice: if one throws, the others still run, the sweep answers 500 and QStash repeats the whole sweep.
 
 ## The database's sleep rules
 
