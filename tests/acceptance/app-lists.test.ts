@@ -49,6 +49,20 @@ async function load(specifier: string): Promise<any> {
   return import(/* @vite-ignore */ target);
 }
 
+/** The entry files directly in a folder (absolute paths), not the built index. */
+function sourceFiles(folder: string): string[] {
+  const dir = join(root, folder);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(
+      (e) =>
+        e.isFile() &&
+        e.name.endsWith(".ts") &&
+        !e.name.endsWith(".generated.ts"),
+    )
+    .map((e) => join(dir, e.name));
+}
+
 type Before = {
   features: { name: string; paths: string[] }[];
   menu: unknown;

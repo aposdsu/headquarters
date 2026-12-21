@@ -4,9 +4,7 @@
       "name": "audit-log",
       "label": "Audit log",
       "covers": "The Audit log page: every change, who made it and when",
-      "paths": [
-        "/admin/audit"
-      ]
+      "paths": ["/admin/audit"]
     },
     {
       "name": "backup-overdue-email",
@@ -24,45 +22,32 @@
       "name": "calendar-reading",
       "label": "Calendar reading",
       "covers": "Connecting a Google Calendar, your own events on the calendar, and Free time",
-      "paths": [
-        "/settings/google-calendar",
-        "/free-time"
-      ]
+      "paths": ["/settings/google-calendar", "/free-time"]
     },
     {
       "name": "chapter-setup",
       "label": "Chapter setup",
       "covers": "The setup checklist, and the chapter's name, time zone, logo, color and menu",
-      "paths": [
-        "/setup",
-        "/settings/chapter"
-      ]
+      "paths": ["/setup", "/settings/chapter"]
     },
     {
       "name": "family-tree",
       "label": "Family tree",
       "covers": "The family tree, families, and bigs and littles on profiles",
-      "paths": [
-        "/members/family-tree"
-      ]
+      "paths": ["/members/family-tree"]
     },
     {
       "name": "force-password-reset",
       "label": "Force password reset",
       "covers": "Making a member choose a new password at their next sign-in",
-      "paths": [
-        "/reset-required"
-      ],
+      "paths": ["/reset-required"],
       "signedOut": true
     },
     {
       "name": "two-step-sign-in",
       "label": "Two-step sign-in",
       "covers": "The two-step sign-in rules, setting it up, and the code at sign-in",
-      "paths": [
-        "/two-step",
-        "/settings/account/two-step"
-      ],
+      "paths": ["/two-step", "/settings/account/two-step"],
       "signedOut": true
     },
     {
@@ -81,9 +66,7 @@
       "name": "groups-and-positions",
       "label": "Groups and positions",
       "covers": "Groups, their positions, and who holds each one each term",
-      "paths": [
-        "/groups"
-      ]
+      "paths": ["/groups"]
     },
     {
       "name": "member-timeline",
@@ -95,18 +78,13 @@
       "name": "shared-files",
       "label": "Shared files",
       "covers": "The Shared files and Manage shared files pages, and adding a file by link",
-      "paths": [
-        "/files"
-      ]
+      "paths": ["/files"]
     },
     {
       "name": "notifications",
       "label": "Notifications",
       "covers": "The bell, the Notifications page, and the notifications HQ sends",
-      "paths": [
-        "/notifications",
-        "/settings/notifications"
-      ]
+      "paths": ["/notifications", "/settings/notifications"]
     },
     {
       "name": "invitations",
@@ -131,43 +109,31 @@
       "name": "roster",
       "label": "Members",
       "covers": "The Members page, profiles, and the chapter's profile fields",
-      "paths": [
-        "/members",
-        "/profile",
-        "/settings/chapter/profile-fields"
-      ]
+      "paths": ["/members", "/profile", "/settings/chapter/profile-fields"]
     },
     {
       "name": "remove-members",
       "label": "Removing members",
       "covers": "Removing a member from the chapter after seeing what changes, the Removed tab, and restoring a removed member",
-      "paths": [
-        "/members/removed"
-      ]
+      "paths": ["/members/removed"]
     },
     {
       "name": "roles-and-grants",
       "label": "Roles and grants",
       "covers": "Permissions: roles, and giving them to people for a term",
-      "paths": [
-        "/permissions"
-      ]
+      "paths": ["/permissions"]
     },
     {
       "name": "requirements",
       "label": "Requirements",
       "covers": "Manage requirements: what members owe each term",
-      "paths": [
-        "/requirements"
-      ]
+      "paths": ["/requirements"]
     },
     {
       "name": "tasks",
       "label": "Tasks",
       "covers": "Tasks officers set for members, ticked off on Requirements and followed on Manage requirements",
-      "paths": [
-        "/tasks/*"
-      ]
+      "paths": ["/tasks/*"]
     },
     {
       "name": "transitions",
@@ -179,20 +145,13 @@
       "name": "form-builder",
       "label": "Form builder",
       "covers": "Tasks done by a form: building its questions, members filling it in, and sending answers",
-      "paths": [
-        "/tasks/*/form",
-        "/tasks/*/answer"
-      ]
+      "paths": ["/tasks/*/form", "/tasks/*/answer"]
     },
     {
       "name": "events",
       "label": "Events",
       "covers": "Creating and editing chapter events, each event's page, and volunteering to chair",
-      "paths": [
-        "/events/*",
-        "/settings/chapter/events",
-        "/closing-queue"
-      ]
+      "paths": ["/events/*", "/settings/chapter/events", "/closing-queue"]
     },
     {
       "name": "check-in",
@@ -209,9 +168,7 @@
       "name": "carpools",
       "label": "Carpools",
       "covers": "Offering to drive to an event and taking a seat in a member's car",
-      "paths": [
-        "/events/*/carpools"
-      ]
+      "paths": ["/events/*/carpools"]
     },
     {
       "name": "waiting-list",
@@ -235,10 +192,7 @@
       "name": "month-calendar",
       "label": "Calendar views",
       "covers": "Day, Week and Month on the Events page, Filter, the summary boxes and calendar colors",
-      "paths": [
-        "/calendar",
-        "/settings/chapter/calendars"
-      ]
+      "paths": ["/calendar", "/settings/chapter/calendars"]
     },
     {
       "name": "subscribed-calendars",
@@ -282,52 +236,37 @@
       "name": "report-builder",
       "label": "Report builder",
       "covers": "Building, saving, sharing and downloading your own reports",
-      "paths": [
-        "/reports/custom",
-        "/reports/new",
-        "/reports/*"
-      ]
+      "paths": ["/reports/custom", "/reports/new", "/reports/*"]
     },
     {
       "name": "group-email",
       "label": "Group email",
       "covers": "Writing one email to chosen members, and the emails sent",
-      "paths": [
-        "/group-email"
-      ]
+      "paths": ["/group-email"]
     },
     {
       "name": "leaderboards",
       "label": "Leaderboards",
       "covers": "The Leaderboards page: each requirement's members ranked by credit",
-      "paths": [
-        "/leaderboards"
-      ]
+      "paths": ["/leaderboards"]
     },
     {
       "name": "announcements",
       "label": "Announcements",
       "covers": "Announcements, Manage announcements, and announcements on home and in Search",
-      "paths": [
-        "/announcements"
-      ]
+      "paths": ["/announcements"]
     },
     {
       "name": "dues",
       "label": "Dues",
       "covers": "What I owe, and the Money page's dues, fees and recorded payments",
-      "paths": [
-        "/owe",
-        "/money"
-      ]
+      "paths": ["/owe", "/money"]
     },
     {
       "name": "ledger",
       "label": "Ledger",
       "covers": "The Money page's ledger: money in and out, and its CSV",
-      "paths": [
-        "/money/budgets"
-      ]
+      "paths": ["/money/budgets"]
     },
     {
       "name": "home-page",
@@ -339,9 +278,7 @@
       "name": "store",
       "label": "Store",
       "covers": "The chapter store: items, ordering, cancelling, and marking orders paid and picked up",
-      "paths": [
-        "/store"
-      ]
+      "paths": ["/store"]
     }
   ],
   "menu": [
@@ -413,10 +350,7 @@
           "label": "Closing queue",
           "href": "/closing-queue",
           "icon": "inbox",
-          "anyOf": [
-            "close-events",
-            "edit-all-calendars"
-          ],
+          "anyOf": ["close-events", "edit-all-calendars"],
           "orEditor": true,
           "feature": "events"
         },
@@ -424,9 +358,7 @@
           "label": "Free time",
           "href": "/free-time",
           "icon": "calendar-clock",
-          "anyOf": [
-            "edit-all-calendars"
-          ],
+          "anyOf": ["edit-all-calendars"],
           "orEditor": true,
           "feature": "calendar-reading"
         },
@@ -434,14 +366,9 @@
           "label": "Manage requirements",
           "href": "/requirements",
           "icon": "clipboard-list",
-          "anyOf": [
-            "set-requirements",
-            "add-credit-by-hand"
-          ],
+          "anyOf": ["set-requirements", "add-credit-by-hand"],
           "orWith": {
-            "anyOf": [
-              "create-tasks"
-            ],
+            "anyOf": ["create-tasks"],
             "feature": "tasks"
           },
           "feature": "requirements"
@@ -450,13 +377,9 @@
           "label": "Money",
           "href": "/money",
           "icon": "banknote",
-          "anyOf": [
-            "manage-dues-and-fees"
-          ],
+          "anyOf": ["manage-dues-and-fees"],
           "orWith": {
-            "anyOf": [
-              "manage-the-ledger"
-            ],
+            "anyOf": ["manage-the-ledger"],
             "feature": "ledger"
           },
           "orBudgets": true,
@@ -466,36 +389,28 @@
           "label": "Reports",
           "href": "/reports",
           "icon": "chart-column",
-          "anyOf": [
-            "view-reports"
-          ],
+          "anyOf": ["view-reports"],
           "feature": "reports"
         },
         {
           "label": "Group email",
           "href": "/group-email",
           "icon": "mail",
-          "anyOf": [
-            "email-a-group"
-          ],
+          "anyOf": ["email-a-group"],
           "feature": "group-email"
         },
         {
           "label": "Manage announcements",
           "href": "/announcements/manage",
           "icon": "square-pen",
-          "anyOf": [
-            "post-announcements"
-          ],
+          "anyOf": ["post-announcements"],
           "feature": "announcements"
         },
         {
           "label": "Manage shared files",
           "href": "/files/manage",
           "icon": "folder-cog",
-          "anyOf": [
-            "manage-shared-files"
-          ],
+          "anyOf": ["manage-shared-files"],
           "feature": "shared-files"
         },
         {
@@ -517,17 +432,13 @@
           "icon": "user-plus",
           "feature": "invitations",
           "unless": "roster",
-          "anyOf": [
-            "invite-and-import-members"
-          ]
+          "anyOf": ["invite-and-import-members"]
         },
         {
           "label": "Groups and positions",
           "href": "/groups",
           "icon": "network",
-          "anyOf": [
-            "manage-groups-and-positions"
-          ],
+          "anyOf": ["manage-groups-and-positions"],
           "feature": "groups-and-positions"
         }
       ]
@@ -539,18 +450,14 @@
           "label": "Permissions",
           "href": "/permissions",
           "icon": "key-round",
-          "anyOf": [
-            "change-permissions"
-          ],
+          "anyOf": ["change-permissions"],
           "feature": "roles-and-grants"
         },
         {
           "label": "Audit log",
           "href": "/admin/audit",
           "icon": "scroll-text",
-          "anyOf": [
-            "see-the-audit-log"
-          ],
+          "anyOf": ["see-the-audit-log"],
           "feature": "audit-log"
         },
         {
