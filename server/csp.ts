@@ -2,7 +2,7 @@ import {
   googleConsentOrigin,
   googleFrameOrigins,
   googleScriptOrigins,
-  googleUploadOrigin,
+  googleUploads,
 } from "./google/urls.ts";
 
 // HQ's content security policy: pages may load only from HQ itself,
@@ -34,7 +34,7 @@ const PICKER_SCRIPTS = googleScriptOrigins();
 const PICKER_FRAMES = googleFrameOrigins();
 
 // The browser sends an uploaded shared file straight to Google Drive.
-const DRIVE_UPLOADS = googleUploadOrigin();
+const DRIVE_UPLOADS = googleUploads();
 
 // React needs eval in development only, to rebuild server errors' stacks.
 const DEV_EVAL = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";

@@ -43,6 +43,7 @@ type Start = (file: {
 /** What one upload has got to; replaced when another file is chosen. */
 type Run = {
   file: File;
+  percent: number;
   stop: AbortController;
   sessionUrl: string | null;
   driveFileId: string | null;
@@ -73,18 +74,18 @@ export function useDriveUpload(
     const show = (next: UploadState) => {
       if (current.current === run) setUpload(next);
     };
+    // At once, so "Try again" can't be pressed twice.
+    show({ state: "uploading", file, percent: run.percent });
     const sent = await sendToDrive({
       sessionUrl: run.sessionUrl!,
       file,
       resume,
       holdLast: hold,
       signal: run.stop.signal,
-      onProgress: (bytes) =>
-        show({
-          state: "uploading",
-          file,
-          percent: Math.floor((bytes / file.size) * 100),
-        }),
+      onProgress: (bytes) => {
+        run.percent = Math.floor((bytes / file.size) * 100);
+        show({ state: "uploading", file, percent: run.percent });
+      },
     });
     if (sent.state === "done") run.driveFileId = sent.driveFileId;
     if (sent.state === "done" || sent.state === "held") {
@@ -114,6 +115,7 @@ export function useDriveUpload(
     }
     const run: Run = {
       file,
+      percent: 0,
       stop: new AbortController(),
       sessionUrl: null,
       driveFileId: null,
