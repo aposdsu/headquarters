@@ -66,7 +66,7 @@ Pictures depend on the operating system's fonts, so they're only taken on Linux.
 
 ### The `screenshots` label
 
-Adding it runs `.github/workflows/screenshots.yml`: it takes every picture on the pull request's merge with `main`, commits the ones that changed to the branch, starts `ci` on that commit, and takes the label off. Pull the commit before you push again. If the branch got a newer commit meanwhile, it commits nothing and says so: add the label again. It works only for branches in this repository.
+Adding it runs `.github/workflows/screenshots.yml`: it takes every picture on the branch, commits the ones that changed to the branch, starts `ci` on that commit, and takes the label off. Pull the commit before you push again. If the branch got a newer commit meanwhile, it commits nothing and says so: add the label again. It works only for branches in this repository.
 
 ### Take the pictures on your computer
 
