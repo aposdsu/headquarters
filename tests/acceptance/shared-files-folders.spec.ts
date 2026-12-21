@@ -63,10 +63,15 @@ const moreFor = (page: Page, name: string) =>
     exact: true,
   });
 
-/** The link in a folder's row that opens it. */
+/**
+ * The link in a folder's row that opens it. A file's row can name the folder too
+ * ("In Flyers"), and on phones the whole row is its link, so files' links, which
+ * carry `file=` in their address, are left out.
+ */
 const folderLink = (page: Page, name: string) =>
   entries(page, name)
     .getByRole("link", { name: new RegExp(escapeRegExp(name)) })
+    .and(page.locator('a:not([href*="file="])'))
     .first();
 
 /** The way back to the parent: in the page on desktop, in the app bar on phones. */
@@ -98,7 +103,27 @@ const place = (dialog: Locator, name: string) =>
 const moveHere = (dialog: Locator) =>
   dialog.getByRole("button", { name: "Move here", exact: true });
 
-/** Drags a row by its handle and lets go over the target. */
+/** The page scrolls while a dragged item is held this close to the window's top or bottom. */
+const EDGE = 48;
+
+/** Which way the page must scroll to bring the target clear of the edges, or null. */
+const wayTo = (target: Locator) =>
+  target.evaluate((el, edge) => {
+    const box = el.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    const below =
+      document.documentElement.scrollHeight -
+      window.innerHeight -
+      window.scrollY;
+    if (y < edge && window.scrollY > 0) return "up";
+    if (y > window.innerHeight - edge && below > 1) return "down";
+    return null;
+  }, EDGE);
+
+/**
+ * Drags a row by its handle and lets go over the target, as a person would: when
+ * the target is off the screen, holds near the window's edge until it's there.
+ */
 async function drag(page: Page, name: string, target: Locator) {
   const handle = kindIcon(entries(page, name), "grip-vertical");
   await handle.hover();
@@ -106,6 +131,22 @@ async function drag(page: Page, name: string, target: Locator) {
   await page.mouse.down();
   // A first small move is what starts a drag.
   await page.mouse.move(from.x + 20, from.y + 20, { steps: 5 });
+  const { width, height } = page.viewportSize()!;
+  const way = await wayTo(target);
+  if (way) {
+    await page.mouse.move(width / 2, way === "up" ? 10 : height - 10, {
+      steps: 10,
+    });
+    await expect
+      .poll(() => wayTo(target), {
+        message: `${name} held near the edge scrolls the page ${way}`,
+        intervals: [50],
+        timeout: 20_000,
+      })
+      .not.toBe(way);
+    // Away from the edge the page stops, so the target stays where it is.
+    await page.mouse.move(width / 2, height / 2);
+  }
   const to = (await target.boundingBox())!;
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
     steps: 10,
@@ -408,6 +449,118 @@ test("Confirm on desktop a file or folder dragged by its handle onto a folder or
   await drag(page, doc.name, wayBack(page, "Manage shared files"));
   await expect(entries(page, doc.name)).toHaveCount(0);
   await expect.poll(() => folderOfFile(doc.id)).toBeNull();
+});
+
+test("Confirm on desktop holding a dragged file or folder near the top or bottom of the window scrolls a long list, so it can be dropped on a folder that was off the screen", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones have no handle to drag by.");
+  const t = tag();
+  const officer = await officerIn(context, t);
+  const made = { createdBy: officer.id };
+  // A folder of the test's own, so nothing else is in the list.
+  const shelf = await seedFolder({ ...made, name: `Shelf ${t}` });
+  for (let i = 0; i < 30; i++)
+    await seedFolder({
+      ...made,
+      name: `Box${i} ${t}`,
+      parentId: shelf.id,
+      createdAt: new Date(LONG_AGO.getTime() - i * 60_000),
+    });
+  // Files come after every folder.
+  const doc = await seedFile({
+    name: `Agenda ${t}`,
+    addedBy: officer.id,
+    folderId: shelf.id,
+  });
+  await page.goto(`/files/manage/${shelf.slug}`);
+  await expect(entries(page, t)).toHaveCount(31);
+  const order = await entries(page, t).allInnerTexts();
+  const nameIn = (row: string) => /Box\d+ \w+/.exec(row)![0];
+  const top = nameIn(order[0]!);
+  const second = nameIn(order[1]!);
+  const bottom = nameIn(order[29]!);
+
+  // Up, from the end of the list to its first folder.
+  await entries(page, doc.name).scrollIntoViewIfNeeded();
+  await expect(folderLink(page, top)).not.toBeInViewport();
+  await drag(page, doc.name, folderLink(page, top));
+  await expect(page.getByText(`Moved ${doc.name} to ${top}.`)).toBeVisible();
+  await expect(entries(page, doc.name)).toHaveCount(0);
+  const topId = (await folderNamed(top))!.id;
+  await expect.poll(() => folderOfFile(doc.id)).toBe(topId);
+
+  // Down, from the start of the list to its last folder.
+  await entries(page, second).scrollIntoViewIfNeeded();
+  await expect(folderLink(page, bottom)).not.toBeInViewport();
+  await drag(page, second, folderLink(page, bottom));
+  await expect(page.getByText(`Moved ${second} to ${bottom}.`)).toBeVisible();
+  await expect(entries(page, second)).toHaveCount(0);
+  const bottomId = (await folderNamed(bottom))!.id;
+  await expect
+    .poll(async () => (await folderNamed(second))!.parentId)
+    .toBe(bottomId);
+  await shot(page, testInfo, "dragged-down-a-long-list");
+});
+
+test("Confirm Rename… and Move to… start afresh each time they open, with no name, error or chosen folder left from before", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await officerIn(context, t);
+  const books = await seedFolder({
+    name: `Books ${t}`,
+    createdBy: officer.id,
+  });
+  const agenda = await seedFile({ name: `Agenda ${t}`, addedBy: officer.id });
+  const poster = await seedFile({ name: `Poster ${t}`, addedBy: officer.id });
+  await page.goto("/files/manage");
+
+  // A rename that was refused and given up, then another file's.
+  const rename = page.getByRole("dialog", { name: "Rename file" });
+  const field = rename.getByRole("textbox", { name: "Name in HQ" });
+  const save = rename.getByRole("button", { name: "Save", exact: true });
+  const refusal = rename.getByText("Give the file a name.");
+  await fromMenu(page, agenda.name, `Rename${ELLIPSIS}`);
+  await field.fill("");
+  await click(save);
+  await expect(refusal).toBeVisible();
+  await click(rename.getByRole("button", { name: "Cancel", exact: true }));
+  await expect(rename).toBeHidden();
+  await fromMenu(page, poster.name, `Rename${ELLIPSIS}`);
+  await expect(field).toHaveValue(poster.name);
+  await expect(refusal).toHaveCount(0);
+  await shot(page, testInfo, "rename-afresh");
+
+  // A rename that was saved, then another file's.
+  const newName = `Flyer ${t}`;
+  await field.fill(newName);
+  await click(save);
+  await expect(rename).toBeHidden();
+  await expect(entries(page, newName)).toHaveCount(1);
+  await fromMenu(page, agenda.name, `Rename${ELLIPSIS}`);
+  await expect(field).toHaveValue(agenda.name);
+  await expect(refusal).toHaveCount(0);
+  await click(rename.getByRole("button", { name: "Cancel", exact: true }));
+  await expect(rename).toBeHidden();
+
+  // A folder chosen and given up, then the same file's Move to… again.
+  const dialog = moveDialog(page, agenda.name);
+  await fromMenu(page, agenda.name, `Move to${ELLIPSIS}`);
+  await click(place(dialog, books.name));
+  await expect(place(dialog, books.name)).toBeChecked();
+  await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
+  await expect(dialog).toBeHidden();
+  await fromMenu(page, agenda.name, `Move to${ELLIPSIS}`);
+  await expect(place(dialog, books.name)).toBeVisible();
+  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(moveHere(dialog)).toBeDisabled();
+  await shot(page, testInfo, "move-afresh");
+  await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
+  await expect(dialog).toBeHidden();
+  expect(await folderOfFile(agenda.id)).toBeNull();
 });
 
 test("Confirm Rename… renames a folder and Remove folder… takes it and everything inside out of Shared files after saying what goes, without touching Drive or telling anyone", async ({
