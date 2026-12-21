@@ -395,7 +395,7 @@ describe("the migration that makes every payment name one charge", () => {
     });
   });
 
-  it("Confirm money past everything a member owes goes on their last charge, so their balance doesn't change", async () => {
+  it("Confirm money past everything a member owes goes on their last charge, and they owe nothing", async () => {
     const t = await database();
     const { client } = t;
     await oldCheck(client);
@@ -429,7 +429,8 @@ describe("the migration that makes every payment name one charge", () => {
       cents: 11000,
       note: "Check",
     });
-    expect((await read(t, casey)).owed).toBe(-2500);
+    // What's paid past one charge is never counted as less than nothing owed.
+    expect((await read(t, casey)).owed).toBe(0);
   });
 
   it("Confirm a member with payments but no charges keeps them as they are, the migration doesn't fail, and then a payment with no charge or with two charges is refused", async () => {
