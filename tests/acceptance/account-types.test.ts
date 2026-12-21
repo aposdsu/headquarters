@@ -1521,25 +1521,27 @@ describe("What changing what a type builds on would change", () => {
     const bea = await w.named("Bea", "Park");
     await w.paid(bea.id, 8500);
     await w.paid(bea.id, 100, w.fall.id);
-    // Their own lowered dues stay, so they still owe what they paid.
+    // Their own dues never cost more than the type pays, so these drop too.
     const cal = await w.named("Cal", "Ito");
     await w.ownDues(cal.id, 11000);
     await w.paid(cal.id, 11000);
-    // Already over by the same amount now.
+    // Their own lowered dues are under the new amount and stay: they're over
+    // by the same amount before and after.
     const fay = await w.named("Fay", "Cole");
-    await w.ownDues(fay.id, 5000);
-    await w.paid(fay.id, 6000);
+    await w.ownDues(fay.id, 8000);
+    await w.paid(fay.id, 9000);
     // Not an Associate, so nothing changes for them.
     const other = await w.named("Gus", "Hall", w.from.id);
     await w.paid(other.id, 12000);
 
     const { overpaid } = await w.read();
     expect(overpaid.term).toBe("Spring 2027");
-    expect(overpaid.members).toHaveLength(2);
+    expect(overpaid.members).toHaveLength(3);
     expect(overpaid.members).toEqual(
       expect.arrayContaining([
         { name: "Ethan Nguyen", paidCents: 12000, overCents: 3500 },
         { name: "Ana Reyes", paidCents: 10000, overCents: 1500 },
+        { name: "Cal Ito", paidCents: 11000, overCents: 2500 },
       ]),
     );
   });
