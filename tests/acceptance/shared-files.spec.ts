@@ -75,7 +75,7 @@ async function addArticle(
   await expect(dialog).toBeHidden();
 }
 
-test("Confirm a member with 'manage shared files' sees one Add file button on Manage shared files that opens the Add file dialog, with no Add from Google Drive button, and a member without the permission has no Add file button", async ({
+test("Confirm a member with 'manage shared files' sees one Add file button on Manage shared files that opens the Add file dialog on Upload with Link beside it, with no Add from Google Drive button, and a member without the permission has no Add file button", async ({
   context,
   page,
 }, testInfo) => {
@@ -94,8 +94,10 @@ test("Confirm a member with 'manage shared files' sees one Add file button on Ma
   const dialog = page.getByRole("dialog", { name: "Add file" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
-  const side = dialog.getByRole("radio", { name: "Link" });
-  if ((await side.count()) > 0) await click(side);
+  await expect(
+    dialog.getByRole("radio", { name: "Upload", exact: true }),
+  ).toBeChecked();
+  await click(dialog.getByRole("radio", { name: "Link", exact: true }));
   await expect(dialog.getByRole("textbox", { name: "Link" })).toBeVisible();
   await expectNotPassed(dialog);
   await shot(page, testInfo, "add-file-dialog");

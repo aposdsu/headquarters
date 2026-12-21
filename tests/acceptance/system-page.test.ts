@@ -492,12 +492,13 @@ describe("System page: who can see it", () => {
 //                status: "within-limit" | "near-limit" }
 //   google:  { read: false }
 //            | { read: true,
-//                accounts: what loadGoogleStatus returns (sending, calendar),
+//                accounts: what loadGoogleStatus returns (sending, calendar, files),
 //                waiting: { emails, calendarChanges, oldestAt: Date | null } }
 //   needsLook kinds, in the boxes' order: compute-runs-out | database-unreadable,
 //     emails-run-out | emails-unreadable, jobs-run-out | jobs-unreadable,
 //     storage-near-limit | storage-unreadable,
-//     sending-disconnected, calendar-disconnected | google-unreadable,
+//     sending-disconnected, calendar-disconnected, files-disconnected |
+//     google-unreadable,
 //     backup-overdue
 // Already at a limit, runsOutAt is the moment of reading.
 // server/system-page.ts also exports storageFigures(usedBytes), the storage
@@ -698,7 +699,7 @@ async function held(
 
 async function connect(
   w: World,
-  account: "sending" | "calendar",
+  account: "sending" | "calendar" | "files",
   brokenAt: string | null,
 ) {
   await w.db.insert(w.s.googleConnections).values({
@@ -749,6 +750,25 @@ describe("System page: the Google connection", () => {
       { kind: "sending-disconnected" },
       { kind: "calendar-disconnected" },
     ]);
+  });
+});
+
+describe("System page: the files account", () => {
+  it("Confirm a files account Google cut off is listed as needing a look, after the calendar account, with nothing of its own waiting to go out", async () => {
+    const w = await quiet();
+    await connect(w, "calendar", "2027-02-09T00:00:00.000Z");
+    await connect(w, "files", "2027-02-09T01:00:00.000Z");
+    const page = await readAll(w);
+    expect(page.google.accounts.files?.state).toBe("broken");
+    expect(page.needsLook).toEqual([
+      { kind: "calendar-disconnected" },
+      { kind: "files-disconnected" },
+    ]);
+    expect(page.google.waiting).toEqual({
+      emails: 0,
+      calendarChanges: 0,
+      oldestAt: null,
+    });
   });
 });
 

@@ -9,8 +9,7 @@
 // - Add file is on the page "Manage shared files" (/files/manage); the Shared files
 //   page (/files) has no buttons that change anything;
 // - the Add file dialog is a dialog named "Add file". Its Upload | Link switch is a
-//   radio group, so a side is a radio named "Link"; until uploading exists the dialog
-//   may show only the Link side, with no switch;
+//   radio group, so a side is a radio named "Upload" or "Link"; it opens on Upload;
 // - the link field is the textbox named "Link", the title field the textbox named
 //   "Name in HQ", and the dialog's buttons "Add file", "Cancel" and, for a Drive file
 //   anyone can't open yet, "Turn on link sharing" in place of "Add file";
@@ -266,8 +265,7 @@ export async function openAddLink(page: Page, path = "/files/manage") {
   await click(page.getByRole("button", { name: "Add file", exact: true }));
   const dialog = page.getByRole("dialog", { name: "Add file" });
   await expect(dialog).toBeVisible();
-  const side = dialog.getByRole("radio", { name: "Link" });
-  if ((await side.count()) > 0) await click(side);
+  await click(dialog.getByRole("radio", { name: "Link", exact: true }));
   await expect(dialog.getByRole("textbox", { name: "Link" })).toBeVisible();
   return dialog;
 }
