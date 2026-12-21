@@ -508,3 +508,53 @@ body {
 .spoken-pause::before {
   content: "" / ", ";
 }
+
+/* Without JavaScript, a page that streams would stay on its loading screen:
+   its content arrives after it, hidden, at the end of <body>, and only a
+   script moves it into place. So hide each loading screen (anything holding
+   aria-busy that follows a waiting boundary's marker) and show the content
+   where it landed, lined up with where <main> puts it. In the theme layer, so
+   these beat the base layer's !important on [hidden]. */
+@layer theme {
+  @media (scripting: none) {
+    template[id^="B:"] ~ [aria-busy],
+    template[id^="B:"] ~ :has([aria-busy]) {
+      display: none !important;
+    }
+
+    div[hidden][id^="S:"] {
+      display: block !important;
+    }
+
+    /* <main> is left empty, so it mustn't fill the screen above the content. */
+    body:has(> div[id^="S:"]) > main {
+      flex: none;
+      padding-bottom: 0;
+    }
+
+    main ~ div[id^="S:"]:has(> div) {
+      padding: 0 16px calc(48px + env(safe-area-inset-bottom));
+      font-size: 15px;
+      line-height: 22px;
+
+      @media (min-width: 480px) {
+        padding-bottom: calc(56px + env(safe-area-inset-bottom));
+      }
+      @media (min-width: 768px) {
+        padding-left: 120px;
+        padding-bottom: 24px;
+      }
+      @media (min-width: 1024px) {
+        padding: 0 16px 16px 296px;
+        font-size: 14px;
+        line-height: 20px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      main[data-collapsed] ~ div[id^="S:"]:has(> div) {
+        padding-left: 72px;
+      }
+    }
+  }
+}

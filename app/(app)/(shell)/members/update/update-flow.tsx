@@ -2,6 +2,7 @@
 
 import { Users } from "lucide-react";
 import Link from "next/link";
+import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -165,6 +166,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
     <Page title={TITLE[step - 1]!} width="list" titleInContent>
       <div className={cn("max-w-[640px]", step === 2 && "max-w-none")}>
         <div className="max-w-[640px]">
+          <ImportNeedsJavaScript />
           <StepIndicator step={step} steps={3} className="mt-4 mb-3" />
         </div>
         <h1
