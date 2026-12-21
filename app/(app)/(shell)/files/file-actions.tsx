@@ -152,7 +152,24 @@ export const FAILED = "Couldn't save that. Try again.";
 export const GONE = {
   file: "That file isn't in the list anymore.",
   folder: "That folder isn't in the list anymore.",
+  either: "That file or folder isn't in the list anymore.",
 };
+
+/**
+ * What a dialog last opened with, kept while it fades out, and a key that's
+ * new each time it opens, so nothing chosen or typed before is left in it.
+ */
+export function useLastOpened<T>(now: T | null) {
+  const [last, setLast] = useState({ now, shown: now, key: 0 });
+  if (now !== last.now) {
+    setLast({
+      now,
+      shown: now ?? last.shown,
+      key: now === null ? last.key : last.key + 1,
+    });
+  }
+  return last;
+}
 
 /** Renaming (a dialog, a sheet on phones) and the removal's confirmation. */
 export function FileActionDialog({
@@ -165,16 +182,14 @@ export function FileActionDialog({
   onClose: () => void;
 }) {
   const mine = action?.kind === "move" ? null : action;
-  // Keeps the last action while the dialog fades out.
-  const [shown, setShown] = useState(mine);
-  if (mine && mine !== shown) setShown(mine);
+  const { shown, key } = useLastOpened(mine);
   return (
     <Dialog open={mine !== null} onOpenChange={(open) => !open && onClose()}>
       {shown?.kind === "rename" && (
-        <RenameDialog item={shown.item} onDone={onDone} />
+        <RenameDialog key={key} item={shown.item} onDone={onDone} />
       )}
       {shown?.kind === "remove" && (
-        <RemoveDialog item={shown.item} onDone={onDone} />
+        <RemoveDialog key={key} item={shown.item} onDone={onDone} />
       )}
     </Dialog>
   );

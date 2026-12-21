@@ -22,6 +22,10 @@ import { KindIcon } from "./kind-icon";
 
 type Drag = { item: ManagedItem; x: number; y: number; allowed: boolean };
 
+// Within this many pixels of the window's top or bottom, the page scrolls.
+const EDGE = 48;
+const PIXELS_PER_MS = 0.8;
+
 /** What lights up while something can be dropped on it. */
 export const DROP_TARGET =
   "data-[drop-over]:bg-accent-muted data-[drop-over]:outline data-[drop-over]:-outline-offset-1 data-[drop-over]:outline-accent-emphasis";
@@ -68,19 +72,39 @@ export function useDragToMove({
     e.preventDefault();
     stop.current?.();
 
-    const move = (at: PointerEvent) => {
-      const place = placeAt(at.clientX, at.clientY);
+    let pointer: { x: number; y: number } | null = null;
+    const show = ({ x, y }: { x: number; y: number }) => {
+      const place = placeAt(x, y);
       const allowed = place !== null && canGo(item, place.to);
       light(allowed ? place : null);
       setDrag({
         item,
-        x: at.clientX,
-        y: at.clientY,
+        x,
+        y,
         // Over nothing at all is no refusal, just nowhere to drop yet.
         allowed: allowed || place === null,
       });
     };
+    const move = (at: PointerEvent) => {
+      pointer = { x: at.clientX, y: at.clientY };
+      show(pointer);
+    };
+    // Brings a folder further up or down a long list under the pointer.
+    let last = performance.now();
+    const scroll = (time: number) => {
+      const by = Math.max(0, time - last) * PIXELS_PER_MS;
+      last = time;
+      frame = requestAnimationFrame(scroll);
+      if (!pointer) return;
+      const from = window.scrollY;
+      if (pointer.y < EDGE) window.scrollBy({ top: -by, behavior: "instant" });
+      else if (pointer.y > window.innerHeight - EDGE)
+        window.scrollBy({ top: by, behavior: "instant" });
+      if (window.scrollY !== from) show(pointer);
+    };
+    let frame = requestAnimationFrame(scroll);
     const end = () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", drop);
       window.removeEventListener("pointercancel", end);

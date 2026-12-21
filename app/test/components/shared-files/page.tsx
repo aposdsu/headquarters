@@ -169,6 +169,28 @@ export default async function SharedFilesExamplesPage() {
       <div data-testid="files-manage">
         <FilesList {...props} manage screen={screen(FILES)} />
       </div>
+      <div data-testid="files-filtered">
+        <FilesList
+          {...props}
+          address={{ ...address, kind: "pdf", by: "other" }}
+          manage={false}
+          screen={screen([FILES[1]!])}
+        />
+      </div>
+      <div data-testid="files-no-match">
+        <FilesList
+          {...props}
+          address={{ ...address, q: "retreat" }}
+          manage={false}
+          screen={{ ...screen([]), anyFiles: true }}
+        />
+      </div>
+      <div data-testid="files-empty">
+        <FilesList {...props} manage={false} screen={screen([])} />
+      </div>
+      <div data-testid="files-empty-manage">
+        <FilesList {...props} manage screen={screen([])} />
+      </div>
       <div data-testid="files-folders">
         <FilesList
           {...props}
@@ -207,28 +229,6 @@ export default async function SharedFilesExamplesPage() {
             { ...FILES[0]!, folderId: "rush", folderName: "Rush week" },
           ])}
         />
-      </div>
-      <div data-testid="files-filtered">
-        <FilesList
-          {...props}
-          address={{ ...address, kind: "pdf", by: "other" }}
-          manage={false}
-          screen={screen([FILES[1]!])}
-        />
-      </div>
-      <div data-testid="files-no-match">
-        <FilesList
-          {...props}
-          address={{ ...address, q: "retreat" }}
-          manage={false}
-          screen={{ ...screen([]), anyFiles: true }}
-        />
-      </div>
-      <div data-testid="files-empty">
-        <FilesList {...props} manage={false} screen={screen([])} />
-      </div>
-      <div data-testid="files-empty-manage">
-        <FilesList {...props} manage screen={screen([])} />
       </div>
     </main>
   );

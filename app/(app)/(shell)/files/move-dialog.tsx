@@ -11,7 +11,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { FolderChoice } from "@/server/shared-files/folders";
 import { moveItem } from "./actions";
-import { FAILED, GONE, type ManagedItem } from "./file-actions";
+import { FAILED, GONE, useLastOpened, type ManagedItem } from "./file-actions";
 
 // Moving a file or folder on Manage shared files, by "Move to…" or by
 // dragging. Only where HQ lists it changes, never where it is in Drive.
@@ -45,8 +45,10 @@ async function send(item: ManagedItem, to: string | null) {
     if (result.error === "invalid-input") {
       return result.fieldErrors.toFolderId?.[0] ?? FAILED;
     }
+    if (result.error !== "not-found") return FAILED;
     // The item or the folder it was going to went since the page loaded.
-    return result.error === "not-found" ? GONE[item.type] : FAILED;
+    if (to === null || item.type === "folder") return GONE[item.type];
+    return GONE.either;
   } catch {
     return FAILED;
   }
@@ -82,18 +84,11 @@ export function MoveDialog({
   onDone: () => void;
   onClose: () => void;
 }) {
-  // Keeps the item while the dialog fades out.
-  const [shown, setShown] = useState(item);
-  if (item && item !== shown) setShown(item);
+  const { shown, key } = useLastOpened(item);
   return (
     <Dialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
       {shown && (
-        <MoveContent
-          key={shown.id}
-          item={shown}
-          places={places}
-          onDone={onDone}
-        />
+        <MoveContent key={key} item={shown} places={places} onDone={onDone} />
       )}
     </Dialog>
   );

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import {
@@ -538,22 +538,20 @@ export const removeSharedFolder = defineAction({
       .from(sharedFileFolders)
       .where(inArray(sharedFileFolders.id, inside))
       .for("update");
-    const pictured = await tx
-      .select({ id: sharedFiles.thumbnailFileId })
+    // Held too, so a file moved out keeps its picture and one being saved
+    // is seen.
+    const files = await tx
+      .select({ picture: sharedFiles.thumbnailFileId })
       .from(sharedFiles)
-      .where(
-        and(
-          inArray(sharedFiles.folderId, inside),
-          isNotNull(sharedFiles.thumbnailFileId),
-        ),
-      );
+      .where(inArray(sharedFiles.folderId, inside))
+      .for("update");
     // The files and folders inside go with it.
     await tx
       .delete(sharedFileFolders)
       .where(eq(sharedFileFolders.id, folder.id));
     await removePictures(
       tx,
-      pictured.map((p) => p.id!),
+      files.flatMap((f) => f.picture ?? []),
       actor.memberId,
     );
     return { id: folder.id, name: folder.name };
