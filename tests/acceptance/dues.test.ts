@@ -2828,3 +2828,225 @@ describe("Paid more than owed after a membership change", () => {
     expect(await duesTask(w, jordan.id)).toEqual(DONE);
   });
 });
+
+// Each action that records or changes money says what it did to the member's
+// dues task, `duesTask`: "done" when it ticked it off, "open" when it opened it
+// again, and null when nothing changed for it, so the screen can say so.
+describe("Saying what the money did to the dues task", () => {
+  /** An Active who owes $85.00 and a fee, with their dues task open. */
+  async function owing() {
+    const made = await duesAndFee();
+    expect(await duesTask(made.w, made.jordan.id)).toEqual(OPEN);
+    const who = { memberId: made.jordan.id, termId: made.w.term.id };
+    const change = (amount: string) =>
+      made.w.actions.changeDues(made.w.db, made.w.actor, {
+        ...who,
+        amount,
+        note: "Request form",
+      });
+    const edit = (paymentId: string, amount: string) =>
+      made.w.actions.editPayment(made.w.db, made.w.actor, {
+        paymentId,
+        amount,
+        paidOn: "2027-02-10",
+      });
+    const remove = (paymentId: string) =>
+      made.w.actions.removePayment(made.w.db, made.w.actor, { paymentId });
+    return { ...made, who, change, edit, remove };
+  }
+  const said = <T extends { ok: boolean }>(r: T) =>
+    (ok(r) as unknown as { data: { duesTask: unknown } }).data.duesTask;
+  const paymentIdOf = <T extends { ok: boolean }>(r: T) =>
+    (ok(r) as unknown as { data: { id: string } }).data.id;
+
+  it("Confirm recording a payment says the dues task is done only when it pays the term's dues in full", async () => {
+    const { w, jordan, feeId } = await owing();
+    expect(said(await w.pay(jordan.id, "30.00"))).toBeNull();
+    expect(said(await w.payFee(jordan.id, feeId, "40.00"))).toBeNull();
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    expect(said(await w.pay(jordan.id, "55.00"))).toBe("done");
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+  });
+
+  it("Confirm a payment toward a fee or a late fee after the dues are paid says nothing about the dues task", async () => {
+    const { w, jordan, feeId } = await owing();
+    ok(
+      await w.actions.setLateFees(w.db, w.actor, {
+        enabled: true,
+        amount: "10.00",
+        graceDays: 7,
+      }),
+    );
+    // The day after the grace period ends, when the late fee is added.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-03-27T20:00:00Z"),
+    );
+    await w.reads.addLateFees(w.db);
+    const lateFee = await w.pay(jordan.id, "10.00", "2027-03-27", {
+      kind: "late-fee",
+      termId: w.term.id,
+    });
+    expect(said(lateFee)).toBeNull();
+    expect(said(await w.pay(jordan.id, "85.00", "2027-03-27"))).toBe("done");
+    expect(
+      said(await w.payFee(jordan.id, feeId, "40.00", "2027-03-27")),
+    ).toBeNull();
+  });
+
+  it("Confirm a repeated submit of the payment that finished the dues says nothing changed the second time", async () => {
+    const { w, jordan } = await owing();
+    const id = crypto.randomUUID();
+    const pay = () =>
+      w.pay(jordan.id, "85.00", "2027-02-10", w.duesCharge, { id });
+    expect(said(await pay())).toBe("done");
+    expect(said(await pay())).toBeNull();
+  });
+
+  it("Confirm removing a payment says the dues task opened again only when it was done", async () => {
+    const { w, jordan, remove } = await owing();
+    const first = paymentIdOf(await w.pay(jordan.id, "30.00"));
+    expect(said(await remove(first))).toBeNull();
+    const full = paymentIdOf(await w.pay(jordan.id, "85.00"));
+    expect(said(await remove(full))).toBe("open");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm editing a payment says whether it ticked off the dues task, opened it again or left it as it was", async () => {
+    const { w, jordan, edit } = await owing();
+    const id = paymentIdOf(await w.pay(jordan.id, "30.00"));
+    expect(said(await edit(id, "40.00"))).toBeNull();
+    expect(said(await edit(id, "85.00"))).toBe("done");
+    expect(said(await edit(id, "85.00"))).toBeNull();
+    expect(said(await edit(id, "80.00"))).toBe("open");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm changing a member's dues to what they've paid says the dues task is done, and raising them or putting them back says it opened again", async () => {
+    const { w, jordan, who, change } = await owing();
+    const putBack = () => w.actions.putBackDues(w.db, w.actor, who);
+    ok(await w.pay(jordan.id, "30.00"));
+    expect(said(await change("45.00"))).toBeNull();
+    expect(said(await change("30.00"))).toBe("done");
+    expect(said(await change("40.00"))).toBe("open");
+    expect(said(await change("30.00"))).toBe("done");
+    expect(said(await putBack())).toBe("open");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    expect(said(await change("45.00"))).toBeNull();
+    expect(said(await putBack())).toBeNull();
+  });
+
+  it("Confirm changing dues to 0.00 with nothing paid says the dues task is done", async () => {
+    const { change } = await owing();
+    expect(said(await change("0.00"))).toBe("done");
+  });
+
+  it("Confirm removing or changing the payment of a closed dues task says nothing changed", async () => {
+    const { w, jordan, edit, remove } = await owing();
+    const id = paymentIdOf(await w.pay(jordan.id, "85.00"));
+    // The next term, where the same member is still the Treasurer: last
+    // term's role lapses when it ends.
+    const [next] = await w.db
+      .insert(w.s.terms)
+      .values({
+        name: "Fall 2027",
+        startsOn: "2027-05-15",
+        endsOn: "2027-12-15",
+      })
+      .returning();
+    const [held] = (await w.db.select().from(w.s.grants)).filter(
+      (g: { memberId: string }) => g.memberId === w.actor.memberId,
+    );
+    await w.db.insert(w.s.grants).values({
+      roleId: held.roleId,
+      termId: next.id,
+      memberId: w.actor.memberId,
+    });
+    // After the term's last day, May 14, which is later than the due date.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-05-20T20:00:00Z"),
+    );
+    expect(said(await edit(id, "80.00"))).toBeNull();
+    expect(said(await remove(id))).toBeNull();
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+  });
+});
+
+describe("The dues task on the officers' task list", () => {
+  type Row = {
+    title: string;
+    auto: boolean;
+    done: number;
+    total: number;
+  };
+
+  async function officers() {
+    const w = await world();
+    for (const name of ["tasks", "requirements"]) {
+      await w.db
+        .insert(w.s.featureSwitches)
+        .values({ name, state: "everyone" });
+    }
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const actions = await load("@root/server/actions/tasks.ts");
+    const paid = await w.member(w.actives.id);
+    await w.member(w.actives.id);
+    // Didn't save the dues, and set none of them.
+    const officer = await w.grantedOnly("create-tasks");
+    ok(await w.setDues([[w.actives.id, "85.00"]]));
+    ok(await w.pay(paid.id, "85.00"));
+    const list = async (memberId: string) =>
+      (
+        ok(
+          await actions.viewManagedTasks(
+            w.db,
+            { memberId },
+            { termId: w.term.id },
+          ),
+        ) as unknown as { data: Row[] }
+      ).data;
+    return { w, actions, officer, list };
+  }
+
+  it("Confirm everyone with Create tasks sees the term's dues task with its count, whoever saved the dues, marked as ticking itself off", async () => {
+    const { w, actions, officer, list } = await officers();
+    ok(
+      await actions.createTask(
+        w.db,
+        { memberId: officer.id },
+        {
+          title: "Sign the risk waiver",
+          termId: w.term.id,
+          dueOn: "2027-04-02",
+          audience: { accountTypeIds: [w.actives.id] },
+        },
+      ),
+    );
+    expect(await list(officer.id)).toEqual([
+      expect.objectContaining({
+        title: "Pay Spring 2027 dues",
+        auto: true,
+        done: 1,
+        total: 2,
+      }),
+      expect.objectContaining({
+        title: "Sign the risk waiver",
+        auto: false,
+      }),
+    ]);
+    const other = await w.grantedOnly("create-tasks");
+    expect((await list(other.id)).map((t) => t.title)).toEqual([
+      "Pay Spring 2027 dues",
+    ]);
+  });
+
+  it("Confirm the dues task isn't listed while the dues feature is off", async () => {
+    const { w, officer, list } = await officers();
+    expect(await list(officer.id)).toHaveLength(1);
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where((await load("drizzle-orm")).eq(w.s.featureSwitches.name, "dues"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(await list(officer.id)).toEqual([]);
+  });
+});
