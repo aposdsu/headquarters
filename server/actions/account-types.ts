@@ -49,10 +49,13 @@ const liveTypes = (db: Database) =>
 /**
  * The same, locked until the transaction ends. "no key", so work that holds
  * members' rows can still add rows that point at a type instead of
- * deadlocking with this.
+ * deadlocking with this. Deleting one asks for "update", which waits for
+ * those rows, so a type can't go while someone is being given it.
  */
-const lockTypes = (tx: Database): Promise<Row[]> =>
-  liveTypes(tx).for("no key update");
+const lockTypes = (
+  tx: Database,
+  strength: "update" | "no key update" = "no key update",
+): Promise<Row[]> => liveTypes(tx).for(strength);
 
 /** Refuses a name another account type has, or a "builds on" that makes a loop. */
 function checkFields(
@@ -238,7 +241,7 @@ export const deleteAccountType = defineAction({
   feature: FEATURE,
   lastAdminCheck: true,
   run: async ({ tx, input }) => {
-    const types = await lockTypes(tx);
+    const types = await lockTypes(tx, "update");
     const type = types.find((t) => t.id === input.id);
     if (!type) throw new NotFound("That account type");
 
