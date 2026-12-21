@@ -63,7 +63,7 @@ Slices in different areas can run side by side, since none of them adds a migrat
 
 The last step of milestone 4, in the launch check (#65), once every slice that launches has merged and no pull request with a migration is open:
 
-1. Delete `drizzle/` and generate one baseline migration from `server/db/schema.ts` against an empty database (drizzle-kit's `generate`, the equivalent of Prisma's `migrate diff --from-empty`).
+1. Delete `drizzle/` and generate one baseline migration from `server/db/schema.ts` against an empty database (drizzle-kit's `generate`, the equivalent of Prisma's `migrate diff --from-empty`). Run drizzle-kit directly here, not `pnpm db:generate`: the baseline becomes the only numbered migration, `0000`, in a new `drizzle/meta/_journal.json`. `pnpm db:check` fails a journal that differs from main's, so this pull request also has to let the check accept the new one.
 2. Add back by hand the SQL drizzle-kit doesn't generate. Today that's the `keep_testers_group` function and `groups_keep_testers` trigger from `0004_feature_switches.sql`; search every migration for `CREATE FUNCTION`, `CREATE TRIGGER`, `CREATE VIEW` and `CREATE EXTENSION` first.
 3. Prove it: a database built from the baseline and one migrated through every old migration give the same `pg_dump --schema-only`, in CI.
 4. Mark the baseline applied on production and on the development database, in one transaction each: delete the old rows from `drizzle.__drizzle_migrations` and insert the baseline's hash and time, the same "resolve as applied" step Prisma documents. Nothing runs against the tables, and no data moves.
@@ -190,7 +190,7 @@ Answered already, so not asked: whether choosing an account type includes the ty
 
 ### Tickets that need no Data and API section
 
-- **Milestone 1:** #59 PostHog check, #60 Google accounts and real email, #61 Google sign-in on the live site, #62 Google's branding check, #64 R2 in production, #115 Google's calendar-reading review: checks and submissions on the live services, no tables or actions. #409 (how migrations are numbered) is on hold until after launch: the schema pull request is one migration landed by one session, and slices add none, so nothing collides. #380, #401, #408 are bugs. #415 (landing a ready pull request within 30 minutes) is CI.
+- **Milestone 1:** #59 PostHog check, #60 Google accounts and real email, #61 Google sign-in on the live site, #62 Google's branding check, #64 R2 in production, #115 Google's calendar-reading review: checks and submissions on the live services, no tables or actions. #409 (how migrations are named and applied) is tooling: migrations from parallel pull requests land together ([decision record](../adr/0020-migrations-from-parallel-pull-requests.md)). #380, #401, #408 are bugs. #415 (landing a ready pull request within 30 minutes) is CI.
 - **Milestone 2:** #165 (Google's second review) and #383 (tests only).
 - **Milestone 3:** #143 (a script that records what Drive answers).
 - **Milestone 4:** #65 Launch check (gains the squash step in the build plan), #82 Full test import (uses `invitations.import`).

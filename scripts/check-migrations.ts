@@ -70,7 +70,7 @@ export function migrationProblems(
     schemaState(folder);
   } catch (error) {
     problems.push(
-      `${(error as Error).message} Update the branch from main, delete this branch's own migration and its snapshot, and run \`pnpm db:generate\` again.`,
+      `${(error as Error).message} Update the branch from main, delete this branch's own migration and its snapshot, and run \`pnpm db:generate\` again. Copy any SQL written by hand into the new file.`,
     );
   }
   return problems;
