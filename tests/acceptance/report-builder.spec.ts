@@ -1080,7 +1080,8 @@ test("Confirm a money report's line chart names Next due in its week and month c
   await offersForEach(page, ["Week (Next due)", "Month (Next due)"]);
   await expect(columnHeaders(page)).toHaveText(["Week (Next due)", "Owes"]);
   await expect(rowHeaders(page)).toHaveText(["Mar 15 – 21"]);
-  const drawing = main(page).getByRole("img");
+  // Named, because the drawing inside the chart is an unnamed image too.
+  const drawing = main(page).getByRole("img", { name: /^Owes by / });
   await expect(drawing).toHaveAccessibleName(/^Owes by week \(Next due\), /);
   await shot(page, testInfo, "money by week of next due");
 
@@ -1104,7 +1105,8 @@ test("Confirm a money report's line chart names Next due in its week and month c
   ).toBeVisible();
   await expect(select(page, "The line shows")).toBeVisible();
   await expect(select(page, "For each")).toHaveText("Week (Next due)");
-  await expect(drawing).toHaveCount(0);
+  // No image at all, so a chart under any name would fail this.
+  await expect(main(page).getByRole("img")).toHaveCount(0);
   await shot(page, testInfo, "no dates to chart");
 });
 
