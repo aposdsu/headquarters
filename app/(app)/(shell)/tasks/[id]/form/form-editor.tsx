@@ -373,7 +373,8 @@ function GoToSelect({
       {!last && <option value={NEXT}>{nextLabel}</option>}
       {sections.map(
         (s, i) =>
-          i !== at && (
+          // Its own section shows only once a move has made it the choice.
+          (i !== at || value === s.key) && (
             <option key={s.key} value={s.key}>
               {named(i + 1)}
               {s.title.trim() && `: ${s.title.trim()}`}
@@ -410,7 +411,11 @@ function SectionBox({
         <h2 className={cn("mr-auto", TYPE.sectionTitle)}>{heading}</h2>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="invisible" size="icon" aria-label="More">
+            <Button
+              variant="invisible"
+              size="icon"
+              aria-label={`More for section ${at + 1}`}
+            >
               <Ellipsis aria-hidden />
             </Button>
           </DropdownMenuTrigger>
