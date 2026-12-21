@@ -131,6 +131,7 @@ const STARRED: ListItem[] = [
   { type: "folder", ...FOLDERS[0]!, ...EVERYONE },
   { type: "file", ...FILES[1]!, ...EVERYONE, folderName: "Rush week" },
   { type: "file", ...FILES[2]!, starred: true },
+  { type: "folder", ...FOLDERS[1]!, starred: true, folderName: "Rush week" },
 ];
 const step = (id: string, name: string) => ({ id, slug: id, name });
 const FLYERS = {

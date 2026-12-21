@@ -158,7 +158,10 @@ export function FilesList({
   // Whether the preview was opened from this list, so closing it can go Back,
   // and which file's row or tile gets focus back.
   const openedHere = useRef(false);
-  const opener = useRef("");
+  const opener = useRef<{ slug: string; box: Element | null }>({
+    slug: "",
+    box: null,
+  });
 
   // ---- search: the address follows the field a moment after typing stops ----
   const [query, setQuery] = useState(address.q);
@@ -243,9 +246,16 @@ export function FilesList({
   }
   /** Focus goes back to the file last shown, else the one that opened the preview. */
   function focusOpener(slug: string) {
-    const find = (s: string) =>
-      document.querySelector<HTMLElement>(`[data-opener="${CSS.escape(s)}"]`);
-    (find(slug) ?? find(opener.current))?.focus();
+    // A starred file is in two boxes: focus stays in the one it was opened from.
+    const box = opener.current.box ?? list.current;
+    const find = (s: string) => {
+      const link = `[data-opener="${CSS.escape(s)}"]`;
+      return (
+        box?.querySelector<HTMLElement>(link) ??
+        document.querySelector<HTMLElement>(link)
+      );
+    };
+    (find(slug) ?? find(opener.current.slug))?.focus();
   }
   function actionDone() {
     if (
@@ -324,9 +334,9 @@ export function FilesList({
     address: { ...asked, q: typed },
     manage,
     canStarForEveryone,
-    onOpen: (slug: string) => {
+    onOpen: (slug: string, box: Element | null) => {
       openedHere.current = true;
-      opener.current = slug;
+      opener.current = { slug, box };
       takeTyped();
     },
     onAction: act,
@@ -435,6 +445,7 @@ export function FilesList({
             {...viewProps}
             items={starred}
             saysFolder
+            everyoneFirst
             view={address.view}
             desktop={desktop}
             onSort={null}

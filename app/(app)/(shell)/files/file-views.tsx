@@ -2,7 +2,12 @@
 
 import { ArrowDown, ArrowUp, CircleAlert, Folder } from "lucide-react";
 import Link from "next/link";
-import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import {
+  Fragment,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
@@ -47,7 +52,7 @@ export type Dragging = {
 } | null;
 
 export type ViewProps = {
-  /** In the order they're shown; tiles put the folders first. */
+  /** In the order they're shown; tiles put each group's folders first. */
   items: ListItem[];
   /** A folder's own page. */
   folderHref: (slug: string) => string;
@@ -59,8 +64,10 @@ export type ViewProps = {
   manage: boolean;
   /** Pressing a star asks whether it's for the member or for everyone. */
   canStarForEveryone: boolean;
-  /** A file's preview was opened from this list, from the file with this slug. */
-  onOpen: (slug: string) => void;
+  /** Tiles show what's starred for everyone as a group of its own, first. */
+  everyoneFirst?: boolean;
+  /** A file's preview was opened, from the file with this slug in this box. */
+  onOpen: (slug: string, box: Element | null) => void;
   onAction: (action: FileAction) => void;
 };
 
@@ -169,7 +176,7 @@ function OpenLink({
       onClick={(e: MouseEvent) => {
         // A new tab or window opens nothing in this one.
         if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button)) {
-          onOpen(file.slug);
+          onOpen(file.slug, e.currentTarget.closest("section"));
         }
       }}
       className={className}
@@ -590,10 +597,23 @@ const TILE_HANDLE =
   "size-6 rounded-md bg-canvas opacity-0 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100";
 
 export function Tiles(props: ViewProps) {
+  const { items, everyoneFirst } = props;
+  const groups = everyoneFirst
+    ? [
+        items.filter((item) => item.starredForEveryone),
+        items.filter((item) => !item.starredForEveryone),
+      ]
+    : [items];
   return (
     <div className="flex flex-col gap-3 p-3">
-      {foldersOf(props.items).length > 0 && <FolderTiles {...props} />}
-      {filesOf(props.items).length > 0 && <FileTiles {...props} />}
+      {groups.map((group, i) => (
+        <Fragment key={i}>
+          {foldersOf(group).length > 0 && (
+            <FolderTiles {...props} items={group} />
+          )}
+          {filesOf(group).length > 0 && <FileTiles {...props} items={group} />}
+        </Fragment>
+      ))}
     </div>
   );
 }
@@ -601,6 +621,7 @@ export function Tiles(props: ViewProps) {
 function FolderTiles({
   items,
   folderHref,
+  saysFolder,
   manage,
   canStarForEveryone,
   drag,
@@ -613,7 +634,7 @@ function FolderTiles({
           key={folder.id}
           {...dropOn(folder, drag)}
           className={cn(
-            "group/tile relative flex h-12 items-center overflow-hidden rounded-md border border-border-muted",
+            "group/tile relative overflow-hidden rounded-md border border-border-muted",
             DROP_TARGET,
             faded(folder.id, drag),
           )}
@@ -621,22 +642,28 @@ function FolderTiles({
           <Link
             href={folderHref(folder.slug)}
             prefetch={false}
-            className="flex h-full min-w-0 flex-1 items-center gap-2 pr-11 pl-3 hover:bg-control-hover"
+            className="flex h-full flex-col px-3 pb-2 hover:bg-control-hover"
           >
-            <Folder aria-hidden className="size-5 shrink-0 text-fg-muted" />
-            <span
-              className={cn(
-                "truncate text-fg-default",
-                TYPE.small,
-                "font-semibold",
+            {/* With only the name, the tile is 48px tall. */}
+            <span className="-mb-2 flex h-[46px] items-center gap-2 pr-8">
+              <Folder aria-hidden className="size-5 shrink-0 text-fg-muted" />
+              <span
+                className={cn(
+                  "truncate text-fg-default",
+                  TYPE.small,
+                  "font-semibold",
+                )}
+              >
+                {folder.name}
+              </span>
+              {manage && folder.starredForEveryone && (
+                <EveryoneStar by={folder.starredForEveryone.by} />
               )}
-            >
-              {folder.name}
             </span>
             {folder.starredForEveryone && (
-              // A phone's tile has no room for it beside the name.
-              <ForEveryone className="hidden md:inline-flex" />
+              <ForEveryone className="self-start" />
             )}
+            <InFolder item={folder} saysFolder={saysFolder} />
           </Link>
           {drag && (
             <DragHandle
@@ -645,19 +672,16 @@ function FolderTiles({
               className={cn(TILE_HANDLE, "absolute top-0 left-0")}
             />
           )}
-          {manage ? (
-            <Menu
-              item={managedFolder(folder)}
-              onAction={onAction}
-              className="absolute right-1"
-            />
-          ) : (
-            <StarButton
-              item={folder}
-              canStarForEveryone={canStarForEveryone}
-              className="absolute right-1"
-            />
-          )}
+          <span className="absolute top-0 right-1 flex h-[46px] items-center">
+            {manage ? (
+              <Menu item={managedFolder(folder)} onAction={onAction} />
+            ) : (
+              <StarButton
+                item={folder}
+                canStarForEveryone={canStarForEveryone}
+              />
+            )}
+          </span>
         </li>
       ))}
     </ul>
@@ -685,22 +709,28 @@ function FileTiles(props: ViewProps) {
               !file.unavailable && "group-hover:bg-control-hover",
             )}
           >
-            <span
-              className={cn(
-                "line-clamp-2 break-words text-fg-default",
-                TYPE.small,
-                "font-semibold",
+            <span className="flex items-start gap-1">
+              <span
+                className={cn(
+                  "line-clamp-2 min-w-0 break-words text-fg-default",
+                  TYPE.small,
+                  "font-semibold",
+                )}
+              >
+                {file.name}
+              </span>
+              {manage && file.starredForEveryone && (
+                <EveryoneStar
+                  by={file.starredForEveryone.by}
+                  className="mt-0.5"
+                />
               )}
-            >
-              {file.name}
             </span>
             <span className={cn("block text-fg-muted", TYPE.small)}>
               {file.unavailable ? (
                 <StatusLabel variant="danger">{NO_LONGER}</StatusLabel>
               ) : file.starredForEveryone ? (
-                <span className="flex items-center gap-2">
-                  <EveryoneMark item={file} manage={manage} />
-                </span>
+                <ForEveryone />
               ) : file.updatedOn ? (
                 `Updated ${file.updatedOn}`
               ) : (
