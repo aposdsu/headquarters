@@ -2969,6 +2969,36 @@ describe("Saying what the money did to the dues task", () => {
     expect(said(await remove(id))).toBeNull();
     expect(await duesTask(w, jordan.id)).toEqual(DONE);
   });
+
+  it("Confirm removing one of the payments that together paid the dues says the dues task opened again, whichever one it is", async () => {
+    const { w, jordan, remove } = await owing();
+    const first = paymentIdOf(await w.pay(jordan.id, "40.00"));
+    expect(said(await w.pay(jordan.id, "45.00"))).toBe("done");
+    expect(said(await remove(first))).toBe("open");
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
+
+  it("Confirm nothing is said about the dues task while tasks are off, and the task still follows what's paid", async () => {
+    const { w, jordan, who, change, edit, remove } = await owing();
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "tasks", state: "off" });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+
+    const paid = await w.pay(jordan.id, "85.00");
+    expect(said(paid)).toBeNull();
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    const id = paymentIdOf(paid);
+    expect(said(await edit(id, "30.00"))).toBeNull();
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    expect(said(await change("30.00"))).toBeNull();
+    expect(await duesTask(w, jordan.id)).toEqual(DONE);
+    expect(said(await w.actions.putBackDues(w.db, w.actor, who))).toBeNull();
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+    ok(await edit(id, "85.00"));
+    expect(said(await remove(id))).toBeNull();
+    expect(await duesTask(w, jordan.id)).toEqual(OPEN);
+  });
 });
 
 describe("The dues task on the officers' task list", () => {
