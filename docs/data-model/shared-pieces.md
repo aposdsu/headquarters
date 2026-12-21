@@ -26,7 +26,7 @@ The plan from here:
 
 ### B. Feature gating
 
-Only `server/features/`: `isOn` and `featureGate` (`check.ts`, `gate.ts`), `requireFeature` for pages (`page.ts`), `feature:` on `defineAction`, and `feature:` on a menu entry in `server/menu.ts`. Home blocks (#137), notification kinds and menu entries all ask `isOn`. A new feature adds its name to `server/features/list.ts`; nothing else decides whether a feature is on.
+Only `server/features/`: `isOn` and `featureGate` (`check.ts`, `gate.ts`), `requireFeature` for pages (`page.ts`), `feature:` on `defineAction`, and `feature:` on a menu entry in `server/menu-entries/`. Home blocks (#137), notification kinds and menu entries all ask `isOn`. A new feature adds its own file to `server/features/entries/` (and `pnpm lists` rebuilds the list); nothing else decides whether a feature is on.
 
 ### C. Money: three books, one balance
 
