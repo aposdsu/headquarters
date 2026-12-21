@@ -1620,12 +1620,13 @@ describe("What changing what a type builds on would change", () => {
 
   it("Confirm working out the change is refused just as saving it would be: a taken name, a loop or a type that doesn't exist", async () => {
     const w = await moving();
-    for (const [what, buildsOnId, over] of [
+    const cases: [string, string, { id?: string; name?: string }][] = [
       ["a taken name", w.to.id, { name: "To" }],
       ["a loop", w.type.id, {}],
       ["an unknown base", UNKNOWN_ID, {}],
       ["an unknown type", w.to.id, { id: UNKNOWN_ID }],
-    ] as const) {
+    ];
+    for (const [what, buildsOnId, over] of cases) {
       const read = await w.change(buildsOnId, w.actor, over);
       expect(read.ok, what).toBe(false);
       const save = await w.actions.editAccountType(w.db, w.actor, {
