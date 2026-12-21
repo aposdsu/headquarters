@@ -158,8 +158,6 @@ jobs:
     services: *postgres
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.changes.outputs.sha }}
       - uses: ./.github/actions/setup
         with:
           postgres-client: true
