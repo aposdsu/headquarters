@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
+import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
+import { money } from "@/lib/money";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import {
   dueLabel,
   chargeKey,
+  duesOverpaid,
   getAccount,
   getMoneyMember,
   historyStart,
@@ -80,12 +83,17 @@ export default async function MemberAccountPage({ params }: Props) {
     charges: payableCharges(account),
     storeOrder: others.length > 0,
   };
-  // What's left on a payment's charge, besides the payment itself.
+  const overpaid = duesOverpaid(account);
+  // What's left on a payment's charge, besides the payment itself: below zero
+  // when the charge is paid past, or no longer theirs.
   const editable = (p: Payment) => {
     const toward = p.charge;
     const on =
       toward && account.charges.find((c) => chargeKey(c) === chargeKey(toward));
-    return { ...p, leftCents: on ? on.amountCents - on.paidCents : 0 };
+    return {
+      ...p,
+      leftCents: on ? on.amountCents - on.paidCents : -p.amountCents,
+    };
   };
   // Each term's dues, as Change dues reads them.
   const dues = account.charges.flatMap((c) =>
@@ -121,10 +129,23 @@ export default async function MemberAccountPage({ params }: Props) {
       <NeedsJavaScript />
       <DetailGrid
         head={
-          <div className="flex flex-wrap gap-2">
-            {person.status && <StatusLabel>{person.status}</StatusLabel>}
-            {overdue && <StatusLabel variant="danger">Overdue</StatusLabel>}
-          </div>
+          <>
+            <div className="flex flex-wrap gap-2">
+              {person.status && <StatusLabel>{person.status}</StatusLabel>}
+              {overdue && <StatusLabel variant="danger">Overdue</StatusLabel>}
+            </div>
+            {overpaid.length > 0 && (
+              <Flash variant="attention" className="mt-3">
+                {overpaid
+                  .map(
+                    (o) =>
+                      `${person.name} has paid ${money(o.cents)} more toward ${o.name} than they owe.`,
+                  )
+                  .join(" ")}{" "}
+                Give it back outside HQ, then change their payments to match.
+              </Flash>
+            )}
+          </>
         }
         side={
           <AccountSide

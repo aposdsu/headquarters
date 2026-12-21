@@ -5,6 +5,7 @@ import { now } from "../clock.ts";
 import { deleteRefusal, memberCounts } from "../account-types.ts";
 import type { Database } from "../db/index.ts";
 import { accountTypes, featureSwitchAudience, grants } from "../db/schema.ts";
+import { followBuildsOn } from "../dues-tasks.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // Chapter settings › Account types: the kinds of member the chapter has,
@@ -149,16 +150,17 @@ export const editAccountType = defineAction({
     const self = types.find((t) => t.id === input.id);
     if (!self) throw new NotFound("That account type");
     checkFields(types, input, self);
-    const [saved] = await tx
-      .update(accountTypes)
-      .set({
-        name: input.name,
-        pluralName: input.pluralName,
-        buildsOnId: input.buildsOnId ?? null,
-      })
-      .where(eq(accountTypes.id, input.id))
-      .returning();
-    return shown(saved);
+    const buildsOnId = input.buildsOnId ?? null;
+    const save = async () => {
+      const [saved] = await tx
+        .update(accountTypes)
+        .set({ name: input.name, pluralName: input.pluralName, buildsOnId })
+        .where(eq(accountTypes.id, input.id))
+        .returning();
+      return shown(saved);
+    };
+    // Dues are inherited, so what the type builds on decides what members owe.
+    return buildsOnId === self.buildsOnId ? save() : followBuildsOn(tx, save);
   },
   audit: (_input, type) => audit("Changed an account type", type),
 });

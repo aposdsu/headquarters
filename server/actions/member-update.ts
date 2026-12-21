@@ -10,6 +10,7 @@ import {
   newLink,
 } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { lockMembers } from "../members/lock.ts";
 import {
   NoIdColumn,
   planMemberUpdate,
@@ -117,6 +118,11 @@ export const updateMembers = defineAction({
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
     const { writes } = await plan(tx, actor.memberId, input);
+    // Together and in one order, so this can't deadlock with a change to dues.
+    await lockMembers(
+      tx,
+      writes.map((w) => w.memberId),
+    );
     let links = 0;
     for (const w of writes) {
       if (Object.keys(w.columns).length) {

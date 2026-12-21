@@ -12,7 +12,9 @@ import {
   positionHolders,
   positions,
 } from "../db/schema.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { deliverSoon } from "../jobs/outbox.ts";
+import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { getTerm, termForToday } from "../terms.ts";
@@ -45,13 +47,17 @@ async function currentTerm(tx: Database) {
   return term;
 }
 
-/** Records a member's status for the current term, and the day it changed. */
+/**
+ * Records a member's status for the current term, and the day it changed, and
+ * brings their dues task in step with it.
+ */
 export async function recordStatus(
   tx: Database,
   memberId: string,
   accountTypeId: string,
 ) {
   const term = await currentTerm(tx);
+  await lockMembers(tx, [memberId]);
   const [before] = await tx
     .select({ accountTypeId: memberAccountTypes.accountTypeId })
     .from(memberAccountTypes)
@@ -89,6 +95,9 @@ export async function recordStatus(
         ],
         set: { changedOn: today },
       });
+  }
+  if (before?.accountTypeId !== accountTypeId) {
+    await followAccountTypes(tx, [memberId]);
   }
 }
 
@@ -304,6 +313,11 @@ export async function saveMemberRows(
     linked: [],
   };
   await db.transaction(async (tx) => {
+    // Together and in one order, so this can't deadlock with a change to dues.
+    await lockMembers(
+      tx,
+      rows.data.filter((r) => r.status).map((r) => r.memberId),
+    );
     for (const row of rows.data) {
       try {
         const sent = await tx.transaction((one) =>
@@ -318,8 +332,15 @@ export async function saveMemberRows(
       }
     }
   });
-  // The actions above asked for delivery before this commit, so ask again.
-  if (result.invited.length || result.linked.length) await deliverSoon();
+  // The actions above asked for delivery before this commit, so ask again. A
+  // status change can tell money officers about a member's dues.
+  if (
+    result.invited.length ||
+    result.linked.length ||
+    rows.data.some((r) => r.status)
+  ) {
+    await deliverSoon();
+  }
   return result;
 }
 
