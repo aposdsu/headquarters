@@ -4,6 +4,7 @@ import { FilesList } from "@/app/(app)/(shell)/files/files-list";
 import { parseAddress } from "@/server/shared-files/address";
 import type { SharedFolderRow } from "@/server/shared-files/folders";
 import type { FilesScreen, ScreenRow } from "@/server/shared-files/screen";
+import type { ListItem } from "@/server/shared-files/stars";
 import { UploadExamples } from "./uploads";
 
 // Test-only: the shared files list, its empty states and uploads, for the
@@ -22,6 +23,8 @@ const FILE = {
   slug: "",
   folderId: null,
   folderName: null,
+  starred: false,
+  starredForEveryone: null,
 } as const;
 
 const FILES: ScreenRow[] = [
@@ -94,6 +97,9 @@ const address = { ...parseAddress({}), view: "list" } as const;
 const icons = { ...address, view: "icons" } as const;
 const FOLDER = {
   parentId: null,
+  folderName: null,
+  starred: false,
+  starredForEveryone: null,
   allFiles: 0,
   allFolders: 0,
   addedBy: "Priya Raman",
@@ -119,6 +125,12 @@ const FOLDERS: SharedFolderRow[] = [
     folderCount: 0,
     updatedOn: null,
   },
+];
+const EVERYONE = { starredForEveryone: { by: "Priya Raman" } } as const;
+const STARRED: ListItem[] = [
+  { type: "folder", ...FOLDERS[0]!, ...EVERYONE },
+  { type: "file", ...FILES[1]!, ...EVERYONE, folderName: "Rush week" },
+  { type: "file", ...FILES[2]!, starred: true },
 ];
 const step = (id: string, name: string) => ({ id, slug: id, name });
 const FLYERS = {
@@ -230,6 +242,24 @@ export default async function SharedFilesExamplesPage() {
           screen={screen([
             { ...FILES[0]!, folderId: "rush", folderName: "Rush week" },
           ])}
+        />
+      </div>
+      <div data-testid="files-starred">
+        <FilesList
+          {...props}
+          manage={false}
+          screen={screen(FILES.slice(0, 1))}
+          starred={STARRED}
+        />
+      </div>
+      <div data-testid="files-starred-tiles">
+        <FilesList
+          {...props}
+          address={icons}
+          manage={false}
+          canStarForEveryone
+          screen={screen(WITH_PICTURES.slice(0, 1))}
+          starred={STARRED}
         />
       </div>
       <UploadExamples />

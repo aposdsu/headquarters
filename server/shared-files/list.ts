@@ -11,6 +11,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -24,11 +25,12 @@ import {
 import { narrowed, type FilesAddress } from "./address.ts";
 import { loadFolderTree, withFoldersInside } from "./folders.ts";
 import { isFileKind, type FileKind } from "./kinds.ts";
+import { everyoneStar, starredBy, type Starred } from "./starred.ts";
 
 export { folderBySlug, listSharedFolders } from "./folders.ts";
 
 /** One file as the list shows it. Dates are already worded in the chapter's time zone. */
-export type SharedFileRow = {
+export type SharedFileRow = Starred & {
   id: string;
   /** What the address names it: its slug, or its id for a file with none. */
   slug: string;
@@ -68,7 +70,11 @@ export type FilesQuery = Pick<
    * inside it. Left out, every file, whatever folder it's in.
    */
   folderId?: string | null;
+  /** Whose own stars to mark; left out, none are. */
+  memberId?: string;
 };
+
+const starrer = alias(members, "starrer");
 
 const columns = {
   id: sharedFiles.id,
@@ -91,16 +97,26 @@ const columns = {
   firstName: members.firstName,
   preferredFirstName: members.preferredFirstName,
   lastName: members.lastName,
+  everyoneAt: sharedFiles.starredForEveryoneAt,
+  starrer: {
+    firstName: starrer.firstName,
+    preferredFirstName: starrer.preferredFirstName,
+    lastName: starrer.lastName,
+  },
 };
 
-const selectRows = (db: Database) =>
+const selectRows = (db: Database, memberId?: string) =>
   db
-    .select(columns)
+    .select({
+      ...columns,
+      starred: starredBy(memberId, { fileId: sharedFiles.id }),
+    })
     .from(sharedFiles)
     .innerJoin(members, eq(members.id, sharedFiles.addedByMemberId))
+    .leftJoin(sharedFileFolders, eq(sharedFileFolders.id, sharedFiles.folderId))
     .leftJoin(
-      sharedFileFolders,
-      eq(sharedFileFolders.id, sharedFiles.folderId),
+      starrer,
+      eq(starrer.id, sharedFiles.starredForEveryoneByMemberId),
     );
 type Row = Awaited<ReturnType<typeof selectRows>>[number];
 
@@ -127,6 +143,8 @@ function toRow(r: Row, timeZone: string): SharedFileRow {
     hasPicture: r.thumbnailFileId !== null,
     folderId: r.folderId,
     folderName: r.folderName,
+    starred: r.starred,
+    starredForEveryone: everyoneStar(r),
   };
 }
 
@@ -191,9 +209,24 @@ export async function listSharedFiles(
     query.status === "opens" ? isNull(sharedFiles.unavailableAt) : undefined,
     query.status === "gone" ? isNotNull(sharedFiles.unavailableAt) : undefined,
   ];
-  const rows = await selectRows(db)
+  const rows = await selectRows(db, query.memberId)
     .where(and(...where))
     .orderBy(...order(query));
+  return rows.map((r) => toRow(r, timeZone));
+}
+
+/** The files starred for everyone or by this member. */
+export async function starredFiles(
+  db: Database,
+  memberId: string,
+): Promise<SharedFileRow[]> {
+  const { timeZone } = await getChapterSettings(db);
+  const rows = await selectRows(db, memberId).where(
+    or(
+      isNotNull(sharedFiles.starredForEveryoneAt),
+      starredBy(memberId, { fileId: sharedFiles.id }),
+    ),
+  );
   return rows.map((r) => toRow(r, timeZone));
 }
 

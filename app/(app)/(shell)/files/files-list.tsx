@@ -31,6 +31,7 @@ import {
   type View,
 } from "@/server/shared-files/address";
 import type { FilesScreen } from "@/server/shared-files/screen";
+import type { ListItem } from "@/server/shared-files/stars";
 import { Pagination, type PageSize } from "../members/pagination";
 import { useDragToMove } from "./drag-to-move";
 import { FileActionDialog, type FileAction } from "./file-actions";
@@ -43,7 +44,8 @@ import {
   type Change,
 } from "./file-filters";
 import { FilePreview } from "./file-preview";
-import { Rows, Table, Tiles } from "./file-views";
+import { saveStarForEveryone } from "./file-star";
+import { Rows, Table, Tiles, type ViewProps } from "./file-views";
 import { MoveDialog, moveTo, placesFor } from "./move-dialog";
 import { useNewVersion } from "./new-version";
 
@@ -82,6 +84,21 @@ function Empty({ title, text }: { title: string; text: string }) {
   );
 }
 
+/** The items as tiles, or as a table on desktop and rows elsewhere. */
+function Items({
+  view,
+  desktop,
+  onSort,
+  ...props
+}: ViewProps & {
+  view: View;
+  desktop: boolean;
+  onSort: ((sort: Sort) => void) | null;
+}) {
+  if (view === "icons") return <Tiles {...props} />;
+  return desktop ? <Table {...props} onSort={onSort} /> : <Rows {...props} />;
+}
+
 /** The page a list is on, or its folder's own page. */
 const pageOf = (base: string, slug?: string) =>
   slug ? `${base}/${slug}` : base;
@@ -91,6 +108,8 @@ export function FilesList({
   manage,
   address,
   screen,
+  starred = [],
+  canStarForEveryone = false,
   saveView,
 }: {
   /** The top level's page: /files or /files/manage. */
@@ -98,6 +117,9 @@ export function FilesList({
   manage: boolean;
   address: ListAddress;
   screen: FilesScreen;
+  /** What the Starred box holds; with nothing in it there's no box. */
+  starred?: ListItem[];
+  canStarForEveryone?: boolean;
   /** Keeps the member's choice of view; null where there's nothing to keep it in. */
   saveView: ((view: View) => Promise<unknown>) | null;
 }) {
@@ -124,7 +146,9 @@ export function FilesList({
   const newVersion = useNewVersion();
   function act(next: FileAction) {
     if (next.kind === "new-version") newVersion.choose(next.item);
-    else setAction(next);
+    else if (next.kind === "star-for-everyone") {
+      void saveStarForEveryone(next.item, !next.item.starredForEveryone);
+    } else setAction(next);
   }
   // The preview a member just closed hides at once, before the address catches up.
   const [dismissed, setDismissed] = useState("");
@@ -282,10 +306,15 @@ export function FilesList({
     );
   }
 
-  const viewProps = {
-    // Folders come before every file, so they're on the first page only.
-    folders: desktop && page > 1 ? [] : folders,
-    files: visible,
+  const viewProps: ViewProps = {
+    items: [
+      // Folders come before every file, so they're on the first page only.
+      ...(desktop && page > 1 ? [] : folders).map((f) => ({
+        type: "folder" as const,
+        ...f,
+      })),
+      ...visible.map((f) => ({ type: "file" as const, ...f })),
+    ],
     folderHref: (slug: string) =>
       addressHref(pageOf(base, slug), { sort: asked.sort, dir: asked.dir }),
     saysFolder: searching,
@@ -294,6 +323,7 @@ export function FilesList({
     // Opening a file keeps the search as typed, even before its pause is over.
     address: { ...asked, q: typed },
     manage,
+    canStarForEveryone,
     onOpen: (slug: string) => {
       openedHere.current = true;
       opener.current = slug;
@@ -385,6 +415,33 @@ export function FilesList({
         onClear={clearFilters}
       />
 
+      {starred.length > 0 && (
+        <section
+          aria-labelledby="starred-title"
+          className={cn(box, "mt-4 lg:mb-6")}
+        >
+          <div className="border-b border-border-default px-4 py-3">
+            <h2
+              id="starred-title"
+              className={cn("flex items-center gap-2", TYPE.sectionTitle)}
+            >
+              Starred
+              <span className={cn("font-normal text-fg-muted", TYPE.small)}>
+                {starred.length}
+              </span>
+            </h2>
+          </div>
+          <Items
+            {...viewProps}
+            items={starred}
+            saysFolder
+            view={address.view}
+            desktop={desktop}
+            onSort={null}
+          />
+        </section>
+      )}
+
       <div ref={list} aria-busy={pending} className="mt-4">
         <section aria-labelledby="files-title" className={box}>
           <div className="flex items-center justify-between gap-2 border-b border-border-default px-4 py-3">
@@ -429,12 +486,13 @@ export function FilesList({
                 {filtersOn(address) > 0 ? "Clear filters" : "Clear search"}
               </Button>
             </div>
-          ) : address.view === "icons" ? (
-            <Tiles {...viewProps} />
-          ) : desktop ? (
-            <Table {...viewProps} onSort={sortTo} />
           ) : (
-            <Rows {...viewProps} />
+            <Items
+              {...viewProps}
+              view={address.view}
+              desktop={desktop}
+              onSort={sortTo}
+            />
           )}
         </section>
 
