@@ -39,6 +39,7 @@ import {
 import {
   chartChoice,
   chartColumns,
+  periodLabel,
   type ChartChoice,
 } from "@/lib/report-chart";
 import { shortDate } from "@/lib/term-dates";
@@ -285,11 +286,13 @@ export function Builder({
       ]}
     />
   );
-  // The second line is placeholder copy, not yet worded by the designer.
+  const dateColumn = data.columns.find((c) => c.type === "date");
   const noChart = !hasNumber
     ? "Add a number column, like Hours, to see a chart."
     : plottable.dates.length === 0
-      ? "Add a date column to see a line chart."
+      ? dateColumn
+        ? `Add the ${dateColumn.label} column to see a line chart.`
+        : `${SUBJECT_LABELS[subject]} reports have no dates, so there's no line chart.`
       : null;
 
   /** Saves the definition under a name; a saved report stays where it is. */
@@ -667,7 +670,7 @@ function ChartSelects({
     : dates.flatMap((c) =>
         (["week", "month"] as const).map((by) => ({
           value: `${c.key}:${by}`,
-          label: `${c.label}, by ${by}`,
+          label: periodLabel(c, by),
         })),
       );
   const showsLabel = bar ? "Bars show" : "The line shows";
