@@ -36,11 +36,11 @@
 //   server/jobs/handlers.ts wires checkMeterAlerts() into dailyTasks and
 //   meterAlertHandlers() into handlers.
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { expectAlertLayout, readMessage } from "./mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
+import { jobWorkSource } from "./job-work-source.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -405,10 +405,7 @@ describe("Meter alerts in the daily sweep", () => {
   });
 
   it("Confirm the real daily sweep is wired to the meter alerts and their emails", () => {
-    const src = readFileSync(
-      new URL("../../server/jobs/handlers.ts", import.meta.url),
-      "utf8",
-    );
+    const src = jobWorkSource();
     expect(src).toMatch(/checkMeterAlerts\s*\(/);
     expect(src).toMatch(/meterAlertHandlers\s*\(/);
   });

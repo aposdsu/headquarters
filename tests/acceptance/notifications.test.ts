@@ -28,9 +28,9 @@
 // An email is queued only when the member has that kind's email on, and the
 // choice is checked again when it's sent.
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { jobWorkSource } from "./job-work-source.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -182,10 +182,7 @@ describe("The feature switch", () => {
     expect(entry, "a `notifications` entry in FEATURES").toBeTruthy();
     expect(entry.paths).toContain("/notifications");
 
-    const handlers = await readFile(
-      new URL("../../server/jobs/handlers.ts", import.meta.url),
-      "utf8",
-    );
+    const handlers = jobWorkSource();
     expect(handlers).toContain('"notification-email"');
     expect(handlers).toContain("deleteOldNotifications");
   });

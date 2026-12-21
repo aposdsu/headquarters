@@ -38,11 +38,11 @@
 //   server/jobs/handlers.ts wires both in: `handlers` includes
 //   databaseHoursHandlers(...) and `dailyTasks` calls checkDatabaseHours(...).
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { expectAlertLayout, readMessage } from "./mail-reading.ts";
+import { jobWorkSource } from "./job-work-source.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -381,10 +381,7 @@ describe("Database-hours alert", () => {
     );
     expect(dailyTasks.length).toBeGreaterThan(0);
     expect(Object.keys(handlers).length).toBeGreaterThan(0);
-    const src = readFileSync(
-      new URL("../../server/jobs/handlers.ts", import.meta.url),
-      "utf8",
-    );
+    const src = jobWorkSource();
     expect(src).toMatch(/checkDatabaseHours\s*\(/);
     expect(src).toMatch(/databaseHoursHandlers\s*\(/);
   });
