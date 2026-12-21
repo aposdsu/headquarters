@@ -32,7 +32,7 @@ export function isSignedOut(answer: unknown): boolean {
   );
 }
 
-/** Tells the page what a save, or a `read` that saves nothing, answered. */
+/** Tells the page what a save, or a `read` that doesn't save the form, answered. */
 export function reportAnswer(
   answer: unknown,
   { read = false }: { read?: boolean } = {},

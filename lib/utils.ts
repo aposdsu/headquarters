@@ -11,8 +11,8 @@ export function cn(...inputs: ClassValue[]) {
  * Rejects after 15 seconds, so a request a person waits on ends in the
  * failed state. When the answer is that nobody is signed in, the page asks
  * them to sign in again, unless it's a `background` request the member didn't
- * make. A `read` saves nothing, such as the check before "Are you sure?", so
- * what was typed is still unsaved after it.
+ * make. A `read` doesn't save the form, such as the check before "Are you
+ * sure?" or an image's upload, so what was typed is still unsaved after it.
  */
 export function within15s<T>(
   request: Promise<T>,

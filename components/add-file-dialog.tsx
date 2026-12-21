@@ -218,6 +218,7 @@ export function AddFileDialog({
     try {
       const link = await within15s(
         rules.start({ contentType: type, size: blob.size }),
+        { read: true },
       );
       if (!uploadsRef.current.some((r) => r.key === key)) return;
       if (!link.ok) {
@@ -238,7 +239,9 @@ export function AddFileDialog({
         (abort) => patch(key, { abort }),
       );
       if (!uploadsRef.current.some((r) => r.key === key)) return;
-      const done = sent && (await within15s(rules.finish(link.data.fileId)));
+      const done =
+        sent &&
+        (await within15s(rules.finish(link.data.fileId), { read: true }));
       if (!done || !done.ok) {
         void rules.discard(link.data.fileId).catch(() => undefined);
         return patch(key, {
