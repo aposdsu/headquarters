@@ -1,0 +1,3 @@
+# Feature switches
+
+- Feature switches: both end-to-end servers force every switch (`APP_SWITCHES`), so a real "some people" switch is only tested with Vitest and PGlite (`acceptance/feature-switch-command.test.ts`, `acceptance/testers-group.test.ts`). The "Testing" label and the "waits for a switch" text are checked on the examples page (`/test/components`, `page-title-testing`, `page-title-plain`, `waits-for-switch`) and need a saved screenshot example each. The Feature switches page (`acceptance/feature-switches-page.alone.spec.ts`) shows the stored rows, which are one set for the whole database, so a test that reads or changes them there uses `test` from `acceptance/feature-switches-page-helpers.ts` (it takes a lock and puts the rows back).

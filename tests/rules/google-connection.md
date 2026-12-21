@@ -1,0 +1,3 @@
+# Google connection
+
+- Google connection: HQ has one pair of Google accounts, so the connection tests (`acceptance/google-connection.alone.spec.ts`) share state: they take a database lock through `acceptance/google-connection-helpers.ts`, one at a time, and leave nothing connected. While one has an account broken, every admin page shows the warning banner, so a test that connects or breaks an account goes in an `.alone.spec.ts` file. The fake Google (`fake-google-server.ts`) also answers HQ's internal OAuth client (`e2e-internal-client`, passed to the app as `GOOGLE_INTERNAL_CLIENT_ID` and `GOOGLE_INTERNAL_CLIENT_SECRET` by `playwright.config.ts`).

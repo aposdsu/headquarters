@@ -1,0 +1,3 @@
+# Two step sign in
+
+- Two-step sign-in: the system admin's two-step settings are one set for the whole database, so the tests that save them (`acceptance/two-step-sign-in.alone.spec.ts`) each take the system admin login's lock (`asSystemAdmin`) and put both settings back to Off, and the kinds as they were, before it ends (`configure` in `acceptance/two-step-sign-in-helpers.ts` returns the way back). The member signs in from a second browser so the system admin stays signed in. A second sign-in in one test uses a backup code, because Better Auth refuses the same authenticator code twice in a 30-second window. Emailed codes are read from the outbox as six digits standing alone in the email's text.

@@ -1,0 +1,4 @@
+# Member filters
+
+- Member filters: a saved filter is a row in `saved_filters`, resolved on the server with `filterMembers` for the officer who saved it, never trusting what the browser sends, so a filter naming a column or profile field that officer can't see must narrow nothing; the Vitest tests (`acceptance/member-filters.test.ts`) use the officer table's own `matches` over `loadOfficerTable` as the oracle for what `filterMembers` returns.
+- Member filters, screens: the filter panel's placement is checked on the phone and desktop projects only (there is no tablet project). The switch covers parts of pages that the second server can't show on their own (it has the roster off too), so only the switched-off pages are checked end to end (`acceptance/member-filters.switches-off.spec.ts`) and the actions refusing with only `member-filters` off are checked with Vitest.

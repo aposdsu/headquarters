@@ -1,0 +1,3 @@
+# Whos done
+
+- Who's done: the tests (`acceptance/whos-done*`) make their own officer (`makeTaskOfficer`), account type, members and a task with a title of their own per test (`whos-done-helpers.ts`), because every spec shares one database. The task is made through `createTask`, then given its way of being done (`form`, `dues`) with SQL, and a member's answers and approval are written as rows, since the form builder isn't built; once it is, arrange them through its actions. The browser can't pin the clock, so a due date is three days past or four ahead, never the boundary: which side of it each state falls on is in `acceptance/whos-done.test.ts`, with the clock pinned. The file needs "Download CSVs" on top of "Create tasks".

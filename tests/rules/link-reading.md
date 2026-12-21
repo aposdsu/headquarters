@@ -1,0 +1,3 @@
+# Link reading
+
+- Link reading: the tests (`acceptance/link-reading.test.ts`, `link-previews.test.ts`, `link-previews.spec.ts`) read example pages from `acceptance/link-test-pages.ts` (Vitest starts it; `fake-link-server.ts` serves it to the e2e app servers on `LINK_PORT`, reached through `LINK_TEST_ADDRESS`). Any host ending in `.test` goes to it when `APP_TEST_PAGES=1`; every other name is still resolved and checked, and Vitest fakes DNS by mocking `node:dns/promises`. Nothing ever fetches a real site. HQ limits fetches per member (20 in 10 minutes) and caches by address, so each e2e test uses its own member and a `?t=` tag on the address.

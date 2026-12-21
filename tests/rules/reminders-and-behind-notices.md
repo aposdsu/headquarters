@@ -1,0 +1,3 @@
+# Reminders and behind notices
+
+- Reminders and behind notices: the tests (`acceptance/reminders-and-behind-notices.test.ts`) pin the clock, make events and tasks through the real actions, run a reminder job with the real `handleDeliver` and the daily work by running every `dailyTasks` entry (the global `fetch` is closed, so anything reaching outside HQ fails and is ignored), and read the result from `notifications` and `scheduled_job`. A week is Sunday to Saturday in the chapter's time zone.

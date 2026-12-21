@@ -1,0 +1,4 @@
+# Member progress
+
+- Member progress: the end-to-end tests (`acceptance/member-progress.spec.ts`) can't pin the clock, so they use amounts that read the same on any day of the term (1h of 100h is always behind, enough credit is always met) and never assert "needed by now". The exact pace rules, with a pinned clock halfway through a term, are in `acceptance/member-progress.test.ts`.
+- Member progress, year and all time: the seeded Spring 2026 shares Fall 2026's calendar year, so credit there counts as "this year"; credit for "all time" only goes in a one-day term the test adds in an earlier year and removes afterwards (`withEarlierYearTerm` in `acceptance/member-progress.spec.ts`), because other specs share the seeded terms.
