@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dropExpired,
   dropKept,
   hash,
   isSecretField,
@@ -95,8 +96,34 @@ describe("dropKept", () => {
   });
 });
 
+describe("dropExpired", () => {
+  it("drops a copy that's too old, and says when the next one will be", () => {
+    const store = storage();
+    store.setItem("hq:other", "1");
+    keepForms(store, "/settings", "alex", forms, 0);
+    expect(dropExpired(store, 1000)).toBe(KEPT_FOR_MS - 1000);
+    expect(store.length).toBe(2);
+    expect(dropExpired(store, KEPT_FOR_MS)).toBeNull();
+    expect(store.key(0)).toBe("hq:other");
+    expect(store.length).toBe(1);
+  });
+
+  it("drops one it can't read", () => {
+    const store = storage();
+    keepForms(store, "/settings", "alex", forms);
+    store.setItem(store.key(0)!, "{");
+    expect(dropExpired(store)).toBeNull();
+    expect(store.length).toBe(0);
+  });
+});
+
 describe("isSecretField", () => {
-  const field = { type: "text", autocomplete: "", name: "Name" };
+  const field = {
+    type: "text",
+    autocomplete: "",
+    name: "Name",
+    neverKept: false,
+  };
 
   it.each([
     ["a password", { type: "password" }],
@@ -105,15 +132,16 @@ describe("isSecretField", () => {
     ["a sign-in code", { autocomplete: "one-time-code" }],
     ["a card number", { autocomplete: "billing cc-number" }],
     ["a backup code", { name: "Backup code" }],
+    ["a field that says so", { neverKept: true }],
   ])("is true for %s", (_, change) => {
     expect(isSecretField({ ...field, ...change })).toBe(true);
   });
 
   it("is false for other fields, a check-in code included", () => {
     expect(isSecretField(field)).toBe(false);
-    expect(
-      isSecretField({ type: "text", autocomplete: "off", name: "Code" }),
-    ).toBe(false);
+    expect(isSecretField({ ...field, autocomplete: "off", name: "Code" })).toBe(
+      false,
+    );
   });
 });
 

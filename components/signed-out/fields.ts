@@ -178,6 +178,7 @@ function fieldsIn(scope: HTMLElement): Field[] {
       type: element.getAttribute("type") ?? "",
       autocomplete: element.getAttribute("autocomplete") ?? "",
       name: label,
+      neverKept: element.hasAttribute("data-never-kept"),
     });
     if (secret) continue;
     const nth = (seen.get(label) ?? 0) + 1;

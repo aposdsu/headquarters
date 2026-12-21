@@ -1,7 +1,7 @@
 // What a member had typed when they were signed out, kept in this tab's
 // sessionStorage while they sign in again. Other people may use the same
-// device, so a copy says whose it is, is dropped for anyone else, and lasts
-// half an hour at most.
+// device, so a copy says whose it is, is dropped for anyone else, and is
+// deleted after half an hour.
 
 export type KeptField = { name: string; value: unknown };
 
@@ -70,6 +70,25 @@ export function dropKept(store: Store, page?: string, now = Date.now()) {
   }
 }
 
+/**
+ * Drops copies that are too old. Returns how long until the next one is, in
+ * milliseconds, or null when nothing is kept.
+ */
+export function dropExpired(store: Store, now = Date.now()): number | null {
+  let next: number | null = null;
+  const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
+  for (const key of keys) {
+    if (!key?.startsWith(PREFIX)) continue;
+    const kept = parse(store.getItem(key));
+    if (kept && now < kept.until) {
+      next = Math.min(next ?? Infinity, kept.until - now);
+    } else {
+      store.removeItem(key);
+    }
+  }
+  return next;
+}
+
 function parse(text: string | null): Kept | null {
   if (!text) return null;
   try {
@@ -79,13 +98,16 @@ function parse(text: string | null): Kept | null {
   }
 }
 
-/** Whether a field may hold a password, a sign-in code or a card number. */
+/** Whether a field may hold a password, a sign-in code, a card number or another secret. */
 export function isSecretField(field: {
   type: string;
   autocomplete: string;
   name: string;
+  /** The field says so itself, with `data-never-kept`. */
+  neverKept: boolean;
 }): boolean {
   return (
+    field.neverKept ||
     field.type === "password" ||
     // A shown password is a text field, so its autocomplete and label count too.
     /password|one-time-code|(^|\s)cc-/i.test(field.autocomplete) ||

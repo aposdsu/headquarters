@@ -32,10 +32,14 @@ export function isSignedOut(answer: unknown): boolean {
   );
 }
 
-/** Tells the page what a save answered. */
-export function reportAnswer(answer: unknown) {
+/** Tells the page what a save, or a `read` that saves nothing, answered. */
+export function reportAnswer(
+  answer: unknown,
+  { read = false }: { read?: boolean } = {},
+) {
   if (isSignedOut(answer)) return reportSignedOut();
   if (
+    !read &&
     typeof answer === "object" &&
     answer !== null &&
     "ok" in answer &&

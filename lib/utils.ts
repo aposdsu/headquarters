@@ -9,13 +9,14 @@ export function cn(...inputs: ClassValue[]) {
 
 /**
  * Rejects after 15 seconds, so a request a person waits on ends in the
- * failed state (engineering-principles.md › Failure in the UI). When the
- * answer is that nobody is signed in, the page asks them to sign in again,
- * unless it's a `background` request the member didn't make.
+ * failed state. When the answer is that nobody is signed in, the page asks
+ * them to sign in again, unless it's a `background` request the member didn't
+ * make. A `read` saves nothing, such as the check before "Are you sure?", so
+ * what was typed is still unsaved after it.
  */
 export function within15s<T>(
   request: Promise<T>,
-  { background = false }: { background?: boolean } = {},
+  { background = false, read }: { background?: boolean; read?: boolean } = {},
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -24,7 +25,7 @@ export function within15s<T>(
   return Promise.race([request, late])
     .finally(() => clearTimeout(timer))
     .then((answer) => {
-      if (!background) reportAnswer(answer);
+      if (!background) reportAnswer(answer, { read });
       return answer;
     });
 }

@@ -266,7 +266,7 @@ export function AddFileDialog({
       thumbnail: null,
     };
     try {
-      const answer = await within15s(checkLink(typed));
+      const answer = await within15s(checkLink(typed), { read: true });
       if (answer.ok) result = answer.data;
     } catch {
       // Unreachable, as above.

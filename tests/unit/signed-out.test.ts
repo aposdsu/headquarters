@@ -16,6 +16,13 @@ describe("a save's answer", () => {
   });
   afterEach(() => stop());
 
+  it("isn't taken for a save when the request only read something", async () => {
+    await within15s(Promise.resolve({ ok: true }), { read: true });
+    expect(heardSaved).not.toHaveBeenCalled();
+    await within15s(Promise.resolve(signedOutAnswer), { read: true });
+    expect(signedOut).toHaveBeenCalledOnce();
+  });
+
   it("tells the page when nobody is signed in, and still reaches the form", async () => {
     expect(await within15s(Promise.resolve(signedOutAnswer))).toBe(
       signedOutAnswer,
