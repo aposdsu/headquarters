@@ -10,12 +10,14 @@ import {
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../_shell/page-frame";
 import { AnnouncementsBox } from "./announcements/home-box";
+import { SharedFilesBox } from "./files/home-box";
 import { BlockLoading } from "./home/block-loading";
 import { EventsToSignUpBox, UpcomingEventsBox } from "./home/event-blocks";
 import { HomeBlocks } from "./home/home-blocks";
 import { MyProgressBox } from "./my-progress-box";
 import { WhatIOweBox } from "./owe/home-box";
 import { SetupBox } from "./setup/home-box";
+import { MyTasksBox } from "./tasks/home-box";
 
 // A signed-in member's home. Signed out, the layout shows sign-in here instead.
 // It is the member's blocks, in their order (see home/home-blocks.tsx).
@@ -34,9 +36,11 @@ export default function Home() {
 const BLOCKS: Record<HomeBlockId, ReactNode> = {
   "my-progress": <MyProgressBox />,
   announcements: <AnnouncementsBox />,
+  "my-tasks": <MyTasksBox />,
   "what-i-owe": <WhatIOweBox />,
   "upcoming-events": <UpcomingEventsBox />,
   "events-to-sign-up": <EventsToSignUpBox />,
+  "shared-files": <SharedFilesBox />,
 };
 
 async function HomeBody() {

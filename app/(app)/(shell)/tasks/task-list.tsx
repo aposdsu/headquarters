@@ -50,6 +50,37 @@ export function TaskTabs({
   tasks: Record<TabValue, TaskRowView[]>;
 }) {
   const [tab, setTab] = useState<TabValue>("todo");
+  return (
+    <>
+      <UnderlineTabs
+        label="Tasks"
+        tabs={[
+          { value: "todo", label: "To do", count: tasks.todo.length },
+          { value: "done", label: "Done", count: tasks.done.length },
+          { value: "closed", label: "Closed", count: tasks.closed.length },
+        ]}
+        value={tab}
+        onChange={setTab}
+        className="mb-4 border-b border-border-default"
+      />
+      <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
+        <TaskItems rows={tasks[tab]} empty={EMPTY[tab]} />
+      </ul>
+    </>
+  );
+}
+
+/**
+ * A list's task rows, or its one empty row. A row's checkbox ticks the task
+ * off or reopens it.
+ */
+export function TaskItems({
+  rows,
+  empty = EMPTY.todo,
+}: {
+  rows: TaskRowView[];
+  empty?: string;
+}) {
   // A tick shows at once; the page's fresh lists replace it once it's saved.
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
 
@@ -78,51 +109,34 @@ export function TaskTabs({
     });
   }
 
-  const rows = tasks[tab];
-  return (
-    <>
-      <UnderlineTabs
-        label="Tasks"
-        tabs={[
-          { value: "todo", label: "To do", count: tasks.todo.length },
-          { value: "done", label: "Done", count: tasks.done.length },
-          { value: "closed", label: "Closed", count: tasks.closed.length },
-        ]}
-        value={tab}
-        onChange={setTab}
-        className="mb-4 border-b border-border-default"
-      />
-      <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-        {rows.length === 0 ? (
-          <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
-            {EMPTY[tab]}
-          </li>
+  if (rows.length === 0) {
+    return (
+      <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
+        {empty}
+      </li>
+    );
+  }
+  return rows.map((t) => (
+    <TaskRow
+      key={t.id}
+      task={t}
+      href={t.href}
+      lead={
+        t.auto ? (
+          <AutoLead done={t.state === "done"} />
+        ) : t.handOver ? (
+          <HandOverLead done={t.state === "done"} />
         ) : (
-          rows.map((t) => (
-            <TaskRow
-              key={t.id}
-              task={t}
-              href={t.href}
-              lead={
-                t.auto ? (
-                  <AutoLead done={t.state === "done"} />
-                ) : t.handOver ? (
-                  <HandOverLead done={t.state === "done"} />
-                ) : (
-                  <Checkbox
-                    label={t.title}
-                    checked={ticked[t.id] ?? t.state === "done"}
-                    onCheckedChange={(done) => void change(t, done)}
-                    disabled={t.state === "closed"}
-                  />
-                )
-              }
-            />
-          ))
-        )}
-      </ul>
-    </>
-  );
+          <Checkbox
+            label={t.title}
+            checked={ticked[t.id] ?? t.state === "done"}
+            onCheckedChange={(done) => void change(t, done)}
+            disabled={t.state === "closed"}
+          />
+        )
+      }
+    />
+  ));
 }
 
 /** A task done automatically: its mark, or a check once it's done. */
