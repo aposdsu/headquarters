@@ -73,7 +73,8 @@ test("Confirm Add file opens on Upload for an officer with no position account, 
 }, testInfo) => {
   const t = tag();
   await setUpUploads(t);
-  const officer = await makeOfficer(`Uploader${t}`);
+  // Not a name with "Upload" in it: phones have a button named after the officer.
+  const officer = await makeOfficer(`Filer${t}`);
   await signIn(context, officer.email);
   const dialog = await openAddFile(page);
   await expect(side(dialog, "Upload")).toBeChecked();
@@ -346,6 +347,43 @@ test("Confirm when an upload stops partway, Try again picks it up where it stopp
     .poll(async () => (await drive.uploads(`Second ${t}`))[0]?.state)
     .toBe("cancelled");
   expect(await rowNamed(`Second ${t}`)).toBeNull();
+});
+
+test("Confirm an upload that gets nowhere for 15 seconds counts as stopped, and Try again finishes it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  await setUpUploads(t);
+  const officer = await makeOfficer(`Uploader${t}`);
+  await signIn(context, officer.email);
+  const content = pdfOf(3 * MB);
+  // The page's clock, so the test can skip the wait.
+  await page.clock.install();
+  await drive.mode(t, "hold", MB);
+  const dialog = await openAddFile(page);
+  await fileInput(dialog).setInputFiles(pdfFile(`Flyer ${t}.pdf`, content));
+  await expect(uploading(dialog)).toBeVisible();
+  // The bytes are on their way, and Google doesn't say another word.
+  await expect
+    .poll(async () => (await drive.uploads(t))[0]?.puts.length)
+    .toBe(1);
+  const again = dialog.getByRole("button", { name: "Try again" });
+  await expect(again).toHaveCount(0);
+  await page.clock.fastForward(16_000);
+  await expect(dialog.getByText("The upload stopped. Try again.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await addIsOff(dialog);
+  await shot(page, testInfo, "upload-went-quiet");
+
+  await drive.mode(t, "ok");
+  await click(again);
+  await expect(uploadDone(dialog)).toBeVisible();
+  await expect(addButton(dialog)).toBeEnabled();
+  const [session, ...others] = await drive.uploads(t);
+  expect(others, "the same upload goes on").toEqual([]);
+  expect((await drive.file(session!.fileId!))!.sha256).toBe(sha256(content));
 });
 
 test("Confirm switching to Link, Cancel or closing the dialog stops an upload, running or finished, deletes its file from Drive and adds nothing", async ({

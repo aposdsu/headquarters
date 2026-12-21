@@ -20,9 +20,11 @@
 //       a Drive file HQ's files account didn't put in the upload folder is error "not-found"
 //     cancelSharedFileUpload(db, actor, { sessionUrl, driveFileId? })
 //       gives the session up, and moves the file it made, if it was finished, to Drive's trash. A
-//       session address that isn't Google's upload address is error "invalid-input", and nothing is sent to it
+//       session address that isn't Google's upload address is error "invalid-input", and nothing is sent to it.
+//       A file that is or ever was in the list is never trashed, whatever session is given up
 //     newSharedFileVersion(db, actor, { fileId, name, size, contentType })     starts a new version;
-//       `name` is the chosen file's, for its kind. Data as startSharedFileUpload's
+//       `name` is the chosen file's, for its kind. Data as startSharedFileUpload's. A file that's gone from
+//       Drive, or in its trash, is error "not-found" before any session starts; one in another folder is fine
 //     finishSharedFileVersion(db, actor, { fileId })     reads the file's new date once the bytes are in
 //       data: { status: "updated", id, name } | { status: "not-set-up" } | { status: "google-unavailable" }
 //     "not-set-up": no folder, or the files account isn't connected, lost access or is the wrong account.
@@ -742,6 +744,24 @@ describe("Cancelling an upload", () => {
     }
     expect((await w.files()).map((f) => f.id)).toEqual([listed.id]);
   });
+
+  it("Confirm cancelling the upload that added a file leaves the file in Drive after it was removed from the list", async () => {
+    const w = await world();
+    const file = await w.added();
+    expect((await w.call("removeSharedFile", { fileId: file.id })).ok).toBe(
+      true,
+    );
+    const r = await w.call("cancelSharedFileUpload", {
+      sessionUrl: file.sessionUrl,
+      driveFileId: file.driveFileId,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await drive.file(file.driveFileId)).toMatchObject({
+      trashed: false,
+      anyone: true,
+      parents: [w.folder],
+    });
+  });
 });
 
 describe("A new version of an uploaded file", () => {
@@ -864,6 +884,93 @@ describe("A new version of an uploaded file", () => {
     );
     expect(await drive.file(file.driveFileId)).toEqual(was);
     expect(await w.files()).toHaveLength(1);
+  });
+
+  const versionOf = (
+    w: Awaited<ReturnType<typeof world>>,
+    fileId: string,
+    size = 1000,
+  ) =>
+    w.call("newSharedFileVersion", {
+      fileId,
+      name: "v2.pdf",
+      size,
+      contentType: PDF,
+    });
+
+  it("Confirm a new version finishes for a file uploaded before another upload folder was chosen, and for one moved to another folder in Drive", async () => {
+    const w = await world();
+    const earlier = await w.added("Uploaded earlier");
+    const moved = await w.added("Moved in Drive");
+    await w.setSetting("sharedFileUploadFolderId", await drive.folder());
+    const { driveId } = (await drive.file(w.folder))!;
+    const elsewhere = await drive.folder({ driveId, name: "Archive" });
+    await drive.put({
+      ...(await drive.file(moved.driveFileId))!,
+      parents: [elsewhere],
+    });
+    for (const [what, file, folder] of [
+      ["uploaded to the folder before", earlier, w.folder],
+      ["moved", moved, elsewhere],
+    ] as const) {
+      const next = bytes(2000, 9);
+      const started = await versionOf(w, file.id, next.length);
+      expect(started, `${what}: ${JSON.stringify(started)}`).toMatchObject({
+        ok: true,
+        data: { status: "ready" },
+      });
+      expect((await sendTo(started.data.sessionUrl, next)).status).toBe(200);
+      const r = await w.call("finishSharedFileVersion", { fileId: file.id });
+      expect(r, `${what}: ${JSON.stringify(r)}`).toMatchObject({
+        ok: true,
+        data: { status: "updated", id: file.id },
+      });
+      const inDrive = (await drive.file(file.driveFileId))!;
+      expect(inDrive.sha256, what).toBe(sha256(next));
+      expect(inDrive.parents, "it stays where it is").toEqual([folder]);
+      const row = (await w.files()).find((f) => f.id === file.id)!;
+      expect(row.fileModifiedAt, what).toEqual(new Date(inDrive.modifiedTime));
+    }
+  });
+
+  it("Confirm a new version of a file that's in Drive's trash, or that HQ can't see there anymore, is refused before any upload starts", async () => {
+    const w = await world();
+    for (const [what, change] of [
+      ["in the trash", { trashed: true }],
+      ["gone", { hiddenFromHq: true }],
+    ] as const) {
+      const file = await w.added(`Flyer ${what}`);
+      await drive.put({ ...(await drive.file(file.driveFileId))!, ...change });
+      expect((await versionOf(w, file.id)).error, what).toBe("not-found");
+      expect(
+        (await drive.uploads(file.driveFileId)).filter((u) => u.version),
+        what,
+      ).toEqual([]);
+    }
+  });
+
+  it("Confirm giving up a new version leaves the file in Drive when it was removed from the list in the meantime, whether or not the version had finished uploading", async () => {
+    const w = await world();
+    for (const finished of [true, false]) {
+      const what = finished ? "finished" : "running";
+      const file = await w.added(`Flyer ${what}`);
+      const { sessionUrl } = (await versionOf(w, file.id)).data;
+      if (finished)
+        expect((await sendTo(sessionUrl, bytes(1000, 9))).status).toBe(200);
+      expect((await w.call("removeSharedFile", { fileId: file.id })).ok).toBe(
+        true,
+      );
+      const r = await w.call("cancelSharedFileUpload", {
+        sessionUrl,
+        driveFileId: file.driveFileId,
+      });
+      expect(r.ok, `${what}: ${JSON.stringify(r)}`).toBe(true);
+      expect(await drive.file(file.driveFileId), what).toMatchObject({
+        trashed: false,
+        anyone: true,
+        parents: [w.folder],
+      });
+    }
   });
 });
 

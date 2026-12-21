@@ -414,7 +414,8 @@ describe("Content security policy", () => {
     GOOGLE,
   ];
   // Where the browser sends a shared file's bytes: a Drive upload HQ's server started.
-  const GOOGLE_UPLOADS = "https://www.googleapis.com";
+  // Only that path, since the same host serves many other Google APIs.
+  const GOOGLE_UPLOADS = "https://www.googleapis.com/upload/drive/";
   const ALLOWED = new Set([
     "'self'",
     "'none'",
