@@ -499,6 +499,9 @@ test("Confirm a different member who signs in on the same tab sees none of what 
   await expect(page).toHaveURL(
     (url) => url.pathname === "/settings/account/email",
   );
+  // Checked where signing in lands, before a reload could clear what showed.
+  await expectNotStored(page, newEmail);
+  await expect(email).toHaveValue("");
   await page.goto("/settings/account/email");
   // The kept copy goes first, so an empty field isn't just one not filled yet.
   await expectNotStored(page, newEmail);
