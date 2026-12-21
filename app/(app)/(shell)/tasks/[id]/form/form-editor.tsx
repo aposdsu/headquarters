@@ -49,7 +49,6 @@ import {
   questionsOf,
   sectionsOf,
   withoutSection,
-  type Item,
   type QuestionDraft,
   type SectionDraft,
 } from "./draft";
