@@ -127,10 +127,12 @@ jobs:
       - uses: ./.github/actions/setup
       # Vercel's preview build runs the same check before it migrates the shared
       # development database (vercel.json).
-      - name: Migrations follow main's
+      - name: Migrations can land beside main's
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
         run: |
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-          pnpm db:check origin/main
+          git fetch --no-tags --depth=1 origin "$BASE"
+          pnpm db:check "$BASE"
       - name: Run agency.json commands
         run: |
           set -euo pipefail

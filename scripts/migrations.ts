@@ -130,7 +130,8 @@ function apply(state: Record<string, unknown>, list: Change[]) {
       node = node[key] as Record<string, unknown>;
     }
     if (value === undefined) delete node[path.at(-1)!];
-    else node[path.at(-1)!] = value;
+    // A copy, so a later change inside it doesn't also change this list.
+    else node[path.at(-1)!] = structuredClone(value);
   }
 }
 
@@ -138,11 +139,46 @@ const overlaps = (a: string[], b: string[]) =>
   a.slice(0, b.length).every((k, i) => k === b[i]) ||
   b.slice(0, a.length).every((k, i) => k === a[i]);
 
+// Whether a value in a snapshot is, or holds, a foreign key to the table (and
+// the column, when given).
+function references(value: unknown, table: string, column?: string): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const { tableTo, columnsTo } = value as {
+    tableTo?: string;
+    columnsTo?: string[];
+  };
+  if (tableTo === table && (!column || columnsTo?.includes(column)))
+    return true;
+  return Object.values(value).some((v) => references(v, table, column));
+}
+
+// The table or column that `drops` removes and `other` relies on: through a
+// foreign key to it, or an index, key or check on the column.
+function droppedInUse(drops: Change[], other: Change[]): string[] | undefined {
+  return drops.find(({ path, value }) => {
+    const [kind, key, part, column] = path;
+    if (value !== undefined || kind !== "tables") return false;
+    const table = key.slice(key.indexOf(".") + 1);
+    if (path.length === 2) return other.some((o) => references(o.value, table));
+    if (path.length !== 4 || part !== "columns") return false;
+    const named = new RegExp(`\\b${column}\\b`);
+    return other.some(
+      (o) =>
+        references(o.value, table, column) ||
+        (o.path[1] === key &&
+          o.path[2] !== "columns" &&
+          o.value !== undefined &&
+          named.test(JSON.stringify(o.value))),
+    );
+  })?.path;
+}
+
 /**
  * The schema the migrations add up to: the journal's last snapshot plus each
  * timestamped snapshot's own change, the difference from the schema it was
  * generated on (`prevIds`). Throws, naming both files, when two migrations
- * that didn't know about each other change the same part of the schema.
+ * that didn't know about each other change the same part of the schema, or one
+ * drops what the other relies on.
  * `leaves` are the snapshots no other one was generated on: the next
  * migration's `prevIds`.
  */
@@ -204,6 +240,16 @@ export function schemaState(folder: string): {
         throw new Error(
           `${other.file} and ${file} both change ${clash.path.join(" › ")}, without either knowing about the other.`,
         );
+      for (const [drops, uses] of [
+        [other, { file, delta }],
+        [{ file, delta }, other],
+      ]) {
+        const dropped = droppedInUse(drops.delta, uses.delta);
+        if (dropped)
+          throw new Error(
+            `${drops.file} drops ${dropped.join(" › ")}, which ${uses.file} relies on, without either knowing about the other.`,
+          );
+      }
     }
 
     apply(state, delta);

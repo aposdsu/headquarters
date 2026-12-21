@@ -44,7 +44,7 @@ Each new snapshot records `prevIds`: every snapshot that had no successor when i
 
 ### Catching clashes
 
-`pnpm db:check` fails, naming both files, when two migrations that didn't know about each other (neither is in the other's `prevIds` history) change the same part of the schema: the same table, column, index, constraint or other entry, or one removes something the other changes. CI runs it on the merged result in the merge queue, so the clash is caught before `main`. It also fails a changed journal, a `.sql` file that's neither in the journal nor timestamped, a migration without its snapshot, two migrations with one moment, and a snapshot that points at one that isn't there.
+`pnpm db:check` fails, naming both files, when two migrations that didn't know about each other (neither is in the other's `prevIds` history) change the same part of the schema: the same table, column, index, constraint or other entry, one removes something the other changes, or one drops a column or table the other relies on through a foreign key, index, key or check. CI runs it on the merged result in the merge queue, so the clash is caught before `main`. It also fails a changed journal, a migration of `main`'s that the branch edited, renamed or deleted (a database that ran it would never see the edit, and would run a renamed one again), a `.sql` file that's neither in the journal nor timestamped, a migration without its snapshot, two migrations with one moment, and a snapshot that points at one that isn't there.
 
 Changes the snapshots can't see, such as two data backfills of the same rows, aren't caught; they're as rare as they were with numbers and show up in review.
 

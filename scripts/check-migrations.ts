@@ -6,16 +6,19 @@
 // applies every migration it has not yet run, whatever its date
 // (scripts/migrations.ts), so migrations merged in any order all apply.
 //
-// It fails a journal that differs from main's, a .sql file that is neither in
-// the journal nor timestamped, a migration without its snapshot, two
-// migrations made in the same second, and two migrations that didn't know
-// about each other changing the same part of the schema (it names both). CI
+// It fails a journal that differs from main's, a migration of main's that was
+// edited, renamed or deleted, a .sql file that is neither in the journal nor
+// timestamped, a migration without its snapshot, two migrations made in the
+// same second, and two migrations that didn't know about each other changing
+// the same part of the schema, or one dropping what the other relies on (it
+// names both). CI
 // runs it, the merge queue too, on the merged result, so such a clash never
 // reaches main; so does Vercel's preview build, before it migrates.
 //
 // Usage: node scripts/check-migrations.ts [ref]
-// Reads main's journal at ref (default origin/main) with git. Where git can't
-// (Vercel's build has no other branches), it reads main's from GitHub instead.
+// Compares with the commit where the branch left ref (default origin/main), so
+// a branch behind main passes. Where git can't (Vercel's build has no history),
+// it compares only the journal, which it reads from GitHub.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
@@ -56,7 +59,7 @@ export function migrationProblems(
     const other = bySecond.get(second);
     if (other)
       problems.push(
-        `${other} and ${file} were made in the same second, so they share a snapshot and an id. Delete one of them and its snapshot, and run \`pnpm db:generate\` again.`,
+        `${other} and ${file} were made in the same second, so they share a snapshot and an id. Delete this branch's own one and its snapshot, and run \`pnpm db:generate\` again.`,
       );
     bySecond.set(second, file);
     if (!existsSync(join(folder, "meta", `${second}_snapshot.json`)))
@@ -74,6 +77,50 @@ export function migrationProblems(
     );
   }
   return problems;
+}
+
+// The commit where this branch left ref. A shallow checkout can't tell, so CI
+// passes a commit the checkout already contains.
+function branchPoint(ref: string): string {
+  try {
+    return execFileSync("git", ["merge-base", ref, "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return ref;
+  }
+}
+
+/** A problem for each of main's migrations or snapshots this branch changed. */
+function changedMigrations(base: string): string[] {
+  let changed: string;
+  try {
+    changed = execFileSync(
+      "git",
+      [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=MD",
+        base,
+        "--",
+        "drizzle/*.sql",
+        "drizzle/meta/*_snapshot.json",
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+  } catch {
+    if (process.env.VERCEL) return [];
+    throw new Error(`git can't compare drizzle/ with ${base}. Fetch it first.`);
+  }
+  return changed
+    .split("\n")
+    .filter(Boolean)
+    .map(
+      (file) =>
+        `${file} is on main, so a database may have run it, and this branch changes or deletes it. Restore it from main, and put the change in a new migration with \`pnpm db:generate\`.`,
+    );
 }
 
 async function mainJournal(ref: string): Promise<string> {
@@ -96,10 +143,14 @@ async function mainJournal(ref: string): Promise<string> {
 async function main() {
   // Production deploys main itself, which CI and the merge queue checked.
   if (process.env.VERCEL_ENV === "production") return;
-  const problems = migrationProblems(
-    "drizzle",
-    JSON.parse(await mainJournal(process.argv[2] ?? "origin/main")).entries,
-  );
+  const base = branchPoint(process.argv[2] ?? "origin/main");
+  const problems = [
+    ...changedMigrations(base),
+    ...migrationProblems(
+      "drizzle",
+      JSON.parse(await mainJournal(base)).entries,
+    ),
+  ];
   if (problems.length > 0) {
     for (const p of problems) console.error(p);
     process.exit(1);
