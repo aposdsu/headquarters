@@ -1,7 +1,7 @@
 // What the CI checks do before a change reaches the merge queue: which
 // end-to-end specs a pull request runs and on how many runners, what happens to
-// flaky and quarantined tests, and how component pictures are updated. No YAML
-// parser is installed as a direct dependency, so the workflow checks read text.
+// flaky and quarantined tests, where Vitest runs, and how component pictures are
+// updated. No YAML parser is installed as a direct dependency, so the workflow checks read text.
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -439,6 +439,76 @@ describe("Reporting flaky and quarantined tests", () => {
   });
 });
 
+// Runs Vitest for real on a small test in a temporary folder, with the project's
+// config and only the test folder swapped, as on a GitHub runner for `event`, or
+// on someone's own computer when there is none.
+function runVitest(event: string | undefined, body: string) {
+  const dir = tempDir();
+  const config = JSON.stringify(at("vitest.config.mts").replaceAll("\\", "/"));
+  writeFileSync(
+    path.join(dir, "vitest.config.mjs"),
+    `import base from ${config};
+export default {
+  ...base,
+  root: ${JSON.stringify(dir)},
+  test: { ...base.test, include: ["*.test.js"], globals: true },
+};\n`,
+  );
+  writeFileSync(path.join(dir, "small.test.js"), `${body}\n`);
+  const summary = path.join(dir, "summary.md");
+  writeFileSync(summary, "");
+  const env = { ...process.env };
+  delete env.GITHUB_ACTIONS;
+  delete env.GITHUB_EVENT_NAME;
+  delete env.GITHUB_STEP_SUMMARY;
+  if (event)
+    Object.assign(env, {
+      CI: "true",
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: event,
+      GITHUB_STEP_SUMMARY: summary,
+    });
+  const r = spawnSync(
+    process.execPath,
+    [
+      path.join(
+        path.dirname(require.resolve("vitest/package.json")),
+        "vitest.mjs",
+      ),
+      "run",
+      "--config",
+      path.join(dir, "vitest.config.mjs"),
+    ],
+    { cwd: ROOT, env, encoding: "utf8", timeout: 90_000 },
+  );
+  return {
+    code: r.status,
+    out: `${r.stdout ?? ""}${r.stderr ?? ""}`,
+    summary: readFileSync(summary, "utf8"),
+  };
+}
+
+describe("Retrying a failed Vitest test", () => {
+  // The count outlives an attempt, so the test passes on attempt `n`.
+  const passesOnAttempt = (n: number) =>
+    `let runs = 0;\nit("wobbles", () => { expect(++runs).toBe(${n}); });`;
+
+  it("Confirm Vitest retries a failed test once in the merge queue only, and lists it as flaky in the job summary", () => {
+    const queued = runVitest("merge_group", passesOnAttempt(2));
+    expect(queued.code, queued.out).toBe(0);
+    expect(queued.summary).toMatch(/flaky/i);
+    expect(queued.summary).toContain("wobbles");
+
+    const twice = runVitest("merge_group", passesOnAttempt(3));
+    expect(twice.code, twice.out).toBe(1);
+
+    for (const event of ["pull_request", "workflow_dispatch", undefined]) {
+      const r = runVitest(event, passesOnAttempt(2));
+      expect(r.code, `${event ?? "local"}: ${r.out}`).toBe(1);
+    }
+  }, 300_000);
+});
+
 // A workflow's text without comment lines, and its jobs' text by name.
 function workflow(name: string) {
   const text = read(`.github/workflows/${name}`).replace(/^\s*#.*\n/gm, "");
@@ -500,6 +570,65 @@ describe("The ci workflow", () => {
     }
     expect(parts.get("desktop")!.length).toBeGreaterThan(2);
     expect(parts.get("phone")!.length).toBeGreaterThan(2);
+  });
+
+  it("Confirm Vitest runs in a job of its own, split over at least two runners with every part run, on pull requests and in the merge queue", () => {
+    const { jobs } = workflow("ci.yml");
+    // The agency.json command keys a job loops over.
+    const keys = (job: string) =>
+      [...job.matchAll(/for\s+key\s+in\s+([^;\n]+)/g)].flatMap((m) =>
+        m[1].trim().split(/\s+/),
+      );
+    const running = [...jobs].filter(([, job]) => keys(job).includes("test"));
+    expect(
+      running.map(([id]) => id),
+      "one job runs the test command",
+    ).toHaveLength(1);
+    const [id, job] = running[0];
+
+    expect(id).not.toBe("quick");
+    const quick = jobs.get("quick") ?? "";
+    expect(keys(quick)).toEqual(expect.arrayContaining(["lint", "typecheck"]));
+    expect(quick).toContain("db:check");
+
+    // Neither the job nor the required check may treat one event differently.
+    expect(job.match(/^ {4}if:.*$/m)?.[0] ?? "").not.toContain("event_name");
+    expect(jobs.get("ci")).not.toMatch(new RegExp(`= ${id} \\]`));
+
+    const matrix = job.match(/^ {6}matrix:.*(\n {7,}.*)*/m)?.[0] ?? "";
+    const list = matrix.match(/\bshard:\s*\[([^\]]*)\]/)?.[1];
+    const parts = list
+      ? list.split(",").map(Number)
+      : [...matrix.matchAll(/\bshard:\s*(\d+)/g)].map((m) => Number(m[1]));
+    expect(parts.length, `${id} has at least two parts`).toBeGreaterThan(1);
+    expect([...parts].sort((a, b) => a - b)).toEqual(
+      parts.map((_, i) => i + 1),
+    );
+
+    // The total given to --shard, written out or through a variable.
+    const arg = job.match(/--shard=((?:\$\{\{[^}]*\}\}|[^\s"'])+)/)?.[1];
+    expect(arg, `${id} passes --shard to the test command`).toBeDefined();
+    const variable = arg!.match(/^\$\{?(\w+)\}?$/)?.[1];
+    const value = variable
+      ? job.match(new RegExp(`^\\s+${variable}:\\s*(.+)$`, "m"))?.[1]
+      : arg;
+    const [, part, total] =
+      value?.match(/^["']?(\$\{\{[^}]*\}\}|\d+)\/(.+?)["']?$/) ?? [];
+    expect(part, value).toMatch(/matrix\.shard\b/);
+    if (total.includes("strategy.job-total"))
+      // job-total counts every combination, so shard is the only thing varied.
+      expect(matrix).toMatch(
+        /matrix:\s*(\{\s*)?shard:\s*(\[[^\]]*\]|(\n\s+-\s*\d+)+)\s*\}?\s*$/,
+      );
+    else if (/^\d+$/.test(total)) expect(Number(total)).toBe(parts.length);
+    else {
+      const totals = [...matrix.matchAll(/\bshards:\s*\[?\s*(\d+)/g)];
+      expect(total).toMatch(/matrix\.shards\b/);
+      expect(totals.map((m) => Number(m[1]))).toEqual(
+        totals.map(() => parts.length),
+      );
+      expect(totals.length).toBeGreaterThan(0);
+    }
   });
 });
 
