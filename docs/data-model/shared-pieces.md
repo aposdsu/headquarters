@@ -40,7 +40,7 @@ Only `server/features/`: `isOn` and `featureGate` (`check.ts`, `gate.ts`), `requ
 - Budget spending is a ledger entry with a `budget_id` (#129), not a second spending table.
 - Dues payments and store orders are not copied into the ledger by themselves; #128 decided this for dues, and the store follows it.
 - HQ never records more paid than owed, so a balance is never a credit.
-- **Each payment is for one charge**: a term's dues, one fee or one late fee, never several at once and never an amount spread over a balance (Kingsley, 2026-12-17: "One transaction per due… A member pays per due, not a grouping of dues or by amount"). Several payments on one charge, paying it in parts, are fine. Payments recorded before this have no charge: `loadAccounts` spreads them oldest-first over what's left, as today, until the contract migration in [#439](data-and-api-milestone-3.md#439-record-a-payment-against-one-charge-switch-dues) splits them.
+- **Each payment is for one charge**: a term's dues, one fee or one late fee, never several at once and never an amount spread over a balance (Kingsley, 2026-12-17: "One transaction per due… A member pays per due, not a grouping of dues or by amount"). Several payments on one charge, paying it in parts, are fine. Payments recorded before this have no charge: `loadAccounts` spreads them oldest-first over what's left, as today, until the contract migration in [#439](data-and-api/milestone-3/439-record-a-payment-against-one-charge.md#439-record-a-payment-against-one-charge-switch-dues) splits them.
 
 ### D. Credit from events
 

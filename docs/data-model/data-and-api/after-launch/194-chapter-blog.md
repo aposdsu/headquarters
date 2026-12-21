@@ -1,8 +1,6 @@
-# HQ's data model: Data and API: after launch
+# HQ's data model: Data and API: #194 Chapter blog (Spring, no milestone)
 
-Part of [HQ's data model](../data-model.md).
-
-### Data and API: after launch
+Part of [HQ's data model](../../../data-model.md).
 
 #### #194 Chapter blog (Spring, no milestone)
 
