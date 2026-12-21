@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { TYPE } from "@/components/ui/type";
-import { cn } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import { readGuestAnswersFromGoogle } from "./guest-actions";
 
 /**
@@ -21,12 +21,12 @@ export function GuestAnswersRefresh({
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let gone = false;
-    readGuestAnswersFromGoogle({ eventId }).then(
+    within15s(readGuestAnswersFromGoogle({ eventId })).then(
       (result) => {
         if (!gone) setFailed(result.ok && result.data.status === "failed");
       },
       () => {
-        // HQ itself couldn't be reached, so the answers shown are old too.
+        // HQ itself couldn't be reached in time, so the answers shown are old too.
         if (!gone) setFailed(true);
       },
     );
