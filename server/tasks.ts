@@ -799,8 +799,15 @@ export async function syncDuesTasks(
   return changes;
 }
 
-/** The terms whose dues task can still be ticked off or opened again: there is one, and it hasn't closed. */
-export async function openDuesTaskTerms(db: Database): Promise<Set<string>> {
+/**
+ * The terms whose dues task can still be ticked off or opened again: there is
+ * one, and it hasn't closed. None while tasks are off for the reader.
+ */
+export async function openDuesTaskTerms(
+  db: Database,
+  access: Access,
+): Promise<Set<string>> {
+  if (!(await isOn(db, "tasks", access))) return new Set();
   const [rows, today] = await Promise.all([
     db
       .select({

@@ -63,7 +63,7 @@ export default async function MemberAccountPage({ params }: Props) {
       historyStart(db, term?.id ?? null),
       isOn(db, "roster", access),
       listUnpaidOrders(db, { memberId: access.memberId }, id),
-      openDuesTaskTerms(db),
+      openDuesTaskTerms(db, access),
     ]);
   const others = storeOrderRows(orders, {
     member: false,

@@ -45,6 +45,7 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  type Actor,
 } from "./define.ts";
 
 // Dues, recorded payments and one-off fees. The Treasurer (anyone with
@@ -302,11 +303,16 @@ export const setDues = defineAction({
  */
 async function syncDuesTask(
   tx: Database,
+  actor: Actor,
   memberId: string,
   termId: string | null,
 ): Promise<"done" | "open" | null> {
   const changes = await syncDuesTasks(tx, [memberId]);
-  return changes.find((c) => c.termId === termId)?.now ?? null;
+  const change = changes.find((c) => c.termId === termId);
+  if (!change) return null;
+  // Nobody can open the task while tasks are off, so there's nothing to say.
+  const access = await loadAccess(tx, actor.memberId);
+  return (await isOn(tx, "tasks", access)) ? change.now : null;
 }
 
 const CHARGE_ERROR = "Choose what this payment is for.";
@@ -364,6 +370,7 @@ export const recordPayment = defineAction({
     });
     const duesTask = await syncDuesTask(
       tx,
+      actor,
       who.id,
       c.kind === "dues" ? c.termId : null,
     );
@@ -391,7 +398,7 @@ export const editPayment = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [payment] = await tx
       .select({
         memberId: duesPayments.memberId,
@@ -419,7 +426,7 @@ export const editPayment = defineAction({
         note: input.note || null,
       })
       .where(eq(duesPayments.id, input.paymentId));
-    const duesTask = await syncDuesTask(tx, who.id, payment.duesTermId);
+    const duesTask = await syncDuesTask(tx, actor, who.id, payment.duesTermId);
     return { id: input.paymentId, name: who.name, duesTask };
   },
   audit: (_input, r) => ({
@@ -436,7 +443,7 @@ export const removePayment = defineAction({
   input: z.object({ paymentId: z.uuid() }),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const mine = eq(duesPayments.id, input.paymentId);
     const [payment] = await tx
       .select({
@@ -458,6 +465,7 @@ export const removePayment = defineAction({
     );
     const duesTask = await syncDuesTask(
       tx,
+      actor,
       payment.memberId,
       payment.duesTermId,
     );
@@ -735,7 +743,7 @@ export const changeDues = defineAction({
           ),
         )
         .returning({ cents: memberDues.cents });
-      const duesTask = await syncDuesTask(tx, who.id, input.termId);
+      const duesTask = await syncDuesTask(tx, actor, who.id, input.termId);
       return {
         who,
         result: removed.length ? "put-back" : "unchanged",
@@ -757,7 +765,7 @@ export const changeDues = defineAction({
         set: change,
       });
     await refuseCredit();
-    const duesTask = await syncDuesTask(tx, who.id, input.termId);
+    const duesTask = await syncDuesTask(tx, actor, who.id, input.termId);
     return { who, result: "changed", duesTask } as const;
   },
   audit: (_input, { who, result }) =>
@@ -780,7 +788,7 @@ export const putBackDues = defineAction({
   input: z.object({ memberId: z.uuid(), termId: z.uuid() }),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const who = await lockMember(tx, input.memberId);
     const [removed] = await tx
       .delete(memberDues)
@@ -792,7 +800,7 @@ export const putBackDues = defineAction({
       )
       .returning({ cents: memberDues.cents });
     if (!removed) throw new NotFound("Those changed dues");
-    const duesTask = await syncDuesTask(tx, who.id, input.termId);
+    const duesTask = await syncDuesTask(tx, actor, who.id, input.termId);
     return { ...who, duesTask };
   },
   audit: (_input, who) => ({
