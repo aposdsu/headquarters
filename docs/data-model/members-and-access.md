@@ -115,7 +115,7 @@ erDiagram
 - **profile fields** (`profile-fields.ts`, feature `roster`): `profile-fields.add`, `.edit`, `.move`, `.delete` · change-chapter-settings.
 - **timeline** (`timeline.ts`, feature `member-timeline`): `members.add-note`, `members.delete-note` · manage-the-roster.
 - **terms** (`terms.ts`, feature `chapter-setup`): `terms.create`, `terms.update`, `terms.delete` · change-chapter-settings; `terms.change-dates` · change-term-dates.
-- **account types** (`account-types.ts`, feature `chapter-setup`): `account-types.create`, `.edit`, `.move`, `.delete` · change-chapter-settings.
+- **account types** (`account-types.ts`, feature `chapter-setup`): `account-types.create`, `.edit`, `.move`, `.delete`, and the read `readBuildsOnChange` (what changing "Builds on" would change for the type's members, worked out in `server/builds-on-change.ts`) · change-chapter-settings.
 - **groups and positions** (`groups.ts`, feature `groups-and-positions`): `groups.create`, `groups.update`, `groups.rename`, `groups.delete`, `groups.create-position`, `groups.rename-position`, `groups.set-position-account`, `groups.remove-position-account`, `groups.delete-position`, `groups.assign-positions`, `groups.add-holders`, `groups.remove-holder` · manage-groups-and-positions; `groups.add-override`, `groups.remove-override` · change-permissions (feature `roles-and-grants`).
 - **roles and grants** (`roles.ts`, feature `roles-and-grants`): `roles.create`, `roles.update`, `roles.delete`, `grants.create`, `grants.remove` · change-permissions.
 - **admins** (`admins.ts`): `admins.add`, `admins.remove` · change-permissions; the same names as system actions for the system admin.

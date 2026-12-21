@@ -57,7 +57,7 @@ const NONE: Chosen = {
 };
 
 /** An audience as the targets it names, or "everyone". */
-function chosen(audience: Audience): Chosen | "everyone" {
+export function chosen(audience: Audience): Chosen | "everyone" {
   if (audience === "everyone") return "everyone";
   if (Array.isArray(audience)) {
     const ids = (k: keyof AudienceRow) => audience.flatMap((r) => r[k] ?? []);
