@@ -1,0 +1,268 @@
+// Stars for everyone and the Starred box, on screen. A star for everyone shows
+// on every member's Shared files, and "no Starred box" is only true while there
+// are none, so these run apart and take every one off before and after.
+import { signIn } from "../support/auth";
+import { checkAccessibility, expect, test } from "../support/test";
+import { click, needsDatabase, shot } from "./shell-helpers";
+import {
+  MAIN,
+  boxEntry,
+  clearStarsForEveryone,
+  entries,
+  mainBox,
+  makeMember,
+  makeOfficer,
+  notificationCount,
+  otherBrowser,
+  ownStars,
+  seedFile,
+  seedFolder,
+  seedStar,
+  seedStarForEveryone,
+  showView,
+  starButton,
+  starredBox,
+  starredForEveryoneBy,
+  tag,
+  toasts,
+} from "./shared-files-helpers";
+
+needsDatabase();
+
+test.beforeEach(async () => {
+  if (process.env.DATABASE_URL) await clearStarsForEveryone();
+});
+test.afterEach(async () => {
+  if (process.env.DATABASE_URL) await clearStarsForEveryone();
+});
+
+test("Confirm Star for everyone shows every member the star and a For everyone label, says Starred for everyone. and notifies nobody, and Unstar for everyone takes it off", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  await signIn(context, officer.email);
+  const file = await seedFile({ name: `Handbook ${t}`, addedBy: officer.id });
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  const before = await notificationCount(reader.id);
+  await page.goto("/files");
+  const star = starButton(boxEntry(mainBox(page), file.name), file.name);
+
+  await click(star);
+  await click(
+    page.getByRole("menuitem", { name: "Star for everyone", exact: true }),
+  );
+  await expect(toasts(page)).toContainText(["Starred for everyone."]);
+  await expect.poll(() => starredForEveryoneBy(file.id)).toBe(officer.id);
+  for (const box of [starredBox(page), mainBox(page)]) {
+    await expect(
+      boxEntry(box, file.name).getByText("For everyone", { exact: true }),
+    ).toBeVisible();
+  }
+  await shot(page, testInfo, "starred-for-everyone");
+  await checkAccessibility(page);
+  expect(await ownStars(officer.id)).toEqual([]);
+  expect(await notificationCount(reader.id)).toBe(before);
+
+  const theirs = await otherBrowser(context, reader.email);
+  const view = await theirs.newPage();
+  await view.goto("/files");
+  await expect(
+    boxEntry(starredBox(view), file.name).getByText("For everyone", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await theirs.close();
+
+  await click(star);
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Star for you",
+    "Unstar for everyone",
+  ]);
+  await click(
+    page.getByRole("menuitem", { name: "Unstar for everyone", exact: true }),
+  );
+  await expect(
+    toasts(page).filter({ hasText: "Unstarred for everyone." }),
+  ).toBeVisible();
+  await expect.poll(() => starredForEveryoneBy(file.id)).toBeNull();
+  await expect(starredBox(page)).toHaveCount(0);
+  await expect(
+    boxEntry(mainBox(page), file.name).getByText("For everyone"),
+  ).toHaveCount(0);
+  expect(await notificationCount(reader.id)).toBe(before);
+});
+
+test("Confirm a member without 'manage shared files' sees something starred for everyone with a plain star naming who starred it, not a button", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeOfficer(`Raman${t}`);
+  // The name HQ gives a member made with no first name of their own.
+  const who = `Starred for everyone by Pat Raman${t}`;
+  const folder = await seedFolder({
+    name: `Rush week ${t}`,
+    createdBy: officer.id,
+  });
+  const file = await seedFile({ name: `Handbook ${t}`, addedBy: officer.id });
+  await seedStarForEveryone(officer.id, { fileId: file.id });
+  await seedStarForEveryone(officer.id, { folderId: folder.id });
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+
+  for (const box of [starredBox(page), mainBox(page)]) {
+    for (const { name } of [file, folder]) {
+      const row = boxEntry(box, name);
+      await expect(
+        row.getByText("For everyone", { exact: true }),
+      ).toBeVisible();
+      await expect(row.getByRole("img", { name: who })).toBeVisible();
+      await expect(starButton(row, name)).toHaveCount(0);
+      await expect(row.getByRole("button", { name: /star/i })).toHaveCount(0);
+    }
+  }
+  await boxEntry(mainBox(page), file.name)
+    .getByRole("img", { name: who })
+    .focus();
+  await expect(page.getByRole("tooltip")).toContainText(who);
+  await shot(page, testInfo, "plain-star");
+  await checkAccessibility(page);
+
+  await showView(page, "icons");
+  const tile = boxEntry(mainBox(page), file.name, "icons");
+  await expect(tile.getByText("For everyone", { exact: true })).toBeVisible();
+  await expect(tile.getByRole("img", { name: who })).toBeVisible();
+  await expect(starButton(tile, file.name)).toHaveCount(0);
+  await checkAccessibility(page);
+});
+
+test("Confirm the Starred box opens Shared files with what's starred for everyone first and then the member's own, each with the folder it's in, and there's no box with nothing starred", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  await signIn(context, reader.email);
+  const made = { createdBy: officer.id };
+  const rush = await seedFolder({ ...made, name: `Rush week ${t}` });
+  // Named so that it comes first in its group by name.
+  const alumni = await seedFolder({
+    ...made,
+    name: `Alumni ${t}`,
+    parentId: rush.id,
+  });
+  // Added in the reverse of their names' order, so the list's own sort can't pass.
+  const seeded = async (word: string, day: number, folderId?: string) =>
+    seedFile({
+      name: `${word} ${t}`,
+      addedBy: officer.id,
+      addedAt: new Date(Date.UTC(2026, 0, day, 20)),
+      ...(folderId ? { folderId } : {}),
+    });
+  const budget = await seeded("Budget", 1, rush.id);
+  const zebra = await seeded("Zebra", 5);
+  const agenda = await seeded("Agenda", 2);
+  const yearbook = await seeded("Yearbook", 3, rush.id);
+
+  await page.goto("/files");
+  await expect(entries(page, zebra.name)).toHaveCount(1);
+  await expect(starredBox(page)).toHaveCount(0);
+
+  await seedStarForEveryone(officer.id, { folderId: alumni.id });
+  await seedStarForEveryone(officer.id, { fileId: budget.id });
+  await seedStarForEveryone(officer.id, { fileId: zebra.id });
+  await seedStar(reader.id, { fileId: agenda.id });
+  await seedStar(reader.id, { fileId: yearbook.id });
+  // Starred both ways: listed once, with what's for everyone.
+  await seedStar(reader.id, { fileId: zebra.id });
+  await page.reload();
+
+  const box = starredBox(page);
+  await expect(
+    box.getByRole("heading", { name: /^Starred\s*5$/ }),
+  ).toBeVisible();
+  const rows = boxEntry(box, t);
+  await expect(rows).toHaveCount(5);
+  const texts = await rows.allInnerTexts();
+  for (const [i, item] of [alumni, budget, zebra, agenda, yearbook].entries()) {
+    expect(texts[i]).toContain(item.name);
+  }
+  await expect(boxEntry(box, alumni.name)).toContainText(`In ${rush.name}`);
+  await expect(boxEntry(box, budget.name)).toContainText(`In ${rush.name}`);
+  await expect(boxEntry(box, yearbook.name)).toContainText(`In ${rush.name}`);
+  await expect(boxEntry(box, zebra.name)).not.toContainText(`In ${rush.name}`);
+  // Above the main box.
+  const starredAt = (await box.boundingBox())!;
+  const filesAt = (await mainBox(page).boundingBox())!;
+  expect(starredAt.y + starredAt.height).toBeLessThanOrEqual(filesAt.y);
+  // What's starred still shows where it lives.
+  await expect(boxEntry(mainBox(page), zebra.name)).toHaveCount(1);
+  await shot(page, testInfo, "starred-box");
+  await checkAccessibility(page);
+
+  await showView(page, "icons");
+  await expect(boxEntry(starredBox(page), t, "icons")).toHaveCount(5);
+  await checkAccessibility(page);
+
+  // Only at the top level.
+  await page.goto(`/files/${rush.slug}`);
+  await expect(mainBox(page).getByText(budget.name)).toBeVisible();
+  await expect(starredBox(page)).toHaveCount(0);
+});
+
+test("Confirm Manage shared files has no Starred box or personal stars, keeps the For everyone label, and stars and unstars for everyone from the More menu", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  await signIn(context, officer.email);
+  const file = await seedFile({ name: `Handbook ${t}`, addedBy: officer.id });
+  const folder = await seedFolder({
+    name: `Rush week ${t}`,
+    createdBy: officer.id,
+  });
+  await seedStar(officer.id, { fileId: file.id });
+  await page.goto("/files/manage");
+  await expect(entries(page, file.name)).toHaveCount(1);
+  await expect(starredBox(page)).toHaveCount(0);
+  await expect(MAIN(page).getByRole("button", { name: /^Star / })).toHaveCount(
+    0,
+  );
+
+  const fromMenu = async (name: string, item: string) => {
+    await click(
+      entries(page, name).getByRole("button", {
+        name: `More for ${name}`,
+        exact: true,
+      }),
+    );
+    await click(page.getByRole("menuitem", { name: item, exact: true }));
+  };
+  const label = (name: string) =>
+    entries(page, name).getByText("For everyone", { exact: true });
+
+  await fromMenu(file.name, "Star for everyone");
+  await expect(toasts(page)).toContainText(["Starred for everyone."]);
+  await expect(label(file.name)).toBeVisible();
+  await expect.poll(() => starredForEveryoneBy(file.id)).toBe(officer.id);
+  await fromMenu(folder.name, "Star for everyone");
+  await expect(label(folder.name)).toBeVisible();
+  await expect(starredBox(page)).toHaveCount(0);
+  await expect(entries(page, t)).toHaveCount(2);
+  await shot(page, testInfo, "manage-starred");
+  await checkAccessibility(page);
+
+  await fromMenu(file.name, "Unstar for everyone");
+  await expect(
+    toasts(page).filter({ hasText: "Unstarred for everyone." }),
+  ).toBeVisible();
+  await expect(label(file.name)).toHaveCount(0);
+  await expect.poll(() => starredForEveryoneBy(file.id)).toBeNull();
+  // The officer's own star was never touched.
+  expect(await ownStars(officer.id)).toEqual([file.id]);
+});

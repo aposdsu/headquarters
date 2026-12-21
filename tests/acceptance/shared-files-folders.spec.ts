@@ -595,6 +595,7 @@ test("Confirm Rename… renames a folder and Remove folder… takes it and every
   await expect(page.getByRole("menuitem")).toHaveText([
     `Move to${ELLIPSIS}`,
     `Rename${ELLIPSIS}`,
+    "Star for everyone",
     `Remove folder${ELLIPSIS}`,
   ]);
   await click(page.getByRole("menuitem", { name: `Rename${ELLIPSIS}` }));

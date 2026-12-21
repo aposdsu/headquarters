@@ -1,0 +1,156 @@
+// A member's own stars in Shared files, on screen. Stars for everyone show to
+// every member, so those are in shared-files-stars.alone.spec.ts; the rules the
+// actions and queries keep are in shared-files-stars.test.ts.
+//
+// What these tests expect on the screen beyond what shared-files-helpers.ts says:
+// for someone with "manage shared files" a star button opens a menu (a sheet on
+// phones) of menu items "Star for you" and "Star for everyone", "Unstar for ..."
+// for what's on.
+import { signIn } from "../support/auth";
+import { checkAccessibility, expect, test } from "../support/test";
+import { click, needsDatabase, shot } from "./shell-helpers";
+import {
+  boxEntry,
+  mainBox,
+  makeMember,
+  makeOfficer,
+  otherBrowser,
+  ownStars,
+  seedFile,
+  seedFolder,
+  showView,
+  starButton,
+  starredBox,
+  starredForEveryoneBy,
+  tag,
+  toasts,
+} from "./shared-files-helpers";
+
+needsDatabase();
+
+test("Confirm a member's star on a file and on a folder turns on at once with no toast, stays after a reload, shows to nobody else and turns off again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const adder = await makeMember({ lastName: `Adder${t}` });
+  const folder = await seedFolder({
+    name: `Rush week ${t}`,
+    createdBy: adder.id,
+  });
+  const file = await seedFile({
+    name: `Rush week schedule ${t}`,
+    addedBy: adder.id,
+  });
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  const other = await makeMember({ lastName: `Other${t}`, signIn: true });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+
+  const fileStar = starButton(boxEntry(mainBox(page), file.name), file.name);
+  const folderStar = starButton(
+    boxEntry(mainBox(page), folder.name),
+    folder.name,
+  );
+  await expect(fileStar).toHaveAttribute("aria-pressed", "false");
+  await expect(folderStar).toHaveAttribute("aria-pressed", "false");
+
+  // The star shows as on while the change is still on its way.
+  let send!: () => void;
+  const held = new Promise<void>((resolve) => (send = resolve));
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.fallback();
+  });
+  try {
+    await click(fileStar);
+    await expect(fileStar).toHaveAttribute("aria-pressed", "true");
+    expect(await ownStars(reader.id)).toEqual([]);
+  } finally {
+    send();
+  }
+  await expect.poll(() => ownStars(reader.id)).toEqual([file.id]);
+  // No menu for someone who can only star for themself.
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+  await click(folderStar);
+  await expect(folderStar).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => ownStars(reader.id))
+    .toEqual([file.id, folder.id].sort());
+  await expect(toasts(page)).toHaveCount(0);
+
+  await page.reload();
+  await expect(fileStar).toHaveAttribute("aria-pressed", "true");
+  await expect(folderStar).toHaveAttribute("aria-pressed", "true");
+  await fileStar.focus();
+  await expect(page.getByRole("tooltip")).toContainText("Starred by you");
+  await expect(
+    boxEntry(starredBox(page), file.name).getByText("For everyone"),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "starred-by-me");
+  await checkAccessibility(page);
+
+  const theirs = await otherBrowser(context, other.email);
+  const view = await theirs.newPage();
+  await view.goto("/files");
+  await expect(
+    starButton(boxEntry(mainBox(view), file.name), file.name),
+  ).toHaveAttribute("aria-pressed", "false");
+  await expect(starredBox(view).getByText(t)).toHaveCount(0);
+  await theirs.close();
+
+  await click(fileStar);
+  await expect(fileStar).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => ownStars(reader.id)).toEqual([folder.id]);
+  await expect(toasts(page)).toHaveCount(0);
+  await page.reload();
+  await expect(fileStar).toHaveAttribute("aria-pressed", "false");
+
+  // Large icons tiles have the same button.
+  await showView(page, "icons");
+  const tileStar = starButton(
+    boxEntry(mainBox(page), file.name, "icons"),
+    file.name,
+  );
+  await click(tileStar);
+  await expect(tileStar).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => ownStars(reader.id))
+    .toEqual([file.id, folder.id].sort());
+  await shot(page, testInfo, "starred-tiles");
+  await checkAccessibility(page);
+});
+
+test("Confirm for someone with 'manage shared files' the star opens a menu with Star for you and Star for everyone, and Star for you stars it for them alone", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  await signIn(context, officer.email);
+  const file = await seedFile({ name: `Handbook ${t}`, addedBy: officer.id });
+  await page.goto("/files");
+  const star = starButton(boxEntry(mainBox(page), file.name), file.name);
+  const items = page.getByRole("menuitem");
+  await click(star);
+  await expect(items).toHaveText(["Star for you", "Star for everyone"]);
+  await shot(page, testInfo, "star-menu");
+  await checkAccessibility(page);
+  // Opening the menu stars nothing.
+  expect(await ownStars(officer.id)).toEqual([]);
+  await click(
+    page.getByRole("menuitem", { name: "Star for you", exact: true }),
+  );
+  await expect.poll(() => ownStars(officer.id)).toEqual([file.id]);
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await expect(toasts(page)).toHaveCount(0);
+  expect(await starredForEveryoneBy(file.id)).toBeNull();
+
+  await click(star);
+  await expect(items).toHaveText(["Unstar for you", "Star for everyone"]);
+  await click(
+    page.getByRole("menuitem", { name: "Unstar for you", exact: true }),
+  );
+  await expect.poll(() => ownStars(officer.id)).toEqual([]);
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+});

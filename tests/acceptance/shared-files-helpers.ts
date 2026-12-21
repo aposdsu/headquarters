@@ -44,7 +44,7 @@
 //   longer opens begins with "Open in Google Drive" or "Open link".
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   grants,
@@ -53,6 +53,7 @@ import {
   rolePermissions,
   roles,
   sharedFileFolders,
+  sharedFileStars,
   sharedFiles,
 } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
@@ -919,4 +920,110 @@ export async function addByLink(page: Page, link: string, name: string) {
     page.getByText(`Added ${name}. Members were notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
+}
+
+// ---- stars -----------------------------------------------------------------------
+// Expected on screen: the list's two boxes are regions named by their headings,
+// "Starred" (only on /files, only with something starred) and "Files" (or "In this
+// folder"), each followed by its counter. A starred item shows in both. A star
+// button is named "Star <name>" whether on or off, and says which with
+// aria-pressed. For a member without the permission, the star of something starred
+// for everyone is an image named "Starred for everyone by <who>" that takes focus,
+// which shows the same words as a tooltip.
+//
+// A star for everyone shows to every member, so a test that makes one goes in an
+// .alone spec and takes it off after (clearStarsForEveryone).
+
+export const starredBox = (page: Page) =>
+  MAIN(page).getByRole("region", { name: /^Starred/ });
+
+export const mainBox = (page: Page) =>
+  MAIN(page).getByRole("region", { name: /^(Files|In this folder)/ });
+
+/** A file's or folder's row (or tile) inside one of the two boxes. */
+export const boxEntry = (
+  box: Locator,
+  text: string | RegExp,
+  view: View = "list",
+) =>
+  box
+    .getByRole(view === "icons" || isPhone(box.page()) ? "listitem" : "row")
+    .filter({ hasText: text });
+
+export const starButton = (scope: Page | Locator, name: string) =>
+  scope.getByRole("button", { name: `Star ${name}`, exact: true });
+
+/** The toasts showing now. */
+export const toasts = (page: Page) =>
+  page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
+
+/** The ids of the files and folders the member has starred for themself. */
+export async function ownStars(memberId: string) {
+  const rows = await getDb()
+    .select({
+      fileId: sharedFileStars.fileId,
+      folderId: sharedFileStars.folderId,
+    })
+    .from(sharedFileStars)
+    .where(eq(sharedFileStars.memberId, memberId));
+  return rows.map((r) => (r.fileId ?? r.folderId)!).sort();
+}
+
+/** Puts a member's own star straight into the table. */
+export async function seedStar(
+  memberId: string,
+  item: { fileId: string } | { folderId: string },
+) {
+  await getDb()
+    .insert(sharedFileStars)
+    .values({ memberId, ...item });
+}
+
+/** Stars a file or folder for everyone, straight in the table. */
+export async function seedStarForEveryone(
+  byMemberId: string,
+  item: { fileId: string } | { folderId: string },
+) {
+  const values = {
+    starredForEveryoneByMemberId: byMemberId,
+    starredForEveryoneAt: new Date(),
+  };
+  if ("fileId" in item)
+    await getDb()
+      .update(sharedFiles)
+      .set(values)
+      .where(eq(sharedFiles.id, item.fileId));
+  else
+    await getDb()
+      .update(sharedFileFolders)
+      .set(values)
+      .where(eq(sharedFileFolders.id, item.folderId));
+}
+
+/** Who starred the file for everyone; null when nobody has. */
+export async function starredForEveryoneBy(fileId: string) {
+  const [row] = await getDb()
+    .select({
+      by: sharedFiles.starredForEveryoneByMemberId,
+      at: sharedFiles.starredForEveryoneAt,
+    })
+    .from(sharedFiles)
+    .where(eq(sharedFiles.id, fileId));
+  return row?.at ? row.by : null;
+}
+
+/** Takes off every star for everyone there is. Only for .alone specs. */
+export async function clearStarsForEveryone() {
+  const off = {
+    starredForEveryoneByMemberId: null,
+    starredForEveryoneAt: null,
+  };
+  await getDb()
+    .update(sharedFiles)
+    .set(off)
+    .where(isNotNull(sharedFiles.starredForEveryoneAt));
+  await getDb()
+    .update(sharedFileFolders)
+    .set(off)
+    .where(isNotNull(sharedFileFolders.starredForEveryoneAt));
 }
