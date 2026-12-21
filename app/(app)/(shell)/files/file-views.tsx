@@ -727,10 +727,13 @@ function FileTiles(props: ViewProps) {
               )}
             </span>
             <span className={cn("block text-fg-muted", TYPE.small)}>
-              {file.unavailable ? (
-                <StatusLabel variant="danger">{NO_LONGER}</StatusLabel>
-              ) : file.starredForEveryone ? (
-                <ForEveryone />
+              {file.unavailable || file.starredForEveryone ? (
+                <span className="flex flex-wrap gap-1">
+                  {file.unavailable && (
+                    <StatusLabel variant="danger">{NO_LONGER}</StatusLabel>
+                  )}
+                  {file.starredForEveryone && <ForEveryone />}
+                </span>
               ) : file.updatedOn ? (
                 `Updated ${file.updatedOn}`
               ) : (
