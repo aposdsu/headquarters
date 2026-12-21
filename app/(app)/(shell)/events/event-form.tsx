@@ -1,6 +1,5 @@
 "use client";
 
-// Trial: shows that a change in this folder runs its specs. Removed before review.
 import { addDays, format, parse as parseDate } from "date-fns";
 import { CircleAlert, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
