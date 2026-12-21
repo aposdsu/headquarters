@@ -6,6 +6,7 @@
 // for someone with "manage shared files" a star button opens a menu (a sheet on
 // phones) of menu items "Star for you" and "Star for everyone", "Unstar for ..."
 // for what's on.
+import type { Locator } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { click, needsDatabase, shot } from "./shell-helpers";
@@ -18,6 +19,7 @@ import {
   ownStars,
   seedFile,
   seedFolder,
+  seedStar,
   showView,
   starButton,
   starredBox,
@@ -153,4 +155,29 @@ test("Confirm for someone with 'manage shared files' the star opens a menu with 
   );
   await expect.poll(() => ownStars(officer.id)).toEqual([]);
   await expect(star).toHaveAttribute("aria-pressed", "false");
+});
+
+test("Confirm closing the preview of a file that is in both the Starred box and the main list puts focus back on the link it was opened from", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const adder = await makeMember({ lastName: `Adder${t}` });
+  const file = await seedFile({ name: `Handbook ${t}`, addedBy: adder.id });
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  await seedStar(reader.id, { fileId: file.id });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+
+  const name = new RegExp(`${file.name}.*opens a preview`);
+  const linkIn = (box: Locator) =>
+    box.getByRole("link", { name }).or(box.getByRole("button", { name }));
+  const preview = page.getByRole("dialog").filter({ hasText: file.name });
+  for (const box of [mainBox(page), starredBox(page)]) {
+    await click(linkIn(box));
+    await expect(preview).toBeVisible();
+    await click(preview.getByRole("button", { name: "Close", exact: true }));
+    await expect(preview).toBeHidden();
+    await expect(linkIn(box)).toBeFocused();
+  }
 });

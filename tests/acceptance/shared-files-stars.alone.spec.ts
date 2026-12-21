@@ -136,6 +136,17 @@ test("Confirm a member without 'manage shared files' sees something starred for 
   await expect(tile.getByText("For everyone", { exact: true })).toBeVisible();
   await expect(tile.getByRole("img", { name: who })).toBeVisible();
   await expect(starButton(tile, file.name)).toHaveCount(0);
+  // A folder's compact tile says so too, at phone width as well: a filled star
+  // alone would read as the member's own.
+  for (const box of [starredBox(page), mainBox(page)]) {
+    const folderTile = boxEntry(box, folder.name, "icons");
+    await expect(
+      folderTile.getByText("For everyone", { exact: true }),
+    ).toBeVisible();
+    await expect(folderTile.getByRole("img", { name: who })).toBeVisible();
+    await expect(starButton(folderTile, folder.name)).toHaveCount(0);
+  }
+  await shot(page, testInfo, "plain-star-tiles");
   await checkAccessibility(page);
 });
 
@@ -214,6 +225,55 @@ test("Confirm the Starred box opens Shared files with what's starred for everyon
   await expect(starredBox(page)).toHaveCount(0);
 });
 
+test("Confirm in Large icons the Starred box shows everything starred for everyone before the member's own, folders before files in each, and a folder inside another says which", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  await signIn(context, reader.email);
+  const made = { createdBy: officer.id };
+  const rush = await seedFolder({ ...made, name: `Rush week ${t}` });
+  // Each folder's name sorts after its group's file, so names alone would put
+  // the file first.
+  const theirs = await seedFolder({
+    ...made,
+    name: `Xylophone ${t}`,
+    parentId: rush.id,
+  });
+  const mine = await seedFolder({
+    ...made,
+    name: `Yardwork ${t}`,
+    parentId: rush.id,
+  });
+  const forAll = await seedFile({ name: `Budget ${t}`, addedBy: officer.id });
+  const own = await seedFile({ name: `Agenda ${t}`, addedBy: officer.id });
+  await seedStarForEveryone(officer.id, { folderId: theirs.id });
+  await seedStarForEveryone(officer.id, { fileId: forAll.id });
+  await seedStar(reader.id, { folderId: mine.id });
+  await seedStar(reader.id, { fileId: own.id });
+
+  await page.goto("/files");
+  await showView(page, "icons");
+  const tiles = boxEntry(starredBox(page), t, "icons");
+  await expect(tiles).toHaveCount(4);
+  const texts = await tiles.allInnerTexts();
+  for (const [i, item] of [theirs, forAll, mine, own].entries()) {
+    expect(texts[i]).toContain(item.name);
+  }
+  for (const folder of [theirs, mine]) {
+    await expect(
+      boxEntry(starredBox(page), folder.name, "icons").getByText(
+        `In ${rush.name}`,
+        { exact: true },
+      ),
+    ).toBeVisible();
+  }
+  await shot(page, testInfo, "starred-tiles-order");
+  await checkAccessibility(page);
+});
+
 test("Confirm Manage shared files has no Starred box or personal stars, keeps the For everyone label, and stars and unstars for everyone from the More menu", async ({
   context,
   page,
@@ -256,6 +316,22 @@ test("Confirm Manage shared files has no Starred box or personal stars, keeps th
   await expect(entries(page, t)).toHaveCount(2);
   await shot(page, testInfo, "manage-starred");
   await checkAccessibility(page);
+
+  // A folder's tile has "…" in the star button's place, so the filled star and
+  // the label are what mark it, at phone width too.
+  await showView(page, "icons");
+  const folderTile = entries(page, folder.name, "icons");
+  await expect(
+    folderTile.getByText("For everyone", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    folderTile.getByRole("img", {
+      name: `Starred for everyone by Pat Officer${t}`,
+    }),
+  ).toBeVisible();
+  await shot(page, testInfo, "manage-starred-tiles");
+  await checkAccessibility(page);
+  await showView(page, "list");
 
   await fromMenu(file.name, "Unstar for everyone");
   await expect(
