@@ -25,7 +25,12 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { durationInWords, formatDuration } from "@/lib/duration";
-import { ANSWER_WORDS, guestInitials, guestNameShown } from "@/lib/guests";
+import {
+  ANSWER_WORDS,
+  guestAnswersAreFresh,
+  guestInitials,
+  guestNameShown,
+} from "@/lib/guests";
 import { checkInWindow } from "@/lib/check-in-times";
 import { linkHref } from "@/lib/locations";
 import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
@@ -97,6 +102,7 @@ import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
 import { MoreActions } from "../event-lifecycle";
 import { CopyContacts } from "./copy-contacts";
+import { GuestAnswersRefresh } from "./guest-answers";
 import { GuestMenu } from "./guest-menu";
 import {
   AddToCalendarMenu,
@@ -605,6 +611,20 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             editable={manages}
             contacts={contacts}
             guests={guests}
+            answers={
+              guests.some((g) => g.email) &&
+              !event.cancelled &&
+              !event.closedAt &&
+              !guestAnswersAreFresh(event.guestAnswersReadAt, loadedAt) && (
+                <GuestAnswersRefresh
+                  eventId={event.id}
+                  readAt={
+                    event.guestAnswersReadAt &&
+                    time(event.guestAnswersReadAt, "h:mm a EEE, MMM d")
+                  }
+                />
+              )
+            }
             addable={changeable ? addable : null}
           />
           <FilesSection
@@ -981,9 +1001,12 @@ function SignUpList({
   editable,
   contacts,
   guests,
+  answers,
   addable,
 }: {
   guests: Guest[];
+  /** Reads old answers again from Google, shown under the guests. */
+  answers: ReactNode;
   /** Who can be added, for someone changing the list; null for everyone else. */
   addable: PickableMember[] | null;
   event: EventDetail;
@@ -1031,6 +1054,7 @@ function SignUpList({
         {guests.map((g) => (
           <GuestRow key={g.id} guest={g} organiser={editable} />
         ))}
+        {answers}
         {event.signUps.length === 0 && guests.length === 0 && (
           <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
             No one has signed up yet.

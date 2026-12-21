@@ -1,0 +1,52 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
+import { readGuestAnswersFromGoogle } from "./guest-actions";
+
+/**
+ * Asks HQ to read guests' answers from Google once the event page shows, so
+ * the page never waits on Google. The list updates if an answer changed; if
+ * Google can't be reached, a line says when the ones shown were read.
+ */
+export function GuestAnswersRefresh({
+  eventId,
+  readAt,
+}: {
+  eventId: string;
+  /** When the answers shown were read, in words; null if they never were. */
+  readAt: string | null;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    readGuestAnswersFromGoogle({ eventId }).then(
+      (result) => {
+        if (!gone) setFailed(result.ok && result.data.status === "failed");
+      },
+      () => {
+        // HQ itself couldn't be reached, so the answers shown are old too.
+        if (!gone) setFailed(true);
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, [eventId]);
+  if (!failed) return null;
+  // Placeholder copy, not yet worded by the designer.
+  return (
+    <li
+      role="status"
+      className={cn(
+        "border-t border-border-muted px-4 py-3 text-fg-muted",
+        TYPE.small,
+      )}
+    >
+      {readAt
+        ? `Couldn't check Google. Guests' answers were last read ${readAt}.`
+        : "Couldn't check Google. Guests' answers haven't been read yet."}
+    </li>
+  );
+}

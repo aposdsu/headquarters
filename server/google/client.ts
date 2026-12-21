@@ -11,9 +11,10 @@ import { googleUrl } from "./urls.ts";
 
 // The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
-// answer. Called from outbox handlers only, never from a request,
-// so a retry can't repeat a side effect. Errors carry the status, never Google's body, which can
-// quote an address.
+// answer. A change is made from outbox handlers only, never from a request,
+// so a retry can't repeat a side effect; a page may read, with a short
+// timeout and no retries. Errors carry the status, never Google's body, which
+// can quote an address.
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;

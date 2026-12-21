@@ -116,6 +116,8 @@ export type EventDetail = {
   signUps: SignUp[];
   /** Guests in the order they were added, those who answered "No" included. */
   guests: Guest[];
+  /** When guests' answers were last read from Google; null if never. */
+  guestAnswersReadAt: Date | null;
   /** Spots in use against the attendance limit: members signed up, and guests. */
   spotsTaken: number;
   /**
@@ -285,6 +287,7 @@ export async function getEvent(
     signedUpIds,
     // The table's check keeps the answer to the four words.
     guests: guests as Guest[],
+    guestAnswersReadAt: event.guestAnswersReadAt,
     spotsTaken: countSpots(
       signedUpIds.length,
       guests.map((g) => ({ declined: g.answer === "no" })),

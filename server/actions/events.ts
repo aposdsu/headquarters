@@ -81,6 +81,7 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
+import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
   queueEventChanged,
@@ -780,6 +781,7 @@ export const createEvent = withCheckedLinks(
       if (chairCredits?.length) await writeChairCredits(tx, ids, chairCredits);
       for (const eventId of ids) await queueEventSync(tx, eventId);
       await timeEventReminders(tx, ids);
+      await timeGuestAnswerReads(tx, ids);
       await scheduleAttendanceNotices(tx, ids);
       await attachEventFiles(tx, actor, id, input.files, null);
       return { id, title: input.title, created: true, events: ids.length };
@@ -1195,6 +1197,12 @@ export const updateEvent = withCheckedLinks(
           ? others.map((o) => o.id)
           : []),
       ]);
+      if (changed.signUpsLock) {
+        await timeGuestAnswerReads(tx, [
+          input.id,
+          ...(anyChange ? others.map((o) => o.id) : []),
+        ]);
+      }
       return {
         id: input.id,
         title: input.title,

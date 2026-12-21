@@ -20,7 +20,7 @@ import {
   scheduledJob,
 } from "./db/schema.ts";
 import { getEvent, type EventDetail } from "./events.ts";
-import { forcedSwitches, switchState } from "./features/check.ts";
+import { isOnForAnyone } from "./features/check.ts";
 import { queueMemberCopy } from "./google/member-copies.ts";
 import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
@@ -338,10 +338,8 @@ async function hold(
  * everyone. While it's on for some people, the members waiting joined through
  * it, so they're moved as usual.
  */
-async function waitlistSwitchedOn(tx: Database): Promise<boolean> {
-  const forced = forcedSwitches();
-  if (forced !== null) return forced;
-  return (await switchState(tx, "waiting-list")) !== "off";
+function waitlistSwitchedOn(tx: Database): Promise<boolean> {
+  return isOnForAnyone(tx, "waiting-list");
 }
 
 /**
