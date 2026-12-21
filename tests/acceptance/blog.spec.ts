@@ -3,6 +3,9 @@
 // server's rules are in blog.test.ts and blog-public.test.ts; what changes the
 // whole blog (featuring, categories, the chapter website box) is in
 // blog.alone.spec.ts.
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { members } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
@@ -701,4 +704,82 @@ test("Confirm a member without Publish blog posts has no Chapter settings Blog p
   await expect(page.getByRole("button", { name: "Add category" })).toHaveCount(
     0,
   );
+});
+
+test("Confirm a deleted member's post shows Former member with no link, and their author page is gone", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const reader = await makeWriter("Rae");
+  const id = await seedPost(writer, `Kept ${tag()}`, "published");
+  // What deleting the account leaves on the member's record.
+  await getDb()
+    .update(members)
+    .set({ deletedAt: new Date(), accountId: null, email: null })
+    .where(eq(members.id, writer.id));
+
+  await signIn(context, reader.email);
+  await page.goto(`/blog/${id}`);
+  await expect(MAIN(page).getByText("Former member").first()).toBeVisible();
+  await expect(MAIN(page).getByText(writer.name)).toHaveCount(0);
+  await expect(
+    MAIN(page).getByRole("link", { name: "Former member" }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "former-member");
+  await page.goto(`/blog/authors/${writer.id}`);
+  await expect(page.getByText("This author's page is gone")).toBeVisible();
+  await expect(page.getByText(writer.name)).toHaveCount(0);
+});
+
+test("Confirm Waiting for approval lists the oldest submission first", async ({
+  context,
+  page,
+}) => {
+  const writer = await makeWriter();
+  const publisher = await makePublisher();
+  const t = tag();
+  await seedPost(writer, `Waited longest ${t}`, "submitted");
+  await seedPost(writer, `Just sent ${t}`, "submitted");
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  await click(tab(page, /Waiting for approval/));
+  await expect(
+    MAIN(page).getByRole("link", { name: new RegExp(t) }),
+  ).toHaveText([
+    new RegExp(`Waited longest ${t}`),
+    new RegExp(`Just sent ${t}`),
+  ]);
+});
+
+test("Confirm Tags turns words into lower-case chips and suggests tags already used", async ({
+  context,
+  page,
+}) => {
+  const writer = await makeWriter();
+  const used = `used${tag()}`;
+  await seedPost(writer, `Tagged ${tag()}`, "published", { tags: [used] });
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  const tags = page.getByLabel("Tags", { exact: true });
+  await tags.fill("Mission-Bay");
+  await tags.press("Enter");
+  await expect(MAIN(page).getByText("mission-bay")).toBeVisible();
+  await tags.fill(used.slice(0, 6));
+  await expect(page.getByRole("option", { name: used })).toBeVisible();
+});
+
+test("Confirm a published post that was changed says Edited in its byline", async ({
+  context,
+  page,
+}) => {
+  const publisher = await makePublisher();
+  const id = await seedPost(publisher, `Changed ${tag()}`, "published");
+  await signIn(context, publisher.email);
+  await page.goto(`/blog/${id}/edit`);
+  await titleField(page).fill(`Changed again ${tag()}`);
+  await click(button(page, "Publish changes"));
+  await expect(
+    MAIN(page).getByText(/· Edited [A-Z][a-z]{2} \d+/),
+  ).toBeVisible();
 });
