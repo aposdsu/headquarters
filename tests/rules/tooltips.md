@@ -1,0 +1,3 @@
+# Tooltips
+
+- Tooltips and info buttons: an info button is named "About {term}", and `expectInfoButton` (`acceptance/tooltip-helpers.ts`) holds every one to the same rules (Tab reaches it, hover on a desktop and keyboard focus show the text as a tooltip a screen reader reads as the button's description, a click or Enter keeps it in a popover until Escape or a click outside). A new info button calls it from the spec of the page it is on. The "needed by now" figure shows on another member's row, not the member's own, and the clock can't be pinned, so its test makes a requirement of 10,000h with credit one minute short of it, which is on pace on every day of the term.
