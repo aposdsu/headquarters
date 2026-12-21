@@ -22,8 +22,8 @@ const START: Tables = {
   "public.pets": table("id", "owner"),
 };
 
-/** A migrations folder whose schema starts as START. */
-function folder() {
+/** A migrations folder whose schema starts as `start`. */
+function folder(start = START) {
   const dir = mkdtempSync(join(tmpdir(), "schema-state-"));
   dirs.push(dir);
   mkdirSync(join(dir, "meta"));
@@ -33,7 +33,7 @@ function folder() {
   );
   writeFileSync(
     join(dir, "meta/0000_snapshot.json"),
-    JSON.stringify({ id: "start", prevId: "", tables: START }),
+    JSON.stringify({ id: "start", prevId: "", tables: start }),
   );
   /** Adds the migration that leaves the schema as `edit` changes it. */
   return {
@@ -125,12 +125,19 @@ describe("schemaState", () => {
     }
   });
 
-  it("lets one migration drop a column while another indexes a different one", () => {
-    const f = folder();
-    f.add(1, "start", START, dropColumn);
-    f.add(2, "start", START, (t) => {
-      t[PEOPLE].indexes.people_id_idx = index("id");
-    });
-    expect(() => schemaState(f.dir)).not.toThrow();
-  });
+  it.each(["email", "name", "columns"])(
+    "lets one migration drop the column %s while another indexes a different one",
+    (dropped) => {
+      const start = structuredClone(START);
+      start[PEOPLE].columns[dropped] = { name: dropped };
+      const f = folder(start);
+      f.add(1, "start", start, (t) => {
+        delete t[PEOPLE].columns[dropped];
+      });
+      f.add(2, "start", start, (t) => {
+        t[PEOPLE].indexes.people_id_idx = index("id");
+      });
+      expect(() => schemaState(f.dir)).not.toThrow();
+    },
+  );
 });

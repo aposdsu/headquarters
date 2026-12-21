@@ -152,6 +152,15 @@ function references(value: unknown, table: string, column?: string): boolean {
   return Object.values(value).some((v) => references(v, table, column));
 }
 
+// Every text in a snapshot's index, key or check, except its own name.
+function texts(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, v]) =>
+    key === "name" ? [] : texts(v),
+  );
+}
+
 // The table or column that `drops` removes and `other` relies on: through a
 // foreign key to it, or an index, key or check on the column.
 function droppedInUse(drops: Change[], other: Change[]): string[] | undefined {
@@ -167,8 +176,7 @@ function droppedInUse(drops: Change[], other: Change[]): string[] | undefined {
         references(o.value, table, column) ||
         (o.path[1] === key &&
           o.path[2] !== "columns" &&
-          o.value !== undefined &&
-          named.test(JSON.stringify(o.value))),
+          texts(o.value).some((text) => named.test(text))),
     );
   })?.path;
 }
