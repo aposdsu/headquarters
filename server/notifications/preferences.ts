@@ -94,15 +94,17 @@ export async function shownKinds(
   db: Database,
   access: Access,
 ): Promise<SettingKind[]> {
-  const [eventsOn, requirementsOn, subscribedOn] = await Promise.all([
+  const [eventsOn, requirementsOn, subscribedOn, blogOn] = await Promise.all([
     isOn(db, "events", access),
     isOn(db, "requirements", access),
     isOn(db, "subscribed-calendars", access),
+    isOn(db, "blog", access),
   ]);
   const featureOn = {
     events: eventsOn,
     requirements: requirementsOn,
     "subscribed-calendars": subscribedOn,
+    blog: blogOn,
   };
   const runs = eventsOn ? await organisesOrChairs(db, access) : null;
   // Closes wait for approval only while the chapter asks for a second one.

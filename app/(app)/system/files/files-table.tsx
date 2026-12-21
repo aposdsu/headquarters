@@ -97,6 +97,8 @@ const STATUS: Record<
 const LOCKED = {
   "profile-photo": "Remove it from the profile.",
   logo: "Change it in Chapter settings.",
+  // Placeholder copy, not yet worded by the designer.
+  "blog-public": "HQ removes it when its post is no longer public.",
   backup: "Backups delete themselves after 30 days.",
 };
 
@@ -106,6 +108,8 @@ const ICONS: Record<string, LucideIcon> = {
   "description-image": ImageIcon,
   "check-in-photo": ImageIcon,
   "store-photo": ImageIcon,
+  "blog-image": ImageIcon,
+  "blog-public": ImageIcon,
   logo: ImageIcon,
   "event-file": FileText,
   "task-upload": FileText,
