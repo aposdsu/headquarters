@@ -1866,6 +1866,9 @@ export const events = pgTable(
     suggestionDecidedAt: timestamp("suggestion_decided_at", {
       withTimezone: true,
     }),
+    // What the editor who declined it told the suggester, if anything.
+    // Submitting it again clears this and who decided when.
+    suggestionDeclineReason: text("suggestion_decline_reason"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()

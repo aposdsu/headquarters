@@ -1,5 +1,5 @@
 {
-  "id": "fd7b05e0-5c8f-48a0-9305-ebb644e932e7",
+  "id": "0e8b65c2-bdf4-401b-99aa-f4e020f137c5",
   "prevId": "2150db0e-79c4-442a-869e-501d5e85375d",
   "version": "7",
   "dialect": "postgresql",
@@ -3439,6 +3439,12 @@
         "suggestion_decided_at": {
           "name": "suggestion_decided_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "suggestion_decline_reason": {
+          "name": "suggestion_decline_reason",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

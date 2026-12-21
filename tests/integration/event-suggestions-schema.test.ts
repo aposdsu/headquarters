@@ -30,6 +30,7 @@ describe("Suggested events", () => {
       suggestion_state: null,
       suggestion_decided_by_member_id: null,
       suggestion_decided_at: null,
+      suggestion_decline_reason: null,
     });
   });
 
