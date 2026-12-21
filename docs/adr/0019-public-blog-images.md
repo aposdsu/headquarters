@@ -6,7 +6,7 @@
 
 ## In plain English
 
-A public blog post's cover and images have to load on the chapter's website and in RSS readers, for people who aren't signed in. HQ's file storage stays private. When a post is published as public, HQ makes a public copy of each of its images, and HQ itself serves those copies at its own address, from Vercel's cache. Members-only posts and everything else in HQ stay private, as they are today. Unpublishing a post, making it members only, or deleting it removes its public copies. No visit to a public image, the RSS feed or the list of posts ever touches the database, and nothing needs a new account, domain or setting.
+A public blog post's cover and images have to load on the chapter's website and in RSS readers, for people who aren't signed in. HQ's file storage stays private. When a post is published as public, HQ makes a public copy of each of its images, and HQ itself serves those copies at its own address (`/blog-public/`), from Vercel's cache. Members-only posts and everything else in HQ stay private, as they are today. Unpublishing a post, making it members only, or deleting it removes its public copies. No visit to a public image, the RSS feed or the list of posts ever touches the database, and nothing needs a new account, domain or setting.
 
 ## Context
 
@@ -18,11 +18,13 @@ A public blog post's cover and images have to load on the chapter's website and 
 
 ## Decision
 
-1. **Public copies, made at publish.** When a post becomes public (published as public, or a published post switched to public), HQ copies its cover and every image in its body to a new R2 key under `blog-public/`, with a random part nobody can guess. Each copy is a `stored_files` row of kind `blog-public` that belongs to the post. The post's public fields in the JSON list and the RSS feed point at the copies. The originals stay where they are, private.
-2. **HQ serves them.** A route serves only keys under `blog-public/`: `/blog/media/<key>`. It reads the object from R2 with HQ's own credentials and returns it with a long public cache lifetime (`Cache-Control: public, max-age=86400, s-maxage=86400`). Vercel's cache answers repeat visits, so R2 sees about one read per image per day. The route never queries the database: the key alone says what to serve, and an unknown or deleted key is a 404. A key outside `blog-public/` is a 404 too, so no members-only file can be reached through it.
-3. **The feed and the list live there too.** `blog-public/feed.xml` and `blog-public/posts.json` are written to R2 on every rebuild. HQ serves them at `/blog/feed.xml` and `/blog/posts.json` the same way, with a short cache (`s-maxage=300, stale-while-revalidate=86400`), so a change shows within about five minutes.
-4. **Taking a post down removes its copies.** Unpublishing a post, making it members only, deleting it, or deleting an image from it deletes the matching `blog-public` rows and objects in the same action that rebuilds the feed and the list. A copy already in Vercel's cache can still load for up to a day. It was public until then, so that's accepted.
-5. **A changed image is a new copy.** Replacing a post's cover or an image makes a new key, so nobody is shown an old copy from the cache under a new post.
+1. **Public copies, made at publish.** When a post becomes public (published as public, or a published post switched to public), HQ copies its cover and every image in its body to `blog-public/media/<name>` in the same private bucket. `<name>` is 22 or more random URL-safe characters and the image's extension (`jpg`, `png`, `webp`, `gif` or `avif`). Each copy is a `stored_files` row of kind `blog-public` that belongs to the post. The post's public fields in the post list and the RSS feed point at the copies. The originals stay where they are, private.
+2. **The feed and the post list are stored files too.** An outbox job rebuilds `blog-public/feed.xml` and `blog-public/posts.json` whenever a public post changes, while the member doing it already has the database awake. Each has its own `stored_files` row of kind `blog-public`, belonging to no post, overwritten in place on every rebuild and deleted when the blog has no public post left. So every object HQ writes to R2 still goes through `stored_files`, as `docs/adr/0002-stack.md` requires.
+3. **HQ serves them at `/blog-public/`, outside the proxy.** Three route handlers: `/blog-public/media/[name]`, `/blog-public/feed.xml` and `/blog-public/posts.json`. The address is not under `/blog`, the members' Blog page, so it isn't a signed-in page, and the proxy's matcher leaves `/blog-public/` out, so the proxy never runs for it: no sign-in redirect and no read of the `blog` switch. Each handler reads the object from R2 with HQ's own credentials and never queries the database. The `blog` switch hides HQ's own blog pages only. Public copies exist only while their post is published and public, so taking a post down is how it leaves the website.
+4. **Only names HQ made can be served.** The media handler accepts a `name` only if it matches the pattern in rule 1 in full, so `..`, slashes, encoded slashes and any other character are a 404 before R2 is called. The handler builds the R2 key itself as `blog-public/media/` plus that name. A name that matches but has no object is a 404 too. Nothing outside `blog-public/` can be reached through these routes.
+5. **Caching.** Images get `Cache-Control: public, max-age=86400, s-maxage=86400`. The feed and the post list get `public, s-maxage=300, stale-while-revalidate=86400`, so a change shows within about five minutes, and `Access-Control-Allow-Origin: *` so the chapter's website can fetch the post list from the browser. They hold only what is already public, so any origin may read them. Vercel's cache answers repeat visits in each region, so R2 sees about one read per image per region per day.
+6. **Taking a post down removes its copies.** Unpublishing a post, making it members only, deleting it, or deleting an image from it deletes the matching `blog-public` rows and objects in the same action that rebuilds the feed and the list. A copy already in Vercel's cache can still load for up to a day. It was public until then, so that's accepted.
+7. **A changed image is a new copy.** Replacing a post's cover or an image makes a new name, so nobody is shown an old copy from the cache under a new post.
 
 ## Options considered
 
@@ -33,6 +35,9 @@ A public blog post's cover and images have to load on the chapter's website and 
 
 ## Consequences
 
-- Public images count against Vercel Hobby's data transfer allowance (100 GB a month). A chapter blog's images, made small before upload, use a small part of it.
+- Each public view not answered by Vercel's cache is one function call, and every view is one CDN request. Vercel Hobby allows 1M of each a month, and 100 GB of data transfer. A chapter blog's images, made small before upload, use a small part of each.
 - Each public post stores its images twice. Images are small, and the free R2 tier allows 10 GB.
-- The blog ticket adds the `blog-public` storage kind, the route, the copy and delete steps, and tests that a members-only image can't be reached and that the route never queries the database.
+- The blog ticket adds the `blog-public` storage kind, the three routes, the proxy matcher's exception, the copy and delete steps, and tests that:
+  - a signed-out request to each route gets the file, with no redirect, no database query and no read of the `blog` switch;
+  - a name with `..`, `/`, `%2F`, `%2E` or any other character outside the pattern is a 404, and no members-only file can be reached;
+  - unpublishing a post, making it members only or deleting it removes its copies and their rows.
