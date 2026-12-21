@@ -4047,6 +4047,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **What was typed is kept** for that conversation until it's sent, the tab closes or the member signs out.
 - **Up to 2,000 characters.** Longer: "Messages can be up to 2,000 characters. This one is 2,143.", and Send is off.
 - **More than 30 in a minute:** "You're sending messages too quickly. Wait a minute and try again."
+- **More than 500 in a day:** "You've reached today's limit for messages. You can send more after 5:00 PM." (the time the daily limit starts again; see Paused until the reset).
 - **Offline:** an attention band under the header, "You're offline. Messages send when you reconnect.", and "Waiting to send" under each. The list says "You're offline. These may be out of date."
 - **Reconnecting** for more than 3 seconds: an info band, "Reconnecting…". Shorter drops say nothing.
 
@@ -4056,13 +4057,14 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Reactions show** as 24px pills under the message, each with its count; yours has an `accent-emphasis` border and `accent-muted` fill. Hover, focus or the open options say who.
 - **Then,** on one line: the time, Edit (yours, for 5 minutes), Copy, and Delete (yours) or Report (someone else's).
 - **Editing** happens in the box: "Editing your message" with "Cancel" above it, and a `check` button to save. The message then says "Edited" after its time. If the 5 minutes run out first, the text stays in the box and the line reads "It's been more than 5 minutes, so that message can't be changed. You can send this as a new one."
-- **Deleting** works at any time. "Delete this message?", "It's deleted for everyone in the conversation, and they see "Message deleted" in its place. Someone may already have read it.", danger "Delete message". In its place, a dashed bubble: "Message deleted", or "You deleted this message." for you.
+- **Deleting** works at any time. "Delete this message?", "It's deleted for everyone in the conversation, and they see "Message deleted" in its place. Someone may already have read it." and "HQ keeps it out of sight for 14 days in case someone reports it, then erases it.", danger "Delete message". In its place, a dashed bubble: "Message deleted", or "You deleted this message." for you.
+- **Someone else's deleted message** still opens, with Report as its only option, for those 14 days. Its report dialog shows "This message was deleted. HQ can still send it with your report." in place of the text. After that the bubble doesn't open.
 - Reacting, editing and deleting don't count as something unread and never notify.
 
 **New message** (a dialog; a sheet on phones)
 - Search members, focused, over a list of every member with a checkbox, their position or account type under the name. The chosen ones are chips under the field.
 - **One person:** "Next" opens the conversation. Nothing is sent, and they see nothing, until the first message.
-- **Two or more:** a "Group name" field appears (optional, up to 60 characters; its placeholder is the first names it would show), and the button is "Start group".
+- **Two or more:** a "Group name" field appears (optional, up to 60 characters; its placeholder is the first names it would show), and the button is "Start group". The others see the group once someone writes in it.
 - **Errors,** under the chips: "Maya Chen can't be added to this group." (whatever the reason, so it never says who blocked whom), "You blocked Maya Chen. Unblock them to add them.", "A group can have 20 people, you included."
 - Nobody matches: "No members match "{search}"." Failed: the toast "Couldn't start the conversation. Try again."
 
