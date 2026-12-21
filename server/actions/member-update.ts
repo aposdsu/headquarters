@@ -10,6 +10,7 @@ import {
   newLink,
 } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { lockMembers } from "../members/lock.ts";
 import {
   NoIdColumn,
@@ -124,6 +125,7 @@ export const updateMembers = defineAction({
       writes.map((w) => w.memberId),
     );
     let links = 0;
+    const moved: string[] = [];
     for (const w of writes) {
       if (Object.keys(w.columns).length) {
         await tx
@@ -144,8 +146,11 @@ export const updateMembers = defineAction({
             set: { value: a.value },
           });
       }
-      if (w.accountTypeId) {
-        await recordStatus(tx, w.memberId, w.accountTypeId);
+      if (
+        w.accountTypeId &&
+        (await recordStatus(tx, w.memberId, w.accountTypeId))
+      ) {
+        moved.push(w.memberId);
       }
       if (w.linkEmail) {
         await startEmailChange(tx, {
@@ -156,6 +161,7 @@ export const updateMembers = defineAction({
         links++;
       }
     }
+    await followAccountTypes(tx, moved);
     const sent = await invite(tx, actor.memberId, input.id, writes);
     return { updated: writes.length, invitations: sent, links };
   },

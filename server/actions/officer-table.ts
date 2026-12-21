@@ -22,6 +22,7 @@ import { syncTransitions } from "../transitions.ts";
 import {
   defineAction,
   InvalidInput,
+  lockLastAdminCheck,
   NotFound,
   type ActionResult,
   type Actor,
@@ -48,14 +49,15 @@ async function currentTerm(tx: Database) {
 }
 
 /**
- * Records a member's status for the current term, and the day it changed, and
- * brings their dues task in step with it.
+ * Records a member's status for the current term, and the day it changed.
+ * Answers whether it changed: the caller then brings their dues in step with
+ * `followAccountTypes`, once for everyone it changed.
  */
 export async function recordStatus(
   tx: Database,
   memberId: string,
   accountTypeId: string,
-) {
+): Promise<boolean> {
   const term = await currentTerm(tx);
   await lockMembers(tx, [memberId]);
   const [before] = await tx
@@ -96,9 +98,7 @@ export async function recordStatus(
         set: { changedOn: today },
       });
   }
-  if (before?.accountTypeId !== accountTypeId) {
-    await followAccountTypes(tx, [memberId]);
-  }
+  return before?.accountTypeId !== accountTypeId;
 }
 
 /** Sets a member's status (their account type) for the current term. */
@@ -120,7 +120,9 @@ export const setMemberStatus = defineAction({
         ),
       );
     if (!type) throw new NotFound("That account type");
-    await recordStatus(tx, member.id, type.id);
+    if (await recordStatus(tx, member.id, type.id)) {
+      await followAccountTypes(tx, [member.id]);
+    }
     return member;
   },
   audit: (_input, member) => ({
@@ -313,11 +315,15 @@ export async function saveMemberRows(
     linked: [],
   };
   await db.transaction(async (tx) => {
-    // Together and in one order, so this can't deadlock with a change to dues.
-    await lockMembers(
-      tx,
-      rows.data.filter((r) => r.status).map((r) => r.memberId),
-    );
+    const statuses = rows.data.filter((r) => r.status);
+    if (statuses.length) {
+      await lockLastAdminCheck(tx);
+      // Together and in one order, so this can't deadlock with a change to dues.
+      await lockMembers(
+        tx,
+        statuses.map((r) => r.memberId),
+      );
+    }
     for (const row of rows.data) {
       try {
         const sent = await tx.transaction((one) =>
