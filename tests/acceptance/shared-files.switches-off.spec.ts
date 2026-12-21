@@ -19,6 +19,7 @@ test("Confirm the Shared files and Manage shared files pages answer not found wh
     "/files",
     "/files/manage",
     "/files/rush-week",
+    "/files/manage/rush-week",
     "/files?file=rush-week",
     "/files/manage?file=rush-week",
   ]) {
