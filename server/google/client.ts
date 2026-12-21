@@ -34,10 +34,15 @@ export type GoogleDeps = {
   retries?: number;
 };
 
+// Fields are set by hand: the scripts that load this file run on plain Node,
+// which can't read `constructor(readonly status: number)`.
+
 /** Google kept answering 429 or 5xx after every retry. */
 export class GoogleUnavailable extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+  constructor(status: number) {
     super(`Google still answered ${status} after ${RETRIES} retries.`);
+    this.status = status;
     this.name = "GoogleUnavailable";
   }
 }
@@ -52,12 +57,13 @@ export class GoogleTimeout extends Error {
 
 /** Google answered with an error HQ doesn't retry, such as 400 or 404. */
 export class GoogleRequestFailed extends Error {
-  constructor(
-    readonly status: number,
-    /** Google's machine-readable reason, such as "rateLimitExceeded". */
-    readonly reason?: string,
-  ) {
+  readonly status: number;
+  /** Google's machine-readable reason, such as "rateLimitExceeded". */
+  readonly reason?: string;
+  constructor(status: number, reason?: string) {
     super(`Google answered ${status}.`);
+    this.status = status;
+    this.reason = reason;
     this.name = "GoogleRequestFailed";
   }
 }
@@ -68,8 +74,10 @@ export class GoogleRequestFailed extends Error {
  * retried here.
  */
 export class GoogleDailyLimit extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+  constructor(status: number) {
     super(`Google answered ${status}: a daily limit is used up.`);
+    this.status = status;
     this.name = "GoogleDailyLimit";
   }
 }
@@ -89,8 +97,10 @@ export class GoogleBadResponse extends Error {
  * wait, without counting attempts, until an admin connects it again.
  */
 export class GoogleConnectionBroken extends Waiting {
-  constructor(readonly account: GoogleAccount) {
+  readonly account: GoogleAccount;
+  constructor(account: GoogleAccount) {
     super(`HQ's ${account} Google account needs connecting.`);
+    this.account = account;
     this.name = "GoogleConnectionBroken";
   }
 }

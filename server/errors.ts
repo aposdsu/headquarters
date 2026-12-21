@@ -1,7 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 import type { Instrumentation } from "next";
 import { PostHog, type BeforeSendFn } from "posthog-node";
-import { isLive, type PostHogEnv } from "@/lib/posthog.ts";
+import { isLive, type PostHogEnv } from "../lib/posthog.ts";
 
 // Server errors go to PostHog from the live site only. What's
 // sent is the error itself and where in HQ it happened, never the request:
