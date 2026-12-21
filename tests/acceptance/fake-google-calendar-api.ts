@@ -5,8 +5,11 @@
 //   - POST   /calendar/v3/calendars                       {summary} -> a calendar
 //   - DELETE /calendar/v3/calendars/{id}; PATCH or PUT with {summary} renames it
 //   - POST   /calendar/v3/calendars/{id}/acl              {role, scope}; the default scope's rule
-//                                                         has the id "default"
-//   - DELETE /calendar/v3/calendars/{id}/acl/{ruleId}
+//                                                         has the id "default" and a person's
+//                                                         "user:<address>", so adding them again
+//                                                         replaces their rule
+//   - GET    /calendar/v3/calendars/{id}/acl              {items: the rules}
+//   - DELETE /calendar/v3/calendars/{id}/acl/{ruleId}     404 when there's no such rule
 //   - GET    /calendar/v3/calendars/{id}/events           the calendar's events
 //   - POST   /calendar/v3/calendars/{id}/events           {id, ...}: 409 when that id is
 //                                                         already in the calendar, 400
@@ -257,17 +260,27 @@ export function createFakeCalendarApi() {
       return json(200, { id: calendar.id, summary: calendar.summary });
     }
     if (part === "acl") {
+      if (method === "GET") return json(200, { items: calendar.acl });
       if (method === "DELETE") {
-        const at = calendar.acl.findIndex((r) => r.id === eventId);
+        const ruleId = decodeURIComponent(eventId ?? "");
+        const at = calendar.acl.findIndex((r) => r.id === ruleId);
         if (at < 0) return json(404, { error: "rule not found" });
         calendar.acl.splice(at, 1);
         return new Response(null, { status: 204 });
       }
+      const scope = body?.scope as GoogleBody | undefined;
       const rule = {
         ...body,
-        id: body?.scope?.type === "default" ? "default" : `rule${++rules}`,
+        id:
+          scope?.type === "default"
+            ? "default"
+            : scope?.type === "user"
+              ? `user:${scope.value}`
+              : `rule${++rules}`,
       };
-      calendar.acl.push(rule);
+      const at = calendar.acl.findIndex((r) => r.id === rule.id);
+      if (at < 0) calendar.acl.push(rule);
+      else calendar.acl[at] = rule;
       return json(200, rule);
     }
     if (!eventId) {

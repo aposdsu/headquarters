@@ -99,7 +99,11 @@ const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
 describe("Feature switches are the same list as before", () => {
   it("Confirm the feature switches are the same switches with the same fields in the same order", async () => {
     const { FEATURES } = await load("@root/server/features/list.ts");
-    expect(plain(FEATURES)).toEqual(before.features);
+    // Switches added since the lists moved are pinned by their own tests.
+    const added = ["calendar-sharing"];
+    expect(
+      plain(FEATURES).filter((f: { name: string }) => !added.includes(f.name)),
+    ).toEqual(before.features);
   });
 
   it("Confirm each feature still finds its paths, signed-out reach and names", async () => {
@@ -196,6 +200,8 @@ describe("Background work is the same as before", () => {
       "attendance-task-notice",
       "backup-overdue-email",
       "bounce-check",
+      "calendar-share",
+      "calendar-unshare",
       "database-hours-alert",
       "dues-reminder",
       "email-change-confirm",
