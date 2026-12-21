@@ -42,6 +42,8 @@ export type SeenFile = {
   driveId?: string;
   size?: number;
   sha256?: string;
+  /** The marks HQ keeps on the file, which only HQ can read. */
+  appProperties?: Record<string, string>;
 };
 
 /** The fake at `base`, seen from a test. */
@@ -56,7 +58,7 @@ export function fakeDrive(base: string) {
   };
   const get = async <T>(path: string) =>
     (await (await fetch(`${base}${path}`)).json()) as T;
-  /** A file put straight into the fake Drive. Answers its id. */
+  /** A file put straight into the fake Drive, over the one with its id if there is one. Answers its id. */
   const put = async (settings: Record<string, unknown>) => {
     const id = `1${randomUUID().replace(/-/g, "")}`;
     await post("/__fake/drive-file", { id, ...settings });

@@ -84,7 +84,8 @@
 // like the ones above. /__fake/drive-file also takes `parents` (folder ids), `driveId` (the shared drive it's in)
 // and `hiddenFromHq` (true: Google answers 404 to HQ's own accounts, as it does for a file HQ neither made nor was
 // given; a token from the picker still reads it).
-//   POST  /upload/drive/v3/files?uploadType=resumable        {name, parents, mimeType?}: starts a new file
+//   POST  /upload/drive/v3/files?uploadType=resumable        {name, parents, mimeType?,
+//        appProperties?}: starts a new file
 //   PATCH /upload/drive/v3/files/{id}?uploadType=resumable   starts a new version of that file
 //        Both need a Bearer token from /token, answer 200 with the session's address in `Location` (on this server,
 //        /upload/drive/v3/files?uploadType=resumable&upload_id=...) and keep the Origin header they were sent. 404
@@ -98,7 +99,8 @@
 //   OPTIONS <session> and every answer above carry Access-Control-Allow-Origin with the Origin the session was
 //        started with, and none when it had none, so the browser can only upload to a session HQ's server started
 //        with HQ's address. `Range` is exposed.
-//   PATCH /drive/v3/files/{id}   {trashed?, name?}
+//   PATCH /drive/v3/files/{id}   {trashed?, name?, appProperties?}: the app's own marks on a file. Keys are merged into
+//        what's there, and a null value takes its key away. files.get answers them only when `fields` names them.
 //   DELETE /drive/v3/files/{id}  deletes for good: 403 in a shared drive, where only its managers may (HQ's files
 //        account is a content manager, which may move a file to the trash), 204 elsewhere
 //   Files in a shared drive (driveId) are 404 to any API call without supportsAllDrives=true, as Google's are. Reads
@@ -220,6 +222,7 @@ type DriveFile = {
   /** Set for uploaded files. */
   size?: number;
   sha256?: string;
+  appProperties?: Record<string, string>;
 };
 const driveFiles = new Map<string, DriveFile>();
 /** What HQ asked Drive to change, by file id. */
@@ -262,6 +265,7 @@ type Upload = {
   fileId: string | null;
   version: boolean;
   parents: string[];
+  appProperties: Record<string, string | null>;
   startedBy: string;
   origin: string | null;
   declaredLength: number | null;
@@ -286,6 +290,16 @@ const notFound = (res: ServerResponse) =>
   send(res, 404, { error: { code: 404, message: "File not found." } });
 const unavailable = (res: ServerResponse) =>
   send(res, 503, { error: { code: 503, message: "Backend Error" } });
+
+/** Merges an app's marks into the file's: null takes a key away. */
+function markFile(file: DriveFile, given: Record<string, string | null> = {}) {
+  const marks = { ...file.appProperties };
+  for (const [key, value] of Object.entries(given))
+    if (value === null) delete marks[key];
+    else marks[key] = value;
+  if (Object.keys(marks).length) file.appProperties = marks;
+  else delete file.appProperties;
+}
 
 /** Whether the call can see the file, the way Drive decides it for HQ's own accounts. */
 function canSee(file: DriveFile, url: URL, hqsOwn: boolean): boolean {
@@ -316,6 +330,7 @@ async function startUpload(
     name?: string;
     parents?: string[];
     mimeType?: string;
+    appProperties?: Record<string, string | null>;
   };
   const was = fileId === null ? null : driveFiles.get(fileId);
   const name = meta.name ?? was?.name ?? "Untitled";
@@ -341,6 +356,7 @@ async function startUpload(
     fileId,
     version: fileId !== null,
     parents,
+    appProperties: meta.appProperties ?? {},
     startedBy,
     origin: header(req, "origin"),
     declaredLength: length === null ? null : Number(length),
@@ -403,6 +419,7 @@ function finishUpload(upload: Upload): DriveFile {
     driveFiles.set(id, file);
     upload.fileId = id;
   }
+  markFile(file, upload.appProperties);
   upload.state = "done";
   return file;
 }
@@ -990,7 +1007,9 @@ const server = createServer(async (req, res) => {
         const change = JSON.parse(await readBody(req)) as {
           trashed?: boolean;
           name?: string;
+          appProperties?: Record<string, string | null>;
         };
+        markFile(file, change.appProperties);
         if (change.trashed !== undefined) file.trashed = change.trashed;
         if (change.name !== undefined) file.name = change.name;
       }
@@ -1007,6 +1026,10 @@ const server = createServer(async (req, res) => {
         createdTime: file.createdTime,
         modifiedTime: file.modifiedTime,
         trashed: file.trashed,
+        ...(file.appProperties &&
+        /\bappProperties\b|\*/.test(url.searchParams.get("fields") ?? "")
+          ? { appProperties: file.appProperties }
+          : {}),
         webViewLink: `https://drive.google.com/file/d/${file.id}/view`,
         ...(file.thumbnail === "none"
           ? {}
