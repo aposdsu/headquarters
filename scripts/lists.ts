@@ -23,21 +23,20 @@ const FOLDERS = [
 ] as const;
 
 const INDEX = "index.generated.ts";
-const NAME = /^[a-z0-9]+(-[a-z0-9]+)*\.ts$/;
+const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*\.ts$/;
 
 /** The index a folder's files make: each file's default export, by file name. */
 function buildIndex(folder: string, files: readonly string[]): string {
   const bad = files.filter((f) => !NAME.test(f));
   if (bad.length > 0) {
     throw new Error(
-      `${folder}: name each file in lowercase words joined by dashes, ending .ts: ${bad.join(", ")}`,
+      `${folder}: name each file in lowercase words joined by dashes, starting with a letter and ending .ts: ${bad.join(", ")}`,
     );
   }
   const names = [...files].sort();
+  // Dashes become underscores, so no two file names make the same import name.
   const id = (file: string) =>
-    file
-      .slice(0, -".ts".length)
-      .replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase()) + "Entry";
+    `${file.slice(0, -".ts".length).replaceAll("-", "_")}_entry`;
   return [
     "// Built by `pnpm lists` from the other files in this folder, which each",
     "// hold one entry. Don't edit it: add, rename or remove a file here, then",
