@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -396,6 +397,15 @@ export function MemberPicker({
   const [sheet, setSheet] = useState(false);
   const [typed, setTyped] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  useKeptControl(box, {
+    label,
+    get: () => chosen,
+    // Someone kept may no longer be offered.
+    set: (kept) =>
+      onChange(
+        (kept as string[]).filter((id) => members.some((m) => m.id === id)),
+      ),
+  });
   const toggle = (id: string) =>
     onChange(
       chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id],
@@ -619,6 +629,16 @@ export function PickOne({
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  useKeptControl(box, {
+    label,
+    get: () => value,
+    // Someone kept may no longer be offered.
+    set: (kept) => {
+      if (kept === null || items.some((m) => m.id === kept)) {
+        onChange(kept as string | null);
+      }
+    },
+  });
   const chosen = items.find((m) => m.id === value);
   const choose = (picked: string) => {
     onChange(picked);
@@ -638,6 +658,7 @@ export function PickOne({
   if (chosen) {
     return (
       <div
+        ref={box}
         id={id}
         // Still the field, now showing its choice.
         role="combobox"

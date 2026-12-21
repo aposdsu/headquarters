@@ -42,6 +42,8 @@ Refusals are returned and change nothing. If your work throws anything else, the
 
    `getRequestActor()` and `getRequestAccess()` (`server/request.ts`) read who's signed in once per request, so a page and its feature switch check share one read while the page renders. An action is its own request, so it reads once for itself.
 
+   In the browser, call it through `within15s` or `saved` (`lib/utils.ts`), and pass `{ background: true }` for a request the member didn't make, such as a poll. That's what opens "You're signed out" when the session has ended and keeps what was typed for after sign-in; the form does nothing itself. Put fields in a `<form>`. A new picker that isn't a plain text field, checkbox or radio group calls `useKeptControl` (`components/signed-out/`). Never call `refresh()` for a `not-signed-in` answer: it leaves the page, and the typing with it.
+
 9. **Test it** with Vitest and PGlite (`createTestDb()` from `tests/support/db.ts`): a refusal for each check, the change and its one audit entry on success, and nothing saved when the work throws.
 
 ## Example

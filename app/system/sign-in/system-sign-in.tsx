@@ -16,7 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { Toaster } from "@/components/ui/toaster";
+import { dropKept } from "@/lib/kept-forms";
 import {
+  localPath,
   looksLikeEmail,
   postAuth,
   SYSTEM_LOGIN,
@@ -40,13 +42,25 @@ type Step =
   | { name: "setup"; uri: string; codes: string[] }
   | { name: "codes"; codes: string[] };
 
+/** The system page to open after signing in: `next`, or the first one. */
+function nextPage(): string {
+  const next = localPath(
+    new URLSearchParams(window.location.search).get("next"),
+  );
+  return next.startsWith("/system/") ? next : "/system";
+}
+
 // A full load, so the system admin's pages read the new session.
-const open = () => window.location.replace("/system");
+const open = () => window.location.replace(nextPage());
 
 export function SystemSignIn({ heading }: { heading: string }) {
   const [step, setStep] = useState<Step>({ name: "password" });
   const [flash, setFlash] = useState<string>();
   const first = useRef(true);
+
+  // What was typed before being signed out is only for the page signing in
+  // goes back to.
+  useEffect(() => dropKept(sessionStorage, nextPage()), []);
 
   // Each new step is announced from its heading.
   useEffect(() => {
