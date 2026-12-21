@@ -47,9 +47,10 @@ jobs:
       CHAPTER_NAME: APO
       CHAPTER_CONTACT_EMAIL: contact@example.org
     steps:
-      # The pull request merged onto its base, which is what ci compares.
+      # The branch itself, not its merge into main: the pictures go on it.
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -96,7 +97,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
       SHA: ${{ github.event.pull_request.head.sha }}
-      PR: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -125,7 +125,7 @@ jobs:
           fi
           # GitHub starts no checks for a push made with the workflow's own
           # token, but it does run a workflow started by hand.
-          gh workflow run ci.yml --ref "$BRANCH" -f pr="$PR"
+          gh workflow run ci.yml --ref "$BRANCH"
 
   # The label is a button: taking it off lets it be added again.
   unlabel:
