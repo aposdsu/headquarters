@@ -3,19 +3,23 @@
 // check that names clashing files, and a schema that includes every parallel
 // migration. There is no screen, so these are Vitest tests (PGlite). Project
 // modules load through load() so a missing module fails only the test that
-// needs it.
+// needs it. The commands themselves (db:generate, db:check, db:migrate) run in
+// scratch folders, never against the committed drizzle/ or a real database.
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
-  existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createHash, randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -52,11 +56,29 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-// A copy of the committed drizzle/ folder to add migrations to.
-function copyOfDrizzle(): string {
-  const dir = mkdtempSync(join(tmpdir(), "migrations-"));
+const timestamped = /^\d{14}_.+\.sql$/;
+const tagOf = (file: string) => file.replace(/\.sql$/, "");
+
+// The timestamped migrations committed so far, in file order.
+const committed = readdirSync(realFolder)
+  .filter((f) => timestamped.test(f))
+  .sort();
+
+function scratch(prefix = "migrations-"): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
   dirs.push(dir);
+  return dir;
+}
+
+// A copy of drizzle/ with only the numbered migrations, to add to. Leaving out
+// the timestamped ones keeps the counts and names below true as more land.
+function copyOfDrizzle(): string {
+  const dir = scratch();
   cpSync(realFolder, dir, { recursive: true });
+  for (const file of committed) {
+    rmSync(join(dir, file));
+    rmSync(join(dir, `meta/${file.slice(0, 14)}_snapshot.json`));
+  }
   return dir;
 }
 
@@ -274,13 +296,16 @@ describe("Parallel migrations: applying what hasn't run", () => {
         await migrate(db, { migrationsFolder: realFolder });
         expect(await recordedCount(client)).toBe(realJournal.length);
 
-        expect(
-          await applyMigrations(db, realFolder),
-          "nothing to apply",
-        ).toEqual([]);
-        expect(await recordedCount(client)).toBe(realJournal.length);
+        // The committed folder adds only what came after the numbered ones.
+        expect(await applyMigrations(db, realFolder)).toEqual(
+          committed.map(tagOf),
+        );
+        expect(await recordedCount(client)).toBe(
+          realJournal.length + committed.length,
+        );
 
-        const folder = copyOfDrizzle();
+        const folder = scratch();
+        cpSync(realFolder, folder, { recursive: true });
         const a = addMigration(
           folder,
           createTable("20990101000000", "after_cutover_a"),
@@ -293,8 +318,9 @@ describe("Parallel migrations: applying what hasn't run", () => {
         expect(applied).toEqual(
           [a.file, b.file].map((f) => f.replace(/\.sql$/, "")),
         );
-        expect(await recordedCount(client)).toBe(realJournal.length + 2);
-        expect(readMigrations(folder).length).toBe(realJournal.length + 2);
+        const total = realJournal.length + committed.length + 2;
+        expect(await recordedCount(client)).toBe(total);
+        expect(readMigrations(folder).length).toBe(total);
 
         const ids = (
           await client.query(
@@ -375,6 +401,50 @@ describe("Parallel migrations: catching clashes", () => {
     expect(message).toContain(b.file);
   });
 
+  it("Confirm one parallel migration dropping a column another one changes fails the check with a message naming both files", async () => {
+    const { migrationProblems } = await load(
+      "@root/scripts/check-migrations.ts",
+    );
+    const folder = copyOfDrizzle();
+    const a = addMigration(folder, {
+      prefix: "20990101000000",
+      name: "drop_last_name",
+      sql: `ALTER TABLE "members" DROP COLUMN "last_name";\n`,
+      change: (s) => {
+        delete s.tables["public.members"].columns.last_name;
+      },
+    });
+    const b = addMigration(folder, {
+      prefix: "20990102000000",
+      name: "last_name_optional",
+      sql: `ALTER TABLE "members" ALTER COLUMN "last_name" DROP NOT NULL;\n`,
+      change: (s) => {
+        s.tables["public.members"].columns.last_name.notNull = false;
+      },
+    });
+    const message = (migrationProblems(folder, realJournal) as string[]).join(
+      "\n",
+    );
+    expect(message).toContain(a.file);
+    expect(message).toContain(b.file);
+  });
+
+  it("Confirm parallel migrations adding different columns to one table pass the check", async () => {
+    const { migrationProblems } = await load(
+      "@root/scripts/check-migrations.ts",
+    );
+    const folder = copyOfDrizzle();
+    addMigration(
+      folder,
+      addMemberColumn("20990101000000", "text", "nickname_a"),
+    );
+    addMigration(
+      folder,
+      addMemberColumn("20990102000000", "text", "nickname_b"),
+    );
+    expect(migrationProblems(folder, realJournal)).toEqual([]);
+  });
+
   it("Confirm a migration that builds on another one may change what that one changed", async () => {
     const { migrationProblems } = await load(
       "@root/scripts/check-migrations.ts",
@@ -441,6 +511,27 @@ describe("Parallel migrations: catching clashes", () => {
     );
     expect(problems.length).toBeGreaterThan(0);
     expect(problems).toContain(a.file);
+  });
+
+  it("Confirm the merge queue's CI run checks the migrations of the merged result, and the required check depends on it", () => {
+    const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*#.*\n/gm, "");
+    const job = (name: string) =>
+      ci.split(`\n  ${name}:\n`)[1]?.split(/\n {2}[\w-]+:\n/)[0] ?? "";
+
+    expect(ci).toMatch(/^ {2}merge_group:/m);
+    const quick = job("quick");
+    const step = quick
+      .split(/\n {6}- /)
+      .find((s) => s.includes("pnpm db:check origin/main"));
+    expect(step, "a step of the quick job runs the check").toBeDefined();
+    expect(step, "the step has no condition").not.toMatch(/^\s*if:/m);
+    const condition = quick.match(/^ {4}if:.*$/m)?.[0] ?? "";
+    expect(condition, "the job runs for both events").not.toContain(
+      "event_name",
+    );
+    expect(job("ci").match(/needs:.*$/m)?.[0]).toMatch(/\bquick\b/);
   });
 
   it("Confirm the committed migrations pass the check", async () => {
@@ -511,17 +602,356 @@ describe("Parallel migrations: generating the next one", () => {
     expect(message).toContain(a.file);
     expect(message).toContain(b.file);
   });
+});
 
-  it("Confirm pnpm db:generate runs the wrapper that stamps names with a timestamp and keeps the journal unchanged", () => {
-    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    expect(String(pkg.scripts["db:generate"])).toContain(
-      "scripts/generate-migration.ts",
+// A scratch git repository holding what db:generate and db:check read, so the
+// real commands run on real branches that are really merged.
+function repository() {
+  const dir = scratch("migrations-repo-");
+  for (const path of [
+    "drizzle",
+    "server",
+    "lib",
+    "scripts",
+    "drizzle.config.ts",
+    "package.json",
+    "tsconfig.json",
+  ])
+    cpSync(join(root, path), join(dir, path), { recursive: true });
+  writeFileSync(join(dir, ".gitignore"), "node_modules\n");
+  const modules = join(dir, "node_modules");
+  symlinkSync(join(root, "node_modules"), modules, "junction");
+
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.test",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.autocrlf=false",
+        ...args,
+      ],
+      { cwd: dir, encoding: "utf8", stdio: "pipe" },
     );
-    expect(existsSync(join(root, "scripts/generate-migration.ts"))).toBe(true);
-    expect(String(pkg.scripts["db:check"])).toContain(
-      "scripts/check-migrations.ts",
+  const env = { ...process.env };
+  delete env.VERCEL_ENV;
+  // Runs a package.json script the way `pnpm <script>` would.
+  const run = (script: string, ...args: string[]) => {
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    const [command, ...rest] = String(pkg.scripts[script]).split(" ");
+    expect(command, `${script} runs with node`).toBe("node");
+    const result = spawnSync(process.execPath, [...rest, ...args], {
+      cwd: dir,
+      env,
+      encoding: "utf8",
+    });
+    return { status: result.status, output: result.stdout + result.stderr };
+  };
+  const sqlFiles = () =>
+    readdirSync(join(dir, "drizzle"))
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+  const generate = (name: string) => {
+    const before = new Set(sqlFiles());
+    const result = run("db:generate", "--name", name);
+    expect(result.status, result.output).toBe(0);
+    return sqlFiles().filter((f) => !before.has(f));
+  };
+  const commit = (message: string) => {
+    git("add", "-A");
+    git("commit", "-qm", message);
+  };
+  const schema = join(dir, "server/db/schema.ts");
+  const editSchema = (edit: (text: string) => string) => {
+    const text = readFileSync(schema, "utf8");
+    const next = edit(text);
+    expect(next, "the schema edit applies").not.toBe(text);
+    writeFileSync(schema, next);
+  };
+  const addTableAtEnd = (name: string, variable: string) =>
+    editSchema(
+      (t) =>
+        `${t}\nexport const ${variable} = pgTable("${name}", { id: uuid("id").primaryKey() });\n`,
     );
-  });
+
+  git("init", "-q", "-b", "main");
+  commit("main");
+
+  // A pull request's branch: cut from main, one schema change, one migration.
+  const branch = (name: string, change: () => void) => {
+    git("checkout", "-q", "-b", name, "main");
+    change();
+    const written = generate(name);
+    expect(written, `${name} writes one migration`).toHaveLength(1);
+    expect(written[0]).toMatch(timestamped);
+    const changed = git("status", "--porcelain", "-uall")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.slice(3));
+    expect(
+      changed.sort(),
+      "only the schema, the new migration and its snapshot change",
+    ).toEqual(
+      [
+        "server/db/schema.ts",
+        `drizzle/${written[0]}`,
+        `drizzle/meta/${written[0].slice(0, 14)}_snapshot.json`,
+      ].sort(),
+    );
+    commit(name);
+    return written[0];
+  };
+  // What the merge queue builds: main with each queued branch merged in turn.
+  // Throws if git finds a conflict.
+  const queue = (...branches: string[]) => {
+    git("checkout", "-q", "-b", "queued", "main");
+    for (const name of branches) git("merge", "-q", "--no-edit", name);
+  };
+  // Unlinks the shared node_modules before the scratch folder is removed.
+  const close = () => unlinkSync(modules);
+  return {
+    dir,
+    branch,
+    queue,
+    generate,
+    run,
+    editSchema,
+    addTableAtEnd,
+    close,
+  };
+}
+
+// Adds a table above everything else in the schema, so that two branches that
+// each add a table don't edit the same lines.
+const tableAfterImports = (name: string, variable: string) => (text: string) =>
+  text.replace(
+    /\nexport const /,
+    `\nexport const ${variable} = pgTable("${name}", { id: uuid("id").primaryKey() });\n\nexport const `,
+  );
+
+describe("Parallel migrations: the real commands on real branches", () => {
+  it(
+    "Confirm two branches from one main that each run pnpm db:generate merge without a conflict, pass pnpm db:check, and the next generate diffs against both",
+    async () => {
+      const repo = repository();
+      try {
+        const a = repo.branch("branch_a", () =>
+          repo.addTableAtEnd("queued_table", "queuedTable"),
+        );
+        const b = repo.branch("branch_b", () =>
+          repo.editSchema((t) =>
+            t.replace(
+              /(export const members = pgTable\(\s*"members",\s*\{\r?\n)/,
+              `$1    queuedColumn: text("queued_column"),\n`,
+            ),
+          ),
+        );
+        expect(a.slice(0, 14)).not.toBe(b.slice(0, 14));
+
+        repo.queue("branch_a", "branch_b");
+        const check = repo.run("db:check", "main");
+        expect(check.status, check.output).toBe(0);
+
+        expect(
+          repo.generate("nothing_left"),
+          "both changes are already covered",
+        ).toEqual([]);
+
+        repo.addTableAtEnd("after_queue_table", "afterQueueTable");
+        const [c] = repo.generate("after_queue");
+        const sql = readFileSync(join(repo.dir, "drizzle", c), "utf8");
+        expect(sql).toContain("after_queue_table");
+        expect(sql, "only the newest change").not.toMatch(
+          /queued_table|queued_column/,
+        );
+        const after = repo.run("db:check", "main");
+        expect(after.status, after.output).toBe(0);
+
+        const { applyMigrations } = await load("@root/scripts/migrations.ts");
+        const { client, db } = await newDb();
+        try {
+          await applyMigrations(db, join(repo.dir, "drizzle"));
+          expect(await tableExists(client, "queued_table")).toBe(true);
+          expect(await tableExists(client, "after_queue_table")).toBe(true);
+          await client.query("select queued_column from members");
+        } finally {
+          await client.close();
+        }
+      } finally {
+        repo.close();
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "Confirm pnpm db:check fails on the merged result of two branches that create the same table, naming both files",
+    () => {
+      const repo = repository();
+      try {
+        const a = repo.branch("branch_a", () =>
+          repo.addTableAtEnd("clash_table", "clashAtEnd"),
+        );
+        const b = repo.branch("branch_b", () =>
+          repo.editSchema(tableAfterImports("clash_table", "clashAtTop")),
+        );
+        repo.queue("branch_a", "branch_b");
+        const check = repo.run("db:check", "main");
+        expect(check.status, check.output).not.toBe(0);
+        expect(check.output).toContain(a);
+        expect(check.output).toContain(b);
+      } finally {
+        repo.close();
+      }
+    },
+    SLOW,
+  );
+
+  // Runs scripts/migrate.ts itself. Only its Postgres driver is swapped, for a
+  // PGlite database kept in a folder so it lasts from one run to the next.
+  it(
+    "Confirm pnpm db:migrate applies what the database hasn't run, older-dated too, once each in file order, and records it",
+    async () => {
+      const { PGlite } = await load("@electric-sql/pglite");
+      const { drizzle } = await load("drizzle-orm/pglite");
+      const { migrate } = await load("drizzle-orm/pglite/migrator");
+      const dir = scratch("migrate-command-");
+      const data = join(dir, "data");
+      const folder = join(dir, "drizzle");
+      cpSync(copyOfDrizzle(), folder, { recursive: true });
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const open = async (use: (client: any) => Promise<unknown>) => {
+        const client = new PGlite(data);
+        try {
+          await use(client);
+        } finally {
+          await client.close();
+        }
+      };
+      // As main left it: every numbered migration, run by drizzle-orm.
+      await open((client) =>
+        migrate(drizzle(client), { migrationsFolder: folder }),
+      );
+
+      const url = (file: string) => pathToFileURL(join(dir, file)).href;
+      writeFileSync(
+        join(dir, "pg.mjs"),
+        `export class Client {
+  async connect() {}
+  async query(q) { return globalThis.database.query(q); }
+  async end() { await globalThis.database.close(); }
+}
+export class Pool {}
+export default { Client, Pool };
+`,
+      );
+      writeFileSync(
+        join(dir, "node-postgres.mjs"),
+        `import { PGlite } from "${import.meta.resolve("@electric-sql/pglite")}";
+import { drizzle as pglite } from "${import.meta.resolve("drizzle-orm/pglite")}";
+export function drizzle({ schema }) {
+  globalThis.database = new PGlite(process.env.TEST_DATABASE_FOLDER);
+  return pglite({ client: globalThis.database, schema });
+}
+`,
+      );
+      writeFileSync(
+        join(dir, "hooks.mjs"),
+        `import { registerHooks } from "node:module";
+const swapped = {
+  pg: "${url("pg.mjs")}",
+  "drizzle-orm/node-postgres": "${url("node-postgres.mjs")}",
+};
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier in swapped
+      ? { url: swapped[specifier], shortCircuit: true }
+      : next(specifier, context),
+});
+`,
+      );
+
+      const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+      expect(String(pkg.scripts["db:migrate"])).toContain("scripts/migrate.ts");
+      const dbMigrate = () => {
+        const env: NodeJS.ProcessEnv = {
+          ...process.env,
+          DATABASE_URL: "postgres://unused@127.0.0.1:1/unused",
+          TEST_DATABASE_FOLDER: data,
+        };
+        delete env.DATABASE_URL_UNPOOLED;
+        delete env.RESET_PREVIEW_DATABASE;
+        const result = spawnSync(
+          process.execPath,
+          [
+            "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+            "--import",
+            url("hooks.mjs"),
+            join(root, "scripts/migrate.ts"),
+          ],
+          { cwd: dir, env, encoding: "utf8" },
+        );
+        expect(result.status, result.stdout + result.stderr).toBe(0);
+      };
+      // What the database has recorded, in the order it applied them.
+      const recorded = async () => {
+        let hashes: string[] = [];
+        await open(async (client) => {
+          hashes = (
+            await client.query(
+              "select hash from drizzle.__drizzle_migrations order by id",
+            )
+          ).rows.map((r: { hash: string }) => r.hash);
+        });
+        return hashes;
+      };
+      const hashOf = (file: string) =>
+        createHash("sha256")
+          .update(readFileSync(join(folder, file)))
+          .digest("hex");
+      const before = await recorded();
+      expect(before).toHaveLength(realJournal.length);
+
+      const first = addMigration(
+        folder,
+        createTable("20990101000000", "command_first"),
+      );
+      dbMigrate();
+      expect(await recorded()).toEqual([...before, hashOf(first.file)]);
+
+      // Written newest first, one dated before what the database already ran.
+      const later = addMigration(
+        folder,
+        createTable("20990201000000", "command_later"),
+      );
+      const older = addMigration(
+        folder,
+        createTable("20260101000000", "command_older"),
+      );
+      const all = [
+        ...before,
+        hashOf(first.file),
+        hashOf(older.file),
+        hashOf(later.file),
+      ];
+      dbMigrate();
+      expect(await recorded()).toEqual(all);
+      dbMigrate();
+      expect(await recorded(), "a second run applies nothing").toEqual(all);
+
+      await open(async (client) => {
+        for (const t of ["command_first", "command_older", "command_later"])
+          expect(await tableExists(client, t)).toBe(true);
+      });
+    },
+    SLOW,
+  );
 });
 
 describe("Parallel migrations: documentation", () => {
@@ -561,5 +991,33 @@ describe("Parallel migrations: documentation", () => {
       )
       .join("\n");
     describesNewScheme(header, "the header of scripts/check-migrations.ts");
+  });
+});
+
+describe("Parallel migrations: nothing lines migration pull requests up", () => {
+  it("Confirm no agent instruction still numbers migrations or renumbers them, and landing no longer queues them one at a time", () => {
+    const agency = JSON.parse(readFileSync(join(root, "agency.json"), "utf8"));
+    expect(agency.migrations, "agency.json lines nothing up").toBeUndefined();
+
+    const instructions = execFileSync("git", ["ls-files", "*.md"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter(Boolean);
+    const stale: string[] = [];
+    for (const file of instructions) {
+      const text = readFileSync(join(root, file), "utf8");
+      // Decision records tell how things were; they aren't instructions.
+      if (/^- \*\*Status:\*\*/m.test(text)) continue;
+      for (const [i, line] of text.split("\n").entries())
+        if (
+          /migration numbers? (are|is) (given|taken|assigned)|next migration number|renumber(ing)? (the|your|its|a|their) migration|renumber after/i.test(
+            line,
+          )
+        )
+          stale.push(`${file}:${i + 1}: ${line.trim()}`);
+    }
+    expect(stale).toEqual([]);
   });
 });
