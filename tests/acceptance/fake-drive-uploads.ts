@@ -3,7 +3,6 @@
 // test file. Nothing here reaches Google.
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
 
 export const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 export const FOLDER = "application/vnd.google-apps.folder";
@@ -97,7 +96,9 @@ export async function startFakeGoogle() {
     process.execPath,
     [
       "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-      fileURLToPath(new URL("./fake-google-server.ts", import.meta.url)),
+      // From the project root, where Vitest runs. Playwright, which loads this
+      // file too, has no import.meta.
+      "tests/acceptance/fake-google-server.ts",
     ],
     {
       env: { ...process.env, PORT: "0" },
