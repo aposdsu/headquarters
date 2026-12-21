@@ -46,6 +46,8 @@ type FrameProps = {
   period?: ReactNode;
   /** The way back's name, when it's a record's own ("Beach cleanup"). */
   backLabel?: string;
+  /** Where the way back goes, when the address alone can't say. */
+  backHref?: string;
   children?: ReactNode;
 };
 
@@ -60,14 +62,18 @@ export function Page(props: FrameProps) {
   const pathname = usePathname();
   const { menu, testing } = useShell();
   const feature = featureForPath(pathname);
-  useNameWayBack(pathname, props.backLabel);
+  useNameWayBack(pathname, props.backLabel, props.backHref);
   const parent = parentOf(pathname, menu);
   return (
     <PageFrame
       {...props}
       parent={
         parent && props.backLabel
-          ? { ...parent, label: props.backLabel }
+          ? {
+              ...parent,
+              label: props.backLabel,
+              href: props.backHref ?? parent.href,
+            }
           : parent
       }
       testing={feature !== null && testing.includes(feature)}

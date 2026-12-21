@@ -1,0 +1,206 @@
+"use client";
+
+import { CircleAlert, Clock } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Field, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import { approveSuggested, declineSuggested } from "../actions";
+import { Status } from "./status-line";
+
+// Where a suggested event stands, and what the member can do about it: an
+// officer approves or declines it, whoever suggested it edits it. As on any
+// event's page, it's the action box on desktop and the sticky bar on phones
+// and tablets.
+
+type Result =
+  | { ok: true }
+  | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+
+export function SuggestionActions({
+  id,
+  title,
+  state,
+  under,
+  decide,
+}: {
+  id: string;
+  title: string;
+  state: "waiting" | "declined";
+  /** Who and when, under the status on desktop. */
+  under: string;
+  /**
+   * For an officer who can approve it: who suggested it, or that its date
+   * has passed. Null for everyone else, who gets "Edit event".
+   */
+  decide: { name: string; firstName: string } | "passed" | null;
+}) {
+  const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("");
+
+  async function run(
+    which: "approve" | "decline",
+    action: () => Promise<Result>,
+    done: string,
+    fallback: string,
+  ) {
+    if (busy) return;
+    setBusy(which);
+    let result: Result | null = null;
+    try {
+      result = await within15s(action());
+    } catch {
+      // A dropped or slow request: trying again is safe.
+    }
+    setBusy(null);
+    if (result?.ok) {
+      setDeclining(false);
+      toast.success(done);
+      return;
+    }
+    toast.error(
+      (result && !result.ok && result.fieldErrors?.[""]?.[0]) || fallback,
+    );
+  }
+
+  const waiting = state === "waiting";
+  const status = (
+    <Status
+      icon={
+        waiting ? (
+          <Clock aria-hidden className="text-attention-fg" />
+        ) : (
+          <CircleAlert aria-hidden className="text-danger-fg" />
+        )
+      }
+      under={<span className="hidden lg:inline">{under}</span>}
+    >
+      {waiting ? "Waiting for approval" : "Declined"}
+    </Status>
+  );
+
+  return (
+    <>
+      <div
+        data-bottom-bar
+        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents"
+      >
+        <div className="contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4">
+          {decide && decide !== "passed" ? (
+            <>
+              {/* The flash above says it on phones and tablets, where the
+                  buttons need the room. */}
+              <div className="hidden lg:contents">{status}</div>
+              <div className="contents lg:flex lg:flex-col lg:gap-2">
+                <Button
+                  variant="primary"
+                  size="bar"
+                  busy={busy === "approve"}
+                  onClick={() =>
+                    run(
+                      "approve",
+                      () => approveSuggested({ eventId: id }),
+                      "Approved. It's on the calendar.",
+                      // Placeholder copy, not yet worded by the designer.
+                      "Couldn't approve the event. Check your connection and try again.",
+                    )
+                  }
+                  className="order-2 flex-1 lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+                >
+                  {busy === "approve" ? "Approving…" : "Approve"}
+                </Button>
+                <Button
+                  size="bar"
+                  onClick={() => setDeclining(true)}
+                  className="order-1 lg:order-2 lg:h-10 lg:w-full lg:font-medium"
+                >
+                  Decline…
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              {status}
+              {decide === "passed" ? (
+                <p className={cn("text-fg-muted", TYPE.small)}>
+                  This event&apos;s date has passed.
+                </p>
+              ) : (
+                <Link
+                  href={`/events/${id}/edit`}
+                  className={buttonClass(
+                    "default",
+                    "bar",
+                    "order-2 lg:h-10 lg:w-full lg:font-medium",
+                  )}
+                >
+                  Edit event
+                </Link>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {decide && decide !== "passed" && (
+        <Dialog open={declining} onOpenChange={setDeclining}>
+          <DialogContent
+            title={`Decline ${title}?`}
+            description={`${decide.name} gets a notification. The event stays off the calendar, and ${decide.firstName} can change it and submit it again.`}
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="primary"
+                  busy={busy === "decline"}
+                  onClick={() =>
+                    run(
+                      "decline",
+                      () =>
+                        declineSuggested({
+                          eventId: id,
+                          ...(reason.trim() && { reason }),
+                        }),
+                      `Declined. ${decide.name} was told.`,
+                      // Placeholder copy, not yet worded by the designer.
+                      "Couldn't decline the event. Check your connection and try again.",
+                    )
+                  }
+                >
+                  Decline
+                </Button>
+              </>
+            }
+          >
+            <Field
+              id="decline-reason"
+              label="Reason"
+              optional
+              hint={`${decide.firstName} sees it on the event and in the notification.`}
+            >
+              {(props) => (
+                <textarea
+                  {...props}
+                  value={reason}
+                  maxLength={1000}
+                  placeholder="For example, we already have a social that night."
+                  onChange={(e) => setReason(e.target.value)}
+                  className={cn(
+                    fieldClass(),
+                    "field-sizing-content h-auto max-h-[calc(8lh+18px)] min-h-[calc(3lh+18px)] py-2",
+                  )}
+                />
+              )}
+            </Field>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
