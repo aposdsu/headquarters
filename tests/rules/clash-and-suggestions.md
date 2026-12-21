@@ -1,0 +1,3 @@
+# Clash and suggestions
+
+- Suggestions and clash marks: "Fits your free time" holds every upcoming event the member may sign up for, the other tests' included, so an end-to-end test (`acceptance/clash-and-suggestions.spec.ts`) finds its own events by a tag in their titles, makes its own requirements and gives its member an account type of its own that owes only those (100h with little or nothing done is behind on any day of the term), and never asserts the whole list. Server tests pin the clock and use `acceptance/fake-google-calendar.ts`. The event page can't be opened with only `calendar-reading` off in the e2e servers, so that rule is a server test on `clashWith`.

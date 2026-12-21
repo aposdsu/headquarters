@@ -1,0 +1,4 @@
+# Notifications
+
+- Notifications: tests seed through `sendNotification(getDb(), ...)` (`acceptance/notifications-helpers.ts`, `note()`), each test with its own member, and read what the app kept with `readStates()`. A background tab is simulated with `startInBackground(page)` (hidden, no focus) and `showPage(page)`. The page shows no "Banner" or "Pop-up" label, and rows scrolled past stay on it (no row cap).
+- Notification emails: one is queued only when the member's choice for that kind has email on, so a test that sends one with `email` uses a kind that starts on (`event-moved`, `event-cancelled`, `task-due`, `dues`), never `spot-opened`, `sign-up-confirmed` or `task-added` (off to start). `unsubscribeToken` is signed with BETTER_AUTH_SECRET, so a Vitest test that makes one sets it. Rows for kinds only some members receive are tested with a member given a role and grant (`grant` in `acceptance/notifications-settings.spec.ts`), never a seeded officer.

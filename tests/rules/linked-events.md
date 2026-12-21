@@ -1,0 +1,3 @@
+# Linked events
+
+- Linked events: `linkEvents` and `unlinkEvent` (`server/actions/events.ts`) make and change a set, and `recomputeLinkedCredit` (`server/closing.ts`) is the one place that writes `source = 'linked'` credit, so the Vitest tests (`acceptance/linked-events.test.ts`) read `credits` rows after each action instead of calling it. Parts that can still be cancelled or deleted start tomorrow, because the pinned clock is after the others ended and "Events can be cancelled after they start" is off. The `linked-events` switch has no pages and the second server has the events pages off as well, so only the Vitest test checks it; the form section and event page row are in `acceptance/linked-events.spec.ts`, which relies on each event's own tagged title.

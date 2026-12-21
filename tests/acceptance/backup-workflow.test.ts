@@ -1,7 +1,7 @@
 // Acceptance tests for the backup workflow (static checks on the workflow
 // file; no YAML parser is installed as a direct dependency, so these read the
-// text). R2's 30-day lifecycle rule can't be checked in code: see "Manual
-// checks" in tests/README.md.
+// text). R2's 30-day lifecycle rule can't be checked in code: it is set in
+// Cloudflare and checked by hand.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
