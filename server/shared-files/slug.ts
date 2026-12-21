@@ -9,8 +9,11 @@ import { sharedFileFolders, sharedFiles } from "../db/schema.ts";
 
 const MAX_LENGTH = 60;
 
-/** "Rush week schedule (v2)" becomes "rush-week-schedule-v2". */
-export function slugOf(name: string): string {
+/**
+ * "Rush week schedule (v2)" becomes "rush-week-schedule-v2". A name with no
+ * letters or digits HQ can put in an address becomes "file" or "folder".
+ */
+export function slugOf(name: string, of: "file" | "folder" = "file"): string {
   const words = name
     .normalize("NFKD")
     // Accents come off their letters: "Café" is "cafe".
@@ -20,7 +23,7 @@ export function slugOf(name: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, MAX_LENGTH)
     .replace(/-+$/g, "");
-  return words;
+  return words || of;
 }
 
 /** The page at /files/manage has this address, so no folder can. */
@@ -37,8 +40,7 @@ export async function freeSlug(
   of: "file" | "folder" = "file",
 ): Promise<string> {
   const table = of === "file" ? sharedFiles : sharedFileFolders;
-  // A name with no letters or digits HQ can put in an address.
-  const base = slugOf(name) || of;
+  const base = slugOf(name, of);
   const taken = new Set(
     (
       await db
