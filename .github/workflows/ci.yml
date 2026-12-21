@@ -7,22 +7,17 @@ on:
   # GitHub's merge queue runs this on each queued merge before it lands.
   merge_group:
   # A push made with a workflow's own token starts no pull_request run, so the
-  # screenshots workflow starts this by hand on the commit it pushed. It checks
-  # the same merge commit a pull_request run would.
+  # screenshots workflow starts this by hand on the branch it pushed to. It runs
+  # what a pull_request run would, on the branch's own commit.
   workflow_dispatch:
-    inputs:
-      pr:
-        description: Pull request number (run this on the pull request's branch)
-        required: true
-        type: number
 
 permissions:
   contents: read
 
 # A new push to a pull request cancels the run it replaces. Each merge queue
-# run has a group of its own, so each queued merge gets checked.
+# run has a branch, and so a group, of its own, so each queued merge gets checked.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || inputs.pr || github.sha }}
+  group: ci-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 # The jobs below run side by side. Branch protection requires only the last
@@ -46,50 +41,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      # The commit every job checks: the merge of the pull request, or of the
-      # queue, into main.
-      sha: ${{ steps.commit.outputs.sha }}
+      # The commit this change is compared with.
+      base: ${{ steps.diff.outputs.base }}
       docs_only: ${{ steps.diff.outputs.docs_only }}
       screenshots: ${{ steps.diff.outputs.screenshots }}
     steps:
-      # Two commits deep, so a pull request's base (HEAD^1) is there.
+      # Two commits deep: a pull request run checks its merge into main, whose
+      # first parent (HEAD^1) is main.
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
-      # A run by hand starts on the branch's own commit. GitHub makes the merge
-      # commit a few seconds after a push, so wait for the one with this commit.
-      - name: Find the commit to check
-        id: commit
-        env:
-          PR: ${{ inputs.pr }}
-        run: |
-          set -euo pipefail
-          if [ -n "$PR" ]; then
-            for try in $(seq 1 24); do
-              if git fetch --no-tags --depth=2 origin "refs/pull/$PR/merge" &&
-                [ "$(git rev-parse FETCH_HEAD^2)" = "$GITHUB_SHA" ]; then
-                git checkout --detach FETCH_HEAD
-                break
-              fi
-              if [ "$try" = 24 ]; then
-                echo "::error::GitHub has no merge commit for #$PR with $GITHUB_SHA. Check that this ran on the pull request's branch, that the branch has no newer commit, and that it has no conflict with main."
-                exit 1
-              fi
-              sleep 5
-            done
-          fi
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: List the changed files
         id: diff
         env:
+          GH_TOKEN: ${{ github.token }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
-          base=HEAD^1
-          if [ -n "$QUEUE_BASE" ]; then
-            git fetch --no-tags --depth=1 origin "$QUEUE_BASE"
-            base=$QUEUE_BASE
-          fi
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base=$(git rev-parse HEAD^1) ;;
+            merge_group) base=$QUEUE_BASE ;;
+            # Where the branch left main.
+            *) base=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) ;;
+          esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          git fetch --no-tags --depth=1 origin "$base"
           files=$(git diff --name-only "$base" HEAD)
           other=$(grep -vE '^(docs/|design-file/|\.impeccable/|\.claude/|[^/]+\.md$)' <<< "$files" || true)
           if [ -n "$files" ] && [ -z "$other" ]; then
@@ -133,14 +109,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.changes.outputs.sha }}
           fetch-depth: 2
       # vercel.json skips deployments for design/, decisions/ and docs/ branches,
       # so app code on one of them would get no preview for QA. Fail instead.
       - name: Docs branches change docs only
         if: startsWith(github.head_ref || github.ref_name, 'design/') || startsWith(github.head_ref || github.ref_name, 'decisions/') || startsWith(github.head_ref || github.ref_name, 'docs/')
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
         run: |
-          bad=$(git diff --name-only HEAD^1 HEAD | grep -vE '^(docs/|design-file/|\.github/|\.impeccable/|content/[^/]+\.md$|[^/]+\.md$|vercel\.json$|eslint\.config\.mjs$)' || true)
+          git fetch --no-tags --depth=1 origin "$BASE"
+          bad=$(git diff --name-only "$BASE" HEAD | grep -vE '^(docs/|design-file/|\.github/|\.impeccable/|content/[^/]+\.md$|[^/]+\.md$|vercel\.json$|eslint\.config\.mjs$)' || true)
           if [ -n "$bad" ]; then
             echo "::error::These files change the app, but this branch gets no Vercel preview. Move them to a branch that doesn't start with design/, decisions/ or docs/:"
             echo "$bad"
@@ -213,11 +191,7 @@ jobs:
       specs: ${{ steps.plan.outputs.specs }}
       shards: ${{ steps.plan.outputs.shards }}
     steps:
-      # The pull request's merge commit, and the base it was merged onto (HEAD^1).
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.changes.outputs.sha }}
-          fetch-depth: 2
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -225,7 +199,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - id: plan
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts HEAD~1
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$BASE"
 
   e2e-changed:
     name: e2e (changed specs ${{ matrix.shard }}/${{ strategy.job-total }})
@@ -241,8 +219,6 @@ jobs:
     services: *postgres
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.changes.outputs.sha }}
       - uses: ./.github/actions/setup
         with:
           playwright: true
@@ -343,8 +319,6 @@ jobs:
     services: *postgres
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.changes.outputs.sha }}
       - uses: ./.github/actions/setup
         with:
           playwright: true
