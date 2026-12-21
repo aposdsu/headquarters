@@ -157,6 +157,12 @@ export function useBlogWorld(state: State) {
       endsOn: "2027-05-14",
       isCurrent: true,
     });
+    // HQ defaults to UTC; a chapter of its own shows wall-clock times are
+    // converted rather than read as UTC.
+    await insert(s.chapterSettings, {
+      name: "timeZone",
+      value: "America/Los_Angeles",
+    });
     for (const name of ["blog", "remove-members"]) {
       await insert(s.featureSwitches, { name, state: "everyone" });
     }
