@@ -133,7 +133,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         className={buttonClass("default", "control", sideButton)}
       >
         <Users aria-hidden />
-        Who&rsquo;s done
+        Who&apos;s done
       </Link>
       {byForm && formOn && (
         <Link
