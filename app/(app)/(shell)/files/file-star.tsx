@@ -55,9 +55,12 @@ const filled = "size-4 shrink-0 fill-current text-attention-fg";
 /** The star of something starred for everyone, where it can't be pressed. */
 export function EveryoneStar({
   by,
+  focusable = false,
   className,
 }: {
   by: string | null;
+  /** So the keyboard can open its tooltip; not inside a link. */
+  focusable?: boolean;
   className?: string;
 }) {
   const words = everyoneWords({ by });
@@ -66,6 +69,7 @@ export function EveryoneStar({
       <span
         role="img"
         aria-label={words}
+        tabIndex={focusable ? 0 : undefined}
         className={cn("inline-flex shrink-0", className)}
       >
         <Star aria-hidden className={filled} />
@@ -113,6 +117,7 @@ export function StarButton({
     return (
       <EveryoneStar
         by={everyone.by}
+        focusable
         className={cn(
           "size-10 items-center justify-center lg:size-8",
           className,
