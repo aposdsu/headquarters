@@ -84,6 +84,15 @@ export default async function MemberAccountPage({ params }: Props) {
     storeOrder: others.length > 0,
   };
   const overpaid = duesOverpaid(account);
+  // The history goes back to the payments the flash says to change, even when
+  // they're from before last term.
+  const historyFrom = account.payments
+    .filter(
+      (p) =>
+        p.charge?.kind === "dues" &&
+        overpaid.some((o) => o.termId === p.charge!.id),
+    )
+    .reduce((day, p) => (p.paidOn < day ? p.paidOn : day), from);
   // What's left on a payment's charge, besides the payment itself: below zero
   // when the charge is paid past, or no longer theirs.
   const editable = (p: Payment) => {
@@ -168,7 +177,7 @@ export default async function MemberAccountPage({ params }: Props) {
             />
             <HistoryBox
               account={account}
-              from={from}
+              from={historyFrom}
               officer
               feeMenu={fee}
               changeMenu={(c) => {

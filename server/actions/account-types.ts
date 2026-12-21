@@ -36,14 +36,18 @@ const fields = {
 
 type Row = typeof accountTypes.$inferSelect;
 
-/** Every account type that isn't deleted, in order, locked until the transaction ends. */
+/**
+ * Every account type that isn't deleted, in order, locked until the
+ * transaction ends. "no key", so work that holds members' rows can still add
+ * rows that point at a type instead of deadlocking with this.
+ */
 async function lockTypes(tx: Database): Promise<Row[]> {
   return tx
     .select()
     .from(accountTypes)
     .where(isNull(accountTypes.deletedAt))
     .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
-    .for("update");
+    .for("no key update");
 }
 
 /** Refuses a name another account type has, or a "builds on" that makes a loop. */

@@ -420,11 +420,19 @@ export const removePayment = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }) => {
+    const mine = eq(duesPayments.id, input.paymentId);
     const [payment] = await tx
-      .delete(duesPayments)
-      .where(eq(duesPayments.id, input.paymentId))
-      .returning({ memberId: duesPayments.memberId });
+      .select({ memberId: duesPayments.memberId })
+      .from(duesPayments)
+      .where(mine);
     if (!payment) throw new NotFound("That payment");
+    // Held first, so a change to their status can't count it while it goes.
+    await lockMembers(tx, [payment.memberId]);
+    const gone = await tx
+      .delete(duesPayments)
+      .where(mine)
+      .returning({ id: duesPayments.id });
+    if (!gone.length) throw new NotFound("That payment");
     const who = (await loadMemberNames(tx, [payment.memberId])).get(
       payment.memberId,
     );
