@@ -1,54 +1,77 @@
-// Fails when this branch's database migrations (drizzle/) clash with main's:
-// two migration files with one number, a number main already uses for another
-// migration, or a new migration dated before main's newest. Drizzle applies
-// only migrations dated after the last one a database ran, so such a migration
-// would be skipped, or applied out of order, on the development database every
-// preview migrates (scripts/migrate.ts).
+// Fails when this branch's database migrations (drizzle/) can't land beside
+// the ones from other pull requests. The numbered migrations (0000_…) are listed in
+// drizzle/meta/_journal.json, which never changes again; every later one is
+// named after the UTC moment `pnpm db:generate` made it
+// (YYYYMMDDHHMMSS_name.sql), with its snapshot in drizzle/meta. A database
+// applies every migration it has not yet run, whatever its date
+// (scripts/migrations.ts), so migrations merged in any order all apply.
+//
+// It fails a journal that differs from main's, a .sql file that is neither in
+// the journal nor timestamped, a migration without its snapshot, two
+// migrations made in the same second, and two migrations that didn't know
+// about each other changing the same part of the schema (it names both). CI
+// runs it, the merge queue too, on the merged result, so such a clash never
+// reaches main; so does Vercel's preview build, before it migrates.
 //
 // Usage: node scripts/check-migrations.ts [ref]
 // Reads main's journal at ref (default origin/main) with git. Where git can't
 // (Vercel's build has no other branches), it reads main's from GitHub instead.
-// CI runs it, and so does Vercel's preview build before it migrates.
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  readJournal,
+  schemaState,
+  TIMESTAMPED,
+  type JournalEntry,
+} from "./migrations.ts";
 
 const JOURNAL = "drizzle/meta/_journal.json";
 
-export type Entry = { idx: number; tag: string; when: number };
-
-export function migrationClashes(
-  main: Entry[],
-  branch: Entry[],
-  files: string[],
+export function migrationProblems(
+  folder: string,
+  main: JournalEntry[],
 ): string[] {
   const problems: string[] = [];
+  const journal = readJournal(folder);
+  const same = (a: JournalEntry[]) =>
+    a.map(({ idx, tag, when }) => `${idx} ${tag} ${when}`).join("\n");
+  if (same(journal) !== same(main))
+    problems.push(
+      `${JOURNAL} differs from main's. It never changes: restore it from main, and make new migrations with \`pnpm db:generate\`, not drizzle-kit directly.`,
+    );
 
-  const byNumber = new Map<string, string>();
-  for (const file of files) {
-    const n = /^(\d+)_.*\.sql$/.exec(file)?.[1];
-    if (!n) continue;
-    const other = byNumber.get(n);
-    if (other) problems.push(`${other} and ${file} share the number ${n}.`);
-    else byNumber.set(n, file);
-  }
-
-  // A branch that's behind main has fewer migrations; only the shared ones
-  // must match.
-  const shared = Math.min(main.length, branch.length);
-  for (let i = 0; i < shared; i++) {
-    if (branch[i].tag !== main[i].tag || branch[i].when !== main[i].when) {
+  const listed = new Set(journal.map((e) => `${e.tag}.sql`));
+  const bySecond = new Map<string, string>();
+  for (const file of readdirSync(folder).filter((f) => f.endsWith(".sql"))) {
+    if (listed.has(file)) continue;
+    if (!TIMESTAMPED.test(file)) {
       problems.push(
-        `Migration ${i} is ${branch[i].tag} here but ${main[i].tag} on main.`,
+        `${file} is neither one of the journal's migrations nor named after its moment (YYYYMMDDHHMMSS_name.sql). Delete it and its snapshot, and run \`pnpm db:generate\` again.`,
       );
+      continue;
     }
+    const second = file.slice(0, 14);
+    const other = bySecond.get(second);
+    if (other)
+      problems.push(
+        `${other} and ${file} were made in the same second, so they share a snapshot and an id. Delete one of them and its snapshot, and run \`pnpm db:generate\` again.`,
+      );
+    bySecond.set(second, file);
+    if (!existsSync(join(folder, "meta", `${second}_snapshot.json`)))
+      problems.push(
+        `${file} has no snapshot (meta/${second}_snapshot.json). Delete it and run \`pnpm db:generate\` again.`,
+      );
   }
+  if (problems.length > 0) return problems;
 
-  const newest = Math.max(0, ...main.map((e) => e.when));
-  for (const e of branch.slice(main.length)) {
-    if (e.when <= newest) {
-      problems.push(`${e.tag} is dated before main's newest migration.`);
-    }
+  try {
+    schemaState(folder);
+  } catch (error) {
+    problems.push(
+      `${(error as Error).message} Update the branch from main, delete this branch's own migration and its snapshot, and run \`pnpm db:generate\` again.`,
+    );
   }
   return problems;
 }
@@ -73,21 +96,15 @@ async function mainJournal(ref: string): Promise<string> {
 async function main() {
   // Production deploys main itself, which CI and the merge queue checked.
   if (process.env.VERCEL_ENV === "production") return;
-  const entries = (text: string) =>
-    (JSON.parse(text) as { entries: Entry[] }).entries;
-  const problems = migrationClashes(
-    entries(await mainJournal(process.argv[2] ?? "origin/main")),
-    entries(readFileSync(JOURNAL, "utf8")),
-    readdirSync("drizzle"),
+  const problems = migrationProblems(
+    "drizzle",
+    JSON.parse(await mainJournal(process.argv[2] ?? "origin/main")).entries,
   );
   if (problems.length > 0) {
     for (const p of problems) console.error(p);
-    console.error(
-      "This branch's migrations clash with main's. Update the branch from main, delete its own new migration (the .sql file, its snapshot and its journal entry) and run `pnpm db:generate` again.",
-    );
     process.exit(1);
   }
-  console.log("Migrations follow main's.");
+  console.log("Migrations can land beside other pull requests'.");
 }
 
 if (import.meta.main) await main();
