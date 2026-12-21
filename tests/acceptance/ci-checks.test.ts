@@ -633,6 +633,34 @@ describe("The ci workflow", () => {
 });
 
 describe("Updating component pictures from a pull request", () => {
+  // The picture commit is checked by a run started by hand, which GitHub doesn't
+  // show on the pull request. Without this report the required check would stay
+  // missing until someone pushed again, and a picture change takes one push.
+  it("Confirm a ci run started by hand reports pass or fail on its commit under the required check's name, and only that job may write statuses", () => {
+    const { head, jobs } = workflow("ci.yml");
+    const step = jobs
+      .get("ci")
+      ?.split(/^ {6}- /m)
+      .find((s) => s.includes("/statuses/$GITHUB_SHA"));
+    expect(
+      step,
+      "the required check's job reports on the commit",
+    ).toBeDefined();
+    // always(), so a failed run is reported too.
+    expect(step).toMatch(
+      /if:\s*always\(\) && github\.event_name == 'workflow_dispatch'/,
+    );
+    expect(step).toContain("job.status == 'success' && 'success' || 'failure'");
+    expect(step).toMatch(/-f state="\$STATE"/);
+    expect(step).toMatch(/-f context=ci\s/);
+
+    expect(head).not.toMatch(/statuses:\s*write|write-all/);
+    const writers = [...jobs.entries()]
+      .filter(([, job]) => /statuses:\s*write|write-all/.test(job))
+      .map(([id]) => id);
+    expect(writers).toEqual(["ci"]);
+  });
+
   const FILE = "screenshots.yml";
   function jobsByRole() {
     const w = workflow(FILE);
