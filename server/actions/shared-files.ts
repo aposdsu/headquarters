@@ -417,6 +417,11 @@ export const newSharedFileVersion = defineRead({
     if ((await uploadSetup(db)).state !== "ready") {
       return { status: "not-set-up" };
     }
+    // Drive swaps the content before HQ hears of it, so what would stop HQ
+    // from finishing is found out first.
+    const now = await readUpload(db, file.driveFileId, null);
+    if (now === "not-found") throw new NotFound("That file in Drive");
+    if (typeof now === "string") return { status: now };
     const started = await startUpload(db, {
       fileId: file.driveFileId,
       size: input.size,
@@ -437,9 +442,8 @@ export const finishSharedFileVersion = defineAction({
   feature: FEATURE,
   run: async ({ tx, input }) => {
     const file = await uploadedFile(tx, input.fileId);
-    const setup = await uploadSetup(tx);
-    if (setup.state !== "ready") return { status: "not-set-up" as const };
-    const now = await readUpload(tx, file.driveFileId, setup.folderId);
+    // It may have been uploaded to a folder chosen before this one.
+    const now = await readUpload(tx, file.driveFileId, null);
     if (now === "not-found") throw new NotFound("That file in Drive");
     if (typeof now === "string") return { status: now };
     await tx

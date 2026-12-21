@@ -27,6 +27,12 @@ const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
 const TIMEOUT_MS = 8_000;
+// HQ's own mark on each file it uploads, which only HQ can read. Cancelling an
+// upload trashes a file only while it says "started", so a file that was ever
+// in the list is safe, even once it's removed from it.
+const mark = (state: "started" | "added") => ({
+  appProperties: { hqUpload: state },
+});
 // Someone is waiting on the page, so Google is asked once.
 const ONCE = { retries: 0, timeoutMs: TIMEOUT_MS };
 
@@ -142,6 +148,7 @@ export async function startUpload(
               name: file.name,
               parents: [file.folderId],
               mimeType: file.contentType,
+              ...mark("started"),
             },
       },
       ONCE,
@@ -168,6 +175,7 @@ const DriveUpload = z.object({
   modifiedTime: z.coerce.date(),
   // Google writes sizes as text.
   size: z.coerce.number().optional(),
+  appProperties: z.record(z.string(), z.string()).optional(),
 });
 export type DriveUpload = z.output<typeof DriveUpload>;
 
@@ -179,7 +187,7 @@ const readFile = (db: Database, id: string) =>
         account: "files",
         url: fileUrl(DRIVE, id, {
           fields:
-            "id,name,mimeType,resourceKey,parents,trashed,createdTime,modifiedTime,size",
+            "id,name,mimeType,resourceKey,parents,trashed,createdTime,modifiedTime,size,appProperties",
         }),
         schema: DriveUpload,
       },
@@ -187,11 +195,14 @@ const readFile = (db: Database, id: string) =>
     ),
   );
 
-/** A file HQ uploaded to the folder; "not-found" for anything else in Drive. */
+/**
+ * A file HQ uploaded: to this folder, or with null, wherever it is in Drive
+ * now. "not-found" for anything else.
+ */
 export async function readUpload(
   db: Database,
   id: string,
-  folderId: string,
+  folderId: string | null,
 ): Promise<DriveUpload | UploadProblem | "not-found"> {
   const read = await readFile(db, id);
   if (!("ok" in read)) {
@@ -200,7 +211,7 @@ export async function readUpload(
   const file = read.ok;
   return file.trashed ||
     file.mimeType === FOLDER_TYPE ||
-    !file.parents?.includes(folderId)
+    (folderId !== null && !file.parents?.includes(folderId))
     ? "not-found"
     : file;
 }
@@ -219,13 +230,23 @@ export async function isUsableFolder(
     : false;
 }
 
-/** Sets an uploaded file to "Anyone with the link can view". */
+/** Marks an uploaded file as added, then sets it to "Anyone with the link can view". */
 export async function shareUpload(
   db: Database,
   id: string,
 ): Promise<"shared" | UploadProblem> {
-  const shared = await asking(() =>
-    googleAnswer(
+  const shared = await asking(async () => {
+    await googleAnswer(
+      {
+        db,
+        account: "files",
+        url: fileUrl(DRIVE, id, {}),
+        method: "PATCH",
+        body: mark("added"),
+      },
+      ONCE,
+    );
+    await googleAnswer(
       {
         db,
         account: "files",
@@ -234,8 +255,8 @@ export async function shareUpload(
         body: { type: "anyone", role: "reader" },
       },
       ONCE,
-    ),
-  );
+    );
+  });
   if ("ok" in shared) return "shared";
   // The chapter's Google Workspace doesn't let this account share files.
   return shared.failed === "google-unavailable" ? shared.failed : "not-set-up";
@@ -287,7 +308,7 @@ async function endSession(session: URL): Promise<string | null> {
 /**
  * Gives an upload up: ends it and, when the whole file already reached Drive,
  * moves it to the trash (the files account may not delete for good). A file
- * in Shared files is left alone.
+ * that is or was in Shared files is left alone.
  */
 export async function giveUpUpload(
   db: Database,
@@ -310,6 +331,7 @@ export async function giveUpUpload(
   if (typeof file === "string") {
     return file === "google-unavailable" ? file : "cancelled";
   }
+  if (file.appProperties?.hqUpload !== "started") return "cancelled";
   const trashed = await asking(() =>
     googleAnswer(
       {

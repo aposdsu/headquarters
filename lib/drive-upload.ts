@@ -4,6 +4,8 @@
 
 /** Google takes a file in multiples of this many bytes, except the last piece. */
 const PIECE = 256 * 1024;
+/** With no sign of life for this long, the connection counts as dropped. */
+const SILENCE_MS = 15_000;
 
 export type Sent =
   /** The whole file is in Drive. */
@@ -18,7 +20,7 @@ export type Sent =
 
 type Answer = { status: number; range: string | null; body: string };
 
-/** One request to the upload's address; null when no answer came back. */
+/** One request to the upload's address; null when no answer came back in time. */
 function put(
   url: string,
   body: Blob | null,
@@ -30,20 +32,31 @@ function put(
     if (signal.aborted) return resolve(null);
     // fetch can't tell how much of a file it has sent.
     const request = new XMLHttpRequest();
+    let silence: ReturnType<typeof setTimeout>;
+    const alive = () => {
+      clearTimeout(silence);
+      silence = setTimeout(() => request.abort(), SILENCE_MS);
+    };
+    const answer = (value: Answer | null) => {
+      clearTimeout(silence);
+      resolve(value);
+    };
     request.open("PUT", url);
     request.setRequestHeader("Content-Range", range);
-    if (onProgress) {
-      request.upload.onprogress = (e) => onProgress(e.loaded);
-    }
+    request.upload.onprogress = (e) => {
+      alive();
+      onProgress?.(e.loaded);
+    };
     request.onload = () =>
-      resolve({
+      answer({
         status: request.status,
         range: request.getResponseHeader("Range"),
         body: request.responseText,
       });
-    request.onerror = () => resolve(null);
-    request.onabort = () => resolve(null);
+    request.onerror = () => answer(null);
+    request.onabort = () => answer(null);
     signal.addEventListener("abort", () => request.abort(), { once: true });
+    alive();
     request.send(body);
   });
 }
