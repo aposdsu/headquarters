@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { audienceReader, reachedMembers, rowsReaching } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
@@ -19,6 +19,7 @@ import {
   tasks,
   terms,
 } from "./db/schema.ts";
+import { isOn } from "./features/check.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
 import type { WhoState } from "../lib/whos-done.ts";
 import { can, type Access } from "./permissions/check.ts";
@@ -402,6 +403,8 @@ export async function audienceWords(
 export type ManagedTask = {
   id: string;
   title: string;
+  /** The dues task, which HQ ticks off by itself. */
+  auto: boolean;
   dueOn: string;
   closesOn: string;
   audience: string;
@@ -411,26 +414,36 @@ export type ManagedTask = {
 };
 
 /**
- * The tasks someone set in a term, for Manage requirements: overdue first,
- * then by due date, each with how many of the members it's for have done it.
+ * The tasks someone set in a term, and the term's dues task, which nobody
+ * sets, for Manage requirements: overdue first, then by due date, each with
+ * how many of the members it's for have done it.
  */
 export async function listManagedTasks(
   db: Database,
-  memberId: string,
+  access: Access,
   termId: string,
 ): Promise<ManagedTask[]> {
+  const { memberId } = access;
+  const duesOn = await isOn(db, "dues", access);
   const [rows, today] = await Promise.all([
     db
       .select({
         id: tasks.id,
         title: tasks.title,
+        how: tasks.how,
         dueOn: tasks.dueOn,
         endsOn: terms.endsOn,
       })
       .from(tasks)
       .innerJoin(terms, eq(terms.id, tasks.termId))
       .where(
-        and(eq(tasks.termId, termId), eq(tasks.createdByMemberId, memberId)),
+        and(
+          eq(tasks.termId, termId),
+          or(
+            eq(tasks.createdByMemberId, memberId),
+            duesOn ? eq(tasks.how, "dues") : undefined,
+          ),
+        ),
       ),
     taskToday(db),
   ]);
@@ -459,6 +472,7 @@ export async function listManagedTasks(
     return {
       id: r.id,
       title: r.title,
+      auto: r.how === "dues",
       dueOn: r.dueOn,
       closesOn: closesOn(r.dueOn, r.endsOn),
       audience: words(audience),
@@ -707,19 +721,27 @@ export async function saveDuesTask(
   return task!.id;
 }
 
+/** A member's dues task for a term, just ticked off or opened again. */
+export type DuesTaskChange = {
+  memberId: string;
+  termId: string;
+  now: "done" | "open";
+};
+
 /**
  * Ticks off, or reopens, these members' dues tasks to match what they've
  * paid: done once the term's dues are covered (dues of $0 are covered from
  * the start). Called by everything that changes what a member owes or has
  * paid. A closed task stays as it is, except one only just added, which says
- * nothing about anyone yet.
+ * nothing about anyone yet. Answers the tasks it ticked off or opened again.
  */
 export async function syncDuesTasks(
   db: Database,
   memberIds: readonly string[],
   addedTaskId?: string,
-): Promise<void> {
-  if (!memberIds.length) return;
+): Promise<DuesTaskChange[]> {
+  const changes: DuesTaskChange[] = [];
+  if (!memberIds.length) return changes;
   const [rows, today] = await Promise.all([
     db
       .select({
@@ -736,7 +758,7 @@ export async function syncDuesTasks(
   const open = rows.filter(
     (t) => t.id === addedTaskId || today <= closesOn(t.dueOn, t.endsOn),
   );
-  if (!open.length) return;
+  if (!open.length) return changes;
   const accounts = await loadAccounts(db, memberIds);
   for (const task of open) {
     const covered: string[] = [];
@@ -748,21 +770,52 @@ export async function syncDuesTasks(
       const done = dues && dues.paidCents >= dues.amountCents;
       (done ? covered : uncovered).push(memberId);
     }
+    const note = (rows: { memberId: string }[], now: "done" | "open") => {
+      for (const { memberId } of rows) {
+        changes.push({ memberId, termId: task.termId!, now });
+      }
+    };
     if (covered.length) {
-      await db
+      const ticked = await db
         .insert(taskCompletions)
         .values(covered.map((memberId) => ({ taskId: task.id, memberId })))
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ memberId: taskCompletions.memberId });
+      note(ticked, "done");
     }
     if (uncovered.length) {
-      await db
+      const opened = await db
         .delete(taskCompletions)
         .where(
           and(
             eq(taskCompletions.taskId, task.id),
             inArray(taskCompletions.memberId, uncovered),
           ),
-        );
+        )
+        .returning({ memberId: taskCompletions.memberId });
+      note(opened, "open");
     }
   }
+  return changes;
+}
+
+/** The terms whose dues task can still be ticked off or opened again: there is one, and it hasn't closed. */
+export async function openDuesTaskTerms(db: Database): Promise<Set<string>> {
+  const [rows, today] = await Promise.all([
+    db
+      .select({
+        termId: tasks.duesTermId,
+        dueOn: tasks.dueOn,
+        endsOn: terms.endsOn,
+      })
+      .from(tasks)
+      .innerJoin(terms, eq(terms.id, tasks.termId))
+      .where(eq(tasks.how, "dues")),
+    taskToday(db),
+  ]);
+  return new Set(
+    rows.flatMap((t) =>
+      t.termId && today <= closesOn(t.dueOn, t.endsOn) ? [t.termId] : [],
+    ),
+  );
 }

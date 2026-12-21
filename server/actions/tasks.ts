@@ -484,13 +484,13 @@ export const viewOwnTasks = defineRead({
   },
 });
 
-/** The tasks the signed-in officer set in a term, for Manage requirements. */
+/** The tasks the signed-in officer set in a term, and its dues task, for Manage requirements. */
 export const viewManagedTasks = defineRead({
   input: z.object({ termId: z.uuid() }),
   permission: "create-tasks",
   feature: FEATURE,
   run: async ({ db, actor, input }) =>
-    listManagedTasks(db, actor.memberId, input.termId),
+    listManagedTasks(db, await loadAccess(db, actor.memberId), input.termId),
 });
 
 /**

@@ -71,6 +71,8 @@ export type EditablePayment = {
    * to the member's account type left the charge paid past.
    */
   leftCents: number;
+  /** It's toward dues whose task can still open again. */
+  hasDuesTask: boolean;
 };
 
 type Result = ActionResult<unknown>;
@@ -238,8 +240,9 @@ export function PaymentDialog({
         if (payment) toast.success("Saved.");
         else {
           const id = f.id;
+          const done = result.data.duesTask === "done";
           toast.success(
-            `Recorded ${money(cents)} toward ${chosen?.name} from ${who.name}.`,
+            `Recorded ${money(cents)} toward ${chosen?.name} from ${who.name}.${done ? " Their dues task is done." : ""}`,
             {
               duration: 8000,
               action: {
@@ -782,6 +785,12 @@ export function PaymentMenu({
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  // What removing it adds to what they owe: nothing for the part paid past
+  // its charge.
+  const more =
+    Math.max(0, payment.leftCents + payment.amountCents) -
+    Math.max(0, payment.leftCents);
+  const reopens = payment.hasDuesTask && payment.leftCents <= 0 && more > 0;
   return (
     <>
       <DropdownMenu>
@@ -821,8 +830,10 @@ export function PaymentMenu({
           setBusy(false);
         }}
       >
-        {member.name} will owe {money(payment.amountCents)} more
-        {payment.charge && ` on ${payment.charge.name}`}. The audit log keeps a
+        {member.name} will owe{" "}
+        {money(payment.charge ? more : payment.amountCents)} more
+        {payment.charge && ` on ${payment.charge.name}`}
+        {reopens && ", and their dues task opens again"}. The audit log keeps a
         record.
       </Confirm>
     </>

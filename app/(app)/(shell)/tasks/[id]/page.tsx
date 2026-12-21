@@ -8,6 +8,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { listMoneyTerms } from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
@@ -95,6 +96,13 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   ]);
   const form = own ? await getTaskForm(db, access, task.id) : null;
   const auto = task.how === "dues";
+  const seesDues =
+    auto &&
+    can(access, "manage-dues-and-fees") &&
+    (await isOn(db, "dues", access));
+  const moneyTerm = seesDues
+    ? (await listMoneyTerms(db)).find((t) => t.id === task.termId)
+    : undefined;
   const state = forMe ? taskState(task, done, today) : null;
   const closed = today > task.closesOn;
   // A form task's label follows its answers: approved, then closed, then
@@ -118,7 +126,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
     byForm && forMe && formOn && !closed && own?.state !== "approved";
   const answerLink = `/tasks/${task.id}/answer`;
 
-  const officer = manages && (
+  const officerButtons = manages && (
     <div className="flex gap-2 md:flex-col md:gap-0 max-md:[&>*]:flex-1">
       <Link
         href={`/tasks/${task.id}/members`}
@@ -148,6 +156,25 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
       )}
     </div>
   );
+  const officer =
+    manages && auto ? (
+      <div className="flex flex-col gap-2">
+        {officerButtons}
+        <div className={cn("text-fg-muted", TYPE.small)}>
+          <p>HQ keeps this task in step with {task.termName} dues.</p>
+          {seesDues && (
+            <Link
+              href={`/money?tab=dues-and-fees${moneyTerm ? `&term=${moneyTerm.slug}` : ""}`}
+              className="text-link"
+            >
+              Dues and fees
+            </Link>
+          )}
+        </div>
+      </div>
+    ) : (
+      officerButtons
+    );
 
   return (
     <Page title={task.title} width="list">
@@ -242,8 +269,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
                   </Link>
                 }
               >
-                This ticks itself off when the Treasurer records your dues in
-                full or changes them to $0.00.
+                This ticks itself off once your dues are paid in full.
               </Flash>
             ) : (
               task.instructions && (
