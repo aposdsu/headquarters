@@ -1,0 +1,328 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { getChapterSettings } from "../chapter-settings.ts";
+import type { Database } from "../db/index.ts";
+import { sharedFiles } from "../db/schema.ts";
+import {
+  googleAnswer,
+  GoogleBadResponse,
+  GoogleConnectionBroken,
+  GoogleDailyLimit,
+  googleRequest,
+  GoogleRequestFailed,
+  GoogleTimeout,
+  GoogleUnavailable,
+} from "../google/client.ts";
+import { getGoogleConnection } from "../google/tokens.ts";
+import { googleUrl } from "../google/urls.ts";
+import { appUrl } from "../jobs/qstash.ts";
+
+// Uploading to the chapter's Google Drive as HQ's own files account. HQ's
+// server starts a resumable upload with Google and hands its address to the
+// browser, which sends the file straight to Google, so big files never pass
+// through HQ. The account's permission covers only the files HQ made and the
+// folder the system admin picked for it.
+
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+const FOLDER_TYPE = "application/vnd.google-apps.folder";
+const TIMEOUT_MS = 8_000;
+// Someone is waiting on the page, so Google is asked once.
+const ONCE = { retries: 0, timeoutMs: TIMEOUT_MS };
+
+/** Why an upload can't go on: it isn't set up, or Google didn't answer. */
+export type UploadProblem = "not-set-up" | "google-unavailable";
+
+export type UploadSetup =
+  | { state: "ready"; folderId: string; address: string }
+  | { state: "no-folder"; address: string }
+  /** Never connected, no address set, or Google ended its access. */
+  | { state: "not-connected" }
+  | { state: "wrong-account"; address: string; connectedAs: string };
+
+/** Whether shared files can be uploaded, and if not, what's missing. */
+export async function uploadSetup(db: Database): Promise<UploadSetup> {
+  const [settings, connection] = await Promise.all([
+    getChapterSettings(db),
+    getGoogleConnection(db, "files"),
+  ]);
+  const address = settings.filesEmail;
+  if (!address || connection?.status !== "connected") {
+    return { state: "not-connected" };
+  }
+  if (connection.email.toLowerCase() !== address.toLowerCase()) {
+    return { state: "wrong-account", address, connectedAs: connection.email };
+  }
+  const folderId = settings.sharedFileUploadFolderId;
+  return folderId
+    ? { state: "ready", folderId, address }
+    : { state: "no-folder", address };
+}
+
+/**
+ * Runs calls to Google and names what went wrong. "refused" is Google's 401
+ * or 403, and "not-found" a file the files account can't see.
+ */
+async function asking<T>(
+  work: () => Promise<T>,
+): Promise<{ ok: T } | { failed: UploadProblem | "not-found" | "refused" }> {
+  try {
+    return { ok: await work() };
+  } catch (error) {
+    if (error instanceof GoogleConnectionBroken)
+      return { failed: "not-set-up" };
+    if (error instanceof GoogleRequestFailed) {
+      if (error.status === 404) return { failed: "not-found" };
+      if (error.status === 401 || error.status === 403) {
+        return { failed: "refused" };
+      }
+      return { failed: "google-unavailable" };
+    }
+    if (
+      error instanceof GoogleUnavailable ||
+      error instanceof GoogleTimeout ||
+      error instanceof GoogleDailyLimit ||
+      error instanceof GoogleBadResponse ||
+      // What fetch throws when the connection fails.
+      error instanceof TypeError
+    ) {
+      return { failed: "google-unavailable" };
+    }
+    throw error;
+  }
+}
+
+const fileUrl = (
+  base: string,
+  id: string,
+  query: Record<string, string>,
+  below = "",
+) => {
+  const url = new URL(googleUrl(`${base}/${encodeURIComponent(id)}${below}`));
+  url.search = new URLSearchParams({
+    ...query,
+    supportsAllDrives: "true",
+  }).toString();
+  return url.toString();
+};
+
+/**
+ * Starts an upload: a new file in the upload folder, or with `fileId`, new
+ * content for that Drive file. Answers the address the browser sends it to.
+ */
+export async function startUpload(
+  db: Database,
+  file: { size: number; contentType: string } & (
+    { name: string; folderId: string } | { fileId: string }
+  ),
+): Promise<{ sessionUrl: string } | UploadProblem | "not-found"> {
+  const version = "fileId" in file;
+  const url = new URL(
+    version
+      ? fileUrl(UPLOAD, file.fileId, {})
+      : googleUrl(`${UPLOAD}?supportsAllDrives=true`),
+  );
+  url.searchParams.set("uploadType", "resumable");
+  const asked = await asking(async () => {
+    const { headers } = await googleAnswer(
+      {
+        db,
+        account: "files",
+        url: url.toString(),
+        method: version ? "PATCH" : "POST",
+        headers: {
+          // Google lets only pages at this address send to the session.
+          Origin: new URL(appUrl("/")).origin,
+          "X-Upload-Content-Type": file.contentType,
+          "X-Upload-Content-Length": String(file.size),
+        },
+        body: version
+          ? {}
+          : {
+              name: file.name,
+              parents: [file.folderId],
+              mimeType: file.contentType,
+            },
+      },
+      ONCE,
+    );
+    return headers.get("location");
+  });
+  if ("ok" in asked) {
+    return asked.ok ? { sessionUrl: asked.ok } : "google-unavailable";
+  }
+  if (asked.failed === "refused") return "not-set-up";
+  // For a new file it's the folder that's gone, so uploads need setting up again.
+  if (asked.failed === "not-found") return version ? "not-found" : "not-set-up";
+  return asked.failed;
+}
+
+const DriveUpload = z.object({
+  id: z.string(),
+  name: z.string(),
+  mimeType: z.string(),
+  resourceKey: z.string().optional(),
+  parents: z.array(z.string()).optional(),
+  trashed: z.boolean().optional(),
+  createdTime: z.coerce.date(),
+  modifiedTime: z.coerce.date(),
+  // Google writes sizes as text.
+  size: z.coerce.number().optional(),
+});
+export type DriveUpload = z.output<typeof DriveUpload>;
+
+const readFile = (db: Database, id: string) =>
+  asking(() =>
+    googleRequest(
+      {
+        db,
+        account: "files",
+        url: fileUrl(DRIVE, id, {
+          fields:
+            "id,name,mimeType,resourceKey,parents,trashed,createdTime,modifiedTime,size",
+        }),
+        schema: DriveUpload,
+      },
+      ONCE,
+    ),
+  );
+
+/** A file HQ uploaded to the folder; "not-found" for anything else in Drive. */
+export async function readUpload(
+  db: Database,
+  id: string,
+  folderId: string,
+): Promise<DriveUpload | UploadProblem | "not-found"> {
+  const read = await readFile(db, id);
+  if (!("ok" in read)) {
+    return read.failed === "refused" ? "not-found" : read.failed;
+  }
+  const file = read.ok;
+  return file.trashed ||
+    file.mimeType === FOLDER_TYPE ||
+    !file.parents?.includes(folderId)
+    ? "not-found"
+    : file;
+}
+
+/** Whether HQ's files account can use this as the upload folder. */
+export async function isUsableFolder(
+  db: Database,
+  id: string,
+): Promise<boolean | UploadProblem> {
+  const read = await readFile(db, id);
+  if ("ok" in read) {
+    return !read.ok.trashed && read.ok.mimeType === FOLDER_TYPE;
+  }
+  return read.failed === "not-set-up" || read.failed === "google-unavailable"
+    ? read.failed
+    : false;
+}
+
+/** Sets an uploaded file to "Anyone with the link can view". */
+export async function shareUpload(
+  db: Database,
+  id: string,
+): Promise<"shared" | UploadProblem> {
+  const shared = await asking(() =>
+    googleAnswer(
+      {
+        db,
+        account: "files",
+        url: fileUrl(DRIVE, id, {}, "/permissions"),
+        method: "POST",
+        body: { type: "anyone", role: "reader" },
+      },
+      ONCE,
+    ),
+  );
+  if ("ok" in shared) return "shared";
+  // The chapter's Google Workspace doesn't let this account share files.
+  return shared.failed === "google-unavailable" ? shared.failed : "not-set-up";
+}
+
+/**
+ * The address of an upload Google started, or null for any other: it comes
+ * back from the browser, and HQ must not be sent anywhere else by it.
+ */
+export function uploadSession(address: string): URL | null {
+  const url = URL.parse(address);
+  const google = new URL(googleUrl(UPLOAD));
+  return url &&
+    url.origin === google.origin &&
+    !url.username &&
+    !url.password &&
+    /^\/upload\/drive\/v3\/files(\/[\w-]+)?$/.test(url.pathname) &&
+    url.searchParams.get("upload_id")
+    ? url
+    : null;
+}
+
+const Finished = z.object({ id: z.string() });
+
+/**
+ * Ends an upload. When the file already got there, answers its id in Drive,
+ * from Google and never from the browser; otherwise nothing of it is kept.
+ */
+async function endSession(session: URL): Promise<string | null> {
+  const send = (method: string, headers: Record<string, string> = {}) =>
+    fetch(session, {
+      method,
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  const finished = async () => {
+    // Asks how far it got, sending nothing.
+    const asked = await send("PUT", { "Content-Range": "bytes */*" });
+    return asked.ok ? Finished.parse(await asked.json()).id : null;
+  };
+  const before = await finished();
+  if (before) return before;
+  await send("DELETE");
+  // The last of it can arrive just before the upload is given up.
+  return finished();
+}
+
+/**
+ * Gives an upload up: ends it and, when the whole file already reached Drive,
+ * moves it to the trash (the files account may not delete for good). A file
+ * in Shared files is left alone.
+ */
+export async function giveUpUpload(
+  db: Database,
+  session: URL,
+): Promise<"cancelled" | "google-unavailable"> {
+  let id: string | null;
+  try {
+    id = await endSession(session);
+  } catch {
+    return "google-unavailable";
+  }
+  if (!id) return "cancelled";
+  const [listed] = await db
+    .select({ id: sharedFiles.id })
+    .from(sharedFiles)
+    .where(eq(sharedFiles.driveFileId, id));
+  const setup = await uploadSetup(db);
+  if (listed || setup.state !== "ready") return "cancelled";
+  const file = await readUpload(db, id, setup.folderId);
+  if (typeof file === "string") {
+    return file === "google-unavailable" ? file : "cancelled";
+  }
+  const trashed = await asking(() =>
+    googleAnswer(
+      {
+        db,
+        account: "files",
+        url: fileUrl(DRIVE, file.id, {}),
+        method: "PATCH",
+        body: { trashed: true },
+      },
+      ONCE,
+    ),
+  );
+  return "failed" in trashed && trashed.failed === "google-unavailable"
+    ? trashed.failed
+    : "cancelled";
+}
