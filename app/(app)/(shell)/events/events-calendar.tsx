@@ -45,6 +45,7 @@ import {
   showGoogleCalendar,
   signUp,
 } from "./actions";
+import { ShareCalendar } from "./share-calendar";
 import { useSummary } from "./summary-toggle";
 
 // The Events page's calendar: the toolbar (one header row on phones), the
@@ -82,6 +83,8 @@ export type CalendarRow = {
   color: string;
   hidden: boolean;
   canColor: boolean;
+  /** Its share screen opens for them (`calendar-sharing`). */
+  sharing: { canShare: boolean } | null;
   /** A calendar from outside HQ, which HQ only reads. */
   subscribed: boolean;
 };
@@ -856,6 +859,13 @@ function FilterBody({
                     />
                     {c.name}
                   </label>
+                  {c.sharing && (
+                    <ShareCalendar
+                      icon
+                      calendar={c}
+                      canShare={c.sharing.canShare}
+                    />
+                  )}
                   {c.canColor && <ColorMenu calendar={c} sheet={sheet} />}
                 </div>
               ))}

@@ -15,6 +15,7 @@ import { can, canEditCalendar } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { listRequirements } from "@/server/requirements";
 import { NoPermission } from "../../../frame";
+import { ShareCalendar } from "../../../../events/share-calendar";
 import { CalendarForm } from "../calendar-form";
 import {
   choiceOf,
@@ -53,7 +54,19 @@ export default async function CalendarPage({
   }
   const color = calendar.color as RequirementColor;
 
-  const editors = !eventsOn ? null : calendar.subscribed ? (
+  const canShare = can(access, "share-calendars");
+  // One for some people has no public address, so its share screen has
+  // something only for people who can share it.
+  const share = (await isOn(db, "calendar-sharing", access)) &&
+    (calendar.audience === "everyone" || canShare) && (
+      <div className="mt-6">
+        <ShareCalendar
+          calendar={{ id: calendar.id, name: calendar.name }}
+          canShare={canShare}
+        />
+      </div>
+    );
+  const whoEdits = !eventsOn ? null : calendar.subscribed ? (
     <p className={cn("mt-6 text-fg-muted", TYPE.small)}>
       Its events come from Google, so nobody edits them in HQ.
     </p>
@@ -67,6 +80,12 @@ export default async function CalendarPage({
         editsAll={can(access, "edit-all-calendars")}
       />
     </div>
+  );
+  const editors = (
+    <>
+      {share}
+      {whoEdits}
+    </>
   );
   const colorValue = (
     <span className="flex items-center gap-2">
