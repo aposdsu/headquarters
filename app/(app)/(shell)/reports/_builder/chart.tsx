@@ -275,6 +275,13 @@ export function ReportChart({
   choice: ChartChoice;
 }) {
   const list = points(rows, choice);
+  if (list.length === 0) {
+    return (
+      <p className={cn("p-4 text-fg-muted", TYPE.small)}>
+        None of these rows has a date to chart.
+      </p>
+    );
+  }
   const name = chartName(list, choice);
   const Drawing = choice.view === "bar" ? Bars : Trend;
   return (
