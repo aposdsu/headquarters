@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { FilesList } from "@/app/(app)/(shell)/files/files-list";
 import { parseAddress } from "@/server/shared-files/address";
+import type { SharedFolderRow } from "@/server/shared-files/folders";
 import type { FilesScreen, ScreenRow } from "@/server/shared-files/screen";
 
 // Test-only: the shared files list and its empty states, for the screenshot
@@ -17,6 +18,8 @@ const FILE = {
   driveFileId: null,
   addedById: "member",
   slug: "",
+  folderId: null,
+  folderName: null,
 } as const;
 
 const FILES: ScreenRow[] = [
@@ -87,7 +90,43 @@ const WITH_PICTURES = FILES.map((f) =>
 
 const address = { ...parseAddress({}), view: "list" } as const;
 const icons = { ...address, view: "icons" } as const;
+const FOLDER = {
+  parentId: null,
+  allFiles: 0,
+  allFolders: 0,
+  addedBy: "Priya Raman",
+  addedByInitials: "PR",
+  addedOn: "Mar 1",
+} as const;
+const FOLDERS: SharedFolderRow[] = [
+  {
+    ...FOLDER,
+    id: "rush",
+    slug: "rush-week",
+    name: "Rush week",
+    fileCount: 6,
+    folderCount: 1,
+    updatedOn: "Mar 14",
+  },
+  {
+    ...FOLDER,
+    id: "forms",
+    slug: "forms",
+    name: "Forms",
+    fileCount: 0,
+    folderCount: 0,
+    updatedOn: null,
+  },
+];
+const step = (id: string, name: string) => ({ id, slug: id, name });
+const FLYERS = {
+  ...step("flyers", "Flyers"),
+  path: [step("rush", "Rush week"), step("flyers", "Flyers")],
+};
 const screen = (rows: ScreenRow[], total = rows.length): FilesScreen => ({
+  folder: null,
+  folders: [],
+  places: [],
   total,
   rows,
   adders: [
@@ -129,6 +168,45 @@ export default async function SharedFilesExamplesPage() {
       </div>
       <div data-testid="files-manage">
         <FilesList {...props} manage screen={screen(FILES)} />
+      </div>
+      <div data-testid="files-folders">
+        <FilesList
+          {...props}
+          manage={false}
+          screen={{ ...screen(FILES.slice(0, 1)), folders: FOLDERS }}
+        />
+      </div>
+      <div data-testid="files-folders-manage">
+        <FilesList
+          {...props}
+          manage
+          screen={{ ...screen(FILES.slice(0, 1)), folders: FOLDERS }}
+        />
+      </div>
+      <div data-testid="files-folders-tiles">
+        <FilesList
+          {...props}
+          address={icons}
+          manage={false}
+          screen={{ ...screen(WITH_PICTURES.slice(0, 1)), folders: FOLDERS }}
+        />
+      </div>
+      <div data-testid="files-folder-empty" className="pt-3">
+        <FilesList
+          {...props}
+          manage={false}
+          screen={{ ...screen([]), anyFiles: true, folder: FLYERS }}
+        />
+      </div>
+      <div data-testid="files-folder-search">
+        <FilesList
+          {...props}
+          address={{ ...address, q: "schedule" }}
+          manage={false}
+          screen={screen([
+            { ...FILES[0]!, folderId: "rush", folderName: "Rush week" },
+          ])}
+        />
       </div>
       <div data-testid="files-filtered">
         <FilesList
