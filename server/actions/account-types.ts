@@ -39,15 +39,20 @@ type Row = typeof accountTypes.$inferSelect;
 /**
  * Every account type that isn't deleted, in order, locked until the
  * transaction ends. "no key", so work that holds members' rows can still add
- * rows that point at a type instead of deadlocking with this.
+ * rows that point at a type instead of deadlocking with this. Deleting one
+ * asks for "update", which waits for those rows, so a type can't go while
+ * someone is being given it.
  */
-async function lockTypes(tx: Database): Promise<Row[]> {
+async function lockTypes(
+  tx: Database,
+  strength: "update" | "no key update" = "no key update",
+): Promise<Row[]> {
   return tx
     .select()
     .from(accountTypes)
     .where(isNull(accountTypes.deletedAt))
     .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
-    .for("no key update");
+    .for(strength);
 }
 
 /** Refuses a name another account type has, or a "builds on" that makes a loop. */
@@ -214,7 +219,7 @@ export const deleteAccountType = defineAction({
   feature: FEATURE,
   lastAdminCheck: true,
   run: async ({ tx, input }) => {
-    const types = await lockTypes(tx);
+    const types = await lockTypes(tx, "update");
     const type = types.find((t) => t.id === input.id);
     if (!type) throw new NotFound("That account type");
 

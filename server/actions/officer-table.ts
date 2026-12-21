@@ -315,15 +315,16 @@ export async function saveMemberRows(
     linked: [],
   };
   await db.transaction(async (tx) => {
-    const statuses = rows.data.filter((r) => r.status);
-    if (statuses.length) {
+    // A status or positions change takes it, maybe after an earlier row has
+    // locked its member.
+    if (rows.data.some((r) => r.status || r.positionIds)) {
       await lockLastAdminCheck(tx);
-      // Together and in one order, so this can't deadlock with a change to dues.
-      await lockMembers(
-        tx,
-        statuses.map((r) => r.memberId),
-      );
     }
+    // Together and in one order, so this can't deadlock with a change to dues.
+    await lockMembers(
+      tx,
+      rows.data.filter((r) => r.status).map((r) => r.memberId),
+    );
     for (const row of rows.data) {
       try {
         const sent = await tx.transaction((one) =>
