@@ -1065,6 +1065,9 @@ test("Confirm a money report's line chart names Next due in its week and month c
   // Due Thursday, March 19, 2099.
   await arrangeDues(await makeTreasurer(`Setter${t}`), type.id, "85.00");
   await makeMember({ lastName: `Owing${t}`, typeId: type.id });
+  // An account type with no dues, so this member has no next due date.
+  const free = await makeAccountType(`Free type ${t}`);
+  await makeMember({ lastName: `Paid${t}`, typeId: free.id });
   await signIn(context, treasurer.email);
   await page.goto(NEW);
   await pickSetting(page, "Report on", "Money");
@@ -1077,12 +1080,32 @@ test("Confirm a money report's line chart names Next due in its week and month c
   await offersForEach(page, ["Week (Next due)", "Month (Next due)"]);
   await expect(columnHeaders(page)).toHaveText(["Week (Next due)", "Owes"]);
   await expect(rowHeaders(page)).toHaveText(["Mar 15 – 21"]);
+  const drawing = main(page).getByRole("img");
+  await expect(drawing).toHaveAccessibleName(/^Owes by week \(Next due\), /);
   await shot(page, testInfo, "money by week of next due");
 
   await choose(page, "For each", "Month (Next due)");
   await expect(columnHeaders(page)).toHaveText(["Month (Next due)", "Owes"]);
   await expect(rowHeaders(page)).toHaveText(["Mar"]);
+  await expect(drawing).toHaveAccessibleName(/^Owes by month \(Next due\), /);
   await shot(page, testInfo, "money by month of next due");
+
+  // With no row that has a date, a line says so where the chart would be.
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Money");
+  await showColumns(page, "Next due");
+  await addFilter(page, "Member", `Paid${t}`);
+  await expect(rows(page, `Paid${t}`)).toContainText("$0.00");
+  await click(view(page, "Line"));
+  await expect(
+    main(page).getByText("None of these rows has a date to chart.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(select(page, "The line shows")).toBeVisible();
+  await expect(select(page, "For each")).toHaveText("Week (Next due)");
+  await expect(drawing).toHaveCount(0);
+  await shot(page, testInfo, "no dates to chart");
 });
 
 test("Confirm a report with no number column can't be shown as a chart, and says what to add", async ({
