@@ -80,13 +80,15 @@ export function Comments({
             .map((c) => (
               <li key={c.id} className="flex flex-col gap-4">
                 {one(c, c.id)}
-                {comments
-                  .filter((r) => r.parentId === c.id)
-                  .map((r) => (
-                    <div key={r.id} className="ml-11">
-                      {one(r, c.id)}
-                    </div>
-                  ))}
+                {comments.some((r) => r.parentId === c.id) && (
+                  <ul className="ml-11 flex flex-col gap-4">
+                    {comments
+                      .filter((r) => r.parentId === c.id)
+                      .map((r) => (
+                        <li key={r.id}>{one(r, c.id)}</li>
+                      ))}
+                  </ul>
+                )}
                 {replyingTo === c.id && (
                   <div className="ml-11">
                     <CommentForm

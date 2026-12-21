@@ -3,6 +3,7 @@ import {
   arrayContains,
   arrayOverlaps,
   asc,
+  count,
   desc,
   eq,
   gt,
@@ -532,7 +533,7 @@ export async function getAuthor(db: Database, access: Access, id: string) {
     .from(members)
     .where(eq(members.id, id));
   if (!row || row.deletedAt) return null;
-  const [photos, fields, memberSince, count] = await Promise.all([
+  const [photos, fields, memberSince, published] = await Promise.all([
     loadPhotoUrls(db, [id], "small"),
     readProfileFields(db, access.memberId, id),
     joinedTerm(db, id, row.createdAt),
@@ -549,7 +550,7 @@ export async function getAuthor(db: Database, access: Access, id: string) {
     /** Their profile's About, if this member may read it. */
     bio: fields.find((f) => f.name === "About")?.value ?? null,
     memberSince,
-    posts: count,
+    posts: published,
   };
 }
 
@@ -875,9 +876,21 @@ export async function getBlogSettings(db: Database) {
         id: blogCategories.id,
         name: blogCategories.name,
         sortOrder: blogCategories.sortOrder,
-        posts: sql<number>`(select count(*)::int from ${blogPostCategories} inner join ${blogPosts} on ${blogPosts.id} = ${blogPostCategories.postId} where ${blogPostCategories.categoryId} = ${blogCategories.id} and ${blogPosts.state} = 'published')`,
+        posts: count(blogPosts.id),
       })
       .from(blogCategories)
+      .leftJoin(
+        blogPostCategories,
+        eq(blogPostCategories.categoryId, blogCategories.id),
+      )
+      .leftJoin(
+        blogPosts,
+        and(
+          eq(blogPosts.id, blogPostCategories.postId),
+          eq(blogPosts.state, "published"),
+        ),
+      )
+      .groupBy(blogCategories.id)
       .orderBy(asc(blogCategories.sortOrder), asc(blogCategories.name)),
     db.$count(
       blogPosts,

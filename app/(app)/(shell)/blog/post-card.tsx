@@ -45,7 +45,7 @@ export function PostCard({
     >
       <div className={cn("min-w-0 flex-1 max-md:p-4", featured && "p-4")}>
         {(featured || post.categories.length > 0) && (
-          <div className="relative z-10 mb-2 flex w-fit flex-wrap gap-2">
+          <div className="relative z-10 mb-2 flex w-fit flex-wrap items-center gap-2">
             {featured && (
               <StatusLabel variant="accent" className="gap-1">
                 <span className="flex items-center gap-1">

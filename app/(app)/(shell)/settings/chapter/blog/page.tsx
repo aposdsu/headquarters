@@ -77,9 +77,10 @@ export default async function BlogSettingsPage() {
           </p>
         ) : (
           <p className={cn("px-4 py-3 tabular-nums", small)}>
-            {blog.publicPosts === 0 || !blog.rebuiltAt
+            {blog.publicPosts === 0
               ? "No public posts yet, so both are empty."
-              : `Last rebuilt ${formatChapterTime(new Date(blog.rebuiltAt), timeZone, "MMM d, h:mm a")}`}
+              : blog.rebuiltAt &&
+                `Last rebuilt ${formatChapterTime(new Date(blog.rebuiltAt), timeZone, "MMM d, h:mm a")}`}
           </p>
         )}
       </section>

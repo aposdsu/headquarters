@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -81,7 +83,7 @@ export function DraftRows({
       draft: () =>
         row.changes
           ? "Changes to a published post"
-          : `Edited ${whenText(row.at, now, timeZone)}`,
+          : `Edited ${whenText(row.at, now, timeZone).replace("Just", "just")}`,
       submitted: () => `Submitted ${weekday(row.at, timeZone)}`,
       scheduled: () => `Publishes ${dayAndTime(row.at, timeZone)}`,
       "sent-back": () =>

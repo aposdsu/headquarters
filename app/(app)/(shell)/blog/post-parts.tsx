@@ -69,12 +69,15 @@ export function LabelLink({
   return (
     <Link
       href={href}
-      onClick={(e) => {
-        if (!onClick || e.metaKey || e.ctrlKey || e.shiftKey) return;
-        e.preventDefault();
-        onClick();
-      }}
-      className="relative rounded-full before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-full before:min-w-11 before:-translate-1/2 hover:bg-control-hover lg:before:hidden"
+      onClick={
+        onClick &&
+        ((e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+          e.preventDefault();
+          onClick();
+        })
+      }
+      className="relative inline-flex rounded-full before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-full before:min-w-11 before:-translate-1/2 hover:bg-control-hover lg:before:hidden"
     >
       <StatusLabel>{children}</StatusLabel>
     </Link>
