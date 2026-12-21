@@ -1,0 +1,124 @@
+# HQ's data model: Members and access
+
+Part of [HQ's data model](../data-model.md).
+
+## 1. Members and access
+
+People, sign-in, terms, the chapter's structure and who may do what.
+
+```mermaid
+erDiagram
+    members |o--o| user : "signs in as"
+    user ||--o{ session : has
+    user ||--o{ account : "signs in with"
+    user ||--o| two_factor : has
+    members ||--o{ member_account_types : "is, per term"
+    account_types ||--o{ member_account_types : ""
+    terms ||--o{ member_account_types : ""
+    members ||--o{ member_account_type_changes : ""
+    account_types |o--o{ account_types : "builds on"
+    groups ||--o{ positions : holds
+    positions ||--o{ position_holders : ""
+    members ||--o{ position_holders : ""
+    terms ||--o{ position_holders : ""
+    roles ||--o{ role_permissions : ""
+    roles ||--o{ grants : ""
+    terms ||--o{ grants : ""
+    grants }o--o| groups : "to"
+    grants }o--o| positions : "to"
+    grants }o--o| account_types : "to"
+    grants }o--o| members : "to"
+    positions ||--o{ position_overrides : ""
+    members ||--o| admins : ""
+    members ||--o{ system_grants : ""
+    members ||--o| invitations : ""
+    profile_fields ||--o{ profile_answers : ""
+    members ||--o{ profile_answers : ""
+    members ||--o{ member_notes : ""
+    members ||--o| officer_table_views : ""
+    members ||--o{ family_links : "big of"
+    members ||--o{ family_links : "little of"
+    families ||--o{ line_families : ""
+    members ||--o| line_families : "starts line"
+```
+
+### Tables
+
+**`members`**: a person on the chapter's records, signed in or not. Owner: `server/actions/members.ts`. Key columns: names (`first_name`, `last_name`, `middle_name`, `preferred_first_name`; read through `server/members/name.ts`), `pronouns`, `email` (unique, case-insensitive; null until an admin or exec member adds one, and a member with none can't sign in), `email_bounced_at`, `phone`, `birthday_month`/`birthday_day`, `apoonline_id` (unique, for the import), `imported_pnm_class`, `onboarding_step` (1 to 3, or null), `account_id` (unique), `progress_sort`. Relations: one optional account; nearly every other table points here. Delete: never deleted. `removed_at`/`removed_by_member_id` take them off the roster and out of sign-in (restorable); `deleted_at`/`deleted_by_member_id` erase their personal details, keep the name and also remove them. `audit_log.actor_member_id` is `on delete restrict`, so a member who made changes can't be hard-deleted.
+
+**`user`** (code: `accounts`): Better Auth's sign-in. Key columns: `email` (unique, case-insensitive), `email_verified`, `two_factor_enabled`, `is_system_admin` (at most one), `record_visits`, `password_reset_forced_at`, `last_signed_in_at`. Relations: `members.account_id` → it; sessions, sign-in methods and two-step cascade from it. Delete: hard-deleted with the member's account (`members.delete-account`).
+
+**`two_factor`** (code: `twoFactors`): Better Auth's two-step secret and backup codes, encrypted by Better Auth. Key: `user_id`, `set_up_at`, lockout counters. Delete: cascades with the account.
+
+**`session`** (code: `sessions`): Better Auth's signed-in sessions. Key: `token` (unique), `expires_at`, `user_id`. Delete: signing out; a forced password reset deletes them all.
+
+**`account`** (code: `signInMethods`): how an account signs in: `provider_id` "credential" holds the password hash; Google holds its tokens. Delete: disconnecting Google sign-in or Google Calendar deletes the Google row.
+
+**`verification`** (code: `verifications`): Better Auth's one-time values (reset links, email change). Expires by `expires_at`.
+
+**`rate_limit`** (code: `rateLimits`): sign-in attempt counts shared by every server. Better Auth owns it.
+
+**`terms`**: a named period with start and end dates. Owner: `server/actions/terms.ts`. Key: `name` (unique), `starts_on`, `ends_on` (inclusive), `is_current` (at most one). Terms never overlap (exclusion constraint `terms_no_overlap`, hand-written in `drizzle/0002_permissions.sql`), so at most one includes any day. Delete: hard delete, refused while anything per-term uses it (foreign keys without cascade).
+
+**`account_types`**: the chapter's account types (Potential New Member, Active, Associate, Alumni). Owner: `server/actions/account-types.ts`. Key: `name` (unique among live), `plural_name`, `sort_order`, `builds_on_id` (self), `graduation_place`, `graduates_to`. Delete: soft (`deleted_at`); deleting removes its grants and feature-switch audience rows.
+
+**`member_account_types`**: a member's account type in a term. Primary key (`member_id`, `term_id`). This is the member's **Status** for that term. Delete: cascades with the member; replaced by `members.set-status` and graduation.
+
+**`member_account_type_changes`**: the day a member's account type last changed part way through a term; no row means since the term's start. Primary key (`member_id`, `term_id`).
+
+**`groups`**: a named part of the chapter holding positions. Owner: `server/actions/groups.ts`. Key: `name` (unique among live), `is_executive_board` (at most one), `is_testers` (at most one, made by migration with a fixed id `TESTERS_GROUP_ID`). Delete: soft, with its positions; deleting removes its grants, feature-switch audience rows and position overrides.
+
+**`positions`**: a job inside a group. Key: `group_id`, `name` (unique in its group among live), `account_email` (its **Position account**). Delete: soft.
+
+**`position_holders`**: who holds a position in a term. Primary key (`position_id`, `member_id`, `term_id`). Delete: hard (`groups.remove-holder`, `groups.assign-positions`).
+
+**`roles`**: a named set of permissions. Key: `name` (unique). Delete: hard, cascading to its permissions and grants.
+
+**`role_permissions`**: a role's permissions, each a name from `server/permissions/list.ts`. Primary key (`role_id`, `permission`).
+
+**`grants`**: a role given to one group, position, account type or member for a term. Key: `role_id`, `term_id`, exactly one holder (`grants_one_holder`), unique per role, term and holder; `needs_approval`/`approver_member_id` stored for later proposals and ignored by the check. Delete: hard.
+
+**`position_transitions`**: a position's hand-over from one term's holders to the next, done through its task (`tasks.how` 'transition'). Key: (`position_id`, `to_term_id`) unique, `from_term_id`, `task_id` (unique, cascade), `completed_at`, `completed_by_member_id`. Owner: `server/transitions.ts` and `server/actions/transitions.ts`. Delete: with its task, when an unfinished one loses either side's holders.
+
+**`position_transition_steps`**: a step of a hand-over someone did. Primary key (`transition_id`, `step`), `step` one of the four position account steps ('backup-phone', 'backup-email', 'two-step', 'password') or a side's tick-off ('outgoing', 'incoming'), `done_by_member_id`, `done_at`. Delete: hard (unticking an account step), cascading with the hand-over.
+
+**`position_overrides`**: one permission added to or taken away from a position's holders, with no term. Key: (`position_id`, `permission`) unique, `effect` 'add' | 'take-away', `set_by_member_id`, `set_at`. Delete: hard.
+
+**`admins`**: the admin role, by name, no term. Primary key `member_id`; `added_by_member_id`, `added_at`. Delete: hard, refused if nobody could change permissions afterwards (`lastAdminCheck`).
+
+**`system_grants`**: what the system admin gives an admin beyond the admin role (seeing System, changing feature switches). Primary key (`member_id`, `permission`). Not on the Permissions page.
+
+**`invitations`**: one invitation per invited member, made with the member record. Key: `member_id` (unique), `token_hash` (SHA-256, never the token), `sent_at`, `expires_at`, `accepted_at`, `invited_by_member_id`. Sending again replaces the link. Owner: `server/actions/invitations.ts`.
+
+**`profile_fields`**: the fields a profile shows, in order. Built-in fields have a `key` and can't be renamed, moved or deleted. Key: `name`, `kind` (short-text, paragraph, date, choice), `options`, `visibility` (everyone, some, officers, private), `audience` (jsonb, see [Audiences](shared-pieces.md#a-audiences-who-something-is-for)), `who_decides` (chapter, member), `who_edits` (member-and-officers, only-officers, nobody), `ask_during_onboarding`, `sort_order`. Delete: hard, cascading answers.
+
+**`profile_answers`**: a member's answer and their own visibility choice. Primary key (`member_id`, `field_id`). Built-in name, pronouns, phone, email and birthday keep their values on `members`; their rows here hold only the choice.
+
+**`member_notes`**: dated notes on a member's timeline for officers who manage the roster. Id is the form's key. Never edited: deleted and written again.
+
+**`officer_table_views`**: each officer's columns and rows per page on the officer table. Primary key `member_id`. Their saved filters used to be a jsonb list here; #141 moved them to `saved_filters` and dropped the column.
+
+**`families`**: a named group of lines. Key: `name` (unique, case-insensitive). Delete: hard, cascading `line_families`.
+
+**`family_links`**: who is whose big. Primary key (`big_id`, `little_id`), `official`, `seq` (identity: the order links were made, so a member's line is their first official big's). A member can't be their own big.
+
+**`line_families`**: which family a line is in, keyed by the member who starts the line. No row: no family.
+
+### Actions
+
+- **members** (`members.ts`, feature `roster` unless noted): `members.add` (addMember) · manage-the-roster; `members.updateProfile` (updateProfile) · manage-the-roster, or `orOwnRecord`; `members.saveProfileAnswers` (saveProfileAnswers) · manage-the-roster, or `orOwnRecord`; `members.setPhoto`, `members.removePhoto` · manage-the-roster, or `orOwnRecord`; `members.change-email` (changeMemberEmail) · in run; `members.force-password-reset` · force-a-password-reset (feature `force-password-reset`); `members.remove`, `members.restore` · remove-members (feature `remove-members`); `members.delete-account` · delete-an-account.
+- **officer table** (`officer-table.ts`): `members.set-status` (setMemberStatus) · change-a-members-status; `members.set-positions` · manage-groups-and-positions; `members.save-officer-table-view` · any-member.
+- **graduation** (`graduation.ts`, feature `graduation-order`): `graduation.set-order` · change-chapter-settings; `members.graduate` · change-a-members-status.
+- **onboarding** (`onboarding.ts`): `members.accept-invitation`, `members.onboard-about`, `members.onboard-contact`, `members.onboard-details` · any-member (self).
+- **invitations** (`invitations.ts`, `import-people.ts`, feature `invitations`): `invitations.invite`, `invitations.resend`, `invitations.change-email`, `invitations.import` · invite-and-import-members; read `previewPeopleImport`.
+- **email change** (`email-change.ts`): `account.request-email-change` · any-member; `account.resend-email-change`, `account.cancel-email-change` · force-a-password-reset; `account.confirm-email-change` (from the emailed link).
+- **profile fields** (`profile-fields.ts`, feature `roster`): `profile-fields.add`, `.edit`, `.move`, `.delete` · change-chapter-settings.
+- **timeline** (`timeline.ts`, feature `member-timeline`): `members.add-note`, `members.delete-note` · manage-the-roster.
+- **terms** (`terms.ts`, feature `chapter-setup`): `terms.create`, `terms.update`, `terms.delete` · change-chapter-settings; `terms.change-dates` · change-term-dates.
+- **account types** (`account-types.ts`, feature `chapter-setup`): `account-types.create`, `.edit`, `.move`, `.delete` · change-chapter-settings.
+- **groups and positions** (`groups.ts`, feature `groups-and-positions`): `groups.create`, `groups.update`, `groups.rename`, `groups.delete`, `groups.create-position`, `groups.rename-position`, `groups.set-position-account`, `groups.remove-position-account`, `groups.delete-position`, `groups.assign-positions`, `groups.add-holders`, `groups.remove-holder` · manage-groups-and-positions; `groups.add-override`, `groups.remove-override` · change-permissions (feature `roles-and-grants`).
+- **roles and grants** (`roles.ts`, feature `roles-and-grants`): `roles.create`, `roles.update`, `roles.delete`, `grants.create`, `grants.remove` · change-permissions.
+- **admins** (`admins.ts`): `admins.add`, `admins.remove` · change-permissions; the same names as system actions for the system admin.
+- **setup** (`setup.ts`, feature `chapter-setup`): `setup.choose-leaders` (with an optional President), `setup.choose-positions` (the Treasurer and President group in Chapter settings), `setup.finish`, and the read `previewPositions` · change-permissions.
+- **family tree** (`family-tree.ts`, feature `family-tree`): `family-tree.set-bigs`, `family-tree.set-littles` · edit-the-family-tree; `families.create`, `families.update`, `families.delete` · manage-families.
+- **sign-in and privacy**: `google-sign-in.disconnect` · any-member (feature `google-sign-in`); `privacy.record-visits` · any-member; `accounts.two-step-settings` (system action).
