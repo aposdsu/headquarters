@@ -114,6 +114,14 @@ function Form({
   const [at, setAt] = useState(draft?.at ?? sections[0]?.id);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
+  // "Next" becomes "Send answers" in the same place, so it rests for a moment
+  // after a move: a double tap never sends a section nobody has seen.
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => setResting(false), 400);
+    return () => clearTimeout(timer);
+  }, [resting]);
 
   // Once sent, the page stays in the document, hidden, after the member leaves
   // it, so clear what's typed there: the task page shows the answers. If the
@@ -162,6 +170,7 @@ function Form({
     writeDraft(draftKey, { values, at: id, sentAt });
     setAt(id);
     setErrors({});
+    setResting(true);
     focusAfter.current = "page-title";
   }
 
@@ -191,7 +200,7 @@ function Form({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (sending || show(emptyIn(shown))) return;
+    if (sending || resting || show(emptyIn(shown))) return;
     if (next) {
       goTo(next.id);
       return;
@@ -199,6 +208,8 @@ function Form({
     // An earlier section can have a new question since the draft was kept.
     if (show(emptyIn(askedQuestions(sections, questions, values)))) return;
     setSending(true);
+    // The last section's answers survive a send that fails, too.
+    if (section) writeDraft(draftKey, { values, at: section.id, sentAt });
     try {
       const result = await within15s(sendAnswers({ taskId, answers: values }));
       if (result.ok) {
@@ -219,6 +230,7 @@ function Form({
       }
       // The task closed, or the answers were approved, while this was open.
       if (result.error === "closed") {
+        writeDraft(draftKey, null);
         router.push(`/tasks/${taskId}`);
         return;
       }
@@ -253,6 +265,7 @@ function Form({
           next ? (next.title ? `Next: ${next.title}` : "Next") : "Send answers"
         }
         busy={sending}
+        disabled={resting}
         busyLabel="Sending…"
         quiet={step === 0}
         cancelLabel={step === 0 ? "Cancel" : "Back"}
