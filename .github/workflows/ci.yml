@@ -325,6 +325,8 @@ jobs:
     needs: [changes, quick, e2e-plan, e2e-changed, e2e, screenshots]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      statuses: write
     steps:
       - name: Every job passed
         env:
@@ -346,3 +348,15 @@ jobs:
             echo "::error::$job didn't pass ($result). Open it above to see why."
             exit 1
           done
+      # GitHub doesn't show a hand-started run on the pull request, so report its
+      # result there as a commit status with the required check's name.
+      - name: Report a hand-started run on its commit
+        if: always() && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: >-
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA"
+          -f context=ci -f state="$STATE"
+          -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          -f description="Started by hand on this commit" > /dev/null
