@@ -1,0 +1,44 @@
+# HQ's data model: Calendar
+
+Part of [HQ's data model](../data-model.md).
+
+## 4. Calendar
+
+Chapter calendars in Google, members' own Google calendars, and free time.
+
+```mermaid
+erDiagram
+    requirements |o--o| calendars : "has its own"
+    calendars |o--o{ events : ""
+    events ||--o| google_event_copies : "copy in Google"
+    members ||--o{ hidden_calendars : ""
+    members ||--o| member_calendar_adding : ""
+    members ||--o{ member_event_copies : ""
+    members ||--o| member_busy_sync : ""
+    members ||--o{ member_busy_times : ""
+```
+
+### Tables
+
+**`calendars`**: a chapter **Calendar**, published as a public Google calendar owned by HQ's calendar account. Owner: `server/actions/calendars.ts`. Key: `requirement_id` (unique, set for a requirement's calendar, cascade), `name`, `color` (HQ's own, never sent to Google), `google_calendar_id` (once the outbox made it). Delete: hard; its events move back to their main requirement's calendar.
+
+**`calendar_editors`**: who can edit a calendar, like sharing a Google calendar: creating, changing, cancelling and deleting every event on it, and giving others edit access. Shaped as `calendar_audiences`: `calendar_id` → calendars cascade; one of `role_id` (→ roles cascade, since roles are deleted for good), `position_id`, `group_id` or `member_id` (cascade). Positions are the usual choice, so access follows an officer handover. "Edit all calendars" covers every calendar without rows.
+
+**`google_event_copies`**: which Google calendar holds an event's copy. Primary key `event_id`, with no foreign key, so a copy can still be deleted after the event is gone.
+
+**`hidden_calendars`** (code: `hiddenGoogleCalendars`): a member's own Google calendars they hid in HQ. Only Google's calendar id, never a name or event. Disconnecting deletes them.
+
+**`member_calendar_adding`**: a member's choice to add the events they sign up for to their Google Calendar, and which calendar. No row: on, to their main one. `stopped_at` when their access ended.
+
+**`member_event_copies`**: each copy HQ added to a member's own calendar. Primary key (`event_id`, `member_id`), no foreign key to events, for the same reason as `google_event_copies`.
+
+**`member_busy_sync`**: when a connected member's calendars were last read for free time; read again only once an hour old.
+
+**`member_busy_times`**: a member's busy start and end times for the next 8 weeks (never a title, place or guest), with the Google `calendar_id` they came from. Disconnecting deletes them.
+
+### Actions
+
+- **calendars** (`calendars.ts`, feature `google-calendars`): `calendars.create`, `calendars.delete` · manage-calendars.
+- **members' Google calendars** (`google-calendar.ts`): `google-calendar.show`, `google-calendar.disconnect` · any-member (feature `calendar-reading`); `google-calendar.set-adding`, `google-calendar.add-signed-up`, `google-calendar.add-event` · any-member (feature `calendar-adding`).
+- **HQ's Google accounts** (`google-connection.ts`): `google-connection.connect` · manage-hqs-google-connection.
+- Landing (#119, `calendar-view.ts`, feature `month-calendar`): `calendar.save-view`, `calendar.set-hidden` · any-member; `calendar.set-color` · in run (set-requirements for a requirement's calendar, manage-calendars otherwise).
