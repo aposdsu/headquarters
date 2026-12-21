@@ -155,18 +155,20 @@ async function world() {
   const editor = await person("Diego", "Flores");
   const allEditor = await person("Priya", "Raman", "edit-all-calendars");
   const otherEditor = await person("Marcus", "Brown");
-  const officer = await person(
-    "Sam",
-    "Okafor",
-    "close-events",
-    "view-reports",
-    "set-requirements",
-  );
+  const officer = await person("Sam", "Okafor", "close-events", "view-reports");
   const plain = await person("Taylor", "Brooks");
 
+  // Whoever creates a requirement becomes an editor of its calendar, so a
+  // member used for nothing else makes them and is taken off again, with no
+  // address so they get none of the emails counted below.
+  const setter = await person("Robin", "Setter", "set-requirements");
+  await db
+    .update(s.members)
+    .set({ email: null })
+    .where(eq(s.members.id, setter.id));
   const requirement = async (name: string) => {
     const id = ok(
-      await createRequirement(db, officer.actor, { name, kind: "hours" }),
+      await createRequirement(db, setter.actor, { name, kind: "hours" }),
     ).id as string;
     const [calendar] = await db
       .select({ id: s.calendars.id })
@@ -176,6 +178,9 @@ async function world() {
   };
   const service = await requirement("Service");
   const social = await requirement("Social");
+  await db
+    .delete(s.calendarEditors)
+    .where(eq(s.calendarEditors.memberId, setter.id));
   await db.insert(s.calendarEditors).values([
     { calendarId: service.calendarId, memberId: editor.id },
     { calendarId: social.calendarId, memberId: otherEditor.id },
@@ -611,8 +616,8 @@ describe("Approving", () => {
     expect(
       await w.db
         .select()
-        .from(s.scheduledJobs)
-        .where(eq(s.scheduledJobs.kind, "event-reminder")),
+        .from(s.scheduledJob)
+        .where(eq(s.scheduledJob.kind, "event-reminder")),
     ).toContainEqual(expect.objectContaining({ payload: { eventId: open } }));
     ok(await actions.signUpForEvent!(w.db, w.plain.actor, { id: open }));
     // Its own limit of one, and its own opening time, still hold.
