@@ -26,8 +26,8 @@ import { appUrl } from "../jobs/qstash.ts";
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
-// The page stops waiting after 15 seconds, and adding a file asks Google three
-// things in a row: past that, Cancel could trash a file as it's being added.
+// The page stops waiting after 15 seconds, and adding a file asks Google
+// several things in a row, so each gets a short time.
 const TIMEOUT_MS = 4_000;
 // HQ's own mark on each file it uploads, which only HQ can read. Cancelling an
 // upload trashes a file only while it says "started", so a file that was ever
@@ -248,14 +248,15 @@ export async function shareUpload(
       },
       ONCE,
     );
-    // Only once it's shared: a file Google won't share is still an upload to give up.
+    // Only once it's shared: a file Google won't share is still an upload to
+    // give up. Out of the trash too, in case Cancel was pressed meanwhile.
     await googleAnswer(
       {
         db,
         account: "files",
         url: fileUrl(DRIVE, id, {}),
         method: "PATCH",
-        body: mark("added"),
+        body: { ...mark("added"), trashed: false },
       },
       ONCE,
     );
