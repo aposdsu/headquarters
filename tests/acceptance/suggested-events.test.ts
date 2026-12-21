@@ -469,7 +469,11 @@ describe("A suggestion that isn't approved stays hidden", () => {
       .insert(s.requirementTerms)
       .values({ requirementId: w.service.id, termId: w.term.id })
       .onConflictDoNothing();
-    await w.normal();
+    // A percentage requirement's credit is a whole number, not a duration.
+    const credit = {
+      attendCredit: [{ requirementId: w.service.id, credit: "1" }],
+    };
+    await w.normal(credit);
     const figures = async () =>
       Promise.all(
         w.everyone.map((who) =>
@@ -477,15 +481,24 @@ describe("A suggestion that isn't approved stays hidden", () => {
         ),
       );
     const before = await figures();
-    const past = { starts: "2027-02-02T19:00", ends: "2027-02-02T21:00" };
-    const coming = await w.stored("waiting");
+    // The ordinary event counts, so the figures can be seen to move.
+    expect(before.map((f) => f.total)).toEqual(w.everyone.map(() => 1));
+    const past = {
+      ...credit,
+      starts: "2027-02-02T19:00",
+      ends: "2027-02-02T21:00",
+    };
+    const coming = await w.stored("waiting", credit);
     await w.stored("waiting", past);
-    await w.stored("declined");
+    await w.stored("declined", credit);
     await w.stored("declined", past);
     expect(await figures()).toEqual(before);
 
     ok(await w.approve(w.editor, coming));
-    expect(await figures()).not.toEqual(before);
+    // Only the approved one joins the count, as an event still to come.
+    expect((await figures()).map((f) => [f.total, f.left])).toEqual(
+      before.map((f) => [f.total + 1, f.left + 1]),
+    );
   });
 
   it("Confirm a suggestion whose date went by is in nobody's list of events to close and sends no close reminder", async () => {
