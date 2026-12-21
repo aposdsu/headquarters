@@ -31,7 +31,7 @@ import {
   withFigures,
 } from "../../lib/rich-text.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
-import { chapterDayStart } from "../chapter-time.ts";
+import { chapterDayStart, formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
   blogCategories,
@@ -42,9 +42,11 @@ import {
   blogPosts,
   blogPostVersions,
   blogPostViews,
+  memberAccountTypes,
   members,
   outbox,
   storedFiles,
+  terms,
 } from "../db/schema.ts";
 import {
   memberInitials,
@@ -54,7 +56,9 @@ import {
 } from "../members/name.ts";
 import { loadPhotoUrls } from "../members/photos.ts";
 import type { Access } from "../permissions/check.ts";
+import { readProfileFields } from "../profile-fields.ts";
 import { signDownload } from "../storage/client.ts";
+import { termOnDay } from "../terms.ts";
 import {
   canDeletePost,
   canEditPost,
@@ -247,8 +251,11 @@ function monthStart(month: string, timeZone: string, plus = 0): Date {
 }
 
 /** Whether the feed is as it opens: nothing searched or filtered, newest first. */
-const plain = ({ after: _after, sort, ...filters }: PostQuery) =>
-  (sort ?? "newest") === "newest" && !Object.values(filters).some(Boolean);
+const plain = (query: PostQuery) =>
+  Object.entries(query).every(
+    ([key, value]) =>
+      !value || key === "after" || (key === "sort" && value === "newest"),
+  );
 
 /**
  * Published posts, a batch at a time. The featured post comes first while
@@ -500,15 +507,35 @@ export async function listTags(db: Database): Promise<string[]> {
   return rows.map((r) => r.tag);
 }
 
+/**
+ * The term someone joined in: the one that names it, or for an imported
+ * member, added to HQ after their first term ended, that first term.
+ */
+async function joinedTerm(db: Database, id: string, createdAt: Date) {
+  const { timeZone } = await getChapterSettings(db);
+  const [first] = await db
+    .select({ name: terms.name, endsOn: terms.endsOn })
+    .from(memberAccountTypes)
+    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+    .where(eq(memberAccountTypes.memberId, id))
+    .orderBy(asc(terms.startsOn))
+    .limit(1);
+  const joinedOn = formatChapterTime(createdAt, timeZone, "yyyy-MM-dd");
+  if (first && joinedOn > first.endsOn) return first.name;
+  return (await termOnDay(db, createdAt))?.name ?? null;
+}
+
 /** An author's page, or null for anyone without one: a deleted account, or nobody. */
-export async function getAuthor(db: Database, id: string) {
+export async function getAuthor(db: Database, access: Access, id: string) {
   const [row] = await db
-    .select(authorColumns)
+    .select({ ...authorColumns, createdAt: members.createdAt })
     .from(members)
     .where(eq(members.id, id));
   if (!row || row.deletedAt) return null;
-  const [photos, count] = await Promise.all([
+  const [photos, fields, memberSince, count] = await Promise.all([
     loadPhotoUrls(db, [id], "small"),
+    readProfileFields(db, access.memberId, id),
+    joinedTerm(db, id, row.createdAt),
     db.$count(
       blogPosts,
       and(eq(blogPosts.authorMemberId, id), eq(blogPosts.state, "published")),
@@ -519,6 +546,9 @@ export async function getAuthor(db: Database, id: string) {
     name: memberName(row),
     initials: memberInitials(row),
     photoUrl: photos.get(id) ?? null,
+    /** Their profile's About, if this member may read it. */
+    bio: fields.find((f) => f.name === "About")?.value ?? null,
+    memberSince,
     posts: count,
   };
 }
@@ -874,8 +904,13 @@ export async function getBlogSettings(db: Database) {
   };
 }
 
+export type BlogImpact = { drafts: number; stays: boolean };
+
 /** What deleting a member's account does to the blog, for its confirmation. */
-export async function blogImpact(db: Database, memberId: string) {
+export async function blogImpact(
+  db: Database,
+  memberId: string,
+): Promise<BlogImpact> {
   const [drafts, published, comments] = await Promise.all([
     db.$count(
       blogPosts,

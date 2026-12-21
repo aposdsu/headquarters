@@ -1,0 +1,616 @@
+"use client";
+
+import { ChevronDown, Ellipsis, History } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { ScheduleDialog } from "@/components/schedule-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Field, fieldClass } from "@/components/ui/field";
+import { FileUploadField } from "@/components/ui/file-upload-field";
+import { Flash } from "@/components/ui/flash";
+import { Select } from "@/components/ui/select";
+import type { When } from "@/lib/announcement-windows";
+import {
+  COVER_DESCRIPTION_MAX,
+  EXCERPT_MAX,
+  TITLE_MAX,
+  type BlogFields,
+  type Readers,
+} from "@/lib/blog";
+import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
+import { PHOTO_ACCEPT } from "@/lib/open-photo";
+import { prepareUpload } from "@/lib/prepare-upload";
+import { withImageLinks } from "@/lib/rich-text";
+import { cn, saved, within15s } from "@/lib/utils";
+import type { EditorPost } from "@/server/blog/read";
+import { Page } from "../../../_shell/page-frame";
+import { actionBar } from "../../groups/parts";
+import { linkPreview, publish, removePost, restore, submit } from "../actions";
+import { ConfirmDialog } from "../confirm-dialog";
+import { CoverThumb } from "../post-parts";
+import { clock, weekday } from "../when";
+import { CategoriesField } from "./categories-field";
+import type { EditorData } from "./load-editor";
+import { SaveLine } from "./save-line";
+import { TagsField } from "./tags-field";
+import { uploadBlogImage } from "./upload-image";
+import { useAutosave } from "./use-autosave";
+import { useImageCrop } from "./use-image-crop";
+import { VersionHistory } from "./version-history";
+import { WebsiteFields } from "./website-fields";
+
+const EMPTY: BlogFields = {
+  title: "",
+  coverFileId: null,
+  coverDescription: "",
+  categoryIds: [],
+  tags: [],
+  body: "",
+  excerpt: "",
+  readers: "members",
+  slug: null,
+  metaDescription: null,
+  sharingImageFileId: null,
+};
+
+const READERS = [
+  {
+    value: "members",
+    label: "Members only",
+    description: "Only members, signed in to HQ.",
+  },
+  {
+    value: "public",
+    label: "Public",
+    description: "Members, and anyone on the chapter website.",
+  },
+];
+
+/** Where each problem's field is, in the form's order. */
+const PLACES: Record<string, { id: string; label: string }> = {
+  title: { id: "blog-title", label: "Title" },
+  coverFileId: { id: "blog-cover", label: "Cover image" },
+  coverDescription: {
+    id: "blog-cover-description",
+    label: "Cover description",
+  },
+  categoryIds: { id: "blog-categories", label: "Categories" },
+  tags: { id: "blog-tags", label: "Tags" },
+  body: { id: "blog-body", label: "Post" },
+  excerpt: { id: "blog-excerpt", label: "Excerpt" },
+  slug: { id: "blog-slug", label: "Address" },
+  metaDescription: {
+    id: "blog-meta",
+    label: "Description for search and sharing",
+  },
+  sharingImageFileId: { id: "blog-sharing-image", label: "Sharing image" },
+  publishAt: { id: "blog-publish", label: "Time" },
+};
+
+const barButton = "max-lg:h-11 max-lg:font-semibold";
+
+/** Writes a new post, or edits `post`. */
+export function PostEditor({
+  data,
+  post,
+}: {
+  data: EditorData;
+  post?: EditorPost;
+}) {
+  const router = useRouter();
+  const { publisher, timeZone } = data;
+  const [id] = useState(() => post?.id ?? crypto.randomUUID());
+  const state = post?.state ?? "draft";
+  const live = state === "published";
+  const [fields, setFields] = useState(post?.fields ?? EMPTY);
+  const [images, setImages] = useState(post?.images ?? {});
+  const [coverName, setCoverName] = useState<string>();
+  const autosave = useAutosave(id, fields, post?.savedAt ?? null);
+  const exists = autosave.state.savedAt !== null;
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const problems = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState<
+    "publish" | "save" | "delete" | "restore" | null
+  >(null);
+  const [open, setOpen] = useState<"schedule" | "history" | "delete" | null>(
+    null,
+  );
+  // The text area keeps its own copy, so a restored version opens a new one.
+  const [bodyVersion, setBodyVersion] = useState(0);
+  const planned =
+    !live && post?.publishAt && post.publishAt > data.nowIso
+      ? chapterWhen(post.publishAt, timeZone)
+      : null;
+
+  const count = Object.keys(errors).length;
+  useEffect(() => {
+    if (count) problems.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when problems are found, not as each is fixed
+  }, [count > 0]);
+
+  const change = (next: Partial<BlogFields>) => {
+    const all = { ...fields, ...next };
+    setFields(all);
+    autosave.changed(all);
+    if (count) {
+      setErrors(
+        Object.fromEntries(
+          Object.entries(errors).filter(([key]) => !(key in next)),
+        ),
+      );
+    }
+  };
+  const addImage = (fileId: string, url: string) =>
+    setImages((all) => ({ ...all, [fileId]: url }));
+
+  const cover = useImageCrop({
+    postId: id,
+    inputId: PLACES.coverFileId!.id,
+    onSaved: ({ fileId, url, name }) => {
+      addImage(fileId, url);
+      setCoverName(name);
+      change({ coverFileId: fileId });
+    },
+  });
+
+  async function uploadImage(file: File) {
+    const prepared = await prepareUpload(file, "graphic", data.uploadSettings);
+    if (!prepared.ok) return prepared;
+    const stored = await uploadBlogImage(id, prepared.blob, prepared.type);
+    if (stored.ok) {
+      addImage(stored.fileId, URL.createObjectURL(prepared.blob));
+    }
+    return stored;
+  }
+
+  /** Publishes or submits, now or at `when`. */
+  async function finish(when: When | null) {
+    if (busy) return;
+    setBusy("publish");
+    const input = { id, fields, publishAt: when && wall(when) };
+    try {
+      // The last save finishes first, so it never lands on top of this.
+      await autosave.saveNow();
+      const result = await within15s(
+        publisher ? publish(input) : submit(input),
+      );
+      if (result.ok) {
+        autosave.settled(fields);
+        toast.success(
+          !publisher
+            ? "Sent for approval."
+            : when
+              ? `Scheduled for ${whenLabel(when)}.`
+              : live
+                ? // Placeholder copy, not yet worded by the designer.
+                  "Your changes are published."
+                : "Published. Members were notified.",
+        );
+        router.push(publisher && !when ? `/blog/${id}` : "/blog?tab=drafts");
+        return;
+      }
+      if (result.error !== "invalid-input") throw new Error(result.error);
+      setErrors(
+        Object.fromEntries(
+          Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
+        ),
+      );
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error(
+        publisher
+          ? "Couldn't publish the post. Try again."
+          : "Couldn't submit the post. Try again.",
+      );
+    }
+    setOpen(null);
+    setBusy(null);
+  }
+
+  async function saveDraft() {
+    setBusy("save");
+    if (await autosave.saveNow(true)) {
+      toast.success("Saved to your drafts.");
+      router.push("/blog?tab=drafts");
+      return;
+    }
+    setBusy(null);
+  }
+
+  async function remove() {
+    setBusy("delete");
+    // A save on its way would make the draft again.
+    autosave.settled(fields);
+    if (await saved(removePost({ postId: id }))) {
+      toast.success("Draft deleted.");
+      router.push("/blog");
+      return;
+    }
+    setBusy(null);
+    // Placeholder copy, not yet worded by the designer.
+    toast.error("Couldn't delete the draft. Try again.");
+  }
+
+  async function putBack(versionId: string, done: (previous: string) => void) {
+    setBusy("restore");
+    try {
+      await autosave.saveNow();
+      const version = await within15s(restore({ postId: id, versionId }));
+      if (!version) throw new Error("Not restored.");
+      setFields(version.fields);
+      setImages((all) => ({ ...all, ...version.images }));
+      setCoverName(undefined);
+      setErrors({});
+      setBodyVersion((n) => n + 1);
+      autosave.settled(version.fields, version.savedAt);
+      setOpen(null);
+      done(version.previousVersionId);
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't restore the version. Try again.");
+    }
+    setBusy(null);
+  }
+  const restoreVersion = (version: { id: string; at: string }) =>
+    void putBack(version.id, (previous) =>
+      toast(`Restored the version from ${clock(version.at, timeZone)}.`, {
+        duration: 8000,
+        action: {
+          label: "Undo",
+          onClick: () => void putBack(previous, () => {}),
+        },
+      }),
+    );
+
+  async function openHistory() {
+    await autosave.saveNow();
+    setOpen("history");
+  }
+
+  const main = publisher
+    ? live
+      ? "Publish changes"
+      : planned
+        ? `Schedule for ${whenLabel(planned)}`
+        : "Publish"
+    : live
+      ? "Submit changes for approval"
+      : planned
+        ? `Submit for ${whenLabel(planned)}`
+        : "Submit for approval";
+
+  return (
+    <Page
+      title={post ? "Edit post" : "New post"}
+      width="form"
+      actions={
+        exists && (
+          <>
+            <Button
+              variant="invisible"
+              onClick={() => void openHistory()}
+              className="max-md:hidden"
+            >
+              <History aria-hidden className="text-fg-muted" />
+              History
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="invisible"
+                  size="icon"
+                  aria-label="More for this post"
+                  className="md:hidden"
+                >
+                  <Ellipsis aria-hidden className="text-fg-muted" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => void openHistory()}>
+                  <History aria-hidden />
+                  History
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )
+      }
+      sub={
+        <span
+          aria-live="polite"
+          className="text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]"
+        >
+          <SaveLine
+            save={autosave.state}
+            state={state}
+            publishAt={post?.publishAt ?? null}
+            publisher={publisher}
+            timeZone={timeZone}
+          />
+        </span>
+      }
+    >
+      {post?.sentBack && (
+        <Flash variant="attention" className="mb-4">
+          <span className="block">
+            <strong className="font-semibold">{post.sentBack.by}</strong> sent
+            this back on {weekday(post.sentBack.at, timeZone)}: &quot;
+            <span className="whitespace-pre-line">{post.sentBack.note}</span>
+            &quot;
+          </span>
+          <span className="block">Make your changes and submit it again.</span>
+        </Flash>
+      )}
+      {count > 0 && (
+        <div ref={problems} tabIndex={-1} className="mb-4 outline-none">
+          <Flash variant="danger">
+            Fix {count} {count === 1 ? "problem" : "problems"} before you{" "}
+            {publisher ? "publish" : "submit"}:
+            <ul className="mt-1 list-disc pl-5">
+              {Object.entries(PLACES)
+                .filter(([key]) => errors[key])
+                .map(([key, place]) => (
+                  <li key={key}>
+                    <a
+                      href={`#${place.id}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        document.getElementById(place.id)?.focus();
+                      }}
+                      className="text-link underline max-lg:inline-block max-lg:py-3"
+                    >
+                      {place.label}: {errors[key]}
+                    </a>
+                  </li>
+                ))}
+            </ul>
+          </Flash>
+        </div>
+      )}
+      <form
+        // Enter in a field never publishes.
+        onSubmit={(e) => e.preventDefault()}
+        noValidate
+        className="flex flex-col gap-6"
+      >
+        <Field id="blog-title" label="Title" error={errors.title}>
+          {(props) => (
+            <input
+              {...props}
+              value={fields.title}
+              onChange={(e) => change({ title: e.target.value })}
+              maxLength={TITLE_MAX}
+              className={fieldClass(errors.title)}
+            />
+          )}
+        </Field>
+        <div>
+          <p className="font-semibold">
+            Cover image
+            <span className="font-normal text-fg-muted"> (Optional)</span>
+          </p>
+          <FileUploadField
+            id="blog-cover"
+            label="Cover image"
+            hint="JPG, PNG, HEIC or WebP, up to 20 MB."
+            accept={PHOTO_ACCEPT}
+            file={
+              fields.coverFileId
+                ? // Placeholder copy, not yet worded by the designer.
+                  { name: coverName ?? "Cover", detail: "16:9" }
+                : null
+            }
+            preview={
+              fields.coverFileId && (
+                <CoverThumb url={images[fields.coverFileId] ?? null} />
+              )
+            }
+            error={errors.coverFileId}
+            onChoose={(file) => void cover.choose(file)}
+            onRemove={() => change({ coverFileId: null, coverDescription: "" })}
+          />
+        </div>
+        {fields.coverFileId && (
+          <Field
+            id="blog-cover-description"
+            label="Cover description"
+            hint="For members who use a screen reader."
+            error={errors.coverDescription}
+          >
+            {(props) => (
+              <input
+                {...props}
+                value={fields.coverDescription}
+                onChange={(e) => change({ coverDescription: e.target.value })}
+                maxLength={COVER_DESCRIPTION_MAX}
+                className={fieldClass(errors.coverDescription)}
+              />
+            )}
+          </Field>
+        )}
+        {data.categories.length > 0 && (
+          <CategoriesField
+            id="blog-categories"
+            categories={data.categories}
+            value={fields.categoryIds}
+            error={errors.categoryIds}
+            onChange={(categoryIds) => change({ categoryIds })}
+          />
+        )}
+        <TagsField
+          id="blog-tags"
+          used={data.tags}
+          value={fields.tags}
+          error={errors.tags}
+          onChange={(tags) => change({ tags })}
+        />
+        <Field id="blog-body" label="Post" error={errors.body}>
+          {() => (
+            <RichTextEditor
+              key={bodyVersion}
+              id="blog-body"
+              label="Post"
+              initialHtml={withImageLinks(
+                fields.body,
+                new Map(Object.entries(images)),
+              )}
+              onChange={(body) => change({ body })}
+              placeholder="Tell the chapter what happened."
+              uploadImage={uploadImage}
+              describeImages
+              readPreview={linkPreview}
+            />
+          )}
+        </Field>
+        <Field
+          id="blog-excerpt"
+          label="Excerpt"
+          optional
+          hint="Leave it empty and HQ uses the post's first 30 words."
+          error={errors.excerpt}
+        >
+          {(props) => (
+            <textarea
+              {...props}
+              rows={2}
+              value={fields.excerpt}
+              onChange={(e) => change({ excerpt: e.target.value })}
+              maxLength={EXCERPT_MAX}
+              className={cn(fieldClass(errors.excerpt), "h-auto! py-2")}
+            />
+          )}
+        </Field>
+        <Field
+          id="blog-readers"
+          label="Who can read it"
+          below={READERS.find((r) => r.value === fields.readers)!.description}
+        >
+          {(props) => (
+            <Select
+              {...props}
+              value={fields.readers}
+              onChange={(readers) => change({ readers: readers as Readers })}
+              options={READERS}
+              className="md:w-80"
+            />
+          )}
+        </Field>
+        {fields.readers === "public" && (
+          <WebsiteFields
+            postId={id}
+            fields={fields}
+            images={images}
+            address={data.address}
+            errors={errors}
+            onChange={change}
+            onImage={addImage}
+          />
+        )}
+
+        <div data-bottom-bar className={cn("flex gap-2", actionBar)}>
+          <div className="flex min-w-0 max-lg:flex-1 md:max-lg:flex-none">
+            <Button
+              id="blog-publish"
+              variant="primary"
+              busy={busy === "publish"}
+              disabled={busy !== null}
+              onClick={() => void finish(planned)}
+              className={cn(
+                barButton,
+                "min-w-0 shrink max-lg:flex-1",
+                !live && "rounded-r-none",
+              )}
+            >
+              {busy === "publish"
+                ? publisher
+                  ? "Publishing…"
+                  : "Submitting…"
+                : main}
+            </Button>
+            {!live && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild disabled={busy !== null}>
+                  <Button
+                    variant="primary"
+                    size="icon"
+                    aria-label={`More ways to ${publisher ? "publish" : "submit"}`}
+                    className="rounded-l-none border-l-white/40 max-lg:size-11"
+                  >
+                    <ChevronDown aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => void finish(null)}>
+                    {publisher ? "Publish now" : "Submit now"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setOpen("schedule")}>
+                    Schedule…
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+          <Button
+            busy={busy === "save"}
+            disabled={busy !== null}
+            onClick={() => void saveDraft()}
+            className={barButton}
+          >
+            Save draft
+          </Button>
+        </div>
+        {exists && state === "draft" && (
+          <Button
+            variant="danger-outline"
+            onClick={() => setOpen("delete")}
+            className="self-start"
+          >
+            Delete draft…
+          </Button>
+        )}
+      </form>
+      {/* The sticky bar's room at the end of the page. */}
+      <div aria-hidden className="h-[69px] lg:hidden" />
+      {cover.dialog}
+      {open === "schedule" && (
+        <ScheduleDialog
+          title="Schedule the post"
+          start={planned}
+          nowIso={data.nowIso}
+          timeZone={timeZone}
+          busy={busy === "publish"}
+          onDone={(when) => (when ? void finish(when) : setOpen(null))}
+        />
+      )}
+      {open === "history" && (
+        <VersionHistory
+          postId={id}
+          timeZone={timeZone}
+          busy={busy === "restore"}
+          onRestore={restoreVersion}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open === "delete" && (
+        <ConfirmDialog
+          title="Delete this draft?"
+          action="Delete draft"
+          danger
+          busy={busy === "delete"}
+          onConfirm={() => void remove()}
+          onClose={() => setOpen(null)}
+        >
+          It&apos;s gone for good.
+        </ConfirmDialog>
+      )}
+    </Page>
+  );
+}
