@@ -230,7 +230,7 @@ export async function isUsableFolder(
     : false;
 }
 
-/** Marks an uploaded file as added, then sets it to "Anyone with the link can view". */
+/** Sets an uploaded file to "Anyone with the link can view", then marks it as added. */
 export async function shareUpload(
   db: Database,
   id: string,
@@ -240,19 +240,20 @@ export async function shareUpload(
       {
         db,
         account: "files",
-        url: fileUrl(DRIVE, id, {}),
-        method: "PATCH",
-        body: mark("added"),
+        url: fileUrl(DRIVE, id, {}, "/permissions"),
+        method: "POST",
+        body: { type: "anyone", role: "reader" },
       },
       ONCE,
     );
+    // Only once it's shared: a file Google won't share is still an upload to give up.
     await googleAnswer(
       {
         db,
         account: "files",
-        url: fileUrl(DRIVE, id, {}, "/permissions"),
-        method: "POST",
-        body: { type: "anyone", role: "reader" },
+        url: fileUrl(DRIVE, id, {}),
+        method: "PATCH",
+        body: mark("added"),
       },
       ONCE,
     );
