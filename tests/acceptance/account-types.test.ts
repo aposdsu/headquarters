@@ -24,14 +24,21 @@
 //   server/actions/account-types.ts   readBuildsOnChange, a read with
 //                       editAccountType's input, permission, switch and
 //                       refusals, that changes and audits nothing. Data: what
-//                       would change for the type's members this term,
-//                       { members, amounts: [{ requirement, kind, from, to }]
-//                       (in the kind's unit, minutes for hours; null: not
-//                       owed), dues: { from, to } | null (cents; null: no
-//                       dues), roles: { added, removed }, meantFor:
+//                       would change for the type's members,
+//                       { members (still in the chapter, with the type this
+//                       term; with none, everything else is empty),
+//                       amounts: [{ requirement, kind, from, to }] (this term,
+//                       in the kind's unit, minutes for hours; null: not
+//                       owed), dues: { from, to } | null (this term, cents;
+//                       null inside: no dues), otherDues: [{ term, from, to }]
+//                       (each other term it changes where someone still in the
+//                       chapter had the type, in the terms' order),
+//                       roles: { added, removed }, meantFor:
 //                       { announcements, tasks, events, calendars,
-//                       profileFields }, overpaid: { term, members:
-//                       [{ name, paidCents, overCents }] } | null }
+//                       profileFields }, overpaid: [{ term, members:
+//                       [{ name, paidCents, overCents }] }] (one per term,
+//                       this one included, in the terms' order, of the members
+//                       who had the type then) }
 //
 // "This term" for a member count and for the delete check: a term whose dates
 // include today in the chapter's time zone, or the term marked current.
@@ -1261,6 +1268,19 @@ async function moving() {
   };
 }
 
+type Moving = Awaited<ReturnType<typeof moving>>;
+const fall2027 = (w: Moving) =>
+  w.insert(w.s.terms, {
+    name: "Fall 2027",
+    startsOn: "2027-08-23",
+    endsOn: "2027-12-17",
+    isCurrent: false,
+  });
+const remove = (w: Moving, memberId: string) =>
+  w.client.query("update members set removed_at = now() where id = $1", [
+    memberId,
+  ]);
+
 describe("What changing what a type builds on would change", () => {
   it("Confirm the members counted are those with the type this term, and a type nobody has this term counts none", async () => {
     const w = await moving();
@@ -1335,7 +1355,10 @@ describe("What changing what a type builds on would change", () => {
       ],
       w.fall.id,
     );
-    expect((await w.read()).dues).toEqual({ from: 12000, to: 8500 });
+    const data = await w.read();
+    expect(data.dues).toEqual({ from: 12000, to: 8500 });
+    // Last term's is listed apart, since one of them had the type then.
+    expect(data.otherDues).toEqual([{ term: "Fall 2026", from: 100, to: 200 }]);
     // Building on nothing, they have no dues.
     expect((await w.read(null)).dues).toEqual({ from: 12000, to: null });
   });
@@ -1535,9 +1558,10 @@ describe("What changing what a type builds on would change", () => {
     await w.paid(other.id, 12000);
 
     const { overpaid } = await w.read();
-    expect(overpaid.term).toBe("Spring 2027");
-    expect(overpaid.members).toHaveLength(3);
-    expect(overpaid.members).toEqual(
+    expect(overpaid).toHaveLength(1);
+    expect(overpaid[0].term).toBe("Spring 2027");
+    expect(overpaid[0].members).toHaveLength(3);
+    expect(overpaid[0].members).toEqual(
       expect.arrayContaining([
         { name: "Ethan Nguyen", paidCents: 12000, overCents: 3500 },
         { name: "Ana Reyes", paidCents: 10000, overCents: 1500 },
@@ -1555,11 +1579,13 @@ describe("What changing what a type builds on would change", () => {
     const ethan = await w.named("Ethan", "Nguyen");
     await w.paid(ethan.id, 12000);
 
-    expect((await w.read()).overpaid).toBeNull();
-    expect((await w.read(null)).overpaid).toEqual({
-      term: "Spring 2027",
-      members: [{ name: "Ethan Nguyen", paidCents: 12000, overCents: 12000 }],
-    });
+    expect((await w.read()).overpaid).toEqual([]);
+    expect((await w.read(null)).overpaid).toEqual([
+      {
+        term: "Spring 2027",
+        members: [{ name: "Ethan Nguyen", paidCents: 12000, overCents: 12000 }],
+      },
+    ]);
   });
 
   it("Confirm the changes for a feature that's off are left empty", async () => {
@@ -1603,7 +1629,8 @@ describe("What changing what a type builds on would change", () => {
     const data = await w.read();
     expect(data.amounts).toEqual([]);
     expect(data.dues).toBeNull();
-    expect(data.overpaid).toBeNull();
+    expect(data.otherDues).toEqual([]);
+    expect(data.overpaid).toEqual([]);
     expect(data.meantFor).toMatchObject({
       announcements: 0,
       tasks: 0,
@@ -1654,5 +1681,290 @@ describe("What changing what a type builds on would change", () => {
     await w.client.query("update feature_switch set state = 'off'");
     (await load("@root/server/features/check.ts")).clearSwitchCache();
     expect((await w.change(w.to.id)).error).toBe("not-found");
+  });
+
+  it("Confirm a past term whose dues drop is listed, with who had the type then and has paid more, even when this term's dues don't change", async () => {
+    // This term's dues are either not set yet, or the same either way.
+    for (const thisTerm of ["unset", "unchanged"] as const) {
+      const w = await moving();
+      if (thisTerm === "unchanged") {
+        await w.dues([
+          [w.from, 5000],
+          [w.to, 5000],
+        ]);
+      }
+      await w.dues(
+        [
+          [w.from, 12000],
+          [w.to, 8500],
+        ],
+        w.fall.id,
+      );
+      // An Associate both terms.
+      const ethan = await w.named("Ethan", "Nguyen");
+      await w.give(ethan.id, w.fall.id, w.type.id);
+      await w.paid(ethan.id, 12000, w.fall.id);
+      // An Associate last term only: that term's dues still move for them.
+      const gus = await w.named("Gus", "Hall", w.from.id);
+      await w.give(gus.id, w.fall.id, w.type.id);
+      await w.paid(gus.id, 10000, w.fall.id);
+      // An Associate only now: last term's dues don't move for them.
+      const ana = await w.named("Ana", "Reyes");
+      await w.give(ana.id, w.fall.id, w.from.id);
+      await w.paid(ana.id, 12000, w.fall.id);
+
+      const data = await w.read();
+      expect(data.dues, thisTerm).toBeNull();
+      expect(data.otherDues, thisTerm).toEqual([
+        { term: "Fall 2026", from: 12000, to: 8500 },
+      ]);
+      expect(data.overpaid, thisTerm).toHaveLength(1);
+      expect(data.overpaid[0].term).toBe("Fall 2026");
+      expect(data.overpaid[0].members).toHaveLength(2);
+      expect(data.overpaid[0].members).toEqual(
+        expect.arrayContaining([
+          { name: "Ethan Nguyen", paidCents: 12000, overCents: 3500 },
+          { name: "Gus Hall", paidCents: 10000, overCents: 1500 },
+        ]),
+      );
+    }
+  });
+
+  it("Confirm a past term whose dues rise is listed, with nobody paid over", async () => {
+    const w = await moving();
+    await w.dues(
+      [
+        [w.from, 8500],
+        [w.to, 12000],
+      ],
+      w.fall.id,
+    );
+    const ethan = await w.named("Ethan", "Nguyen");
+    await w.give(ethan.id, w.fall.id, w.type.id);
+    await w.paid(ethan.id, 8500, w.fall.id);
+
+    const data = await w.read();
+    expect(data.dues).toBeNull();
+    expect(data.otherDues).toEqual([
+      { term: "Fall 2026", from: 8500, to: 12000 },
+    ]);
+    expect(data.overpaid).toEqual([]);
+  });
+
+  it("Confirm other terms and who has paid over are given in the terms' order, and a term nobody had the type in is left out", async () => {
+    const w = await moving();
+    const next = await fall2027(w);
+    const old = await w.insert(w.s.terms, {
+      name: "Fall 2025",
+      startsOn: "2025-08-25",
+      endsOn: "2025-12-19",
+      isCurrent: false,
+    });
+    const amounts: [{ id: string }, number][] = [
+      [w.from, 12000],
+      [w.to, 8500],
+    ];
+    // Set latest first, so the order can't come from when they were set.
+    await w.dues(amounts, next.id);
+    await w.dues(amounts);
+    await w.dues(amounts, w.fall.id);
+    // Nobody was an Associate that term.
+    await w.dues(amounts, old.id);
+    const ethan = await w.named("Ethan", "Nguyen");
+    for (const termId of [w.fall.id, next.id]) {
+      await w.give(ethan.id, termId, w.type.id);
+    }
+    for (const termId of [next.id, w.spring.id, w.fall.id]) {
+      await w.paid(ethan.id, 12000, termId);
+    }
+
+    const data = await w.read();
+    expect(data.dues).toEqual({ from: 12000, to: 8500 });
+    expect(data.otherDues).toEqual([
+      { term: "Fall 2026", from: 12000, to: 8500 },
+      { term: "Fall 2027", from: 12000, to: 8500 },
+    ]);
+    const over = {
+      name: "Ethan Nguyen",
+      paidCents: 12000,
+      overCents: 3500,
+    };
+    expect(data.overpaid).toEqual(
+      ["Fall 2026", "Spring 2027", "Fall 2027"].map((term) => ({
+        term,
+        members: [over],
+      })),
+    );
+  });
+
+  it("Confirm members removed from the chapter aren't counted or listed as paid over", async () => {
+    const w = await moving();
+    const amounts: [{ id: string }, number][] = [
+      [w.from, 12000],
+      [w.to, 8500],
+    ];
+    const next = await fall2027(w);
+    await w.dues(amounts);
+    await w.dues(amounts, w.fall.id);
+    await w.dues(amounts, next.id);
+    const gone = await w.named("Ethan", "Nguyen");
+    await w.paid(gone.id, 12000);
+    // Only they had the type in the later term.
+    await w.give(gone.id, next.id, w.type.id);
+    await w.paid(gone.id, 12000, next.id);
+    await remove(w, gone.id);
+
+    const data = await w.read();
+    expect(data.members).toBe(3);
+    expect(data.otherDues).toEqual([
+      { term: "Fall 2026", from: 12000, to: 8500 },
+    ]);
+    expect(data.overpaid).toEqual([]);
+  });
+
+  it("Confirm a type only removed members have this term counts nobody and lists no other term", async () => {
+    const w = await moving();
+    const empty = await w.create("Empty", "Empties", w.from.id);
+    await w.dues(
+      [
+        [w.from, 12000],
+        [w.to, 8500],
+      ],
+      w.fall.id,
+    );
+    const gone = await w.named("Ethan", "Nguyen", empty.id);
+    await remove(w, gone.id);
+    // Someone still here had it last term.
+    const was = await w.named("Ana", "Reyes", w.from.id);
+    await w.give(was.id, w.fall.id, empty.id);
+    await w.paid(was.id, 12000, w.fall.id);
+
+    const r = await w.change(w.to.id, w.actor, {
+      id: empty.id,
+      name: "Empty",
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data).toMatchObject({
+      members: 0,
+      dues: null,
+      otherDues: [],
+      overpaid: [],
+    });
+  });
+
+  it("Confirm what's said about dues and who has paid over is what every term's accounts show once the change is saved", async () => {
+    const w = await moving();
+    const { loadAccounts } = await load("@root/server/dues.ts");
+    const next = await fall2027(w);
+    await w.dues([
+      [w.from, 12000],
+      [w.to, 8500],
+    ]);
+    await w.dues(
+      [
+        [w.from, 9000],
+        [w.to, 10000],
+      ],
+      w.fall.id,
+    );
+    await w.dues([[w.from, 7000]], next.id);
+    const all = [w.fall, w.spring, next];
+    const names = new Map([
+      [w.fall.id, "Fall 2026"],
+      [w.spring.id, "Spring 2027"],
+      [next.id, "Fall 2027"],
+    ]);
+
+    // Each an Associate every term, having paid this much toward each.
+    const people: { id: string; name: string }[] = [];
+    for (const [first, last, cents] of [
+      ["Ethan", "Nguyen", 12000],
+      ["Ana", "Reyes", 8500],
+      ["Bea", "Park", 7000],
+      ["Cal", "Ito", 9500],
+    ] as const) {
+      const m = await w.named(first, last);
+      for (const term of all) {
+        if (term.id !== w.spring.id) await w.give(m.id, term.id, w.type.id);
+        await w.paid(m.id, cents, term.id);
+      }
+      people.push({ id: m.id, name: `${first} ${last}` });
+    }
+    // Pays nothing, so their charges show each term's amount for the type.
+    const plain = await w.named("Fay", "Cole");
+    for (const term of [w.fall, next]) {
+      await w.give(plain.id, term.id, w.type.id);
+    }
+
+    type Charged = {
+      charges: { kind: string; id: string; amountCents: number }[];
+      payments: {
+        amountCents: number;
+        charge: { kind: string; id: string } | null;
+      }[];
+    };
+    const accounts = async () =>
+      (await loadAccounts(w.db, [...people.map((p) => p.id), plain.id])) as Map<
+        string,
+        Charged
+      >;
+    const usual = (a: Charged, termId: string) =>
+      a.charges.find((c) => c.kind === "dues" && c.id === termId)
+        ?.amountCents ?? null;
+    const paidToward = (a: Charged, termId: string) =>
+      a.payments
+        .filter((p) => p.charge?.kind === "dues" && p.charge.id === termId)
+        .reduce((sum, p) => sum + p.amountCents, 0);
+    const over = (a: Charged, termId: string) =>
+      Math.max(0, paidToward(a, termId) - (usual(a, termId) ?? 0));
+
+    const before = await accounts();
+    const said = await w.read();
+    const saved = await w.actions.editAccountType(w.db, w.actor, {
+      id: w.type.id,
+      name: "Associate",
+      pluralName: "Associates",
+      buildsOnId: w.to.id,
+    });
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+    const after = await accounts();
+
+    const changed = all.flatMap((t) => {
+      const from = usual(before.get(plain.id)!, t.id);
+      const to = usual(after.get(plain.id)!, t.id);
+      return from === to ? [] : [{ id: t.id, from, to }];
+    });
+    // All three move: down now, up last term, gone next term.
+    expect(changed).toHaveLength(3);
+    const now = changed.find((c) => c.id === w.spring.id)!;
+    expect(said.dues).toEqual({ from: now.from, to: now.to });
+    expect(said.otherDues).toEqual(
+      changed
+        .filter((c) => c.id !== w.spring.id)
+        .map((c) => ({ term: names.get(c.id), from: c.from, to: c.to })),
+    );
+
+    const newlyOver = all.flatMap((t) => {
+      const members = people
+        .filter(
+          (p) => over(after.get(p.id)!, t.id) > over(before.get(p.id)!, t.id),
+        )
+        .map((p) => ({
+          name: p.name,
+          paidCents: paidToward(after.get(p.id)!, t.id),
+          overCents: over(after.get(p.id)!, t.id),
+        }));
+      return members.length ? [{ term: names.get(t.id), members }] : [];
+    });
+    expect(newlyOver.length).toBeGreaterThan(1);
+    expect(said.overpaid).toEqual(
+      newlyOver.map((t) => ({
+        term: t.term,
+        members: expect.arrayContaining(t.members),
+      })),
+    );
+    expect(
+      said.overpaid.map((t: { members: unknown[] }) => t.members.length),
+    ).toEqual(newlyOver.map((t) => t.members.length));
   });
 });
