@@ -8,7 +8,7 @@ import { Confirm } from "../../../money/dialogs";
 import { amountFigure } from "../../../requirements/figures";
 
 // Asks before a change to what an account type builds on is saved, saying
-// what it changes for the members who have the type this term.
+// what it changes for the type's members.
 
 export type Asking = {
   /** The type's names as saved. */
@@ -46,9 +46,11 @@ export function BuildsOnDialog({
       more={
         <>
           {rows.length > 0 && <Affected rows={rows} />}
-          {overpaid && (
+          {overpaid.length > 0 && (
             <Flash variant="attention" className="mt-3">
-              {overpaidLine(asking.pluralName, overpaid)}
+              {overpaid.map((o) => (
+                <p key={o.term}>{overpaidLine(asking.pluralName, o)}</p>
+              ))}
             </Flash>
           )}
         </>
@@ -73,7 +75,13 @@ function whatTheyGet({ from, to, change }: Asking): string {
 }
 
 /** One row per thing that changes. */
-function changes({ amounts, dues, roles, meantFor }: BuildsOnChange) {
+function changes({
+  amounts,
+  dues,
+  otherDues,
+  roles,
+  meantFor,
+}: BuildsOnChange) {
   const rows: { label: string }[] = [];
   if (amounts.length) {
     const each = amounts.map((a) => {
@@ -84,10 +92,14 @@ function changes({ amounts, dues, roles, meantFor }: BuildsOnChange) {
     });
     rows.push({ label: `Required amounts: ${each.join(", ")}` });
   }
+  const cost = (cents: number | null) =>
+    cents === null ? "No dues" : money(cents);
   if (dues) {
-    const figure = (cents: number | null) =>
-      cents === null ? "No dues" : money(cents);
-    rows.push({ label: `Dues: ${figure(dues.from)} → ${figure(dues.to)}` });
+    rows.push({ label: `Dues: ${cost(dues.from)} → ${cost(dues.to)}` });
+  }
+  for (const d of otherDues) {
+    // Placeholder copy, not yet worded by the designer.
+    rows.push({ label: `${d.term} dues: ${cost(d.from)} → ${cost(d.to)}` });
   }
   const given = [
     roles.added && `${roles.added} added`,
@@ -115,7 +127,7 @@ const asPeople = (name: string) =>
 
 function overpaidLine(
   pluralName: string,
-  { term, members }: NonNullable<BuildsOnChange["overpaid"]>,
+  { term, members }: BuildsOnChange["overpaid"][number],
 ): string {
   const over = money(Math.max(...members.map((m) => m.overCents)));
   const [first] = members;

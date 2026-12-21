@@ -1,7 +1,6 @@
 import { and, eq, gte, inArray, isNull, ne } from "drizzle-orm";
 import { typeChain } from "../lib/audience.ts";
 import { resolveTargets } from "../lib/targets.ts";
-import { memberCounts } from "./account-types.ts";
 import { type Audience, chosen } from "./audience.ts";
 import { loadCalendarAudiences } from "./calendars.ts";
 import { now } from "./clock.ts";
@@ -32,9 +31,10 @@ import { inChapter, type Kind, listRequirements } from "./requirements.ts";
 import { closesOn, taskToday } from "./tasks.ts";
 import { termForToday } from "./terms.ts";
 
-// What would change this term for an account type's members if it built on
-// another type, for the form to say before it's saved. An amount set on the
-// type itself never changes. What belongs to a feature that's off for the
+// What would change for an account type's members if it built on another type,
+// for the form to say before it's saved: this term, and for dues every term,
+// since what a type builds on has no term. An amount set on the type itself
+// never changes. What belongs to a feature that's off for the
 // reader is left out.
 
 export type BuildsOnChange = {
@@ -49,6 +49,8 @@ export type BuildsOnChange = {
   }[];
   /** This term's dues in cents, null for a type that pays none; null when they stay the same. */
   dues: { from: number | null; to: number | null } | null;
+  /** The same for each other term it changes for someone who had the type then. */
+  otherDues: { term: string; from: number | null; to: number | null }[];
   roles: { added: number; removed: number };
   /** How many things start or stop being for the type's members. */
   meantFor: {
@@ -58,11 +60,11 @@ export type BuildsOnChange = {
     calendars: number;
     profileFields: number;
   };
-  /** Members this would leave having paid more toward this term's dues than they owe. */
+  /** By term, members this would leave having paid more toward its dues than they owe. */
   overpaid: {
     term: string;
     members: { name: string; paidCents: number; overCents: number }[];
-  } | null;
+  }[];
 };
 
 type Feature = Parameters<typeof isOn>[1];
@@ -72,13 +74,14 @@ export async function buildsOnChange(
   access: Access,
   change: Rebased,
 ): Promise<BuildsOnChange> {
-  const members = (await memberCounts(db)).get(change.id) ?? 0;
   const term = await termForToday(db);
+  const members = term ? await holding(db, change.id, term.id) : 0;
   if (!members || !term) {
     return {
       members,
       amounts: [],
       dues: null,
+      otherDues: [],
       roles: { added: 0, removed: 0 },
       meantFor: {
         announcements: 0,
@@ -87,7 +90,7 @@ export async function buildsOnChange(
         calendars: 0,
         profileFields: 0,
       },
-      overpaid: null,
+      overpaid: [],
     };
   }
 
@@ -104,12 +107,26 @@ export async function buildsOnChange(
       yes ? changedAmounts(db, term.id, change.id, types, rebased) : [],
     ),
     on("dues").then((yes) =>
-      yes ? changedDues(db, term, change) : { dues: null, overpaid: null },
+      yes
+        ? changedDues(db, term.id, change)
+        : { dues: null, otherDues: [], overpaid: [] },
     ),
     changedRoles(db, term.id, before, after),
     changedMeantFor(db, term.id, before, after, on),
   ]);
   return { members, amounts, ...dues, roles, meantFor };
+}
+
+/** How many members still in the chapter have the type in a term. */
+function holding(db: Database, typeId: string, termId: string) {
+  return db.$count(
+    memberAccountTypes,
+    and(
+      eq(memberAccountTypes.accountTypeId, typeId),
+      eq(memberAccountTypes.termId, termId),
+      inChapter(db, memberAccountTypes.memberId),
+    ),
+  );
 }
 
 function chainOf(types: Rebased[], id: string): string[] {
@@ -150,49 +167,68 @@ async function changedAmounts(
 
 async function changedDues(
   db: Database,
-  term: { id: string; name: string },
+  termId: string,
   change: Rebased,
-): Promise<Pick<BuildsOnChange, "dues" | "overpaid">> {
-  const [usual, usualAfter] = await Promise.all([
+): Promise<Pick<BuildsOnChange, "dues" | "otherDues" | "overpaid">> {
+  const [usual, usualAfter, held] = await Promise.all([
     loadUsualDues(db),
     loadUsualDues(db, change),
+    db
+      .select({
+        memberId: memberAccountTypes.memberId,
+        termId: terms.id,
+        term: terms.name,
+      })
+      .from(memberAccountTypes)
+      .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+      .where(
+        and(
+          eq(memberAccountTypes.accountTypeId, change.id),
+          inChapter(db, memberAccountTypes.memberId),
+        ),
+      )
+      .orderBy(terms.startsOn),
   ]);
-  const from = usual.get(term.id)?.get(change.id)?.amount ?? null;
-  const to = usualAfter.get(term.id)?.get(change.id)?.amount ?? null;
-  if (from === to) return { dues: null, overpaid: null };
+  const changed = [...new Set(held.map((h) => h.termId))].flatMap((id) => {
+    const from = usual.get(id)?.get(change.id)?.amount ?? null;
+    const to = usualAfter.get(id)?.get(change.id)?.amount ?? null;
+    if (from === to) return [];
+    const holders = held.filter((h) => h.termId === id);
+    return [{ id, name: holders[0]!.term, from, to, holders }];
+  });
+  if (!changed.length) return { dues: null, otherDues: [], overpaid: [] };
 
-  const holders = await db
-    .select({ id: memberAccountTypes.memberId })
-    .from(memberAccountTypes)
-    .where(
-      and(
-        eq(memberAccountTypes.termId, term.id),
-        eq(memberAccountTypes.accountTypeId, change.id),
-        inChapter(db, memberAccountTypes.memberId),
-      ),
-    );
-  const ids = holders.map((h) => h.id);
+  const ids = [
+    ...new Set(changed.flatMap((t) => t.holders.map((h) => h.memberId))),
+  ];
   const [accounts, accountsAfter, names] = await Promise.all([
     loadAccounts(db, ids),
     loadAccounts(db, ids, { rebased: change }),
     loadMemberNames(db, ids),
   ]);
-  const over = (account: Account) =>
-    duesOverpaid(account).find((o) => o.termId === term.id)?.cents ?? 0;
-  const overpaid = ids
-    .flatMap((id) => {
-      const account = accountsAfter.get(id)!;
-      const overCents = over(account);
-      if (overCents <= over(accounts.get(id)!)) return [];
-      const paidCents = account.payments
-        .filter((p) => p.charge?.kind === "dues" && p.charge.id === term.id)
-        .reduce((sum, p) => sum + p.amountCents, 0);
-      return [{ name: names.get(id)!.name, paidCents, overCents }];
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const overpaid = changed.flatMap((t) => {
+    const over = (account: Account) =>
+      duesOverpaid(account).find((o) => o.termId === t.id)?.cents ?? 0;
+    const members = t.holders
+      .flatMap(({ memberId }) => {
+        const account = accountsAfter.get(memberId)!;
+        const overCents = over(account);
+        if (overCents <= over(accounts.get(memberId)!)) return [];
+        const paidCents = account.payments
+          .filter((p) => p.charge?.kind === "dues" && p.charge.id === t.id)
+          .reduce((sum, p) => sum + p.amountCents, 0);
+        return [{ name: names.get(memberId)!.name, paidCents, overCents }];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return members.length ? [{ term: t.name, members }] : [];
+  });
+  const now = changed.find((t) => t.id === termId);
   return {
-    dues: { from, to },
-    overpaid: overpaid.length ? { term: term.name, members: overpaid } : null,
+    dues: now ? { from: now.from, to: now.to } : null,
+    otherDues: changed
+      .filter((t) => t !== now)
+      .map(({ name, from, to }) => ({ term: name, from, to })),
+    overpaid,
   };
 }
 
