@@ -5,6 +5,7 @@ import { TYPE } from "@/components/ui/type";
 import { COLOR_NAMES, type RequirementColor } from "@/lib/requirement-colors";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
+import { canSeeCalendar } from "@/server/audience";
 import { listCalendarEditors } from "@/server/calendar-editors";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getCalendar, listCalendars } from "@/server/calendars";
@@ -56,9 +57,11 @@ export default async function CalendarPage({
 
   const canShare = can(access, "share-calendars");
   // One for some people has no public address, so its share screen has
-  // something only for people who can share it.
+  // something only for people who can share it. An editor may not see it.
   const share = (await isOn(db, "calendar-sharing", access)) &&
-    (calendar.audience === "everyone" || canShare) && (
+    (calendar.audience === "everyone" ||
+      (canShare &&
+        canSeeCalendar(access, { audience: calendar.audience }))) && (
       <div className="mt-6">
         <ShareCalendar
           calendar={{ id: calendar.id, name: calendar.name }}

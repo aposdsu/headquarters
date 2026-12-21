@@ -38,6 +38,7 @@ for (const id of [
   "check-in-fields",
   "check-in-fields-error",
   "check-in-fields-typed",
+  "email-addresses",
   "location-field",
   "rich-text-editor",
   "rich-text-editor-empty",
