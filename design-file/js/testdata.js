@@ -539,7 +539,7 @@ window.TD = (function () {
       weeks: [['Jan 24', 180], ['Jan 31', 236], ['Feb 7', 262], ['Feb 14', 251], ['Feb 21', 298], ['Feb 28', 322], ['Mar 7', 363]], weekMax: 400, weekTotal: '1,912h this term',
       events: [['Held', '212'], ['Closed', '188'], ['Waiting to close', '24'], ['Check-ins', '9,840'], ['Average turnout', '46']], money: {} },
       'reports.saved': ['Hours by member', 'Chapter meetings by week', 'Spring dues paid', 'PNM interviews', 'Fundraising by event', 'Retreat carpools', 'Committee attendance', 'Who hasn’t signed in', 'Study hours by week', 'Socials turnout', 'Campus service by member', 'Workshops attended']
-        .map(function (n, i) { var by = ['Priya Raman', '', 'Marcus Brown', 'Diego Flores'][i % 4]; return [n, ['Credit', 'Events', 'Money', 'Members', 'Attendance'][i % 5], by, 'Mar ' + (14 - i), by ? true : i % 3 !== 1]; }) }; // others' reports are listed only when shared
+        .map(function (n, i) { var by = ['Priya Raman', '', 'Marcus Brown', 'Diego Flores'][i % 4]; return [n, n === 'Chapter meetings by week' ? 'Events' : ['Credit', 'Attendance', 'Money', 'Members', 'Events'][i % 5], by, 'Mar ' + (14 - i), by ? true : i % 3 !== 1]; }) }; // others' reports are listed only when shared
     function num(n) { return Number(n).toLocaleString('en-US'); }
   });
   // New chapter: no requirements, nobody owes anything, no events, nothing billed, no saved reports.
