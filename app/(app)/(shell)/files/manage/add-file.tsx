@@ -581,37 +581,35 @@ function AddFileDialog({
           )}
 
           {passed && (
-            <>
-              <div className="flex flex-col gap-4">
-                <div className="flex items-center gap-3">
-                  <KindSquare kind={passed.file.kind} />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate", TYPE.itemTitle)}>
-                      {passed.file.title}
-                    </span>
-                    <span className={cn("block text-fg-muted", TYPE.small)}>
-                      {`${KIND_WORDS[passed.file.kind]} · ${passed.file.site}`}
-                    </span>
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <KindSquare kind={passed.file.kind} />
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block truncate", TYPE.itemTitle)}>
+                    {passed.file.title}
                   </span>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <CheckRow
-                    icon={Check}
-                    tone="success"
-                    title="Anyone can open it"
-                    detail={passed.turnedOn ? "Turned on by HQ." : undefined}
-                  />
-                  {passed.outsideDrive && (
-                    <CheckRow
-                      icon={CircleAlert}
-                      tone="attention"
-                      title="This file isn't in the chapter's Drive."
-                      detail="If its owner deletes it or stops sharing it, it stops opening."
-                    />
-                  )}
-                </div>
+                  <span className={cn("block text-fg-muted", TYPE.small)}>
+                    {`${KIND_WORDS[passed.file.kind]} · ${passed.file.site}`}
+                  </span>
+                </span>
               </div>
-            </>
+              <div className="flex flex-col gap-2">
+                <CheckRow
+                  icon={Check}
+                  tone="success"
+                  title="Anyone can open it"
+                  detail={passed.turnedOn ? "Turned on by HQ." : undefined}
+                />
+                {passed.outsideDrive && (
+                  <CheckRow
+                    icon={CircleAlert}
+                    tone="attention"
+                    title="This file isn't in the chapter's Drive."
+                    detail="If its owner deletes it or stops sharing it, it stops opening."
+                  />
+                )}
+              </div>
+            </div>
           )}
 
           {(passed || sending) && (
