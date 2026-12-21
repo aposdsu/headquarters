@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -11,7 +17,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-function tree(file: string): string {
+function tree(...files: string[]): string {
   const root = mkdtempSync(join(tmpdir(), "hq-lists-name-"));
   dirs.push(root);
   for (const folder of [
@@ -22,7 +28,12 @@ function tree(file: string): string {
   ]) {
     mkdirSync(join(root, folder), { recursive: true });
   }
-  writeFileSync(join(root, "server/route-rules", file), "export default {};\n");
+  for (const file of files) {
+    writeFileSync(
+      join(root, "server/route-rules", file),
+      "export default {};\n",
+    );
+  }
   return root;
 }
 
@@ -41,4 +52,16 @@ it("refuses a file name that starts with a digit", () => {
 
 it("accepts lowercase words joined by dashes", () => {
   expect(lists(tree("two-step-gate.ts")).status).toBe(0);
+});
+
+it("gives names that differ only by a dash different import names", () => {
+  const root = tree("step-2.ts", "step2.ts");
+  expect(lists(root).status).toBe(0);
+  const index = readFileSync(
+    join(root, "server/route-rules/index.generated.ts"),
+    "utf8",
+  );
+  const imported = [...index.matchAll(/^import (\w+) from/gm)].map((m) => m[1]);
+  expect(imported).toHaveLength(2);
+  expect(new Set(imported).size).toBe(2);
 });

@@ -34,10 +34,9 @@ function buildIndex(folder: string, files: readonly string[]): string {
     );
   }
   const names = [...files].sort();
+  // Dashes become underscores, so no two file names make the same import name.
   const id = (file: string) =>
-    file
-      .slice(0, -".ts".length)
-      .replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase()) + "Entry";
+    `${file.slice(0, -".ts".length).replaceAll("-", "_")}_entry`;
   return [
     "// Built by `pnpm lists` from the other files in this folder, which each",
     "// hold one entry. Don't edit it: add, rename or remove a file here, then",
