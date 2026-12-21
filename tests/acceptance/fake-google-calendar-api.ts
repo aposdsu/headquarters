@@ -30,6 +30,8 @@
 // shows each date only with singleEvents=true. Writing to one is a 403, and
 // `fail` makes reads answer 404 or 403 or time out. A calendar nobody shared
 // is a 404.
+// `down` makes every Calendar call, the chapter's own calendars included,
+// answer with an error status or time out, as when Google is down.
 // Every call is recorded in `calls`. An event is kept as the body HQ sent, so a
 // write replaces the attendees and their answers with what it carried;
 // `guestAnswers` changes one attendee's answer as a guest answering in Google.
@@ -151,6 +153,7 @@ export function createFakeCalendarApi() {
   let made = 0;
   let rules = 0;
   const revoked = new Set<string>();
+  let outage: number | "timeout" | null = null;
   const others = new Map<string, Shared>();
   const otherCalendar = (id: string) => {
     const found = others.get(id);
@@ -202,6 +205,9 @@ export function createFakeCalendarApi() {
     });
     if (url.hostname !== "www.googleapis.com" || path === url.pathname)
       return json(404, { error: "not in the fake" });
+    if (outage === "timeout")
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    if (outage) return json(outage, { error: { code: outage } });
     const bearer = (
       new Headers(init?.headers).get("authorization") ?? ""
     ).replace(/^Bearer /, "");
@@ -318,6 +324,10 @@ export function createFakeCalendarApi() {
   return {
     fetch: fakeFetch,
     calls,
+    /** Google's Calendar API stops working (or works again with null). */
+    down(failure: number | "timeout" | null) {
+      outage = failure;
+    },
     /** A calendar someone else shares with HQ (or made public). */
     shared(
       id: string,

@@ -128,6 +128,17 @@ export async function isOn(
 }
 
 /**
+ * Whether a feature is on for anyone at all: for work HQ does by itself, which
+ * carries on for the people a "Some people" switch reaches.
+ */
+export async function isOnForAnyone(
+  db: Database,
+  feature: Feature,
+): Promise<boolean> {
+  return forcedSwitches() ?? (await switchState(db, feature)) !== "off";
+}
+
+/**
  * The features that are on for this member only because they were chosen: the
  * ones whose pages show the "Testing" label. Empty while the test-only
  * override forces the switches.

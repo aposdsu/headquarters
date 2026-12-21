@@ -33,6 +33,8 @@ import {
   storedFiles,
 } from "./db/schema.ts";
 import { requirementsById } from "./events.ts";
+import { isOn } from "./features/check.ts";
+import { PAGE_WAIT, readGuestAnswers } from "./guest-answers.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
 import { can, type Access } from "./permissions/check.ts";
@@ -379,6 +381,15 @@ export async function getClosingList(
       closedById: event.closedByMemberId,
     });
   if (!canClose && !canApprove) return "forbidden";
+  // Guests' answers as they stand when the event is closed.
+  if (canClose && (await isOn(db, "guests", access))) {
+    try {
+      await readGuestAnswers(db, eventId, PAGE_WAIT);
+    } catch (error) {
+      // Closing goes on with the last ones read.
+      console.error("Couldn't read guests' answers from Google", error);
+    }
+  }
 
   const settings = await getChapterSettings(db);
   const credits = (
