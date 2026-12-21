@@ -23,6 +23,11 @@ export function googleConsentOrigin(env: Env = process.env): string {
   return fakeGoogle(env) ?? "https://accounts.google.com";
 }
 
+/** Where the browser sends a file it uploads to Drive: Google, or the fake. */
+export function googleUploadOrigin(env: Env = process.env): string {
+  return new URL(googleUrl("https://www.googleapis.com/", env)).origin;
+}
+
 /** Where Google's browser scripts for the file picker and its sign-in load from. */
 export function googleScriptOrigins(env: Env = process.env): string {
   const fake = fakeGoogle(env);
