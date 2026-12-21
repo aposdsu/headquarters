@@ -39,6 +39,9 @@ let savedSwitches: string | undefined;
 /** Who Google shares the calendar with, and the status it refuses with. */
 let shared: Set<string>;
 let refuse: number | null;
+/** How many times HQ asked Google to share it, and what happens meanwhile. */
+let asked: number;
+let whileSharing: (() => Promise<void>) | null;
 
 const answer = (status: number, body: unknown) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status });
@@ -48,9 +51,11 @@ const fetchAcl: typeof fetch = async (input, init) => {
   if (url.hostname === "oauth2.googleapis.com") {
     return answer(200, { access_token: "token" });
   }
+  if (init?.method === "POST") asked++;
   if (refuse) return answer(refuse, { error: {} });
   if (init?.method === "POST") {
     const { scope } = JSON.parse(String(init.body));
+    await whileSharing?.();
     shared.add(scope.value);
     return answer(200, { id: `user:${scope.value}` });
   }
@@ -92,6 +97,8 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   shared = new Set();
   refuse = null;
+  asked = 0;
+  whileSharing = null;
   clearSwitchCache();
   t = await createTestDb();
   const [member] = await t.db
@@ -150,6 +157,32 @@ it("sharing again after stopping shares it", async () => {
   await share();
   await deliver();
   expect([...shared]).toEqual([EMAIL]);
+  expect(asked).toBe(1);
+});
+
+it("sharing again after Google refused asks Google once more, not twice", async () => {
+  await share();
+  refuse = 403;
+  await deliver();
+  await share();
+  refuse = null;
+  asked = 0;
+  await deliver();
+  await deliver();
+  expect([...shared]).toEqual([EMAIL]);
+  expect(asked).toBe(1);
+});
+
+it("stopping while Google is still being asked to share wins", async () => {
+  await share();
+  whileSharing = async () => {
+    whileSharing = null;
+    await unshare();
+    await deliver();
+  };
+  await deliver();
+  expect(asked).toBe(1);
+  expect([...shared]).toEqual([]);
 });
 
 it("pressing twice shares once, with one audit entry that holds no address", async () => {
@@ -161,13 +194,16 @@ it("pressing twice shares once, with one audit entry that holds no address", asy
   expect(JSON.stringify(entries)).not.toContain(EMAIL);
 });
 
-it("someone Google refused isn't listed as shared with", async () => {
+it("someone Google refused stays listed while HQ keeps trying, and can be stopped", async () => {
   await share();
-  expect(await people()).toEqual([EMAIL]);
   refuse = 400;
   await deliver();
   refuse = null;
+  expect(await people()).toEqual([EMAIL]);
+  await unshare();
+  await deliver();
   expect(await people()).toEqual([]);
+  expect(asked).toBe(1);
 });
 
 it("someone Google wouldn't stop sharing with is still listed", async () => {

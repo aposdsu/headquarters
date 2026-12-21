@@ -167,11 +167,7 @@ export function ShareCalendar({
                   disabled={!ready}
                   onClick={() => void send()}
                 >
-                  {busy
-                    ? "Sharing…"
-                    : typed.length > 0
-                      ? `Share with ${people(typed.length)}`
-                      : "Share"}
+                  {busy ? "Sharing…" : `Share with ${people(typed.length)}`}
                 </Button>
               </>
             )

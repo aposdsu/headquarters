@@ -23,16 +23,15 @@ type ShareKind = typeof CALENDAR_SHARE_KIND | typeof CALENDAR_UNSHARE_KIND;
 export const SharePayload = z.object({
   calendarId: z.uuid(),
   email: z.string().min(1),
+  /** Its place among the calendar's requests: the highest is the newest. */
+  number: z.number().int().positive(),
 });
 
 /** How long a page waits for each of Google's answers. */
 const WAIT_MS = 5_000;
 
-type ShareRequest = {
-  /** Its place among the calendar's requests, which its key ends with. */
-  number: number;
+type ShareRequest = z.infer<typeof SharePayload> & {
   kind: ShareKind;
-  email: string;
   /** Google has carried it out. */
   done: boolean;
   /** Google has refused it at least once. */
@@ -55,9 +54,8 @@ async function shareRequests(
     );
   return rows
     .map((row) => ({
-      number: Number(row.key.slice(row.key.lastIndexOf(":") + 1)),
+      ...SharePayload.parse(row.payload),
       kind: row.kind as ShareKind,
-      email: SharePayload.parse(row.payload).email,
       done: row.doneAt !== null,
       failed: row.attempts > 0,
     }))
@@ -89,10 +87,11 @@ export async function queueCalendarShare(
   const requests = await shareRequests(tx, calendarId);
   const last = requests.findLast((r) => r.email === email);
   if (last?.kind === kind && !last.done && !last.failed) return false;
+  const number = (requests.at(-1)?.number ?? 0) + 1;
   return queueSideEffect(tx, {
-    key: `${kind}:${calendarId}:${(requests.at(-1)?.number ?? 0) + 1}`,
+    key: `${kind}:${calendarId}:${number}`,
     kind,
-    payload: { calendarId, email },
+    payload: { calendarId, email, number },
   });
 }
 
@@ -150,8 +149,10 @@ async function readersInGoogle(
 
 /**
  * Who the calendar is shared with by email: what Google says, with requests
- * still on their way counted as done, and one Google has refused left out.
- * While Google can't be read, HQ's own requests say who it was last shared with.
+ * still on their way counted as done. HQ keeps trying a share Google refused,
+ * so that person stays on the list, where sharing can be stopped. Someone
+ * Google wouldn't stop sharing with is still shared with. While Google can't
+ * be read, HQ's own requests say who it was last shared with.
  */
 async function sharedWith(
   db: Database,
@@ -161,8 +162,9 @@ async function sharedWith(
   const inGoogle = await readersInGoogle(db, calendar.googleId, deps);
   const people = new Set(inGoogle ?? []);
   for (const r of await shareRequests(db, calendar.id)) {
-    if (r.done ? inGoogle !== null : r.failed) continue;
-    if (r.kind === CALENDAR_SHARE_KIND) people.add(r.email);
+    const stops = r.kind === CALENDAR_UNSHARE_KIND;
+    if (r.done ? inGoogle !== null : r.failed && stops) continue;
+    if (!stops) people.add(r.email);
     else people.delete(r.email);
   }
   return [...people].sort();

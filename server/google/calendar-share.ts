@@ -20,22 +20,24 @@ import { googleUrl } from "./urls.ts";
 // HQ's calendar account. Google emails them a link when it's shared.
 
 /**
- * The person a request is about and the calendar's access list in Google.
- * Null when there's nothing to do: the calendar is gone, and its shares with
- * it, or a newer request says the opposite. An older request that failed can
- * run after a newer one, and mustn't undo it.
+ * The person a request is about, the calendar's access list in Google, and the
+ * kind of any newer request about them. An older request can run after a newer
+ * one, when it failed first, and mustn't undo it or email the person again.
+ * Null when the calendar is gone, and its shares with it.
  */
-async function requested(db: Database, payload: unknown, kind: string) {
-  const { calendarId, email } = SharePayload.parse(payload);
+async function requested(db: Database, payload: unknown) {
+  const { calendarId, email, number } = SharePayload.parse(payload);
   const [calendar] = await db
     .select({ googleId: calendars.googleCalendarId })
     .from(calendars)
     .where(eq(calendars.id, calendarId));
   if (!calendar?.googleId) return null;
-  const newest = await newestRequest(db, calendarId, email);
-  if (newest && newest.kind !== kind) return null;
   return {
     email,
+    newerKind: async () => {
+      const newest = await newestRequest(db, calendarId, email);
+      return newest && newest.number > number ? newest.kind : null;
+    },
     acl: `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar.googleId)}/acl`,
   };
 }
@@ -54,32 +56,41 @@ export function calendarShareHandlers(deps: GoogleDeps = {}): Handlers {
       },
       deps,
     );
+  const remove = async (db: Database, acl: string, email: string) => {
+    try {
+      await send(db, `${acl}/${encodeURIComponent(`user:${email}`)}`, "DELETE");
+    } catch (error) {
+      // Google doesn't share it with them any more.
+      const gone =
+        error instanceof GoogleRequestFailed &&
+        (error.status === 404 || error.status === 410);
+      if (!gone) throw error;
+    }
+  };
   return {
     [CALENDAR_SHARE_KIND]: async ({ payload, step, db }) => {
-      const share = await requested(db, payload, CALENDAR_SHARE_KIND);
+      const share = await requested(db, payload);
       if (!share) return;
-      await step("share", async () => {
-        await send(db, `${share.acl}?sendNotifications=true`, "POST", {
-          role: "reader",
-          scope: { type: "user", value: share.email },
+      let newer = await share.newerKind();
+      if (!newer) {
+        await step("share", async () => {
+          await send(db, `${share.acl}?sendNotifications=true`, "POST", {
+            role: "reader",
+            scope: { type: "user", value: share.email },
+          });
         });
-      });
+        newer = await share.newerKind();
+      }
+      // Stopping may have run while Google was still being asked to share,
+      // found nothing to remove, and finished.
+      if (newer === CALENDAR_UNSHARE_KIND) {
+        await step("unshare", () => remove(db, share.acl, share.email));
+      }
     },
     [CALENDAR_UNSHARE_KIND]: async ({ payload, step, db }) => {
-      const share = await requested(db, payload, CALENDAR_UNSHARE_KIND);
-      if (!share) return;
-      await step("unshare", async () => {
-        const rule = encodeURIComponent(`user:${share.email}`);
-        try {
-          await send(db, `${share.acl}/${rule}`, "DELETE");
-        } catch (error) {
-          // Already stopped in Google itself.
-          const gone =
-            error instanceof GoogleRequestFailed &&
-            (error.status === 404 || error.status === 410);
-          if (!gone) throw error;
-        }
-      });
+      const share = await requested(db, payload);
+      if (!share || (await share.newerKind())) return;
+      await step("unshare", () => remove(db, share.acl, share.email));
     },
   };
 }
