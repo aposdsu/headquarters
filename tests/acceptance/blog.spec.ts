@@ -1,0 +1,704 @@
+// Acceptance tests for the chapter blog's screens: writing, drafts and history,
+// approval, the feed, post and author pages, likes, comments and sharing. The
+// server's rules are in blog.test.ts and blog-public.test.ts; what changes the
+// whole blog (featuring, categories, the chapter website box) is in
+// blog.alone.spec.ts.
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  chooseImage,
+  makePhoto,
+  openAs,
+  pickDate,
+  daysAhead,
+  uploads,
+  dimensions,
+} from "./announcements-helpers";
+import { choice, openSearch, result } from "./search-helpers";
+import {
+  MAIN,
+  button,
+  expectSaved,
+  fromMore,
+  item,
+  makePublisher,
+  makeWriter,
+  openFeed,
+  pickCategory,
+  postField,
+  searchPosts,
+  seedPost,
+  tab,
+  tag,
+  titleField,
+  titleLink,
+} from "./blog-helpers";
+
+needsDatabase();
+
+test("Confirm a member without any permission opens Blog from the menu, writes a post and submits it, and it waits in their drafts", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const title = `Beach cleanup ${tag()}`;
+  await signIn(context, writer.email);
+  await page.goto("/");
+  const menu = await openMenu(page);
+  await click(menu.getByRole("link", { name: "Blog", exact: true }));
+  await expect(page.getByRole("heading", { name: "Blog" })).toBeVisible();
+  await expect(tab(page, "Feed")).toBeVisible();
+  await expect(tab(page, /Your drafts/)).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: /Waiting for approval/ }),
+  ).toHaveCount(0);
+
+  await click(
+    page
+      .getByRole("link", { name: "New post" })
+      .or(page.getByRole("button", { name: "New post" }))
+      .first(),
+  );
+  await expect(page.getByRole("heading", { name: "New post" })).toBeVisible();
+  await expect(button(page, "Publish")).toHaveCount(0);
+  await titleField(page).fill(title);
+  await pickCategory(page, "Recap");
+  await postField(page).fill("We picked up litter at Mission Bay.");
+  await click(button(page, "Submit for approval"));
+  await expect(page.getByText("Sent for approval.")).toBeVisible();
+  await expect(item(page, title)).toContainText("Waiting for approval");
+  await shot(page, testInfo, "submitted-draft");
+});
+
+test("Confirm the editor has its fields in order, starts Members only, asks for what's missing and offers no more than two categories", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  for (const label of [
+    "Title",
+    "Cover image",
+    "Categories",
+    "Tags",
+    "Post",
+    "Excerpt",
+    "Who can read it",
+  ]) {
+    await expect(
+      MAIN(page).getByText(label, { exact: true }).first(),
+      label,
+    ).toBeVisible();
+  }
+  await expect(MAIN(page).getByText("Members only").first()).toBeVisible();
+  await expect(page.getByText("For the chapter website")).toHaveCount(0);
+  await expect(page.getByText("Cover description")).toHaveCount(0);
+
+  await click(button(page, "Submit for approval"));
+  for (const message of [
+    "Give the post a title.",
+    "Choose at least one category.",
+    "Write the post.",
+  ]) {
+    await expect(page.getByText(message).first()).toBeVisible();
+  }
+
+  await click(button(page, /Choose categories/));
+  await click(page.getByRole("checkbox", { name: "Recap" }));
+  await click(page.getByRole("checkbox", { name: "Service" }));
+  await expect(
+    page.getByRole("checkbox", { name: "Fellowship" }),
+  ).toBeDisabled();
+  await expect(page.getByText("You can choose two.")).toBeVisible();
+  await shot(page, testInfo, "editor");
+});
+
+test("Confirm a cover is cropped to 16:9, saved at 1600 by 900 and needs a description", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  const sent = uploads(page);
+  await chooseImage(page, await makePhoto(browser, 3000, 2000, "beach.jpg"));
+  const crop = page.getByRole("dialog", { name: "Crop the cover" });
+  await expect(crop).toBeVisible();
+  await click(crop.getByRole("button", { name: "Save cover" }));
+  await expect(crop).toBeHidden();
+  await expect(page.getByLabel("Cover description")).toBeVisible();
+  await expect.poll(() => sent.keys.length).toBeGreaterThan(0);
+  const [file] = (await sent.read()).slice(-1);
+  expect(await dimensions(browser, file!.bytes, file!.type)).toEqual({
+    width: 1600,
+    height: 900,
+  });
+
+  await titleField(page).fill(`Cover ${tag()}`);
+  await click(button(page, "Submit for approval"));
+  await expect(
+    page.getByText("Describe the cover for members who use a screen reader."),
+  ).toBeVisible();
+  await shot(page, testInfo, "cover");
+});
+
+test("Confirm a draft saves by itself after a pause and on leaving, with no question about leaving, and Delete draft removes it for good", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const title = `Autosaved ${tag()}`;
+  let asked = 0;
+  page.on("dialog", async (d) => {
+    asked += 1;
+    await d.accept();
+  });
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  await titleField(page).fill(title);
+  await expectSaved(page);
+  await shot(page, testInfo, "saved-line");
+
+  await titleField(page).fill(`${title} again`);
+  await page.goto("/blog");
+  await click(tab(page, /Your drafts/));
+  await expect(item(page, `${title} again`)).toContainText("Draft");
+  expect(asked, "no leave-without-saving question").toBe(0);
+
+  await click(titleLink(page, `${title} again`));
+  await click(button(page, "Delete draft…"));
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await expect(confirm.getByText("It's gone for good.")).toBeVisible();
+  await click(confirm.getByRole("button", { name: "Delete draft" }));
+  await expect(page.getByText("Draft deleted.")).toBeVisible();
+  await click(tab(page, /Your drafts/));
+  await expect(MAIN(page).getByText(title)).toHaveCount(0);
+});
+
+test("Confirm Version history lists each save, Restore swaps the fields back and Undo returns them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const t = tag();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  await titleField(page).fill(`First ${t}`);
+  await expectSaved(page);
+  await titleField(page).fill(`Second ${t}`);
+  await expect(page.getByText("Saving…")).toHaveCount(0);
+  await page.waitForResponse((r) => r.request().method() === "POST");
+  if (isPhone(page)) {
+    await click(button(page, /More/));
+  }
+  await click(
+    page
+      .getByRole("button", { name: "History" })
+      .or(page.getByRole("menuitem", { name: /History/ }))
+      .first(),
+  );
+  const history = page.getByRole("dialog", { name: "Version history" });
+  await expect(history.getByText("Current")).toBeVisible();
+  await shot(page, testInfo, "version-history");
+  await click(history.getByRole("button", { name: "Restore" }).last());
+  await expect(page.getByText(/^Restored the version from/)).toBeVisible();
+  await expect(titleField(page)).toHaveValue(`First ${t}`);
+  await click(button(page, "Undo"));
+  await expect(titleField(page)).toHaveValue(`Second ${t}`);
+});
+
+test("Confirm a Public post shows For the chapter website, with its address, description and sharing image following their defaults until changed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const t = tag();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  await titleField(page).fill(`Spring Social ${t}`);
+  await page.getByLabel("Excerpt").fill("A day at the park.");
+  await click(page.getByLabel("Who can read it"));
+  await click(page.getByRole("option", { name: /^Public/ }));
+  await expect(page.getByText("For the chapter website")).toBeVisible();
+  const address = page.getByLabel("Address");
+  const description = page.getByLabel("Description for search and sharing");
+  await expect(address).toHaveValue(`spring-social-${t}`);
+  await expect(description).toHaveValue("A day at the park.");
+  await expect(page.getByText("Sharing image")).toBeVisible();
+
+  await address.fill(`picnic-${t}`);
+  await titleField(page).fill(`Summer Social ${t}`);
+  await page.getByLabel("Excerpt").fill("A night at the park.");
+  await expect(address).toHaveValue(`picnic-${t}`);
+  await expect(description).toHaveValue("A night at the park.");
+  await address.fill("not a slug!");
+  await click(button(page, "Submit for approval"));
+  await expect(
+    page.getByText("Use letters, numbers and dashes."),
+  ).toBeVisible();
+  await shot(page, testInfo, "public-fields");
+});
+
+test("Confirm a publisher sends a post back with a required note that shows above the author's editor, then approves it", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const publisher = await makePublisher();
+  const title = `Waiting ${tag()}`;
+  const id = await seedPost(writer, title, "submitted");
+
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  await click(tab(page, /Waiting for approval/));
+  await click(titleLink(page, title));
+  await expect(
+    page.getByText(`${writer.name} submitted this for approval on`),
+  ).toBeVisible();
+  await expect(button(page, "Approve and publish")).toBeVisible();
+  await click(button(page, "Send back…"));
+  const dialog = page.getByRole("dialog", { name: `Send back ${title}` });
+  await click(dialog.getByRole("button", { name: "Send back", exact: true }));
+  await expect(dialog.getByText(/^Write a note so /)).toBeVisible();
+  await dialog.getByRole("textbox").fill("Add who drove.");
+  await click(dialog.getByRole("button", { name: "Send back", exact: true }));
+  await expect(page.getByText(`Sent back to ${writer.name}.`)).toBeVisible();
+
+  const author = await openAs(browser, writer.email, `/blog/${id}/edit`);
+  try {
+    await expect(author.page.getByText("Add who drove.")).toBeVisible();
+    await expect(
+      author.page.getByText(`${publisher.name} sent this back on`),
+    ).toBeVisible();
+    await shot(author.page, testInfo, "sent-back");
+    await click(button(author.page, "Submit for approval"));
+    await expect(author.page.getByText("Sent for approval.")).toBeVisible();
+  } finally {
+    await author.context.close();
+  }
+
+  await page.goto(`/blog/${id}`);
+  await click(button(page, "Approve and publish"));
+  await expect(
+    page.getByText(`Published. ${writer.name} and members were notified.`),
+  ).toBeVisible();
+  await expect(button(page, "Approve and publish")).toHaveCount(0);
+});
+
+test("Confirm Schedule in the split button takes a date and a quarter-hour, and the post shows as Scheduled in drafts", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const title = `Later ${tag()}`;
+  const id = await seedPost(publisher, title, "draft");
+  await signIn(context, publisher.email);
+  await page.goto(`/blog/${id}/edit`);
+  await click(button(page, /^More ways to (post|publish|submit)$/));
+  await click(page.getByRole("menuitem", { name: "Schedule…" }));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Posts at the time you pick.")).toBeVisible();
+  await pickDate(page, dialog.getByLabel(/^Date\b/), daysAhead(3));
+  await click(dialog.getByLabel("Time", { exact: true }));
+  await expect(page.getByRole("option", { name: "9:15 AM" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "9:20 AM" })).toHaveCount(0);
+  await click(page.getByRole("option", { name: "9:15 AM" }));
+  await click(dialog.getByRole("button", { name: "Schedule", exact: true }));
+  await expect(dialog).toBeHidden();
+  await page.goto("/blog");
+  await click(tab(page, /Your drafts/));
+  await expect(item(page, title)).toContainText("Scheduled");
+  await expect(item(page, title)).toContainText(/Publishes .*9:15 AM/);
+  await shot(page, testInfo, "scheduled");
+});
+
+test("Confirm feed cards show categories, title, excerpt, author, read time and who can read them, and a category label filters the feed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const reader = await makeWriter("Rae");
+  const t = tag();
+  await seedPost(publisher, `Inside ${t}`, "published", {
+    excerpt: "Only for us.",
+  });
+  await seedPost(publisher, `Outside ${t}`, "published", {
+    readers: "public",
+    body: `<p>${"word ".repeat(461)}</p>`,
+  });
+  await signIn(context, reader.email);
+  await openFeed(page, t);
+  const inside = item(page, `Inside ${t}`);
+  for (const words of [
+    "Recap",
+    "Only for us.",
+    publisher.name,
+    "1 min read",
+    "Members only",
+  ]) {
+    await expect(inside).toContainText(words);
+  }
+  await expect(item(page, `Outside ${t}`)).toContainText("3 min read");
+  await expect(item(page, `Outside ${t}`)).toContainText("Public");
+  await shot(page, testInfo, "feed");
+
+  await click(inside.getByRole("link", { name: "Recap" }));
+  await expect(MAIN(page).getByText(/Category\s*Recap/)).toBeVisible();
+  await expect(button(page, "Clear filters")).toBeVisible();
+});
+
+test("Confirm the feed shows 20 posts, loads the next as the member scrolls and says That's every post, with no pages or Show more", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const t = tag();
+  for (let i = 0; i < 23; i++) {
+    await seedPost(publisher, `Endless ${t} ${i}`, "published");
+  }
+  await signIn(context, publisher.email);
+  await openFeed(page, t);
+  const cards = MAIN(page).getByRole("link", { name: new RegExp(`${t} \\d+`) });
+  await expect(cards).toHaveCount(20);
+  await expect(
+    MAIN(page).getByRole("button", { name: /Show more|Next page/ }),
+  ).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      await cards.last().scrollIntoViewIfNeeded();
+      return cards.count();
+    })
+    .toBe(23);
+  await expect(MAIN(page).getByText("That's every post.")).toBeVisible();
+  await shot(page, testInfo, "every-post");
+});
+
+test("Confirm search, Filter and Sort narrow and reorder the feed, with a chip per filter and Clear filters", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const t = tag();
+  await seedPost(publisher, `Older ${t}`, "published", { readers: "public" });
+  await seedPost(publisher, `Newer ${t}`, "published");
+  await signIn(context, publisher.email);
+  await openFeed(page, t);
+  const titles = MAIN(page).getByRole("link", {
+    name: new RegExp(`^(Older|Newer) ${t}$`),
+  });
+  await expect(titles).toHaveText([`Newer ${t}`, `Older ${t}`]);
+
+  await click(button(page, /^Sort/));
+  await click(
+    page
+      .getByRole("menuitemradio", { name: "Oldest" })
+      .or(page.getByRole("radio", { name: "Oldest" })),
+  );
+  await expect(titles).toHaveText([`Older ${t}`, `Newer ${t}`]);
+
+  await click(button(page, /^Filter/));
+  for (const name of ["Category", "Author", "Who can read it", "Date"]) {
+    await expect(page.getByLabel(name, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByLabel("Month", { exact: true })).toHaveCount(
+    isPhone(page) ? 1 : 0,
+  );
+  await click(page.getByLabel("Who can read it", { exact: true }));
+  await click(page.getByRole("option", { name: "Public", exact: true }));
+  if (isPhone(page)) await click(button(page, /^Show \d+ posts?$/));
+  else await page.keyboard.press("Escape");
+  await expect(titles).toHaveText([`Older ${t}`]);
+  await expect(MAIN(page).getByText(/Who can read it\s*Public/)).toBeVisible();
+  await shot(page, testInfo, "filtered");
+  await click(button(page, "Clear filters"));
+  await expect(titles).toHaveCount(2);
+
+  await searchPosts(page).fill(`nothing-${tag()}`);
+  await expect(page.getByText(/^No posts match/)).toBeVisible();
+  await expect(button(page, "Clear search")).toBeVisible();
+});
+
+test("Confirm on desktop the Archive box lists each month with its count and choosing one filters the feed", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones have the Month field in Filter instead.");
+  const publisher = await makePublisher();
+  await seedPost(publisher, `Archived ${tag()}`, "published");
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  const month = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "America/Los_Angeles",
+  }).format(new Date());
+  await expect(MAIN(page).getByText("Archive", { exact: true })).toBeVisible();
+  const link = MAIN(page).getByRole("link", {
+    name: new RegExp(`^${month}\\s*\\d+`),
+  });
+  await click(link);
+  await expect(
+    MAIN(page).getByText(new RegExp(`Month\\s*${month}`)),
+  ).toBeVisible();
+  await shot(page, testInfo, "archive");
+});
+
+test("Confirm an author's name opens their page with their post count, when they joined and their published posts only", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const t = tag();
+  await seedPost(publisher, `By them ${t}`, "published");
+  await seedPost(publisher, `Unfinished ${t}`, "draft");
+  const reader = await makeWriter("Rae");
+  await signIn(context, reader.email);
+  await openFeed(page, t);
+  await click(titleLink(page, `By them ${t}`));
+  await click(MAIN(page).getByRole("link", { name: publisher.name }).first());
+  await expect(page).toHaveURL(new RegExp(`/blog/authors/${publisher.id}`));
+  await expect(
+    page.getByRole("heading", { name: publisher.name }),
+  ).toBeVisible();
+  await expect(
+    MAIN(page).getByText(/1 post · Member since (Fall|Spring) \d{4}/),
+  ).toBeVisible();
+  await expect(titleLink(page, `By them ${t}`)).toBeVisible();
+  await expect(MAIN(page).getByText(`Unfinished ${t}`)).toHaveCount(0);
+  await shot(page, testInfo, "author");
+});
+
+test("Confirm a post page shows its byline, tags, previous and next posts and related posts, and a tag filters the Blog", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const t = tag();
+  await seedPost(publisher, `One ${t}`, "published", { tags: [`t${t}`] });
+  const id = await seedPost(publisher, `Two ${t}`, "published", {
+    tags: [`t${t}`],
+  });
+  await seedPost(publisher, `Three ${t}`, "published", { tags: [`t${t}`] });
+  await signIn(context, publisher.email);
+  await page.goto(`/blog/${id}`);
+  await expect(page.getByRole("heading", { name: `Two ${t}` })).toBeVisible();
+  await expect(MAIN(page).getByText("1 min read").first()).toBeVisible();
+  await expect(MAIN(page).getByText("Previous post")).toBeVisible();
+  await expect(MAIN(page).getByText("Next post")).toBeVisible();
+  await expect(
+    MAIN(page)
+      .getByRole("link", { name: new RegExp(`One ${t}`) })
+      .first(),
+  ).toBeVisible();
+  await expect(MAIN(page).getByText("Related posts")).toBeVisible();
+  await expect(MAIN(page).getByText(/· Edited/)).toHaveCount(0);
+  await shot(page, testInfo, "post-page");
+  await click(MAIN(page).getByRole("link", { name: `#t${t}` }));
+  await expect(MAIN(page).getByText(new RegExp(`Tag\\s*t${t}`))).toBeVisible();
+});
+
+test("Confirm a member likes a post, comments and replies, and only the comment's writer, the author and publishers can delete it", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const id = await seedPost(publisher, `Talk ${tag()}`, "published");
+  const reader = await makeWriter("Rae");
+  const other = await makeWriter("Sam");
+  await signIn(context, reader.email);
+  await page.goto(`/blog/${id}`);
+  await expect(page.getByText("No comments yet. Be the first.")).toBeVisible();
+  const like = button(page, /^Like/);
+  await click(like);
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await expect(like).toContainText("1");
+  await page.getByLabel("Add a comment").fill("Great day.");
+  await click(button(page, "Comment"));
+  await expect(item(page, "Great day.")).toBeVisible();
+  await click(button(page, "Reply"));
+  await page.keyboard.type("Agreed.");
+  await page.keyboard.press("Tab");
+  await click(
+    MAIN(page)
+      .getByRole("button", { name: /^(Reply|Comment)$/ })
+      .last(),
+  );
+  await expect(MAIN(page).getByText("Agreed.")).toBeVisible();
+  await shot(page, testInfo, "comments");
+
+  const second = await openAs(browser, other.email, `/blog/${id}`);
+  try {
+    await expect(second.page.getByText("Great day.")).toBeVisible();
+    await expect(
+      second.page.getByRole("button", { name: /More.*comment|comment.*More/i }),
+    ).toHaveCount(0);
+    await expect(
+      second.page.getByRole("button", { name: "More for this post" }),
+    ).toHaveCount(0);
+  } finally {
+    await second.context.close();
+  }
+});
+
+test("Confirm Share copies the link on tablet and desktop and opens the phone's share sheet on phones", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const id = await seedPost(publisher, `Share ${tag()}`, "published");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", {
+      value: async (data: { url?: string }) => {
+        (window as unknown as { shared?: string }).shared = data.url;
+      },
+    });
+  });
+  await signIn(context, publisher.email);
+  await page.goto(`/blog/${id}`);
+  await click(button(page, "Share"));
+  if (isPhone(page)) {
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { shared?: string }).shared),
+      )
+      .toContain(`/blog/${id}`);
+  } else {
+    await click(page.getByRole("menuitem", { name: "Copy link" }));
+    await expect(page.getByText("Link copied.")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      `/blog/${id}`,
+    );
+  }
+  await shot(page, testInfo, "share");
+});
+
+test("Confirm the author sees how many members opened a post and others don't", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const id = await seedPost(publisher, `Seen ${tag()}`, "published");
+  const reader = await makeWriter("Rae");
+  await signIn(context, reader.email);
+  await page.goto(`/blog/${id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(MAIN(page).getByText(/\d+ views?/)).toHaveCount(0);
+  const author = await openAs(browser, publisher.email, `/blog/${id}`);
+  try {
+    // The view is recorded once the reader's page is up, so look again until it is.
+    await expect
+      .poll(async () => {
+        await author.page.reload();
+        return MAIN(author.page)
+          .getByText(/\d+ views?/)
+          .first()
+          .textContent();
+      })
+      .toMatch(/[12] views?/);
+    await shot(author.page, testInfo, "views");
+  } finally {
+    await author.context.close();
+  }
+});
+
+test("Confirm Unpublish returns a post to its author's drafts and Delete removes it, each after confirming", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const t = tag();
+  const first = await seedPost(publisher, `Pulled ${t}`, "published");
+  const second = await seedPost(publisher, `Removed ${t}`, "published");
+  await signIn(context, publisher.email);
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+
+  await page.goto(`/blog/${first}`);
+  await fromMore(page, "Unpublish…");
+  await expect(confirm.getByText(`Unpublish Pulled ${t}?`)).toBeVisible();
+  await click(confirm.getByRole("button", { name: "Unpublish", exact: true }));
+  await expect(page.getByText(/^Unpublished\. It's in /)).toBeVisible();
+
+  await page.goto(`/blog/${second}`);
+  await fromMore(page, "Delete…");
+  await expect(confirm.getByText(`Delete Removed ${t}?`)).toBeVisible();
+  await click(confirm.getByRole("button", { name: "Delete post" }));
+  await expect(page.getByText("Deleted.")).toBeVisible();
+  await page.goto(`/blog/${second}`);
+  await expect(
+    page.getByText("This post doesn't exist or was deleted."),
+  ).toBeVisible();
+  await click(tab(page, "Back to Blog"));
+  await click(tab(page, /Your drafts/));
+  await expect(item(page, `Pulled ${t}`)).toBeVisible();
+  await shot(page, testInfo, "after-unpublish");
+});
+
+test("Confirm Search leaves blog posts out until asked, and another member's draft about budget gives no result, count or matches line", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const other = await makeWriter("Sam");
+  const word = `budget${tag()}`;
+  await seedPost(writer, `Draft ${word}`, "draft");
+  await signIn(context, other.email);
+  await page.goto("/");
+  const field = await openSearch(page);
+  await field.fill(word);
+  await expect(page.getByText("Nothing matches").first()).toBeVisible();
+  await expect(page.getByText(/blog posts? match/)).toHaveCount(0);
+  await click(choice(page, "Blog posts"));
+  await expect(page.getByText("Nothing matches").first()).toBeVisible();
+  await expect(result(page, new RegExp(word))).toHaveCount(0);
+
+  const publisher = await makePublisher();
+  await seedPost(publisher, `Live ${word}`, "published");
+  await page.goto("/");
+  await (await openSearch(page)).fill(word);
+  await expect(
+    page.getByText("1 blog post matches. Include blog posts"),
+  ).toBeVisible();
+  await click(choice(page, "Blog posts"));
+  await expect(result(page, new RegExp(`Live ${word}`))).toBeVisible();
+  await expect(result(page, new RegExp(`Draft ${word}`))).toHaveCount(0);
+  await shot(page, testInfo, "search");
+});
+
+test("Confirm notification settings offer A blog post is published, off for push and email", async ({
+  context,
+  page,
+}, testInfo) => {
+  const reader = await makeWriter("Rae");
+  await signIn(context, reader.email);
+  await page.goto("/settings/notifications");
+  await expect(MAIN(page).getByText("A blog post is published")).toBeVisible();
+  for (const channel of ["push", "email"]) {
+    const control = page.getByRole("switch", {
+      name: new RegExp(`A blog post is published.*${channel}`, "i"),
+    });
+    const box = page.getByRole("checkbox", {
+      name: new RegExp(`A blog post is published.*${channel}`, "i"),
+    });
+    await expect(control.or(box).first()).not.toBeChecked();
+  }
+  await shot(page, testInfo, "notification-settings");
+});
+
+test("Confirm a member without Publish blog posts has no Chapter settings Blog page", async ({
+  context,
+  page,
+}) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/settings/chapter/blog");
+  await expect(page.getByRole("button", { name: "Add category" })).toHaveCount(
+    0,
+  );
+});
