@@ -60,7 +60,7 @@ export type FileRowView = {
   uploadedDay: string | null;
   uploadedBy: string | null;
   status: StoredFileStatus;
-  locked: null | "profile-photo" | "logo" | "backup";
+  locked: null | "profile-photo" | "logo" | "blog-public" | "backup";
   /** "Mar 15". */
   deletedOn: string | null;
   deletedBy: string | null;

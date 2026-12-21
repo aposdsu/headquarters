@@ -490,10 +490,14 @@ export const listCategories = (db: Database): Promise<Category[]> =>
 
 /** The tags on published posts, for the editor's suggestions, the most used first. */
 export async function listTags(db: Database): Promise<string[]> {
-  const rows = await db.execute<{ tag: string }>(
-    sql`select unnest(${blogPosts.tags}) as tag from ${blogPosts} where ${blogPosts.state} = 'published' group by 1 order by count(*) desc, 1 limit 200`,
-  );
-  return ("rows" in rows ? rows.rows : rows).map((r) => r.tag);
+  const rows = await db
+    .select({ tag: sql<string>`unnest(${blogPosts.tags})`.as("tag") })
+    .from(blogPosts)
+    .where(eq(blogPosts.state, "published"))
+    .groupBy(sql`1`)
+    .orderBy(sql`count(*) desc`, sql`1`)
+    .limit(200);
+  return rows.map((r) => r.tag);
 }
 
 /** An author's page, or null for anyone without one: a deleted account, or nobody. */
