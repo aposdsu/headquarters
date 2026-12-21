@@ -632,6 +632,53 @@ test("Confirm Upload a new version… on an uploaded file replaces its content, 
   expect(await notificationCount(officer.id)).toBe(notices);
 });
 
+test("Confirm Cancel after a new version has finished uploading, but before Update file, leaves the file in Drive as it was", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { folder } = await setUpUploads(t);
+  const officer = await makeOfficer(`Uploader${t}`);
+  await signIn(context, officer.email);
+  const name = `Spring formal flyer ${t}`;
+  const file = await seedUploaded({ name, addedBy: officer.id, folder });
+  const inDrive = async () => {
+    const { sha256, modifiedTime, trashed } = (await drive.file(file.driveId))!;
+    return { sha256, modifiedTime, trashed };
+  };
+  const before = await inDrive();
+  const row = await rowNamed(name);
+
+  await page.goto("/files/manage");
+  await click(
+    entries(page, name).getByRole("button", {
+      name: `More for ${name}`,
+      exact: true,
+    }),
+  );
+  const chooser = page.waitForEvent("filechooser");
+  await click(page.getByRole("menuitem", { name: "Upload a new version…" }));
+  await (
+    await chooser
+  ).setFiles(pdfFile(`v2 ${t}.pdf`, pdfOf(2.4 * MB, "Second version")));
+  const dialog = page.getByRole("dialog", { name: `New version of ${name}` });
+  await expect(
+    dialog.getByRole("button", { name: "Update file" }),
+  ).toBeEnabled();
+  expect(await inDrive(), "nothing changes before Update file").toEqual(before);
+  await shot(page, testInfo, "new-version-before-cancel");
+  await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
+  await expect(dialog).toBeHidden();
+  // The upload is over, so nothing can finish it later.
+  await expect
+    .poll(async () =>
+      (await drive.uploads(file.driveId)).map((session) => session.state),
+    )
+    .toEqual(["cancelled"]);
+  expect(await inDrive()).toEqual(before);
+  expect(await rowNamed(name)).toEqual(row);
+});
+
 test("Confirm removing an uploaded file says it stays in HQ shared files in the chapter's Drive, and it does", async ({
   context,
   page,
