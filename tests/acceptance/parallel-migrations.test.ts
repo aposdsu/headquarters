@@ -7,10 +7,12 @@
 // scratch folders, never against the committed drizzle/ or a real database.
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   cpSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -445,6 +447,97 @@ describe("Parallel migrations: catching clashes", () => {
     expect(migrationProblems(folder, realJournal)).toEqual([]);
   });
 
+  it("Confirm two parallel migrations may each add a column to a table an earlier timestamped migration created", async () => {
+    const { migrationProblems } = await load(
+      "@root/scripts/check-migrations.ts",
+    );
+    const folder = copyOfDrizzle();
+    const made = addMigration(folder, createTable("20990101000000", "shared"));
+    for (const [prefix, column] of [
+      ["20990102000000", "first_column"],
+      ["20990103000000", "second_column"],
+    ])
+      addMigration(folder, {
+        prefix,
+        name: `add_${column}`,
+        sql: `ALTER TABLE "shared" ADD COLUMN "${column}" text;\n`,
+        prevIds: [made.id],
+        change: (s) => {
+          s.tables["public.shared"] = tableSnapshot("shared");
+          s.tables["public.shared"].columns[column] = {
+            name: column,
+            type: "text",
+            primaryKey: false,
+            notNull: false,
+          };
+        },
+      });
+    expect(migrationProblems(folder, realJournal)).toEqual([]);
+  });
+
+  it("Confirm dropping a column or table that a parallel migration indexes or references fails the check, naming both files", async () => {
+    const { migrationProblems } = await load(
+      "@root/scripts/check-migrations.ts",
+    );
+    const problemsWith = (folder: string) =>
+      (migrationProblems(folder, realJournal) as string[]).join("\n");
+
+    let folder = copyOfDrizzle();
+    const drop = addMigration(folder, {
+      prefix: "20990101000000",
+      name: "drop_last_name",
+      sql: `ALTER TABLE "members" DROP COLUMN "last_name";\n`,
+      change: (s) => {
+        delete s.tables["public.members"].columns.last_name;
+      },
+    });
+    const index = addMigration(folder, {
+      prefix: "20990102000000",
+      name: "index_last_name",
+      sql: `CREATE INDEX "members_last_name_probe" ON "members" ("last_name");\n`,
+      change: (s) => {
+        s.tables["public.members"].indexes.members_last_name_probe = {
+          name: "members_last_name_probe",
+          columns: [{ expression: "last_name", isExpression: false }],
+          isUnique: false,
+        };
+      },
+    });
+    expect(problemsWith(folder)).toContain(drop.file);
+    expect(problemsWith(folder)).toContain(index.file);
+
+    folder = copyOfDrizzle();
+    const made = addMigration(folder, createTable("20990101000000", "parent"));
+    // A new table whose key points at the one the other migration drops.
+    const child = addMigration(folder, {
+      ...createTable("20990102000000", "child", { prevIds: [made.id] }),
+      change: (s) => {
+        s.tables["public.parent"] = tableSnapshot("parent");
+        s.tables["public.child"] = {
+          ...tableSnapshot("child"),
+          foreignKeys: {
+            child_parent_fk: {
+              name: "child_parent_fk",
+              tableFrom: "child",
+              tableTo: "parent",
+              columnsFrom: ["id"],
+              columnsTo: ["id"],
+            },
+          },
+        };
+      },
+    });
+    const gone = addMigration(folder, {
+      prefix: "20990103000000",
+      name: "drop_parent",
+      sql: `DROP TABLE "parent" CASCADE;\n`,
+      prevIds: [made.id],
+      change: () => {},
+    });
+    expect(problemsWith(folder)).toContain(child.file);
+    expect(problemsWith(folder)).toContain(gone.file);
+  });
+
   it("Confirm a migration that builds on another one may change what that one changed", async () => {
     const { migrationProblems } = await load(
       "@root/scripts/check-migrations.ts",
@@ -524,7 +617,7 @@ describe("Parallel migrations: catching clashes", () => {
     const quick = job("quick");
     const step = quick
       .split(/\n {6}- /)
-      .find((s) => s.includes("pnpm db:check origin/main"));
+      .find((s) => s.includes('pnpm db:check "$BASE"'));
     expect(step, "a step of the quick job runs the check").toBeDefined();
     expect(step, "the step has no condition").not.toMatch(/^\s*if:/m);
     const condition = quick.match(/^ {4}if:.*$/m)?.[0] ?? "";
@@ -532,6 +625,23 @@ describe("Parallel migrations: catching clashes", () => {
       "event_name",
     );
     expect(job("ci").match(/needs:.*$/m)?.[0]).toMatch(/\bquick\b/);
+
+    // What's checked is what the run checked out, the merged result, against
+    // the commit it was merged onto: main's for a pull request, the queue's
+    // base in the merge queue.
+    const checkout = quick
+      .split(/\n {6}- /)
+      .find((s) => s.includes("actions/checkout"));
+    expect(checkout, "the job checks out the run's own commit").not.toMatch(
+      /^\s*ref:/m,
+    );
+    expect(step).toContain("BASE: ${{ needs.changes.outputs.base }}");
+    const changes = job("changes");
+    expect(changes).toMatch(/pull_request\) base=\$\(git rev-parse HEAD\^1\)/);
+    expect(changes).toContain(
+      "QUEUE_BASE: ${{ github.event.merge_group.base_sha }}",
+    );
+    expect(changes).toMatch(/merge_group\) base=\$QUEUE_BASE/);
   });
 
   it("Confirm the committed migrations pass the check", async () => {
@@ -722,6 +832,8 @@ function repository() {
     run,
     editSchema,
     addTableAtEnd,
+    git,
+    commit,
     close,
   };
 }
@@ -805,6 +917,59 @@ describe("Parallel migrations: the real commands on real branches", () => {
         expect(check.status, check.output).not.toBe(0);
         expect(check.output).toContain(a);
         expect(check.output).toContain(b);
+      } finally {
+        repo.close();
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "Confirm pnpm db:check fails a branch that renames, edits or deletes a migration already on main, and passes one that's only behind main",
+    () => {
+      const repo = repository();
+      try {
+        const file = (name: string) => join(repo.dir, "drizzle", name);
+        const snapshot = (name: string) =>
+          file(`meta/${name.slice(0, 14)}_snapshot.json`);
+        repo.addTableAtEnd("landed_table", "landedTable");
+        const [landed] = repo.generate("landed");
+        repo.commit("a migration lands");
+
+        const rename = () => {
+          const moved = "20990101000000_landed_again.sql";
+          renameSync(file(landed), file(moved));
+          renameSync(snapshot(landed), snapshot(moved));
+        };
+        const edit = (name: string) => () =>
+          appendFileSync(file(name), "\n-- changed\n");
+        const remove = () => {
+          rmSync(file(landed));
+          rmSync(snapshot(landed));
+        };
+        const numbered = `${realJournal[0].tag}.sql`;
+        for (const [branch, change, touched] of [
+          ["renamed", rename, landed],
+          ["edited", edit(landed), landed],
+          ["edited_numbered", edit(numbered), numbered],
+          ["deleted", remove, landed],
+        ] as const) {
+          repo.git("checkout", "-q", "-b", branch, "main");
+          change();
+          repo.commit(branch);
+          const check = repo.run("db:check", "main");
+          expect(check.status, `${branch}: ${check.output}`).not.toBe(0);
+          expect(check.output, branch).toContain(touched);
+        }
+
+        repo.git("checkout", "-q", "-b", "behind", "main");
+        repo.git("checkout", "-q", "main");
+        repo.addTableAtEnd("newer_table", "newerTable");
+        repo.generate("newer");
+        repo.commit("main moves on");
+        repo.git("checkout", "-q", "behind");
+        const check = repo.run("db:check", "main");
+        expect(check.status, check.output).toBe(0);
       } finally {
         repo.close();
       }
