@@ -974,7 +974,7 @@
       s += d ? '<tr><td><div style="display:flex;align-items:center;gap:8px">' + circle + bar('120px') + '</div></td><td>' + bar('70%') + '</td><td>' + bar('48px') + '</td><td>' + block('300px', 32) + '</td></tr>'
         : '<div class="row" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px' + (p ? '' : ';min-height:64px') + '">' + circle + '<div style="flex:1;min-width:0;display:grid;gap:8px">' + bar('55%') + bar('35%') + '</div>' + block(p ? '100%' : '300px', 40) + '</div>';
     }
-    return { nav: 'closing', width: d ? 'wide' : '', body: '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1><div class="ph-sub" style="padding:4px 0">' + bar('240px') + '</div></div></div>' +
+    return { nav: 'closing', back: 'Event', width: d ? 'wide' : '', body: '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1><div class="ph-sub" style="padding:4px 0">' + bar('240px') + '</div></div></div>' +
       U.box({ title: 'Attendance', body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>What happened</th><th>Credit</th><th>Decision</th></tr></thead><tbody>' + s + '</tbody></table></div>' : s }) };
   }
   S.close = function (ctx, st) {
