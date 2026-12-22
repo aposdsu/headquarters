@@ -30,7 +30,7 @@ export default async function SetupPage() {
     );
   }
   const db = getDb();
-  const [{ steps, finished, startsLater }, chosen, settings] =
+  const [{ steps, finished, startsLater, noRoles }, chosen, settings] =
     await Promise.all([setupProgress(db), leaders(db), getChapterSettings(db)]);
   const name = appName(settings);
   const { total, done, next } = requiredSteps(steps);
@@ -52,6 +52,20 @@ export default async function SetupPage() {
           {formatChapterTime(finished.at, settings.timeZone, "EEE, MMM d")}.
           Starting permissions were given then.
           {startsLater && ` ${startsLine("They", startsLater)}`}
+        </Flash>
+      )}
+      {noRoles && (
+        // Placeholder copy, not yet worded by the designer.
+        <Flash variant="attention" className="mb-4">
+          The executive board and the Treasurer have no roles for {noRoles.name}
+          . Give them in{" "}
+          <Link
+            href={`/permissions?tab=grants&term=${noRoles.id}`}
+            className="text-link underline"
+          >
+            Permissions, under Grants
+          </Link>
+          .
         </Flash>
       )}
       <div className="grid grid-cols-1 items-start gap-4 pb-24 md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_296px] lg:pb-0">

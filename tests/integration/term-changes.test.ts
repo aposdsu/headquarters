@@ -386,7 +386,59 @@ describe("finishing setup", () => {
       endsOn: "2027-08-14",
     });
     pinClock(new Date("2027-05-20T20:00:00Z"));
-    expect((await setupProgress(t.db)).startsLater).toBeNull();
+    const progress = await setupProgress(t.db);
+    expect(progress.startsLater).toBeNull();
+    // Roles are given a term at a time, and nobody has given Summer's.
+    expect(progress.noRoles?.name).toBe("Summer 2027");
+  });
+
+  it("names the term that was given the starting roles, not one added since that starts sooner", async () => {
+    await ready();
+    pinClock(new Date("2027-01-02T20:00:00Z"));
+    expect((await setupProgress(t.db)).noRoles).toBeNull();
+    await finishSetup(t.db, actor(), {});
+    expect((await setupProgress(t.db)).noRoles).toBeNull();
+    const [winter] = await t.db
+      .insert(terms)
+      .values({
+        name: "Winter 2027",
+        startsOn: "2027-01-04",
+        endsOn: "2027-01-15",
+      })
+      .returning();
+
+    expect(await setupProgress(t.db)).toMatchObject({
+      startsLater: { name: "Spring 2027", startsOn: "2027-01-19" },
+      noRoles: { id: winter.id, name: "Winter 2027" },
+    });
+  });
+
+  it("promises nothing to a chapter whose starting roles went to a term that's over, and says the next one has none until someone gives them", async () => {
+    await ready();
+    const db = t.db;
+    // As finishing in a break used to leave it: Fall has the roles.
+    await db.delete(grants);
+    const [role] = await db
+      .insert(roles)
+      .values({ name: "Executive board" })
+      .returning();
+    const give = (termId: string) =>
+      db.insert(grants).values({ roleId: role.id, termId, groupId: ids.group });
+    await give(ids.fall);
+    await db
+      .insert(chapterSettings)
+      .values({ name: FINISHED_ROW, value: "2026-12-22T20:00:00.000Z" });
+    pinClock(new Date("2026-12-23T20:00:00Z"));
+    expect(await setupProgress(db)).toMatchObject({
+      startsLater: null,
+      noRoles: { id: ids.spring, name: "Spring 2027" },
+    });
+
+    await give(ids.spring);
+    expect(await setupProgress(db)).toMatchObject({
+      startsLater: { name: "Spring 2027", startsOn: "2027-01-19" },
+      noRoles: null,
+    });
   });
 
   it("is refused while every term is over, and can be finished later", async () => {
