@@ -386,6 +386,12 @@ export type Seeded = {
   driveId: string | null;
 };
 
+/**
+ * An `addedAt` for a test that reads the list without searching it: dated ahead,
+ * so the file stays on the first page however many others are added meanwhile.
+ */
+export const aheadOfTheRest = () => new Date(Date.now() + 86_400_000);
+
 export async function seedFile(f: SeedFile): Promise<Seeded> {
   const kind = f.kind ?? "doc";
   const title = f.title ?? f.name;

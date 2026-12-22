@@ -22,6 +22,7 @@ import {
   otherBrowser,
   pickerLog,
   rowFor,
+  searchBox,
   setPicker,
   tag,
 } from "./shared-files-helpers";
@@ -319,6 +320,7 @@ test("Confirm adding a checked link closes the dialog with the toast, lists the 
   const name = `Rush week schedule ${t}`;
   await addArticle(page, name, t);
 
+  await searchBox(page).fill(t);
   const row = rowFor(page, name);
   await expect(row).toBeVisible();
   await expect(row).toContainText("Web page");
@@ -357,6 +359,7 @@ test("Confirm any member opens the shared file list and sees each file as someth
   try {
     const mine = await theirs.newPage();
     await mine.goto("/files");
+    await searchBox(mine).fill(t);
     await expect(rowFor(mine, name)).toBeVisible();
     // Opening it shows a preview over the list; nothing in the list opens a new tab.
     await expect(opener(mine, name)).toBeVisible();
