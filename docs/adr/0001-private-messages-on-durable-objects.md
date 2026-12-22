@@ -1,6 +1,6 @@
 # Private messages on Cloudflare Durable Objects
 
-- **Status:** Proposed. Planned in December 2026 and built behind the feature switch `messages`. A stretch goal for milestone 4: built in late December only if the launch work is on schedule, and switched off at launch. Otherwise built in Spring 2027.
+- **Status:** Proposed. Planned in December 2026 and built behind the feature switch `messages`. Building starts before launch, as soon as there's capacity and what it relies on is ready; launch work goes first. Switched off at launch.
 - **Decided by:** tech lead, with the client's answers on who can message whom, who can read messages, how long they're kept, and what the first version includes (see "Client decisions")
 - **Date:** 2026-12-02, rewritten 2026-12-21 after the screens were designed and Cloudflare's documentation was checked again
 
@@ -132,11 +132,11 @@ There's no Cloudflare limit on a group's size. What matters is the daily allowan
 
 ### Signing in to the Worker
 
-- The browser asks HQ for a token (`POST /api/messages/token`) each time it connects. HQ checks the session in the database, past the 5-minute cookie cache (`disableCookieCache`, as the system admin's pages do), then the `messages` switch and that the member isn't removed. A session that has ended gets no token.
+- The browser asks HQ for a token (`POST /api/messages/token`) each time it connects. HQ finds the member as every action does (`getActor`), which looks the session's row up, so an ended session, a removed member or one who must set up two-step sign-in gets no token. Then it checks the `messages` switch. A browser told that nobody is signed in stops trying and says so on the page.
 - The token is signed with HMAC-SHA256, lasts 60 seconds, and carries the member's id, display name, whether they may send, whether they show Seen, when it was made, and the address of the HQ that made it. It's checked with Web Crypto, so there's no token package.
 - It travels in the `Sec-WebSocket-Protocol` header, never in the address, so it stays out of logs. The Worker also refuses a connection whose `Origin` isn't the address in the token. HQ takes that address from its own settings, never from the request, so previews work without a list of their addresses. On a preview that setting is Vercel's own `VERCEL_URL`, the address the preview comment links to.
 - **Whether they may send and show Seen** come from the `Inbox`'s own numbered state (below). The token's values are used only while the `Inbox` has no state yet, so a token made just before sending was turned off can't bring it back.
-- **Ending access:** removing or deleting a member, signing out everywhere, changing or resetting a password, and turning the switch off for someone each queue an outbox job that tells the Worker to close that member's connections, with the time it happened. The `Inbox` keeps that time and refuses any token made before it or in the 5 seconds after, so one made just before can't be used. HQ gives no new token without a valid session. Signing out on one device closes that device's connection in the browser.
+- **Ending access:** removing or deleting a member, changing or resetting a password (an officer's forced reset and the recovery command included), and turning the switch off for someone each queue an outbox job that tells the Worker to close that member's connections, with the time it happened. The `Inbox` keeps that time and refuses any token made before it or in the 5 seconds after, so one made just before can't be used. HQ gives no new token without a valid session. A browser that's still signed in connects again by itself. Signing out on one device closes the connections of every tab in that browser.
 - **Calls between HQ and the Worker** are signed with a second secret over the method, path, time and a hash of the body, and refused after 5 minutes. Both secrets can hold two values, the current and the next, so either can be changed without stopping messages.
 
 ### Who may message whom
@@ -356,6 +356,10 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 8. **Emoji, photos and files:** "can we also have emoji support and reactions? like imessage?" and "can we also send photos and files in the messages as well?". This replaces six fixed reactions, and text and links only.
 9. **Link previews:** asked for, with HQ's service reading the page once.
 10. **Also in the first version:** replies, mentions, search inside a conversation, and a pinned message.
+
+**2026-12-22:**
+
+11. **When it's built:** "we can do private messaging developement as soon as we have capacity and all designs and features are ready". This replaces waiting for a milestone 4 that's on schedule, or Spring.
 
 **Waiting for the client's agreement with this plan:** groups of more than 20 people have no Seen or "Typing…", and the list says "New messages" and not the words; the executive board and admins can turn off a member's sending; a deleted message is kept out of sight for 14 days for reports; the three new packages; and the limits on photos and files (10 MB each, 5 GB in all to start, not checked for viruses). Erased messages also stay in Cloudflare's own recovery history for up to 30 days, which HQ can't turn off.
 

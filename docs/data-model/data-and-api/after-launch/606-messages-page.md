@@ -7,5 +7,6 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 - **Tables read:** none for messages themselves. `GET /api/messages/people` once per tab for names.
 - **Server functions:** `messages.start-conversation` (built).
 - **Routes:** `/messages`, `/messages/{conversation}`.
-- **Kept in the browser:** drafts and unsent messages in `sessionStorage`, per member.
+- **Kept in the browser:** drafts and unsent messages in `sessionStorage`, with whose they are and, once signed out, for 30 minutes at most, as `lib/kept-forms.ts` does for forms. The box has `data-never-kept`, so that code doesn't keep a second copy.
+- **Signing out:** `useSignOut` (`app/(app)/_shell/account-menu.tsx`) clears them and tells the other tabs over a `BroadcastChannel`.
 - **Files and areas:** `app/(app)/(shell)/messages/`, `lib/messages/client.ts`, `server/menu-entries/messages.ts`, the shell's app bar, the member profile's header.

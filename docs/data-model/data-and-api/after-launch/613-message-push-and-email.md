@@ -5,8 +5,10 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 #### #613 Push and the morning email for messages (switch `messages`)
 
 - **Tables read:** `push_subscriptions` and `notification_choices`, when they change and in the daily sweep only.
-- **Route:** `POST /api/messages/push`, a signed call: `{ devices, title, conversationId }` → the devices that are gone. It never opens a database connection.
-- **Changed actions:** `push.subscribe`, `push.unsubscribe` and `notification-settings.choose` queue `messages-member`.
+- **Route:** `POST /api/messages/push`, a signed call: `{ devices, title, body, conversationId }` → the devices that are gone. It sends with the same function as other pushes (`sendWebPush`), exported from `server/notifications/push.ts`. It never opens a database connection.
+- **Changed code:** everything that adds or deletes a `push_subscriptions` row queues `messages-member`: `push.subscribe`, `push.unsubscribe`, `removeFromChapter`, each function in `server/notifications/devices.ts` (signing out, password changes and resets), and the push job when a device is gone. So do `notification-settings.choose` and saving the `notifications` or `push-notifications` switch.
+- **Push choice sent to the Worker:** on only when both of those switches are on for the member and they chose push for "Someone messages you". The member's state also carries the app's name, which is the push's title, so the route needn't read the settings.
+- **What the service worker gets:** `public/sw.js` stays as it is: `{ title, body, url, tag }`, with `url` `/messages/{conversation}` and `tag` the conversation's id, which is what makes a later push replace the last.
 - **Signed call:** `POST /v1/unread` (`{ memberIds }`, 40 at a time → who wrote, since the last email), then `POST /v1/unread/emailed` (`{ memberIds, upTo }`) once those emails are queued. Only that second call moves `emailed_up_to`.
 - **Signed call changed:** `PUT /v1/members/{id}` also takes devices and choices, and answers with the devices that are gone.
 - **Preview copy:** it sends no push (no `HQ_URL` is set there).
