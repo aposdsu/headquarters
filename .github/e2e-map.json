@@ -214,6 +214,7 @@
   "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
   "app/(app)/(shell)/store": ["store"],
   "app/(app)/(shell)/tasks": [
+    "form-sections",
     "hq-tasks",
     "member-progress",
     "percentage-progress",
