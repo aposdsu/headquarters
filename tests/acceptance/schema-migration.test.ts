@@ -1,7 +1,10 @@
 // The migration that adds the remaining tables applies to a database that was
 // migrated up to the previous version and already holds rows, and to an empty
-// one. It is found by the table it creates, not by its number, so renumbering
-// doesn't break these tests. Vitest integration tests (PGlite).
+// one. It is found by the table it creates, not by its number. "The previous
+// version" is built with drizzle-orm's own migrator, which runs only the
+// numbered migrations the journal lists; everything after that is applied the
+// way db:migrate applies it, so the later, timestamped migrations run too.
+// Vitest integration tests (PGlite).
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -17,6 +20,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { applyMigrations } from "../../scripts/migrations.ts";
 import { insert, make, one, rows, type Client } from "./schema-helpers.ts";
 
 const migrations = path.join(import.meta.dirname, "../../drizzle");
@@ -149,7 +153,7 @@ async function applyUpTo(client: PGlite, count: number) {
 }
 
 async function applyAll(client: PGlite) {
-  await migrate(drizzle({ client }), { migrationsFolder: migrations });
+  await applyMigrations(drizzle({ client }), migrations);
 }
 
 beforeAll(async () => {

@@ -65,7 +65,7 @@ describe("Migrations", () => {
     expect(
       String(pkg.scripts["db:generate"]),
       "pnpm db:generate exists",
-    ).toContain("drizzle-kit");
+    ).toContain("generate-migration");
     expect(existsSync(join(root, "drizzle.config.ts"))).toBe(true);
     expect(existsSync(join(root, "scripts/migrate.ts"))).toBe(true);
 
@@ -75,18 +75,20 @@ describe("Migrations", () => {
       f.endsWith(".sql"),
     );
     for (const e of entries) expect(sqlFiles).toContain(`${e.tag}.sql`);
-    expect(sqlFiles.length).toBe(entries.length);
+    // Every other file is a timestamped migration, outside the journal.
+    const journalFiles = new Set(entries.map((e) => `${e.tag}.sql`));
+    for (const f of sqlFiles) {
+      if (!journalFiles.has(f)) expect(f).toMatch(/^\d{14}_.+\.sql$/);
+    }
 
-    // Applying the committed files, in journal order, to an empty database
+    // Applying the committed files, in file order, to an empty database
     // creates the schema.
     const { PGlite } = await load("@electric-sql/pglite");
     const { drizzle } = await load("drizzle-orm/pglite");
-    const { migrate } = await load("drizzle-orm/pglite/migrator");
+    const { applyMigrations } = await load("@root/scripts/migrations.ts");
     const client = new PGlite();
     try {
-      await migrate(drizzle(client), {
-        migrationsFolder: join(root, "drizzle"),
-      });
+      await applyMigrations(drizzle(client), join(root, "drizzle"));
       const cols = (await client.query(
         `select column_name from information_schema.columns
          where table_schema = 'public' and table_name = 'members'`,
@@ -125,7 +127,8 @@ describe("Test database", () => {
     delete process.env.DATABASE_URL; // nothing outside the process is needed
     const { createTestDb } = await load("@root/tests/support/db.ts");
     const { members } = await load("@root/server/db/schema.ts");
-    const entries = readJournal();
+    const { readMigrations } = await load("@root/scripts/migrations.ts");
+    const total = readMigrations(join(root, "drizzle")).length;
 
     const a = await createTestDb();
     const b = await createTestDb();
@@ -133,7 +136,7 @@ describe("Test database", () => {
       const applied = await a.client.query(
         `select count(*)::int as n from drizzle.__drizzle_migrations`,
       );
-      expect(applied.rows[0]).toEqual({ n: entries.length });
+      expect(applied.rows[0]).toEqual({ n: total });
 
       await a.db.insert(members).values({
         firstName: "Only",
@@ -204,7 +207,10 @@ describe("Production driver", () => {
         const applied = await db.execute(
           sql`select count(*)::int as n from drizzle.__drizzle_migrations`,
         );
-        expect(applied.rows[0].n).toBe(readJournal().length);
+        const { readMigrations } = await load("@root/scripts/migrations.ts");
+        expect(applied.rows[0].n).toBe(
+          readMigrations(join(root, "drizzle")).length,
+        );
       } finally {
         await db.$client.end();
       }

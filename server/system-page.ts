@@ -14,7 +14,12 @@ import {
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
 import { emailsSentToday } from "./email/send.ts";
-import { loadGoogleStatus, oldestWaiting } from "./google/status.ts";
+import {
+  loadGoogleStatus,
+  oldestWaiting,
+  type AccountStatus,
+} from "./google/status.ts";
+import type { GoogleAccount } from "./google/tokens.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
 import { getStorageUsed } from "./storage/check.ts";
@@ -81,6 +86,15 @@ function dayPace(
 }
 
 export { storageFigures } from "./meter-alerts.ts";
+
+/** What needs a look about one of HQ's Google accounts, if anything does. */
+function accountTrouble<A extends GoogleAccount>(
+  account: A,
+  { state }: Pick<AccountStatus, "state">,
+) {
+  if (state === "broken") return `${account}-disconnected` as const;
+  return state === "wrong-account" && (`${account}-wrong-account` as const);
+}
 
 type Deps = { db: Database; fetch?: typeof fetch; env?: Env };
 
@@ -188,15 +202,9 @@ export function startSystemPage(deps: Deps) {
         : storage.status === "over-limit"
           ? "storage-over-limit"
           : storage.status === "near-limit" && "storage-near-limit",
-      google.read &&
-        google.accounts.sending.state === "broken" &&
-        "sending-disconnected",
-      google.read &&
-        google.accounts.calendar.state === "broken" &&
-        "calendar-disconnected",
-      google.read &&
-        google.accounts.files.state === "broken" &&
-        "files-disconnected",
+      google.read && accountTrouble("sending", google.accounts.sending),
+      google.read && accountTrouble("calendar", google.accounts.calendar),
+      google.read && accountTrouble("files", google.accounts.files),
       !google.read && "google-unreadable",
       backups.overdue && "backup-overdue",
     ] as const;

@@ -1,11 +1,13 @@
 // Stars for everyone and the Starred box, on screen. A star for everyone shows
 // on every member's Shared files, and "no Starred box" is only true while there
 // are none, so these run apart and take every one off before and after.
+import type { Locator } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   MAIN,
+  aheadOfTheRest,
   boxEntry,
   checkAtTop,
   clearStarsForEveryone,
@@ -18,12 +20,15 @@ import {
   notificationCount,
   otherBrowser,
   ownStars,
+  pressStar,
   searchFor,
   seedFile,
   seedFolder,
+  seedMany,
   seedStar,
   seedStarForEveryone,
   showView,
+  sortButton,
   starButton,
   starredBox,
   starredForEveryoneBy,
@@ -357,4 +362,360 @@ test("Confirm Manage shared files has no Starred box or personal stars, keeps th
   await expect.poll(() => starredForEveryoneBy(file.id)).toBeNull();
   // The officer's own star was never touched.
   expect(await ownStars(officer.id)).toEqual([file.id]);
+});
+
+// ---- where focus goes when a star leaves the Starred box ---------------------
+
+for (const view of ["list", "icons"] as const)
+  for (const who of ["a member", "an officer"] as const)
+    test(`Confirm taking off the only star in the box, as ${who} in ${view} view, moves focus to the file's star in the main box, or to the main box's heading when it isn't listed there`, async ({
+      context,
+      page,
+    }) => {
+      const t = tag();
+      const adder = await makeMember({ lastName: `Adder${t}` });
+      const reader =
+        who === "an officer"
+          ? await makeOfficer(`Officer${t}`)
+          : await makeMember({ lastName: `Reader${t}`, signIn: true });
+      const item = who === "an officer" ? "Unstar for you" : undefined;
+      const listed = await seedFile({
+        name: `Handbook ${t}`,
+        addedBy: adder.id,
+        addedAt: aheadOfTheRest(),
+      });
+      await seedStar(reader.id, { fileId: listed.id });
+      await signIn(context, reader.email);
+      await page.goto("/files");
+      if (view === "icons") await showView(page, "icons");
+
+      await pressStar(
+        starButton(boxEntry(starredBox(page), listed.name, view), listed.name),
+        item,
+      );
+      await expect(starredBox(page)).toHaveCount(0);
+      await expect(
+        starButton(boxEntry(mainBox(page), listed.name, view), listed.name),
+      ).toBeFocused();
+
+      // A file in a folder is in the box but not in the top level's list.
+      const folder = await seedFolder({
+        name: `Rush week ${t}`,
+        createdBy: adder.id,
+      });
+      const inside = await seedFile({
+        name: `Agenda ${t}`,
+        addedBy: adder.id,
+        folderId: folder.id,
+      });
+      await seedStar(reader.id, { fileId: inside.id });
+      await toTop(page);
+      await page.reload();
+      await pressStar(
+        starButton(boxEntry(starredBox(page), inside.name, view), inside.name),
+        item,
+      );
+      await expect(starredBox(page)).toHaveCount(0);
+      await expect(
+        mainBox(page).getByRole("heading", { name: /^Files/ }),
+      ).toBeFocused();
+    });
+
+test("Confirm taking off the box's last star, when the one before it is a star for everyone the member can't press, moves focus to that star", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Raman${t}`);
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  const forAll = await seedFile({ name: `Budget ${t}`, addedBy: officer.id });
+  const own = await seedFile({ name: `Agenda ${t}`, addedBy: officer.id });
+  await seedStarForEveryone(officer.id, { fileId: forAll.id });
+  await seedStar(reader.id, { fileId: own.id });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+
+  await pressStar(starButton(boxEntry(starredBox(page), own.name), own.name));
+  await expect(boxEntry(starredBox(page), t)).toHaveCount(1);
+  await expect(
+    boxEntry(starredBox(page), forAll.name).getByRole("img", {
+      name: `Starred for everyone by Pat Raman${t}`,
+    }),
+  ).toBeFocused();
+});
+
+test("Confirm Unstar for everyone inside the box keeps focus on the same file's star when the officer's own star moves it further down, and otherwise moves focus to the star that takes its place", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  const both = await seedFile({ name: `Alpha ${t}`, addedBy: officer.id });
+  const forAll = await seedFile({ name: `Bravo ${t}`, addedBy: officer.id });
+  const own = await seedFile({ name: `Charlie ${t}`, addedBy: officer.id });
+  await seedStarForEveryone(officer.id, { fileId: both.id });
+  await seedStarForEveryone(officer.id, { fileId: forAll.id });
+  await seedStar(officer.id, { fileId: both.id });
+  await seedStar(officer.id, { fileId: own.id });
+  await signIn(context, officer.email);
+  await page.goto("/files");
+  await showView(page, "icons");
+  const box = starredBox(page);
+  const inBox = (name: string) =>
+    starButton(boxEntry(box, name, "icons"), name);
+  const order = async () =>
+    (await boxEntry(box, t, "icons").allInnerTexts()).map((text) =>
+      [both, forAll, own].findIndex(({ name }) => text.includes(name)),
+    );
+  await expect.poll(order).toEqual([0, 1, 2]);
+
+  // Now only the officer's own, so it goes after what's starred for everyone.
+  await pressStar(inBox(both.name), "Unstar for everyone");
+  await expect.poll(order).toEqual([1, 0, 2]);
+  await expect(inBox(both.name)).toBeFocused();
+
+  // Starred by nobody else, so it leaves the box and the next one moves up.
+  await pressStar(inBox(forAll.name), "Unstar for everyone");
+  await expect.poll(order).toEqual([0, 2]);
+  await expect(inBox(both.name)).toBeFocused();
+});
+
+test("Confirm a member's own star is kept while the file is starred for everyone, shows as a plain star meanwhile, and can be taken off once that star is removed", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Raman${t}`);
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  const file = await seedFile({
+    name: `Handbook ${t}`,
+    addedBy: officer.id,
+    addedAt: aheadOfTheRest(),
+  });
+  await seedStar(reader.id, { fileId: file.id });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+  const row = () => boxEntry(mainBox(page), file.name);
+  const star = () => starButton(row(), file.name);
+  await expect(star()).toHaveAttribute("aria-pressed", "true");
+
+  await seedStarForEveryone(officer.id, { fileId: file.id });
+  await toTop(page);
+  await page.reload();
+  await expect(
+    row().getByRole("img", {
+      name: `Starred for everyone by Pat Raman${t}`,
+    }),
+  ).toBeVisible();
+  await expect(star()).toHaveCount(0);
+  expect(await ownStars(reader.id)).toEqual([file.id]);
+
+  await clearStarsForEveryone();
+  await toTop(page);
+  await page.reload();
+  await expect(star()).toHaveAttribute("aria-pressed", "true");
+  await click(star());
+  await expect(star()).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => ownStars(reader.id)).toEqual([]);
+  await expect(starredBox(page)).toHaveCount(0);
+});
+
+for (const view of ["list", "icons"] as const)
+  test(`Confirm an officer who takes stars off by tap or mouse click in the box, in ${view} view, has focus where the keyboard would leave it, with no tooltip over the list and the page not scrolled while the box shows`, async ({
+    context,
+    page,
+  }) => {
+    const t = tag();
+    const officer = await makeOfficer(`Officer${t}`);
+    const files = [];
+    for (const word of ["Alpha", "Bravo", "Charlie", "Delta"]) {
+      const file = await seedFile({
+        name: `${word} ${t}`,
+        addedBy: officer.id,
+        addedAt: aheadOfTheRest(),
+      });
+      await seedStar(officer.id, { fileId: file.id });
+      files.push(file);
+    }
+    const [alpha, bravo, charlie, delta] = files.map((f) => f.name) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    // Enough below them that the page can be scrolled.
+    await seedMany(30, officer.id, "Minutes", t);
+    await signIn(context, officer.email);
+    // So the tooltip's delay can be run past without waiting for it.
+    await page.clock.install();
+    await page.goto("/files");
+    if (view === "icons") await showView(page, "icons");
+    const box = starredBox(page);
+    const inBox = (name: string) => starButton(boxEntry(box, name, view), name);
+    await expect(boxEntry(box, t, view)).toHaveCount(4);
+
+    // As a finger or a mouse does it, which needn't focus what it presses.
+    const press = (target: Locator) =>
+      isPhone(page) ? target.tap() : target.click();
+    const unstar = async (name: string) => {
+      await press(inBox(name));
+      await press(
+        page.getByRole("menuitem", { name: "Unstar for you", exact: true }),
+      );
+      // Off whatever moves up to where the menu was.
+      if (!isPhone(page)) await page.mouse.move(0, 0);
+    };
+    const scrolled = () => page.evaluate(() => window.scrollY);
+
+    // The first, one from the middle, then the last.
+    for (const [gone, next, left] of [
+      [alpha, bravo, 3],
+      [charlie, delta, 2],
+      [delta, bravo, 1],
+    ] as const) {
+      await page.evaluate(() =>
+        window.scrollTo({ top: 100, behavior: "instant" }),
+      );
+      await unstar(gone);
+      await expect(boxEntry(box, t, view)).toHaveCount(left);
+      await expect(inBox(next), `after ${gone}`).toBeFocused();
+      // The member's own star, so it has words a tooltip could show.
+      await expect(inBox(next)).toHaveAttribute("aria-pressed", "true");
+      if (!isPhone(page))
+        expect(await inBox(next).evaluate((el) => el.matches(":hover"))).toBe(
+          false,
+        );
+      await page.clock.runFor(1000);
+      await expect(page.getByRole("tooltip"), `after ${gone}`).toHaveCount(0);
+      expect(await scrolled(), `after ${gone}`).toBe(100);
+    }
+
+    // The only one: the box goes with it.
+    await unstar(bravo);
+    await expect(box).toHaveCount(0);
+    await expect(
+      starButton(boxEntry(mainBox(page), bravo, view), bravo),
+    ).toBeFocused();
+    await expect.poll(() => ownStars(officer.id)).toEqual([]);
+  });
+
+test("Confirm taking the box's last star off by tap or mouse click, after another one on a freshly opened page, leaves the page at the top and not at the file's row far down", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  // All dated ahead, newest first: Alpha, thirty others, then Zulu far down,
+  // and still among the files listed at once.
+  const start = aheadOfTheRest().getTime();
+  const at = (minutes: number) => new Date(start + minutes * 60_000);
+  const add = (name: string, minutes: number) =>
+    seedFile({ name, kind: "file", addedBy: officer.id, addedAt: at(minutes) });
+  const zulu = await add(`Zulu ${t}`, 0);
+  for (let i = 1; i <= 30; i++) await add(`Minutes${i} ${t}`, i);
+  const alpha = await add(`Alpha ${t}`, 31);
+  for (const file of [alpha, zulu])
+    await seedStar(officer.id, { fileId: file.id });
+  await signIn(context, officer.email);
+  await page.goto("/files");
+  const box = starredBox(page);
+  const inBox = (name: string) => starButton(boxEntry(box, name), name);
+  const below = starButton(boxEntry(mainBox(page), zulu.name), zulu.name);
+  await expect(boxEntry(box, t)).toHaveCount(2);
+  await expect(boxEntry(box, t).last()).toContainText(zulu.name);
+  await expect(below).toBeAttached();
+  await expect(below).not.toBeInViewport();
+
+  const press = (target: Locator) =>
+    isPhone(page) ? target.tap() : target.click();
+  const unstar = async (name: string) => {
+    await press(inBox(name));
+    await press(
+      page.getByRole("menuitem", { name: "Unstar for you", exact: true }),
+    );
+  };
+  // Nothing has been pressed or typed on the page before this.
+  await unstar(alpha.name);
+  await expect(inBox(zulu.name)).toBeFocused();
+  await unstar(zulu.name);
+  await expect(box).toHaveCount(0);
+  await expect(below).toBeFocused();
+  // Long enough for a scroll that had started to show.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(below).not.toBeInViewport();
+});
+
+test("Confirm an officer who takes a star off in the box with the keyboard sees the tooltip of the star that takes focus", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Phones show no tooltip for an icon button");
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  const names = [];
+  for (const word of ["Alpha", "Bravo"]) {
+    const file = await seedFile({
+      name: `${word} ${t}`,
+      addedBy: officer.id,
+      addedAt: aheadOfTheRest(),
+    });
+    await seedStar(officer.id, { fileId: file.id });
+    names.push(file.name);
+  }
+  const [alpha, bravo] = names as [string, string];
+  await signIn(context, officer.email);
+  await page.goto("/files");
+  const inBox = (name: string) =>
+    starButton(boxEntry(starredBox(page), name), name);
+
+  await pressStar(inBox(alpha), "Unstar for you");
+  await expect(boxEntry(starredBox(page), t)).toHaveCount(1);
+  await expect(inBox(bravo)).toBeFocused();
+  await expect(page.getByRole("tooltip")).toContainText("Starred by you");
+});
+
+test("Confirm focus that has left a Starred box star for the Sort menu isn't pulled back to it when the list is next drawn again", async ({
+  context,
+  page,
+}) => {
+  // Sort is a menu only where the window is wider than a phone's.
+  test.skip(isPhone(page), "Phones have a Sort sheet");
+  const t = tag();
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  const file = await seedFile({ name: `Handbook ${t}`, addedBy: reader.id });
+  await seedStar(reader.id, { fileId: file.id });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+  const star = starButton(boxEntry(starredBox(page), file.name), file.name);
+  await star.focus();
+  await expect(star).toBeFocused();
+
+  await click(sortButton(page));
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(sortButton(page)).toBeFocused();
+
+  // The page's right-hand margin, where there's nothing to focus.
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.click(width - 4, height / 2);
+  const onBody = () =>
+    page.evaluate(() => document.activeElement === document.body);
+  expect(await onBody(), "focus is on nothing").toBe(true);
+
+  // Turning a tablet, or narrowing the window, draws the list another way
+  // without focusing anything.
+  const table = page.getByRole("main").getByRole("table");
+  await page.setViewportSize({ width: 820, height });
+  await expect(table).toHaveCount(0);
+  expect(await onBody(), "after the list is drawn as rows").toBe(true);
+  await page.setViewportSize({ width, height });
+  await expect(table.first()).toBeVisible();
+  expect(await onBody(), "after it is a table again").toBe(true);
 });

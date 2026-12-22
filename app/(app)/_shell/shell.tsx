@@ -85,6 +85,7 @@ export function AppShell({
               {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
               <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+              <TabTitle />
               <SkipLink />
               <FocusTitleOnNavigate />
               <AppBar />
@@ -119,6 +120,19 @@ export function AppShell({
 /** Search, for members: the system admin has no chapter records to search. */
 function MaybeSearch({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? <SearchProvider>{children}</SearchProvider> : children;
+}
+
+/**
+ * The browser tab's title. It's here because the shell stays while pages
+ * change: Next.js sends a page's own metadata with its content, so a title set
+ * there is missing for as long as the page's skeleton shows.
+ */
+function TabTitle() {
+  const { appName } = useShell();
+  // Help is the one page here that names itself. Its address on the server
+  // can be the one the proxy rewrites to, /help/in-app.
+  const help = /^(\/system)?\/help(\/|$)/.test(usePathname());
+  return <title>{help ? `Help · ${appName}` : appName}</title>;
 }
 
 /** First on every page; moves focus to the page's title so keyboard and screen reader users skip the menus. */

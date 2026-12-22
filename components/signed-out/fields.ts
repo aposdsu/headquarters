@@ -1,5 +1,10 @@
 import { flushSync } from "react-dom";
-import { hash, isSecretField, type KeptForm } from "@/lib/kept-forms";
+import {
+  hash,
+  isSecretField,
+  type KeptField,
+  type KeptForm,
+} from "@/lib/kept-forms";
 
 // Reads what's typed in the page's forms and types it back, whichever form it
 // is. Text fields, checkboxes, radio groups and switches are read and set on
@@ -20,9 +25,15 @@ export type Control = {
   set: (value: unknown) => void;
 };
 
-type Field = Control & { name: string };
+type Field = Control & { name: string; about?: string };
 
 const MARK = "data-kept-control";
+/**
+ * A field that only shows once something else has been chosen carries this
+ * with what that is. What was typed comes back whenever it shows for the same
+ * thing, and never for another.
+ */
+const ABOUT = "data-kept-about";
 const controls = new WeakMap<Element, Control>();
 
 /** Says how to read and set a picker the page's elements can't. */
@@ -185,7 +196,11 @@ function fieldsIn(scope: HTMLElement): Field[] {
     if (secret) continue;
     const nth = (seen.get(label) ?? 0) + 1;
     seen.set(label, nth);
-    fields.push({ ...control, name: nth === 1 ? label : `${label} ${nth}` });
+    fields.push({
+      ...control,
+      name: nth === 1 ? label : `${label} ${nth}`,
+      about: element.getAttribute(ABOUT) ?? undefined,
+    });
   }
   return fields;
 }
@@ -214,6 +229,9 @@ function placedId(scope: HTMLElement): string {
 /** What a form held before the member changed anything. */
 type Start = { values: Map<string, unknown>; opened: string };
 const starts = new WeakMap<HTMLElement, Start>();
+
+/** Kept fields a restored form shows only once what they're about is chosen again. */
+const late = new WeakMap<HTMLElement, KeptField[]>();
 
 /** The last form sent, which may leave the page for an "Are you sure?" step. */
 let sent: {
@@ -260,11 +278,12 @@ function changesIn(scope: HTMLElement): KeptForm | null {
   const start = starts.get(scope);
   if (!start) return null;
   const fields = fieldsIn(scope)
-    .map(({ name, get }) => ({ name, value: get() }))
+    .map(({ name, about, get }): KeptField => ({ name, about, value: get() }))
     .filter(
       ({ name, value }) =>
         start.values.has(name) && !same(start.values.get(name), value),
-    );
+    )
+    .concat(late.get(scope) ?? []);
   if (fields.length === 0) return null;
   return {
     id: placedId(scope),
@@ -317,8 +336,10 @@ export function restoreForm(form: KeptForm): HTMLElement | null {
   // one couldn't.
   for (let pass = 0; pass < 3; pass++) {
     let settled = true;
-    for (const { name, value } of form.fields) {
-      const field = fieldsIn(scope).find((f) => f.name === name);
+    for (const { name, about, value } of form.fields) {
+      const field = fieldsIn(scope).find(
+        (f) => f.name === name && f.about === about,
+      );
       if (field && same(field.get(), value)) continue;
       settled = false;
       if (!field) continue;
@@ -327,5 +348,34 @@ export function restoreForm(form: KeptForm): HTMLElement | null {
     }
     if (settled) break;
   }
+  const shown = new Set(fieldsIn(scope).map((f) => f.name));
+  late.set(
+    scope,
+    form.fields.filter((f) => f.about !== undefined && !shown.has(f.name)),
+  );
   return scope;
+}
+
+/**
+ * Types back what a restored form had in fields that have shown since. One
+ * that shows for something else is forgotten.
+ */
+export function restoreLate(scope: HTMLElement) {
+  const waiting = late.get(scope);
+  if (!waiting?.length) return;
+  const shown = fieldsIn(scope);
+  const found = waiting.flatMap((kept) => {
+    const field = shown.find((f) => f.name === kept.name);
+    return field ? [{ kept, field }] : [];
+  });
+  if (!found.length) return;
+  late.set(
+    scope,
+    waiting.filter((kept) => !found.some((f) => f.kept === kept)),
+  );
+  // What it opened with, so what's typed back counts as a change.
+  noteStart(scope);
+  for (const { kept, field } of found) {
+    if (field.about === kept.about) flushSync(() => field.set(kept.value));
+  }
 }

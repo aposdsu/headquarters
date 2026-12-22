@@ -99,12 +99,13 @@ export async function shownKinds(
   db: Database,
   access: Access,
 ): Promise<SettingKind[]> {
-  const [eventsOn, minutesOn, requirementsOn, subscribedOn, duesOn] =
+  const [eventsOn, minutesOn, requirementsOn, subscribedOn, blogOn, duesOn] =
     await Promise.all([
       isOn(db, "events", access),
       isOn(db, "minutes", access),
       isOn(db, "requirements", access),
       isOn(db, "subscribed-calendars", access),
+      isOn(db, "blog", access),
       isOn(db, "dues", access),
     ]);
   const featureOn = {
@@ -112,6 +113,7 @@ export async function shownKinds(
     minutes: minutesOn && eventsOn,
     requirements: requirementsOn,
     "subscribed-calendars": subscribedOn,
+    blog: blogOn,
     dues: duesOn,
   };
   const runs = eventsOn ? await organisesOrChairs(db, access) : null;

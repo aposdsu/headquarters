@@ -572,7 +572,6 @@ export function Table({
               Last updated
             </SortHeader>
             <th scope="col" className="w-12">
-              {/* Placeholder copy, not yet worded by the designer. */}
               <span className="sr-only">{manage ? "Actions" : "Star"}</span>
             </th>
           </tr>

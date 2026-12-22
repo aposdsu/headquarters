@@ -3,7 +3,12 @@
 // device, so a copy says whose it is, is dropped for anyone else, and is
 // deleted after half an hour.
 
-export type KeptField = { name: string; value: unknown };
+export type KeptField = {
+  name: string;
+  value: unknown;
+  /** What the field was about, for one that says so, such as a file's name. */
+  about?: string;
+};
 
 export type KeptForm = {
   /** Which form on the page it is. */

@@ -3,6 +3,7 @@ import {
   answerShape,
   askedQuestions,
   cleanAnswer,
+  fileAnswersOf,
   findLoops,
   isDay,
   isEmptyAnswer,
@@ -57,6 +58,7 @@ it("keeps an answer that fits its question and drops one that doesn't", () => {
 it("tells apart the questions whose answers are lists, days and text", () => {
   expect(answerShape("checkboxes")).toBe("list");
   expect(answerShape("date")).toBe("day");
+  expect(answerShape("file")).toBe("file");
   for (const kind of ["short", "paragraph", "choice", "dropdown"]) {
     expect(answerShape(kind), kind).toBe("text");
   }
@@ -148,4 +150,14 @@ it("finds every section and option that goes back, and nothing going on", () => 
       option: 0,
     },
   ]);
+});
+
+it("keeps a file answer's id and name, and nothing else sent with it", () => {
+  const question = { kind: "file", options: [] };
+  const file = { fileId: "f1", name: "transcript.pdf" };
+  expect(cleanAnswer(question, { ...file, deleted: true })).toEqual(file);
+  expect(cleanAnswer(question, "transcript.pdf")).toBeNull();
+  expect(cleanAnswer({ kind: "short", options: [] }, file)).toBeNull();
+  expect(isEmptyAnswer(file)).toBe(false);
+  expect(fileAnswersOf({ a: "text", b: ["Mon"], c: file })).toEqual([file]);
 });

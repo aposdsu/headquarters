@@ -973,6 +973,17 @@ export const starButton = (scope: Page | Locator, name: string) =>
   scope.getByRole("button", { name: `Star ${name}`, exact: true });
 
 /**
+ * Presses a star with the keyboard, then `item` in its menu for someone whose
+ * star opens one.
+ */
+export async function pressStar(star: Locator, item?: string) {
+  await star.press("Enter");
+  if (!item) return;
+  const choice = star.page().getByRole("menuitem", { name: item, exact: true });
+  await choice.press("Enter");
+}
+
+/**
  * Focuses something to open its tooltip. A tooltip closes when the page scrolls,
  * so anything not already clear of the window's edges is scrolled into view
  * first, and the scroll's event let pass.
