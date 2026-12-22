@@ -2,6 +2,7 @@
 
 import { Users } from "lucide-react";
 import Link from "next/link";
+import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -107,7 +108,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
     if (!sheet || checking) return;
     setChecking(true);
     try {
-      const result = await within15s(check(sheet));
+      const result = await within15s(check(sheet), { read: true });
       if (!result.ok) {
         if (result.error !== "invalid-input") throw new Error(result.error);
         setFileError(Object.values(result.fieldErrors).flat()[0]);
@@ -165,6 +166,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
     <Page title={TITLE[step - 1]!} width="list" titleInContent>
       <div className={cn("max-w-[640px]", step === 2 && "max-w-none")}>
         <div className="max-w-[640px]">
+          <ImportNeedsJavaScript />
           <StepIndicator step={step} steps={3} className="mt-4 mb-3" />
         </div>
         <h1

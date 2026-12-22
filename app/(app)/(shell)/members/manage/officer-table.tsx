@@ -213,7 +213,7 @@ export function OfficerTableView({
     setSaving(true);
     try {
       const result = await within15s(saveRows(rows));
-      if (!result) throw new Error("refused");
+      if (!result || "error" in result) throw new Error("refused");
       setFailures(result.failed);
       for (const address of result.invited) {
         toast.success(`Invitation sent to ${address}.`);
