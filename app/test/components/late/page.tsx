@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { NeverArrived } from "@/components/never-arrived";
 
 // Test-only: content that finishes after its loading screen has been sent, and
 // then shows, is missing, redirects or fails, as `?then=` says. A real page
@@ -18,6 +19,7 @@ export default async function LatePage({
   const { then } = await searchParams;
   return (
     <main className="p-4">
+      <NeverArrived />
       <Suspense fallback={<div aria-busy>Loading</div>}>
         <Late then={then} />
       </Suspense>
