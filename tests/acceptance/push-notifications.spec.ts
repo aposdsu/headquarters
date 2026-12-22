@@ -20,6 +20,7 @@ import {
   turnOn,
   workerReady,
 } from "./push-notifications-helpers";
+import { expectGone, plantDrafts, storedInBrowser } from "./sign-out-helpers";
 
 // Turning push on and off for a device, under Settings, then Notifications.
 // Also here: what only a browser can show when a member signs out or changes
@@ -256,7 +257,7 @@ for (const [menu, signOut] of [
   ["account menu", signOutFromAccountMenu],
   ["phone menu", signOutFromPhoneMenu],
 ] as const) {
-  test(`Confirm signing out from the ${menu} turns off push on this device, in HQ and in the browser, and it can be turned on again`, async ({
+  test(`Confirm signing out from the ${menu} turns off push on this device, in HQ and in the browser, and clears drafts, and push can be turned on again`, async ({
     context,
     page,
   }, info) => {
@@ -265,11 +266,13 @@ for (const [menu, signOut] of [
       "only phones have the phone menu",
     );
     const { member, device, other } = await onWithPush(page);
+    const typed = await plantDrafts(page);
 
     await signOut(page);
     await signedOut(page);
     await expect.poll(() => devicesOf(member.email)).toEqual([other.endpoint]);
     await expect.poll(() => kept(page, "test-subscribed")).toBe(null);
+    await expectGone(page, typed);
 
     await signIn(context, member.email);
     await page.goto(PAGE);
@@ -282,11 +285,12 @@ for (const [menu, signOut] of [
   });
 }
 
-test("Confirm a failed sign-out leaves push on and Settings saying so, and signing out once it works turns it off", async ({
+test("Confirm a failed sign-out leaves push on and drafts kept, and signing out once it works turns push off and clears them", async ({
   page,
 }, info) => {
   const { member, device, other } = await onWithPush(page);
   const both = [device.endpoint, other.endpoint].sort();
+  const typed = await plantDrafts(page);
 
   await page.route("**/api/auth/sign-out", (route) => route.abort());
   await signOutFromAccountMenu(page);
@@ -295,6 +299,9 @@ test("Confirm a failed sign-out leaves push on and Settings saying so, and signi
   await expect(status(page)).toBeVisible();
   expect(await kept(page, "test-subscribed")).not.toBe(null);
   expect(await devicesOf(member.email)).toEqual(both);
+  for (const text of typed) {
+    expect(await storedInBrowser(page)).toContain(text);
+  }
   await shot(page, info, "push-still-on-after-failed-sign-out");
 
   await page.unroute("**/api/auth/sign-out");
@@ -303,7 +310,44 @@ test("Confirm a failed sign-out leaves push on and Settings saying so, and signi
   await signedOut(page);
   await expect.poll(() => devicesOf(member.email)).toEqual([other.endpoint]);
   await expect.poll(() => kept(page, "test-subscribed")).toBe(null);
+  await expectGone(page, typed);
 });
+
+// Letting go of the subscription in the browser can go wrong on its own.
+for (const trouble of ["fails", "never answers"] as const) {
+  test(`Confirm signing out when ending push in the browser ${trouble} still reaches sign-in, clears drafts and removes the device from HQ`, async ({
+    page,
+  }) => {
+    // Room for HQ to give up on a browser that doesn't answer.
+    test.setTimeout(60_000);
+    const { member, other } = await onWithPush(page);
+    await page.addInitScript((trouble) => {
+      const real = PushManager.prototype.getSubscription;
+      PushManager.prototype.getSubscription = async function () {
+        const current = await real.call(this);
+        if (current)
+          current.unsubscribe = () => {
+            window.localStorage.setItem("test-unsubscribe-tried", "yes");
+            return trouble === "fails"
+              ? Promise.reject(new Error("The push service said no."))
+              : new Promise<never>(() => {});
+          };
+        return current;
+      };
+    }, trouble);
+    // A full load, so the page runs with the browser in trouble.
+    await page.goto(PAGE);
+    await expect(status(page)).toBeVisible();
+    await workerReady(page);
+    const typed = await plantDrafts(page);
+
+    await signOutFromAccountMenu(page);
+    await signedOut(page);
+    expect(await kept(page, "test-unsubscribe-tried")).toBe("yes");
+    await expectGone(page, typed);
+    await expect.poll(() => devicesOf(member.email)).toEqual([other.endpoint]);
+  });
+}
 
 test("Confirm a member with push off on this device signs out as before, and their other device keeps push", async ({
   context,
