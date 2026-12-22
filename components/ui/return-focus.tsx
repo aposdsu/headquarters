@@ -16,9 +16,9 @@ const DIALOG = "[role=dialog]";
 /** What opened each dialog, for one opened from inside it as it closed. */
 const openedFrom = new WeakMap<Element, HTMLElement[]>();
 
-// Often nothing has focus by the time a dialog opens: its button turned busy, a
-// menu closed, or Safari, which doesn't focus a button that's clicked. So the
-// control last used is followed as it changes.
+// Often nothing has focus by the time a dialog opens: a menu closed, or Safari,
+// which doesn't focus a button that's clicked. So the control last used is
+// followed as it changes.
 let lastUsed: Element | null = null;
 const remember = (target: Element) => {
   lastUsed = button(target);

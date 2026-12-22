@@ -32,7 +32,7 @@ const SIZE = {
  * right column shows as an invisible one: full width, its words on the left.
  */
 export const INVISIBLE_ON_DESKTOP =
-  "lg:w-full lg:justify-start lg:border-0 lg:bg-transparent lg:text-fg-default lg:not-disabled:not-aria-busy:hover:bg-control-hover lg:[&_svg]:text-current";
+  "lg:w-full lg:justify-start lg:border-0 lg:bg-transparent lg:text-fg-default lg:hover:bg-control-hover lg:disabled:hover:bg-transparent lg:aria-busy:hover:bg-transparent lg:[&_svg]:text-current";
 
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: keyof typeof VARIANT;
