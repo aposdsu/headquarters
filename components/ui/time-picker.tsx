@@ -135,8 +135,15 @@ export function TimePicker({
             e.preventDefault();
             // Reopened, the list starts again from the time the field holds.
             const from = open ? active : show();
-            const step = e.key === "ArrowDown" ? 1 : -1;
-            setActive(Math.min(options.length - 1, Math.max(0, from + step)));
+            const down = e.key === "ArrowDown";
+            let to = from + (down ? 1 : -1);
+            if (from < 0) {
+              // No row is the field's time, such as 2:07 PM: go to the row
+              // just after it, or just before it.
+              const before = options.filter((o) => o.minutes < (value ?? 0));
+              to = down ? before.length : before.length - 1;
+            }
+            setActive(Math.min(options.length - 1, Math.max(0, to)));
           } else if (e.key === "Enter") {
             e.preventDefault();
             const typed = typing?.trim().toLowerCase();
