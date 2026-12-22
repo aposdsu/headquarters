@@ -12,6 +12,7 @@ import { cn, saved, within15s } from "@/lib/utils";
 import type { PostPage } from "@/server/blog/read";
 import { actionBar } from "../../groups/parts";
 import { approve, sendBack } from "../actions";
+import { useOnLeave } from "../use-on-leave";
 import { dayAndTime } from "../when";
 
 const barButton = "max-lg:h-11 max-lg:px-4 max-lg:font-semibold";
@@ -30,6 +31,10 @@ export function Approval({
   const router = useRouter();
   const [approving, setApproving] = useState(false);
   const [sending, setSending] = useState(false);
+  useOnLeave(() => {
+    setApproving(false);
+    setSending(false);
+  });
   const { name } = post.author;
 
   if (!post.can.approve) {

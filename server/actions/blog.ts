@@ -150,7 +150,7 @@ async function saveFields(
   actor: Actor,
   post: BlogPost,
   fields: BlogFields,
-): Promise<string> {
+): Promise<{ versionId: string; savedAt: string }> {
   const versionId = await keepVersion(tx, actor, post, fields);
   if (post.state === "scheduled" || post.state === "published") {
     const unchanged = sameFields(fields, await liveFields(tx, post));
@@ -164,11 +164,9 @@ async function saveFields(
   } else {
     await applyFields(tx, post, fields);
   }
-  await tx
-    .update(blogPosts)
-    .set({ savedAt: now() })
-    .where(eq(blogPosts.id, post.id));
-  return versionId;
+  const savedAt = now();
+  await tx.update(blogPosts).set({ savedAt }).where(eq(blogPosts.id, post.id));
+  return { versionId, savedAt: savedAt.toISOString() };
 }
 
 export const saveBlogDraft = defineAction({
@@ -178,11 +176,11 @@ export const saveBlogDraft = defineAction({
   run: async ({ tx, actor, input }) => {
     const { post, created } = await writable(tx, actor, input.id);
     const fields = await savedFields(tx, post.id, input.fields);
-    const versionId = await saveFields(tx, actor, post, fields);
+    const { versionId, savedAt } = await saveFields(tx, actor, post, fields);
     return {
       id: post.id,
       versionId,
-      savedAt: now().toISOString(),
+      savedAt,
       title: fields.title,
       created,
     };
@@ -232,6 +230,10 @@ export const publishBlogPost = defineAction({
   input: written.extend({ publishAt: publishAtInput }),
   run: async ({ tx, actor, input }) => {
     const { post } = await writable(tx, actor, input.id);
+    // It would change right away instead of at the time asked for.
+    if (input.publishAt && post.state === "published") {
+      throw new NotFound("That draft");
+    }
     const fields = await savedFields(tx, post.id, input.fields);
     await checkReady(tx, post.id, fields);
     const at = await publishTime(tx, input.publishAt);
@@ -478,10 +480,14 @@ export const unpublishBlogPost = defineAction({
 export const deleteBlogPost = defineAction({
   ...anyMember,
   name: "blog.delete",
-  input: postId,
+  // `draft`: asked for as a draft, so a post published since is left alone.
+  input: postId.extend({ draft: z.boolean().optional() }),
   run: async ({ tx, actor, input }) => {
     const { post, access } = await readable(tx, actor, input.postId);
     if (!canDeletePost(access, post)) throw new Forbidden();
+    if (input.draft && post.state === "published") {
+      throw new NotFound("That draft");
+    }
     await removePost(tx, post, actor.memberId);
     return { id: post.id, title: post.title };
   },
@@ -589,13 +595,13 @@ export const restoreBlogVersion = defineAction({
       coverFileId: await usable(coverFileId, "cover"),
       sharingImageFileId: await usable(sharingImageFileId, "sharing"),
     });
-    const versionId = await saveFields(tx, actor, post, fields);
+    const { versionId, savedAt } = await saveFields(tx, actor, post, fields);
     return {
       id: post.id,
       title: fields.title,
       versionId,
       previousVersionId,
-      savedAt: now().toISOString(),
+      savedAt,
     };
   },
   audit: (_input, post) => entry("Restored a version of a blog post", post),

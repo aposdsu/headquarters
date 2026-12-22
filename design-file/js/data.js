@@ -191,7 +191,7 @@ window.DATA = (function () {
       // 2026-12-08: one with a pop-up ("Pop-up" label), and one for the executive board only with a Warning banner (styled by its tone).
       { id: 'n-must', icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement: Everyone driving to a service event needs their license on file by Fri, Mar 19.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', popup: true },
       { id: 'n-exec', icon: 'megaphone', html: '<b>Priya Raman</b> posted an announcement: Tonight’s exec meeting moves to 8:00 PM, on Zoom.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', tone: 'warning', exec: true },
-      // The chapter blog (built in Spring): a new post, and one waiting for this officer's approval.
+      // The chapter blog (built in milestone 4): a new post, and one waiting for this officer's approval.
       { id: 'n-blog', icon: 'newspaper', html: 'New blog post: <b>Beach cleanup recap</b> by Jordan Lee.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'blog-post:b1' },
       { id: 'n-blog2', icon: 'newspaper', html: '<b>Zoe Martinez</b> submitted <b>My first service project</b> for approval.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'blog-post:b7' },
       { id: 'n-signed', icon: 'circle-check', html: 'You’re signed up for <b>Chapter meeting</b> on Sun, Mar 21.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'event:e4' },
@@ -309,7 +309,7 @@ window.DATA = (function () {
       { who: 'ak', when: 'Posts Fri, Mar 19, 9:00 AM', aud: 'Everyone', banner: 'notice', text: 'Spring formal tickets go on sale today at noon. Pay for yours on What I owe.' }
     ],
 
-    // The chapter blog (built in Spring; DESIGN.md › The chapter blog). Newest first. cats: category keys; pub: Public; reads: members
+    // The chapter blog (built in milestone 4; DESIGN.md › The chapter blog). Newest first. cats: category keys; pub: Public; reads: members
     // who opened it (Most read); st: published | waiting | draft | sent (sent back) ; cover: a placeholder picture's tone, or none.
     blogCats: [['recap', 'Recap', 12], ['service', 'Service', 9], ['fellowship', 'Fellowship', 6], ['spotlight', 'Spotlight', 4]],
     blog: [
