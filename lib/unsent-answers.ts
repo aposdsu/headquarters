@@ -1,8 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { draftKey } from "@/lib/drafts";
-import { hasSignedOut } from "@/lib/leave";
+import { draftKey } from "./drafts";
+import { hasSignedOut } from "./leave";
 import {
   isFileAnswer,
   type Answer,

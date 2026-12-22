@@ -6,6 +6,12 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import {
+  differs,
+  unsentKey,
+  useUnsent,
+  writeUnsent,
+} from "@/lib/unsent-answers";
 import { cn } from "@/lib/utils";
 import {
   isEmptyAnswer,
@@ -16,7 +22,6 @@ import {
 } from "@/server/task-form-model";
 import { Box } from "../../groups/parts";
 import { AnswerRows, listedQuestions, NO_ANSWER, written } from "./answer-rows";
-import { differs, unsentKey, useUnsent, writeUnsent } from "./unsent";
 
 // Answers typed on this device that can't be sent any more, on the task's
 // page: because the task closed first, or the answers sent before were
