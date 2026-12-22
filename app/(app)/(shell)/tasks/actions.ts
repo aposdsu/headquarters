@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import type { Action } from "@/server/actions/define";
 import { sortOwnProgress } from "@/server/actions/progress";
 import {
   approveSubmission,
@@ -111,7 +112,7 @@ export async function completeForThem(input: unknown) {
  * A refusal because the answers changed refreshes too, so the reviewer sees
  * what's there now.
  */
-async function decision(action: typeof approveSubmission, input: unknown) {
+async function decision<T>(action: Action<T>, input: unknown) {
   const result = await action(getDb(), await getRequestActor(), input);
   if (result.ok || result.error === "closed") refresh();
   return result;

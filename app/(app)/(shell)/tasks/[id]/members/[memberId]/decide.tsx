@@ -43,7 +43,7 @@ async function run(
     toast.error(
       result?.error === "closed"
         ? // Placeholder copy, not yet worded by the designer.
-          "These answers changed while you had them open. Check them again."
+          "This has changed since you opened it. Check it again."
         : // Placeholder copy, not yet worded by the designer.
           "Couldn't save that. Check your connection and try again.",
     );
