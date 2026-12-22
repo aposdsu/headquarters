@@ -341,7 +341,9 @@ function Editor({ data, post, id }: Props & { id: string }) {
   });
 
   async function uploadImage(file: File) {
-    const prepared = await prepareUpload(file, "graphic", data.uploadSettings);
+    const prepared = await prepareUpload(file, "graphic", data.uploadSettings, {
+      imagesOnly: true,
+    });
     if (!prepared.ok) return prepared;
     const stored = await uploadBlogImage(id, prepared.blob, prepared.type);
     if (stored.ok) {

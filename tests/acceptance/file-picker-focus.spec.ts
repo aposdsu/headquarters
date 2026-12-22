@@ -130,7 +130,7 @@ test.describe("on screens with the chapter's data", () => {
 
   const photo = (browser: Browser) => makePhoto(browser, 800, 600, "flyer.jpg");
 
-  test("Confirm the announcement image field keeps the focus on a button in sight when an image is refused, chosen or removed by keyboard, and holds Post while an image uploads, which stays removed if removed then", async ({
+  test("Confirm the announcement image field keeps the focus on a button in sight when a PDF or a video is refused with nothing uploaded, or an image is chosen or removed by keyboard, and holds Post while an image uploads, which stays removed if removed then", async ({
     browser,
     context,
     page,
@@ -154,13 +154,30 @@ test.describe("on screens with the chapter's data", () => {
     const uploadedSize = field.getByText(/\d+ KB/);
     const file = await photo(browser);
 
+    // The file window's filter can be switched to show every kind of file.
+    // The words are placeholders, not yet worded by the designer.
+    const reason = field.getByRole("alert");
     await chooseByKeyboard(page, choose, {
-      name: "notes.txt",
-      mimeType: "text/plain",
+      name: "clip.mp4",
+      mimeType: "video/mp4",
       buffer: Buffer.from("Not a picture."),
     });
-    const reason = field.getByRole("alert");
-    await expect(reason).toHaveText(/\S/);
+    await expect(reason).toHaveText(
+      "HQ can't use videos. Choose a PNG or JPG.",
+    );
+    await chooseByKeyboard(page, choose, {
+      name: "flyer.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4"),
+    });
+    await expect(reason).toHaveText(
+      "HQ can't use this kind of file. Choose a PNG or JPG.",
+    );
+    const { rows } = await getDb().$client.query(
+      "select id from stored_files where uploaded_by = $1",
+      [poster.id],
+    );
+    expect(rows).toEqual([]);
     await expect(choose).toBeVisible();
     await expect(focused).toBeVisible();
     await expect(choose).toHaveAccessibleDescription(

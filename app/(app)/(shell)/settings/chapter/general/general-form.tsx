@@ -328,11 +328,11 @@ export function GeneralForm({
                   type="color"
                   value={color.toLowerCase()}
                   onChange={(e) => set("color")(e.target.value.toUpperCase())}
-                  className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  className="peer absolute inset-0 size-full cursor-pointer opacity-0"
                 />
                 <span
                   aria-hidden
-                  className="size-10 rounded-md border border-border-field"
+                  className="size-10 rounded-md border border-border-field outline-offset-2 outline-(--focus-ring) peer-focus-visible:outline-2"
                   style={{ backgroundColor: color }}
                 />
               </label>

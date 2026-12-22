@@ -1,6 +1,7 @@
 import {
   isImageType,
   refusal,
+  wrongKind,
   type Level,
   type UploadSettings,
 } from "./uploads.ts";
@@ -26,9 +27,10 @@ export async function prepareUpload(
   file: File,
   level: Level,
   settings: UploadSettings,
+  { imagesOnly = false }: { imagesOnly?: boolean } = {},
 ): Promise<Prepared> {
   if (!file.type.startsWith("image/")) {
-    const reason = refusal(file.type, file.size, settings);
+    const reason = refusal(file.type, file.size, settings, imagesOnly);
     return reason
       ? { ok: false, reason }
       : { ok: true, blob: file, type: file.type, originalKept: true };
@@ -38,10 +40,7 @@ export async function prepareUpload(
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    return {
-      ok: false,
-      reason: "HQ can't use this kind of file. Choose a PNG, JPG or PDF.",
-    };
+    return { ok: false, reason: wrongKind(imagesOnly) };
   }
   const { longestSide, quality } = settings[level];
   const scale = Math.min(
@@ -72,7 +71,7 @@ export async function prepareUpload(
   const result = keep
     ? { blob: file as Blob, type: file.type }
     : { blob, type: blob.type };
-  const reason = refusal(result.type, result.blob.size, settings);
+  const reason = refusal(result.type, result.blob.size, settings, imagesOnly);
   if (reason) return { ok: false, reason };
   return { ok: true, ...result, width, height, originalKept: keep };
 }

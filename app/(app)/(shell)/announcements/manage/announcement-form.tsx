@@ -261,6 +261,7 @@ export function AnnouncementForm({
         file,
         "graphic",
         data.uploadSettings,
+        { imagesOnly: true },
       );
       if (!prepared.ok) return refuse(prepared.reason);
       const link = await within15s(
