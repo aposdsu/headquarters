@@ -34,6 +34,14 @@ const QUESTIONS: Question[] = [
   { kind: "file", label: "Transcript", required: true },
 ];
 
+/**
+ * A question's row in the answers box. Names, file names and task titles can
+ * show more than once on a page (a phone repeats some in its header), so what's
+ * said about one is looked for in its own row.
+ */
+const answerRow = (page: Page, text: string) =>
+  main(page).getByRole("listitem").filter({ hasText: text });
+
 /** The uploads recorded for one member's submission. */
 async function uploads(taskId: string, memberId: string) {
   const { rows } = await getDb().$client.query(
@@ -245,17 +253,14 @@ test("Confirm a member uploads a transcript photo, which is made small before it
       buffer: Buffer.from(big, "base64"),
     });
     await expect(
-      main(page)
-        .getByText(/transcript/i)
-        .first(),
-    ).toBeVisible();
-    await expect(
       page.getByRole("button", { name: /^Remove transcript/i }),
     ).toBeVisible();
     await shot(page, testInfo, "transcript uploaded");
     await click(page.getByRole("button", { name: "Send answers" }));
     await expect(main(page).getByText("Waiting for approval")).toBeVisible();
-    await expect(main(page).getByText(/transcript\.\w+/i)).toBeVisible();
+    await expect(answerRow(page, "Transcript")).toContainText(
+      /transcript\.\w+/i,
+    );
 
     const [sent] = await readSubmissions(task.id);
     const fileQuestion = task.questions.find((q) => q.label === "Transcript")!;
@@ -411,8 +416,7 @@ test("Confirm approving deletes the member's files and says so, and the file's n
     await expect(
       page.getByText(`Approved. ${s.memberName}'s files were deleted.`),
     ).toBeVisible();
-    await expect(main(page).getByText(s.name)).toBeVisible();
-    await expect(main(page).getByText(DELETED)).toBeVisible();
+    await expect(answerRow(page, s.name)).toContainText(DELETED);
     await expect(
       main(page).getByRole("link", { name: new RegExp(s.name) }),
     ).toHaveCount(0);
@@ -427,8 +431,7 @@ test("Confirm approving deletes the member's files and says so, and the file's n
       `/tasks/${s.task.id}`,
     );
     try {
-      await expect(main(member.page).getByText(s.name)).toBeVisible();
-      await expect(main(member.page).getByText(DELETED)).toBeVisible();
+      await expect(answerRow(member.page, s.name)).toContainText(DELETED);
       await shot(member.page, testInfo, "member sees deleted file");
     } finally {
       await member.context.close();
