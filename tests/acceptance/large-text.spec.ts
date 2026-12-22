@@ -726,7 +726,11 @@ for (const [device, size] of [
       await expect(beside, `${path}: the groups beside`).toBeVisible();
       await expect(title(page)).toHaveAccessibleName("Settings");
       expect(await placed(beside, account), `${path}: beside`).toBe("right of");
-      await expect(wayBack, `${path}: no way back`).toBeHidden();
+      // A tablet's app bar already goes back to Settings from a group's own
+      // address, whatever the text size.
+      if (device === "desktop" || path === "/settings") {
+        await expect(wayBack, `${path}: no way back`).toBeHidden();
+      }
     }
 
     await page.goto("/settings");
@@ -792,8 +796,12 @@ const valueOverflow = (input: Locator) =>
     const style = getComputedStyle(field);
     const pen = document.createElement("canvas").getContext("2d")!;
     pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    // Taken from the outer width: an input's clientWidth can already leave its
+    // padding out, which would then be taken off twice.
     const room =
-      field.clientWidth -
+      field.offsetWidth -
+      parseFloat(style.borderLeftWidth) -
+      parseFloat(style.borderRightWidth) -
       parseFloat(style.paddingLeft) -
       parseFloat(style.paddingRight);
     return Math.max(0, pen.measureText(field.value).width - room);
