@@ -559,6 +559,8 @@ export type OwesRow = {
   /** Their account type in the term shown ("Active"); null without one. */
   status: string | null;
   accountTypeId: string | null;
+  /** Whether they were charged dues or a fee in the term shown. */
+  charged: boolean;
   owedCents: number;
   duesCents: number;
   feesCents: number;
@@ -566,6 +568,19 @@ export type OwesRow = {
   /** What Record payment can be for. */
   charges: PayableCharge[];
 };
+
+/**
+ * Whether a member was charged dues ($0.00 ones included), a fee or a late fee
+ * in a term. Someone who paid the term's dues and then moved to an account
+ * type without any was charged too.
+ */
+const chargedIn = (a: Account | undefined, termId: string) =>
+  Boolean(
+    a?.charges.some((c) => c.termId === termId) ||
+    a?.payments.some(
+      ({ charge }) => charge?.kind === "dues" && charge.id === termId,
+    ),
+  );
 
 /** Every member still in the chapter, with their account type in the term. */
 async function loadTermPeople(db: Database, termId: string) {
@@ -616,6 +631,7 @@ export async function loadOwesTable(
       initials: memberInitials(p),
       status: p.status,
       accountTypeId: p.accountTypeId,
+      charged: chargedIn(a, termId),
       owedCents: a?.owedCents ?? 0,
       duesCents: left("dues"),
       feesCents: left("fee") + left("late-fee"),
@@ -665,6 +681,8 @@ export type WhoOwesRow = {
   name: string;
   accountType: string | null;
   accountTypeId: string | null;
+  /** Whether they were charged dues or a fee in the term. */
+  charged: boolean;
   owedCents: number;
   /** What is still owed under each kind of charge; they add up to `owedCents`. */
   duesCents: number;
@@ -736,6 +754,7 @@ export async function whoOwesReport(
           name: memberName(p),
           accountType: p.status,
           accountTypeId: p.accountTypeId,
+          charged: chargedIn(a, termId),
           owedCents,
           duesCents: left("dues"),
           feesCents: left("fee"),

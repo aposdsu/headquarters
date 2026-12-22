@@ -3,6 +3,8 @@
 // keep the same members: a download or a copy holds what the list shows, never
 // just a page of it.
 
+import { money } from "./money.ts";
+
 export const PROGRESS_SHOWS = ["everyone", "behind", "on-pace", "met"] as const;
 export type ProgressShow = (typeof PROGRESS_SHOWS)[number];
 
@@ -73,8 +75,15 @@ export type OwesFilterRow = {
   accountTypeId: string | null;
   owedCents: number;
   nextDue: string | null;
+  /** Whether they were charged dues or a fee in the term shown. */
+  charged: boolean;
 };
 
+/**
+ * The members Who owes what lists. Someone who was never charged this term and
+ * owes nothing is in none of them: they haven't paid up, there was nothing to
+ * pay.
+ */
 export function filterOwes<T extends OwesFilterRow>(
   rows: readonly T[],
   f: OwesFilters,
@@ -84,9 +93,27 @@ export function filterOwes<T extends OwesFilterRow>(
   const show = f.show ?? "owe";
   return rows.filter(
     (r) =>
+      (r.charged || r.owedCents > 0) &&
       (show === "everyone" || (show === "owe") === r.owedCents > 0) &&
       hasName(r.name, f.search) &&
       (!f.accountTypeId || r.accountTypeId === f.accountTypeId) &&
       (!f.overdueOnly || (r.nextDue !== null && r.nextDue < today)),
   );
+}
+
+/** Who owes what's heading, for the members its table shows. */
+export function owesHeading(
+  show: OwesShow,
+  shown: readonly Pick<OwesFilterRow, "owedCents">[],
+): string {
+  const members = `${shown.length} ${shown.length === 1 ? "member" : "members"}`;
+  if (show === "paid") return `${members} paid up`;
+  const owing = shown.filter((r) => r.owedCents > 0);
+  const owe = owing.length === 1 ? "owes" : "owe";
+  const total = money(owing.reduce((s, r) => s + r.owedCents, 0));
+  if (show === "owe")
+    return owing.length ? `${members} ${owe} ${total}` : `${members} owe`;
+  return owing.length
+    ? `${members}, ${owing.length} ${owe} ${total}`
+    : `${members}, nobody owes`;
 }
