@@ -1,7 +1,8 @@
 "use client";
 
 import { Tooltip as TooltipPrimitive } from "radix-ui";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { lastInputWasPointer, useLastInput } from "@/lib/last-input";
 
 // shadcn/ui's Tooltip: inverted, small
 // type, 400ms delay, for naming icon-only buttons.
@@ -10,24 +11,8 @@ import { useEffect, type ReactNode } from "react";
 export const TOOLTIP_CLASS =
   "z-50 max-w-[250px] rounded-md bg-fg-default px-2 py-1 text-xs leading-[18px] text-canvas duration-80 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 motion-reduce:animate-none";
 
-/**
- * Whether the last thing used was a mouse, pen or finger. The browser's own
- * `:focus-visible` misses a press that opened a menu, which never takes focus.
- */
-let byPointer = false;
-
 export function TooltipProvider({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    // Made here, as an info button's own provider also adds and removes them.
-    const pressed = () => void (byPointer = true);
-    const typed = () => void (byPointer = false);
-    window.addEventListener("pointerdown", pressed, true);
-    window.addEventListener("keydown", typed, true);
-    return () => {
-      window.removeEventListener("pointerdown", pressed, true);
-      window.removeEventListener("keydown", typed, true);
-    };
-  }, []);
+  useLastInput();
   return (
     <TooltipPrimitive.Provider delayDuration={400}>
       {children}
@@ -51,7 +36,7 @@ export function Tooltip({
         asChild
         // Only the keyboard's focus opens it, not focus moved here after a press.
         onFocus={(e) => {
-          if (byPointer) e.preventDefault();
+          if (lastInputWasPointer()) e.preventDefault();
         }}
       >
         {children}
