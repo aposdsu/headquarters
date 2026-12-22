@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
@@ -49,47 +49,47 @@ async function currentTerm(tx: Database) {
 }
 
 /**
- * Records a member's status for the current term, and the day it changed.
- * Answers whether it changed: the caller then brings their dues in step with
+ * Records members' statuses for a term, and the day each one changed. Answers
+ * who changed: the caller then brings their dues in step with
  * `followAccountTypes`, once for everyone it changed.
  */
-export async function recordStatus(
+export async function recordStatuses(
   tx: Database,
-  memberId: string,
-  accountTypeId: string,
-): Promise<boolean> {
-  const term = await currentTerm(tx);
-  await lockMembers(tx, [memberId]);
-  const [before] = await tx
-    .select({ accountTypeId: memberAccountTypes.accountTypeId })
+  termId: string,
+  statuses: { memberId: string; accountTypeId: string }[],
+): Promise<string[]> {
+  const memberIds = statuses.map((s) => s.memberId);
+  await lockMembers(tx, memberIds);
+  const rows = await tx
+    .select()
     .from(memberAccountTypes)
     .where(
       and(
-        eq(memberAccountTypes.memberId, memberId),
-        eq(memberAccountTypes.termId, term.id),
+        inArray(memberAccountTypes.memberId, memberIds),
+        eq(memberAccountTypes.termId, termId),
       ),
     );
+  const before = new Map(rows.map((r) => [r.memberId, r.accountTypeId]));
+  const changed = statuses
+    .filter((s) => before.get(s.memberId) !== s.accountTypeId)
+    .map((s) => s.memberId);
+  if (!changed.length) return [];
   await tx
     .insert(memberAccountTypes)
-    .values({
-      memberId,
-      termId: term.id,
-      accountTypeId,
-    })
+    .values(statuses.map((s) => ({ ...s, termId })))
     .onConflictDoUpdate({
       target: [memberAccountTypes.memberId, memberAccountTypes.termId],
-      set: { accountTypeId },
+      set: { accountTypeId: sql`excluded.account_type_id` },
     });
   // The timeline shows the day a type changed part way through a term.
   const today = chapterToday((await getChapterSettings(tx)).timeZone);
-  if (
-    before &&
-    before.accountTypeId !== accountTypeId &&
-    today > (await getTerm(tx, term.id))!.startsOn
-  ) {
+  const partWay = changed.filter((id) => before.has(id));
+  if (partWay.length && today > (await getTerm(tx, termId))!.startsOn) {
     await tx
       .insert(memberAccountTypeChanges)
-      .values({ memberId, termId: term.id, changedOn: today })
+      .values(
+        partWay.map((memberId) => ({ memberId, termId, changedOn: today })),
+      )
       .onConflictDoUpdate({
         target: [
           memberAccountTypeChanges.memberId,
@@ -98,7 +98,20 @@ export async function recordStatus(
         set: { changedOn: today },
       });
   }
-  return before?.accountTypeId !== accountTypeId;
+  return changed;
+}
+
+/** `recordStatuses` for one member and the current term: whether it changed. */
+export async function recordStatus(
+  tx: Database,
+  memberId: string,
+  accountTypeId: string,
+): Promise<boolean> {
+  const term = await currentTerm(tx);
+  const changed = await recordStatuses(tx, term.id, [
+    { memberId, accountTypeId },
+  ]);
+  return changed.length > 0;
 }
 
 /** Sets a member's status (their account type) for the current term. */
