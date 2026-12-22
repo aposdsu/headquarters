@@ -61,7 +61,7 @@ export function PostCard({
           <Link
             href={`/blog/${post.id}`}
             data-post
-            className="outline-none after:absolute after:inset-0"
+            className="outline-none! after:absolute after:inset-0"
           >
             {post.title}
           </Link>

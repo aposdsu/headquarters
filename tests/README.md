@@ -30,7 +30,7 @@ They're split over one to four runners, up to 300 tests each. When four can't fi
 
 **The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning.
 
-**In the merge queue,** `quick`, `tests` and `screenshots` run again, and the full `e2e` runs on the combined change, split across nine runners (four desktop, three phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed Playwright or Vitest test once; pull request runs have no retries.
+**In the merge queue,** `quick`, `tests` and `screenshots` run again, and the full `e2e` runs on the combined change, split across ten runners (four desktop, four phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed Playwright or Vitest test once; pull request runs have no retries.
 
 **Flaky tests.** A test that failed and then passed on the retry is listed in the job's summary as flaky. Fix it, or if that takes longer, file a ticket named after the test, with the `bug` label, and tag the test `test("Confirm ...", { tag: "@quarantine" }, ...)`. A quarantined test (Playwright only) still runs and is listed in the summary when it fails, but doesn't fail the run. Take the tag off with the fix.
 

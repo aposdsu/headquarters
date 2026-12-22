@@ -155,7 +155,6 @@ test.describe("on screens with the chapter's data", () => {
     const file = await photo(browser);
 
     // The file window's filter can be switched to show every kind of file.
-    // The words are placeholders, not yet worded by the designer.
     const reason = field.getByRole("alert");
     await chooseByKeyboard(page, choose, {
       name: "clip.mp4",

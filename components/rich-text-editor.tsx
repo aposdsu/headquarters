@@ -431,7 +431,7 @@ export function RichTextEditor({
               changed();
             }}
             className={cn(
-              "overflow-y-auto px-3 py-2 outline-none",
+              "overflow-y-auto px-3 py-2 outline-none!",
               tall
                 ? "max-h-[calc(20lh+16px)] min-h-[calc(8lh+16px)] md:min-h-[calc(10lh+16px)]"
                 : "max-h-[calc(16lh+16px)] min-h-[calc(5lh+16px)]",
