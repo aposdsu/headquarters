@@ -5,7 +5,7 @@ import { Select as SelectPrimitive } from "radix-ui";
 import { Fragment, useId, useRef } from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { cn } from "@/lib/utils";
-import { fieldClass, type FieldControlProps } from "./field";
+import { fieldClass, wrapsValue, type FieldControlProps } from "./field";
 import { TYPE } from "./type";
 
 // shadcn/ui's Select: a field-shaped button that opens a list, each option's
@@ -63,12 +63,13 @@ export function Select({
         disabled={disabled}
         className={cn(
           fieldClass(error),
+          wrapsValue,
           "disabled:cursor-not-allowed disabled:opacity-50",
           "flex items-center justify-between gap-2 text-left data-[placeholder]:text-fg-muted",
           className,
         )}
       >
-        <span className="truncate">
+        <span className="min-w-0 wrap-anywhere">
           <SelectPrimitive.Value placeholder={placeholder} />
         </span>
         <SelectPrimitive.Icon asChild>

@@ -22,7 +22,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { fieldClass } from "@/components/ui/field";
+import { fieldClass, wrapsValue } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 
@@ -665,10 +665,14 @@ export function PickOne({
         aria-label={label}
         aria-expanded={false}
         aria-describedby={describedBy}
-        className={cn(fieldClass(error), "flex items-center gap-2 pr-1")}
+        className={cn(
+          fieldClass(error),
+          wrapsValue,
+          "flex items-center gap-2 py-px pr-1",
+        )}
       >
         <PickAvatar m={chosen} small />
-        <span className="min-w-0 flex-1 truncate">{chosen.name}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere">{chosen.name}</span>
         <Button
           variant="invisible"
           size="icon"

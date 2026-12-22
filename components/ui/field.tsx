@@ -13,6 +13,10 @@ export const fieldClass = (error?: string) =>
     error ? "border-danger-fg" : "border-border-field",
   );
 
+/** For a field-shaped button: a chosen value too long for one line wraps, and the field gets taller. */
+export const wrapsValue =
+  "h-auto min-h-9 py-1 md:h-auto md:min-h-10 lg:h-auto lg:min-h-8";
+
 export type FieldControlProps = {
   id: string;
   "aria-describedby"?: string;
