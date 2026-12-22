@@ -194,7 +194,7 @@ HQ may also share information if the law requires it.
 - Turn off recordings, and email or push notifications, in your settings.
 - Disconnect Sign in with Google or your Google Calendar at any time.
 - Ask what HQ holds about you, or for a copy of it.
-- Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to, the credit you earned and the record of changes.
+- Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to or ran, the credit you earned, the positions you held, your dues, payments and store orders, what you did as an officer (such as posting announcements or approving forms), the list of removed members that officers see, and the record of changes. Notifications other members already have can still say your name until they're 12 months old. Emails and push notifications already sent can't be taken back.
 
 Email [contact address] for anything on this list you can't do yourself. The chapter replies within 30 days.
 
