@@ -1,7 +1,8 @@
 // Picks the Playwright specs a pull request runs before the merge queue, and
 // how many runners to split them over:
 // - the specs it adds or changes;
-// - the specs of every app folder it changes, from .github/e2e-map.json;
+// - the specs of every app folder it changes, and of shared files such as the
+//   Button, from .github/e2e-map.json;
 // - the specs that import a file it changes.
 //
 // Usage: node scripts/e2e-specs.ts [base]
@@ -34,6 +35,7 @@ const feature = (spec: string) =>
  * The specs of the app folders these files are in. The longest folder in the
  * map wins. One ending in `/.` covers only the files directly in that folder,
  * so a new folder beside them is reported instead of borrowing their specs.
+ * The map can also name one file, for one shared by pages all over the app.
  */
 export function mappedSpecs(
   changed: string[],
@@ -43,6 +45,10 @@ export function mappedSpecs(
   const features = new Set<string>();
   const unmapped: string[] = [];
   for (const file of changed) {
+    if (Object.hasOwn(map, file)) {
+      for (const name of map[file]) features.add(name);
+      continue;
+    }
     if (!file.startsWith("app/")) continue;
     let folder = dirname(file);
     if (Object.hasOwn(map, `${folder}/.`)) folder += "/.";
