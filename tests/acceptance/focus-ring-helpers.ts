@@ -3,16 +3,20 @@ import { expect } from "../support/test";
 
 export type Ring = {
   /** Where it is, seen from the focused element. */
-  where: "its own" | "around it" | "inside it";
+  where: "its own" | "around it" | "inside it" | "beside it";
   /** Drawn within the edge of the element that has it. */
   inside: boolean;
   /** The sides a box around it cuts off, and which box. */
   cut: string[];
+  /** The ring's outer top and bottom, down the window. */
+  top: number;
+  bottom: number;
 };
 
 /**
  * Every focus ring showing at the keyboard's place: on the focused element, on
- * anything in it, and on anything around it. There should be exactly one.
+ * anything in it, on anything around it, and on what's drawn in its stead when
+ * it can't be seen itself. There should be exactly one.
  */
 export const ringsShowing = (page: Page) =>
   page.evaluate(() => {
@@ -99,8 +103,13 @@ export const ringsShowing = (page: Page) =>
     )
       around.push(el);
 
+    // A control nobody can see has its ring on the shape drawn next to it.
+    const unseen = getComputedStyle(focused).opacity === "0";
+    const next = focused.nextElementSibling;
+
     return [
       { where: "its own" as const, elements: [focused] },
+      { where: "beside it" as const, elements: unseen && next ? [next] : [] },
       {
         where: "inside it" as const,
         elements: [...focused.querySelectorAll("*")],
@@ -109,10 +118,14 @@ export const ringsShowing = (page: Page) =>
     ].flatMap(({ where, elements }) =>
       elements.filter(ringed).map((el) => {
         const { outlineOffset, outlineWidth } = getComputedStyle(el);
+        const reach = parseFloat(outlineOffset) + parseFloat(outlineWidth);
+        const box = el.getBoundingClientRect();
         return {
           where,
           inside: parseFloat(outlineOffset) <= -parseFloat(outlineWidth),
           cut: cutOff(el),
+          top: box.top - reach,
+          bottom: box.bottom + reach,
         };
       }),
     );
@@ -129,7 +142,15 @@ export const expectWholeRingInside = (
   message: string,
 ) =>
   expect
-    .poll(() => ringsShowing(page), { message })
+    .poll(
+      async () =>
+        (await ringsShowing(page)).map(({ where, inside, cut }) => ({
+          where,
+          inside,
+          cut,
+        })),
+      { message },
+    )
     .toEqual([{ where, inside: true, cut: [] }]);
 
 /** Puts the focus on a button or link the way a keyboard does. */
