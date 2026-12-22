@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -920,4 +921,79 @@ test("Confirm an announcement with an Urgent banner notifies readers 'posted an 
   } finally {
     await seen.context.close();
   }
+});
+
+/** The window's width without any scrollbar. */
+const windowWidth = (page: Page) =>
+  page.evaluate(() => document.documentElement.clientWidth);
+
+test("Confirm a banner runs from the menu's edge to the window's edge on a phone, a tablet and a desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Edge");
+  const words = textOf("Edge banner words");
+  await seed(poster, {
+    text: textOf("Edge news"),
+    audience: toAccountTypes(type),
+    ...bannerFor(words),
+  });
+  await signIn(context, readers[0]!.email);
+
+  for (const { width, beside } of [
+    { width: 390, beside: null },
+    { width: 768, beside: "Main pages" },
+    { width: 1024, beside: "Menu" },
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const strip = MAIN(page).getByRole("status").filter({ hasText: words });
+    await expect(strip).toBeVisible();
+    // A phone has no menu beside the page.
+    let from = 0;
+    if (beside) {
+      const menu = page.getByRole("navigation", { name: beside, exact: true });
+      const box = (await menu.boundingBox())!;
+      from = box.x + box.width;
+    }
+    const box = (await strip.boundingBox())!;
+    expect
+      .soft(
+        { left: box.x, right: box.x + box.width },
+        `the banner's edges at ${width}px`,
+      )
+      .toEqual({ left: from, right: await windowWidth(page) });
+    await shot(page, testInfo, `banner-edges-${width}`);
+  }
+});
+
+test("Confirm the banner preview stays inside its box on a tablet, with no margin of its own", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const poster = await makePoster();
+  await signIn(context, poster.email);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await openForm(page);
+  await textBox(page).fill(textOf("Preview news"));
+  await openSection(page, "banner");
+  await bannerText(page).fill("Preview edge words");
+  const strip = preview(page, "banner")
+    .getByRole("status")
+    .filter({ hasText: "Preview edge words" });
+  await expect(strip).toBeVisible();
+  const found = await strip.evaluate((el) => {
+    const own = el.getBoundingClientRect();
+    const around = el.parentElement!.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return {
+      margins: [style.marginLeft, style.marginRight],
+      outside: Math.max(around.left - own.left, own.right - around.right, 0),
+    };
+  });
+  expect(found).toEqual({ margins: ["0px", "0px"], outside: 0 });
+  await shot(page, testInfo, "banner-preview-tablet");
 });

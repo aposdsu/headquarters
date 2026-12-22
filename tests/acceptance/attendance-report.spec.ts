@@ -13,6 +13,7 @@ import { createRequirement } from "../../server/actions/requirements.ts";
 import { execId, officer, tag } from "./closing-helpers";
 import { choose, makeMember } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 
 // The attendance across events screen (/reports/attendance) at phone and desktop
 // width. Which events and people it holds and what each cell says are covered in
@@ -295,4 +296,49 @@ test("Confirm a To date before the From date is explained, and filters that matc
     main(page).getByText("Nothing matches these filters."),
   ).toHaveCount(0);
   await expect(page.getByText(w.cleanup.title)).toHaveCount(0);
+});
+
+test("Confirm a tablet's attendance table with many events scrolls inside its box, never the whole page", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const viewer = await officer(`Wide${t}`, "view-reports");
+  const person = await makeMember({
+    firstName: "Anastasia-Gabrielle",
+    lastName: `Featherstonehaughvanderbiltworthington ${t}`,
+  });
+  const db = getDb();
+  // A year no other test dates events in, and the person at the newest one
+  // only, so the columns further right read "Not signed up".
+  for (let day = 1; day <= 10; day++) {
+    const startsAt = new Date(Date.UTC(2016, 2, day, 19));
+    const [event] = await db
+      .insert(events)
+      .values({
+        title: `Service day ${day} ${t}`,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: startsAt,
+        closeApprovedAt: startsAt,
+      })
+      .returning({ id: events.id });
+    if (day === 10) {
+      await db
+        .insert(eventSignUps)
+        .values({ eventId: event!.id, memberId: person.id });
+      await db.insert(eventAttendanceDecisions).values({
+        eventId: event!.id,
+        memberId: person.id,
+        decision: "approved",
+      });
+    }
+  }
+  await signIn(context, viewer.email);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto(`${REPORT}?from=2016-01-01&to=2016-12-31`);
+  await expect(table(page)).toContainText(t);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "tablet-attendance-table");
 });

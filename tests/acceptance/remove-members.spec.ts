@@ -14,7 +14,8 @@ import {
   openTab,
   tag,
 } from "./roster-helpers";
-import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, needsDatabase, shot, isPhone } from "./shell-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 
 // Removing a member from the chapter and restoring them, screens: the "..."
 // menu on a member's profile, the "What changes" confirmation, the refusal for
@@ -338,4 +339,32 @@ test("Confirm an officer without the permission sees no Remove from chapter and 
   await expect(removeItem(page)).toHaveCount(0);
   await page.goto("/members/manage");
   await expect(page.getByRole("tab", { name: /^Removed/ })).toHaveCount(0);
+});
+
+test("Confirm the Removed table scrolls inside its box, never the whole page, on a narrow desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const officer = await makeRemover(t);
+  const gone = await makeMember({
+    firstName: "Anastasia-Gabrielle",
+    lastName: `Featherstonehaughvanderbiltworthington ${t}`,
+  });
+  await getDb()
+    .update(members)
+    .set({
+      removedAt: new Date(),
+      removedByMemberId: officer.id,
+      email:
+        `anastasia.gabrielle.Featherstonehaughvanderbiltworthington.${t}@example.test`.toLowerCase(),
+    })
+    .where(eq(members.id, gone.id));
+  await signIn(context, officer.email);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto("/members/removed");
+  await expect(main(page).getByRole("table")).toContainText(t);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "removed-table");
 });

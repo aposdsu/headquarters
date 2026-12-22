@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, needsDatabase, shot, isPhone } from "./shell-helpers";
 import {
   MAIN,
   driveFileNow,
@@ -23,6 +23,7 @@ import {
   stubGoogleTabs,
   tag,
 } from "./shared-files-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 
 // Renaming and removing a shared file, from the "…" on its row and tile on Manage
 // shared files (/files/manage) and from the "…" in its preview. Nothing here changes
@@ -506,4 +507,30 @@ test("Confirm the preview of a file on Manage shared files has the More for <nam
   await expect(entries(page, removed.name)).toHaveCount(0);
   await expect.poll(() => stillListed(removed.id)).toBe(false);
   expect(await stillListed(renamed.id)).toBe(true);
+});
+
+test("Confirm Manage shared files in its list view never scrolls the whole page sideways", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  const t = tag();
+  const officer = await makeOfficer(
+    `Featherstonehaughvanderbiltworthington ${t}`,
+  );
+  await seedFile({
+    name: `Featherstonehaughvanderbiltworthington rush week schedule ${t}`,
+    addedBy: officer.id,
+    kind: "doc",
+  });
+  await signIn(context, officer.email);
+  for (const width of [768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/files/manage");
+    await expect(page.getByText(`rush week schedule ${t}`)).toBeVisible();
+    expect
+      .soft(await sidewaysScroll(page), `the page at ${width}px`)
+      .toBeLessThanOrEqual(0);
+    await shot(page, testInfo, `manage-shared-files-${width}`);
+  }
 });

@@ -8,7 +8,7 @@ import {
 } from "../../server/actions/store.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { THIS_TERM, makeMember, makeTreasurer, tag } from "./dues-helpers";
-import { overflowOfBoxes } from "./layout-helpers";
+import { overflowOfBoxes, sidewaysScroll } from "./layout-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 
 // The chapter store, in the browser at phone and desktop width. What each
@@ -346,4 +346,33 @@ test("Confirm a tablet's unpaid orders fit their box, with each row's More butto
     .soft(button.x + button.width, "the More button ends inside the box")
     .toBeLessThanOrEqual(edge);
   await shot(page, testInfo, "tablet-unpaid-orders");
+});
+
+test("Confirm a phone's orders table scrolls inside its box, never the whole page", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Anastasia-Gabrielle",
+    lastName: `Featherstonehaughvanderbiltworthington ${t}`,
+    signIn: true,
+  });
+  const itemId = await seedItem(treasurer.id, `Quarter-Zip Sweatshirt ${t}`);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId: member.id },
+    { itemId, size: "XL", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(JSON.stringify(placed));
+
+  await signIn(context, treasurer.email);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/store");
+  await click(page.getByRole("tab", { name: /^Orders/ }));
+  await expect(page.getByRole("row").filter({ hasText: t })).toBeVisible();
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "phone-orders-table");
 });
