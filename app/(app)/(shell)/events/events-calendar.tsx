@@ -651,6 +651,13 @@ function FilterPopover({
           aria-label="Filter"
           align="end"
           sideOffset={4}
+          // A calendar's share sheet lives in this panel. When "You're signed out"
+          // opens over it and takes focus, closing the panel would lose the sheet.
+          onFocusOutside={(e) => {
+            if ((e.target as Element).closest("[role=dialog]")) {
+              e.preventDefault();
+            }
+          }}
           className="z-50 max-h-[var(--radix-popover-content-available-height)] w-[360px] overflow-y-auto rounded-lg border border-border-default bg-canvas p-2 shadow-overlay dark:bg-canvas-subtle"
         >
           {children}
