@@ -781,7 +781,9 @@ function FormBody({
   };
 
   const uploadImage: UploadImage = async (file) => {
-    const prepared = await prepareUpload(file, "photo", uploadSettings);
+    const prepared = await prepareUpload(file, "photo", uploadSettings, {
+      imagesOnly: true,
+    });
     if (!prepared.ok) return { ok: false, reason: prepared.reason };
     // Placeholder copy, not yet worded by the designer.
     const failed = {

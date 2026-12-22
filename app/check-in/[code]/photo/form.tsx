@@ -48,10 +48,15 @@ export function PhotoForm({
   const choose = async (file?: File) => {
     if (!file) return;
     setError(undefined);
-    const prepared = await prepareUpload(file, "photo", {
-      ...uploadSettings,
-      photo: { ...uploadSettings.photo, longestSide: LONGEST_SIDE },
-    });
+    const prepared = await prepareUpload(
+      file,
+      "photo",
+      {
+        ...uploadSettings,
+        photo: { ...uploadSettings.photo, longestSide: LONGEST_SIDE },
+      },
+      { imagesOnly: true },
+    );
     if (!prepared.ok) return setError(prepared.reason);
     setPhoto({
       name: file.name,
