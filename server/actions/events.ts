@@ -42,7 +42,7 @@ import {
 } from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
-import { recomputeLinkedCredit } from "../closing.ts";
+import { movedAmounts, recomputeLinkedCredit } from "../closing.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -51,6 +51,7 @@ import {
   calendars,
   credits,
   eventAttendance,
+  eventAttendanceDecisions,
   eventChairCredits,
   eventChairs,
   eventCredits,
@@ -314,13 +315,35 @@ async function prepareParts(
   return { credits, chairIds };
 }
 
-/** Replaces these kinds of credit on every one of the events. */
+/**
+ * Replaces these kinds of credit on every one of the events. The amounts a
+ * closer changed for someone move with their requirement.
+ */
 async function writeCredits(
   tx: Database,
   eventIds: string[],
   credits: Credit[],
   kinds: CreditKind[],
 ) {
+  const decisions = await tx
+    .select({
+      eventId: eventAttendanceDecisions.eventId,
+      memberId: eventAttendanceDecisions.memberId,
+      amounts: eventAttendanceDecisions.amounts,
+    })
+    .from(eventAttendanceDecisions)
+    .where(
+      and(
+        inArray(eventAttendanceDecisions.eventId, eventIds),
+        isNotNull(eventAttendanceDecisions.amounts),
+      ),
+    );
+  const before = decisions.length
+    ? await tx
+        .select()
+        .from(eventCredits)
+        .where(inArray(eventCredits.eventId, eventIds))
+    : [];
   await tx
     .delete(eventCredits)
     .where(
@@ -335,6 +358,23 @@ async function writeCredits(
       .map((c) => ({ ...c, eventId })),
   );
   if (rows.length) await tx.insert(eventCredits).values(rows);
+
+  for (const { eventId, memberId, amounts } of decisions) {
+    const had = before.filter((c) => c.eventId === eventId);
+    const has = [
+      ...had.filter((c) => !kinds.includes(c.kind as CreditKind)),
+      ...rows.filter((c) => c.eventId === eventId),
+    ];
+    await tx
+      .update(eventAttendanceDecisions)
+      .set({ amounts: movedAmounts(amounts!, had, has) })
+      .where(
+        and(
+          eq(eventAttendanceDecisions.eventId, eventId),
+          eq(eventAttendanceDecisions.memberId, memberId),
+        ),
+      );
+  }
 }
 
 /**

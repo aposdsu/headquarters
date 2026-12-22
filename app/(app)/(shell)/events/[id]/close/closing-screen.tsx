@@ -171,6 +171,13 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           decisions: changes.map(({ row, ...part }) => ({
             memberId: row.memberId,
             ...part,
+            ...(part.amounts && {
+              requirements: Object.fromEntries(
+                attending
+                  .filter((c) => part.amounts?.[c.key] !== undefined)
+                  .map((c) => [c.key, c.requirementId]),
+              ),
+            }),
             ...(keepNewer && { seen: row.decision }),
           })),
         }),
