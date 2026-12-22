@@ -563,7 +563,7 @@ test("Confirm a row with an invalid email is not saved, says why, and keeps what
   await click(saveButton(page));
 
   await expect(
-    page.getByText("1 row wasn't saved. Your other changes are still here."),
+    page.getByText("1 row wasn't saved. Everything else was."),
   ).toBeVisible();
   await expect(
     page.getByText(/enter an email address, like name@example\.com/i).first(),
@@ -599,7 +599,7 @@ test("Confirm a row with an email over 254 characters is not saved, says why, an
   await click(saveButton(page));
 
   await expect(
-    page.getByText("1 row wasn't saved. Your other changes are still here."),
+    page.getByText("1 row wasn't saved. Everything else was."),
   ).toBeVisible();
   await expect(
     page.getByText(/enter an email address, like name@example\.com/i).first(),
@@ -609,6 +609,34 @@ test("Confirm a row with an email over 254 characters is not saved, says why, an
   await expect
     .poll(async () => (await memberNow(good.id)).phone)
     .toBe("619-555-0199");
+  expect((await memberNow(bad.id)).email).toBe(bad.email);
+});
+
+test("Confirm when the only changed row can't be saved, the table says so and keeps what was typed", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const bad = await makeMember({ lastName: `Only${t}` });
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  const field = (await cell(page, full(`Only${t}`), "Email")).getByRole(
+    "textbox",
+  );
+  await field.fill("not-an-email");
+  await click(saveButton(page));
+
+  // Nothing else was saved, so it doesn't say that everything else was.
+  await expect(
+    page.getByText("1 row wasn't saved. Your other changes are still here."),
+  ).toBeVisible();
+  await expect(page.getByText(/Everything else was/)).toHaveCount(0);
+  await expect(
+    page.getByText(/enter an email address, like name@example\.com/i).first(),
+  ).toBeVisible();
+  await expect(field).toHaveValue("not-an-email");
+  await shot(page, testInfo, "only-row-not-saved");
   expect((await memberNow(bad.id)).email).toBe(bad.email);
 });
 
