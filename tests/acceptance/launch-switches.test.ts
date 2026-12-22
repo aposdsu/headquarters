@@ -192,6 +192,12 @@ describe("Turning the list into a run's settings", () => {
     }
   }, 300_000);
 
+  it("Confirm the script fails when none is given together with a switch", () => {
+    // "none" means nothing is off, so it only counts on its own.
+    for (const names of ["none,calendar-adding", "calendar-adding,none"])
+      expect(script([names]).code, names).toBe(1);
+  }, 120_000);
+
   it("Confirm the script fails, naming the switch, for a name that isn't on the list", async () => {
     const { off } = launchList();
     const unlisted = (await featureNames()).find((name) => !(name in off))!;
