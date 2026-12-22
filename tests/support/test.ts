@@ -132,8 +132,9 @@ export const test = base.extend({
       testInfo.status === testInfo.expectedStatus &&
       page.url() !== "about:blank"
     ) {
-      // A click just before the end may have started a load check; axe can't
-      // run twice at once on one page.
+      // A click just before the end may have started a load check, or may only
+      // start one now; axe can't run twice at once on one page.
+      inGoto.add(page);
       await Promise.all(loadChecks.get(page) ?? []);
       // Controls the test's scroll left under the fixed top bar aren't a tap problem.
       await page.evaluate(() => window.scrollTo(0, 0));
