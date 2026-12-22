@@ -297,7 +297,7 @@
   function ans(q, a) { return '<div class="row fa-row"><div class="row-meta">' + esc(q) + '</div><div>' + a + '</div></div>'; }
   function answers(fileDeleted, title, file, aside) {
     return U.box({ title: title === false ? null : title || 'Your answers', aside: aside, body: ans('Which term is this transcript for?', 'Spring 2027') + ans('Your student ID', '<span class="tnum">825 123 456</span>') +
-      ans('Transcript', file || (fileDeleted ? '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Deleted Mar 18, after approval</div>' : '<a href="#" data-act="toast:Opens in a new tab.">transcript-spring-2027.pdf</a>')) + ans('Anything the exec board should know?', '<span class="muted">No answer</span>') });
+      ans('Transcript', file || (fileDeleted ? '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Deleted Mar 12, after approval</div>' : '<a href="#" data-act="toast:Opens in a new tab.">transcript-spring-2027.pdf</a>')) + ans('Anything the exec board should know?', '<span class="muted">No answer</span>') });
   }
   S.taskForm = function (ctx, st) {
     st = st || {};
@@ -312,7 +312,8 @@
     if (s === 'todo') body = instr;
     else if (s === 'sent') { body = instr + '<div style="margin-top:16px">' + answers() + '</div>'; act = U.btn('Edit answers', { size: 'lg', full: isD(ctx), go: 'form-answer' }); }
     else if (s === 'sentback') body = U.flash('danger', '<b>Sent back by Priya Raman:</b> The transcript is from last term.') + '<div style="margin-top:16px">' + answers() + '</div>';
-    else if (s === 'approved') body = answers(true);
+    // st.late: approved while the member was changing them, so the changes were never sent.
+    else if (s === 'approved') body = (st.late ? U.flash('info', 'Your changes weren’t sent.', 'Your answers were approved first. If they’re wrong, ask an officer to reopen them.') + '<div style="margin-top:16px">' : '<div>') + answers(true) + '</div>';
     // The task closed while the member was still typing: nothing was sent, and what they typed is all here to read or copy.
     else if (st.unsent) body = U.flash('attention', 'This task closed before your answers were sent.', 'Ask an officer if you can still send them.') + '<div style="margin-top:16px">' +
       answers(false, 'What you typed', '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Not sent</div>', U.btn('Copy', { icon: 'copy', size: 'sm', act: 'toast:Copied.' })) + '</div><p class="t-small muted" style="margin-top:8px">Only you can see this, on this device, until you sign out.</p>';
