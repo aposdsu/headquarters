@@ -20,6 +20,7 @@ import {
   requirements,
 } from "../../server/db/schema.ts";
 import { cancelEvent, signUpForEvent } from "../../server/actions/events.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { fromWallClock } from "../../server/events.ts";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -2300,6 +2301,184 @@ test("Confirm in a short desktop window a Month day with three events keeps them
     });
     expect(scrolls, "the weeks scroll inside the box").toBeGreaterThan(0);
     await shot(page, testInfo, "short-window-month");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/**
+ * Where the box holding Month's weeks sits and how far it is scrolled; `more`
+ * is how much doesn't fit in it, 0 when every week does.
+ */
+const weeksBox = (page: Page) =>
+  page
+    .getByRole("grid")
+    .getByRole("gridcell")
+    .first()
+    .evaluate((cell) => {
+      for (let at = cell.parentElement; at; at = at.parentElement) {
+        const { overflowY } = getComputedStyle(at);
+        if (overflowY === "auto" || overflowY === "scroll") {
+          const box = at.getBoundingClientRect();
+          return {
+            at: at.scrollTop,
+            more: at.scrollHeight - at.clientHeight,
+            top: box.top,
+            bottom: box.bottom,
+          };
+        }
+        if (at.getAttribute("role") === "grid") break;
+      }
+      return { at: 0, more: 0, top: 0, bottom: 0 };
+    });
+
+/** Waits until the page answers clicks and keys, so what it does on load is done. */
+async function ready(page: Page) {
+  await expect
+    .poll(
+      () =>
+        filterButton(page).evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated" },
+    )
+    .toBe(true);
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+}
+
+// A desktop window so short that only a week or two of the month fit.
+const SHORT = { width: 1280, height: 400 };
+
+test("Confirm in a short window Month opens with today's week in view", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Desktop rules");
+  const { context, page } = await asNewMember(browser, "ThisWeek");
+  try {
+    await page.setViewportSize(SHORT);
+    // No date: the current month. The server's clock can't be set from here,
+    // so this holds whichever day it runs on.
+    await page.goto("/events?view=month");
+    await ready(page);
+    const today = chapterToday("America/Los_Angeles");
+    const cell = page
+      .getByRole("grid")
+      .getByRole("gridcell")
+      .filter({
+        hasText: `${dayLabel(today.slice(0, 7), Number(today.slice(8)))}, `,
+      });
+    await expect
+      .poll(async () => (await weeksBox(page)).more, {
+        message: "the weeks don't all fit",
+      })
+      .toBeGreaterThan(0);
+    await expect(async () => {
+      const box = await weeksBox(page);
+      const day = await boxOf(cell);
+      expect(day.top, "today starts in view").toBeGreaterThanOrEqual(
+        box.top - 1,
+      );
+      expect(
+        day.top + Math.min(day.bottom - day.top, box.bottom - box.top),
+        "as much of today as the box holds is in view",
+      ).toBeLessThanOrEqual(box.bottom + 1);
+    }).toPass({ timeout: 15_000 });
+    await shot(page, testInfo, "short-month-today");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a short window a month without today opens at its first week, and opening and closing an event leaves the scroll where it was", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Desktop rules");
+  const event = await makeCalendarEvent({
+    starts: `${testMonth()}-24T14:00`,
+    ends: `${testMonth()}-24T16:00`,
+  });
+  const { context, page } = await asNewMember(browser, "FirstWeek");
+  try {
+    await page.setViewportSize(SHORT);
+    await open(page, "month");
+    await ready(page);
+    const start = await weeksBox(page);
+    expect(start.more, "the weeks don't all fit").toBeGreaterThan(0);
+    expect(start.at, "scrolled to the first week").toBe(0);
+
+    const entry = page
+      .getByRole("grid")
+      .getByRole("button", { name: new RegExp(event.title) });
+    await entry.scrollIntoViewIfNeeded();
+    const scrolled = (await weeksBox(page)).at;
+    expect(scrolled).toBeGreaterThan(0);
+    await clickReady(entry);
+    const popover = page.getByRole("dialog", {
+      name: new RegExp(event.title),
+    });
+    await expect(popover).toBeVisible();
+    expect((await weeksBox(page)).at, "with the event open").toBe(scrolled);
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await ready(page);
+    expect((await weeksBox(page)).at, "with the event closed").toBe(scrolled);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/** Whether the focused element is in Month's grid, and whether it is a box around its days. */
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    return {
+      inGrid: !!at?.closest('[role="grid"]'),
+      holdsDays:
+        !!at && at !== document.body && !!at.querySelector('[role="gridcell"]'),
+    };
+  });
+
+test("Confirm Month's weeks can be reached with Tab and scrolled with the arrow keys while they scroll, and add no Tab stop while they all fit", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Desktop rules");
+  // An empty month, so nothing in the grid takes the focus but the grid's own.
+  const { context, page } = await asNewMember(browser, "Keys");
+  try {
+    await page.setViewportSize(SHORT);
+    await open(page, "month");
+    await ready(page);
+    expect((await weeksBox(page)).more).toBeGreaterThan(0);
+    await filterButton(page).focus();
+    for (let i = 0; i < 6 && !(await focused(page)).inGrid; i++) {
+      await page.keyboard.press("Tab");
+    }
+    expect((await focused(page)).inGrid, "Tab reaches the weeks").toBe(true);
+    await page.keyboard.press("ArrowDown");
+    await expect
+      .poll(async () => (await weeksBox(page)).at, {
+        message: "the arrow key scrolls the weeks",
+      })
+      .toBeGreaterThan(0);
+
+    // Tall enough for every week.
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    await open(page, "month");
+    await ready(page);
+    await expect.poll(async () => (await weeksBox(page)).more).toBe(0);
+    await filterButton(page).focus();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      expect(
+        (await focused(page)).holdsDays,
+        "Tab stops on the box of weeks",
+      ).toBe(false);
+    }
   } finally {
     await closeContext(context);
   }
