@@ -886,6 +886,69 @@ test("Confirm an image's description and caption stay the words typed, in the ed
   await shot(page, testInfo, "image-words-post");
 });
 
+// Why a picked file can't be an image in a post.
+const NOT_AN_IMAGE = {
+  other: "HQ can't use this kind of file. Choose a PNG or JPG.",
+  video: "HQ can't use videos. Choose a PNG or JPG.",
+};
+
+const PNG_PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+test("Confirm a PDF, a video or a broken image picked as a post's image is refused at once, with no box for its description, nothing uploaded and the text and cursor as they were, while a PNG opens the box", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  await clickReady(postField(page));
+  await postField(page).pressSequentially("Before after");
+  // The cursor goes between the two words.
+  for (let i = 0; i < "after".length; i++) {
+    await page.keyboard.press("ArrowLeft");
+  }
+  const pick = async (name: string, mimeType: string, buffer: Buffer) => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      clickReady(
+        page
+          .getByRole("toolbar", { name: "Post formatting" })
+          .getByRole("button", { name: "Image", exact: true }),
+      ),
+    ]);
+    await chooser.setFiles({ name, mimeType, buffer });
+  };
+  const box = page.getByRole("textbox", { name: /^Image description/ });
+
+  await pick("flyer.pdf", "application/pdf", Buffer.from("%PDF-1.4"));
+  await expect(page.getByText(NOT_AN_IMAGE.other).first()).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await shot(page, testInfo, "post-image-refused");
+
+  await pick("clip.mp4", "video/mp4", Buffer.from("Not a picture."));
+  await expect(page.getByText(NOT_AN_IMAGE.video).first()).toBeVisible();
+  await expect(box).toHaveCount(0);
+
+  // Named and typed as a picture, but the browser can't open it. An error
+  // toast stays until it's dismissed, so this is a second one in the PDF's words.
+  await pick("broken.jpg", "image/jpeg", Buffer.from("Not a picture."));
+  await expect(page.getByText(NOT_AN_IMAGE.other)).toHaveCount(2);
+  await expect(box).toHaveCount(0);
+
+  await page.keyboard.type("new ");
+  await expect(postField(page)).toHaveText("Before new after");
+  await expect(postField(page).locator("img")).toHaveCount(0);
+  const { rows } = await getDb().$client.query(
+    "select id from stored_files where uploaded_by = $1",
+    [writer.id],
+  );
+  expect(rows).toEqual([]);
+
+  await pick("dot.png", "image/png", Buffer.from(PNG_PIXEL, "base64"));
+  await expect(box).toBeVisible();
+});
+
 /** The next save the server takes that carries these words. */
 const takenSave = (page: Page, words: string) =>
   page.waitForResponse(
@@ -1571,8 +1634,9 @@ test.describe("leaving the editor while its last save is still on the way", () =
     // Next keeps only a few left pages, so open several more.
     for (const [link, address] of [
       ["Home", /:\d+\/$/],
-      // Events adds the view and date it shows to its address.
-      ["Events", /\/events(\?.*)?$/],
+      // Events adds the view and date it shows to its address, and a link
+      // pressed before that lands is undone by it, so wait for both.
+      ["Events", /\/events\?view=\w+&date=[\d-]+(&.*)?$/],
       ["Announcements", /\/announcements$/],
       ["Shared files", /\/files$/],
       ["Leaderboards", /\/leaderboards$/],

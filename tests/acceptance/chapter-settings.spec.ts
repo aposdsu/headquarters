@@ -153,6 +153,49 @@ test("Confirm General shows the name, time zone, logo and chapter color fields, 
   await shot(page, testInfo, "settings-general");
 });
 
+test("Confirm the color picker shows a focus ring around its swatch when the keyboard is on it, and none before", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(GENERAL);
+  const picker = page.getByLabel("Open the color picker");
+  // The input itself can't be seen; the swatch beside it is what's on screen.
+  const swatch = picker.locator("xpath=following-sibling::*[@aria-hidden]");
+  const outline = () =>
+    swatch.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        style: style.outlineStyle,
+        width: style.outlineWidth,
+        offset: style.outlineOffset,
+        color: style.outlineColor,
+      };
+    });
+  const ringColor = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("span"));
+    probe.style.color = "var(--focus-ring)";
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  });
+  await expect(swatch).toBeVisible();
+  expect((await outline()).style).toBe("none");
+
+  // Back from the hex field, the next field along.
+  await page.getByLabel("Chapter color").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(picker).toBeFocused();
+  await expect
+    .poll(outline)
+    .toEqual({ style: "solid", width: "2px", offset: "2px", color: ringColor });
+  await shot(page, testInfo, "color-picker-focus");
+
+  await page.keyboard.press("Tab");
+  await expect(picker).not.toBeFocused();
+  await expect.poll(async () => (await outline()).style).toBe("none");
+});
+
 test("Confirm General refuses an empty name, a name over 24 characters and a wrong color, and saves nothing", async ({
   context,
   page,

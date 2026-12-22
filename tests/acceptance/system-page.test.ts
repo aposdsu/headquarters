@@ -497,8 +497,9 @@ describe("System page: who can see it", () => {
 //   needsLook kinds, in the boxes' order: compute-runs-out | database-unreadable,
 //     emails-run-out | emails-unreadable, jobs-run-out | jobs-unreadable,
 //     storage-near-limit | storage-unreadable,
-//     sending-disconnected, calendar-disconnected, files-disconnected |
-//     google-unreadable,
+//     sending-disconnected, calendar-disconnected, files-disconnected, each
+//     "...-wrong-account" instead when connected as another address than the
+//     chapter set | google-unreadable,
 //     backup-overdue
 // Already at a limit, runsOutAt is the moment of reading.
 // server/system-page.ts also exports storageFigures(usedBytes), the storage
@@ -769,6 +770,38 @@ describe("System page: the files account", () => {
       calendarChanges: 0,
       oldestAt: null,
     });
+  });
+});
+
+describe("System page: an account connected as the wrong one", () => {
+  /** The address each account must be signed in as. */
+  const setAddresses = (w: World, addressOf: (account: string) => string) =>
+    w.db.insert(w.s.chapterSettings).values(
+      ["sending", "calendar", "files"].map((account) => ({
+        name: `${account}Email`,
+        value: addressOf(account),
+      })),
+    );
+
+  it("Confirm each account connected as another address than the chapter set is listed as needing a look, in the accounts' order", async () => {
+    const w = await quiet();
+    await setAddresses(w, (account) => `${account}-chapter@example.test`);
+    for (const account of ["sending", "calendar", "files"] as const)
+      await connect(w, account, null);
+    const page = await readAll(w);
+    expect(page.needsLook).toEqual([
+      { kind: "sending-wrong-account" },
+      { kind: "calendar-wrong-account" },
+      { kind: "files-wrong-account" },
+    ]);
+  });
+
+  it("Confirm accounts connected as the addresses the chapter set, whatever their capitals, need no look", async () => {
+    const w = await quiet();
+    await setAddresses(w, (account) => `${account.toUpperCase()}@example.test`);
+    for (const account of ["sending", "calendar", "files"] as const)
+      await connect(w, account, null);
+    expect((await readAll(w)).needsLook).toEqual([]);
   });
 });
 

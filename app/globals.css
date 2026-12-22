@@ -528,6 +528,15 @@ body {
   content: "" / ", ";
 }
 
+@layer base {
+  /* A box that scrolls sideways holds everything in it. Hidden labels are
+     absolutely placed, so without this one in a far column widens the page.
+     A variant, such as `md:overflow-x-auto`, needs its own `relative`. */
+  .overflow-x-auto {
+    position: relative;
+  }
+}
+
 /* Hidden until the animation ends, so `animate-[appear_10s_step-end]` shows
    an element after 10 seconds. A loading screen can't use a timer, since its
    scripts don't run until the page has arrived. */

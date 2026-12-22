@@ -26,6 +26,7 @@ import {
   useOwnClientAddress,
   type Member,
 } from "./signed-out-helpers";
+import { driveFile, enterLink, openAddLink } from "./shared-files-helpers";
 import {
   makeFormTask,
   makeOfficer,
@@ -38,9 +39,10 @@ import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 // signed out", signing in brings them back with what they typed, and they save
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
-// Change password (passwords), and the typed-code page at /check-in. A task's
-// form with a file question covers an upload, which doesn't save the form, and
-// a chosen file, which comes back with what was typed.
+// Change password (passwords), the Add file dialog (fields that only show once a
+// link has been checked), and the typed-code page at /check-in. A task's form
+// with a file question covers an upload, which doesn't save the form, and a
+// chosen file, which comes back with what was typed.
 //
 // A file a button makes that is refused for the same reason opens the same
 // window in other words, since nothing typed is waiting to be saved. Checked on
@@ -671,4 +673,96 @@ test("Confirm after a refused download and Not now, a refused Copy emails says n
 
   await click(copy);
   await expectSignedOut(page, COPY_REFUSED_TEXT);
+});
+
+// ---- Add file: a dialog whose fields come with the link's check ----------------
+
+/**
+ * Names a checked link in Add file, is signed out pressing "Add file", and signs
+ * in again, which lands on Manage shared files with the dialog closed.
+ */
+async function signedOutNamingLink(context: BrowserContext, page: Page) {
+  const member = await makeMember("manage-shared-files");
+  const file = await driveFile({ name: `Rush plan ${tag()}`, anyone: true });
+  const typed = `Kept name ${tag()}`;
+  const dialog = page.getByRole("dialog", { name: "Add file" });
+  const fields = {
+    dialog,
+    link: dialog.getByRole("textbox", { name: "Link" }),
+    name: dialog.getByRole("textbox", { name: "Name in HQ" }),
+    add: dialog.getByRole("button", { name: "Add file", exact: true }),
+  };
+  await startSession(context, member);
+  await openAddLink(page);
+  await enterLink(dialog, file.link);
+  await expect(fields.name).toHaveValue(file.name);
+  await fields.name.fill(typed);
+  await COOKIE_GONE.end(context, member);
+
+  await click(fields.add);
+  await expectSignedOut(page);
+  await goToSignIn(page);
+  await expectStored(page, file.link, typed);
+  await fillSignIn(page, member);
+  await expect(page).toHaveURL((url) => url.pathname === "/files/manage");
+  return { file, typed, ...fields };
+}
+
+test("Confirm a link and name typed in Add file come back after signing in again, are still there after a reload, and go once the file is added", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { file, typed, dialog, link, name, add } = await signedOutNamingLink(
+    context,
+    page,
+  );
+
+  // The dialog is closed after signing in; opening it again brings both back.
+  const reopen = async () => {
+    await click(page.getByRole("button", { name: "Add file", exact: true }));
+    await expect(
+      dialog.getByRole("radio", { name: "Link", exact: true }),
+    ).toBeChecked();
+    await expect(link).toHaveValue(file.link);
+    // Leaving the link field checks it, which is what shows the name.
+    await link.focus();
+    await link.blur();
+    await expect(dialog.getByText("Anyone can open it")).toBeVisible();
+    await expect(name).toHaveValue(typed);
+  };
+  await reopen();
+  await shot(page, testInfo, "add-file-restored");
+
+  // Nothing is saved yet, so the copy is still needed.
+  await page.reload();
+  await reopen();
+
+  await click(add);
+  await expect(
+    page.getByText(`Added ${typed}. Members were notified.`),
+  ).toBeVisible();
+  await expectNotStored(page, file.link, typed);
+});
+
+test("Confirm a different link put in place of the restored one in Add file shows its own title, not the name typed for the old one", async ({
+  context,
+  page,
+}) => {
+  const { file, typed, dialog, link, name, add } = await signedOutNamingLink(
+    context,
+    page,
+  );
+  const other = await driveFile({ name: `Budget ${tag()}`, anyone: true });
+  await click(page.getByRole("button", { name: "Add file", exact: true }));
+  await expect(link).toHaveValue(file.link);
+
+  await enterLink(dialog, other.link);
+  await expect(dialog.getByText("Anyone can open it")).toBeVisible();
+  await expect(name).toHaveValue(other.name);
+  // What's added is what the dialog still holds by then.
+  await click(add);
+  await expect(
+    page.getByText(`Added ${other.name}. Members were notified.`),
+  ).toBeVisible();
+  await expect(page.getByText(typed)).toHaveCount(0);
 });

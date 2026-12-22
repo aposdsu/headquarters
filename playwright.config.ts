@@ -127,6 +127,11 @@ export default defineConfig({
   testDir: "tests/acceptance",
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
+  // Two on CI's four-core runners, which also run the apps, the database and
+  // the browsers. Three is a quarter faster on the heaviest specs, but it needs
+  // a full run with no tests getting in each other's way first. Four was no
+  // faster and timed a test out. Playwright's own default elsewhere.
+  workers: ci ? 2 : undefined,
   forbidOnly: ci,
   // No retries on a pull request: a test that only passes on a second try is
   // broken, and it shows there. The merge queue retries once, so a flaky test

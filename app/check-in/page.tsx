@@ -11,15 +11,21 @@ import { TypedCode } from "./typed";
 // the code is typed.
 
 export const metadata: Metadata = {
-  title: "Check in",
   robots: { index: false },
 };
 
 export const instant = false;
 
+// The title is on the page, not in its metadata: Next.js keeps a page's metadata
+// when it turns out not to exist, next to the not-found page's own title.
 export default async function TypedCodePage() {
   await requireFeature("check-in");
   if (!(await getRequestActor())) redirect("/?next=%2Fcheck-in");
   const { timeZone } = await getChapterSettings(getDb());
-  return <TypedCode timeZone={timeZone} />;
+  return (
+    <>
+      <title>Check in</title>
+      <TypedCode timeZone={timeZone} />
+    </>
+  );
 }

@@ -3,6 +3,7 @@
 import { Camera, CircleAlert, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { uploadDetail } from "@/lib/file-detail";
@@ -47,10 +48,15 @@ export function PhotoForm({
   const choose = async (file?: File) => {
     if (!file) return;
     setError(undefined);
-    const prepared = await prepareUpload(file, "photo", {
-      ...uploadSettings,
-      photo: { ...uploadSettings.photo, longestSide: LONGEST_SIDE },
-    });
+    const prepared = await prepareUpload(
+      file,
+      "photo",
+      {
+        ...uploadSettings,
+        photo: { ...uploadSettings.photo, longestSide: LONGEST_SIDE },
+      },
+      { imagesOnly: true },
+    );
     if (!prepared.ok) return setError(prepared.reason);
     setPhoto({
       name: file.name,
@@ -104,6 +110,10 @@ export function PhotoForm({
   if (result) return <ScanResult result={result} eventId={eventId} />;
   return (
     <AuthScreen heading="Check in with a photo">
+      <NeedsJavaScriptNote>
+        Sending a photo needs JavaScript. Turn it on in your browser to check in
+        with one.
+      </NeedsJavaScriptNote>
       <p className="mt-4 text-center">
         Take a photo that shows you&apos;re there, like the place or the group.
         The organiser reviews it, and it&apos;s deleted when the event closes.
@@ -114,8 +124,7 @@ export function PhotoForm({
         accept="image/*"
         capture="environment"
         aria-label="Photo"
-        className="sr-only"
-        tabIndex={-1}
+        className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";

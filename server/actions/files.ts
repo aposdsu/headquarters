@@ -10,6 +10,7 @@ import { can, loadAccess } from "../permissions/check.ts";
 import { objectSize, signDownload, signUpload } from "../storage/client.ts";
 import {
   getUploadSettings,
+  isImageOnly,
   removeStoredFile,
   STORED_FILE_KINDS,
 } from "../storage/files.ts";
@@ -95,8 +96,13 @@ function uploadLink(
   return async (db, actor, raw) => {
     const parsed = actor && schema.safeParse(raw);
     if (parsed?.success) {
-      const { contentType, size } = parsed.data;
-      const reason = refusal(contentType, size, await getUploadSettings(db));
+      const { kind, contentType, size } = parsed.data;
+      const reason = refusal(
+        contentType,
+        size,
+        await getUploadSettings(db),
+        isImageOnly(kind),
+      );
       if (reason) {
         return {
           ok: false,

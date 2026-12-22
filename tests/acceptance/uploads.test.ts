@@ -256,6 +256,64 @@ describe("Files HQ refuses to take", () => {
   });
 });
 
+describe("Fields that take only an image", () => {
+  // Placeholder words, not yet worded by the designer.
+  const WRONG_KIND = "HQ can't use this kind of file. Choose a PNG or JPG.";
+
+  it.each([
+    "announcement-image",
+    "description-image",
+    "blog-image",
+    "check-in-photo",
+    "profile-photo",
+    "store-photo",
+    "logo",
+    "file-thumbnail",
+  ])(
+    "Confirm HQ refuses to sign a link for a PDF as %s, and records nothing",
+    async (kind) => {
+      const w = await world();
+      const me = await w.admin();
+
+      const r = await w.request(
+        { memberId: me.id },
+        { kind, contentType: "application/pdf" },
+      );
+
+      expect(r).toEqual({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { size: [WRONG_KIND] },
+      });
+      expect(await w.files()).toEqual([]);
+    },
+  );
+
+  it("Confirm event files and task uploads still take a PDF", async () => {
+    const w = await world();
+    const me = await w.admin();
+    const actor = { memberId: me.id };
+    const pdf = { contentType: "application/pdf" };
+
+    const eventFile = await w.request(actor, {
+      ...pdf,
+      kind: "event-file",
+      belongsToType: "event",
+    });
+    const taskUpload = await w.actions.requestTaskUpload(w.db, actor, {
+      ...pdf,
+      kind: "task-upload",
+      size: 1000,
+      belongsToType: "task-submission",
+      belongsToId: `${w.announcementId}:${me.id}`,
+    });
+
+    expect(eventFile.ok).toBe(true);
+    expect(taskUpload.ok).toBe(true);
+    expect(await w.files()).toHaveLength(2);
+  });
+});
+
 describe("One-hour download link", () => {
   it("Confirm a stored private file opens through a link that stops working after an hour", async () => {
     const w = await world();
