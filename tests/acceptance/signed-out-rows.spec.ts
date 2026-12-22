@@ -17,7 +17,7 @@ import { expect, test } from "../support/test";
 import { execMemberId } from "./events-helpers";
 import { cleanUpFields, makeField } from "./profile-fields-helpers";
 import { THIS_TERM } from "./roster-helpers";
-import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   ENDED_ON_SERVER,
   makeMember,
@@ -359,17 +359,17 @@ test("Confirm options added to a choice field are still there after signing in, 
 // ---- The Add guests dialog ---------------------------------------------------
 
 async function openAddGuests(page: Page) {
-  const direct = control(page, "Add guests").filter({ visible: true });
-  if (isPhone(page)) {
-    await click(
-      page
-        .getByRole("button", { name: "More actions" })
-        .filter({ visible: true })
-        .first(),
-    );
-    await click(page.getByRole("menuitem", { name: "Add guests" }));
+  const direct = control(page, "Add guests").filter({ visible: true }).first();
+  const more = page
+    .getByRole("button", { name: "More actions" })
+    .filter({ visible: true })
+    .first();
+  await expect(direct.or(more).first()).toBeVisible();
+  if (await direct.isVisible()) {
+    await click(direct);
   } else {
-    await click(direct.first());
+    await click(more);
+    await click(page.getByRole("menuitem", { name: "Add guests" }));
   }
   const dialog = page.getByRole("dialog", { name: "Add guests" });
   await expect(dialog).toBeVisible();
@@ -380,7 +380,7 @@ test("Confirm guests listed in Add guests are still listed after signing in, and
   context,
   page,
 }) => {
-  const member = await makeMember("edit-all-calendars");
+  const member = await makeMember();
   const requirement = await makeRequirementWithParts();
   const made = await createEvent(
     getDb(),
@@ -390,6 +390,8 @@ test("Confirm guests listed in Add guests are still listed after signing in, and
       starts: "2030-03-02T14:00",
       ends: "2030-03-02T16:00",
       attendCredit: [{ requirementId: requirement, credit: "1h" }],
+      // Only an event's organiser and chairs are offered Add guests.
+      organiserId: member.id,
     },
   );
   if (!made.ok) throw new Error(JSON.stringify(made));
