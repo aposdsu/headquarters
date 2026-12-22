@@ -168,7 +168,7 @@
       U.field({ label: 'Help text', opt: true, inp: { value: q.type === 'File upload' ? 'A PDF or a clear photo of the whole page.' : '' } }) +
       U.field({ label: 'Type', inp: { value: q.type, select: true } });
     if (opts) body += '<div class="field"><div class="f-label">Options</div>' + opts.map(function (x, i) { return opt(x, o.branch ? (i === 0 ? 'Next section' : 'Section 3: Spring paperwork') : null); }).join('') + '<div class="fe-addb">' + U.btn('Add option', { icon: 'plus', size: bsz(ctx), act: o.key != null ? 'rs:form-editor:more' + o.key + ':' + ((o.more || 0) + 1) : null }) + '</div></div>';
-    if (q.type === 'File upload') body += '<p class="t-small muted" style="margin-top:12px">Members can upload one image or PDF up to 10 MB. Only they and the people who approve this task can see it.</p>';
+    if (q.type === 'File upload') body += '<p class="t-small muted" style="margin-top:12px">Members can upload one image or PDF up to 10 MB. Only they and officers who approve forms can see it.</p>';
     body += '<div class="set-div"></div>' + U.switchRow('Required', q.req) + (q.opts && o.sections ? U.switchRow('Go to a section based on the answer', !!o.branch) : '');
     // Move up and Move down move the open question; More has Duplicate and Delete (Forms for tasks › An open question).
     var k = o.key, mv = function (dir) { return o[dir] || null; }, mopen = o.menu;
@@ -250,8 +250,8 @@
     var fieldOf = function (q) {
       var hint = q.type === 'File upload' ? 'A PDF or a clear photo of the whole page.' : null;
       if (q.type === 'Multiple choice' || q.type === 'Checkboxes') return '<div class="field"><div class="f-label"><span>' + esc(q.t) + '</span>' + (q.req ? '' : '<span class="opt">Optional</span>') + '</div><div class="radios">' + (q.opts || []).map(function (o) { return q.type === 'Checkboxes' ? U.check(false, o) : U.radio(false, o); }).join('') + '</div></div>';
-      if (q.type === 'Paragraph') return U.field({ label: q.t, opt: !q.req, input: '<div class="ta"><span class="ph-text">Type here</span></div>' });
-      if (q.type === 'File upload') return U.field({ label: q.t, opt: !q.req, hint: hint, input: isP(ctx) ? '<div class="btn-row fa-up">' + U.btn('Take a photo', { icon: 'camera', size: 'lg', disabled: true }) + U.btn('Choose file', { icon: 'upload', size: 'lg', disabled: true }) + '</div>' : '<div class="drop" style="opacity:.5" aria-disabled="true">' + I('upload', 24) + '<div class="lead">Drag a file here or choose a file</div><div class="t-small">An image or a PDF up to 10 MB.</div></div>' }) + '<p class="t-small muted" style="margin-top:8px">Uploading is off in the preview.</p>';
+      if (q.type === 'Paragraph') return U.field({ label: q.t, opt: !q.req, input: '<div class="ta"></div>' });
+      if (q.type === 'File upload') return U.field({ label: q.t, opt: !q.req, hint: hint, input: isP(ctx) ? '<div class="btn-row fa-up">' + U.btn('Take a photo', { icon: 'camera', size: 'lg', disabled: true }) + U.btn('Choose file', { icon: 'upload', size: 'lg', disabled: true }) + '</div>' : '<div class="drop" style="opacity:.5" aria-disabled="true">' + I('upload', 24) + '<div class="lead">Drag a file here or choose a file</div><div class="t-small">An image or a PDF up to 10 MB.</div></div>' }) + '<p class="t-small muted" style="margin:8px 0 16px">Uploading is off in the preview.</p>';
       return U.field({ label: q.t, opt: !q.req, inp: { ph: '' } });
     };
     var size = isD(ctx) ? 'md' : 'lg', close = U.btn('Close', { size: size, act: 'close-overlay' }), body, foot;
@@ -279,15 +279,15 @@
     } else if (sec === 2) {
       // Phones: Take a photo (opens the camera) and Choose file, sharing the width. Tablet and desktop: the drop area.
       var up = !isP(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag a file here or <a href="#" data-act="rs:form-answer:file:true">choose a file</a></div><div class="t-small">An image or a PDF up to 10 MB.</div></div>' : '<div class="btn-row fa-up">' + U.btn('Take a photo', { icon: 'camera', size: 'lg', act: 'rs:form-answer:file:true' }) + U.btn('Choose file', { icon: 'upload', size: 'lg', act: 'rs:form-answer:file:true' }) + '</div>';
-      body = '<div class="field"><div class="f-label">Transcript</div><div class="f-hint">A PDF or a clear photo of the whole page. Only you and the people who approve this task can see it, and it’s deleted once it’s approved.</div>' + (st.file ? U.box({ body: U.fileRow({ name: 'transcript-spring-2027.pdf', meta: 'PDF · 412 KB', icon: 'file-text', one: true }) }) : up) + '</div>';
+      body = '<div class="field"><div class="f-label">Transcript</div><div class="f-hint">A PDF or a clear photo of the whole page. Only you and officers who approve forms can see it, and it’s deleted once it’s approved.</div>' + (st.file ? U.box({ body: U.fileRow({ name: 'transcript-spring-2027.pdf', meta: 'PDF · 412 KB', icon: 'file-text', one: true }) }) : up) + '</div>';
     } else {
-      body = U.field({ label: 'Anything the exec board should know?', opt: true, input: '<div class="ta"><span class="ph-text">Type here</span></div>' });
+      body = U.field({ label: 'Anything the exec board should know?', opt: true, input: '<div class="ta"></div>' });
     }
     var next = sec < 3 ? 'Next: ' + titles[sec + 1] : 'Send answers';
     var green = function (size, cls) { return U.btn(next, { v: 'primary', size: size, cls: cls, act: sec < 3 ? 'rs:form-answer:section:' + (sec + 1) : 'toast:Sent.' }); };
     var back = sec > 1 ? function (size) { return U.btn('Back', { size: size, act: 'rs:form-answer:section:' + (sec - 1) }); } : function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'task-form' }); };
     var b = bar2(ctx, green, back);
-    var flash = st.errors ? U.flash('danger', 'Answer 2 questions before sending.', null, { extra: '<ul class="t-small"><li><a href="#">Which term is this transcript for?</a></li><li><a href="#">Your student ID</a></li></ul>' }) + '<div class="set-gap"></div>' : '';
+    var flash = st.errors ? U.flash('danger', sec < 3 ? 'Answer 2 questions to go on.' : 'Answer 2 questions before sending.', null, { extra: '<ul class="t-small"><li><a href="#">Which term is this transcript for?</a></li><li><a href="#">Your student ID</a></li></ul>' }) + '<div class="set-gap"></div>' : '';
     var page = U.steps(sec, 3).replace('Step ' + sec + ' of 3', 'Section ' + sec + ' of 3') + '<h1 class="t-page" style="margin-bottom:' + (st.kept ? 4 : 16) + 'px">' + titles[sec] + '</h1>' + (st.kept ? '<p class="t-small muted" style="margin-bottom:16px">Your answers from Sat, Mar 13 are still here.</p>' : '') + flash + body + b.foot;
     return { nav: 'tasks', back: 'Spring transcript', width: 'form', body: '<div class="form">' + page + '</div>', actionBar: b.actionBar };
   };
@@ -302,8 +302,8 @@
   S.taskForm = function (ctx, st) {
     st = st || {};
     var s = st.state || 'todo';
-    var lbl = { todo: U.lbl('attention', 'Due soon'), sent: U.lbl('attention', 'Waiting for approval'), sentback: U.lbl('danger', 'Sent back'), approved: U.lbl('success', 'Approved'), closed: U.lbl('done', 'Closed') }[s];
-    var top = head(ctx, 'Spring transcript', 'Due Fri, May 14 · From Priya Raman, VP Membership') + '<div class="labels" style="margin:-8px 0 16px">' + lbl + '</div>';
+    var lbl = { todo: '', sent: U.lbl('attention', 'Waiting for approval'), sentback: U.lbl('danger', 'Sent back'), approved: U.lbl('success', 'Approved'), closed: U.lbl('done', 'Closed') }[s];
+    var top = head(ctx, 'Spring transcript', 'Due Fri, May 14 · From Priya Raman, VP Service') + '<div class="labels" style="margin:-8px 0 16px">' + lbl + '</div>';
     var instr = '<p class="measure">Upload your spring transcript once grades are out, and tell us which term it’s for.</p>';
     // The detail page pattern, as A task: desktop puts the action in the 296px right column; phones and tablets keep one column
     // with the green button in the sticky action bar.
@@ -318,8 +318,12 @@
     else if (st.unsent) body = U.flash('attention', 'This task closed before your answers were sent.', 'Ask an officer if you can still send them.') + '<div style="margin-top:16px">' +
       answers(false, 'What you typed', '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Not sent</div>', U.btn('Copy', { icon: 'copy', size: 'sm', act: 'toast:Copied.' })) + '</div><p class="t-small muted" style="margin-top:8px">Only you can see this, on this device, until you sign out.</p>';
     else body = answers() + '<p class="t-small muted" style="margin-top:8px">This task closed on Fri, May 14, so the answers can’t change.</p>';
+    // st.officer: someone who manages the task also has Who's done, Edit task and Edit form.
+    var offB = function (v, full) { return !st.officer ? '' : [['Who’s done', 'users', 'task-members'], ['Edit task', 'pencil', 'task-edit'], ['Edit form', 'file-text', 'form-editor']].map(function (x) { return U.btn(x[0], { v: v, icon: x[1], size: bsz(ctx), go: x[2], full: full }); }).join(''); };
+    if (st.officer && ctx.size === 'tablet') return { nav: 'tasks', back: 'Requirements', body: '<div class="detail"><div>' + top + body + '</div><div class="side"><div class="side-btns">' + offB('invisible', true) + '</div></div></div>', actionBar: green ? U.btn(green, { v: 'primary', size: 'bar', cls: 'grow', go: 'form-answer' }) : null, toast: st.toast };
+    if (st.officer && isP(ctx)) top += '<div class="btn-row" style="margin-bottom:16px">' + offB() + '</div>';
     if (isD(ctx)) {
-      var side = green ? U.btn(green, { v: 'primary', size: 'lg', full: true, go: 'form-answer' }) : act;
+      var side = (green ? U.btn(green, { v: 'primary', size: 'lg', full: true, go: 'form-answer' }) : act) + offB('invisible', true);
       return { nav: 'tasks', back: 'Requirements', body: side ? '<div class="detail"><div>' + top + body + '</div><div class="side">' + side + '</div></div>' : top + body, toast: st.toast };
     }
     return { nav: 'tasks', back: 'Requirements', width: 'form', body: top + body + (act ? '<div style="margin-top:16px">' + act + '</div>' : ''), actionBar: green ? U.btn(green, { v: 'primary', size: 'bar', cls: 'grow', go: 'form-answer' }) : null, toast: st.toast };
@@ -332,7 +336,7 @@
     var m = D.member('jl') || people(2)[1];
     var fileH = '<div class="fa-file"><span class="thumb">' + I('file-text', 16) + '</span><div class="row-main"><div class="fn"><a href="#" data-act="toast:Opens in a new tab.">transcript-spring-2027.pdf</a></div><div class="row-meta">PDF · 412 KB</div></div></div>';
     var ansBox = answers(false, false, fileH);
-    var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1><div class="t-small muted" style="margin:4px 0 16px"><a href="#" data-go="task-form">Spring transcript</a> · Sent Thu, Mar 18, 9:14 PM</div>';
+    var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1><div class="t-small muted" style="margin:4px 0 16px"><a href="#" data-go="task-form">Spring transcript</a> · Sent Thu, Mar 11, 9:14 PM</div>';
     var overlay = st.overlay === 'sendback' ? SCR.modal(ctx, { title: 'Send back to ' + U.name(m) + '?', body: U.field({ label: 'What needs to change?', input: '<div class="ta">The transcript is from last term.</div>' }),
       foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Send back', { v: 'primary', act: 'toast:Sent back.' }) : U.btn('Send back', { v: 'primary', size: 'lg', act: 'toast:Sent back.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true }) : '';
     if (isD(ctx)) {

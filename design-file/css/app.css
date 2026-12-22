@@ -1104,6 +1104,7 @@
 .app-ui .dlg-f .pm-left { margin-right: auto; }
 .app-ui .pm-pick-one { gap: 8px; }
 .app-ui .pm-chose { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.app-ui .pm-chose > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .pm-chose > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* one line in a one-line field */
 .app-ui .pm-pick-list { margin-top: 8px; }
 .app-ui .pm-pick-list .pick-row + .pick-row { border-top: 1px solid var(--border-muted); }

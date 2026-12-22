@@ -65,7 +65,7 @@
           st('req-member', { toast: T('Saved. Jordan Lee owes 8h.') }, 'Adjusted to 8h', 'This page shows the reason.', null, null, D)] },
         { label: 'What the member and everyone else see', steps: [
           st('req-adjusted', {}, 'Adjusted', 'The amount and “Adjusted”, never the reason.', 'Taps the info icon', 'About Adjusted', { role: 'member', scroll: 420 }),
-          st('req-adjusted', { tip: true }, 'About Adjusted', '“Changed for this term by the requirement’s owner.”', null, null, { role: 'member', scroll: 420 })] }
+          st('req-adjusted', { tip: true }, 'About Adjusted', '“An officer changed this amount for this term.”', null, null, { role: 'member', scroll: 420 })] }
       ] },
     { page: 'Officer work', id: 'off-credit', title: 'The Credit tab and deleting credit', who: ['Officer with permission for the requirement'], ref: 'Requirements, credit and tasks › Credit tab; Adding credit; Deleting credit',
       intro: 'Every credit for a requirement this term, newest first. Credit added by hand can be deleted here. Credit from an event goes only by reopening the event.',

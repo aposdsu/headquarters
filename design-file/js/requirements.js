@@ -113,11 +113,11 @@
       { id: 't-refl', how: 'tick', title: 'Fall service reflection', meta: 'Closed Fri, Dec 18', st: 'closed' }
     ],
     managing: [
-      { id: 'm-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Was due Fri, Mar 12 · For Actives, PNMs · 43 of 48 done', st: 'waiting', go: 'task-members' },
+      { id: 'm-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Was due Fri, Mar 12 · For Actives, PNMs · 79 of 84 done', st: 'waiting', go: 'task-members' },
       // The term's dues task: HQ adds it, and everyone with Create tasks has it here (DESIGN.md › The dues task).
       { id: 'm-dues', how: 'auto', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · For Actives, PNMs · 38 of 70 done', st: 'none', go: 'task-members-dues' },
-      { id: 'm-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For PNMs · 6 of 18 done', st: 'none', go: 'task-members' },
-      { id: 'm-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · For PNMs · 14 of 18 done', st: 'overdue', go: 'task-members' }
+      { id: 'm-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For Actives, PNMs · 26 of 84 done', st: 'none', go: 'task-members' },
+      { id: 'm-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · For Actives, PNMs · 71 of 84 done', st: 'overdue', go: 'task-members' }
     ]
   };
   var TASKS0 = TASKS; // Typical's lists; a test data set can give its own (S.tasks)
@@ -202,7 +202,7 @@
     }
     if (kind === 'hours' && o.typed && type in o.typed) { var tv = o.typed[type], rb = U.readDuration(tv); return amountFields(ctx, tv, { ph: ph || ' ', aria: 'Required for ' + type, err: rb.bad ? 'Enter a length of time, like 1:30 or 1h 30m.' : null, emptyNote: type === 'Associate' ? 'Same as Active' : '' }); }
     if (kind === 'hours') return amountFields(ctx, badM ? '15 hrs and a half' : v ? v[0] : '', { ph: ph || ' ', aria: 'Required for ' + type, err: badM ? 'Enter a length of time, like 1:30 or 1h 30m.' : null, emptyNote: type === 'Associate' ? 'Same as Active' : '', zeroNote: '0 required' });
-    var cf = U.input({ value: v ? v[0] : '', ph: v ? '' : ph.replace('%', ''), suffix: kind === 'pct' ? '%' : null, style: 'width:72px', state: o.err && type === 'Active' ? 'error' : '' });
+    var cf = U.input({ value: o.err && type === 'Active' ? '6.5' : v ? v[0] : '', ph: v ? '' : ph.replace('%', ''), suffix: kind === 'pct' ? '%' : null, style: 'width:72px', state: o.err && type === 'Active' ? 'error' : '' });
     // A count or percentage that follows the type it builds on says so under its field, as an hours field does; the 72px field's reading ends at its right edge.
     return type === 'Associate' ? '<span class="dur-wrap rq-narrow">' + cf + '<div class="dur-read">Same as Active</div></span>' : cf;
   }
@@ -229,8 +229,7 @@
     var targets = '';
     if (kind !== 'none') {
       targets = '<div class="field"><div class="f-label">Required amount by account type</div><div class="f-hint">Leave one empty to use the account type it builds on. Enter 0 to ask nothing of a type, even when the type it builds on asks for something. A type with nothing required and nothing to build on doesn’t owe this requirement.</div>' +
-        U.box({ body: TYPES.map(function (t) { return '<div class="row rq-trow"><div class="row-main"><div class="row-title">' + t[0] + '</div>' + (t[1] ? '<div class="row-meta">Builds on ' + t[1] + (st.zero && t[0] === 'Associate' ? ' · overrides its ' + ({ hours: st.changed ? '18h' : '15h', count: '6', pct: '75%' }[kind]) : '') + '</div>' : t[0] === 'Alumni' ? '<div class="row-meta">Doesn’t owe it</div>' : '') + '</div>' + targetCell(ctx, kind, t[0], { changed: st.changed, err: errs && kind === 'count', errM: hoursErr, typed: typed, zero: st.zero && t[0] === 'Associate' }) + '</div>'; }).join('') }) +
-        (errs && kind === 'count' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter a whole number, like 6.</span></div>' : '') +
+        U.box({ body: TYPES.map(function (t) { return '<div class="row rq-trow"><div class="row-main"><div class="row-title">' + t[0] + '</div>' + (t[1] ? '<div class="row-meta">Builds on ' + t[1] + (st.zero && t[0] === 'Associate' ? ' · overrides its ' + ({ hours: st.changed ? '18h' : '15h', count: '6', pct: '75%' }[kind]) : '') + '</div>' : t[0] === 'Alumni' ? '<div class="row-meta">Doesn’t owe it</div>' : '') + (errs && kind === 'count' && t[0] === 'Active' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter a whole number, like 6.</span></div>' : '') + '</div>' + targetCell(ctx, kind, t[0], { changed: st.changed, err: errs && kind === 'count', errM: hoursErr, typed: typed, zero: st.zero && t[0] === 'Associate' }) + '</div>'; }).join('') }) +
         '<p class="t-small muted" style="margin-top:8px">Required amounts come only from account types and adjustments for one member. Groups and positions don’t add requirements.</p></div>';
     }
     var parts = '<div class="form-section"><h2 class="t-section">Parts <span class="opt-inline">Optional</span></h2><p class="f-hint">Split it into named parts, like Chapter, Campus and Community. Each credit goes to one part.</p>' +
@@ -244,7 +243,7 @@
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'requirements' }); };
     var b = bar2(ctx, green, cancel);
     var body = head(ctx, edit ? 'Edit Service' : 'New requirement') + flash + '<div class="form">' + nameF + color +
-      '<div class="form-section"><h2 class="t-section">Required amount</h2>' + kindF + targets + '</div>' + parts + outside + del + b.foot + '</div>';
+      '<div class="form-section"><h2 class="t-section">Required amount</h2>' + kindF + targets + '</div>' + parts + outside + (isD(ctx) ? b.foot + del : del) + '</div>';
     var overlay = '';
     if (st.overlay === 'targets') {
       var names = D.members.filter(function (m) { return m.type === 'Active'; }).slice(0, 6);
@@ -376,11 +375,11 @@
   function addCreditModal(ctx, st, route, fixed) {
     var cap = st.overlay === 'addcap' || (route === 'req-member' && st.overlay === 'addcap');
     var m = D.member(cap ? 'en' : 'jl');
-    var memberF = fixed || st.overlay === 'addcap'
+    var memberF = st.refused || st.noteErr ? chosenJordan() : fixed || st.overlay === 'addcap'
       ? '<div class="field"><div class="f-label">Member</div><div class="rq-fixed">' + U.av(m, 24) + '<span class="strong">' + esc(U.name(m)) + '</span></div></div>'
       : U.field({ label: 'Member', input: U.input({ icon: 'search', ph: 'Search members', state: 'focus' }) });
     var body = memberF + '<div class="field"><div class="f-label">Requirement</div>' + U.reqLbl('Service') + '</div>' +
-      U.field({ label: 'Part', inp: { value: 'Community', select: true } }) +
+      U.field({ label: 'Part', inp: { value: st.noteErr ? '' : 'Community', ph: 'Choose a part', select: true, state: st.noteErr ? 'error' : '' }, err: st.noteErr ? 'Choose a part.' : null }) +
       U.field({ label: 'Amount', input: amountFields(ctx, cap ? '3h' : '2', { aria: 'Amount' }) }) +
       U.field({ label: 'Note', hint: 'Say what it’s for, like “Tutoring at Hoover High, Mar 12”.', input: '<div class="ta' + (st.noteErr ? ' error' : '') + '">' + (cap ? 'Habitat for Humanity build, Mar 13' : st.noteErr ? '' : 'Tutoring at Hoover High, Mar 12') + '</div>', err: st.noteErr ? 'Add a note.' : null }) +
       (cap ? '<div style="margin-top:16px">' + U.flash('attention', '<b>Only 1h of this counts.</b> Ethan Nguyen has 4h of the 5h cap on outside credit.') + '</div>' : '');
@@ -388,22 +387,25 @@
       var rows = [['ak', 'You can’t add credit for yourself.', true], ['jl', 'Active · Fall 2024'], ['en', 'Active · Spring 2024'], ['lp', 'Potential New Member · Spring 2027']].map(function (x) { var mm = D.member(x[0]); return '<div class="pick-row' + (x[2] ? ' rq-dis' : '') + '" role="option"' + (x[2] ? ' aria-disabled="true"' : '') + '>' + U.av(mm, isD(ctx) ? 24 : 32) + (isD(ctx) ? '<div style="min-width:0"><span class="nm">' + esc(U.name(mm)) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span></div>' : '<div style="min-width:0"><div class="nm">' + esc(U.name(mm)) + '</div><div class="t-small muted">' + esc(x[1]) + '</div></div>') + '</div>'; }).join('');
       body = memberF + '<div class="rq-pickres" role="listbox"><div class="pick-h">Members</div>' + rows + '</div>';
     }
+    if (st.refused) body = U.flash('danger', 'Hand entry is off for Service now.') + '<div style="height:16px"></div>' + body;
     var toastTxt = cap ? 'Added 3h for Ethan Nguyen. Only 1h counts, because of the 5h cap.' : 'Added 2h for Jordan Lee.';
     var save = function (size) { return U.btn('Add credit', { v: 'primary', size: size, act: 'rst:' + route + ':overlay:|' + toastTxt }); };
     var cancel = function (size) { return U.btn('Cancel', { size: size, act: 'rs:' + route + ':overlay:' }); };
     var foot = !isD(ctx) ? save('lg') + cancel('lg') : cancel('md') + save('md');
     return SCR.modal(ctx, { title: 'Add credit', body: body, foot: foot, stack: true, cls: 'wide' });
   }
+  function chosenJordan() { return '<div class="field"><div class="f-label">Member</div><div class="inp pick-one">' + U.av(D.member('jl'), 24) + '<span class="v"><span class="vt">Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Jordan Lee', size: 'md', cls: 'clear' }) + '</div></div>'; }
   function overrideModal(ctx, st, route, fresh) {
     // Opened from a member who isn't adjusted yet (req-member with noOverride): the amounts start empty and there's nothing to remove.
     // st.filled: Adjust a member with Jordan, 8h and the reason already entered
     var blank = (fresh && !st.filled) || (route === 'req-member' && st.noOverride);
-    var chosenM = '<div class="field"><div class="f-label">Member</div><div class="inp pick-one">' + U.av(D.member('jl'), 24) + '<span class="v"><span class="vt">Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Jordan Lee', size: 'md', cls: 'clear' }) + '</div></div>';
+    var nobody = fresh && !st.filled; // Adjust a member, before anyone is chosen: only the Member field works
+    var chosenM = chosenJordan();
     var body = (fresh ? (st.filled ? chosenM : U.field({ label: 'Member', input: U.input({ icon: 'search', ph: 'Search members' }) })) : '') +
-      '<p class="t-small muted" style="margin-bottom:16px">Required now: 15h, from Active.</p>' +
-      U.field({ label: 'Required this term', input: amountFields(ctx, blank ? '' : '8h', { aria: 'Required this term', ph: '15h' }) }) +
-      U.field({ label: 'Reason', hint: 'Officers with permission for Service see this. Jordan doesn’t.', input: '<div class="ta">' + (blank ? '' : 'Studying abroad until April.') + '</div>' });
-    var save = function (size) { return U.btn('Save adjustment', { v: 'primary', size: size, act: 'rst:' + route + ':overlay:|Saved. Jordan Lee owes 8h.' }); };
+      (nobody ? '<div class="ad-dis" aria-disabled="true" style="margin-top:16px">' : '<p class="t-small muted" style="margin-bottom:16px">' + (blank || fresh ? 'Required now' : 'Without the adjustment') + ': 15h, from Active.</p>') +
+      U.field({ label: 'Required this term', input: amountFields(ctx, blank ? '' : '8h', { aria: 'Required this term', ph: nobody ? ' ' : '15h' }) }) +
+      U.field({ label: 'Reason', hint: 'Officers with permission for Service see this. ' + (nobody ? 'The member' : 'Jordan') + ' doesn’t.', input: '<div class="ta">' + (blank ? '' : 'Studying abroad until April.') + '</div>' }) + (nobody ? '</div>' : '');
+    var save = function (size) { return U.btn('Save adjustment', { v: 'primary', size: size, disabled: nobody, act: 'rst:' + route + ':overlay:|Saved. Jordan Lee owes 8h.' }); };
     var cancel = function (size) { return U.btn('Cancel', { size: size, act: 'rs:' + route + ':overlay:' }); };
     var remove = function (size) { return blank || fresh ? '' : U.btn('Remove adjustment', { v: 'danger-outline', size: size, act: 'rst:' + route + ':overlay:|Adjustment removed. Jordan Lee owes 15h again.' }); };
     // Tablet and desktop: Remove adjustment at the footer's left edge, Cancel and Save adjustment right-aligned.
@@ -477,7 +479,7 @@
       { name: 'Chapter meetings', status: 'behind', pct: 22, done: '2 of 12 attended', need: 'Needs 7 of the 8 left', aria: '22%, behind, needs 7 of the 8 left' },
       { name: 'Chapter meetings', status: 'cant', pct: 0, done: '0 of 12 attended', need: 'Needs 9, only 8 left', aria: '0%, can’t meet this term' },
       { name: 'Chapter meetings', status: 'met', pct: 100, done: '9 of 12 attended', need: 'Done for this term', aria: '100%, met' },
-      { name: 'Chapter meetings', status: 'pace', pct: 38, done: '3 of 11 attended', excused: '1 excused', need: 'Needs 5 of the 7 left', aria: '38%, needs 5 of the 7 left' }
+      { name: 'Chapter meetings', status: 'behind', pct: 33, done: '3 of 11 attended', excused: '1 excused', need: 'Needs 6 of the 7 left', aria: '33%, behind, needs 6 of the 7 left' }
     ],
     sofar: [
       { name: 'Chapter meetings', status: 'pace', pct: 33, done: '3 of 4 so far (75%)', need: '75% required', aria: '33%, 3 of 4 so far' },
@@ -539,7 +541,7 @@
     var counts = { todo: TASKS.todo.length, done: TASKS.done.length, closed: TASKS.closed.length, managing: TASKS.managing.length };
     // Requirements (Kingsley, 2026-12-08): the member's requirements, every one with what counts toward it, then their tasks.
     var top = head(ctx, 'Requirements'); // no New task: members can't create tasks (Kingsley, 2026-12-09)
-    var tabs = '<div class="tr-tabs">' + U.tabs([['todo', 'To do'], ['done', 'Done'], ['closed', 'Closed']].map(function (t) { return { t: t[1], n: st.empty ? 0 : counts[t[0]], cur: tab === t[0], act: 'rs:tasks:tab:' + t[0] }; })) + '</div>';
+    var tabs = '<div class="tr-tabs">' + U.tabs([['todo', 'To do'], ['done', 'Done'], ['closed', 'Closed']].map(function (t) { return { t: t[1], n: st.loading || st.failed ? null : st.empty ? 0 : counts[t[0]], cur: tab === t[0], act: 'rs:tasks:tab:' + t[0] }; })) + '</div>';
     var empties = { todo: 'No tasks right now.', done: 'Nothing done yet this term.', closed: 'No closed tasks.' };
     var body;
     if (st.loading) body = U.box({ body: U.skelRows(3) });
@@ -559,7 +561,7 @@
     var rows = SCR.sortProg(mine, st.psort).map(function (p) { var q = {}; for (var k in p) q[k] = p[k]; q.counts = COUNTS[p.name] || ''; return U.progRow(q); }).join('');
     // Owes nothing (DESIGN.md › Requirements): one muted row, and no summary or menu.
     var reqBox = U.box({ cls: 'tr-req', body: st.loading ? U.skelRows(3) : mine.length ? rows : U.emptyRow('You don’t owe any requirements this term.') });
-    var cols = '<div class="tr-cols"><section class="tr-col" aria-labelledby="tr-r"><div class="tr-h"><h2 class="t-section" id="tr-r">Progress</h2>' + (mine.length || st.loading ? '<div class="aside">' + SCR.progAside(ctx, st, mine.filter(function (p) { return p.status !== 'count'; }).length - behind, behind, 'tasks', true) + '</div>' : '') + '</div>' + reqBox + '</section>' +
+    var cols = '<div class="tr-cols"><section class="tr-col" aria-labelledby="tr-r"><div class="tr-h"><h2 class="t-section" id="tr-r">Progress</h2>' + (mine.length && !st.loading ? '<div class="aside">' + SCR.progAside(ctx, st, mine.filter(function (p) { return p.status !== 'count'; }).length - behind, behind, 'tasks', true) + '</div>' : '') + '</div>' + reqBox + '</section>' +
       '<section class="tr-col" aria-labelledby="tr-t"><div class="tr-h"><h2 class="t-section" id="tr-t">Tasks</h2></div>' + tabs + body + '</section></div>';
     return { nav: 'tasks', body: top + cols, toast: st.toast, overlay: tov || undefined };
   };
@@ -582,11 +584,11 @@
     var top = head(ctx, title, sub) + (lbl ? '<div class="labels" style="margin:-8px 0 16px">' + lbl + '</div>' : '');
     var instr = kind === 'auto' ? '' // no instructions: the flash says how it's done
       : closed ? '<p class="measure">Write a paragraph about the service project that meant the most to you this term.</p>'
-      : '<p class="measure">Read the chapter bylaws before the pledge retreat. They’re in <a href="#" data-go="files">Shared files</a>, under Chapter documents. Bring one question to the retreat.</p>';
+      : '<p class="measure">Read the chapter bylaws before the retreat. They’re in <a href="#" data-go="files">Shared files</a>, under Chapter documents. Bring one question to the retreat.</p>';
     var note = '';
-    if (kind === 'auto') note = '<div>' + U.flash('info', 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
+    if (kind === 'auto') note = '<div>' + U.flash('info', done ? 'Your dues are paid, so HQ ticked this off.' : 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
     if (done && kind !== 'auto') note = '<p class="t-small muted" style="margin-top:16px">You marked it done on Wed, Mar 10.</p>';
-    if (closed) note = '<p class="t-small muted" style="margin-top:16px">This task closed on Fri, May 14, so it can’t be changed.</p>';
+    if (closed) note = '<p class="t-small muted" style="margin-top:16px">This task closed on Fri, Dec 18, so it can’t be changed.</p>';
     var green = null;
     if (kind === 'tick' && !done) green = function (size, cls) { return U.btn('Mark as done', { v: 'primary', size: size, cls: cls, full: isD(ctx), icon: 'check', act: 'rst:task:done:true|Marked done.' }); };
     if (kind === 'tick' && done) green = function (size, cls) { return U.btn('Mark as not done', { size: size, cls: cls, full: isD(ctx), act: 'rs:task:done:false' }); };
@@ -608,15 +610,16 @@
     st = st || {};
     var how = st.how || 'tick', edit = !!st.edit, R = edit ? 'task-edit' : 'task-new', errs = !!st.errors;
     var flash = errs ? U.flash('danger', 'Fix 3 problems before saving.', '<a href="#">Give the task a title.</a><br><a href="#">Choose a due date.</a><br><a href="#">Choose who it’s for.</a>') + '<div class="set-gap"></div>' : '';
-    var chosen = errs ? '' : '<div class="box chosen-box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · 18 members' }) + '</div><p class="t-small muted" style="margin-top:8px">Covers 70 members</p>';
+    var chosen = errs ? '' : '<div class="box chosen-box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · ' + U.atMembers(U.atCount('act')), meta2: 'Included with PNMs' }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · ' + U.atMembers(U.atCount('pnm')), meta2: 'Includes ' + U.atNames(U.atInclude('pnm'), 3) }) + '</div><p class="t-small muted" style="margin-top:8px">Covers 84 members</p>';
     var form = U.field({ label: 'Title', inp: { value: errs ? '' : 'Read the chapter bylaws', state: errs ? 'error' : '' }, err: errs ? 'Give the task a title.' : null }) +
-      U.field({ label: 'Instructions', opt: true, input: '<div class="ta">' + (errs ? '' : 'Read the chapter bylaws before the pledge retreat. They’re in Shared files, under Chapter documents. Bring one question to the retreat.') + '</div>' }) +
+      U.field({ label: 'Instructions', opt: true, input: '<div class="ta">' + (errs ? '' : 'Read the chapter bylaws before the retreat. They’re in Shared files, under Chapter documents. Bring one question to the retreat.') + '</div>' }) +
       U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true, style: isP(ctx) ? '' : 'width:200px' } }) +
       U.field({ label: 'Due date', input: U.input({ value: errs ? '' : 'Fri, Apr 2, 2027', ph: 'mm/dd/yyyy', state: errs ? 'error' : '', style: isP(ctx) ? '' : 'width:200px' }) + (errs ? '' : '<p class="t-small muted" style="margin-top:8px">It closes Fri, May 14, at the end of Spring 2027.</p>'), err: errs ? 'Choose a due date.' : null }) +
       '<div class="field"><div class="f-label">Who it’s for</div><div class="f-hint">People who join a group or position later get the task too.</div>' + U.input({ icon: 'search', ph: 'Search account types, groups, positions and members', state: errs ? 'error' : '' }) + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who it’s for.</span></div>' : '') + chosen + '</div>' +
       U.descSelect({ label: 'How it’s done', options: [['tick', 'They tick it off', 'Each member marks it done.'], ['form', 'A form', 'Members fill in a form you build next, and someone approves it.']], cur: how, open: !!st.howOpen, act: 'rs:' + R + ':howOpen:' + !st.howOpen, pick: 'rsm:' + R + ':howOpen=false|how=', w: isP(ctx) ? 0 : 320 }) +
       (how === 'form' ? '<div class="field"><div class="f-label">Who approves</div><div class="f-hint">They’re notified of each submission.</div><div class="inp pick-one">' + U.av(D.member('ak'), 24) + '<span class="v"><span class="vt">Alex Kim</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Alex Kim', size: 'md', cls: 'clear' }) + '</div></div>' : '') +
-      (edit ? '<div class="form-section"><h2 class="t-section">Delete task</h2>' + U.btn('Delete task…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : '');
+      '';
+    var delT = edit ? '<div class="form-section"><h2 class="t-section">Delete task</h2>' + U.btn('Delete task…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : ''; // last, under the buttons on desktop
     var label = edit ? 'Save changes' : how === 'form' ? 'Next: build the form' : 'Create task';
     var green = function (size, cls) { return U.btn(label, { v: 'primary', size: size, cls: cls, act: edit ? 'rs:' + R + ':overlay:' + (how === 'form' ? 'toform' : 'audience') : how === 'form' ? 'go:form-editor' : 'rst:requirements:tab:tasks|Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'requirements' }); };
@@ -627,9 +630,9 @@
       go: function (size) { return U.btn('Save changes', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
     if (st.overlay === 'toform') overlay = confirmBox(ctx, { title: 'Make this task a form?', text: '26 members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn’t bring the ticks back.',
       go: function (size) { return U.btn('Make it a form', { v: 'danger', size: size, act: 'go:form-editor' }); }, cancelAct: 'rs:' + R + ':overlay:' });
-    if (st.overlay === 'delete') overlay = confirmBox(ctx, { title: 'Delete Read the chapter bylaws?', text: 'It leaves the task lists of 18 members, and the record of who did it goes too.',
+    if (st.overlay === 'delete') overlay = confirmBox(ctx, { title: 'Delete Read the chapter bylaws?', text: 'It leaves the task lists of 84 members, and the record of who did it goes too.',
       go: function (size) { return U.btn('Delete task', { v: 'danger', size: size, act: 'rst:requirements:tab:tasks|Deleted.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
-    return { nav: 'requirements', back: 'Manage requirements', width: 'form', body: head(ctx, edit ? 'Edit Read the chapter bylaws' : 'New task') + flash + '<div class="form">' + form + b.foot + '</div>', actionBar: b.actionBar, overlay: overlay, toast: st.toast };
+    return { nav: 'requirements', back: 'Manage requirements', width: 'form', body: head(ctx, edit ? 'Edit Read the chapter bylaws' : 'New task') + flash + '<div class="form">' + form + b.foot + delT + '</div>', actionBar: b.actionBar, overlay: overlay, toast: st.toast };
   };
   S.taskEdit = function (ctx, st) { st = st || {}; var s = {}; for (var k in st) s[k] = st[k]; s.edit = true; return S.taskNew(ctx, s); };
 
@@ -644,8 +647,8 @@
     var dl = function (full) { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.', full: full }); };
     var edit = function (full) { return U.btn('Edit task', { icon: 'pencil', size: 'lg', go: 'task-edit', full: full }); };
     var tm = td('taskMembers', null), tc = tm ? tm.counts : null, f = function (n) { return Number(n).toLocaleString('en-US'); }; // a test data set's own (js/testdata.js)
-    var top = head(ctx, 'Sign the risk waiver', tm ? 'Was due Fri, Mar 12 · For Actives, PNMs · ' + f(tc.all) + ' members' : 'Was due Fri, Mar 12 · For Actives, PNMs · 48 members', !isP(ctx) ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (!isP(ctx) ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
-      '<div class="bleed">' + U.tabs((tc ? [['all', 'All', f(tc.all)], ['overdue', 'Overdue', f(tc.overdue)], ['waiting', 'Waiting for approval', f(tc.waiting)], ['done', 'Done', f(tc.done)]] : [['all', 'All', 48], ['overdue', 'Overdue', 3], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['done', 'Done', st.none ? 45 : 43]]).map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
+    var top = head(ctx, 'Sign the risk waiver', tm ? 'Was due Fri, Mar 12 · For Actives, PNMs · ' + f(tc.all) + ' members' : 'Was due Fri, Mar 12 · For Actives, PNMs · 84 members', !isP(ctx) ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (!isP(ctx) ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
+      '<div class="bleed">' + U.tabs((tc ? [['all', 'All', f(tc.all)], ['overdue', 'Overdue', f(tc.overdue)], ['waiting', 'Waiting for approval', f(tc.waiting)], ['done', 'Done', f(tc.done)]] : [['all', 'All', 84], ['overdue', 'Overdue', 3], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['done', 'Done', st.none ? 81 : 79]]).map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = st.none ? [] : (tm ? tm.rows : TM).filter(function (r) { return tab === 'all' || r[1] === tab || (tab === 'overdue' && r[1] === 'sentback'); });
     var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Member status</th>';
@@ -735,7 +738,7 @@
   // button, applying as it changes, "Clear all" a link at its bottom. Phones: a sheet with "Clear all" and "Show 18 members".
   // A task's board (Kingsley, 2026-12-09: tasks are never tabs; a task is chosen in Filter). Everyone the task is for, ranked by when
   // they did it, earliest first; those who haven't share the last rank. [title, due line, who it's for]
-  var LB_TASKS = [['Sign up for a spring interview slot', 'Was due Fri, Mar 12', 'pnm'], ['Sign the risk waiver', 'Was due Fri, Mar 12', 'all'], ['Read the chapter bylaws', 'Due Fri, Apr 2', 'pnm']];
+  var LB_TASKS = [['Sign up for a spring interview slot', 'Was due Fri, Mar 12', 'all'], ['Sign the risk waiver', 'Was due Fri, Mar 12', 'all'], ['Read the chapter bylaws', 'Due Fri, Apr 2', 'all']];
   function lbDay(v) { var day = 15 + v; return day <= 28 ? 'Feb ' + day : day <= 59 ? 'Mar ' + (day - 28) : 'Apr ' + (day - 59); } // v: days after Feb 15
   function lbTaskBoard(t) {
     var seed = t[0].length * 104729, rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
@@ -835,7 +838,7 @@
     try { r = S.profile(ctx, { id: 'jl' }); } finally { D.progressOther = keep; }
     // On the top line, after the requirement's name, so the bottom line keeps both figures on one row.
     var marker = '<span class="muted" style="font-weight:400"> · Adjusted</span><span class="rq-adj">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About Adjusted', size: 'sm', act: 'rs:req-adjusted:tip:' + (!st.tip) }) +
-      (st.tip ? '<span class="tip rq-tip" role="tooltip">Changed for this term by the requirement’s owner.</span>' : '') + '</span>';
+      (st.tip ? '<span class="tip rq-tip" role="tooltip">An officer changed this amount for this term.</span>' : '') + '</span>';
     r.body = r.body.replace('<div class="prog-top"><span class="row-title">Service</span>', '<div class="prog-top"><span class="row-title">Service' + marker + '</span>').replace('Service, 56%, on pace', 'Service, 56%, on pace, adjusted for this term');
     r.toast = st.toast;
     return r;
