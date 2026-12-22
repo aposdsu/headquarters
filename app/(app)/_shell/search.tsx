@@ -204,6 +204,29 @@ export function ResultIcon({ icon }: { icon: SearchRow["icon"] }) {
   return <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />;
 }
 
+/** A result's name with its detail beside it, or under it when both don't fit. */
+export function ResultWords({
+  row,
+  match,
+}: {
+  row: Pick<SearchRow, "label" | "detail">;
+  match: string;
+}) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+      <span className="max-w-full grow truncate">
+        <Highlight text={row.label} match={match} />
+      </span>
+      {row.detail && (
+        <span className={cn("max-w-full text-fg-muted", SMALL)}>
+          {" "}
+          {row.detail}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** A toggle chip for one type: on shows a check and an accent outline. */
 export function TypeChip({
   label,
@@ -384,15 +407,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
                     onOpen={() => go(row.href)}
                   >
                     <ResultIcon icon={row.icon} />
-                    <span className="min-w-0 flex-1 truncate">
-                      <Highlight text={row.label} match={q} />
-                    </span>
-                    {row.detail && (
-                      <span className={cn("shrink-0 text-fg-muted", SMALL)}>
-                        {" "}
-                        {row.detail}
-                      </span>
-                    )}
+                    <ResultWords row={row} match={q} />
                   </Option>
                 );
               })}

@@ -48,7 +48,7 @@ export function DurationField({
           inputMode="decimal"
           autoComplete="off"
           placeholder={placeholder}
-          className={cn(fieldClass(error), "md:w-[120px]", className)}
+          className={cn(fieldClass(error), "md:w-30", className)}
         />
       )}
     </Field>

@@ -638,7 +638,7 @@ function OpenQuestion({
               onChange={(e) =>
                 change((d) => ({ ...d, kind: e.target.value as QuestionKind }))
               }
-              className={cn(fieldClass(), "md:w-[320px]")}
+              className={cn(fieldClass(), "md:w-80")}
             >
               {QUESTION_KINDS.map((kind) => (
                 <option key={kind} value={kind}>

@@ -246,7 +246,7 @@ export function AdjustDialog({
                     autoComplete="off"
                     maxLength={40}
                     placeholder={placeholder}
-                    className={cn(fieldClass(errors.amount), "w-[72px]")}
+                    className={cn(fieldClass(errors.amount), "w-18")}
                   />
                   {kind === "percentage" && <span aria-hidden>%</span>}
                 </div>

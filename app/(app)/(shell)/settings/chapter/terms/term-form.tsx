@@ -211,7 +211,7 @@ export function TermForm({
                   aria-invalid={
                     errors.startsOn || overlapping ? true : undefined
                   }
-                  className={`${fieldClass(errors.startsOn || overlapping ? "error" : undefined)} md:w-[200px]`}
+                  className={`${fieldClass(errors.startsOn || overlapping ? "error" : undefined)} md:w-50`}
                 />
               )}
             </Field>
@@ -223,7 +223,7 @@ export function TermForm({
                   value={fields.endsOn}
                   onChange={(e) => set("endsOn", e.target.value)}
                   disabled={datesLocked}
-                  className={`${fieldClass(errors.endsOn)} md:w-[200px]`}
+                  className={`${fieldClass(errors.endsOn)} md:w-50`}
                 />
               )}
             </Field>

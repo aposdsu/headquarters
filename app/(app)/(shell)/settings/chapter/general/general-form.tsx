@@ -342,7 +342,7 @@ export function GeneralForm({
                 onChange={(e) => set("color")(e.target.value)}
                 autoComplete="off"
                 spellCheck={false}
-                className={cn(fieldClass(errors.color), "w-[136px]")}
+                className={cn(fieldClass(errors.color), "w-34")}
               />
             </div>
           )}

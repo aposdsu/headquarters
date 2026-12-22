@@ -21,7 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchType, Sort } from "@/server/search";
 import {
-  Highlight,
+  ResultWords,
   ResultIcon,
   SMALL,
   TYPES,
@@ -491,19 +491,7 @@ function Rows({
             className="flex min-h-14 items-center gap-2 px-4 py-2.5 hover:bg-control-hover lg:min-h-12 lg:py-3"
           >
             <ResultIcon icon={row.icon} />
-            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-              <span className="min-w-[min(8rem,100%)] flex-1 truncate">
-                <Highlight text={row.label} match={q.trim()} />
-              </span>
-              {row.detail && (
-                <span
-                  className={cn("max-w-full shrink-0 text-fg-muted", SMALL)}
-                >
-                  {" "}
-                  {row.detail}
-                </span>
-              )}
-            </span>
+            <ResultWords row={row} match={q.trim()} />
           </Link>
         </li>
       ))}

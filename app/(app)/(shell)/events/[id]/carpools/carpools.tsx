@@ -413,7 +413,7 @@ function CarForm({
                 max={20}
                 value={seats}
                 onChange={(e) => setSeats(e.target.value)}
-                className={cn(fieldClass(error ?? undefined), "w-[72px]")}
+                className={cn(fieldClass(error ?? undefined), "w-18")}
               />
             )}
           </Field>

@@ -31,9 +31,7 @@ export function MoneyInput({
   // An empty field with a placeholder hides the "$", so it never reads "$ No dues".
   const dollar = !(empty && placeholder);
   return (
-    <div
-      className={cn("relative", inRow ? "w-[120px]" : "w-[160px]", className)}
-    >
+    <div className={cn("relative", inRow ? "w-30" : "w-40", className)}>
       {dollar && (
         <span
           aria-hidden

@@ -253,7 +253,7 @@ export function AddCredit({
                     onChange={(e) => setAmount(e.target.value)}
                     inputMode="numeric"
                     autoComplete="off"
-                    className={cn(fieldClass(errors.amount), "w-[72px]")}
+                    className={cn(fieldClass(errors.amount), "w-18")}
                   />
                 )}
               </Field>

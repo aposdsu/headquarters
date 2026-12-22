@@ -542,7 +542,7 @@ export function RequirementForm({
                   onChange={(e) => setCap(e.target.value)}
                   inputMode="numeric"
                   autoComplete="off"
-                  className={cn(fieldClass(errors.cap), "md:w-[72px]")}
+                  className={cn(fieldClass(errors.cap), "md:w-18")}
                 />
               )}
             </Field>

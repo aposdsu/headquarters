@@ -222,7 +222,7 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
                   max={20}
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
-                  className={cn(fieldClass(errors.quantity), "w-[72px]")}
+                  className={cn(fieldClass(errors.quantity), "w-18")}
                 />
               )}
             </Field>

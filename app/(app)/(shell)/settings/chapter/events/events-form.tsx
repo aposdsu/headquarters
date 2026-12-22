@@ -243,7 +243,7 @@ export function EventsForm({
                   value={fields.hold}
                   onChange={(hold) => set({ hold })}
                   error={errors.hold}
-                  className="w-[120px]"
+                  className="w-30"
                 />
                 <fieldset aria-describedby="waking-hint">
                   <legend className="font-semibold">Waking hours</legend>
@@ -263,7 +263,7 @@ export function EventsForm({
                       onTypo={(bad) => setTypos((t) => ({ ...t, start: bad }))}
                       options={QUARTER_HOURS}
                       error={typos.start}
-                      className="w-[128px] shrink-0"
+                      className="w-32 shrink-0"
                     />
                     <span className="flex items-center gap-2">
                       to
@@ -274,7 +274,7 @@ export function EventsForm({
                         onTypo={(bad) => setTypos((t) => ({ ...t, end: bad }))}
                         options={QUARTER_HOURS}
                         error={typos.end || errors.waking === WAKING_ERROR}
-                        className="w-[128px] shrink-0"
+                        className="w-32 shrink-0"
                       />
                     </span>
                   </div>
