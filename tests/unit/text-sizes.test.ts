@@ -5,9 +5,9 @@ import { expect, it } from "vitest";
 // px stays put while Tailwind's, in rem, move with it. Emails aren't pages, so
 // their inline styles aren't checked.
 const IN_CODE =
-  /\b(?:text|leading)-\[(?!0px)[\d.]+px\]|\[(?:font-size|line-height):[\d.]+px\]|\bfontSize(?:=|: ?)\{?["'`]?[\d.]+(?:px)?(?![\w.])|\b(?:min|max)-\[[\d.]+px\]:|\((?:min|max)-width: ?[\d.]+px\)/g;
+  /\b(?:text|leading)-\[(?:length:)?(?!0px)[\d.]+px\]|\btext-[\w.[\]]+\/\[[\d.]+px\]|\[(?:font-size|line-height):[\d.]+px\]|\blineHeight(?:=|: ?)\{?["'`][\d.]+px|\bfontSize(?:=|: ?)\{?["'`]?[\d.]+(?:px)?(?![\w.])|\b(?:min|max)-\[[\d.]+px\]:|\((?:min-|max-)?width ?[:<>=]+ ?[\d.]+px\)/g;
 const IN_CSS =
-  /(?:font-size|line-height): ?[\d.]+px|\((?:min|max)-width: ?[\d.]+px\)/g;
+  /(?:font-size|line-height): ?[\d.]+px|\((?:min-|max-)?width ?[:<>=]+ ?[\d.]+px\)/g;
 
 const found = (text: string, pattern: RegExp) => text.match(pattern) ?? [];
 
@@ -38,7 +38,13 @@ it("knows a size in px from one in rem", () => {
       IN_CODE,
     ),
   ).toEqual([]);
-  expect(found("font-size: 13px; line-height: 1.5rem", IN_CSS)).toEqual([
-    "font-size: 13px",
-  ]);
+  expect(
+    found(
+      'text-sm/[18px] text-[length:13px] lineHeight: "18px" (width < 480px)',
+      IN_CODE,
+    ),
+  ).toHaveLength(4);
+  expect(
+    found("font-size: 13px; line-height: 1.5rem (width >= 768px)", IN_CSS),
+  ).toEqual(["font-size: 13px", "(width >= 768px)"]);
 });

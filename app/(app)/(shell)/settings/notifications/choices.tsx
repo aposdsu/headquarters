@@ -142,7 +142,13 @@ export function NotificationChoices({
                   {CHANNELS.map((channel) => (
                     <td
                       key={channel}
-                      className={cn(CHANNEL_COLUMN, "@max-[20.375rem]:w-auto")}
+                      className={cn(
+                        CHANNEL_COLUMN,
+                        "@max-[20.375rem]:w-auto",
+                        // Above Email's tap area, which reaches over it.
+                        channel === "push" &&
+                          "@max-[20.375rem]:relative @max-[20.375rem]:z-1",
+                      )}
                     >
                       <label className="flex items-center justify-center gap-[8px]">
                         {channel === "push" && "emailOnly" in row ? (
