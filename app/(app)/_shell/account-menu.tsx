@@ -88,7 +88,8 @@ export function AccountMenu({
           onClick={(e) => e.preventDefault()}
           className={cn(
             "flex items-center rounded-md hover:bg-control-hover",
-            variant === "avatar" && "size-11 justify-center rounded-full",
+            variant === "avatar" &&
+              "h-11 w-[min(2.75rem,20vw)] justify-center rounded-full",
             variant === "sidebar" && "min-h-10 w-full gap-2 px-2 text-left",
             variant === "strip" && "size-10 justify-center",
           )}

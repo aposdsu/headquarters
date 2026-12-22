@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* The sidebar when its pinned top and bottom would leave the list less than
+   three items' height: it scrolls as one. Narrow, its top has two rows. */
+@custom-variant short-sidebar {
+  @container (max-height: 18rem) or ((max-width: 17rem) and (max-height: 22rem)) {
+    @slot;
+  }
+}
+
 /* Color tokens: light here, dark below, so HQ follows the device. The shadcn
    variables, then HQ's own tokens. Only the tokens a built screen uses so far;
    add the rest as screens need them. */

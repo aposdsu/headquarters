@@ -396,14 +396,14 @@ export function EventsCalendar(props: Props) {
         {/* Phones: one header row. With enlarged text the period takes a line of
             its own, and the buttons share the one under it. */}
         <div className="@container md:hidden">
-          <div className="flex min-h-11 items-center gap-1 @max-[17rem]:flex-wrap @max-[17rem]:[&>button]:shrink">
+          <div className="flex min-h-11 items-center gap-1 @max-[17.75rem]:flex-wrap @max-xs:[&>[data-icon]]:w-[min(2.5rem,44px)]">
             <IconNav label="Previous" onClick={() => go(steps.previous)}>
               <ChevronLeft aria-hidden />
             </IconNav>
             <h2
               className={cn(
                 SECTION_TITLE,
-                "min-w-0 flex-1 truncate @max-[17rem]:order-first @max-[17rem]:basis-full @max-[17rem]:whitespace-normal",
+                "min-w-0 flex-1 truncate @max-[17.75rem]:order-first @max-[17.75rem]:basis-full @max-[17.75rem]:whitespace-normal",
               )}
             >
               {period.title}
@@ -594,6 +594,7 @@ function IconNav({
     <button
       type="button"
       aria-label={label}
+      data-icon
       onClick={onClick}
       className={buttonClass("invisible", "icon", "lg:size-8")}
     >
@@ -706,6 +707,7 @@ function FilterSheet({
   return (
     <Dialog.Root>
       <Dialog.Trigger
+        data-icon
         aria-label={count ? `View and filter, ${count} on` : "View and filter"}
         className={buttonClass("invisible", "icon", "relative")}
       >
@@ -1755,7 +1757,11 @@ function TimeGrid({
   }, [earliest, days]);
   // The chapter's time when the page was drawn.
   const nowMinutes = now.startsWith(today) ? minutes(now) : null;
-  const gutter = phone ? "w-9" : "w-13";
+  // As wide as "12 PM" and its space to the grid: 36px and 52px at normal text
+  // size.
+  const gutter = phone
+    ? "w-[max(36px,calc(2rem+4px))]"
+    : "w-[max(52px,calc(2.375rem+8px))]";
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-border-default max-md:-mx-4 md:rounded-md md:border">
       {strip}
@@ -1775,7 +1781,7 @@ function TimeGrid({
                   className={cn(
                     "font-semibold",
                     d === today &&
-                      "inline-flex size-6 items-center justify-center rounded-full bg-accent-emphasis text-white",
+                      "inline-flex aspect-square w-6 max-w-full items-center justify-center rounded-full bg-accent-emphasis text-white",
                   )}
                 >
                   {Number(d.slice(8))}
@@ -1831,7 +1837,7 @@ function TimeGrid({
             {Array.from({ length: 24 }, (_, h) => (
               <span
                 key={h}
-                className="absolute right-1 -translate-y-1/2 text-[0.6875rem] leading-3.5 whitespace-nowrap text-fg-muted md:right-2 md:text-xs md:leading-4.5"
+                className="absolute right-[4px] -translate-y-1/2 text-[0.6875rem] leading-3.5 whitespace-nowrap text-fg-muted md:right-[8px] md:text-xs md:leading-4.5"
                 style={{ top: `${h * HOUR_REM}rem` }}
               >
                 {h > 0 ? hour(h) : ""}
@@ -1892,9 +1898,9 @@ function TimeGrid({
 
 /**
  * A block narrower than 28px shows no words, though screen readers still read
- * them. Its padding and borders take 14 of those.
+ * them. Its padding and borders take 14 of those. Both grow with the text.
  */
-const NO_ROOM = "@max-[14px]:sr-only";
+const NO_ROOM = "@max-[0.875rem]:sr-only";
 
 function Block({
   entry,
@@ -2126,9 +2132,11 @@ function SummaryBox({
     <section
       className={cn(
         "flex flex-col overflow-hidden rounded-md border border-border-default bg-canvas",
-        // Its rows scroll inside it. Where that would leave them no room, the
-        // column scrolls instead.
-        rows && rows.length > 0 ? "min-h-48 flex-1" : "shrink-0",
+        // Its rows scroll inside it, with room for two of them at least. Where
+        // the boxes don't fit like that, the column scrolls.
+        rows && rows.length > 0
+          ? cn("flex-1", why ? "min-h-76" : "min-h-60")
+          : "shrink-0",
       )}
     >
       <h3

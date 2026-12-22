@@ -48,6 +48,7 @@ import { signOutAction } from "./sign-out-action";
 import type { Shell } from "./load";
 import {
   ICONS,
+  navItem,
   NavGroups,
   ShellProvider,
   useCurrentHref,
@@ -307,7 +308,7 @@ function AppBarBell({ current }: { current: boolean }) {
       href="/notifications"
       aria-label={bellLabel(count)}
       aria-current={current ? "page" : undefined}
-      className="flex size-11 items-center justify-center"
+      className="flex h-11 w-[min(2.75rem,20vw)] items-center justify-center"
     >
       <span
         className={cn(
@@ -357,7 +358,10 @@ function ScrollingList({
     <>
       <div
         ref={watch}
-        className={cn("min-h-0 flex-1 overflow-y-auto", className)}
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto short-sidebar:flex-none short-sidebar:overflow-visible",
+          className,
+        )}
       >
         <div className="pb-2">{children}</div>
       </div>
@@ -404,7 +408,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
           href={help.href}
           aria-current={help.current ? "page" : undefined}
           className={cn(
-            "flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-control-hover",
+            navItem("sidebar"),
             help.current && "bg-control-hover font-semibold",
           )}
         >
@@ -426,7 +430,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
           <button
             type="button"
             onClick={reportBug}
-            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover"
+            className={cn(navItem("sidebar"), "w-full text-left")}
           >
             <Bug aria-hidden className="size-4 text-fg-muted" />
             Report a bug
@@ -446,55 +450,57 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   return (
     <nav
       aria-label="Menu"
-      className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) flex-col border-r border-border-default bg-canvas text-sm leading-5 lg:flex"
+      className="[container-type:size] fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-border-default bg-canvas text-sm leading-5 lg:block"
     >
-      {/* With enlarged text the buttons drop to a second line. */}
-      <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 py-3 pr-2 pl-4">
-        <HomeLink
-          className="min-w-24 flex-1 font-semibold"
-          logo="size-8"
-          name={<span className="truncate">{appName}</span>}
-        />
-        <div className="ml-auto flex max-w-full gap-1">
-          {!systemAdmin && (
-            <IconButton
-              label="Search"
-              href="/search"
-              onClick={openSearch}
-              icon={Search}
+      <div className="flex h-full flex-col short-sidebar:overflow-y-auto">
+        {/* With enlarged text the buttons share a second line. */}
+        <div className="flex min-h-14 shrink-0 items-center gap-x-2 gap-y-1 py-3 pr-2 pl-4 @max-[17rem]:flex-wrap">
+          <HomeLink
+            className="flex-1 font-semibold @max-[17rem]:basis-full"
+            logo="size-8"
+            name={<span className="truncate">{appName}</span>}
+          />
+          <div className="flex gap-1 @max-[17rem]:w-full @max-[17rem]:[&>*]:flex-1">
+            {!systemAdmin && (
+              <IconButton
+                label="Search"
+                href="/search"
+                onClick={openSearch}
+                icon={Search}
+                className="size-8"
+              />
+            )}
+            <BellIconButton
+              current={pathname === "/notifications"}
               className="size-8"
             />
-          )}
-          <BellIconButton
-            current={pathname === "/notifications"}
-            className="size-8"
-          />
-          {!systemAdmin && (
+            {!systemAdmin && (
+              <IconButton
+                label="Settings"
+                href="/settings"
+                icon={Settings}
+                current={
+                  pathname === "/settings" || pathname.startsWith("/settings/")
+                }
+                className="size-8"
+              />
+            )}
             <IconButton
-              label="Settings"
-              href="/settings"
-              icon={Settings}
-              current={
-                pathname === "/settings" || pathname.startsWith("/settings/")
-              }
+              label="Collapse sidebar"
+              onClick={onCollapse}
+              icon={PanelLeftClose}
               className="size-8"
             />
-          )}
-          <IconButton
-            label="Collapse sidebar"
-            onClick={onCollapse}
-            icon={PanelLeftClose}
-            className="size-8"
-          />
+          </div>
         </div>
+        <ScrollingList
+          className="px-4"
+          bottomClassName="px-4"
+          bottom={<SidebarBottom iconsOnly={false} />}
+        >
+          <NavGroups groups={menu} size="sidebar" />
+        </ScrollingList>
       </div>
-      <ScrollingList
-        className="px-4"
-        bottomClassName="px-4"
-        bottom={<SidebarBottom iconsOnly={false} />}
-      >
-        <NavGroups groups={menu} size="sidebar" />
-      </ScrollingList>
     </nav>
   );
 }
@@ -603,7 +609,7 @@ function AppBar() {
   const [drawerOpen, setDrawerOpen] = useOpenOnThisPage();
   const openSearch = useOpenSearch();
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle px-3 lg:hidden [@media(max-height:499px)]:static">
+    <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle px-[min(0.75rem,3.75vw)] lg:hidden [@media(max-height:499px)]:static">
       {parent ? (
         <Link
           href={back?.href ?? parent.href}
@@ -620,7 +626,10 @@ function AppBar() {
             <MenuPageLink
               aria-label="Open menu"
               onOpen={() => setDrawerOpen(true)}
-              className={cn(iconButton, "-ml-1.5 size-11 text-fg-default")}
+              className={cn(
+                iconButton,
+                "-ml-1.5 h-11 w-[min(2.75rem,20vw)] text-fg-default",
+              )}
             >
               <PanelLeft aria-hidden className="size-5" />
             </MenuPageLink>
@@ -635,7 +644,7 @@ function AppBar() {
       )}
       <div
         className={cn(
-          "flex items-center gap-2",
+          "flex items-center gap-[min(0.5rem,2.5vw)]",
           !parent && "max-md:flex-1 max-md:justify-end",
         )}
       >

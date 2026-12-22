@@ -98,7 +98,7 @@ export function PageFrame({
   testing?: boolean;
 }) {
   const back = parent && (
-    <span className="hidden items-center gap-2 text-xs leading-[18px] lg:flex">
+    <span className="hidden shrink-0 items-center gap-2 text-xs leading-4.5 lg:flex">
       <Link
         href={parent.href}
         data-way-back=""
@@ -121,34 +121,37 @@ export function PageFrame({
       ) : (
         <header
           className={cn(
-            "flex min-h-12 items-center gap-2 border-b border-border-default py-2 lg:mt-1",
+            // On desktop, actions that don't fit beside the title go under it.
+            "flex min-h-12 items-center gap-2 border-b border-border-default py-2 lg:mt-1 lg:flex-wrap",
             sub && "flex-wrap",
             phoneActionsRow && "max-md:flex-wrap",
           )}
         >
-          {back}
-          <h1
-            id="page-title"
-            tabIndex={-1}
-            className="truncate text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
-          >
-            {title}
-          </h1>
-          {period}
-          {testing && (
-            <>
-              <StatusLabel>Testing</StatusLabel>
-              <InfoButton term="Testing">
-                {
-                  "Only some people see this page for now. It isn't out for everyone yet."
-                }
-              </InfoButton>
-            </>
-          )}
+          <div className="contents lg:flex lg:max-w-full lg:min-w-0 lg:grow lg:items-center lg:gap-2">
+            {back}
+            <h1
+              id="page-title"
+              tabIndex={-1}
+              className="truncate text-xl leading-7 font-semibold lg:min-w-0 lg:text-2xl lg:leading-8 lg:wrap-anywhere lg:whitespace-normal"
+            >
+              {title}
+            </h1>
+            {period}
+            {testing && (
+              <>
+                <StatusLabel>Testing</StatusLabel>
+                <InfoButton term="Testing">
+                  {
+                    "Only some people see this page for now. It isn't out for everyone yet."
+                  }
+                </InfoButton>
+              </>
+            )}
+          </div>
           {actions && (
             <div
               className={cn(
-                "ml-auto flex shrink-0 items-center gap-2",
+                "ml-auto flex shrink-0 items-center gap-2 lg:ml-0 lg:max-w-full lg:flex-wrap",
                 phoneActionsRow &&
                   "max-md:basis-full max-md:pb-1 max-md:[&>*]:flex-1",
               )}
