@@ -357,6 +357,11 @@ async function pageEdges(
   page: Page,
   scope: Page | Locator = page.getByRole("main"),
 ) {
+  // A loading screen shows the page's title too, and is swapped for the page
+  // after it has loaded, so measuring waits until it has gone.
+  await expect(
+    page.locator('[aria-busy="true"]').filter({ visible: true }),
+  ).toHaveCount(0);
   const title = scope.getByRole("heading", { level: 1 });
   await expect(title).toBeVisible();
   const box = (await title.locator("..").boundingBox())!;
@@ -379,8 +384,8 @@ test("Confirm a tablet page has 24px between it and the rail, and 24px on its ri
     await page.setViewportSize({ width, height: 900 });
     await page.goto(FULL_WIDTH);
     const rail = page.getByRole("navigation", { name: "Main pages" });
-    const railBox = (await rail.boundingBox())!;
     const { left, right } = await pageEdges(page);
+    const railBox = (await rail.boundingBox())!;
     expect
       .soft(
         { left: left - (railBox.x + railBox.width), right },
@@ -467,49 +472,60 @@ test("Confirm a page ends 16px from the window's right edge on a phone and a des
 }, testInfo) => {
   test.skip(isPhone(page), "Sets its own widths");
   const remove = await emptyPosition();
-  // Without JavaScript first, since that is what differs. Their own contexts:
-  // the shared page is checked with axe, which can't run where scripts are off.
-  for (const javaScriptEnabled of [false, true]) {
-    const context = await browser.newContext({ javaScriptEnabled });
-    await signIn(context, SEEDED.admin);
-    const own = await context.newPage();
-    const how = javaScriptEnabled ? "with JavaScript" : "without JavaScript";
-    for (const [width, padding] of [
-      [390, 16],
-      [768, 24],
-      [1024, 16],
-    ] as const) {
-      await own.setViewportSize({ width, height: 900 });
-      for (const path of [FULL_WIDTH, "/groups"]) {
-        const at = `on ${path} at ${width}px ${how}`;
-        await own.goto(path);
-        const banner = own
-          .getByRole("status")
-          .filter({ hasText: "nobody this term" })
-          .first();
-        if (path === "/groups") await expect(banner).toBeVisible();
-        expect
-          .soft((await pageEdges(own, own)).right, `space on the right ${at}`)
-          .toBe(padding);
-        expect
-          .soft(await sidewaysScroll(own), `sideways scroll ${at}`)
-          .toBeLessThanOrEqual(0);
-        if (path === "/groups" && width === 768) {
-          const box = (await banner.boundingBox())!;
-          expect
-            .soft(box.x + box.width, `the banner's right edge ${at}`)
-            .toBe(await clientWidth(own));
+  try {
+    // Without JavaScript first, since that is what differs. Their own contexts:
+    // the shared page is checked with axe, which can't run where scripts are off.
+    for (const javaScriptEnabled of [false, true]) {
+      const context = await browser.newContext({ javaScriptEnabled });
+      try {
+        await signIn(context, SEEDED.admin);
+        const own = await context.newPage();
+        const how = javaScriptEnabled
+          ? "with JavaScript"
+          : "without JavaScript";
+        for (const [width, padding] of [
+          [390, 16],
+          [768, 24],
+          [1024, 16],
+        ] as const) {
+          await own.setViewportSize({ width, height: 900 });
+          for (const path of [FULL_WIDTH, "/groups"]) {
+            const at = `on ${path} at ${width}px ${how}`;
+            await own.goto(path);
+            const banner = own
+              .getByRole("status")
+              .filter({ hasText: "nobody this term" })
+              .first();
+            if (path === "/groups") await expect(banner).toBeVisible();
+            expect
+              .soft(
+                (await pageEdges(own, own)).right,
+                `space on the right ${at}`,
+              )
+              .toBe(padding);
+            expect
+              .soft(await sidewaysScroll(own), `sideways scroll ${at}`)
+              .toBeLessThanOrEqual(0);
+            if (path === "/groups" && width === 768) {
+              const box = (await banner.boundingBox())!;
+              expect
+                .soft(box.x + box.width, `the banner's right edge ${at}`)
+                .toBe(await clientWidth(own));
+            }
+            await shot(
+              own,
+              testInfo,
+              `page-end ${path.slice(1).replace("/", " ")} ${width} ${how}`,
+            );
+          }
         }
-        await shot(
-          own,
-          testInfo,
-          `page-end ${path.slice(1).replace("/", " ")} ${width} ${how}`,
-        );
+      } finally {
+        await context.close();
       }
     }
-    await context.close();
+  } finally {
+    await remove();
   }
-  await remove();
 });
 
 test("Confirm going Back closes the phone's menu drawer and the tablet's More", async ({
