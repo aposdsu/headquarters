@@ -27,6 +27,7 @@ import {
 import { can, type Access } from "./permissions/check.ts";
 import { TREASURER_ROW } from "./setup.ts";
 import { unpaidOrderTotals } from "./store.ts";
+import { dueDay } from "../lib/due-label.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 import { dayDate } from "../lib/term-dates.ts";
 
@@ -130,12 +131,9 @@ export function chargeOf(row: {
   return null;
 }
 
-/** When a charge counts as due: the day it's due, else the day it was added. */
-const dueDate = (c: Pick<Charge, "dueOn" | "addedOn">) => c.dueOn ?? c.addedOn;
-
 function byDue(a: Charge, b: Charge): number {
   return (
-    dueDate(a).localeCompare(dueDate(b)) ||
+    dueDay(a).localeCompare(dueDay(b)) ||
     (a.kind === b.kind ? 0 : a.kind === "dues" ? -1 : 1) ||
     a.addedOn.localeCompare(b.addedOn) ||
     a.name.localeCompare(b.name)
@@ -525,7 +523,7 @@ export const payableCharges = (a: Account): PayableCharge[] =>
 /** The earliest due date among what's still owed, or null. */
 export function nextDue(a: Account): string | null {
   const first = unpaid(a)[0];
-  return first ? dueDate(first) : null;
+  return first ? dueDay(first) : null;
 }
 
 /** "spring-2027": a term's name in an address. */
@@ -560,6 +558,8 @@ export type OwesRow = {
   /** Their account type in the term shown ("Active"); null without one. */
   status: string | null;
   accountTypeId: string | null;
+  /** Whether they were charged dues or a fee in the term shown. */
+  charged: boolean;
   owedCents: number;
   duesCents: number;
   feesCents: number;
@@ -567,6 +567,19 @@ export type OwesRow = {
   /** What Record payment can be for. */
   charges: PayableCharge[];
 };
+
+/**
+ * Whether a member was charged dues ($0.00 ones included), a fee or a late fee
+ * in a term. Someone who paid the term's dues and then moved to an account
+ * type without any was charged too.
+ */
+const chargedIn = (a: Account | undefined, termId: string) =>
+  Boolean(
+    a?.charges.some((c) => c.termId === termId) ||
+    a?.payments.some(
+      ({ charge }) => charge?.kind === "dues" && charge.id === termId,
+    ),
+  );
 
 /** Every member still in the chapter, with their account type in the term. */
 async function loadTermPeople(db: Database, termId: string) {
@@ -617,6 +630,7 @@ export async function loadOwesTable(
       initials: memberInitials(p),
       status: p.status,
       accountTypeId: p.accountTypeId,
+      charged: chargedIn(a, termId),
       owedCents: a?.owedCents ?? 0,
       duesCents: left("dues"),
       feesCents: left("fee") + left("late-fee"),
@@ -666,6 +680,8 @@ export type WhoOwesRow = {
   name: string;
   accountType: string | null;
   accountTypeId: string | null;
+  /** Whether they were charged dues or a fee in the term. */
+  charged: boolean;
   owedCents: number;
   /** What is still owed under each kind of charge; they add up to `owedCents`. */
   duesCents: number;
@@ -737,6 +753,7 @@ export async function whoOwesReport(
           name: memberName(p),
           accountType: p.status,
           accountTypeId: p.accountTypeId,
+          charged: chargedIn(a, termId),
           owedCents,
           duesCents: left("dues"),
           feesCents: left("fee"),

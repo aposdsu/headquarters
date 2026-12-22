@@ -901,7 +901,8 @@ export const viewWhoOwes = defineRead({
 
 /**
  * Who owes what as a CSV file: the members the screen shows, with its search
- * and filters applied. Downloading is its own permission on top of managing
+ * and filters applied. The private note on changed dues isn't in it, since a
+ * file gets forwarded. Downloading is its own permission on top of managing
  * dues and fees, and every download is in the audit log (without what it
  * holds).
  */
@@ -940,7 +941,6 @@ export const downloadWhoOwes = defineAction({
           ...(store ? ["Store"] : []),
           "Payments",
           "Changed dues",
-          "Note",
         ],
         ...filterOwes(rows, filters, chapterToday(timeZone)).map((r) => [
           r.name,
@@ -964,7 +964,6 @@ export const downloadWhoOwes = defineAction({
                 `${c.name}: ${moneyText(c.fromCents)} to ${moneyText(c.toCents)}`,
             )
             .join("; "),
-          r.changes.flatMap((c) => (c.note ? [c.note] : [])).join("; "),
         ]),
       ]),
     };

@@ -92,12 +92,15 @@ export const REPORT_COLUMNS: Record<Subject, ColumnSpec[]> = {
     column("next-due", "Next due", "date", "manage-dues-and-fees"),
     column("dues", "Dues", "number", "manage-dues-and-fees"),
     column("fees", "Fees", "number", "manage-dues-and-fees"),
-    column(
-      "dues-change-note",
-      "Dues change note",
-      "text",
-      "manage-dues-and-fees",
-    ),
+    {
+      ...column(
+        "dues-change-note",
+        "Dues change note",
+        "text",
+        "manage-dues-and-fees",
+      ),
+      screenOnly: true,
+    },
   ],
 };
 
@@ -392,7 +395,12 @@ export async function reportData(
   const money = await seesMoney(db, access);
   const columns = REPORT_COLUMNS[subject]
     .filter((c) => !c.permission || (money && can(access, c.permission)))
-    .map(({ key, label, type }) => ({ key, label, type }));
+    .map(({ key, label, type, screenOnly }) => ({
+      key,
+      label,
+      type,
+      ...(screenOnly && { screenOnly }),
+    }));
   // Without money, a money report would be a list of members and nothing else.
   if (subject === "money" && !money) return { columns: [], rows: [] };
   const p = await period(db, term);
