@@ -106,7 +106,6 @@ export const pickFromDrive = (setup: PickerSetup, account: string) =>
 
 /** Lets the system admin pick a folder in the Drive of `account`. */
 export const pickFolder = (setup: PickerSetup, account: string) =>
-  // Placeholder copy, not yet worded by the designer.
   pick(setup, account, "Choose where HQ keeps uploaded files", true);
 
 /** Opens Google's sign-in with `account` suggested, then its picker. */

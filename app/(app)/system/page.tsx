@@ -324,17 +324,35 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           danger: true,
           text: "Sending account disconnected",
         };
+      case "sending-wrong-account":
+        return {
+          href: "#google-sending",
+          danger: true,
+          text: "Sending account connected as the wrong account",
+        };
       case "calendar-disconnected":
         return {
           href: "#google-calendar",
           danger: true,
           text: "Calendar account disconnected",
         };
+      case "calendar-wrong-account":
+        return {
+          href: "#google-calendar",
+          danger: true,
+          text: "Calendar account connected as the wrong account",
+        };
       case "files-disconnected":
         return {
           href: "#google-files",
           danger: true,
           text: "Files account disconnected",
+        };
+      case "files-wrong-account":
+        return {
+          href: "#google-files",
+          danger: true,
+          text: "Files account connected as the wrong account",
         };
       case "google-unreadable":
         return { href: "#google", text: "Couldn't read the Google connection" };
