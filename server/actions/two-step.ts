@@ -114,11 +114,7 @@ async function clearTwoStep(
   if (!member.setUp) return { ...reset, changed: false, emailed: false };
   const held =
     byMemberId &&
-    (await twoStepResetHeld(
-      tx,
-      `${shownFirstName(member)}'s`,
-      member.emailChangedAt,
-    ));
+    (await twoStepResetHeld(tx, shownFirstName(member), member.emailChangedAt));
   if (held) throw new InvalidInput("memberId", held);
 
   await tx.delete(twoFactors).where(eq(twoFactors.userId, accountId));

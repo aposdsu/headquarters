@@ -63,12 +63,12 @@ export function ChangeSignInEmailDialog({
     onOpenChange(next);
   }
 
-  async function send() {
+  async function send(address = email.trim()) {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(
-        changeSignInEmail({ memberId, email: email.trim() }),
+        changeSignInEmail({ memberId, email: address }),
       );
       if (!result.ok && result.error === "invalid-input") {
         setError(Object.values(result.fieldErrors).flat()[0]);
@@ -76,9 +76,8 @@ export function ChangeSignInEmailDialog({
         return;
       }
       if (!result.ok) throw new Error(result.error);
-      // Placeholder copy, not yet worded by the designer.
       toast.success(
-        result.data.waiting ? `Link sent to ${email.trim()}.` : "Email saved.",
+        result.data.waiting ? `Link sent to ${address}.` : "Saved.",
       );
       setBusy(false);
       setEmail("");
@@ -133,7 +132,7 @@ export function ChangeSignInEmailDialog({
               variant="primary"
               busy={busy}
               disabled={Boolean(waiting) && !email.trim()}
-              onClick={send}
+              onClick={() => void send()}
             >
               {same
                 ? busy
@@ -185,11 +184,25 @@ export function ChangeSignInEmailDialog({
               </p>
             </Flash>
           )}
-          {/* Placeholder copy, not yet worded by the designer. */}
           {signIn.record && (
             <Flash variant="attention">
-              {firstName}&apos;s profile shows {signIn.record}, but {firstName}{" "}
-              signs in with {signIn.current}. To keep that one, enter it here.
+              <p>
+                {firstName} signs in with {signIn.current}, but {firstName}
+                &apos;s profile shows {signIn.record}.
+              </p>
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                To keep the sign-in email, use it on the profile too. It needs
+                no link.
+              </p>
+              <Button
+                type="button"
+                size="small"
+                disabled={busy}
+                onClick={() => void send(signIn.current)}
+                className="mt-2"
+              >
+                Use the sign-in email
+              </Button>
             </Flash>
           )}
           {signIn.google && (

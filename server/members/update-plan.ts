@@ -14,8 +14,7 @@ import {
   readDate,
 } from "./member-file.ts";
 import { memberName, memberNameColumns, shownFirstName } from "./name.ts";
-import { holdersOf } from "../permissions/last-admin.ts";
-import { emailHeld } from "./sign-in-guard.ts";
+import { emailHeld, onlyGivers, permissionGivers } from "./sign-in-guard.ts";
 import { loadOfficerTable } from "./table.ts";
 import { shownValue, type Column, type TableMember } from "./table-view.ts";
 
@@ -70,6 +69,8 @@ export type Write = {
   accountTypeId?: string;
   /** A sign-in email to send a confirmation link to. */
   linkEmail?: string;
+  /** The address a pending invitation may already have gone to. */
+  oldEmail?: { email: string; bouncedAt: Date | null };
   /** The invitation to send, to a pending one or a new one. */
   invite?: { invitationId: string | null };
 };
@@ -161,10 +162,6 @@ export async function planMemberUpdate(
     can(access, "force-a-password-reset") &&
     (await isOn(db, "force-password-reset", access));
   const corrects = can(access, "edit-member-details");
-  // Whose sign-in email no officer changes.
-  const givers = resets
-    ? await holdersOf(db, "change-permissions")
-    : new Set<string>();
 
   // Which column of the file goes where.
   const byLabel = new Map(table.columns.map((c) => [squash(c.label), c]));
@@ -201,6 +198,7 @@ export async function planMemberUpdate(
       ...memberNameColumns,
       id: members.id,
       email: members.email,
+      bouncedAt: members.emailBouncedAt,
       accountId: members.accountId,
       removedAt: members.removedAt,
       deletedAt: members.deletedAt,
@@ -246,11 +244,16 @@ export async function planMemberUpdate(
   const record = new Map(records.map((r) => [r.id, r]));
   const onTable = new Map(table.members.map((m) => [m.id, m]));
   const accountEmail = new Map(accountRows.map((a) => [a.id, a.email]));
+  // Whose email isn't any officer's to change.
+  const givers = await permissionGivers(
+    db,
+    records.filter((r) => !r.removedAt).map((r) => r.id),
+  );
   const emailHeldFor = new Map<string, string>();
   const resetAt = new Map(accountRows.map((a) => [a.id, a.twoStepResetAt]));
   for (const r of records) {
     const at = r.accountId && resetAt.get(r.accountId);
-    const why = at && (await emailHeld(db, `${shownFirstName(r)}'s`, at));
+    const why = at && (await emailHeld(db, shownFirstName(r), at));
     if (why) emailHeldFor.set(r.id, why);
   }
   const waiting = new Map(
@@ -392,12 +395,11 @@ export async function planMemberUpdate(
           );
           continue;
         }
-        const held =
-          signIn &&
-          (givers.has(id)
-            ? // Placeholder copy, not yet worded by the designer.
-              `${first} can change permissions, so only ${first} can change this, in Settings.`
-            : emailHeldFor.get(id));
+        const held = !givers.has(id)
+          ? signIn && emailHeldFor.get(id)
+          : signIn
+            ? `${first} can change permissions, so only ${first} can change this email, in Settings.`
+            : !can(access, "change-permissions") && onlyGivers(first);
         if (held) {
           refused.push(held);
           continue;
@@ -416,6 +418,12 @@ export async function planMemberUpdate(
           const invitationId = invitationOf.get(id);
           if (invitationId) {
             write.invite = { invitationId };
+            if (member.email) {
+              write.oldEmail = {
+                email: member.email,
+                bouncedAt: member.bouncedAt,
+              };
+            }
             detail.effect = member.email ? "new-invitation" : "invitation";
           } else if (!member.email && !anyInvitation.has(id)) {
             write.invite = { invitationId: null };

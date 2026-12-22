@@ -1,15 +1,8 @@
 "use client";
 
-import { Ellipsis, ShieldOff } from "lucide-react";
 import { useState } from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { TwoStepResetOffer } from "@/server/two-step";
@@ -33,38 +26,28 @@ export function OtherResets({ people }: { people: Person[] }) {
   if (people.length === 0) return null;
   return (
     <div className="mt-6">
-      {/* Placeholder copy, not yet worded by the designer. */}
-      <Box title="Others who can change permissions">
+      <Box title="Others who can change permissions" count={people.length}>
         <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>
           They aren&apos;t admins, but a role or position lets them change
-          permissions, so only you can reset their two-step sign-in.
+          permissions, so only you can reset their two-step sign-in. People who
+          haven&apos;t set it up aren&apos;t listed.
         </li>
         {people.map((p) => (
           <li
             key={p.memberId}
-            className="flex min-h-14 items-center gap-3 border-t border-border-muted px-4 py-2"
+            className="flex min-h-14 items-start gap-3 border-t border-border-muted px-4 py-2 md:items-center"
           >
             <MemberAvatar initials={p.initials} size={32} />
-            <span className={cn("min-w-0 flex-1 truncate", TYPE.itemTitle)}>
-              {p.name}
-            </span>
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="invisible"
-                  size="icon"
-                  aria-label={`More for ${p.name}`}
-                >
-                  <Ellipsis aria-hidden className="text-fg-muted" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setResetting(p.memberId)}>
-                  <ShieldOff aria-hidden />
-                  Reset two-step sign-in…
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-2 md:flex-row md:items-center md:justify-between">
+              <span
+                className={cn("max-w-full min-w-0 truncate", TYPE.itemTitle)}
+              >
+                {p.name}
+              </span>
+              <Button size="small" onClick={() => setResetting(p.memberId)}>
+                Reset two-step sign-in…
+              </Button>
+            </div>
           </li>
         ))}
       </Box>

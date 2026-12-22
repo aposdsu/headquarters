@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, isNull, lte, or } from "drizzle-orm";
+import { and, eq, isNull, like, lte, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth, RESET_LINK_SECONDS } from "../auth.ts";
 import { now } from "../clock.ts";
@@ -7,6 +7,7 @@ import type { Database } from "../db/index.ts";
 import {
   accounts,
   members,
+  sessions,
   signInMethods,
   verifications,
 } from "../db/schema.ts";
@@ -26,17 +27,23 @@ import { SIGN_IN_PROVIDER } from "../google/sign-in.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import {
   apartSince,
-  emailHeld,
+  ownEmailHeld,
   givesPermissions,
 } from "../members/sign-in-guard.ts";
-import { loadAccess } from "../permissions/check.ts";
+import { forgetDevices } from "../notifications/devices.ts";
+import { can, loadAccess } from "../permissions/check.ts";
+import { giveTryBack, takeTry } from "../rate-limit.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // A member changing the email they sign in with, from Settings › Account.
 // Officers change it for a member with changeMemberEmail (actions/members.ts).
 
-async function memberWithAccount(tx: Database, memberId: string) {
-  const [row] = await tx
+async function memberWithAccount(
+  tx: Database,
+  memberId: string,
+  { lock = false } = {},
+) {
+  const query = tx
     .select({
       ...memberNameColumns,
       accountId: accounts.id,
@@ -47,6 +54,7 @@ async function memberWithAccount(tx: Database, memberId: string) {
     .from(members)
     .innerJoin(accounts, eq(accounts.id, members.accountId))
     .where(eq(members.id, memberId));
+  const [row] = await (lock ? query.for("update", { of: accounts }) : query);
   if (!row) throw new NotFound("That member");
   return row;
 }
@@ -59,7 +67,7 @@ async function memberWithAccount(tx: Database, memberId: string) {
  * someone else reset their two-step sign-in. The address they already sign in
  * with needs no link: it only puts a record that differs right.
  */
-export const requestEmailChange = defineAction({
+const request = defineAction({
   name: "account.request-email-change",
   input: z.object({
     email: newEmailInput,
@@ -81,7 +89,7 @@ export const requestEmailChange = defineAction({
     ) {
       throw new InvalidInput("email", "That's already your email.");
     }
-    const held = !same && (await emailHeld(tx, "Your", member.twoStepResetAt));
+    const held = !same && (await ownEmailHeld(tx, member.twoStepResetAt));
     if (held) throw new InvalidInput("email", held);
     if (await addressTaken(tx, input.email, member.id)) {
       throw new InvalidInput("email", "Another HQ account uses that address.");
@@ -95,8 +103,6 @@ export const requestEmailChange = defineAction({
           eq(signInMethods.providerId, "credential"),
         ),
       );
-    // ponytail: no try limit of its own; the caller is already signed in.
-    // Better Auth's rate limit covers sign-in itself.
     const { password } = await createAuth(tx).$context;
     if (
       !credential?.hash ||
@@ -132,6 +138,34 @@ export const requestEmailChange = defineAction({
     recordName: member.name,
   }),
 });
+
+/** As many as signing in allows: Better Auth's 3 in 10 seconds. */
+const PASSWORD_TRIES = { max: 3, seconds: 10 };
+
+/** `request`, with a limit on wrong passwords. */
+export const requestEmailChange: typeof request = async (db, actor, input) => {
+  if (!actor) return request(db, actor, input);
+  // Counted before the password is checked, and outside the action's
+  // transaction, which a refusal undoes. Given back when it wasn't wrong.
+  const key = `email-change-password:${actor.memberId}`;
+  if (!(await takeTry(db, key, PASSWORD_TRIES))) {
+    return {
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        // Placeholder copy, not yet worded by the designer.
+        password: ["Too many tries. Wait a few seconds and try again."],
+      },
+    };
+  }
+  const result = await request(db, actor, input);
+  const wrong =
+    !result.ok &&
+    result.error === "invalid-input" &&
+    result.fieldErrors.password;
+  if (!wrong) await giveTryBack(db, key);
+  return result;
+};
 
 const waitingInput = z.object({ memberId: z.uuid() });
 
@@ -188,21 +222,45 @@ export const cancelEmailChange = defineAction({
 });
 
 /**
+ * Whether an officer's change is still theirs to make when its link is opened:
+ * they're a member who may change sign-in emails, and the member isn't someone
+ * who can change permissions.
+ */
+async function stillTheirs(tx: Database, officerId: string, memberId: string) {
+  const [officer] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, officerId), isNull(members.removedAt)));
+  return (
+    officer !== undefined &&
+    can(await loadAccess(tx, officerId), "force-a-password-reset") &&
+    !(await givesPermissions(tx, memberId))
+  );
+}
+
+/**
  * Opening the link: the new address becomes the member's sign-in and contact
  * email, and HQ tells the old one. A connected Google account must use the
  * sign-in email, so Google sign-in is disconnected. A member left without a
  * password then gets a one-time token for Better Auth's set-a-new-password
- * page, so they can still sign in.
+ * page, so they can still sign in. Links to set a password sent before stop
+ * working, and every session ends but that of the browser that opened it.
  */
 const confirm = defineAction({
   name: "account.confirm-email-change",
-  input: z.object({ token: z.string().min(1).max(200) }),
+  input: z.object({
+    token: z.string().min(1).max(200),
+    /** The session the link was opened in, and its push address. */
+    sessionId: z.string().optional(),
+    device: z.string().max(2000).nullish(),
+  }),
   // The link is the proof: whoever opens it is acting as its member.
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
+    // The account first, as a two-step reset locks it, so the two take turns.
+    const member = await memberWithAccount(tx, actor.memberId, { lock: true });
     const pending = await findEmailChangeByToken(tx, input.token);
     if (pending?.memberId !== actor.memberId) throw new NotFound("That link");
-    const member = await memberWithAccount(tx, actor.memberId);
     await dropChange(tx, member.id);
     // ponytail: another account took the address while the link waited; the
     // link just stops working, with the expired link's message.
@@ -210,8 +268,10 @@ const confirm = defineAction({
       throw new NotFound("That link");
     }
     const byOfficer = pending.requestedByMemberId !== member.id;
-    // Someone given permissions since an officer asked: no longer theirs to change.
-    if (byOfficer && (await givesPermissions(tx, member.id))) {
+    if (
+      byOfficer &&
+      !(await stillTheirs(tx, pending.requestedByMemberId, member.id))
+    ) {
       throw new NotFound("That link");
     }
     const [changed] = await tx
@@ -225,8 +285,6 @@ const confirm = defineAction({
       .where(
         and(
           eq(accounts.id, member.accountId),
-          // Checked as it's written, so a reset at the same moment still holds
-          // it back.
           or(
             isNull(accounts.twoStepResetAt),
             lte(accounts.twoStepResetAt, apartSince()),
@@ -239,6 +297,23 @@ const confirm = defineAction({
       .update(members)
       .set({ email: pending.email, emailBouncedAt: null })
       .where(eq(members.id, member.id));
+    await tx
+      .delete(verifications)
+      .where(
+        and(
+          like(verifications.identifier, "reset-password:%"),
+          eq(verifications.value, member.accountId),
+        ),
+      );
+    await tx
+      .delete(sessions)
+      .where(
+        and(
+          eq(sessions.userId, member.accountId),
+          input.sessionId ? ne(sessions.id, input.sessionId) : undefined,
+        ),
+      );
+    await forgetDevices(tx, member.accountId, input.device);
     const googleDisconnected =
       (
         await tx
@@ -296,10 +371,14 @@ const confirm = defineAction({
 });
 
 /** Opens a link: the change, or "expired" for a link that's unknown, used, replaced or past its 7 days. */
-export async function confirmEmailChange(db: Database, token: string) {
+export async function confirmEmailChange(
+  db: Database,
+  token: string,
+  here: { sessionId?: string; device?: string | null } = {},
+) {
   const pending = await findEmailChangeByToken(db, token);
   const result = pending
-    ? await confirm(db, { memberId: pending.memberId }, { token })
+    ? await confirm(db, { memberId: pending.memberId }, { token, ...here })
     : null;
   if (!result?.ok) return { ok: false, error: "expired" } as const;
   const { email, byOfficer, googleDisconnected, setPasswordToken } =

@@ -1,24 +1,77 @@
+import { gte } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
-import { formatChapterTime } from "../chapter-time.ts";
+import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { can, loadAccess } from "../permissions/check.ts";
+import { terms } from "../db/schema.ts";
+import {
+  can,
+  loadAccess,
+  loadTermAccess,
+  type Access,
+} from "../permissions/check.ts";
+import { holdersOf } from "../permissions/last-admin.ts";
 
-// What officers can't do to someone else's sign-in, whatever permission they
-// hold, so that helping a member never becomes a way into their account.
+// Who may change someone else's sign-in, and when, beyond the permission the
+// action itself needs.
+
+const GIVES = "change-permissions";
+
+/** Which of these people can change permissions in a term that hasn't ended. */
+async function giversByTerm(db: Database, memberIds: readonly string[]) {
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const open = await db
+    .select({ id: terms.id })
+    .from(terms)
+    .where(gte(terms.endsOn, today));
+  const termIds = open.map((t) => t.id);
+  const access = await loadTermAccess(db, termIds, memberIds);
+  return new Set(
+    memberIds.filter((id) => termIds.some((t) => can(access(t, id), GIVES))),
+  );
+}
 
 /**
- * Whether someone can give out permissions, as an admin or through a role, a
- * position or a grant. Whoever gets into their account gets every permission,
- * so only the system admin resets their two-step sign-in, and no officer
- * changes their sign-in email.
+ * Whether someone can change permissions, as an admin or through a role, a
+ * position or a grant, today or in a term still to come. Only the system admin
+ * resets their two-step sign-in, and only they change their sign-in email.
  */
 export async function givesPermissions(
   db: Database,
   memberId: string,
 ): Promise<boolean> {
-  return can(await loadAccess(db, memberId), "change-permissions");
+  if (can(await loadAccess(db, memberId), GIVES)) return true;
+  return (await giversByTerm(db, [memberId])).has(memberId);
 }
+
+/** The same for many people at once. */
+export async function permissionGivers(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<Set<string>> {
+  const today = await holdersOf(db, GIVES);
+  const byTerm = await giversByTerm(db, memberIds);
+  return new Set(memberIds.filter((id) => today.has(id) || byTerm.has(id)));
+}
+
+/**
+ * Why an officer can't correct the email of someone with no account yet, or
+ * null when they can. The account is made with that address, so for someone who
+ * can change permissions it takes someone else who can.
+ */
+export async function firstEmailRefused(
+  db: Database,
+  officer: Access,
+  member: { id: string; firstName: string },
+): Promise<string | null> {
+  return can(officer, GIVES) || !(await givesPermissions(db, member.id))
+    ? null
+    : onlyGivers(member.firstName);
+}
+
+// Placeholder copy, not yet worded by the designer.
+export const onlyGivers = (firstName: string) =>
+  `Only someone who can change permissions can change ${firstName}'s email.`;
 
 /** How long a two-step reset and a new sign-in email are kept apart. */
 const APART_MS = 24 * 60 * 60 * 1000;
@@ -37,30 +90,40 @@ async function heldUntil(db: Database, at: Date | null) {
   );
 }
 
-// Placeholder copy, not yet worded by the designer.
-
-/** Why a sign-in email can't change yet; `whose` is "Your" or "Jordan's". */
+/** Why an officer can't change someone's sign-in email yet. */
 export async function emailHeld(
   db: Database,
-  whose: string,
+  firstName: string,
   twoStepResetAt: Date | null,
 ): Promise<string | null> {
   const until = await heldUntil(db, twoStepResetAt);
   return (
     until &&
-    `${whose} two-step sign-in was reset in the last 24 hours. If the email changed too, someone else could take over the account, so it can't change until ${until}.`
+    `${firstName}'s email can't change until ${until}, a day after ${firstName}'s two-step sign-in was reset. The wait stops someone pretending to be ${firstName} from changing both at once.`
   );
 }
 
-/** Why an officer can't reset two-step sign-in yet. */
+/** Why a member can't change their own yet. */
+export async function ownEmailHeld(
+  db: Database,
+  twoStepResetAt: Date | null,
+): Promise<string | null> {
+  const until = await heldUntil(db, twoStepResetAt);
+  return (
+    until &&
+    `Your email can't change until ${until}, a day after your two-step sign-in was reset. The wait stops someone who got into your account from changing both at once.`
+  );
+}
+
+/** Why an officer can't reset someone's two-step sign-in yet. */
 export async function twoStepResetHeld(
   db: Database,
-  whose: string,
+  firstName: string,
   emailChangedByOfficerAt: Date | null,
 ): Promise<string | null> {
   const until = await heldUntil(db, emailChangedByOfficerAt);
   return (
     until &&
-    `An officer changed ${whose} sign-in email in the last 24 hours. If two-step sign-in was reset too, someone else could take over the account, so it can't be reset until ${until}.`
+    `${firstName}'s two-step sign-in can't be reset until ${until}, a day after an officer changed ${firstName}'s sign-in email.`
   );
 }

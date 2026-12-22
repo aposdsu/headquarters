@@ -26,6 +26,7 @@ import { getGraduationOrder } from "../graduation.ts";
 import { classStart } from "./pnm-class.ts";
 import { loadRoster, type Status } from "./roster.ts";
 import { listSavedFilters } from "./saved-filters.ts";
+import { permissionGivers } from "./sign-in-guard.ts";
 import { termsFrom } from "../terms.ts";
 import {
   STARTING_COLUMNS,
@@ -135,6 +136,12 @@ export async function loadOfficerTable(
   const sendsLinks =
     manages && resetOn && can(access, "force-a-password-reset");
   const corrects = manages && can(access, "edit-member-details");
+  // Whose email isn't any officer's to change.
+  const givers =
+    sendsLinks || corrects
+      ? await permissionGivers(db, ids)
+      : new Set<string>();
+  const givesThem = can(access, "change-permissions");
   const extraBy = new Map(extra.map((e) => [e.id, e]));
   const answerBy = new Map(
     answers.map((a) => [`${a.fieldId}/${a.memberId}`, a]),
@@ -319,8 +326,8 @@ export async function loadOfficerTable(
       positionIds: mine.map((h) => h.positionId),
       // Your own sign-in email is changed under Settings.
       emailEditable: e.accountId
-        ? sendsLinks && m.id !== access.memberId
-        : corrects,
+        ? sendsLinks && m.id !== access.memberId && !givers.has(m.id)
+        : corrects && (givesThem || !givers.has(m.id)),
       bounced: seesAll && !!e.bouncedAt,
       lastSignedIn: e.lastSignedInAt
         ? formatChapterTime(e.lastSignedInAt, timeZone, "MMM d")

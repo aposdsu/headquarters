@@ -42,6 +42,7 @@ export const EMAIL_CHANGE_DAYS = 7;
 export const CONFIRM_KIND = "email-change-confirm";
 export const NOTICE_KIND = "email-change-notice";
 export const CHANGED_KIND = "email-changed";
+export const INVITATION_MOVED_KIND = "invitation-moved";
 
 const PREFIX = "email-change:";
 
@@ -425,6 +426,71 @@ export function sendNoticeEmail(send = sendEmails): Handler {
           kind: NOTICE_KIND,
           to: { name: member.name, address: oldEmail },
           subject: `Your ${app} sign-in email is changing`,
+          text: `${lines.join("\n\n")}\n`,
+          html: paragraphs(lines),
+          footer: escapeHtml(
+            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+          ),
+        },
+      ],
+    });
+  };
+}
+
+/**
+ * Queues the email telling an address that the invitation sent to it now goes
+ * to another. Nobody is told when it hadn't gone out yet, bounced, or is going
+ * to the same address again.
+ */
+export async function queueInvitationMoved(
+  tx: Database,
+  move: {
+    memberId: string;
+    byMemberId: string;
+    from: { email: string | null; bouncedAt: Date | null; sentAt: Date };
+    newEmail: string;
+  },
+) {
+  const { memberId, byMemberId, from, newEmail } = move;
+  if (
+    !from.email ||
+    from.bouncedAt ||
+    from.sentAt > now() ||
+    from.email.toLowerCase() === newEmail.toLowerCase()
+  ) {
+    return;
+  }
+  const sendId = crypto.randomUUID();
+  await queueSideEffect(tx, {
+    key: `${INVITATION_MOVED_KIND}:${memberId}:${sendId}`,
+    kind: INVITATION_MOVED_KIND,
+    payload: { memberId, sendId, byMemberId, oldEmail: from.email, newEmail },
+  });
+}
+
+// Placeholder copy, not yet worded by the designer.
+export function sendInvitationMovedEmail(send = sendEmails): Handler {
+  return async ({ payload, db }) => {
+    const { memberId, sendId, byMemberId, oldEmail, newEmail } =
+      Notice.parse(payload);
+    const member = await recipient(db, memberId);
+    if (!oldEmail || !member) return;
+    const app = appName(await getChapterSettings(db));
+    const officer =
+      (await recipient(db, byMemberId))?.name ?? "A chapter officer";
+    const lines = [
+      `Hi ${member.first},`,
+      `${officer} changed the address your invitation to join ${app} goes to, to ${maskEmail(newEmail)}. The link sent to this address no longer works.`,
+      "If you didn't expect this, talk to an officer.",
+    ];
+    await send({
+      db,
+      jobKey: `${INVITATION_MOVED_KIND}:${memberId}:${sendId}`,
+      emails: [
+        {
+          kind: INVITATION_MOVED_KIND,
+          to: { name: member.name, address: oldEmail },
+          subject: `Your ${app} invitation is going to a new address`,
           text: `${lines.join("\n\n")}\n`,
           html: paragraphs(lines),
           footer: escapeHtml(

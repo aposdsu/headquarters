@@ -99,7 +99,7 @@ export function TwoStepSignIn() {
           />
           <p className={cn("mt-4 text-center text-fg-muted", TYPE.small)}>
             Lost your phone and your backup codes? Ask an officer to reset your
-            two-step sign-in. If you&apos;re an admin, ask the system admin.
+            two-step sign-in. If the officer can&apos;t, ask the system admin.
           </p>
         </>
       )}

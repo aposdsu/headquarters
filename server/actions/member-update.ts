@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { invitations, members, profileAnswers } from "../db/schema.ts";
-import { startEmailChange } from "../email-change.ts";
+import { queueInvitationMoved, startEmailChange } from "../email-change.ts";
 import {
   heldUntil,
   importSendTime,
@@ -75,6 +75,18 @@ async function invite(
     const { token, columns } = newLink(actorId, sentAt);
     let { invitationId } = w.invite;
     if (invitationId) {
+      const [before] = await tx
+        .select({ sentAt: invitations.sentAt })
+        .from(invitations)
+        .where(eq(invitations.id, invitationId));
+      if (w.oldEmail && before) {
+        await queueInvitationMoved(tx, {
+          memberId: w.memberId,
+          byMemberId: actorId,
+          from: { ...w.oldEmail, sentAt: before.sentAt },
+          newEmail: w.columns.email!,
+        });
+      }
       await tx
         .update(invitations)
         .set(columns)

@@ -16,7 +16,7 @@ import {
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import { memberNameColumns, shownFirstName } from "./members/name.ts";
-import { givesPermissions } from "./members/sign-in-guard.ts";
+import { givesPermissions, twoStepResetHeld } from "./members/sign-in-guard.ts";
 import { loadAccess } from "./permissions/check.ts";
 
 // Members' two-step sign-in: the system admin's rules, and what they mean for
@@ -154,6 +154,16 @@ export async function hasAuthenticatorApp(db: Database, accountId: string) {
   return row?.verified === true;
 }
 
+/** The members who have set two-step sign-in up. */
+export async function withTwoStep(db: Database): Promise<string[]> {
+  const rows = await db
+    .select({ id: members.id })
+    .from(members)
+    .innerJoin(accounts, eq(accounts.id, members.accountId))
+    .where(and(eq(accounts.twoFactorEnabled, true), isNull(members.removedAt)));
+  return rows.map((r) => r.id);
+}
+
 export type TwoStepResetOffer = {
   firstName: string;
   /** They can change permissions, so only the system admin can reset it. */
@@ -162,6 +172,8 @@ export type TwoStepResetOffer = {
   required: boolean;
   /** Their address, when emails to it bounce. */
   bouncing: string | null;
+  /** Why an officer can't reset it yet; the system admin still can. */
+  held: string | null;
 };
 
 /**
@@ -178,6 +190,7 @@ export async function twoStepResetOffer(
       accountId: accounts.id,
       email: accounts.email,
       bouncedAt: members.emailBouncedAt,
+      emailChangedAt: accounts.emailChangedByOfficerAt,
     })
     .from(members)
     .innerJoin(accounts, eq(accounts.id, members.accountId))
@@ -190,11 +203,16 @@ export async function twoStepResetOffer(
     );
   if (!member) return null;
   const rule = await twoStepRule(db, member.accountId);
+  const firstName = shownFirstName(member);
+  const admin = await givesPermissions(db, memberId);
   return {
-    firstName: shownFirstName(member),
-    admin: await givesPermissions(db, memberId),
+    firstName,
+    admin,
     required: rule?.level === "required",
     bouncing: member.bouncedAt ? member.email : null,
+    held: admin
+      ? null
+      : await twoStepResetHeld(db, firstName, member.emailChangedAt),
   };
 }
 

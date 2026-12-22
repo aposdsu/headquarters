@@ -33,7 +33,11 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
-import { emailHeld, givesPermissions } from "../members/sign-in-guard.ts";
+import {
+  emailHeld,
+  firstEmailRefused,
+  givesPermissions,
+} from "../members/sign-in-guard.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
@@ -49,6 +53,7 @@ import {
   addressTaken,
   cancelEmailChange,
   matchRecordToSignIn,
+  queueInvitationMoved,
   newEmailInput,
   startEmailChange,
 } from "../email-change.ts";
@@ -299,9 +304,10 @@ export const updateProfile = defineAction({
  * behind its switch), but never for someone who can change permissions, nor
  * within a day of their two-step sign-in being reset. The address they already
  * sign in with needs no link: it only puts a record that differs right. For
- * someone who doesn't sign in yet, it saves the
- * corrected address and clears its bouncing mark, so email to it resumes;
- * saving the same address again clears the mark too.
+ * someone who doesn't sign in yet, it saves the corrected address and clears
+ * its bouncing mark, so email to it resumes; saving the same address again
+ * clears the mark too. If they can change permissions, it takes someone else
+ * who can. When an invitation had gone to the old address, it's told.
  */
 export const changeMemberEmail = defineAction({
   name: "members.change-email",
@@ -318,6 +324,7 @@ export const changeMemberEmail = defineAction({
         ...memberNameColumns,
         accountEmail: accounts.email,
         recordEmail: members.email,
+        bouncedAt: members.emailBouncedAt,
         twoStepResetAt: accounts.twoStepResetAt,
       })
       .from(members)
@@ -354,7 +361,7 @@ export const changeMemberEmail = defineAction({
       }
       const held = await emailHeld(
         tx,
-        `${shownFirstName(target)}'s`,
+        shownFirstName(target),
         target.twoStepResetAt,
       );
       if (held) throw new InvalidInput("email", held);
@@ -371,6 +378,12 @@ export const changeMemberEmail = defineAction({
       };
     }
     if (!can(access, "edit-member-details")) throw new Forbidden();
+    if (!target) throw new NotFound("That member");
+    const refused = await firstEmailRefused(tx, access, {
+      id: target.id,
+      firstName: shownFirstName(target),
+    });
+    if (refused) throw new InvalidInput("email", refused);
     const [taken] = await tx
       .select({ id: members.id })
       .from(members)
@@ -395,7 +408,7 @@ export const changeMemberEmail = defineAction({
     // officer who has invitations switched on: the switch is what stops HQ
     // emailing real people before launch.
     const [pending] = await tx
-      .select({ id: invitations.id })
+      .select({ id: invitations.id, sentAt: invitations.sentAt })
       .from(invitations)
       .where(
         and(
@@ -404,7 +417,19 @@ export const changeMemberEmail = defineAction({
         ),
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
-    if (invited) await sendAgain(tx, pending.id, actor.memberId);
+    if (invited) {
+      await queueInvitationMoved(tx, {
+        memberId: member.id,
+        byMemberId: actor.memberId,
+        from: {
+          email: target.recordEmail,
+          bouncedAt: target.bouncedAt,
+          sentAt: pending.sentAt,
+        },
+        newEmail: input.email,
+      });
+      await sendAgain(tx, pending.id, actor.memberId);
+    }
     return {
       id: member.id,
       name: memberName(member),

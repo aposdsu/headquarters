@@ -394,7 +394,7 @@ it("drops a waiting email change and holds back a new one for 24 hours, whoever 
   ).toMatchObject({ ok: true });
   expect(await getPendingEmailChange(t.db, lost.id)).toBeNull();
 
-  const said = /reset in the last 24 hours.*until Thu, Feb 11 at 12:00 PM\.$/;
+  const said = /email can't change until Thu, Feb 11 at 8:00 PM, a day after/;
   expect(await change("after@example.test")).toMatchObject({
     fieldErrors: { email: [expect.stringMatching(said)] },
   });
@@ -430,7 +430,7 @@ it("holds back an officer's reset for 24 hours after an officer's new sign-in em
     fieldErrors: {
       memberId: [
         expect.stringMatching(
-          /^An officer changed Jordan's sign-in email in the last 24 hours\..*until Thu, Feb 11 at 12:00 PM\.$/,
+          /^Jordan's two-step sign-in can't be reset until Thu, Feb 11 at 8:00 PM, a day after/,
         ),
       ],
     },
@@ -503,6 +503,7 @@ it("offers it only for someone who has set it up, and says what the dialog needs
     admin: false,
     required: true,
     bouncing: null,
+    held: null,
   });
   await setRule("off");
   await t.db.insert(admins).values({ memberId: lost.id });
@@ -515,6 +516,7 @@ it("offers it only for someone who has set it up, and says what the dialog needs
     admin: true,
     required: false,
     bouncing: lost.email,
+    held: null,
   });
 });
 
@@ -542,7 +544,7 @@ it("emails the address the account had at the reset, saying who did it and how t
   expect(email!.subject).toMatch(/^Your .+ two-step sign-in was reset$/);
   expect(email!.text).toContain("Hi Jordan,");
   expect(email!.text).toContain(
-    "Alex Lee reset your two-step sign-in on Wed, Feb 10 at 12:00 PM.",
+    "Alex Lee reset your two-step sign-in on Wed, Feb 10 at 8:00 PM.",
   );
   expect(email!.text).toContain(
     "If you didn't ask for this, someone may know your password. Set a new one now:",

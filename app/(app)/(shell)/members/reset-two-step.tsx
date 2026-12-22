@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
-import { within15s } from "@/lib/utils";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { TwoStepResetOffer } from "@/server/two-step";
 
@@ -35,8 +36,9 @@ export function ResetTwoStepDialog({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  // Why it can't be done yet, shown above the buttons.
+  // Why it can't be done yet, when that's only known once it's tried.
   const [refused, setRefused] = useState<string>();
+  const held = offer.held ?? refused;
 
   async function confirm() {
     if (busy) return;
@@ -83,26 +85,40 @@ export function ResetTwoStepDialog({
             <DialogClose asChild>
               <Button disabled={busy}>Cancel</Button>
             </DialogClose>
-            <Button variant="danger" busy={busy} onClick={confirm}>
+            <Button
+              variant="danger"
+              busy={busy}
+              disabled={Boolean(held)}
+              onClick={confirm}
+            >
               {busy ? "Resetting…" : "Reset two-step sign-in"}
             </Button>
           </>
         }
       >
-        <div className="flex flex-col gap-2">
-          <Flash variant="attention">
-            Check it&apos;s really {offer.firstName} first. Talk to them in
-            person or call: someone who has their password could be the one
-            asking.
+        {held ? (
+          <Flash variant="danger">
+            <p>{held}</p>
+            <p className={cn("text-fg-muted", TYPE.small)}>
+              The wait stops someone pretending to be {offer.firstName} from
+              changing both at once.
+            </p>
           </Flash>
-          {offer.bouncing && (
+        ) : (
+          <div className="flex flex-col gap-2">
             <Flash variant="attention">
-              Emails to {offer.bouncing} bounce, so HQ can&apos;t tell them.
-              Tell them yourself.
+              Check it&apos;s really {offer.firstName} first. Talk to them in
+              person or call: someone who has their password could be the one
+              asking.
             </Flash>
-          )}
-          {refused && <Flash variant="danger">{refused}</Flash>}
-        </div>
+            {offer.bouncing && (
+              <Flash variant="attention">
+                Emails to {offer.bouncing} bounce, so HQ can&apos;t tell them.
+                Tell them yourself.
+              </Flash>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

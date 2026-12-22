@@ -143,7 +143,7 @@ export function MemberMenu({
                 Reset two-step sign-in…
                 {twoStep.admin && (
                   <span className={cn("text-fg-muted", TYPE.small)}>
-                    Only the system admin can reset an admin&apos;s
+                    Only the system admin can reset theirs
                   </span>
                 )}
               </span>
@@ -158,9 +158,8 @@ export function MemberMenu({
               <span className="flex flex-col">
                 Change sign-in email…
                 {signIn.admin && (
-                  // Placeholder copy, not yet worded by the designer.
                   <span className={cn("text-fg-muted", TYPE.small)}>
-                    An admin changes their own, in Settings
+                    Only they can change it, in Settings
                   </span>
                 )}
               </span>

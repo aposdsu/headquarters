@@ -8,12 +8,10 @@ import { isOn } from "@/server/features/check";
 import { loadSwitchAdmins } from "@/server/features/switches";
 import { pickerMembers } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
-import {
-  holdersOf,
-  whoCanChangePermissions,
-} from "@/server/permissions/last-admin";
+import { permissionGivers } from "@/server/members/sign-in-guard";
+import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { listAdmins } from "@/server/roles";
-import { twoStepResetOffer } from "@/server/two-step";
+import { twoStepResetOffer, withTwoStep } from "@/server/two-step";
 import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
 import { dropAdmin, makeAdmin, resetTwoStep } from "./actions";
@@ -59,7 +57,7 @@ export default async function AdminsPage() {
   // Whose two-step sign-in only the system admin can reset: the admins, and
   // anyone else who can change permissions.
   const holders = (await isOn(db, "force-password-reset", null))
-    ? [...(await holdersOf(db, "change-permissions"))]
+    ? [...(await permissionGivers(db, await withTwoStep(db)))]
     : [];
   const names = await loadMemberNames(db, holders);
   const offers = new Map(
