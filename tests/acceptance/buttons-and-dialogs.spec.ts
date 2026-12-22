@@ -1,0 +1,627 @@
+import { randomUUID } from "node:crypto";
+import type { Locator, Page, Route } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { expect, test } from "../support/test";
+import { createEvent } from "../../server/actions/events.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
+import { getDb } from "../../server/db/index.ts";
+import { eventGuests } from "../../server/db/schema.ts";
+import { makeMember as makeCalendarMember } from "./calendar-helpers";
+import { officer } from "./closing-helpers";
+import { execMemberId } from "./events-helpers";
+import { option, searchIn } from "./member-filters-helpers";
+import { officerWith, query } from "./officer-table-helpers";
+import { THIS_TERM, makeAccountType, makeMember } from "./roster-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
+import {
+  memberIdOf,
+  removeSubscribed,
+  seedSubscribed,
+} from "./subscribed-calendar-helpers";
+
+// The shared button and dialog, checked on real screens: what a disabled button
+// looks like under the pointer, and where keyboard focus goes when a dialog or
+// Search closes. Each test makes what it changes, with names no other run uses.
+
+needsDatabase();
+
+const tag = () => randomUUID().slice(0, 8);
+const dialogNamed = (page: Page, name: string | RegExp) =>
+  page.getByRole("dialog", { name });
+const pageTitle = (page: Page) => page.getByRole("heading", { level: 1 });
+
+/** A calendar with no events and nobody listed as an editor. */
+async function makeCalendar() {
+  const name = `Focus ${tag()}`;
+  const made = await getDb().$client.query(
+    "insert into calendars (name, color) values ($1, 'blue') returning id",
+    [name],
+  );
+  return { name, url: `/settings/chapter/calendars/${made.rows[0].id}` };
+}
+
+// --- Disabled buttons under the pointer --------------------------------------
+
+const NO_HOVER = "Phones have no pointer that rests on a button.";
+
+const look = (button: Locator) =>
+  button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      background: style.backgroundColor,
+      text: style.color,
+      opacity: style.opacity,
+    };
+  });
+
+/** How the button looks with the pointer elsewhere, then resting on it. */
+async function restingAndHovered(page: Page, button: Locator) {
+  await page.mouse.move(0, 0);
+  const resting = await look(button);
+  await button.hover();
+  const hovered = await look(button);
+  return { resting, hovered };
+}
+
+/** Holds every server action back, so a button stays busy until released. */
+async function holdSaves(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*", async (route: Route) => {
+    if (route.request().headers()["next-action"]) await released;
+    await route.continue();
+  });
+  return release;
+}
+
+/** The "Add editors" dialog of a new calendar, with a new member to choose. */
+async function openAddEditors(page: Page) {
+  const calendar = await makeCalendar();
+  const lastName = `Editor${tag()}`;
+  // The picker lists only members who have an account.
+  await makeMember({ lastName, signIn: true });
+  await page.goto(calendar.url);
+  await click(page.getByRole("button", { name: "Add editors", exact: true }));
+  const dialog = dialogNamed(page, "Add editors");
+  return {
+    dialog,
+    add: dialog.getByRole("button", { name: /^(Add \d+ editors?|Adding…)$/ }),
+    choose: async () => {
+      await dialog.getByRole("combobox").fill(lastName);
+      await click(dialog.getByRole("option", { name: new RegExp(lastName) }));
+    },
+  };
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`Confirm a disabled green button keeps its background and text colour under the pointer in ${scheme} mode, also when it turns busy there`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(isPhone(page), NO_HOVER);
+    await page.emulateMedia({ colorScheme: scheme });
+    await signIn(context, SEEDED.admin);
+    const { dialog, add, choose } = await openAddEditors(page);
+
+    await expect(add).toBeDisabled();
+    const empty = await restingAndHovered(page, add);
+    expect
+      .soft(empty.hovered, "disabled, nothing chosen")
+      .toEqual(empty.resting);
+
+    // It turns busy with the pointer already on it.
+    await choose();
+    const release = await holdSaves(page);
+    await click(add);
+    await expect(add).toHaveAttribute("aria-busy", "true");
+    const hovered = await look(add);
+    await shot(page, testInfo, `busy-green-under-pointer-${scheme}`);
+    await page.mouse.move(0, 0);
+    expect.soft(hovered, "busy, under the pointer").toEqual(await look(add));
+    release();
+    await expect(dialog).toBeHidden();
+  });
+
+  test(`Confirm a disabled red button keeps its background and text colour under the pointer in ${scheme} mode`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(isPhone(page), NO_HOVER);
+    await page.emulateMedia({ colorScheme: scheme });
+    const target = await makeMember({ lastName: `Red${tag()}`, signIn: true });
+    await signIn(context, SEEDED.admin);
+    await page.goto(`/members/${target.id}`);
+    await click(page.getByRole("button", { name: /^More (actions|for )/ }));
+    await click(page.getByRole("menuitem", { name: "Delete account…" }));
+    // Disabled until the member's name is typed.
+    const remove = page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Delete account", exact: true });
+    await expect(remove).toBeDisabled();
+    const { resting, hovered } = await restingAndHovered(page, remove);
+    await shot(page, testInfo, `disabled-red-under-pointer-${scheme}`);
+    expect(hovered).toEqual(resting);
+  });
+
+  test(`Confirm a disabled default button keeps its background and text colour under the pointer in ${scheme} mode`, async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), NO_HOVER);
+    await page.emulateMedia({ colorScheme: scheme });
+    await signIn(context, SEEDED.admin);
+
+    // "Cancel" is disabled while the editors are being saved.
+    const { dialog, add, choose } = await openAddEditors(page);
+    const cancel = dialog.getByRole("button", { name: "Cancel" });
+    const enabled = await restingAndHovered(page, cancel);
+    expect(enabled.hovered.background).not.toBe(enabled.resting.background);
+    await choose();
+    const release = await holdSaves(page);
+    await click(add);
+    await expect(cancel).toBeDisabled();
+    const disabled = await restingAndHovered(page, cancel);
+    expect
+      .soft(disabled.hovered, "disabled default button")
+      .toEqual(disabled.resting);
+    release();
+    await expect(dialog).toBeHidden();
+  });
+
+  test(`Confirm a disabled invisible button keeps its background and text colour under the pointer in ${scheme} mode`, async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), NO_HOVER);
+    await page.emulateMedia({ colorScheme: scheme });
+    await signIn(context, SEEDED.admin);
+
+    // The first chosen report column can't move up.
+    await page.goto("/reports/new");
+    await click(page.getByRole("button", { name: /^Columns/ }));
+    const panel = page.getByRole("dialog");
+    // A new report starts with one column, so tick another to compare with.
+    await click(panel.getByRole("checkbox", { name: "Email", exact: true }));
+    const up = panel.getByRole("button", { name: /^Move .+ up$/ });
+    await expect(up).toHaveCount(2);
+    await expect(up.first()).toBeDisabled();
+    const other = await restingAndHovered(page, up.nth(1));
+    expect(other.hovered.background).not.toBe(other.resting.background);
+    const first = await restingAndHovered(page, up.first());
+    expect
+      .soft(first.hovered, "disabled invisible button")
+      .toEqual(first.resting);
+  });
+}
+
+// --- Focus after a dialog closes ----------------------------------------------
+
+/** Presses Enter on a control until what it opens is there (the page may still be loading). */
+async function openWithKeyboard(control: Locator, opened: Locator) {
+  await expect(control).toBeVisible();
+  await control.evaluate((el) => {
+    (el as HTMLElement).style.outline = "3px solid #e5484d";
+  });
+  // One that is still fading out would count as open, and Enter be skipped.
+  await expect(opened).toHaveCount(0);
+  await expect(async () => {
+    if (!(await opened.isVisible())) await control.press("Enter");
+    await expect(opened).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
+
+test("Confirm closing a dialog with Escape, the X or Cancel puts focus back on the button that opened it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  await signIn(context, SEEDED.admin);
+  await page.goto(calendar.url);
+  const opener = page.getByRole("button", { name: "Delete calendar…" });
+  const dialog = dialogNamed(page, `Delete ${calendar.name}?`);
+
+  for (const way of ["Escape", "Close", "Cancel"]) {
+    await openWithKeyboard(opener, dialog);
+    if (way === "Escape") await page.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: way }).press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(opener, `after closing with ${way}`).toBeFocused();
+  }
+  await shot(page, testInfo, "focus-back-on-delete-calendar");
+});
+
+test("Confirm a dialog whose field has focus from the start puts focus back on the button that opened it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  await signIn(context, SEEDED.admin);
+  await page.goto(calendar.url);
+  const opener = page.getByRole("button", { name: "Add editors", exact: true });
+  const dialog = dialogNamed(page, "Add editors");
+
+  await openWithKeyboard(opener, dialog);
+  await expect(dialog.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  await shot(page, testInfo, "focus-back-on-add-editors");
+});
+
+/** An event far in the future with one guest, made by the seeded executive board member. */
+async function makeEventWithGuest() {
+  const t = tag();
+  const db = getDb();
+  const actor = { memberId: await execMemberId() };
+  const requirement = await createRequirement(db, actor, {
+    name: `Focus ${t}`,
+    kind: "hours",
+  });
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const title = `Focus guests ${t}`;
+  const made = await createEvent(db, actor, {
+    title,
+    starts: "2030-03-02T14:00",
+    ends: "2030-03-02T16:00",
+    attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const guest = `Sam Rivera ${t}`;
+  // No email address, so there is nobody for Google to tell.
+  await db
+    .insert(eventGuests)
+    .values({ eventId: made.data.id as string, email: null, name: guest });
+  return { url: `/events/${made.data.id}`, title, guest };
+}
+
+test("Confirm a dialog opened from a row's menu puts focus back on the menu button, and on the page title once confirming has removed the row", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { url, guest } = await makeEventWithGuest();
+  await signIn(context, SEEDED.exec);
+  await page.goto(url);
+  const row = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ hasText: guest })
+    .filter({ visible: true });
+  const opener = row.getByRole("button", { name: `Options for ${guest}` });
+  const item = page.getByRole("menuitem", { name: "Remove guest…" });
+  const dialog = dialogNamed(page, `Remove ${guest}?`);
+
+  await openWithKeyboard(opener, page.getByRole("menu"));
+  await item.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect.soft(opener, "after Escape").toBeFocused();
+
+  await openWithKeyboard(opener, page.getByRole("menu"));
+  await item.press("Enter");
+  await dialog.getByRole("button", { name: "Remove guest" }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await expect(pageTitle(page), "after the row is gone").toBeFocused();
+  await shot(page, testInfo, "focus-on-title-after-removing-guest");
+});
+
+/** A members report saved through the action by a new officer. */
+async function makeSavedReport() {
+  const t = tag();
+  const owner = await officer(`Focus${t}`, "view-reports");
+  const name = `Focus report ${t}`;
+  const actions: Record<string, unknown> = await import(
+    /* @vite-ignore */ "../../server/actions/reports.ts"
+  );
+  const saveReport = actions.saveReport as (
+    ...args: unknown[]
+  ) => Promise<{ ok: boolean }>;
+  const before = process.env.APP_SWITCHES;
+  process.env.APP_SWITCHES = "on";
+  try {
+    const saved = await saveReport(
+      getDb(),
+      { memberId: owner.id },
+      {
+        name,
+        subject: "members",
+        term: "current",
+        columns: ["name"],
+        filters: { rows: [] },
+        view: "table",
+        shared: false,
+      },
+    );
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+  } finally {
+    if (before === undefined) delete process.env.APP_SWITCHES;
+    else process.env.APP_SWITCHES = before;
+  }
+  return { owner, name };
+}
+
+test("Confirm a saved report's Rename dialog puts focus back on its menu button, and deleting the report puts focus on the page title", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { owner, name } = await makeSavedReport();
+  await signIn(context, owner.email);
+  await page.goto("/reports/custom");
+  const opener = page.getByRole("button", { name: `More for ${name}` });
+  const rename = dialogNamed(page, "Rename report");
+
+  await openWithKeyboard(opener, page.getByRole("menu"));
+  await page.getByRole("menuitem", { name: "Rename…" }).press("Enter");
+  await expect(rename.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rename).toBeHidden();
+  await expect.soft(opener, "after Escape").toBeFocused();
+
+  const confirm = dialogNamed(page, `Delete ${name}?`);
+  await openWithKeyboard(opener, page.getByRole("menu"));
+  await page.getByRole("menuitem", { name: "Delete…" }).press("Enter");
+  await confirm.getByRole("button", { name: "Delete report" }).press("Enter");
+  await expect(confirm).toBeHidden();
+  await expect(opener).toHaveCount(0);
+  await expect(pageTitle(page), "after the row is gone").toBeFocused();
+  await shot(page, testInfo, "focus-on-title-after-deleting-report");
+});
+
+test("Confirm closing a dialog opened from inside a sheet that stays open puts focus back on the control in the sheet", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(
+    !isPhone(page),
+    "Only phones keep the report's settings in a sheet.",
+  );
+  await signIn(context, SEEDED.admin);
+  await page.goto("/reports/new");
+  const sheet = dialogNamed(page, "Report settings");
+  await openWithKeyboard(
+    page.getByRole("button", { name: "Edit", exact: true }),
+    sheet,
+  );
+  // With the columns changed, choosing another kind of report asks first.
+  await click(sheet.getByRole("checkbox", { name: "Email", exact: true }));
+  const opener = sheet.getByRole("combobox", { name: "Report on" });
+  const confirm = dialogNamed(page, "Start over with Credit?");
+
+  for (const way of ["Escape", "Cancel"]) {
+    await openWithKeyboard(opener, page.getByRole("listbox"));
+    // A choice made with Enter must leave the dialog open: the same key press
+    // must not also press the dialog's first button.
+    await page
+      .getByRole("option", { name: "Credit", exact: true })
+      .press("Enter");
+    await expect(confirm).toBeVisible();
+    if (way === "Escape") await page.keyboard.press("Escape");
+    else await confirm.getByRole("button", { name: way }).press("Enter");
+    await expect(confirm).toBeHidden();
+    await expect(sheet).toBeVisible();
+    await expect(opener, `after closing with ${way}`).toBeFocused();
+  }
+  await shot(page, testInfo, "focus-back-inside-the-sheet");
+});
+
+test("Confirm a choice made with Enter outside any sheet leaves its dialog open, and closing it puts focus back on the select", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones keep this select in a sheet.");
+  await signIn(context, SEEDED.admin);
+  await page.goto("/reports/new");
+  // With the columns changed, choosing another kind of report asks first.
+  await click(page.getByRole("button", { name: /^Columns/ }));
+  await click(
+    page.getByRole("dialog").getByRole("checkbox", {
+      name: "Email",
+      exact: true,
+    }),
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const opener = page.getByRole("combobox", { name: "Report on" });
+  const confirm = dialogNamed(page, "Start over with Credit?");
+
+  for (const way of ["Escape", "Cancel"]) {
+    await openWithKeyboard(opener, page.getByRole("listbox"));
+    // The same key press must not also press the dialog's first button.
+    await page
+      .getByRole("option", { name: "Credit", exact: true })
+      .press("Enter");
+    await expect(confirm).toBeVisible();
+    if (way === "Escape") await page.keyboard.press("Escape");
+    else await confirm.getByRole("button", { name: way }).press("Enter");
+    await expect(confirm).toBeHidden();
+    await expect(opener, `after closing with ${way}`).toBeFocused();
+  }
+  await shot(page, testInfo, "focus-back-on-report-on");
+});
+
+test("Confirm closing the phone's picker sheet, with Escape or by choosing, puts focus back on the button that opened it", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones show the picker as a sheet.");
+  const here = await makeEventWithGuest();
+  const other = await makeEventWithGuest();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${here.url}/edit`);
+  const opener = page.getByRole("button", { name: "Add an event" });
+  const sheet = dialogNamed(page, "Search events");
+  const field = sheet.getByRole("combobox", { name: "Search events" });
+
+  await openWithKeyboard(opener, sheet);
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(opener, "after Escape").toBeFocused();
+
+  await openWithKeyboard(opener, sheet);
+  await field.fill(other.title);
+  await click(sheet.getByRole("option", { name: new RegExp(other.title) }));
+  await expect(sheet).toBeHidden();
+  await expect(opener, "after choosing").toBeFocused();
+  await shot(page, testInfo, "focus-back-on-add-an-event");
+});
+
+test("Confirm closing a subscribed calendar event's sheet puts focus back on the event's row", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones show the event as a sheet.");
+  // Seeded straight into the database, so nothing is read from Google.
+  const member = await makeCalendarMember();
+  const calendar = await seedSubscribed(await memberIdOf(member.email));
+  try {
+    await signIn(context, member.email);
+    await page.goto("/events?view=list");
+    const opener = page.getByRole("button", {
+      name: new RegExp(
+        `^${calendar.name}, subscribed calendar:.*${calendar.title}`,
+      ),
+    });
+    const sheet = dialogNamed(page, calendar.title);
+
+    for (const way of ["Escape", "Close"]) {
+      await openWithKeyboard(opener, sheet);
+      if (way === "Escape") await page.keyboard.press("Escape");
+      else await sheet.getByRole("button", { name: way }).press("Enter");
+      await expect(sheet).toBeHidden();
+      await expect(opener, `after closing with ${way}`).toBeFocused();
+    }
+    await shot(page, testInfo, "focus-back-on-subscribed-event");
+  } finally {
+    await removeSubscribed(calendar.id);
+  }
+});
+
+test("Confirm closing Search with Escape puts focus back on the button that had it, whether Search was opened with that button or with the slash key", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(
+    isPhone(page),
+    "Phones have no slash key or sidebar Search button.",
+  );
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  const field = page.getByRole("combobox", { name: "Search" });
+
+  const searchButton = page
+    .getByRole("navigation", { name: "Menu" })
+    .getByRole("link", { name: "Search", exact: true });
+  await openWithKeyboard(searchButton, field);
+  await page.keyboard.press("Escape");
+  await expect(field).toBeHidden();
+  await expect.soft(searchButton, "opened with its button").toBeFocused();
+
+  const today = page
+    .getByRole("button", { name: "Today", exact: true })
+    .filter({ visible: true });
+  await today.focus();
+  await expect(async () => {
+    if (!(await field.isVisible())) await page.keyboard.press("/");
+    await expect(field).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeHidden();
+  await expect(today, "opened with /").toBeFocused();
+  await shot(page, testInfo, "focus-back-after-search");
+});
+
+test("Confirm closing Search opened from the phone's menu puts focus back on the Open menu button", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones open Search from the menu drawer.");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  const menuButton = page.getByRole("button", { name: "Open menu" });
+  const drawer = page.getByRole("dialog").first();
+  const field = page.getByRole("combobox", { name: "Search" });
+
+  await openWithKeyboard(menuButton, drawer);
+  // The drawer closes as Search opens, taking its Search button with it.
+  await control(drawer, /^Search$/).press("Enter");
+  await expect(field).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(field).toBeHidden();
+  await expect(menuButton).toBeFocused();
+  await shot(page, testInfo, "focus-back-on-open-menu");
+});
+
+/** An officer who may email a group, and an account type with one member to email. */
+async function makeGroupEmail() {
+  const t = tag();
+  const officer = await officerWith("email-a-group");
+  const name = `Focus type ${t}`;
+  const type = await makeAccountType(name);
+  // The picker offers account types by their plural names.
+  await query("update account_types set plural_name = $2 where id = $1", [
+    type.id,
+    name,
+  ]);
+  await makeMember({
+    lastName: `Mailed${t}`,
+    typeId: type.id,
+    termId: THIS_TERM,
+  });
+  // New email and its Preview show the chapter's sending address, which the
+  // e2e chapter lacks. Left in place, as the Group email specs leave it.
+  await query(
+    "insert into chapter_settings (name, value) values ('sendingEmail', 'notifications@example.test') on conflict (name) do nothing",
+  );
+  return { officer, to: name };
+}
+
+test("Confirm closing a dialog whose button was busy before it opened puts focus back on that button", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { officer: sender, to } = await makeGroupEmail();
+  await signIn(context, sender.email);
+  await page.goto("/group-email/new");
+
+  await searchIn(page, page.getByRole("combobox", { name: /^To/ }), to);
+  await click(option(page, to));
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await click(done);
+  else await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByText("Covers 1 member", { exact: true }),
+  ).toBeVisible();
+
+  // Preview is disabled while it counts who the email covers, and only then
+  // opens its dialog. Holding the count makes sure the button was disabled.
+  const preview = page.getByRole("button", { name: "Preview", exact: true });
+  const dialog = dialogNamed(page, "Preview");
+  const release = await holdSaves(page);
+  await preview.press("Enter");
+  await expect(preview).toBeDisabled();
+  release();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(preview).toBeFocused();
+  await shot(page, testInfo, "focus-back-on-preview");
+
+  // Looking at the preview sends nothing.
+  const sent = await query(
+    "select 1 from group_emails where sent_by_member_id = $1",
+    [sender.id],
+  );
+  expect(sent).toHaveLength(0);
+});

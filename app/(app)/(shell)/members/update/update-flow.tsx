@@ -4,7 +4,7 @@ import { Users } from "lucide-react";
 import Link from "next/link";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
@@ -20,6 +20,14 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
+import type { HeldUntil } from "@/server/invitations";
+import {
+  heldDay,
+  InvitationsGoOut,
+  invitationsWentOut,
+  useInvitationsFrom,
+} from "../invitations-go-out";
+import { useSteps } from "../use-steps";
 import { readFile } from "../import/read-csv";
 import { check, downloadList, runUpdate } from "./actions";
 import { byRow, Changes, Skipped } from "./changes";
@@ -37,19 +45,34 @@ const NO_ID =
   "This file has no HQ ID column. Download the member list and change that file.";
 
 type Sent = { columns: string[]; rows: string[][] };
-type Checked = Omit<Plan, "writes">;
-type Done = { updated: number; invitations: number; links: number };
+type Checked = Omit<Plan, "writes"> & { invitationsFrom: HeldUntil };
+type Done = {
+  updated: number;
+  invitations: number;
+  links: number;
+  invitationsOn: string | null;
+};
 
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 
-export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
+export function UpdateFlow({
+  canDownload,
+  canChangeZone,
+}: {
+  canDownload: boolean;
+  /** They can open the chapter setting for the time zone. */
+  canChangeZone: boolean;
+}) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
+  const [step, go] = useSteps("/members/update");
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<Sent | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
+  useInvitationsFrom(checked?.invitationsFrom != null, (invitationsFrom) =>
+    setChecked((c) => c && { ...c, invitationsFrom }),
+  );
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<"changes" | "skipped">("changes");
   const [confirming, setConfirming] = useState(false);
@@ -57,26 +80,6 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   const [done, setDone] = useState<Done | null>(null);
   // One id for this update, so a double submit or a retry updates once.
   const [updateId] = useState(() => crypto.randomUUID());
-
-  // Each step has its own address, so the browser's back button works.
-  const go = useCallback((next: number) => {
-    window.history.pushState(
-      { step: next },
-      "",
-      next === 1 ? "/members/update" : `/members/update?step=${next}`,
-    );
-    setStep(next);
-    requestAnimationFrame(() => document.getElementById("page-title")?.focus());
-  }, []);
-  useEffect(() => {
-    // A reload on a later step lands on step 1: the file is gone.
-    if (window.location.search) {
-      window.history.replaceState(null, "", "/members/update");
-    }
-    const back = (e: PopStateEvent) => setStep(e.state?.step ?? 1);
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  }, []);
 
   function remove() {
     setFile(null);
@@ -126,6 +129,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   }
 
   const members = checked?.members ?? [];
+  const held = checked?.invitationsFrom ?? null;
   const skippedRows = byRow(checked?.skipped ?? []).length;
   const details = members.flatMap((m) => m.details);
   const invitations = details.filter((d) => d.effect).length;
@@ -133,7 +137,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   const update = `Update ${count(members.length, "member")}`;
   const setsOff = [
     invitations > 0 &&
-      `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out`,
+      `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out${held ? ` on ${heldDay(held)}` : ""}`,
     linked.length > 0 &&
       `${count(linked.length, "member gets", "members get")} a link to confirm a new sign-in email`,
   ].filter(Boolean);
@@ -148,7 +152,12 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
       setDone(
         result.data.updated > 0
           ? result.data
-          : { updated: members.length, invitations, links: linked.length },
+          : {
+              updated: members.length,
+              invitations,
+              links: linked.length,
+              invitationsOn: result.data.invitationsOn,
+            },
       );
       setConfirming(false);
       // Nothing of the file stays once it's used.
@@ -245,6 +254,13 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
               {count(checked.unchanged, "row matches", "rows match")} what HQ
               has.
             </p>
+            {invitations > 0 && held && (
+              <InvitationsGoOut
+                held={held}
+                canChangeZone={canChangeZone}
+                before="update"
+              />
+            )}
             <UnderlineTabs
               label="Rows"
               tabs={[
@@ -262,7 +278,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
             {tab === "skipped" ? (
               <Skipped skipped={checked.skipped} leftOut={checked.leftOut} />
             ) : members.length > 0 ? (
-              <Changes members={members} />
+              <Changes members={members} held={held} />
             ) : (
               <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
                 <p className={TYPE.sectionTitle}>Nothing to change</p>
@@ -325,7 +341,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
             {(done.invitations > 0 || done.links > 0) && (
               <p className="text-fg-muted">
                 {done.invitations > 0 &&
-                  "Invitations go out over the next few minutes. "}
+                  `${invitationsWentOut(done.invitationsOn ? held : null)} `}
                 {linked.length === 1 &&
                   `${linked[0]!.name}'s sign-in email changes once ${linked[0]!.name.split(" ")[0]} opens the link.`}
                 {linked.length > 1 &&

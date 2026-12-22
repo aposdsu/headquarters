@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { inArray } from "drizzle-orm";
+import { isNotNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { sharedFiles } from "../../server/db/schema.ts";
+import { sharedFileStars, sharedFiles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { click, needsDatabase, shot } from "./shell-helpers";
@@ -17,7 +17,8 @@ import {
 } from "./shared-files-helpers";
 
 // Home's Recently shared files box: the 3 newest files of the whole chapter, so
-// it can only be checked while no other test is adding files. The box is a
+// it can only be checked while no other test is adding files, and with the files
+// other tests left behind out of the list. The box is a
 // <section> with the heading "Recently shared files", an "All files" link in its
 // header, and one list item per file holding a link or button that opens the
 // file's preview at /files?file=<address>.
@@ -42,6 +43,26 @@ async function reader(context: Parameters<typeof signIn>[0]) {
   await signIn(context, member.email);
 }
 
+/**
+ * Empties the list of shared files and returns what puts it back. Only for a
+ * test that runs by itself. Deleting a file also deletes its stars, so those are
+ * kept too; folders are left alone.
+ */
+async function emptyTheList() {
+  const db = getDb();
+  const files = await db.select().from(sharedFiles);
+  const stars = await db
+    .select()
+    .from(sharedFileStars)
+    .where(isNotNull(sharedFileStars.fileId));
+  await db.delete(sharedFiles);
+  return async () => {
+    await db.delete(sharedFiles);
+    if (files.length) await db.insert(sharedFiles).values(files);
+    if (stars.length) await db.insert(sharedFileStars).values(stars);
+  };
+}
+
 test("Confirm Recently shared files lists the 3 newest files with who added them and when, links to All files, and opens a file's preview", async ({
   context,
   page,
@@ -52,10 +73,11 @@ test("Confirm Recently shared files lists the 3 newest files with who added them
     lastName: `Raman${t}`,
   });
   const made: { id: string; name: string; slug: string; addedAt: Date }[] = [];
+  // Other tests leave files behind, some dated ahead of now.
+  const restore = await emptyTheList();
   try {
     for (const [name, hours] of [
-      // Added out of date order. All are dated later than now, so they are the
-      // newest whatever else is in the list.
+      // Added out of date order, so the box has to sort them by date.
       ["Second", 3],
       ["Oldest", 1],
       ["Newest", 4],
@@ -112,16 +134,7 @@ test("Confirm Recently shared files lists the 3 newest files with who added them
     expect(new URL(page.url()).pathname).toBe("/files");
     expect(fileInAddress(page)).toBe(newest.slug);
   } finally {
-    if (made.length) {
-      await getDb()
-        .delete(sharedFiles)
-        .where(
-          inArray(
-            sharedFiles.id,
-            made.map((f) => f.id),
-          ),
-        );
-    }
+    await restore();
   }
 });
 
@@ -129,11 +142,8 @@ test("Confirm Recently shared files says No shared files yet when there are none
   context,
   page,
 }, testInfo) => {
-  const db = getDb();
-  // This runs by itself, so the list can be emptied and then put back.
-  const before = await db.select().from(sharedFiles);
+  const restore = await emptyTheList();
   try {
-    await db.delete(sharedFiles);
     await reader(context);
     await page.goto("/");
     await expect(box(page)).toContainText("No shared files yet.");
@@ -142,6 +152,6 @@ test("Confirm Recently shared files says No shared files yet when there are none
     ).toBeVisible();
     await shot(page, testInfo, "home-no-shared-files");
   } finally {
-    if (before.length) await db.insert(sharedFiles).values(before);
+    await restore();
   }
 });

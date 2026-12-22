@@ -5,8 +5,11 @@
 //   - POST   /calendar/v3/calendars                       {summary} -> a calendar
 //   - DELETE /calendar/v3/calendars/{id}; PATCH or PUT with {summary} renames it
 //   - POST   /calendar/v3/calendars/{id}/acl              {role, scope}; the default scope's rule
-//                                                         has the id "default"
-//   - DELETE /calendar/v3/calendars/{id}/acl/{ruleId}
+//                                                         has the id "default" and a person's
+//                                                         "user:<address>", so adding them again
+//                                                         replaces their rule
+//   - GET    /calendar/v3/calendars/{id}/acl              {items: the rules}
+//   - DELETE /calendar/v3/calendars/{id}/acl/{ruleId}     404 when there's no such rule
 //   - GET    /calendar/v3/calendars/{id}/events           the calendar's events
 //   - POST   /calendar/v3/calendars/{id}/events           {id, ...}: 409 when that id is
 //                                                         already in the calendar, 400
@@ -27,6 +30,8 @@
 // shows each date only with singleEvents=true. Writing to one is a 403, and
 // `fail` makes reads answer 404 or 403 or time out. A calendar nobody shared
 // is a 404.
+// `down` makes every Calendar call, the chapter's own calendars included,
+// answer with an error status or time out, as when Google is down.
 // Every call is recorded in `calls`. An event is kept as the body HQ sent, so a
 // write replaces the attendees and their answers with what it carried;
 // `guestAnswers` changes one attendee's answer as a guest answering in Google.
@@ -148,6 +153,7 @@ export function createFakeCalendarApi() {
   let made = 0;
   let rules = 0;
   const revoked = new Set<string>();
+  let outage: number | "timeout" | null = null;
   const others = new Map<string, Shared>();
   const otherCalendar = (id: string) => {
     const found = others.get(id);
@@ -199,6 +205,9 @@ export function createFakeCalendarApi() {
     });
     if (url.hostname !== "www.googleapis.com" || path === url.pathname)
       return json(404, { error: "not in the fake" });
+    if (outage === "timeout")
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    if (outage) return json(outage, { error: { code: outage } });
     const bearer = (
       new Headers(init?.headers).get("authorization") ?? ""
     ).replace(/^Bearer /, "");
@@ -257,17 +266,27 @@ export function createFakeCalendarApi() {
       return json(200, { id: calendar.id, summary: calendar.summary });
     }
     if (part === "acl") {
+      if (method === "GET") return json(200, { items: calendar.acl });
       if (method === "DELETE") {
-        const at = calendar.acl.findIndex((r) => r.id === eventId);
+        const ruleId = decodeURIComponent(eventId ?? "");
+        const at = calendar.acl.findIndex((r) => r.id === ruleId);
         if (at < 0) return json(404, { error: "rule not found" });
         calendar.acl.splice(at, 1);
         return new Response(null, { status: 204 });
       }
+      const scope = body?.scope as GoogleBody | undefined;
       const rule = {
         ...body,
-        id: body?.scope?.type === "default" ? "default" : `rule${++rules}`,
+        id:
+          scope?.type === "default"
+            ? "default"
+            : scope?.type === "user"
+              ? `user:${scope.value}`
+              : `rule${++rules}`,
       };
-      calendar.acl.push(rule);
+      const at = calendar.acl.findIndex((r) => r.id === rule.id);
+      if (at < 0) calendar.acl.push(rule);
+      else calendar.acl[at] = rule;
       return json(200, rule);
     }
     if (!eventId) {
@@ -305,6 +324,10 @@ export function createFakeCalendarApi() {
   return {
     fetch: fakeFetch,
     calls,
+    /** Google's Calendar API stops working (or works again with null). */
+    down(failure: number | "timeout" | null) {
+      outage = failure;
+    },
     /** A calendar someone else shares with HQ (or made public). */
     shared(
       id: string,

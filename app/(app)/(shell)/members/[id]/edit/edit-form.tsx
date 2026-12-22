@@ -125,12 +125,29 @@ export function EditProfileForm({
     setErrors((e) => ({ ...e, [id]: undefined }));
   };
 
+  /** Shows what was refused, and goes to the first field with an error. */
+  function show(found: Record<string, string | undefined>) {
+    setErrors(found);
+    const first = fields.find((f) => found[f.id]);
+    const id = found.preferredFirstName
+      ? "preferredFirstName"
+      : first?.key === "birthday"
+        ? "birthdayMonth"
+        : first?.key === "pronouns" && pronounChoice === OTHER
+          ? "pronouns"
+          : `field-${first?.id}`;
+    const field = document.getElementById(id);
+    // Focus alone can leave it behind a phone's fixed Save changes bar.
+    field?.scrollIntoView({ block: "center" });
+    field?.focus({ preventScroll: true });
+  }
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     // Placeholder copy, not yet worded by the designer.
     if (birthdayField && !month !== !day) {
-      setErrors({ [birthdayField.id]: "Choose both the month and the day." });
+      show({ [birthdayField.id]: "Choose both the month and the day." });
       return;
     }
     const answers: Record<string, string | null> = {};
@@ -172,9 +189,7 @@ export function EditProfileForm({
         const next = Object.fromEntries(
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]]),
         );
-        setErrors(next);
-        const first = fields.find((f) => next[f.id]);
-        if (first) document.getElementById(`field-${first.id}`)?.focus();
+        show(next);
       } else {
         throw new Error(result.error);
       }
@@ -230,7 +245,12 @@ export function EditProfileForm({
               ? "Only officers can change this."
               : undefined)
         }
-        error={errors[f.id]}
+        // Pronouns the member types have their own box, which shows it.
+        error={
+          f.key === "pronouns" && pronounChoice === OTHER
+            ? undefined
+            : errors[f.id]
+        }
       >
         {(props) => (
           <div className="flex flex-col gap-2 md:flex-row md:items-center">
@@ -313,8 +333,16 @@ export function EditProfileForm({
               {...props}
               value={pronounChoice}
               disabled={disabled}
-              onChange={(e) => setPronounChoice(e.target.value)}
-              className={fieldClass(errors[pronounsField!.id])}
+              onChange={(e) => {
+                setPronounChoice(e.target.value);
+                setErrors((all) => ({
+                  ...all,
+                  [pronounsField!.id]: undefined,
+                }));
+              }}
+              className={fieldClass(
+                pronounChoice === OTHER ? undefined : errors[pronounsField!.id],
+              )}
             >
               <option value="">Choose your pronouns</option>
               {PRONOUNS.map((p) => (

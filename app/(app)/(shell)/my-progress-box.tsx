@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { reportBlockError } from "@/server/home-block-errors";
 import { Box, MutedRow } from "./groups/parts";
 import { ownProgress } from "./requirements/own-progress";
 import { ProgressSortMenu } from "./requirements/progress-sort";
@@ -18,7 +19,8 @@ export async function MyProgressBox() {
   let progress: Awaited<ReturnType<typeof ownProgress>>;
   try {
     progress = await ownProgress();
-  } catch {
+  } catch (error) {
+    reportBlockError(error);
     // Only this box failed: the rest of Home still works.
     return (
       <Box title="My progress">

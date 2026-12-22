@@ -68,7 +68,6 @@ function whatTheyGet({ from, to, change }: Asking): string {
   if (from && to) {
     return `${members} ${get} what ${to} has instead of what ${from} has.`;
   }
-  // Placeholder copy for both, not yet worded by the designer.
   return to
     ? `${members} ${get} what ${to} has.`
     : `${members} no longer ${get} what ${from} has.`;
@@ -85,7 +84,6 @@ function changes({
   const rows: { label: string }[] = [];
   if (amounts.length) {
     const each = amounts.map((a) => {
-      // Placeholder copy for null, not yet worded by the designer.
       const figure = (n: number | null) =>
         n === null ? "not required" : amountFigure(a.kind, n);
       return `${a.requirement} ${figure(a.from)} → ${figure(a.to)}`;
@@ -98,7 +96,6 @@ function changes({
     rows.push({ label: `Dues: ${cost(dues.from)} → ${cost(dues.to)}` });
   }
   for (const d of otherDues) {
-    // Placeholder copy, not yet worded by the designer.
     rows.push({ label: `${d.term} dues: ${cost(d.from)} → ${cost(d.to)}` });
   }
   const given = [

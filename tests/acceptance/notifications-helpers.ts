@@ -10,14 +10,16 @@
 // - "new" (the dot and the accent-muted background) shows as a different
 //   background colour from a read row's, measured where the row is drawn.
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { accounts, members } from "../../server/db/schema.ts";
 import { markNotificationsRead } from "../../server/actions/notifications.ts";
+import { fromWallClock } from "../../server/events.ts";
 import {
   sendNotification,
   type NewNotification,
 } from "../../server/notifications/send.ts";
+import { signIn } from "../support/auth";
 import { expect } from "../support/test";
 import { isPhone } from "./shell-helpers";
 
@@ -144,6 +146,18 @@ export function middayAgo(days: number): Date {
   return d;
 }
 
+/**
+ * `minutes` ago (under an hour), but never before today began in the chapter.
+ * Just after midnight the times that would be yesterday's sit a few
+ * milliseconds into today instead, a longer `minutes` still the earlier.
+ */
+export function earlierToday(minutes: number): Date {
+  const midnight = fromWallClock(`${ymd(new Date())}T00:00`, TZ).getTime();
+  return new Date(
+    Math.max(Date.now() - minutes * 60_000, midnight + 60 - minutes),
+  );
+}
+
 /** True when "2 hours ago" is still today in the chapter's time zone. */
 export const twoHoursAgoIsToday = () =>
   Number(part(new Date(), { hour: "2-digit", hourCycle: "h23" })) >= 3;
@@ -159,6 +173,27 @@ export async function openNotifications(page: Page) {
   await expect(
     page.getByRole("heading", { name: "Notifications", level: 1 }),
   ).toBeVisible();
+}
+
+/**
+ * Makes a member, seeds their notifications and opens the page, all on one day
+ * in the chapter's time zone, so what was seeded as today's still shows under
+ * "Today". If the day turned in between, does it once more.
+ */
+export async function openSeededToday(
+  context: BrowserContext,
+  page: Page,
+  seed: (member: Member) => Promise<void>,
+) {
+  const attempt = async () => {
+    const day = ymd(new Date());
+    const member = await makeMember();
+    await seed(member);
+    await signIn(context, member.email);
+    await openNotifications(page);
+    return ymd(new Date()) === day;
+  };
+  if (!(await attempt())) await attempt();
 }
 
 /** The bell: a link to /notifications, named "Notifications" or "Notifications, 3 new". */
