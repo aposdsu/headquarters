@@ -12,8 +12,10 @@ import {
   members,
   outbox,
   sessions,
+  sharedFiles,
   verifications,
 } from "../../server/db/schema.ts";
+import { makeMember as makeAdder, seedFile } from "./shared-files-helpers";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 
 // The sign-in screen at `/`, sign out, forgot and change password.
@@ -453,6 +455,14 @@ test("Confirm changing the password with the right current password signs the me
 }, testInfo) => {
   const m = await makeMember();
   await context.addCookies(await freshSession(m.email));
+  // A file's picture is one of the requests that caches the session in a cookie
+  // again. The other device asks for this one's below.
+  const tag = randomUUID().slice(0, 8);
+  const file = await seedFile({
+    name: `Agenda ${tag}`,
+    addedBy: (await makeAdder({ lastName: `Adder${tag}` })).id,
+    kind: "doc",
+  });
   const other: BrowserContext = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
     extraHTTPHeaders: { "x-forwarded-for": randomAddress() },
@@ -462,6 +472,16 @@ test("Confirm changing the password with the right current password signs the me
     const otherPage = await other.newPage();
     await otherPage.goto("/");
     await expectHome(otherPage);
+    // Asked for directly, so it doesn't matter which files Home lists or when
+    // their rows load. This request shares the browser's cookies, both ways.
+    const picture = await other.request.get(
+      `/api/shared-files/picture?id=${file.id}&size=thumbnail`,
+    );
+    expect(picture.status(), "the file's picture").toBe(200);
+    expect(
+      (await other.cookies()).map((c) => c.name),
+      "the other device holds a cached session",
+    ).toContainEqual(expect.stringContaining("session_data"));
 
     await page.goto("/settings/account");
     await click(page.getByRole("link", { name: /^Password/ }));
@@ -499,6 +519,9 @@ test("Confirm changing the password with the right current password signs the me
     // This session stays; the other one is gone.
     await page.reload();
     await expect(page).toHaveURL(/\/settings\/account$/);
+    // A page is allowed to trust the session cached in this cookie for 5
+    // minutes. Without it, the database decides whether the session still exists.
+    await other.clearCookies({ name: /session_data/ });
     await otherPage.goto("/");
     await expectSignInScreen(otherPage);
     expect(
@@ -510,6 +533,7 @@ test("Confirm changing the password with the right current password signs the me
     ).toHaveLength(1);
   } finally {
     await other.close();
+    await getDb().delete(sharedFiles).where(eq(sharedFiles.id, file.id));
   }
 });
 

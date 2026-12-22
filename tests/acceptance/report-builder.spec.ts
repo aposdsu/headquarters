@@ -54,8 +54,11 @@ import {
 // - Charts: a radio group "View" with the radios "Table", "Bar" and "Line".
 //   With Bar or Line chosen, the selects "Bars show" or "The line shows" (the
 //   number columns, by label) and "For each" (Bar: a text column by label;
-//   Line: "<date column>, by week" or "<date column>, by month"; a week starts
-//   on Sunday and is named by that day, as "Sep 13").
+//   Line: "Week" or "Month", or "Week (<date column>)" and "Month (<date
+//   column>)" when the date column isn't just "Date"). A week runs Sunday to
+//   Saturday: the axis names it by its Sunday ("Sep 13"), the tooltip, the
+//   hidden table and the chart's name give all of it ("Sep 13 – 19").
+// - A line under "View" says why Bar or Line can't be chosen.
 // - The chart takes the table's place: an element with the role "img", named
 //   "<Shows> by <what>, ..." ("Attended by event, 3 events, highest <name>,
 //   3"; "Attended by month, ..."), holding the bars or the line and its labels,
@@ -744,18 +747,24 @@ test("Confirm a new credit report starts with Member, Requirement, Hours and Cou
  * A saved events report (table view) over three of this test's own events:
  * Ay (September 14, 2 attended), Bee (September 16, 3) and Sea (October 5, 1).
  */
-async function chartScene(context: BrowserContext) {
+async function chartScene(
+  context: BrowserContext,
+  {
+    held = [
+      ["Ay", "2026-09-14", 2],
+      ["Bee", "2026-09-16", 3],
+      ["Sea", "2026-10-05", 1],
+    ],
+    term = "current",
+  }: { held?: [string, string, number][]; term?: string } = {},
+) {
   const t = tag();
   const viewer = await officer(`View${t}`, "view-reports");
   const people = [];
   for (const n of [1, 2, 3]) {
     people.push(await makeMember({ lastName: `Came${n}${t}` }));
   }
-  for (const [word, date, attended] of [
-    ["Ay", "2026-09-14", 2],
-    ["Bee", "2026-09-16", 3],
-    ["Sea", "2026-10-05", 1],
-  ] as const) {
+  for (const [word, date, attended] of held) {
     const startsAt = new Date(`${date}T19:00:00Z`);
     const [event] = await getDb()
       .insert(events)
@@ -783,6 +792,7 @@ async function chartScene(context: BrowserContext) {
     columns: ["event", "date", "attended"],
     more: {
       subject: "events",
+      term,
       filters: {
         rows: [{ column: "event", condition: "contains", value: t }],
       },
@@ -807,10 +817,97 @@ async function showBars(page: Page) {
   await choose(page, "For each", "Event");
 }
 
-async function showLine(page: Page, by: "week" | "month") {
+async function showLine(page: Page, by: "Week" | "Month") {
   await click(view(page, "Line"));
   await choose(page, "The line shows", "Attended");
-  await choose(page, "For each", `Date, by ${by}`);
+  await choose(page, "For each", by);
+}
+
+/** Checks everything "For each" offers, in order, and closes it again. */
+async function offersForEach(page: Page, names: string[]) {
+  const box = select(page, "For each");
+  if ((await box.evaluate((el) => el.tagName)) === "SELECT") {
+    await expect(box.locator("option")).toHaveText(names);
+    return;
+  }
+  await click(box);
+  await expect(page.getByRole("option")).toHaveText(names);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+}
+
+/**
+ * Checks the closed "For each" box cuts none of its choice off. An ellipsis
+ * leaves the element's text whole, so this compares widths. Exactly one result
+ * means the element that would cut the text was found and measured.
+ */
+async function showsWholeChoice(page: Page, choice: string) {
+  const box = select(page, "For each");
+  await expect(box).toHaveText(choice);
+  await expect
+    .poll(() =>
+      box.evaluate(
+        (el, choice) =>
+          [...el.querySelectorAll("*")]
+            .filter(
+              (part) =>
+                part.textContent === choice &&
+                getComputedStyle(part).textOverflow === "ellipsis",
+            )
+            .map(
+              (part) =>
+                part.clientWidth > 0 && part.scrollWidth <= part.clientWidth,
+            ),
+        choice,
+      ),
+    )
+    .toEqual([true]);
+}
+
+/** The page scrolls up and down only: it's no wider than the screen. */
+async function fitsScreen(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+/**
+ * A saved line chart, opened on a 320px screen, fits it with either choice.
+ * The page is loaded again at that width, because narrowing an open page can
+ * leave the chart at its old width.
+ */
+async function fitsNarrowScreen(page: Page, choices: string[]) {
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: size.height });
+  await page.reload();
+  for (const choice of choices) {
+    await choose(page, "For each", choice);
+    await expect(columnHeaders(page).first()).toHaveText(choice);
+    await fitsScreen(page);
+  }
+  await page.setViewportSize(size);
+}
+
+const rowHeaders = (page: Page) =>
+  main(page).getByRole("table").getByRole("rowheader");
+const columnHeaders = (page: Page) =>
+  main(page).getByRole("table").getByRole("columnheader");
+
+/** The chart's tooltip, told apart from toasts by what it holds. */
+const tooltip = (page: Page, holding: string) =>
+  main(page).getByRole("status").filter({ hasText: holding });
+
+/** How far inside the report's box the tooltip is, at its nearer side. */
+async function insideBox(page: Page, tip: Locator) {
+  const box = main(page)
+    .getByRole("region")
+    .filter({ has: page.getByRole("img", { name: /^Attended by / }) });
+  const outer = (await box.boundingBox())!;
+  const inner = (await tip.boundingBox())!;
+  return Math.min(
+    inner.x - outer.x,
+    outer.x + outer.width - (inner.x + inner.width),
+  );
 }
 
 /**
@@ -923,18 +1020,167 @@ test("Confirm a report switches to a line chart of its numbers by week or by mon
   const { id } = await chartScene(context);
   await page.goto(`/reports/${id}`);
 
-  await showLine(page, "month");
+  await click(view(page, "Line"));
   await expect(view(page, "Line")).toBeChecked();
-  await expect(chart(page)).toHaveAccessibleName(/^Attended by month/);
-  await expect(value(page, /Sep/)).toHaveText("5");
-  await expect(value(page, /Oct/)).toHaveText("1");
+  await expect(select(page, "For each")).toHaveText("Week");
+  await offersForEach(page, ["Week", "Month"]);
+  await choose(page, "The line shows", "Attended");
+  await expect(chart(page)).toHaveAccessibleName(
+    "Attended by week, 4 weeks, highest Sep 13 – 19, 5",
+  );
+  await expect(columnHeaders(page)).toHaveText(["Week", "Attended"]);
+  // Every week from the first to the last, the empty ones too.
+  await expect(rowHeaders(page)).toHaveText([
+    "Sep 13 – 19",
+    "Sep 20 – 26",
+    "Sep 27 – Oct 3",
+    "Oct 4 – 10",
+  ]);
+  await expect(value(page, "Sep 13 – 19")).toHaveText("5");
+  await expect(value(page, "Sep 20 – 26")).toHaveText("0");
+  await expect(value(page, "Oct 4 – 10")).toHaveText("1");
+  // The axis has room for one date: the week's Sunday.
+  await expect(chart(page)).toContainText("Oct 4");
+  await expect(chart(page)).not.toContainText("–");
+
+  await chart(page).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await expect(tooltip(page, "Oct 4")).toHaveText(/^1\s*Oct 4 – 10$/);
+  await fitsScreen(page);
+  await shot(page, testInfo, "line chart by week");
+
+  await choose(page, "For each", "Month");
+  await expect(chart(page)).toHaveAccessibleName(
+    "Attended by month, 2 months, highest Sep, 5",
+  );
+  await expect(columnHeaders(page)).toHaveText(["Month", "Attended"]);
+  await expect(rowHeaders(page)).toHaveText(["Sep", "Oct"]);
+  await expect(value(page, "Sep")).toHaveText("5");
+  await expect(value(page, "Oct")).toHaveText("1");
+  await expect(chart(page)).toContainText("Oct");
+  await fitsScreen(page);
   await shot(page, testInfo, "line chart by month");
 
-  await choose(page, "For each", "Date, by week");
-  await expect(chart(page)).toHaveAccessibleName(/^Attended by week/);
-  await expect(value(page, /Sep 13\b/)).toHaveText("5");
-  await expect(value(page, /Oct 4\b/)).toHaveText("1");
-  await shot(page, testInfo, "line chart by week");
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await fitsNarrowScreen(page, ["Week", "Month"]);
+});
+
+test("Confirm a line chart over two years gives every label its year, with the tooltip inside the box", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { id } = await chartScene(context, {
+    held: [
+      ["Old", "2025-12-30", 2],
+      ["New", "2026-01-06", 3],
+    ],
+    term: "all",
+  });
+  await page.goto(`/reports/${id}`);
+  await showLine(page, "Week");
+
+  const first = "Dec 28, 2025 – Jan 3, 2026";
+  const last = "Jan 4 – 10, 2026";
+  await expect(rowHeaders(page)).toHaveText([first, last]);
+  await expect(chart(page)).toHaveAccessibleName(
+    `Attended by week, 2 weeks, highest ${last}, 3`,
+  );
+  await expect(chart(page)).toContainText("Jan 4, 2026");
+  await expect(chart(page)).not.toContainText("–");
+
+  // The longest labels, at the points nearest each side.
+  await chart(page).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tooltip(page, first)).toBeVisible();
+  expect(await insideBox(page, tooltip(page, first))).toBeGreaterThanOrEqual(
+    7.5,
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(tooltip(page, last)).toBeVisible();
+  expect(await insideBox(page, tooltip(page, last))).toBeGreaterThanOrEqual(
+    7.5,
+  );
+  await shot(page, testInfo, "two years by week");
+
+  await choose(page, "For each", "Month");
+  await expect(rowHeaders(page)).toHaveText(["Dec 2025", "Jan 2026"]);
+  await expect(chart(page)).toContainText("Jan 2026");
+  await shot(page, testInfo, "two years by month");
+});
+
+test("Confirm a money report's line chart names Next due in its week and month choices", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await officer(
+    `Money${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  const type = await makeAccountType(`Owing type ${t}`);
+  // Due Thursday, March 19, 2099.
+  await arrangeDues(await makeTreasurer(`Setter${t}`), type.id, "85.00");
+  await makeMember({ lastName: `Owing${t}`, typeId: type.id });
+  // An account type with no dues, so this member has no next due date.
+  const free = await makeAccountType(`Free type ${t}`);
+  await makeMember({ lastName: `Paid${t}`, typeId: free.id });
+  await signIn(context, treasurer.email);
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Money");
+  await showColumns(page, "Next due");
+  await addFilter(page, "Member", `Owing${t}`);
+  await expect(rows(page, `Owing${t}`)).toContainText("$85.00");
+
+  await click(view(page, "Line"));
+  await expect(select(page, "For each")).toHaveText("Week (Next due)");
+  await offersForEach(page, ["Week (Next due)", "Month (Next due)"]);
+  await showsWholeChoice(page, "Week (Next due)");
+  await expect(columnHeaders(page)).toHaveText(["Week (Next due)", "Owes"]);
+  await expect(rowHeaders(page)).toHaveText(["Mar 15 – 21"]);
+  // Named, because the drawing inside the chart is an unnamed image too.
+  const drawing = main(page).getByRole("img", { name: /^Owes by / });
+  await expect(drawing).toHaveAccessibleName(/^Owes by week \(Next due\), /);
+  await fitsScreen(page);
+  await shot(page, testInfo, "money by week of next due");
+
+  await choose(page, "For each", "Month (Next due)");
+  await showsWholeChoice(page, "Month (Next due)");
+  await expect(columnHeaders(page)).toHaveText(["Month (Next due)", "Owes"]);
+  await expect(rowHeaders(page)).toHaveText(["Mar"]);
+  await expect(drawing).toHaveAccessibleName(/^Owes by month \(Next due\), /);
+  await fitsScreen(page);
+  await shot(page, testInfo, "money by month of next due");
+
+  // Saved, so it can be opened again on a narrower screen.
+  await click(page.getByRole("button", { name: "Save", exact: true }));
+  await click(
+    page
+      .getByRole("dialog", { name: "Save report" })
+      .getByRole("button", { name: "Save report" }),
+  );
+  await expect(page).toHaveURL(SAVED_URL);
+  await expect(columnHeaders(page)).toHaveText(["Month (Next due)", "Owes"]);
+  await fitsNarrowScreen(page, ["Week (Next due)", "Month (Next due)"]);
+
+  // With no row that has a date, a line says so where the chart would be.
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Money");
+  await showColumns(page, "Next due");
+  await addFilter(page, "Member", `Paid${t}`);
+  await expect(rows(page, `Paid${t}`)).toContainText("$0.00");
+  await click(view(page, "Line"));
+  await expect(
+    main(page).getByText("None of these rows has a date to chart.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(select(page, "The line shows")).toBeVisible();
+  await expect(select(page, "For each")).toHaveText("Week (Next due)");
+  // No image at all, so a chart under any name would fail this.
+  await expect(main(page).getByRole("img")).toHaveCount(0);
+  await shot(page, testInfo, "no dates to chart");
 });
 
 test("Confirm a report with no number column can't be shown as a chart, and says what to add", async ({
@@ -953,20 +1199,78 @@ test("Confirm a report with no number column can't be shown as a chart, and says
   await shot(page, testInfo, "no number column");
 });
 
+test("Confirm a report with no date column shown says which column to add for a line chart", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await officer(
+    `Money${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  const events = (columns: string[]) =>
+    savedReport(treasurer, {
+      name: `${columns.join(" ")} ${t}`,
+      search: t,
+      columns,
+      more: { subject: "events", filters: { rows: [] } },
+    });
+  const undated = await events(["event", "attended"]);
+  const bare = await events(["event"]);
+  await signIn(context, treasurer.email);
+  const lineMessage = main(page).getByText(/to see a line chart|no line chart/);
+  const says = (text: string) => main(page).getByText(text, { exact: true });
+
+  await page.goto(`/reports/${undated}`);
+  await expect(says("Add the Date column to see a line chart.")).toBeVisible();
+  await expect(view(page, "Line")).toBeDisabled();
+  await expect(view(page, "Bar")).toBeEnabled();
+  await shot(page, testInfo, "events without the date column");
+  await showColumns(page, "Date");
+  await expect(view(page, "Line")).toBeEnabled();
+  await expect(lineMessage).toHaveCount(0);
+
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Money");
+  await expect(
+    says("Add the Next due column to see a line chart."),
+  ).toBeVisible();
+  await expect(view(page, "Line")).toBeDisabled();
+  await expect(view(page, "Bar")).toBeEnabled();
+  await shot(page, testInfo, "money without the next due column");
+
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Credit");
+  await expect(
+    says("Credit reports have no dates, so there's no line chart."),
+  ).toBeVisible();
+  await expect(view(page, "Line")).toBeDisabled();
+  await expect(view(page, "Bar")).toBeEnabled();
+  await shot(page, testInfo, "credit has no line chart");
+
+  // With no number column either, only that line shows: one thing at a time.
+  await page.goto(`/reports/${bare}`);
+  await expect(
+    says("Add a number column, like Hours, to see a chart."),
+  ).toBeVisible();
+  await expect(lineMessage).toHaveCount(0);
+});
+
 test("Confirm a report saved as a chart opens again as that chart", async ({
   context,
   page,
 }, testInfo) => {
   const { id } = await chartScene(context);
   await page.goto(`/reports/${id}`);
-  await showLine(page, "week");
+  await showLine(page, "Week");
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
 
   await page.goto(`/reports/${id}`);
   await expect(view(page, "Line")).toBeChecked();
   await expect(select(page, "The line shows")).toHaveText("Attended");
-  await expect(select(page, "For each")).toHaveText("Date, by week");
+  await expect(select(page, "For each")).toHaveText("Week");
   await expect(chart(page)).toHaveAccessibleName(/^Attended by week/);
   await shot(page, testInfo, "saved chart reopened");
 });
@@ -1026,7 +1330,7 @@ for (const scheme of ["light", "dark"] as const) {
     readable(bars.texts);
     await shot(page, testInfo, `bar chart ${scheme}`);
 
-    await showLine(page, "month");
+    await showLine(page, "Month");
     await expect(chart(page)).toHaveAccessibleName(/^Attended by month/);
     expect(await behind()).toBe(canvas);
     await expect
@@ -1065,7 +1369,7 @@ test("Confirm a screen reader gets a chart's name and its data as a table", asyn
   await expect(value(page, `Bee ${t}`)).toHaveText("3");
   await expect(value(page, `Sea ${t}`)).toHaveText("1");
 
-  await showLine(page, "month");
+  await showLine(page, "Month");
   await expect(chart(page)).toHaveAccessibleName(/^Attended by month/);
   await expect(table).toHaveCount(1);
   await expect(header("Attended")).toHaveCount(1);
