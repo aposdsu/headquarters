@@ -21,8 +21,8 @@ type Sample = {
   path: () => Promise<string>;
   /** Something only the loaded page has. */
   content: (page: Page) => Locator;
-  /** The content is the page's own title, with no header row above it. */
-  contentIsTitle?: boolean;
+  /** The page has no header row: the content is, or comes before, its title. */
+  noHeaderAbove?: boolean;
   /** How the page's note starts, when its controls need JavaScript. */
   note?: RegExp;
   /** The page shows its form at once with JavaScript on, with no skeleton. */
@@ -39,7 +39,7 @@ function profileSample(): Sample {
     path: async () => `/members/${(await makeMember({ lastName })).id}`,
     content: (page) =>
       page.getByRole("heading", { level: 1, name: `Pat ${lastName}` }),
-    contentIsTitle: true,
+    noHeaderAbove: true,
   };
 }
 
@@ -60,13 +60,14 @@ const SAMPLES: Sample[] = [
     name: "Import a spreadsheet",
     path: async () => "/members/import",
     content: (page) => page.getByText("Step 1 of 4"),
+    noHeaderAbove: true,
     note: /^Importing needs JavaScript\./,
   },
   {
     name: "New email",
     path: async () => "/group-email/new",
     content: (page) => page.getByRole("heading", { level: 1 }),
-    contentIsTitle: true,
+    noHeaderAbove: true,
     note: /^Group email needs JavaScript\./,
     noteOnly: true,
     noSkeleton: true,
@@ -106,7 +107,7 @@ for (const sample of SAMPLES) {
     // the space a loading screen or the menus take.
     const height = page.viewportSize()!.height;
     const contentBox = await boxOf(content);
-    if (sample.contentIsTitle) {
+    if (sample.noHeaderAbove) {
       expect(contentBox.y).toBeLessThan(height / 2);
     } else {
       const titleBox = await boxOf(title);
