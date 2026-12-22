@@ -4,7 +4,7 @@ import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { buttonClass } from "@/components/ui/button";
@@ -31,6 +31,7 @@ import {
   invitationsWentOut,
   useInvitationsFrom,
 } from "../invitations-go-out";
+import { useSteps } from "../use-steps";
 import { preview, runImport } from "./actions";
 import {
   accountTypeValues,
@@ -131,7 +132,7 @@ export function ImportFlow({
   canChangeZone: boolean;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
+  const [step, go] = useSteps("/members/import");
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<(Sheet & { ids: string[] }) | null>(null);
@@ -152,33 +153,6 @@ export function ImportFlow({
   const [invitationsOn, setInvitationsOn] = useState<string | null>(null);
   // One id for this import, so a double submit or a retry imports once.
   const [importId] = useState(() => crypto.randomUUID());
-
-  // Each step has its own address, so the browser's back button works. The
-  // file isn't kept, so an address past step 1 only works while the page is.
-  const go = useCallback((next: number) => {
-    window.history.pushState(
-      { step: next },
-      "",
-      next === 1 ? "/members/import" : `/members/import?step=${next}`,
-    );
-    setStep(next);
-    requestAnimationFrame(() => document.getElementById("page-title")?.focus());
-  }, []);
-  useEffect(() => {
-    // A reload on a later step lands on step 1: the file is gone.
-    if (window.location.search) {
-      window.history.replaceState(null, "", "/members/import");
-    }
-    // The step comes from the address, not the history entry's own data:
-    // Next's router rewrites that data whenever it finishes a navigation, so
-    // an entry can lose it and Back would land on step 1.
-    const back = () =>
-      setStep(
-        Number(new URLSearchParams(window.location.search).get("step")) || 1,
-      );
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  }, []);
 
   async function choose(chosen: File) {
     setFileError(undefined);

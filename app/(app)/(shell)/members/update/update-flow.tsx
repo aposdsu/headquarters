@@ -4,7 +4,7 @@ import { Users } from "lucide-react";
 import Link from "next/link";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
@@ -27,6 +27,7 @@ import {
   invitationsWentOut,
   useInvitationsFrom,
 } from "../invitations-go-out";
+import { useSteps } from "../use-steps";
 import { readFile } from "../import/read-csv";
 import { check, downloadList, runUpdate } from "./actions";
 import { byRow, Changes, Skipped } from "./changes";
@@ -64,7 +65,7 @@ export function UpdateFlow({
   canChangeZone: boolean;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
+  const [step, go] = useSteps("/members/update");
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<Sent | null>(null);
@@ -79,26 +80,6 @@ export function UpdateFlow({
   const [done, setDone] = useState<Done | null>(null);
   // One id for this update, so a double submit or a retry updates once.
   const [updateId] = useState(() => crypto.randomUUID());
-
-  // Each step has its own address, so the browser's back button works.
-  const go = useCallback((next: number) => {
-    window.history.pushState(
-      { step: next },
-      "",
-      next === 1 ? "/members/update" : `/members/update?step=${next}`,
-    );
-    setStep(next);
-    requestAnimationFrame(() => document.getElementById("page-title")?.focus());
-  }, []);
-  useEffect(() => {
-    // A reload on a later step lands on step 1: the file is gone.
-    if (window.location.search) {
-      window.history.replaceState(null, "", "/members/update");
-    }
-    const back = (e: PopStateEvent) => setStep(e.state?.step ?? 1);
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  }, []);
 
   function remove() {
     setFile(null);
