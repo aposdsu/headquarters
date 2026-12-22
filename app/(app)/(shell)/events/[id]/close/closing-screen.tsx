@@ -28,6 +28,7 @@ import {
   extraLine,
   type CreditFor,
 } from "@/lib/closing-words";
+import { SavedRows } from "@/lib/saved-rows";
 import { readAmount } from "@/lib/targets";
 import { DESKTOP, useMedia } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
@@ -116,6 +117,7 @@ const plural = (n: number, one: string, many: string) =>
 
 export function ClosingScreen({ data }: { data: ClosingData }) {
   const [rows, setRows] = useState(data.rows);
+  const [book] = useState(() => new SavedRows(data.rows));
   const [changing, setChanging] = useState<Row | null>(null);
   const [asking, setAsking] = useState<"close" | "approve" | null>(null);
   const [busy, setBusy] = useState<"close" | "approve" | null>(null);
@@ -129,20 +131,18 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   const count = (d: Decision) => rows.filter((r) => r.decision === d).length;
 
   /**
-   * Saves people's decisions, showing them at once and putting them back if
-   * saving fails. With `onlyUndecided`, a decision someone else has made since
-   * the page loaded stays, and shows here.
+   * Saves people's decisions, showing them at once and going back to what was
+   * last saved if it fails. With `onlyUndecided`, a decision someone else has
+   * made since the page loaded stays, and shows here: "kept".
    */
   async function save(changed: Row[], onlyUndecided = false) {
-    const before = new Map(rows.map((r) => [r.memberId, r]));
     // A tick or a credit change before any decision approves them, on the
     // page as on the server.
     const saved = changed.map((r) => ({
       ...r,
       decision: r.decision ?? ("approved" as const),
     }));
-    const byId = new Map(saved.map((r) => [r.memberId, r]));
-    setRows((all) => all.map((r) => byId.get(r.memberId) ?? r));
+    setRows((all) => book.show(all, saved));
     let result: Awaited<ReturnType<typeof decide>> | null = null;
     try {
       result = await within15s(
@@ -160,21 +160,20 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
     } catch {
       // A dropped or slow request: trying again is safe.
     }
-    // Only rows still as this save left them: the closer may have decided on
-    // others, or on the same people again, while it was saving.
-    const settle = (settled: (row: Row) => Row) =>
-      setRows((all) =>
-        all.map((r) => (r === byId.get(r.memberId) ? settled(r) : r)),
-      );
     if (result?.ok) {
       const kept = new Map(result.data.kept.map((k) => [k.memberId, k]));
-      settle((r) => ({ ...r, ...kept.get(r.memberId) }));
-      return true;
+      setRows(
+        book.settle(
+          saved,
+          saved.map((r) => ({ ...r, ...kept.get(r.memberId) })),
+        ),
+      );
+      return kept.size ? "kept" : "saved";
     }
-    settle((r) => before.get(r.memberId) ?? r);
+    setRows(book.settle(saved));
     // Placeholder copy, not yet worded by the designer.
     failed(result, "Couldn't save that. Check your connection and try again.");
-    return false;
+    return "failed";
   }
 
   async function act(
@@ -356,7 +355,11 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           driving={driving}
           data={data}
           onDecide={(row, decision) => void save([{ ...row, decision }])}
-          onDrove={(row, drove) => void save([{ ...row, drove }])}
+          // Either approves someone undecided, so not over another officer's
+          // decision this page doesn't show yet.
+          onDrove={(row, drove) =>
+            void save([{ ...row, drove }], !row.decision)
+          }
           onChangeCredit={setChanging}
           onApproveEveryone={approveEveryone}
         />
@@ -389,11 +392,13 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           requirements={data.requirements}
           onClose={() => setChanging(null)}
           onSave={async (amounts) => {
-            const ok = await save([{ ...changing, amounts }]);
-            if (ok) {
-              setChanging(null);
-              toast.success("Credit changed.");
-            }
+            const outcome = await save(
+              [{ ...changing, amounts }],
+              !changing.decision,
+            );
+            if (outcome === "failed") return;
+            setChanging(null);
+            if (outcome === "saved") toast.success("Credit changed.");
           }}
         />
       )}
