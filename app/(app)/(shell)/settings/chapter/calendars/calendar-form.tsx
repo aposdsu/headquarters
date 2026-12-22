@@ -46,16 +46,6 @@ type Deleting = {
   everyEventHasRequirement: boolean;
 };
 
-const LIST = "/settings/chapter/calendars";
-const SHOWN = 10;
-
-const WHO: { value: Kind; label: string }[] = [
-  { value: "everyone", label: "Everyone in the chapter" },
-  { value: "executive-board", label: "Executive board" },
-  { value: "account-types", label: "Some account types" },
-  { value: "custom", label: "Something else…" },
-];
-
 /** The same people, in whatever order they were picked. */
 function sameAudience(a: AnnouncementAudience, b: AnnouncementAudience) {
   const words = (audience: AnnouncementAudience) =>
@@ -84,6 +74,16 @@ const everyoneIn = (a: Extract<AnnouncementAudience, { kind: "custom" }>) => [
   ...a.groupIds,
   ...a.positionIds,
   ...a.memberIds,
+];
+
+const LIST = "/settings/chapter/calendars";
+const SHOWN = 10;
+
+const WHO: { value: Kind; label: string }[] = [
+  { value: "everyone", label: "Everyone in the chapter" },
+  { value: "executive-board", label: "Executive board" },
+  { value: "account-types", label: "Some account types" },
+  { value: "custom", label: "Something else…" },
 ];
 
 /** "A, B and C", or "A, B, C and 2 more" past three. */
