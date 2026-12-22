@@ -9,7 +9,7 @@
 //                                       permission "change-chapter-settings", input: partial settings)
 //   server/chapter-time.ts              formatChapterTime(at, timeZone, pattern), chapterToday(timeZone)
 // Settings: name, timeZone, color, logoFileKey, contactEmail, workspaceDomain,
-// sendingEmail, calendarEmail, senderName.
+// sendingEmail, calendarEmail, filesEmail, sharedFileUploadFolderId, senderName.
 import { readFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -48,6 +48,8 @@ const KEYS = [
   "workspaceDomain",
   "sendingEmail",
   "calendarEmail",
+  "filesEmail",
+  "sharedFileUploadFolderId",
   "senderName",
   "behindEmailDays",
   "chairsCanEditEvents",
