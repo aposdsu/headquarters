@@ -25,6 +25,7 @@ import { TYPE } from "@/components/ui/type";
 import { Select } from "@/components/ui/select";
 import { money, moneyText, readMoney } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
+import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { PayableCharge } from "@/server/dues";
@@ -71,7 +72,7 @@ export type EditablePayment = {
    * to the member's account type left the charge paid past.
    */
   leftCents: number;
-  /** It's toward dues whose task can still open again. */
+  /** It's toward dues whose task can still be ticked off or open again. */
   hasDuesTask: boolean;
 };
 
@@ -215,16 +216,18 @@ export function PaymentDialog({
       ? chosen.amountCents - chosen.paidCents
       : 0;
   const typed = readMoney(f.amount);
-  // An amount past the most it can be is refused, so it says nothing.
+  // An amount that leaves the charge paid past says nothing: it's refused, or
+  // the member had already paid past it, so the task stays done.
   const taskNote =
     who && payment?.hasDuesTask && typeof typed === "number" && typed <= most
       ? duesTaskNote(who.firstName, payment.leftCents, most - typed)
       : undefined;
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
 
+  useOnOpen(open, () => setF(start()));
+
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
   }
 
@@ -510,9 +513,10 @@ export function FeeDialog({
   const pool = members ?? (member ? [member] : []);
   const picked = pool.filter((m) => f.chosen.includes(m.id));
 
+  useOnOpen(open, () => setF(start()));
+
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
     setConfirming(false);
   }

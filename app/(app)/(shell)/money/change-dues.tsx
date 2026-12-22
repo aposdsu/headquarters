@@ -17,6 +17,7 @@ import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import { changeDues, putBackDues } from "./actions";
 import { Confirm, duesTaskNote } from "./dialogs";
@@ -38,7 +39,7 @@ export type ChangeableDues = {
   usualCents: number;
   amountCents: number;
   paidCents: number;
-  /** Their dues task can still be ticked off. */
+  /** Their dues task can still be ticked off or open again. */
   hasDuesTask: boolean;
 };
 
@@ -85,9 +86,10 @@ export function ChangeDuesDialog({
         )
       : undefined;
 
+  useOnOpen(open, () => setF(start()));
+
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
   }
 
