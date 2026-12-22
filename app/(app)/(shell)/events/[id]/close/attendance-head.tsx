@@ -3,7 +3,7 @@ import { TYPE } from "@/components/ui/type";
 /** Around the list: its width, not the window's, decides rows or table. */
 export const ATTENDANCE_BOX =
   "@container relative overflow-hidden rounded-md border border-border-default bg-canvas";
-// With a check-in photo and a long name the table needs about 840px, which a
+// With a check-in photo and a long name the table needs 872px, which a
 // small desktop window with the sidebar open doesn't leave it.
 export const ROWS_ONLY = "lg:@min-[880px]:hidden";
 export const TABLE_ONLY = "hidden w-full lg:@min-[880px]:table";
