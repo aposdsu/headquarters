@@ -701,10 +701,13 @@ export async function saveDuesTask(
     await db.delete(tasks).where(eq(tasks.duesTermId, term.id));
     return null;
   }
+  const [existing] = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(eq(tasks.duesTermId, term.id));
   const [task] = await db
     .insert(tasks)
     .values({
-      // Placeholder copy, not yet worded by the designer.
       title: `Pay ${term.name} dues`,
       termId: term.id,
       dueOn,
@@ -724,6 +727,7 @@ export async function saveDuesTask(
   await syncDuesTasks(
     db,
     holders.map((h) => h.memberId),
+    existing ? undefined : task!.id,
   );
   return task!.id;
 }
@@ -732,11 +736,13 @@ export async function saveDuesTask(
  * Ticks off, or reopens, these members' dues tasks to match what they've
  * paid: done once the term's dues are covered (dues of $0 are covered from
  * the start). Called by everything that changes what a member owes or has
- * paid. A closed task stays as it is.
+ * paid. A closed task stays as it is, except one only just added, which says
+ * nothing about anyone yet.
  */
 export async function syncDuesTasks(
   db: Database,
   memberIds: readonly string[],
+  addedTaskId?: string,
 ): Promise<void> {
   if (!memberIds.length) return;
   const [rows, today] = await Promise.all([
@@ -752,7 +758,9 @@ export async function syncDuesTasks(
       .where(eq(tasks.how, "dues")),
     taskToday(db),
   ]);
-  const open = rows.filter((t) => today <= closesOn(t.dueOn, t.endsOn));
+  const open = rows.filter(
+    (t) => t.id === addedTaskId || today <= closesOn(t.dueOn, t.endsOn),
+  );
   if (!open.length) return;
   const accounts = await loadAccounts(db, memberIds);
   for (const task of open) {
