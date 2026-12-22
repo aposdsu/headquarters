@@ -29,6 +29,15 @@
 //     listSubmissions(db, access, taskId) -> [{ memberId, name, state, submittedAt, decidedBy, decidedAt,
 //         answers }] | null (null without "approve-form-answers")
 //     getSubmission(db, access, taskId, memberId) -> one of them | null
+//     listOwnTasks(...) gives each task `answers`: { state: "submitted" | "sent-back", at: Date } |
+//         null (not a form, or nothing sent), `at` being when it was sent or sent back. While answers
+//         wait, the task is "open", never "due-soon" or "overdue", and comes last in To do; once it
+//         closes it's "closed".
+//   server/actions/tasks.ts
+//     describeAudienceChange also takes the new `how` and gives `ticks`: how many members' ticks
+//         saving would remove.
+//     Reopening tells the member (kind "form-reopened", with the other decisions' setting), unless
+//         they reopened their own.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { and, eq } from "drizzle-orm";
 import Papa from "papaparse";
@@ -796,6 +805,198 @@ describe("Changing how a task is done", () => {
   });
 });
 
+describe("Saying what changing a task to a form would untick", () => {
+  /** A tick task for Ana, Ben and Cy, ticked by Ana and Ben. */
+  async function ticked() {
+    const w = await world();
+    const fields = {
+      title: "Risk waiver",
+      termId: w.term.id,
+      dueOn: "2027-03-19",
+      audience: { memberIds: [w.ana.id, w.ben.id, w.cy.id] },
+    };
+    const made = await w.actions.createTask(w.db, w.who(w.maker), fields);
+    expect(made.ok, messages(made)).toBe(true);
+    const taskId = made.data.id as string;
+    const tick = async (m: { id: string }) => {
+      const r = await w.actions.markTaskDone(w.db, w.who(m), { id: taskId });
+      expect(r.ok, messages(r)).toBe(true);
+    };
+    await tick(w.ana);
+    await tick(w.ben);
+    const ticks = async (how?: "tick" | "form") => {
+      const r = await w.actions.describeAudienceChange(w.db, w.who(w.maker), {
+        id: taskId,
+        termId: w.term.id,
+        audience: fields.audience,
+        how,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+      return r.data.ticks as number;
+    };
+    const save = async (how: "tick" | "form") => {
+      const r = await w.actions.updateTask(w.db, w.who(w.maker), {
+        ...fields,
+        id: taskId,
+        how,
+        approverMemberId: how === "form" ? w.approver.id : null,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+    };
+    return { w, task: { taskId }, tick, ticks, save };
+  }
+
+  it("Confirm becoming a form says how many members' ticks would go, and nothing is removed by asking", async () => {
+    const t = await ticked();
+    const before = await t.w.audits();
+
+    expect(await t.ticks("form")).toBe(2);
+    expect(await t.ticks("tick")).toBe(0);
+    expect(await t.ticks()).toBe(0);
+
+    expect(await t.w.completions(t.task)).toHaveLength(2);
+    expect(await t.w.audits()).toBe(before);
+  });
+
+  it("Confirm a task that's already a form has no ticks to lose, and one going back to a form doesn't count members approved before", async () => {
+    const t = await ticked();
+    await t.save("form");
+    expect(await t.ticks("form")).toBe(0);
+
+    const saved = await t.w.actions.saveForm(t.w.db, t.w.who(t.w.maker), {
+      taskId: t.task.taskId,
+      sections: [],
+      questions: [{ kind: "short", label: "Full name" }],
+    });
+    expect(saved.ok, messages(saved)).toBe(true);
+    const form = await t.w.tasks.getTaskForm(
+      t.w.db,
+      await t.w.access(t.w.maker),
+      t.task.taskId,
+    );
+    const sent = await t.w.actions.submitForm(t.w.db, t.w.who(t.w.ana), {
+      taskId: t.task.taskId,
+      answers: { [form.questions[0].id]: "Ana Adams" },
+    });
+    expect(sent.ok, messages(sent)).toBe(true);
+    expect((await t.w.approve(t.task, t.w.ana)).ok).toBe(true);
+
+    await t.save("tick");
+    await t.tick(t.w.ben);
+    await t.tick(t.w.cy);
+    expect(await t.w.completions(t.task)).toHaveLength(3);
+    expect(await t.ticks("form")).toBe(2);
+  });
+});
+
+// ---- where a member's answers stand ------------------------------------------
+
+describe("A member's own tasks while their form is reviewed", () => {
+  const DUE_SOON = "2027-03-15T20:00:00Z";
+  const PAST_DUE = "2027-03-22T20:00:00Z";
+  // The day after the term's last, when a task due inside it has closed.
+  const CLOSED = "2027-05-15T20:00:00Z";
+
+  const waits = { state: "submitted", at: new Date(SENT) };
+  const back = { state: "sent-back", at: new Date(PINNED) };
+  type World = Awaited<ReturnType<typeof world>>;
+  const lists = (w: World, m: { id: string }) =>
+    w.tasks.listOwnTasks(w.db, m.id, { termId: w.term.id });
+  /** The member's one task, and which tab it's in. */
+  const only = async (w: World, m: { id: string }) => {
+    const found = Object.entries(await lists(w, m)).flatMap(([tab, tasks]) =>
+      (tasks as any[]).map((t) => [tab, t.state, t.answers]),
+    );
+    expect(found).toHaveLength(1);
+    return found[0];
+  };
+
+  it("Confirm answers waiting for approval keep the task open in To do, never due soon or overdue, until it closes", async () => {
+    const { w } = await waiting();
+
+    for (const when of [PINNED, DUE_SOON, PAST_DUE]) {
+      w.at(when);
+      expect(await only(w, w.ana), when).toEqual(["todo", "open", waits]);
+    }
+    // Ben has sent nothing, so his is overdue by its date.
+    expect(await only(w, w.ben)).toEqual(["todo", "overdue", null]);
+
+    w.at(CLOSED);
+    expect(await only(w, w.ana)).toEqual(["closed", "closed", waits]);
+  });
+
+  it("Confirm answers sent back leave the task due soon, overdue or closed by its date, as if unsent", async () => {
+    const { w, task } = await waiting();
+    expect((await w.sendBack(task, w.ana)).ok).toBe(true);
+
+    expect(await only(w, w.ana)).toEqual(["todo", "open", back]);
+    w.at(DUE_SOON);
+    expect(await only(w, w.ana)).toEqual(["todo", "due-soon", back]);
+    w.at(PAST_DUE);
+    expect(await only(w, w.ana)).toEqual(["todo", "overdue", back]);
+    w.at(CLOSED);
+    expect((await only(w, w.ana))!.slice(0, 2)).toEqual(["closed", "closed"]);
+
+    // Sent again, it waits once more.
+    w.at(PAST_DUE);
+    await w.send(task, w.ana, "Ana B. Adams", PAST_DUE);
+    w.at(PAST_DUE);
+    expect(await only(w, w.ana)).toEqual([
+      "todo",
+      "open",
+      { state: "submitted", at: new Date(PAST_DUE) },
+    ]);
+  });
+
+  it("Confirm approved answers leave the task done, and a task that isn't a form or has nothing sent has no answers", async () => {
+    const { w, task } = await waiting();
+    expect((await w.approve(task, w.ana)).ok).toBe(true);
+    expect((await only(w, w.ana))!.slice(0, 2)).toEqual(["done", "done"]);
+
+    const made = await w.actions.createTask(w.db, w.who(w.maker), {
+      title: "Bring your pin",
+      termId: w.term.id,
+      dueOn: "2027-03-19",
+      audience: { memberIds: [w.ben.id] },
+    });
+    expect(made.ok, messages(made)).toBe(true);
+    expect(
+      (await lists(w, w.ben)).todo.map((t: any) => [t.title, t.answers]),
+    ).toEqual([
+      ["Bring your pin", null],
+      ["Risk waiver", null],
+    ]);
+  });
+
+  it("Confirm a form waiting for approval comes last in To do, after the overdue tasks and those not due yet, though it was due first", async () => {
+    const { w } = await waiting();
+    const made = await w.actions.createTask(w.db, w.who(w.maker), {
+      title: "Bring your pin",
+      termId: w.term.id,
+      dueOn: "2027-03-20",
+      audience: { memberIds: [w.ana.id] },
+    });
+    expect(made.ok, messages(made)).toBe(true);
+    const later = await w.actions.createTask(w.db, w.who(w.maker), {
+      title: "Sign the pledge",
+      termId: w.term.id,
+      dueOn: "2027-04-30",
+      audience: { memberIds: [w.ana.id] },
+    });
+    expect(later.ok, messages(later)).toBe(true);
+
+    w.at(PAST_DUE);
+
+    expect(
+      (await lists(w, w.ana)).todo.map((t: any) => [t.title, t.state]),
+    ).toEqual([
+      ["Bring your pin", "overdue"],
+      ["Sign the pledge", "open"],
+      ["Risk waiver", "open"],
+    ]);
+  });
+});
+
 // ---- telling people ----------------------------------------------------------
 
 describe("Telling the approver and the member", () => {
@@ -938,6 +1139,96 @@ describe("Reopening an approved submission", () => {
       expect((await w.submission(task, w.ana)).state).toBe("approved");
       expect(await w.completions(task)).toEqual([w.ana.id]);
     }
+  });
+});
+
+describe("Telling a member their approval was taken back", () => {
+  const emails = async (w: Awaited<ReturnType<typeof world>>, id: string) =>
+    (await w.db.select().from(w.s.outbox)).filter(
+      (row: any) => row.key === `notification-email:${id}`,
+    );
+
+  it("Confirm reopening tells the member, every time, with a notification that opens their task", async () => {
+    const { w, task } = await waiting();
+    expect((await w.approve(task, w.ana)).ok).toBe(true);
+    w.at(LATER);
+    expect((await w.reopen(task, w.ana, w.other)).ok).toBe(true);
+
+    const got = await w.told(w.ana, "form-reopened");
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({
+      category: "tasks",
+      icon: "rotate-ccw",
+      href: `/tasks/${task.taskId}`,
+    });
+    expect(w.sentence(got[0])).toBe(
+      "Diego Flores reopened your Risk waiver. It's waiting for approval again.",
+    );
+    expect(
+      got[0].parts.filter((p: any) => p.bold).map((p: any) => p.text),
+    ).toEqual(["Diego Flores", "Risk waiver"]);
+    expect(await w.told(w.ben, "form-reopened")).toEqual([]);
+    // Email is off for these to start.
+    expect(await emails(w, got[0].id)).toEqual([]);
+
+    w.at("2027-02-12T20:00:00Z");
+    expect((await w.approve(task, w.ana)).ok).toBe(true);
+    w.at("2027-02-13T20:00:00Z");
+    expect((await w.reopen(task, w.ana)).ok).toBe(true);
+    expect(await w.told(w.ana, "form-reopened")).toHaveLength(2);
+  });
+
+  it("Confirm a member with email on for their forms' decisions is emailed about a reopening too", async () => {
+    const { w, task } = await waiting();
+    const settings = await load(
+      "@root/server/actions/notification-settings.ts",
+    );
+    await w.insert(w.s.featureSwitches, {
+      name: "notifications",
+      state: "everyone",
+    });
+    await w.clearSwitches();
+    const chosen = await settings.setNotificationChoice(w.db, w.who(w.ana), {
+      kind: "form-answered",
+      channel: "email",
+      on: true,
+    });
+    expect(chosen.ok, messages(chosen)).toBe(true);
+    expect((await w.approve(task, w.ana)).ok).toBe(true);
+    w.at(LATER);
+    expect((await w.reopen(task, w.ana)).ok).toBe(true);
+
+    const [got] = await w.told(w.ana, "form-reopened");
+    expect(got, "the member was told").toBeDefined();
+    const queued = await emails(w, got.id);
+    expect(queued).toHaveLength(1);
+    expect(queued[0].payload.subject).toBe(
+      "Risk waiver is waiting for approval again",
+    );
+  });
+
+  it("Confirm the settings row for a form's decisions says reopening is one of them", async () => {
+    const { SETTING_KINDS } = await load("@root/server/notifications/kinds.ts");
+    const row = SETTING_KINDS.find((k: any) => k.id === "form-answered");
+    expect(row.detail).toBe("Or reopened after it was approved");
+  });
+
+  it("Confirm a reviewer who reopens their own approval isn't told", async () => {
+    const w = await world();
+    const task = await w.formTask({
+      audience: { memberIds: [w.other.id, w.ana.id] },
+    });
+    await w.send(task, w.other, "Diego Flores");
+    expect((await w.approve(task, w.other)).ok).toBe(true);
+    await w.send(task, w.ana);
+    expect((await w.approve(task, w.ana)).ok).toBe(true);
+    w.at(LATER);
+
+    expect((await w.reopen(task, w.other, w.other)).ok).toBe(true);
+    expect(await w.told(w.other, "form-reopened")).toEqual([]);
+    // Someone else's is still told, so the silence above means something.
+    expect((await w.reopen(task, w.ana, w.other)).ok).toBe(true);
+    expect(await w.told(w.ana, "form-reopened")).toHaveLength(1);
   });
 });
 

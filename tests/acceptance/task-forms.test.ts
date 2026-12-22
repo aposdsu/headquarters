@@ -12,6 +12,13 @@
 //                              A form task needs the "form-builder" switch on to be made.
 //                              The approver must hold "Approve form answers" (a stale pick
 //                              is refused). A task saved through updateTask keeps how: "form".
+//     describeFormChange(db, actor, { taskId, sections, questions }) -> data
+//         { removed: [{ label, change: "removed" | "type", answers, files }] }, a read with saveForm's permission and switch.
+//         One entry for each question that saving this would take answers from, in the order the
+//         form has now, with its saved title, how many members' answers go and how many files HQ still
+//         has of them (not one already deleted).
+//     saveForm also takes removesAnswers (false when left out). A save that would remove any answer
+//         without it is "invalid-input" under `removesAnswers` and changes nothing.
 //     saveForm(db, actor, { taskId, sections, questions })
 //         permission "create-tasks", feature switch "form-builder". Replaces the task's
 //         form with what is sent, also once members have answered. sections is [] here
@@ -44,6 +51,7 @@
 //
 // Every action answers { ok: true, data } or { ok: false, error }.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -776,6 +784,7 @@ describe("Changing a form that already has answers", () => {
     const saved = await w.actions.saveForm(w.db, w.who(w.officer), {
       taskId: id,
       sections: [],
+      removesAnswers: true,
       questions: [
         {
           ...SIZE,
@@ -835,6 +844,7 @@ describe("Changing a form that already has answers", () => {
     const saved = await w.actions.saveForm(w.db, w.who(w.officer), {
       taskId: id,
       sections: [],
+      removesAnswers: true,
       questions: [
         { ...GRAD, id: name },
         { ...NOTES, kind: "short", id: notes },
@@ -933,6 +943,238 @@ describe("Changing a form that already has answers", () => {
     const mine = await w.own(id, m);
     expect(mine.state).toBe("approved");
     expect(mine.answers).toEqual({ [ids["Full name"]]: "Alex Kim" });
+  });
+});
+
+// ---- changes that would remove answers ------------------------------------------------
+
+/**
+ * A form answered by two members: Ann's answers are approved, Bea's sent back.
+ * Both gave a name and a size; only Ann gave a graduation date; nobody wrote notes.
+ */
+async function answered() {
+  const w = await world();
+  const a = await w.member();
+  const b = await w.member();
+  const id = await w.formTask([NAME, SIZE, GRAD, NOTES], [a, b]);
+  const ids = await w.byLabel(id);
+  const name = ids["Full name"];
+  const size = ids["Shirt size"];
+  const grad = ids["Graduation date"];
+  const notes = ids["Anything we should know"];
+  await w.submit(id, a, {
+    [name]: "Ann Lee",
+    [size]: "M",
+    [grad]: "2028-05-20",
+  });
+  await w.submit(id, b, { [name]: "Bea Fox", [size]: "S" });
+  await w.setState(id, a, "approved", {
+    decidedByMemberId: w.approver.id,
+    decidedAt: new Date(),
+  });
+  await w.setState(id, b, "sent-back", {
+    note: "Sign page 2.",
+    decidedByMemberId: w.approver.id,
+    decidedAt: new Date(),
+  });
+
+  const keep = {
+    name: { ...NAME, id: name },
+    size: { ...SIZE, id: size },
+    grad: { ...GRAD, id: grad },
+    notes: { ...NOTES, id: notes },
+  };
+  const change = (
+    questions: unknown[],
+    over: Record<string, unknown> = {},
+  ) => ({
+    taskId: id,
+    sections: [],
+    questions,
+    ...over,
+  });
+  const describeChange = (questions: unknown[], as = w.officer) =>
+    w.actions.describeFormChange(w.db, w.who(as), change(questions));
+  const save = (questions: unknown[], over: Record<string, unknown> = {}) =>
+    w.actions.saveForm(w.db, w.who(w.officer), change(questions, over));
+  /** Everything a refused save must leave as it was. */
+  const stored = async () => ({
+    form: await w.form(id),
+    task: await w.db.select().from(w.s.tasks),
+    sections: await w.db.select().from(w.s.taskFormSections),
+    answers: new Map(
+      (await w.rows(id)).map((r) => [r.memberId, [r.state, r.answers]]),
+    ),
+    audits: (await w.db.select().from(w.s.auditLog)).length,
+  });
+
+  return {
+    w,
+    a,
+    b,
+    id,
+    name,
+    size,
+    grad,
+    notes,
+    keep,
+    change,
+    describeChange,
+    save,
+    stored,
+  };
+}
+
+describe("A change that would remove answers", () => {
+  it("Confirm describing a change lists each question that would lose answers, in the order the form has now, under its saved title with how many members' answers go, approved and sent back alike, and changes nothing", async () => {
+    const f = await answered();
+    const before = await f.stored();
+
+    // Size goes, the name becomes a date, and the notes nobody wrote go too.
+    const r = await f.describeChange([
+      { ...GRAD, id: f.grad },
+      { ...GRAD, id: f.name, label: "When you joined" },
+    ]);
+
+    expect(r.ok, messages(r)).toBe(true);
+    expect(r.data).toEqual({
+      removed: [
+        { label: "Full name", change: "type", answers: 2, files: 0 },
+        { label: "Shirt size", change: "removed", answers: 2, files: 0 },
+      ],
+    });
+    expect(await f.stored()).toEqual(before);
+  });
+
+  it("Confirm a new title, a new order, a change to a kind that takes the same answers, a new question and removing a question nobody answered lose nothing, and save without saying so", async () => {
+    const f = await answered();
+    const harmless = [
+      { ...f.keep.grad },
+      { ...f.keep.size, kind: "dropdown", label: "T-shirt size" },
+      { ...f.keep.name, kind: "paragraph" },
+      { kind: "short", label: "Phone number" },
+    ];
+    const answers = (await f.stored()).answers;
+
+    const r = await f.describeChange(harmless);
+    expect(r.ok, messages(r)).toBe(true);
+    expect(r.data).toEqual({ removed: [] });
+
+    const saved = await f.save(harmless);
+    expect(saved.ok, messages(saved)).toBe(true);
+    expect((await f.stored()).answers).toEqual(answers);
+  });
+
+  it("Confirm a form nobody has answered loses nothing, whatever is removed", async () => {
+    const w = await world();
+    const m = await w.member();
+    const id = await w.formTask([NAME, GRAD], [m]);
+    const input = { taskId: id, sections: [], questions: [SIZE] };
+
+    const r = await w.actions.describeFormChange(w.db, w.who(w.officer), input);
+    expect(r.ok, messages(r)).toBe(true);
+    expect(r.data).toEqual({ removed: [] });
+    const saved = await w.actions.saveForm(w.db, w.who(w.officer), input);
+    expect(saved.ok, messages(saved)).toBe(true);
+  });
+
+  const losses = [
+    ["removing an answered question", "removed"],
+    ["changing an answered question's kind", "reshaped"],
+  ] as const;
+
+  it.each(losses)(
+    "Confirm saving a form %s without saying answers go is refused, and no question, section, setting, answer or audit entry changes",
+    async (_case, how) => {
+      const f = await answered();
+      const before = await f.stored();
+      const [first, second] = [randomUUID(), randomUUID()];
+      const placed = (q: object, sectionId: string) => ({ ...q, sectionId });
+      // The rest of the save would change all sorts, and none of it may.
+      const questions = [
+        placed({ ...f.keep.name, label: "Legal name" }, first),
+        placed(f.keep.size, first),
+        ...(how === "removed" ? [] : [placed({ ...NAME, id: f.grad }, second)]),
+        placed(f.keep.notes, second),
+        placed({ kind: "short", label: "Phone number" }, second),
+      ];
+
+      const r = await f.save(questions, {
+        sections: [
+          { id: first, title: "About you", nextSectionId: second },
+          { id: second, title: "The rest", nextSectionId: null },
+        ],
+        deleteUploads: "when-task-closes",
+      });
+
+      expect(r.ok, messages(r)).toBe(false);
+      expect(r.error).toBe("invalid-input");
+      expect(Object.keys(r.fieldErrors)).toEqual(["removesAnswers"]);
+      expect(await f.stored()).toEqual(before);
+    },
+  );
+
+  it("Confirm saving with removesAnswers removes the question and its answers, and keeps the others", async () => {
+    const f = await answered();
+
+    const r = await f.save([f.keep.name, f.keep.size, f.keep.notes], {
+      removesAnswers: true,
+    });
+
+    expect(r.ok, messages(r)).toBe(true);
+    expect((await f.w.form(f.id)).questions.map((q: any) => q.id)).toEqual([
+      f.name,
+      f.size,
+      f.notes,
+    ]);
+    expect((await f.w.own(f.id, f.a)).answers).toEqual({
+      [f.name]: "Ann Lee",
+      [f.size]: "M",
+    });
+    expect((await f.w.own(f.id, f.a)).state).toBe("approved");
+  });
+
+  it("Confirm an answer sent between describing a change and saving it still stops the save", async () => {
+    const f = await answered();
+    const without = [f.keep.name, f.keep.size, f.keep.grad];
+    const described = await f.describeChange(without);
+    expect(described.ok, messages(described)).toBe(true);
+    expect(described.data).toEqual({ removed: [] });
+
+    const sent = await f.w.submit(f.id, f.b, {
+      [f.name]: "Bea Fox",
+      [f.size]: "S",
+      [f.notes]: "Likes dogs.",
+    });
+    expect(sent.ok, messages(sent)).toBe(true);
+    const r = await f.save(without);
+
+    expect(r.ok, messages(r)).toBe(false);
+    expect(Object.keys(r.fieldErrors)).toEqual(["removesAnswers"]);
+    expect((await f.w.own(f.id, f.b)).answers[f.notes]).toBe("Likes dogs.");
+  });
+
+  it("Confirm describing a change needs what saving the form needs: signing in, permission to create tasks and the form-builder switch", async () => {
+    const f = await answered();
+    const input = f.change([f.keep.name]);
+
+    expect(
+      await f.w.actions.describeFormChange(f.w.db, null, input),
+    ).toMatchObject({ ok: false, error: "not-signed-in" });
+    expect(await f.describeChange([f.keep.name], f.a)).toMatchObject({
+      ok: false,
+      error: "forbidden",
+    });
+
+    await f.w.db
+      .update(f.w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(f.w.s.featureSwitches.name, "form-builder"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(await f.describeChange([f.keep.name])).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
   });
 });
 

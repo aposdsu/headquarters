@@ -700,6 +700,10 @@ async function world() {
     leave,
     reminderKey,
     // tasks
+    tasksActions,
+    creator,
+    grantedOnly,
+    insert,
     madeTask,
     changeTask,
     done,
@@ -1353,6 +1357,68 @@ describe(
           .filter((m) => m.subject.startsWith("Overdue"))
           .map((m) => [m.to, m.subject]),
       ).toEqual([[ana.email, "Overdue: Sign the risk waiver"]]);
+    });
+
+    it("Confirm a member whose form is waiting for approval is reminded of nothing, and one whose form was sent back is reminded again", async () => {
+      const w = await world();
+      await w.insert(w.s.featureSwitches, {
+        name: "form-builder",
+        state: "everyone",
+      });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+      const waits = await w.member({ type: w.actives });
+      const sentBack = await w.member({ type: w.actives });
+      const unsent = await w.member({ type: w.actives });
+      const reviewer = await w.grantedOnly("approve-form-answers");
+      const id = await w.madeTask({ how: "form" });
+      const ok = (r: Rec) => {
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+        return r;
+      };
+      ok(
+        await w.tasksActions.saveForm(w.db, w.creator, {
+          taskId: id,
+          questions: [{ kind: "short", label: "Full name", required: true }],
+        }),
+      );
+      const [question] = await w.db.select().from(w.s.taskQuestions);
+      for (const m of [waits, sentBack]) {
+        ok(
+          await w.tasksActions.submitForm(
+            w.db,
+            { memberId: m.id },
+            { taskId: id, answers: { [question.id]: "Test" } },
+          ),
+        );
+      }
+      const toldOf = async (kind: string) =>
+        (await w.noticesOf(kind)).map((x) => x.memberId).sort();
+
+      expect((await w.remindAt(THREE_DAYS, `task-due:${id}`)).failed).toBe(
+        false,
+      );
+      expect(await toldOf("task-due")).toEqual([unsent.id]);
+
+      ok(
+        await w.tasksActions.sendBackSubmission(w.db, reviewer, {
+          taskId: id,
+          memberId: sentBack.id,
+          note: "Sign page 2.",
+        }),
+      );
+      expect((await w.remindAt(OVERDUE, `task-overdue:${id}`)).failed).toBe(
+        false,
+      );
+      expect(await toldOf("task-overdue")).toEqual(
+        [sentBack.id, unsent.id].sort(),
+      );
+      expect(
+        w
+          .sent()
+          .filter((m) => m.subject.startsWith("Overdue"))
+          .map((m) => m.to)
+          .sort(),
+      ).toEqual([sentBack.email, unsent.email].sort());
     });
 
     it("Confirm the dues task gets no 3 day reminder, only the notice that it is overdue, and not for a member whose dues are paid", async () => {
