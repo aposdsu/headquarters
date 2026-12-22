@@ -501,6 +501,11 @@ test("Confirm an author's name opens their page with their post count, when they
   await signIn(context, reader.email);
   await openFeed(page, t);
   await click(titleLink(page, `By them ${t}`));
+  // The feed's card links the author too, so wait for the post's own page.
+  await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
+  await expect(
+    page.getByRole("heading", { name: `By them ${t}`, level: 1 }),
+  ).toBeVisible();
   await click(MAIN(page).getByRole("link", { name: publisher.name }).first());
   await expect(page).toHaveURL(new RegExp(`/blog/authors/${publisher.id}`));
   await expect(
