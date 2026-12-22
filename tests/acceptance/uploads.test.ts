@@ -257,7 +257,6 @@ describe("Files HQ refuses to take", () => {
 });
 
 describe("Fields that take only an image", () => {
-  // Placeholder words, not yet worded by the designer.
   const WRONG_KIND = "HQ can't use this kind of file. Choose a PNG or JPG.";
 
   it.each([

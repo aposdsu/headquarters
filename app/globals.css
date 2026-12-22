@@ -362,6 +362,8 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Outside Tailwind's layers, so it beats a plain outline-none. Where a box shows
+   the ring for the field or link inside it, that one takes outline-none!. */
 :focus-visible {
   outline: 2px solid var(--focus-ring);
 }

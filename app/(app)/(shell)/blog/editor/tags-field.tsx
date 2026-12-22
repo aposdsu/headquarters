@@ -51,7 +51,7 @@ export function TagsField({
         <div
           className={cn(
             fieldClass(error),
-            "flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1 focus-within:outline-2 focus-within:outline-[var(--focus-ring)] md:h-auto md:min-h-10 lg:h-auto lg:min-h-8",
+            "flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-(--focus-ring) md:h-auto md:min-h-10 lg:h-auto lg:min-h-8",
           )}
         >
           <Tag aria-hidden className="size-4 shrink-0 text-fg-muted" />
@@ -108,7 +108,7 @@ export function TagsField({
                 setActive(Math.max(-1, Math.min(to, offered.length - 1)));
               }
             }}
-            className="min-w-24 flex-1 bg-transparent outline-none"
+            className="min-w-24 flex-1 bg-transparent outline-none!"
           />
         </div>
         {offered.length > 0 && (
