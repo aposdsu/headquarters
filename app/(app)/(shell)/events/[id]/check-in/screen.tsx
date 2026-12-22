@@ -202,10 +202,9 @@ export function CheckInScreen({
         />
       ) : null;
     if (!hasCode) return locating;
-    const width = cn(
-      "w-72 max-w-full md:w-80",
-      big && "w-[min(calc(100vw-64px),calc(100vh-160px))]",
-    );
+    const width = big
+      ? "w-[min(calc(100vw-64px),calc(100vh-160px))]"
+      : "w-72 max-w-full md:w-80";
     return (
       <div className="flex flex-col items-center">
         {locating}
