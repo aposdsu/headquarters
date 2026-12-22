@@ -17,6 +17,7 @@ export const HOME_BLOCKS = [
     feature: "announcements",
     page: "/announcements",
   },
+  { id: "my-tasks", name: "My tasks", feature: "tasks", page: "/tasks" },
   { id: "what-i-owe", name: "What I owe", feature: "dues", page: "/owe" },
   {
     id: "upcoming-events",
@@ -29,6 +30,12 @@ export const HOME_BLOCKS = [
     name: "Events you can sign up for",
     feature: "events",
     page: "/events",
+  },
+  {
+    id: "shared-files",
+    name: "Recently shared files",
+    feature: "shared-files",
+    page: "/files",
   },
 ] as const satisfies readonly {
   id: string;
