@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
@@ -235,7 +235,11 @@ export function FormEditor({
       );
       if (result.ok) {
         toast.success("Saved.");
-        router.push(`/tasks/${taskId}`);
+        // The page is kept for when the member comes back, ready to save again.
+        startTransition(() => {
+          setSaving(false);
+          router.push(`/tasks/${taskId}`);
+        });
         return;
       }
       if (result.error === "invalid-input") {
