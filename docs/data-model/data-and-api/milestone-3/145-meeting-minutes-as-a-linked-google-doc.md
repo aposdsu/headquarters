@@ -11,6 +11,6 @@ Part of [HQ's data model](../../../data-model.md).
   - `events.unlink-minutes({ eventId })` → deletes; nobody notified.
   - `events.turn-on-minutes-sharing({ eventId, url, accessToken })` → sets a Doc the member picked to "Anyone with the link can view", then checks it again.
   - Read: `checkMinutesLink({ eventId, url, accessToken? })` → what's wrong with the link, or the Doc's name, how many members hear, and the minutes it replaces.
-- **Jobs:** the daily check (#144) reads the Doc's modified time; newer notifies everyone who can see the event (kind minutes-updated). A Doc that no longer opens is marked, and whoever linked it is told (kind file-stopped-opening), or everyone with manage-shared-files who can see the event once the linker is removed.
+- **Jobs:** the daily check (#144) reads the Doc's modified time; newer notifies everyone who can see the event (kind minutes-updated). A Doc that no longer opens is marked, and whoever linked it is told (kind file-stopped-opening), or everyone with manage-shared-files who can see the event once the linker is removed or can't link its minutes anymore.
 - **Queries:** `getEventMinutes(db, access, eventId)`, only when `canSeeEvent`.
 - **Routes:** the Minutes box and "Link minutes" on `/events/[id]`; `/api/event-minutes/check` for the dialog's check.
