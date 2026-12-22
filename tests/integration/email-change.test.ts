@@ -345,6 +345,13 @@ it("tells the old address when an invitation that went out moves", async () => {
     .where(eq(members.id, bouncing.id));
   await change(bouncing.id, "bouncing.new@example.test");
   const pat = await invited("Pat");
+  // Its email went out, as every email HQ sends is recorded.
+  await t.db.insert(emailSends).values({
+    jobKey: "invite-email:pat",
+    address: "pat@example.test",
+    kind: "invite-email",
+    sentAt: new Date(NOW - DAY),
+  });
   await change(pat.id, "PAT@example.test");
   expect(await moved()).toHaveLength(0);
 
