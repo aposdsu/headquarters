@@ -917,6 +917,9 @@ test("Confirm on a tablet a profile's left column and main column stay apart wit
   const member = await makeMember({
     firstName: "Rowan",
     lastName: `Columns${t}`,
+    // Their own profile then shows the full first name, so it has an About
+    // box for the main column.
+    preferredFirstName: "Ro",
     typeId: type.id,
     pronouns: "they/them",
     phone: "619-555-0142",
