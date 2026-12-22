@@ -3,6 +3,7 @@ import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
+  eventAttendance,
   eventCheckIns,
   events,
   members,
@@ -10,6 +11,7 @@ import {
   storedFiles,
 } from "../../server/db/schema.ts";
 import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
+import { submitAttendance } from "../../server/actions/events.ts";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
@@ -310,9 +312,10 @@ const TABLE_FROM = 880;
 
 /**
  * Gives an ended event what widens the table most: someone who checked in with a
- * photo and has a long name, a surname of one very long word, and long
- * requirement names. Returns their names and how to take the photo away again,
- * since every stored file is listed on one page.
+ * photo and has a long name, a surname of one very long word, long requirement
+ * names, and someone whose sent attendance is one long link. Returns their names,
+ * the link, and how to take away the photo (every stored file is listed on one
+ * page) and what was sent.
  */
 async function widenList(ev: Awaited<ReturnType<typeof endedEvent>>) {
   const db = getDb();
@@ -350,26 +353,36 @@ async function widenList(ev: Awaited<ReturnType<typeof endedEvent>>) {
     .update(eventCheckIns)
     .set({ method: "photo", photoFileId: photo.id })
     .where(eq(eventCheckIns.eventId, ev.id));
+  const link = `https://example.com/${"a".repeat(280)}`;
+  const sent = await submitAttendance(
+    db,
+    { memberId: ev.excuse.id },
+    { id: ev.id, summary: link },
+  );
+  expect(sent.ok, JSON.stringify(sent)).toBe(true);
   const restore = async () => {
+    await db.delete(eventAttendance).where(eq(eventAttendance.eventId, ev.id));
     await db
       .update(eventCheckIns)
       .set({ method: "hand", photoFileId: null })
       .where(eq(eventCheckIns.eventId, ev.id));
     await db.delete(storedFiles).where(eq(storedFiles.id, photo.id));
   };
-  return { names, restore };
+  return { names, link, restore };
 }
 
-test("Confirm at the narrowest window that shows the table, a long name and a check-in photo leave every button on screen", async ({
+test("Confirm at the narrowest window that shows the table, a long name, a check-in photo and a long link leave every button and decision on screen", async ({
   browser,
 }, testInfo) => {
   test.skip(testInfo.project.name.startsWith("phone"), "A desktop width.");
   const organiser = await officer(`Org${tag()}`);
   const ev = await endedEvent(organiser.id);
-  const { names, restore } = await widenList(ev);
+  const { names, link, restore } = await widenList(ev);
   try {
     const page = await sessionFor(browser, organiser.email);
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // Tall enough that the long link never puts a row below the window.
+    const height = 1600;
+    await page.setViewportSize({ width: 1280, height });
     await page.goto(`/events/${ev.id}/close`);
     await expect(
       page.getByRole("button", { name: "Collapse sidebar" }),
@@ -381,7 +394,7 @@ test("Confirm at the narrowest window that shows the table, a long name and a ch
     const beside = 1280 - (await listWidth());
     const narrowest = TABLE_FROM + beside;
 
-    await page.setViewportSize({ width: narrowest, height: 900 });
+    await page.setViewportSize({ width: narrowest, height });
     await expect.poll(listWidth).toBe(TABLE_FROM);
     await expect(MAIN(page).getByRole("table")).toBeVisible();
     await expect(MAIN(page).getByRole("listitem")).toHaveCount(0);
@@ -396,9 +409,27 @@ test("Confirm at the narrowest window that shows the table, a long name and a ch
         page,
         row.getByRole("button", { name: "More actions" }),
       );
+      await expectWhole(page, row.getByRole("radiogroup"));
     }
+    await expect(MAIN(page).getByRole("row").getByText(link)).toBeVisible();
+    // A word on two lines is drawn as two boxes.
+    const split = await MAIN(page)
+      .getByRole("row")
+      .getByText("Sent a photo")
+      .evaluate((el) => {
+        const text = el.firstChild!;
+        return [...text.textContent!.matchAll(/\S+/g)]
+          .filter((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            return range.getClientRects().length > 1;
+          })
+          .map((word) => word[0]);
+      });
+    expect(split, "Sent a photo breaks only between words").toEqual([]);
 
-    await page.setViewportSize({ width: narrowest - 1, height: 900 });
+    await page.setViewportSize({ width: narrowest - 1, height });
     await expect.poll(listWidth).toBe(TABLE_FROM - 1);
     await expect(MAIN(page).getByRole("table")).toHaveCount(0);
     await shot(page, testInfo, "closing-list-just-under-table");
@@ -409,7 +440,18 @@ test("Confirm at the narrowest window that shows the table, a long name and a ch
         page,
         row.getByRole("button", { name: "More actions" }),
       );
+      await expectWhole(page, row.getByRole("radiogroup"));
     }
+    // The link wraps in its own part of the row, short of the decision.
+    const linkRow = MAIN(page).getByRole("listitem").filter({ hasText: link });
+    const said = linkRow.getByText(link);
+    expect(
+      await said.evaluate((el) => el.scrollWidth - el.clientWidth),
+      "the link doesn't spill out of its line",
+    ).toBeLessThanOrEqual(0);
+    const saidBox = (await said.boundingBox())!;
+    const decisionBox = (await linkRow.getByRole("radiogroup").boundingBox())!;
+    expect(saidBox.x + saidBox.width).toBeLessThanOrEqual(decisionBox.x);
   } finally {
     await restore();
   }
