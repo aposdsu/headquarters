@@ -8,10 +8,11 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { NOTE_MAX } from "@/lib/blog";
-import { cn, saved } from "@/lib/utils";
+import { cn, saved, within15s } from "@/lib/utils";
 import type { PostPage } from "@/server/blog/read";
 import { actionBar } from "../../groups/parts";
 import { approve, sendBack } from "../actions";
+import { dayAndTime } from "../when";
 
 const barButton = "max-lg:h-11 max-lg:px-4 max-lg:font-semibold";
 
@@ -19,11 +20,14 @@ const barButton = "max-lg:h-11 max-lg:px-4 max-lg:font-semibold";
 export function Approval({
   post,
   submitted,
+  timeZone,
 }: {
   post: PostPage;
   /** The day it was submitted: "Sun, Mar 14". */
   submitted: string;
+  timeZone: string;
 }) {
+  const router = useRouter();
   const [approving, setApproving] = useState(false);
   const [sending, setSending] = useState(false);
   const { name } = post.author;
@@ -39,11 +43,27 @@ export function Approval({
 
   async function publish() {
     setApproving(true);
-    const ok = await saved(approve({ postId: post.id }));
+    const result = await within15s(approve({ postId: post.id })).catch(
+      () => null,
+    );
+    if (!result?.ok) {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't publish the post. Try again.");
+    } else if (result.data.state === "scheduled") {
+      toast.success(
+        `Scheduled for ${dayAndTime(result.data.publishAt!.toISOString(), timeZone)}.`,
+      );
+      router.push("/blog?tab=waiting");
+      return;
+    } else {
+      toast.success(
+        result.data.state === "changed"
+          ? // Placeholder copy, not yet worded by the designer.
+            `Published. ${name} was notified.`
+          : `Published. ${name} and members were notified.`,
+      );
+    }
     setApproving(false);
-    if (ok) toast.success(`Published. ${name} and members were notified.`);
-    // Placeholder copy, not yet worded by the designer.
-    else toast.error("Couldn't publish the post. Try again.");
   }
 
   return (

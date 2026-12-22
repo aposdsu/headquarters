@@ -349,7 +349,7 @@ export async function findBlogPosts(
       or(
         eq(blogPosts.state, "published"),
         eq(blogPosts.authorMemberId, access.memberId),
-        isPublisher(access) ? eq(blogPosts.state, "submitted") : undefined,
+        isPublisher(access) ? waitingPosts : undefined,
       ),
     ),
   );
@@ -412,7 +412,7 @@ export async function listOwnPosts(
   });
 }
 
-const isWaiting = or(
+const waitingPosts = or(
   eq(blogPosts.state, "submitted"),
   isNotNull(blogPosts.pendingSubmittedAt),
 )!;
@@ -428,7 +428,7 @@ export type WaitingRow = {
 /** What waits for a publisher, the longest wait first. */
 export async function listWaiting(db: Database): Promise<WaitingRow[]> {
   const rows = await posts(db)
-    .where(isWaiting)
+    .where(waitingPosts)
     .orderBy(
       sql`coalesce(${blogPosts.pendingSubmittedAt}, ${blogPosts.submittedAt})`,
     );
@@ -441,7 +441,7 @@ export async function listWaiting(db: Database): Promise<WaitingRow[]> {
     title: r.post.pendingEdit?.title ?? r.post.title,
     author: author(r.author),
     at: (r.post.pendingSubmittedAt ?? r.post.submittedAt!).toISOString(),
-    changes: r.post.state !== "submitted",
+    changes: r.post.state === "published",
   }));
 }
 
@@ -455,7 +455,7 @@ export async function countTabs(db: Database, access: Access) {
         or(ne(blogPosts.state, "published"), isNotNull(blogPosts.pendingEdit)),
       ),
     ),
-    isPublisher(access) ? db.$count(blogPosts, isWaiting) : null,
+    isPublisher(access) ? db.$count(blogPosts, waitingPosts) : null,
   ]);
   return { drafts, waiting };
 }
@@ -657,7 +657,7 @@ export async function getBlogPost(
     commentsOff: post.commentsOff,
     views: published ? counts : null,
     waiting: waitingSince
-      ? { at: waitingSince.toISOString(), changes: changes !== null }
+      ? { at: waitingSince.toISOString(), changes: published }
       : null,
     likes,
     liked: liked > 0,

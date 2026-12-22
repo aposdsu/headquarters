@@ -83,7 +83,8 @@ export async function finishImageUpload(input: unknown) {
 
 export async function approve(input: unknown) {
   const result = await approveBlogPost(getDb(), await getRequestActor(), input);
-  if (result.ok) refresh();
+  // One that's scheduled is its author's alone again, so the page can't stay.
+  if (result.ok && result.data.state !== "scheduled") refresh();
   return result;
 }
 

@@ -25,7 +25,7 @@ import type { Database } from "../db/index.ts";
 import { blogCategories, blogPosts, storedFiles } from "../db/schema.ts";
 import { fromWallClock } from "../events.ts";
 import { extensionFor } from "./public-files.ts";
-import { inOrder, type BlogPost } from "./fields.ts";
+import { inOrder, keepImages, type BlogPost } from "./fields.ts";
 import { POST_OWNER } from "./public-images.ts";
 
 // A draft saves whatever has been written so far, so its input only has
@@ -123,10 +123,7 @@ export async function savedFields(
   }
   return inOrder({
     ...input,
-    body: input.body.replace(
-      /<img data-file-id="([0-9a-f-]{36})"[^>]*>/g,
-      (tag, id: string) => (usable.has(id) ? tag : ""),
-    ),
+    body: keepImages(input.body, (id) => usable.has(id)),
     categoryIds: await existingCategories(tx, input.categoryIds),
   });
 }

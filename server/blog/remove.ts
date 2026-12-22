@@ -1,11 +1,12 @@
-import { and, eq, isNotNull, isNull, like, ne } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, like, ne } from "drizzle-orm";
+import type { BlogFields } from "../../lib/blog.ts";
 import type { Database } from "../db/index.ts";
 import { blogPosts, notifications, storedFiles } from "../db/schema.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
-import type { BlogPost } from "./fields.ts";
+import { imageIds, keepImages, type BlogPost } from "./fields.ts";
 import { publicImageKey } from "./public-files.ts";
 import { POST_OWNER, removePublicCopies } from "./public-images.ts";
-import { timePost } from "./publish.ts";
+import { publicChanged, timePost } from "./publish.ts";
 import { queueRebuild } from "./rebuild.ts";
 
 /** Deletes a post for good: its versions, comments, images and notifications go with it. */
@@ -73,5 +74,53 @@ export async function forgetAuthor(
     await tx.$count(blogPosts, and(theirs, eq(blogPosts.readers, "public")))
   ) {
     await queueRebuild(tx);
+  }
+}
+
+type Images = Pick<BlogFields, "body" | "coverFileId" | "sharingImageFileId">;
+
+/**
+ * Takes deleted images out of the posts that show them, with their public
+ * copies. Call it last in the transaction, once nothing can refuse the change.
+ */
+export async function forgetImages(
+  tx: Database,
+  files: { id: string; belongsToType: string; belongsToId: string }[],
+): Promise<void> {
+  const owned = files.filter((f) => f.belongsToType === POST_OWNER);
+  if (!owned.length) return;
+  const gone = new Set(owned.map((f) => f.id));
+  const without = <T extends Images>(fields: T): T => ({
+    ...fields,
+    body: keepImages(fields.body, (id) => !gone.has(id)),
+    coverFileId: gone.has(fields.coverFileId ?? "") ? null : fields.coverFileId,
+    sharingImageFileId: gone.has(fields.sharingImageFileId ?? "")
+      ? null
+      : fields.sharingImageFileId,
+  });
+  const posts = await tx
+    .select()
+    .from(blogPosts)
+    .where(inArray(blogPosts.id, [...new Set(owned.map((f) => f.belongsToId))]))
+    .for("update");
+  for (const post of posts) {
+    const { body, coverFileId, sharingImageFileId } = without(post);
+    await tx
+      .update(blogPosts)
+      .set({
+        body,
+        coverFileId,
+        sharingImageFileId,
+        pendingEdit: post.pendingEdit && without(post.pendingEdit),
+      })
+      .where(eq(blogPosts.id, post.id));
+    if (imageIds(post).some((id) => gone.has(id))) {
+      await publicChanged(
+        tx,
+        post.id,
+        null,
+        post.state === "published" && post.readers === "public",
+      );
+    }
   }
 }
