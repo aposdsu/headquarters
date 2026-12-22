@@ -15,7 +15,7 @@
   // Lucide icons the diagram names that icons.js doesn't have (ISC licence, from lucide-icons/lucide icons/*.svg on main).
   window.ICONS['scan'] = window.ICONS['scan'] || '<path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" />';
   window.ICONS['locate-fixed'] = window.ICONS['locate-fixed'] || '<line x1="2" x2="5" y1="12" y2="12" /><line x1="19" x2="22" y1="12" y2="12" /><line x1="12" x2="12" y1="2" y2="5" /><line x1="12" x2="12" y1="19" y2="22" /><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="3" />';
-  window.ICONS['minimize'] = window.ICONS['minimize'] || '<path d="M8 3v3a2 2 0 0 1-2 2H3" /><path d="M21 8h-3a2 2 0 0 1-2-2V3" /><path d="M3 16h3a2 2 0 0 1 2 2v3" /><path d="M16 21v-3a2 2 0 0 1 2-2h3" />';
+  window.ICONS['minimize-2'] = window.ICONS['minimize-2'] || '<path d="m14 10 7-7" /><path d="M20 10h-6V4" /><path d="m3 21 7-7" /><path d="M4 14h6v6" />';
 
   /* ---------- The placeholder tree ---------- */
   // Each little's first big. A member with no big starts a line, named after them.
@@ -38,7 +38,10 @@
   var FAMS = [['Phoenix', ['bc', 'ns', 'oh']], ['Redwood', ['f01', 'f06']], ['Tidepool', ['f10', 'f14']]];
   var NOFAM = ['f17', 'cw'];
   var M = function (id) { return D.member(id); };
-  var nm = function (id) { return U.name(M(id)); };
+  // A deleted account keeps its place in the tree without its name (Members and access › Delete account).
+  var DEL = { 'do': 1 };
+  var nm = function (id) { return DEL[id] ? 'Former member' : U.name(M(id)); };
+  var fav = function (id, size) { return DEL[id] ? '<span class="av s' + size + ' av-former" aria-hidden="true">' + I('user', 16) + '</span>' : U.av(M(id), size); };
   var lineName = function (root) { return nm(root) + '’s line'; };
   var termN = function (cls) { var p = String(cls).split(' '); return (+p[1]) * 2 + (p[0] === 'Fall' ? 1 : 0); };
   var typeWord = function (mm) { return mm.type === 'Alum' ? 'Alumni' : mm.type; };
@@ -74,6 +77,7 @@
   function rootOf(id) { while (BIG[id]) id = BIG[id]; return id; }
   function chain(id) { var out = []; while (BIG[id]) { id = BIG[id]; out.unshift(id); } return out; } // the line's first member down to the big
   function under(id) { var out = [id]; kids(id).forEach(function (k) { out = out.concat(under(k)); }); return out; }
+  function inChapter(id) { return under(id).filter(function (x) { return !GONE[x]; }).length; } // removed people keep their place but aren't counted
   function depth(id) { var d = 0; kids(id).forEach(function (k) { d = Math.max(d, depth(k)); }); return d + 1; }
   function famOfRoot(r) { for (var i = 0; i < FAMS.length; i++) if (FAMS[i][1].indexOf(r) >= 0) return FAMS[i][0]; return 'No family'; }
   function famOf(id) { return famOfRoot(rootOf(id)); }
@@ -89,7 +93,7 @@
   function famsOf(id) { var out = [famOf(id)]; bigsOf(id).forEach(function (b) { var f = famOf(b[0]); if (b[1] === 'official' && out.indexOf(f) < 0) out.push(f); }); return out; }
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
   function famCounts(fam) {
-    var ids = famMembers(fam), c = { Alum: 0, Active: 0, 'Potential New Member': 0, Associate: 0 };
+    var ids = famMembers(fam).filter(function (x) { return !GONE[x]; }), c = { Alum: 0, Active: 0, 'Potential New Member': 0, Associate: 0 };
     ids.forEach(function (id) { c[M(id).type] = (c[M(id).type] || 0) + 1; });
     var parts = [];
     if (c.Alum) parts.push(c.Alum + ' alumni');
@@ -98,7 +102,7 @@
     if (c.Associate) parts.push(plural(c.Associate, 'associate', 'associates'));
     return { n: ids.length, lines: linesOf(fam).length, words: parts.join(', ') };
   }
-  var ALL_N = function () { var seen = {}; FAMS.map(function (f) { return f[0]; }).concat(['No family']).forEach(function (f) { famMembers(f).forEach(function (x) { seen[x] = 1; }); }); return Object.keys(seen).length; };
+  var ALL_N = function () { var seen = {}; FAMS.map(function (f) { return f[0]; }).concat(['No family']).forEach(function (f) { famMembers(f).forEach(function (x) { if (!GONE[x]) seen[x] = 1; }); }); return Object.keys(seen).length; };
   // What the viewer may do (Groups, positions and permissions): "Edit the family tree" (Edit bigs, Edit littles) and
   // "Manage families" (Manage families, New family). st.member: neither; st.perm 'edit': the first only.
   function permsOf(st) { return st.member ? { edit: false, manage: false } : st.perm === 'edit' ? { edit: true, manage: false } : { edit: true, manage: true }; }
@@ -137,7 +141,7 @@
         if (!li) { var rel = place(root, 0, 0, ch, { cards: [], paths: [] }).x; x = Math.max(x, 16 - rel - CW / 2 + 120); }
         var w = width(root), top = y + 20 + 8;
         var r = place(root, x, top, ch, out);
-        out.labels.push({ text: lineName(root), x: r.x + CW / 2, y: y });
+        out.labels.push({ text: lineName(root), x: r.x + CW / 2, y: y, w: w });
         maxR = Math.max(maxR, r.x + CW / 2 + 120 + 16);
         h = Math.max(h, 20 + 8 + depth(root) * ch + (depth(root) - 1) * VGAP);
         x += w;
@@ -160,36 +164,40 @@
     });
     return out;
   }
+  // Removed from the chapter, or a deleted account: they keep their place, so nobody's line breaks (Family tree › States).
+  var GONE = { oh: 1, cw: 1, jb: 1, 'do': 1 }, GONE_T = 'Not in the chapter';
   function cardHtml(ctx, c, o) {
     var mm = M(c.id), bigs = bigsOf(c.id), ls = littlesOf(c.id);
-    var label = U.name(mm) + ', ' + mm.cls + ' PNM class, ' + (bigs.length ? (bigs.length === 1 ? 'big ' : 'bigs ') + bigs.map(function (b) { return nm(b[0]) + (b[1] === 'unofficial' ? ' (unofficial)' : ''); }).join(' and ') : 'no big on record') + ', ' + (ls.length ? plural(ls.length, 'little', 'littles') : 'no littles');
+    var label = nm(c.id) + ', ' + (GONE[c.id] ? 'not in the chapter' : mm.cls + ' PNM class') + ', ' + (bigs.length ? (bigs.length === 1 ? 'big ' : 'bigs ') + bigs.map(function (b) { return nm(b[0]) + (b[1] === 'unofficial' ? ' (unofficial)' : ''); }).join(' and ') : 'no big on record') + ', ' + (ls.length ? plural(ls.length, 'little', 'littles') : 'no littles');
     // Phones: a tap opens the person's sheet. Tablet and desktop: the details panel over the tree's right side.
     var act = o.phone ? 'rsm:family-tree:sel=' + c.id + '|overlay=person' : 'rsm:family-tree:sel=' + c.id + '|hide=';
-    return '<button type="button" class="ft-card' + (c.id === o.sel ? ' cur' : '') + '" style="left:' + c.x + 'px;top:' + c.y + 'px" data-act="' + act + '" aria-label="' + esc(label) + '"' + (c.id === o.sel ? ' aria-pressed="true"' : '') + '>' +
-      U.av(mm, 40) + '<span class="ft-nm"><span class="ft-n">' + esc(U.name(mm)) + '</span>' + (c.id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</span><span class="ft-cls">' + esc(mm.cls) + '</span></button>';
+    return '<button type="button" class="ft-card' + (c.id === o.sel ? ' cur' : '') + (GONE[c.id] ? ' gone' : '') + '" style="left:' + c.x + 'px;top:' + c.y + 'px" data-act="' + act + '" aria-label="' + esc(label) + '"' + (c.id === o.sel ? ' aria-pressed="true"' : '') + '>' +
+      fav(c.id, 40) + '<span class="ft-nm"><span class="ft-n">' + esc(nm(c.id)) + '</span>' + (c.id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</span><span class="ft-cls">' + (GONE[c.id] ? GONE_T : esc(mm.cls)) + '</span></button>';
   }
   // The transform that puts canvas point (ax, ay) at the middle of the view, panned by (px, py), at zoom z (25% to 200%).
   function tf(v) { return 'translate(' + v.px + 'px,' + v.py + 'px) scale(' + v.z + ') translate(' + (-v.ax) + 'px,' + (-v.ay) + 'px)'; }
   var VIEW_PX = { phone: [390, 560], tablet: [672, 760], desktop: [960, 640] }; // roughly how big the view is, for the drawn "fit" state
-  function fitView(ctx, lay) { var p = VIEW_PX[ctx.size]; return { ax: lay.w / 2, ay: lay.h / 2, px: 0, py: 0, z: Math.max(0.25, Math.min(2, Math.min(p[0] / lay.w, p[1] / lay.h))) }; }
+  // Fitted, but never below 25%: a tree wider or taller than that starts from the person's own line, and the member pans.
+  function fitView(ctx, lay, f) { var p = VIEW_PX[ctx.size]; return { ax: f && lay.w * 0.25 > p[0] ? Math.max(p[0] * 2, Math.min(lay.w - p[0] * 2, f.x + CW / 2)) : lay.w / 2, ay: f && lay.h * 0.25 > p[1] ? Math.max(p[1] * 2, Math.min(lay.h - p[1] * 2, f.y)) : lay.h / 2, px: 0, py: 0, z: Math.max(0.25, Math.min(2, Math.min(p[0] / lay.w, p[1] / lay.h))) }; }
+  var FAR = 0.6; // below 60% a card is its photo alone, and the names are drawn larger
   // o: { fams, titled, sel, focus (the card to centre on), fit, key, box, panel (the details panel's HTML), shift (the panel is open) }
   function diagram(ctx, o) {
     var lay = layout(ctx, o.fams, o.titled), phone = isP(ctx);
     var f = o.focus && lay.at[o.focus] ? lay.at[o.focus] : lay.cards[0], ch = CH(ctx);
     // With the panel open, the chosen card is centred in the part of the tree the panel leaves.
-    var v = o.fit ? fitView(ctx, lay) : { ax: f.x + CW / 2, ay: f.y + ch / 2, px: o.shift ? -160 : 0, py: 0, z: o.z || 1 };
+    var v = o.fit ? fitView(ctx, lay, f) : { ax: f.x + CW / 2, ay: f.y + ch / 2, px: o.shift ? -160 : 0, py: 0, z: o.z || 1 };
     // In the demo the view stays where the member left it while they choose people in the same drawing.
     if (ctx.demo) { var w = window.FT_VIEW; if (w && w.key === o.key) v = w; else window.FT_VIEW = { key: o.key, ax: v.ax, ay: v.ay, px: v.px, py: v.py, z: v.z }; }
     var me = lay.at[D.me];
     var svg = '<svg class="ft-svg" width="' + lay.w + '" height="' + lay.h + '" viewBox="0 0 ' + lay.w + ' ' + lay.h + '" aria-hidden="true"><path d="' + lay.paths.join('') + '" />' + (lay.dots.length ? '<path class="dot" d="' + lay.dots.join('') + '" />' : '') + '</svg>';
-    var labels = lay.labels.map(function (l) { return '<div class="ft-lname" style="left:' + (l.x - 120) + 'px;top:' + l.y + 'px">' + esc(l.text) + '</div>'; }).join('') +
+    var labels = lay.labels.map(function (l) { return '<div class="ft-lname" style="left:' + (l.x - 120) + 'px;top:' + l.y + 'px;--lw:' + (l.w + LGAP - 8) + 'px">' + esc(l.text) + '</div>'; }).join('') +
       lay.titles.map(function (t) { return '<h2 class="t-section ft-ftitle" style="left:' + t.x + 'px;top:' + t.y + 'px">' + esc(t.text) + '</h2>'; }).join('');
     var cards = lay.cards.map(function (c) { return cardHtml(ctx, c, { sel: o.sel, phone: phone }); }).join('');
     var zs = isD(ctx) ? 'md' : 'lg';
     var zoom = '<div class="ft-zoom" role="group" aria-label="Zoom">' + [['zoom-in', 'Zoom in', 'in'], ['zoom-out', 'Zoom out', 'out'], ['scan', 'Fit the family', 'fit'], ['locate-fixed', 'Find me', 'me']].map(function (b) {
       return U.btn('', { icon: b[0], aria: b[1], size: zs, cls: 'sq', attrs: { 'data-ft': b[2], 'data-act': 'ft:' + b[2], title: b[1] } });
     }).join('') + '</div>';
-    return '<div class="ft-dia' + (o.box ? ' box' : '') + (o.panel && o.shift ? ' has-panel' : '') + '" role="group" aria-label="Family tree diagram. Drag to move around." data-ftkey="' + esc(o.key) + '" data-w="' + lay.w + '" data-h="' + lay.h + '"' +
+    return '<div class="ft-dia' + (v.z < FAR ? ' ft-far' : '') + (o.box ? ' box' : '') + (o.panel && o.shift ? ' has-panel' : '') + '" role="group" aria-label="Family tree diagram. Drag to move around." data-ftkey="' + esc(o.key) + '" data-w="' + lay.w + '" data-h="' + lay.h + '"' +
       (me ? ' data-mex="' + (me.x + CW / 2) + '" data-mey="' + (me.y + ch / 2) + '"' : '') + '>' +
       '<div class="ft-cv" style="width:' + lay.w + 'px;height:' + lay.h + 'px;transform:' + tf(v) + '">' + svg + labels + cards + '</div>' + zoom + (o.panel || '') + '</div>';
   }
@@ -210,9 +218,9 @@
   // r: { id, lvl, kids, rel, meta, cur, you }
   function treeRow(r) {
     var mm = M(r.id), tag = r.cur ? 'div' : 'a';
-    var meta = (r.rel ? '<span class="ft-rel">' + esc(r.rel) + '</span> · ' : '') + esc(r.meta);
-    return '<' + tag + ' class="row ft-row' + (r.cur ? ' cur' : ' row-link') + '"' + (r.cur ? ' aria-current="true"' : ' href="#" data-act="rs:family-tree:sel:' + r.id + '"') + ' style="padding-left:' + (16 + 28 * (r.lvl || []).length) + 'px">' +
-      guides(r.lvl || [], r.kids) + U.av(mm, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + esc(mm.pronouns) + '</span></div><div class="row-meta">' + meta + '</div></div>' +
+    var meta = (r.rel ? '<span class="ft-rel">' + esc(r.rel) + '</span> · ' : '') + (GONE[r.id] ? esc(String(r.meta).replace(mm.cls, GONE_T)) : esc(r.meta));
+    return '<' + tag + ' class="row ft-row' + (r.cur ? ' cur' : ' row-link') + (GONE[r.id] ? ' gone' : '') + '"' + (r.cur ? ' aria-current="true"' : ' href="#" data-act="rs:family-tree:sel:' + r.id + '"') + ' style="padding-left:' + (16 + 28 * (r.lvl || []).length) + 'px">' +
+      guides(r.lvl || [], r.kids) + fav(r.id, 32) + '<div class="row-main"><div class="row-title">' + esc(nm(r.id)) + ' <span class="ft-pron">' + (GONE[r.id] ? '' : esc(mm.pronouns)) + '</span></div><div class="row-meta">' + meta + '</div></div>' +
       (r.you ? '<div style="flex:none;align-self:center">' + U.lbl('accent', 'You') + '</div>' : '') + (r.cur ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
   }
   var withKids = function (id) { var n = kids(id).length; return M(id).cls + (n ? ' · ' + plural(n, 'little', 'littles') : ''); };
@@ -253,8 +261,8 @@
   }
   function pickerItems(value, perms) {
     var item = function (name, n, act) { return '<a href="#" class="menu-item" role="option" aria-selected="' + (name === value) + '" data-act="' + act + '"><span class="ft-ck">' + (name === value ? I('check', 16) : '') + '</span><span style="flex:1">' + esc(name) + '</span>' + U.counter(n) + '</a>'; };
-    return item('All families', ALL_N(), 'rsm:family-tree:view=all|fam=|sel=|overlay=') + FAMS.map(function (f) { return item(f[0], famMembers(f[0]).length, 'rsm:family-tree:view=family|fam=' + f[0] + '|sel=|overlay='); }).join('') +
-      item('No family', famMembers('No family').length, 'rsm:family-tree:view=family|fam=No family|sel=|overlay=') +
+    return item('All families', ALL_N(), 'rsm:family-tree:view=all|fam=|sel=|overlay=') + FAMS.map(function (f) { return item(f[0], famCounts(f[0]).n, 'rsm:family-tree:view=family|fam=' + f[0] + '|sel=|overlay='); }).join('') +
+      item('No family', famCounts('No family').n, 'rsm:family-tree:view=family|fam=No family|sel=|overlay=') +
       (perms.manage ? '<div class="menu-div"></div><a href="#" class="menu-item" data-go="families">' + I('settings', 16) + '<span>Manage families</span></a>' : '');
   }
   // items: [[text, act]]
@@ -281,15 +289,15 @@
   }
   // The toolbar row: the family picker, the search, then (tablet and desktop) Tree and List, and in the Tree view, Expand at the row's end.
   function toolbar(ctx, value, st, perms, list) {
-    var expand = list ? '' : isP(ctx) ? U.btn('', { icon: 'maximize', aria: 'Expand', size: 'lg', cls: 'sq ft-expbtn', act: 'rs:family-tree:expand:true', attrs: { title: 'Expand' } })
-      : U.btn('Expand', { icon: 'maximize', size: isD(ctx) ? 'md' : 'lg', cls: 'ft-expbtn', act: 'rs:family-tree:expand:true' });
+    var expand = list ? '' : isP(ctx) ? U.btn('', { icon: 'maximize-2', aria: 'Expand', size: 'lg', cls: 'sq ft-expbtn', act: 'rs:family-tree:expand:true', attrs: { title: 'Expand' } })
+      : U.btn('Expand', { icon: 'maximize-2', size: isD(ctx) ? 'md' : 'lg', cls: 'ft-expbtn', act: 'rs:family-tree:expand:true' });
     var sw = isP(ctx) ? '' : U.segs([['Tree'], ['List']], list ? 1 : 0, { act: 'rs:family-tree:mode', aria: 'Show the family tree as', style: 'width:200px;flex:none' });
-    return '<div class="ft-tool">' + picker(ctx, value, st.overlay === 'picker', perms) + U.input({ icon: 'search', ph: 'Find a member', style: isD(ctx) ? 'max-width:320px' : '' }) + sw +
+    return '<div class="ft-tool">' + picker(ctx, value, st.overlay === 'picker', perms) + U.input({ icon: 'search', ph: isD(ctx) || list ? 'Find a member' : 'Search', aria: 'Find a member', style: isD(ctx) ? 'max-width:320px' : '' }) + sw +
       (expand ? '<span class="ft-tgap"></span>' + expand : '') + '</div>';
   }
   function familyFacts(fam, root) {
     var c = famCounts(fam);
-    var line = U.fact('network', esc(lineName(root)), plural(under(root).length, 'member', 'members') + ' · started ' + M(root).cls + ' · ' + plural(depth(root), 'generation', 'generations'));
+    var line = U.fact('network', esc(lineName(root)), plural(inChapter(root), 'member', 'members') + ' · started ' + M(root).cls + ' · ' + plural(depth(root), 'generation', 'generations'));
     if (fam === 'No family') return line + '<div class="row-empty">Put this line in a family with Edit bigs and family, or in Manage families.</div>';
     return line + U.fact('users', plural(c.lines, 'line', 'lines') + ' · ' + plural(c.n, 'member', 'members'), c.words) +
       U.fact('list', 'All lines in the ' + esc(fam) + ' family', null, { link: true, act: 'rsm:family-tree:view=family|fam=' + fam + '|sel=|mode=1|expand=' }) +
@@ -309,9 +317,9 @@
   function personCard(ctx, id, o) {
     o = o || {};
     var mm = M(id), size = isD(ctx) ? 'md' : 'lg';
-    return '<div class="ft-who">' + '<div class="ft-who-top">' + U.av(mm, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + esc(mm.pronouns) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</div>' +
-      '<div class="row-meta">' + esc(whoLine(mm)) + '</div></div>' + (o.more || '') + '</div>' +
-      U.btn('View profile', { icon: 'user', size: size, full: true, go: 'profile:' + id }) + '</div>';
+    return '<div class="ft-who">' + '<div class="ft-who-top">' + fav(id, 40) + '<div class="row-main"><div class="row-title">' + esc(nm(id)) + ' <span class="ft-pron">' + (GONE[id] ? '' : esc(mm.pronouns)) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</div>' +
+      '<div class="row-meta">' + (GONE[id] ? GONE_T : esc(whoLine(mm))) + '</div></div>' + (o.more || '') + '</div>' +
+      (GONE[id] ? '' : U.btn('View profile', { icon: 'user', size: size, full: true, go: 'profile:' + id })) + '</div>';
   }
   function editBtns(ctx, id, perms, v) {
     if (!perms.edit) return '';
@@ -320,9 +328,10 @@
     return '<div class="ft-ebtns' + (v === 'invisible' ? ' col' : '') + '">' + U.btn(bigLabel, { v: v, icon: 'pencil', size: size, act: 'rs:family-tree:overlay:' + bigOv }) + U.btn('Edit littles', { v: v, icon: 'pencil', size: size, act: 'rs:family-tree:overlay:littles' }) + '</div>';
   }
   // The details panel over the tree's right side (tablet and desktop), and the List view's right column.
-  function details(ctx, id, perms, fam) {
+  // The List view's rows already say the bigs and littles, so its column leaves them out (o.list)
+  function details(ctx, id, perms, fam, o) {
     var f = fam && famsOf(id).indexOf(fam) >= 0 ? fam : famOf(id);
-    return personCard(ctx, id) + '<div class="box ft-rel-box">' + relFacts(id) + '</div>' + editBtns(ctx, id, perms, 'invisible') +
+    return personCard(ctx, id) + (o && o.list ? '' : '<div class="box ft-rel-box">' + relFacts(id) + '</div>') + editBtns(ctx, id, perms, 'invisible') +
       '<h3 class="ft-fam-h">' + esc(famTitle(f)) + '</h3><div class="box">' + familyFacts(f, lineIn(id, f)) + '</div>';
   }
   function panel(ctx, id, perms, fam) {
@@ -342,19 +351,19 @@
     sync();
     st = st || {};
     var view = st.view || 'member', perms = permsOf(st), d = isD(ctx), ph = isP(ctx);
-    var list = st.mode === 'list' || st.mode === '1';
+    var list = st.mode === 'list' || st.mode === '1' || (ph && st.view === 'all' && !st.mode); // phones: All families starts as the list, since the drawing can't be read at that size
     var chosen = st.sel && M(st.sel) ? st.sel : null; // someone this data set doesn't have: nobody chosen
     var sel = chosen || (view === 'start' ? 'cw' : D.me); // the List view always has a member; the Tree view centres on them
     var fam = view === 'all' ? null : view === 'family' ? (st.fam || 'Phoenix') : famOf(sel);
     if (view === 'family' && famMembers(fam).indexOf(sel) < 0) { sel = null; chosen = null; } // a family on its own: nobody chosen until a person is
-    var value = view === 'all' ? 'All families' : fam;
+    var value = view === 'all' || st.empty || (!FAMS.length && !NOFAM.length) ? 'All families' : fam;
     var body = head(ctx, perms, list), main = '', side = '', overlay = '';
     var top = toolbar(ctx, value, st, perms, list);
     var wide = !ph; // the List view's detail layout: tablet and desktop
     var page = function (b) { return { nav: 'roster', back: 'Members', body: b, overlay: overlay, toast: st.toast }; };
 
     if (st.empty || (!FAMS.length && !NOFAM.length)) { // a chapter with no bigs on record yet (test data: New chapter)
-      main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above, then add their big. Bigs can also be added from a member’s profile.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
+      main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above and add their big, or add many at once in Membership: show the Bigs column, then Edit table.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
       return page(body + main);
     }
     if (st.error) {
@@ -363,9 +372,9 @@
     }
     if (st.loading) {
       if (list) {
-        main = top + '<div class="ft-path"><span class="skel" style="width:220px;height:12px;display:inline-block"></span></div>' +
+        main = '<div class="ft-path"><span class="skel" style="width:220px;height:12px;display:inline-block"></span></div>' +
           U.box({ title: 'Big and littles', body: [0, 1, 2].map(function () { return '<div class="row ft-row"><span class="av s32 skel-av"></span><div class="row-main"><span class="skel" style="width:60%;display:block"></span><span class="skel" style="width:35%;display:block;margin-top:8px"></span></div></div>'; }).join('') });
-        return page(body + (wide ? '<div class="detail"><div>' + main + '</div><div></div></div>' : main));
+        return page(body + top + (wide ? '<div class="detail"><div>' + main + '</div><div></div></div>' : main));
       }
       return page(d ? body + top + diagramLoading(ctx, true) : '<div class="ft-page">' + body + top + diagramLoading(ctx, false) + '</div>');
     }
@@ -384,7 +393,7 @@
       if (st.expand) {
         var xo = {}; for (var k in dOpts) xo[k] = dOpts[k]; xo.box = false;
         overlay = '<div class="ft-exp" role="dialog" aria-modal="true" aria-label="Family tree, expanded"><div class="ft-exp-bar"><h2 class="t-section">' + esc(view === 'all' ? 'All families' : famTitle(fam)) + '</h2>' +
-          (d ? '<span class="t-small muted">Esc to exit</span>' : '') + U.btn('Exit', { icon: 'minimize', size: d ? 'md' : 'lg', act: 'rs:family-tree:expand:', attrs: { 'data-autofocus': '' } }) + '</div>' + diagram(ctx, xo) + '</div>' + overlay;
+          (d ? '<span class="t-small muted">Esc to exit</span>' : '') + U.btn('Exit', { icon: 'minimize-2', size: d ? 'md' : 'lg', act: 'rs:family-tree:expand:', attrs: { 'data-autofocus': '' } }) + '</div>' + diagram(ctx, xo) + '</div>' + overlay;
       }
       return page(body);
     }
@@ -395,13 +404,13 @@
     } else if (view === 'family') {
       var roots = linesOf(fam);
       main = top + crumbs(ctx, [], fam) +
-        U.box({ title: 'Lines in ' + (fam === 'No family' ? 'No family' : 'the ' + fam + ' family'), counter: roots.length, body: roots.map(function (r) { return U.row({ lead: U.av(M(r), 40), title: esc(lineName(r)), meta: 'Starts with ' + esc(nm(r)) + ', ' + M(r).cls + ' · ' + plural(under(r).length, 'member', 'members'), link: true, act: 'rsm:family-tree:view=member|sel=' + r }); }).join('') }) +
+        U.box({ title: 'Lines in ' + (fam === 'No family' ? 'No family' : 'the ' + fam + ' family'), counter: roots.length, body: roots.map(function (r) { return U.row({ lead: U.av(M(r), 40), title: esc(lineName(r)), meta: 'Starts with ' + esc(nm(r)) + ', ' + M(r).cls + ' · ' + plural(inChapter(r), 'member', 'members'), link: true, act: 'rsm:family-tree:view=member|sel=' + r }); }).join('') }) +
         '<p class="t-small muted" style="margin-top:8px">A line is a big, their littles, those littles’ littles, and so on.</p>';
     } else {
       var root = rootOf(sel);
       main = top + crumbs(ctx, pathTo(sel), nm(sel)) + U.box({ title: 'Big and littles', aside: esc(lineName(root)), body: listRows(ctx, sel) });
-      if (wide) side = details(ctx, sel, perms, famOf(sel));
-      else main += '<div style="margin-top:12px">' + personCard(ctx, sel) + '</div>' + '<div class="box ft-rel-box">' + relFacts(sel) + '</div>' + editBtns(ctx, sel, perms) +
+      if (wide) side = details(ctx, sel, perms, famOf(sel), { list: true });
+      else main += '<div style="margin-top:12px">' + personCard(ctx, sel) + '</div>' + editBtns(ctx, sel, perms) +
         '<div style="margin-top:16px">' + familyBox(famOf(sel), rootOf(sel)) + '</div>';
     }
     overlay = overlays(ctx, st, sel, perms, value, fam);
@@ -429,11 +438,9 @@
     var d = isD(ctx), ov = st.overlay;
     if (ov === 'picker' && isP(ctx)) return SCR.sheet(ctx, { title: 'Choose a family', body: '<div class="ft-sheet-list">' + pickerItems(value, perms) + '</div>' });
     // Phones: tapping a person opens their sheet. Tablet and desktop use the details panel over the tree instead.
-    if ((ov === 'person' || ov === 'person-menu') && sel && isP(ctx)) {
+    if (ov === 'person' && sel && isP(ctx)) {
       var mm = M(sel);
-      var more = '<span class="menu-anchor r">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: 'lg', act: 'rs:family-tree:overlay:' + (ov === 'person-menu' ? 'person' : 'person-menu') }) +
-        (ov === 'person-menu' ? '<div class="popover menu open-in ft-pmenu" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="rs:family-tree:overlay:family">' + I('network', 16) + 'Family</a></div>' : '') + '</span>';
-      var pb = personCard(ctx, sel, { more: more }) + '<div class="box ft-rel-box">' + relFacts(sel) + '</div>' + editBtns(ctx, sel, perms);
+      var pb = personCard(ctx, sel) + '<div class="box ft-rel-box">' + relFacts(sel) + U.fact('network', esc(famTitle(fam && famsOf(sel).indexOf(fam) >= 0 ? fam : famOf(sel))), null, { link: true, act: 'rs:family-tree:overlay:family' }) + '</div>' + editBtns(ctx, sel, perms);
       return SCR.sheet(ctx, { body: pb, cls: 'ft-psheet', keepSheet: true });
     }
     // Family, from the sheet's … menu (phones).
@@ -472,7 +479,7 @@
     st = st || {};
     var fam = st.fam || (FAMS[0] ? FAMS[0][0] : 'No family'), c = famCounts(fam), d = isD(ctx);
     var boxes = linesOf(fam).map(function (r) {
-      var ids = under(r), by = {};
+      var ids = under(r).filter(function (x) { return !GONE[x]; }), by = {}; // only people still in the chapter, so the boxes add up to the line under the title
       ids.forEach(function (id) { (by[M(id).cls] = by[M(id).cls] || []).push(id); });
       var classes = Object.keys(by).sort(function (a, b) { return termN(b) - termN(a); });
       var rows = classes.map(function (cl) {
@@ -480,7 +487,7 @@
           var mm = M(id), bigs = bigsOf(id), other = famOf(id) !== fam;
           var offs = bigs.filter(function (b) { return b[1] === 'official'; });
           var meta = typeWord(mm) + ' · ' + (offs.length ? (offs.length > 1 ? 'Bigs: ' : 'Big: ') + offs.map(function (b) { return nm(b[0]); }).join(', ') : 'Starts the line') + (other ? ' · Also in the ' + famOf(id) + ' family' : '');
-          return U.row({ lead: U.av(mm, d ? 32 : 40), title: esc(U.name(mm)) + ' <span class="ft-pron">' + esc(mm.pronouns) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : ''), meta: esc(meta), link: true, go: 'profile:' + id });
+          return U.row({ lead: U.av(mm, d ? 32 : 40), title: esc(U.name(mm)) + ' <span class="ft-pron">' + (GONE[id] ? '' : esc(mm.pronouns)) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : ''), meta: esc(meta), link: true, go: 'profile:' + id });
         }).join('');
       }).join('');
       return U.box({ title: lineName(r), counter: ids.length, body: rows });
@@ -508,16 +515,17 @@
     st = st || {};
     // st.fam: which family (the first, to start). With no families yet (test data: New chapter) it's the New family form.
     var fam = st.fam || (FAMS[0] ? FAMS[0][0] : ''), d = isD(ctx), c = famCounts(fam);
-    var lines = linesOf(fam).map(function (r) { return U.chosen({ lead: U.av(M(r), 32), name: lineName(r), meta: plural(under(r).length, 'member', 'members') + ' · starts ' + M(r).cls }); }).join('');
+    var lines = linesOf(fam).map(function (r) { return U.chosen({ lead: U.av(M(r), 32), name: lineName(r), meta: plural(inChapter(r), 'member', 'members') + ' · starts ' + M(r).cls }); }).join('');
     var body = '<h1 class="t-page" style="margin-bottom:8px">' + (fam ? esc(fam) + ' family' : 'New family') + '</h1>' +
       U.field({ label: 'Name', inp: { value: fam, ph: fam ? '' : 'Family name' } }) +
       U.field({ label: 'Lines', hint: 'Search for the member each line starts with. A line moved here leaves its old family.', inp: { icon: 'search', ph: 'Search members who start a line' } }) +
       (lines ? '<div class="box" style="margin-top:8px">' + lines + '</div><p class="t-small muted" style="margin-top:8px">' + c.n + ' members in ' + c.lines + ' lines</p>' : '') +
-      (fam ? '<div style="margin-top:32px">' + U.btn('Delete family…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:family-form:overlay:delete' }) + '</div>' : '');
+      '';
+    var del = fam ? '<div style="margin-top:' + (d ? 24 : 32) + 'px">' + U.btn('Delete family…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:family-form:overlay:delete' }) + '</div>' : '';
     var foot = d ? '<div class="btn-row" style="margin-top:24px">' + U.btn(fam ? 'Save changes' : 'Create family', { v: 'primary', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', go: 'families' }) + '</div>' : '';
     var overlay = st.overlay === 'delete' ? SCR.modal(ctx, { title: 'Delete the ' + esc(fam) + ' family?', body: '<p>Its ' + c.lines + ' lines move to No family. Nobody’s bigs or littles change.</p>', stack: !d,
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Delete family', { v: 'danger', act: 'toast:Deleted the ' + fam + ' family.' }) : U.btn('Delete family', { v: 'danger', size: 'lg', act: 'toast:Deleted the ' + fam + ' family.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
-    return { nav: 'roster', back: 'Families', width: 'form', body: body + foot, actionBar: d ? null : U.btn(fam ? 'Save changes' : 'Create family', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'families' }), overlay: overlay, toast: st.toast };
+    return { nav: 'roster', back: 'Families', width: 'form', body: body + foot + del, actionBar: d ? null : U.btn(fam ? 'Save changes' : 'Create family', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'families' }), overlay: overlay, toast: st.toast };
   };
 
   // The facts row on a member's profile (DESIGN.md › Family tree › Where it lives).
@@ -547,7 +555,7 @@
   var drag = null, dragged = 0; // when the last drag ended: the click that ends a drag on a card doesn't choose it
   var NOT_DRAG = '.ft-zoom, .ft-panel, .ft-show';
   function view(dia) { var v = window.FT_VIEW; if (!v || v.key !== dia.getAttribute('data-ftkey')) return null; return v; }
-  function apply(dia) { var v = view(dia), cv = dia.querySelector('.ft-cv'); if (v && cv) cv.style.transform = tf(v); }
+  function apply(dia) { var v = view(dia), cv = dia.querySelector('.ft-cv'); if (v && cv) { cv.style.transform = tf(v); dia.classList.toggle('ft-far', v.z < FAR); } }
   function scaleOf(dia) { var app = dia.closest('.app-ui.app'); return app ? app.getBoundingClientRect().width / app.offsetWidth : 1; }
   function zoomTo(dia, z) { var v = view(dia); if (!v) return; z = Math.max(0.25, Math.min(2, z)); v.px = v.px * z / v.z; v.py = v.py * z / v.z; v.z = z; apply(dia); }
   function inDemo(el) { return el && el.closest && el.closest('#device'); }
@@ -576,7 +584,7 @@
     var k = b.getAttribute('data-ft');
     if (k === 'in') zoomTo(dia, v.z * 1.25);
     else if (k === 'out') zoomTo(dia, v.z / 1.25);
-    else if (k === 'fit') { var W = +dia.getAttribute('data-w'), H = +dia.getAttribute('data-h'), pw = dia.classList.contains('has-panel') ? 320 : 0; v.ax = W / 2; v.ay = H / 2; v.px = -pw / 2; v.py = 0; v.z = Math.max(0.25, Math.min(2, Math.min((dia.clientWidth - pw) / W, dia.clientHeight / H))); apply(dia); }
+    else if (k === 'fit') { var W = +dia.getAttribute('data-w'), H = +dia.getAttribute('data-h'), pw = dia.classList.contains('has-panel') ? 320 : 0; v.ax = W / 2; v.ay = H / 2; v.px = -pw / 2; v.py = 0; v.z = Math.max(0.25, Math.min(2, Math.min((dia.clientWidth - pw) / W, dia.clientHeight / H))); if (W * v.z > dia.clientWidth && dia.hasAttribute('data-mex')) v.ax = +dia.getAttribute('data-mex'); if (H * v.z > dia.clientHeight && dia.hasAttribute('data-mey')) { var hh = dia.clientHeight / v.z / 2; v.ay = Math.max(hh, Math.min(H - hh, +dia.getAttribute('data-mey'))); } apply(dia); }
     else if (k === 'me' && dia.hasAttribute('data-mex')) { v.ax = +dia.getAttribute('data-mex'); v.ay = +dia.getAttribute('data-mey'); v.px = dia.classList.contains('has-panel') ? -160 : 0; v.py = 0; v.z = 1; apply(dia); }
   }, true);
   document.addEventListener('wheel', function (e) {
