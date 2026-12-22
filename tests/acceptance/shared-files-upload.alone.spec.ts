@@ -7,6 +7,7 @@
 // upload that finishes here proves that too. HQ has one files account and one upload
 // folder, so this file runs apart from the others (shared-files-upload-helpers.ts).
 import { open } from "node:fs/promises";
+import type { BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { googleURL } from "../support/ports";
 import { checkAccessibility } from "../support/test";
@@ -763,20 +764,22 @@ test("Confirm removing an uploaded file says it stays in HQ shared files in the 
   expect(await driveWrites(file.driveId)).toEqual([]);
 });
 
-test("Confirm the name typed for an upload comes back when the file is chosen again after signing in again, is still there after a reload, and goes once the file is added", async ({
-  context,
-  page,
-}, testInfo) => {
+/**
+ * Names an uploaded file in Add file, is signed out pressing "Add file", and
+ * signs in again in the same tab, so what the tab kept is still there.
+ */
+async function signedOutNamingUpload(context: BrowserContext, page: Page) {
   const t = tag();
   await setUpUploads(t);
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const file = pdfFile(`Agenda ${t}.pdf`, pdfOf(2000));
   const typed = `Kept agenda ${t}`;
-  const kept = () =>
-    page.evaluate(() => Object.values(sessionStorage).join("\n"));
-  const choose = async (dialog: Awaited<ReturnType<typeof openAddFile>>) => {
-    await fileInput(dialog).setInputFiles(file);
+  const choose = async (
+    dialog: Awaited<ReturnType<typeof openAddFile>>,
+    chosen = file,
+  ) => {
+    await fileInput(dialog).setInputFiles(chosen);
     await expect(uploadDone(dialog)).toBeVisible();
     return dialog.getByRole("textbox", { name: "Name in HQ" });
   };
@@ -790,8 +793,17 @@ test("Confirm the name typed for an upload comes back when the file is chosen ag
     .or(page.getByRole("alertdialog", { name: "You're signed out" }));
   await click(signedOut.getByRole("button", { name: "Sign in", exact: true }));
   await expect(page).toHaveURL((url) => url.pathname === "/session-ended");
-  // Signed in again in the same tab, so what the tab kept is still there.
   await signIn(context, officer.email);
+  return { t, typed, choose };
+}
+
+test("Confirm the name typed for an upload comes back when the file is chosen again after signing in again, is still there after a reload, and goes once the file is added", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { typed, choose } = await signedOutNamingUpload(context, page);
+  const kept = () =>
+    page.evaluate(() => Object.values(sessionStorage).join("\n"));
 
   // The file itself can't be kept, so it's chosen again; the typed name can.
   const again = await openAddFile(page);
@@ -808,4 +820,23 @@ test("Confirm the name typed for an upload comes back when the file is chosen ag
     page.getByText(`Added ${typed}. Members were notified.`),
   ).toBeVisible();
   await expect.poll(kept).not.toContain(typed);
+});
+
+test("Confirm a file with a different name, chosen after signing in again, shows its own name, not the one typed for the other file", async ({
+  context,
+  page,
+}) => {
+  const { t, typed, choose } = await signedOutNamingUpload(context, page);
+  const dialog = await openAddFile(page);
+  const name = await choose(
+    dialog,
+    pdfFile(`Minutes ${t}.pdf`, pdfOf(2000, "Minutes")),
+  );
+  await expect(name).toHaveValue(`Minutes ${t}`);
+  // What's added is what the dialog still holds by then.
+  await click(addButton(dialog));
+  await expect(
+    page.getByText(`Added Minutes ${t}. Members were notified.`),
+  ).toBeVisible();
+  await expect(page.getByText(typed)).toHaveCount(0);
 });
