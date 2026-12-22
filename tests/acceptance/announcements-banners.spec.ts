@@ -1,7 +1,8 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 import { openNotifications, row, rows } from "./notifications-helpers";
 import {
   MAIN,
@@ -996,4 +997,154 @@ test("Confirm the banner preview stays inside its box on a tablet, with no margi
   });
   expect(found).toEqual({ margins: ["0px", "0px"], outside: 0 });
   await shot(page, testInfo, "banner-preview-tablet");
+});
+
+/** A banner text of ordinary words, as long as one may be. */
+const LONG_BANNER =
+  "Chapter meeting moved to Tuesday this week so please bring " +
+  "your pledge forms and sign up for the beach cleanup by Friday";
+
+/**
+ * Where an element's words are drawn: the box around all of them, how many
+ * lines they take, and how far right anything lets them show (the window, and
+ * each box around them that cuts off what overflows).
+ */
+const wordsOf = (target: Locator) =>
+  target.evaluate((el) => {
+    const rects: DOMRect[] = [];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      rects.push(...range.getClientRects());
+    }
+    let shown = document.documentElement.clientWidth;
+    for (let at: Element | null = el; at; at = at.parentElement) {
+      if (getComputedStyle(at).overflowX !== "visible") {
+        shown = Math.min(shown, at.getBoundingClientRect().right);
+      }
+    }
+    const tops: number[] = [];
+    for (const r of rects) {
+      if (!tops.some((top) => Math.abs(top - r.top) < 8)) tops.push(r.top);
+    }
+    return {
+      left: Math.min(...rects.map((r) => r.left)),
+      right: Math.max(...rects.map((r) => r.right)),
+      top: Math.min(...rects.map((r) => r.top)),
+      bottom: Math.max(...rects.map((r) => r.bottom)),
+      lines: tops.length,
+      shown,
+    };
+  });
+
+test("Confirm a banner as long as one may be wraps inside itself, with its link and close button in view, on a phone, a tablet and a desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  expect(LONG_BANNER).toHaveLength(120);
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Long");
+  await seed(poster, {
+    text: textOf("Long news"),
+    audience: toAccountTypes(type),
+    ...bannerFor(LONG_BANNER),
+  });
+  await signIn(context, readers[0]!.email);
+
+  for (const width of [390, 768, 1024]) {
+    const at = `at ${width}px`;
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const strip = MAIN(page)
+      .getByRole("status")
+      .filter({ hasText: LONG_BANNER });
+    await expect(strip).toBeVisible();
+    await shot(page, testInfo, `long-banner-${width}`);
+    expect
+      .soft(await sidewaysScroll(page), `the page scrolls sideways ${at}`)
+      .toBeLessThanOrEqual(0);
+
+    const window = await page.evaluate(
+      () => document.documentElement.clientWidth,
+    );
+    const words = await wordsOf(strip.getByText(LONG_BANNER));
+    const box = (await strip.boundingBox())!;
+    expect.soft(words.lines, `lines of text ${at}`).toBeGreaterThan(1);
+    expect
+      .soft(words.right, `the text ends inside the banner ${at}`)
+      .toBeLessThanOrEqual(Math.min(box.x + box.width, words.shown));
+
+    const controls = {
+      "Read it": strip.getByRole("link", { name: "Read it" }),
+      Dismiss: strip.getByRole("button", { name: "Dismiss" }),
+    };
+    for (const [name, control] of Object.entries(controls)) {
+      const own = (await control.boundingBox())!;
+      expect
+        .soft(own.x, `${name} starts in view ${at}`)
+        .toBeGreaterThanOrEqual(0);
+      expect
+        .soft(own.x + own.width, `${name} ends in view ${at}`)
+        .toBeLessThanOrEqual(window);
+      // From a tablet up, both sit on the text's row, after it.
+      if (width >= 768) {
+        const middle = own.y + own.height / 2;
+        expect
+          .soft(own.x, `${name} is right of the text ${at}`)
+          .toBeGreaterThanOrEqual(words.right - 1);
+        expect
+          .soft(
+            middle > words.top && middle < words.bottom,
+            `${name} is beside the text, not above or below it, ${at}`,
+          )
+          .toBe(true);
+      }
+    }
+    if (width >= 768) {
+      // The banner's icon, which is for the eye only and has no name.
+      const icon = (await strip.locator("svg").first().boundingBox())!;
+      const middle = icon.y + icon.height / 2;
+      expect
+        .soft(icon.x + icon.width, `the icon is left of the text ${at}`)
+        .toBeLessThanOrEqual(words.left + 1);
+      expect
+        .soft(
+          middle > words.top && middle < words.bottom,
+          `the icon is beside the text, not on a line above it, ${at}`,
+        )
+        .toBe(true);
+    }
+  }
+});
+
+test("Confirm the banner preview shows a banner as long as one may be, whole, on a tablet", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const poster = await makePoster();
+  await signIn(context, poster.email);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await openForm(page);
+  await textBox(page).fill(textOf("Long preview news"));
+  await openSection(page, "banner");
+  await bannerText(page).fill(LONG_BANNER);
+  const strip = preview(page, "banner")
+    .getByRole("status")
+    .filter({ hasText: LONG_BANNER });
+  await expect(strip).toBeVisible();
+  await shot(page, testInfo, "long-banner-preview");
+
+  const words = await wordsOf(strip.getByText(LONG_BANNER));
+  const around = await strip.evaluate(
+    (el) => el.parentElement!.getBoundingClientRect().right,
+  );
+  expect
+    .soft(words.right, "the text's right edge is inside the preview's box")
+    .toBeLessThanOrEqual(Math.min(around, words.shown));
+  expect
+    .soft(await sidewaysScroll(page), "the page scrolls sideways")
+    .toBeLessThanOrEqual(0);
 });
