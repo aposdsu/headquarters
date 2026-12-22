@@ -168,9 +168,11 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       result = await within15s(
         decide({
           eventId: data.eventId,
-          requirements: Object.fromEntries(
-            data.credits.map((c) => [c.key, c.requirementId]),
-          ),
+          credits: data.credits.map(({ key, requirementId, amount }) => ({
+            key,
+            requirementId,
+            amount,
+          })),
           decisions: changes.map(({ row, ...part }) => ({
             memberId: row.memberId,
             ...part,

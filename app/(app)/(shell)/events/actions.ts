@@ -34,7 +34,6 @@ import {
   setCalendarColor,
   setCalendarHidden,
 } from "@/server/actions/calendar-view";
-import { changedParts } from "@/lib/event-changes";
 import { getDb } from "@/server/db";
 import { getEvent } from "@/server/events";
 import { getFreeTime } from "@/server/free-time";
@@ -104,8 +103,9 @@ export async function create(input: unknown) {
 }
 
 /**
- * Saves the event form's changes. When someone else changed a part of it too,
- * the answer comes with the event as it now is, for the form to offer.
+ * Saves the event form's changes. A refusal comes with the event as it now is,
+ * and who can be chosen, since what's wrong may be something the form doesn't
+ * show yet.
  */
 export async function update(input: { id: string; loaded?: unknown }) {
   const db = getDb();
@@ -114,16 +114,21 @@ export async function update(input: { id: string; loaded?: unknown }) {
     // A tab opened before the form said what it showed.
     loaded: input.loaded ?? null,
   });
-  const clashed =
-    !result.ok &&
-    result.error === "invalid-input" &&
-    changedParts(result.fieldErrors).length > 0;
-  if (!clashed) return { ...result, now: null };
+  if (result.ok || result.error !== "invalid-input" || !input.loaded) {
+    return { ...result, now: null };
+  }
   const access = await getRequestAccess();
   const event = await getEvent(db, input.id);
   if (!access || !event) return { ...result, now: null };
-  const { initial, reminderClock } = await loadFormData(db, access, event);
-  return { ...result, now: { values: initial, at: reminderClock.now } };
+  const { initial, reminderClock, audienceChoices } = await loadFormData(
+    db,
+    access,
+    event,
+  );
+  return {
+    ...result,
+    now: { values: initial, at: reminderClock.now, choices: audienceChoices },
+  };
 }
 
 /** Links events into a set, or adds them to one, from the event form. */

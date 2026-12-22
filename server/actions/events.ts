@@ -105,6 +105,7 @@ import {
   changedBy,
   mergeEdit,
   opensUp,
+  withoutDeleted,
 } from "../event-edits.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { holdMembership } from "../members/lock.ts";
@@ -517,29 +518,39 @@ async function writeChairCredits(
 async function audiences(
   tx: Database,
   input: Pick<Fields, "whoCanSee" | "whoCanSignUp">,
+  // One nobody touched stays exactly as it is, even naming a group deleted
+  // since: checking it would make them choose again to change the title.
+  kept = { see: false, signUp: false },
 ) {
   const { whoCanSee, whoCanSignUp } = input;
   const empty = (a: EventAudience) => audienceKeys(a).length === 0;
   // Placeholder copy, not yet worded by the designer.
-  if (whoCanSee !== "everyone" && empty(whoCanSee)) {
+  if (!kept.see && whoCanSee !== "everyone" && empty(whoCanSee)) {
     throw new InvalidInput("whoCanSee", "Choose who can see it.");
   }
-  if (whoCanSignUp !== "everyone-who-can-see" && empty(whoCanSignUp)) {
+  if (
+    !kept.signUp &&
+    whoCanSignUp !== "everyone-who-can-see" &&
+    empty(whoCanSignUp)
+  ) {
     throw new InvalidInput("whoCanSignUp", "Choose who can sign up.");
   }
-  if (whoCanSee !== "everyone") {
+  if (!kept.see && whoCanSee !== "everyone") {
     await requireChoices(tx, "whoCanSee", whoCanSee);
   }
-  if (whoCanSignUp !== "everyone-who-can-see") {
+  if (!kept.signUp && whoCanSignUp !== "everyone-who-can-see") {
     await requireChoices(tx, "whoCanSignUp", whoCanSignUp);
   }
+  const [live] = await withoutDeleted(tx, [{ whoCanSee, whoCanSignUp }]);
   const outside =
-    whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
+    (kept.see && kept.signUp) ||
+    live!.whoCanSee === "everyone" ||
+    live!.whoCanSignUp === "everyone-who-can-see"
       ? []
       : outsideWhoCanSee(
           await loadReach(tx, (await termForToday(tx))?.id ?? null),
-          whoCanSee,
-          whoCanSignUp,
+          live!.whoCanSee,
+          live!.whoCanSignUp,
         );
   if (outside.length) {
     const names = await choiceNames(tx, outside);
@@ -1126,25 +1137,33 @@ export const updateEvent = withCheckedLinks(
             description: event.descriptionHtml,
           }),
       };
+      // Check-in someone else changed since, which the new times rule out: it
+      // isn't put back to the starting choices without a word.
+      if (
+        sent.loaded?.checkInOpens &&
+        merged?.changed.has("times") &&
+        !merged.changed.has("checkIn")
+      ) {
+        const problem = checkInProblem(
+          { starts: submitted.startsAt, ends: submitted.endsAt },
+          event.checkInOpens,
+          event.checkInCloses,
+        );
+        if (problem) throw new InvalidInput(problem.field, problem.message);
+      }
       const chairCredits = await checkChairCredits(
         tx,
         input.chairCredits,
         parts.chairIds,
         submitted.startsAt,
       );
-      // One nobody touched stays exactly as it is, even naming a group deleted
-      // since: checking it would make them choose again to change the title.
-      const audience =
-        merged && !merged.changedWho
-          ? {
-              whoCanSee:
-                event.whoCanSee === "everyone" ? null : event.whoCanSee,
-              whoCanSignUp:
-                event.whoCanSignUp === "everyone-who-can-see"
-                  ? null
-                  : event.whoCanSignUp,
-            }
-          : await audiences(tx, input);
+      const audience = await audiences(
+        tx,
+        input,
+        merged
+          ? { see: !merged.changedSee, signUp: !merged.changedSignUp }
+          : undefined,
+      );
       const [{ calendarId: ownCalendar }] = await tx
         .select({ calendarId: events.calendarId })
         .from(events)

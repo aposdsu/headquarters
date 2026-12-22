@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import {
   audienceKeys,
   outsideWhoCanSee,
@@ -14,7 +14,7 @@ import {
 } from "../lib/event-changes.ts";
 import { REMINDER_CHOICES } from "../lib/event-reminder.ts";
 import { sanitizeRichText } from "../lib/rich-text.ts";
-import type { AudienceRow } from "./audience.ts";
+import { stillInHq, type AudienceRow } from "./audience.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -129,6 +129,43 @@ async function kindsOf(tx: Database, event: EventDetail) {
 const audienceKey = (a: string | Audience) =>
   typeof a === "string" ? a : audienceKeys(a).sort().join();
 
+type Audiences = Pick<EventFields, "whoCanSee" | "whoCanSignUp">;
+
+/**
+ * The same fields without the choices deleted since. The form doesn't show
+ * those, so an event that still names one isn't a change to it.
+ */
+export async function withoutDeleted<T extends Audiences>(
+  tx: Database,
+  all: T[],
+): Promise<T[]> {
+  const chosen = all
+    .flatMap((f) => [f.whoCanSee, f.whoCanSignUp])
+    .filter((a) => typeof a !== "string");
+  const live = await stillInHq(tx, [
+    ...chosen.flatMap((a) =>
+      a.accountTypeIds.map((accountTypeId) => ({ accountTypeId })),
+    ),
+    ...chosen.flatMap((a) => a.groupIds.map((groupId) => ({ groupId }))),
+    ...chosen.flatMap((a) =>
+      a.positionIds.map((positionId) => ({ positionId })),
+    ),
+  ]);
+  const left = (a: Audience): Audience => ({
+    accountTypeIds: a.accountTypeIds.filter((id) => live.has(id)),
+    groupIds: a.groupIds.filter((id) => live.has(id)),
+    positionIds: a.positionIds.filter((id) => live.has(id)),
+  });
+  return all.map((f) => ({
+    ...f,
+    whoCanSee: f.whoCanSee === "everyone" ? f.whoCanSee : left(f.whoCanSee),
+    whoCanSignUp:
+      f.whoCanSignUp === "everyone-who-can-see"
+        ? f.whoCanSignUp
+        : left(f.whoCanSignUp),
+  }));
+}
+
 /** Each part as a value to compare, whatever order its choices came in. */
 function partsOf(f: EventFields): Record<EventPart, string> {
   // "1h 30m" and "1:30" are the same credit.
@@ -174,8 +211,9 @@ export type MergedEdit = {
   /** The fields to save: what the person changed, the rest as it is now. */
   fields: EventFields;
   changed: ReadonlySet<EventPart>;
-  /** Whether they changed who can see it or who can sign up themselves. */
-  changedWho: boolean;
+  /** Whether they changed who can see it, and who can sign up. */
+  changedSee: boolean;
+  changedSignUp: boolean;
   /** Each part someone else changed too, under its error key. */
   refused: Record<string, string[]>;
 };
@@ -202,12 +240,17 @@ export async function mergeEdit(
   },
 ): Promise<MergedEdit> {
   const now = await fieldsOf(tx, event, timeZone);
-  const mine = partsOf(sent);
-  const then = partsOf({ ...loaded, chairCredits: loaded.chairCredits ?? [] });
+  const [liveSent, liveLoaded, liveNow] = (await withoutDeleted(tx, [
+    sent,
+    { ...loaded, chairCredits: loaded.chairCredits ?? [] },
+    now,
+  ])) as [EventFields, EventFields, EventFields];
+  const mine = partsOf(liveSent);
+  const then = partsOf(liveLoaded);
   // The form leaves out what this member can't set, and shows itself as the
   // organiser of an event with none.
   const current = partsOf({
-    ...now,
+    ...liveNow,
     organiserId: now.organiserId ?? loaded.organiserId,
     chairCredits: loaded.chairCredits ? now.chairCredits : [],
     ...(loaded.checkInOpens === undefined && {
@@ -224,13 +267,13 @@ export async function mergeEdit(
 
   const take = <T>(part: EventPart, theirs: T, ours: T) =>
     changed.has(part) ? theirs : ours;
-  const changedWho =
-    audienceKey(sent.whoCanSee) !== audienceKey(loaded.whoCanSee) ||
-    audienceKey(sent.whoCanSignUp) !== audienceKey(loaded.whoCanSignUp);
+  const changedSee =
+    audienceKey(liveSent.whoCanSee) !== audienceKey(liveLoaded.whoCanSee);
+  const changedSignUp =
+    audienceKey(liveSent.whoCanSignUp) !== audienceKey(liveLoaded.whoCanSignUp);
   const times = changed.has("times") ? sent : now;
   const chairs = changed.has("chairs") ? sent : now;
   const signUps = changed.has("signUps") ? sent : now;
-  const who = changedWho ? sent : now;
   const checkIn = changed.has("checkIn") ? sent : null;
   return {
     fields: {
@@ -260,8 +303,8 @@ export async function mergeEdit(
       ),
       signUpsOpen: signUps.signUpsOpen,
       signUpsLock: signUps.signUpsLock,
-      whoCanSee: who.whoCanSee,
-      whoCanSignUp: who.whoCanSignUp,
+      whoCanSee: changedSee ? sent.whoCanSee : now.whoCanSee,
+      whoCanSignUp: changedSignUp ? sent.whoCanSignUp : now.whoCanSignUp,
       checkInOpens: checkIn?.checkInOpens,
       checkInCloses: checkIn?.checkInCloses,
       offersTypedCode: take("typedCode", sent.offersTypedCode, undefined),
@@ -270,7 +313,8 @@ export async function mergeEdit(
       reminder: take("reminder", sent.reminder, undefined),
     },
     changed,
-    changedWho,
+    changedSee,
+    changedSignUp,
     refused: clashing.length
       ? await whatChanged(tx, event, clashing, {
           actorId,
@@ -289,9 +333,13 @@ export async function audienceDiffers(
   timeZone: string,
 ): Promise<boolean> {
   const now = await fieldsOf(tx, event, timeZone);
+  const [mine, theirs] = (await withoutDeleted(tx, [sent, now])) as [
+    EventFields,
+    EventFields,
+  ];
   return (
-    audienceKey(sent.whoCanSee) !== audienceKey(now.whoCanSee) ||
-    audienceKey(sent.whoCanSignUp) !== audienceKey(now.whoCanSignUp) ||
+    audienceKey(mine.whoCanSee) !== audienceKey(theirs.whoCanSee) ||
+    audienceKey(mine.whoCanSignUp) !== audienceKey(theirs.whoCanSignUp) ||
     (sent.calendarId !== undefined && calendarKey(sent) !== calendarKey(now))
   );
 }
@@ -300,15 +348,16 @@ export async function audienceDiffers(
 const FORM_CHANGES = ["events.update", "events.volunteer-to-chair"];
 
 /**
- * Who changed the event since then, each once. A change made from another
- * date of a repeating event can reach this one, so those count.
+ * Who changed the event since then, each once, with null for anyone who isn't
+ * a member. A change made from another date of a repeating event can reach
+ * this one, so those count.
  */
 export async function changedBy(
   tx: Database,
   event: EventDetail,
   since: Date,
   except?: string,
-): Promise<string[]> {
+): Promise<(string | null)[]> {
   const ids = event.seriesId
     ? (
         await tx
@@ -326,10 +375,30 @@ export async function changedBy(
         inArray(auditLog.recordId, ids),
         inArray(auditLog.action, FORM_CHANGES),
         gte(auditLog.at, since),
-        except ? ne(auditLog.actorMemberId, except) : undefined,
+        except
+          ? or(
+              isNull(auditLog.actorMemberId),
+              ne(auditLog.actorMemberId, except),
+            )
+          : undefined,
       ),
     );
-  return rows.flatMap((r) => r.memberId ?? []);
+  return rows.map((r) => r.memberId);
+}
+
+/**
+ * Whether a calendar was deleted since then. That moves its events and can
+ * change who sees them, and is logged under the calendar, not the event.
+ */
+async function calendarDeleted(tx: Database, since: Date): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(
+      and(eq(auditLog.action, "calendars.delete"), gte(auditLog.at, since)),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /** A sentence for each part: who changed it, and what it is now. */
@@ -352,14 +421,17 @@ async function whatChanged(
     ...event.chairIds,
   ]);
   const nameOf = (id: string | null) => (id && names.get(id)?.name) || null;
-  const who =
+  const one =
     !by || others.length
       ? "Someone else"
       : by === actorId
         ? "You"
         : (nameOf(by) ?? "Someone else");
+  const moved =
+    parts.includes("audience") && (await calendarDeleted(tx, since));
   const out: Record<string, string[]> = {};
   for (const part of parts) {
+    const who = part === "audience" && moved ? "Someone else" : one;
     out[changedKey(part)] = [
       `${who} ${await changeWords(tx, event, part, timeZone, nameOf)}`,
     ];
@@ -493,8 +565,10 @@ async function audienceInWords(tx: Database, event: EventDetail) {
         .where(inArray(table.id, ids));
       found.push(...rows.map((r) => r.name));
     }
-    return found.join(", ");
+    // Everything chosen has been deleted.
+    return found.join(", ") || "nobody";
   };
+  const [shown] = (await withoutDeleted(tx, [event])) as [EventDetail];
   const [calendar] = event.calendarId
     ? await tx
         .select({ name: calendars.name })
@@ -502,12 +576,12 @@ async function audienceInWords(tx: Database, event: EventDetail) {
         .where(eq(calendars.id, event.calendarId))
     : [];
   return [
-    event.whoCanSee === "everyone"
+    shown.whoCanSee === "everyone"
       ? "everyone in the chapter"
-      : await names(event.whoCanSee),
-    event.whoCanSignUp === "everyone-who-can-see"
+      : await names(shown.whoCanSee),
+    shown.whoCanSignUp === "everyone-who-can-see"
       ? "everyone who can see it"
-      : await names(event.whoCanSignUp),
+      : await names(shown.whoCanSignUp),
     calendar?.name ?? "none",
   ] as const;
 }

@@ -167,10 +167,19 @@ export const saveDecisions = defineAction({
   input: z.object({
     eventId: z.uuid(),
     /**
-     * The requirement of each credit on the page, by key. The answer's amounts
-     * are by the same keys, so a page showing other credits has to reload.
+     * The event's credits as the page shows them. The answer's amounts are by
+     * the same keys, so a page showing other credits has to reload.
      */
-    requirements: z.record(z.string().max(40), z.uuid()).optional(),
+    credits: z
+      .array(
+        z.object({
+          key: z.string().max(40),
+          requirementId: z.uuid(),
+          amount: z.int(),
+        }),
+      )
+      .max(100)
+      .optional(),
     decisions: z
       .array(
         z.object({
@@ -182,7 +191,7 @@ export const saveDecisions = defineAction({
           amounts: z
             .record(z.string().max(40), z.number().int().min(0).max(MAX_AMOUNT))
             .nullish(),
-          /** The same for its own amounts, from a page opened earlier. */
+          /** The requirement of each changed amount, from an older page. */
           requirements: z.record(z.string().max(40), z.uuid()).optional(),
           drove: z.boolean().optional(),
           /**
@@ -223,11 +232,17 @@ export const saveDecisions = defineAction({
     const requirementOf = new Map(
       rows.map((r) => [creditKey(r.kind, r.position), r.requirementId]),
     );
+    const other = (key: string, id: string) => requirementOf.get(key) !== id;
     if (
-      [input, ...input.decisions].some((shown) =>
-        Object.entries(shown.requirements ?? {}).some(
-          ([key, id]) => requirementOf.get(key) !== id,
-        ),
+      (input.credits &&
+        (input.credits.length !== rows.length ||
+          input.credits.some(
+            (c) =>
+              other(c.key, c.requirementId) ||
+              amountsOf.get(c.key) !== c.amount,
+          ))) ||
+      input.decisions.some((d) =>
+        Object.entries(d.requirements ?? {}).some(([k, id]) => other(k, id)),
       )
     ) {
       throw new InvalidInput("", RELOAD_TO_SEE);

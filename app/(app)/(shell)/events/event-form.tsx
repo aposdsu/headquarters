@@ -316,6 +316,27 @@ const VALUES_OF: Record<EventPart, readonly (keyof EventValues)[]> = {
   reminder: ["reminder"],
 };
 
+// Placeholder copy, not yet worded by the designer.
+const PART_WORDS: Record<EventPart, string> = {
+  title: "title",
+  times: "date and time",
+  locations: "location",
+  description: "description",
+  attendCredit: "credit for attending",
+  driverCredit: "credit for drivers",
+  organiser: "organiser",
+  chairs: "event chairs",
+  volunteerChairs: "volunteering to chair",
+  attendanceLimit: "attendance limit",
+  signUps: "sign-up times",
+  audience: "calendar and who can see it",
+  checkIn: "check-in",
+  typedCode: "typed check-in code",
+  reminder: "reminder",
+};
+const list = (words: string[]) =>
+  new Intl.ListFormat("en-US", { type: "conjunction" }).format(words);
+
 /** What the form showed when it opened, and when that was. */
 type Loaded = { values: EventValues; at: number };
 
@@ -350,7 +371,10 @@ function audienceOf(choices: AudienceChoice[], ids: string[]): Audience {
 }
 
 /** A saved event's values as the form shows them, to compare with its own. */
-function asShown(v: EventValues, choices: AudienceChoice[]): EventValues {
+export function asShown(
+  v: EventValues,
+  choices: AudienceChoice[],
+): EventValues {
   const shown = (a: Audience) => audienceOf(choices, idsOf(a));
   return {
     ...v,
@@ -592,7 +616,7 @@ function FormBody({
   calendars,
   people,
   covers,
-  audienceChoices,
+  audienceChoices: openedChoices,
   reach: reachData,
   signedUp,
   today,
@@ -680,6 +704,8 @@ function FormBody({
   const [applyTo, setApplyTo] = useState<"this" | "following" | "all">("this");
   const [typos, setTypos] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Errors>({});
+  // Brought up to date with the event by a refused save.
+  const [audienceChoices, setAudienceChoices] = useState(openedChoices);
   const [loaded, setLoaded] = useState<Loaded>(() => ({
     values: asShown(initial, audienceChoices),
     at: reminderClock.now,
@@ -689,6 +715,8 @@ function FormBody({
     parts: { part: EventPart; said: string }[];
     theirs: Loaded;
   } | null>(null);
+  // Parts the last refused save brought up to date.
+  const [caughtUp, setCaughtUp] = useState<EventPart[]>([]);
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -859,6 +887,9 @@ function FormBody({
     ? saved.suggestion?.mine === true && saved.suggestion.state === "declined"
     : needsApproval;
 
+  const shown = asShown(loaded.values, audienceChoices);
+  const noneChosen = (a: Audience | string) =>
+    typeof a !== "string" && audienceKeys(a).length === 0;
   const values = {
     checkIn: checkIn ? { opens: checkInOpens, closes: checkInCloses } : null,
     title,
@@ -872,10 +903,14 @@ function FormBody({
     volunteerChairs,
     attendanceLimit,
     typos,
-    // Only deleted choices left counts as none.
-    seeEmpty: seeSome && audienceKeys(toAudience(seeIds)).length === 0,
-    signEmpty: signSome && audienceKeys(toAudience(signIds)).length === 0,
-    outside: Object.values(outside)[0],
+    // Only deleted choices left counts as none. One the event already had
+    // that way stays limited, so nobody has to choose to change the title.
+    seeEmpty: noneChosen(whoCanSee) && !noneChosen(shown.whoCanSee),
+    signEmpty: noneChosen(whoCanSignUp) && !noneChosen(shown.whoCanSignUp),
+    // Nor does one left as it was.
+    outside: samePart({ ...shown, whoCanSee, whoCanSignUp }, shown, "audience")
+      ? undefined
+      : Object.values(outside)[0],
     repeatError: "error" in built ? built.error : null,
     calendarError,
   };
@@ -977,6 +1012,7 @@ function FormBody({
     const found = check(values);
     setChecked(true);
     setRefused({});
+    setCaughtUp([]);
     const keys = Object.keys(found);
     if (keys.length) {
       const first =
@@ -1198,23 +1234,31 @@ function FormBody({
    * After a refusal: what this member hasn't touched shows as it now is, and
    * each part both people changed waits for a choice.
    */
-  function sayClash(
+  function catchUp(
     parts: { part: EventPart; said: string }[],
-    now: { values: EventValues; at: number },
+    now: Loaded & { choices: AudienceChoice[] },
   ) {
-    const mine = valuesNow();
-    const theirs = asShown(now.values, audienceChoices);
-    let values = loaded.values;
+    // By what can be chosen now: a group made or deleted since counts the same
+    // on every side.
+    setAudienceChoices(now.choices);
+    const mine = asShown(valuesNow(), now.choices);
+    const theirs = asShown(now.values, now.choices);
+    let values = asShown(loaded.values, now.choices);
+    const updated: EventPart[] = [];
     for (const part of EVENT_PARTS) {
-      if (!samePart(mine, loaded.values, part)) continue;
-      if (!samePart(theirs, loaded.values, part)) show(theirs, part);
+      if (!samePart(mine, values, part)) continue;
+      if (!samePart(theirs, values, part)) {
+        show(theirs, part);
+        updated.push(part);
+      }
       values = withPart(values, theirs, part);
     }
     setLoaded({ values, at: loaded.at });
-    setClash({ parts, theirs: { values: theirs, at: now.at } });
-    requestAnimationFrame(() =>
-      document.getElementById("event-clash")?.focus(),
+    setCaughtUp(updated);
+    setClash(
+      parts.length ? { parts, theirs: { values: theirs, at: now.at } } : null,
     );
+    return updated.length > 0;
   }
 
   /** Settles a part both changed. Either way the member has now seen theirs. */
@@ -1248,7 +1292,7 @@ function FormBody({
           suggested?: boolean;
           resubmitted?: boolean;
           keptOwn?: number;
-        }> & { now?: Loaded | null }
+        }> & { now?: (Loaded & { choices: AudienceChoice[] }) | null }
       > = saved
         ? update({
             id: saved.id,
@@ -1288,16 +1332,21 @@ function FormBody({
       if (result.error !== "invalid-input") throw new Error(result.error);
       setChecked(false);
       const parts = changedParts(result.fieldErrors);
-      if (parts.length && result.now) {
-        sayClash(parts, result.now);
-        setSaving(false);
-        return;
+      const news = result.now ? catchUp(parts, result.now) : false;
+      if (!parts.length) {
+        setRefused(
+          Object.fromEntries(
+            Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
+          ),
+        );
       }
-      setRefused(
-        Object.fromEntries(
-          Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
-        ),
-      );
+      if (parts.length || news) {
+        // Every part is on Event details.
+        setTab("details");
+        requestAnimationFrame(() =>
+          document.getElementById("event-clash")?.focus(),
+        );
+      }
     } catch {
       toast.error("Couldn't save the event. Try again.");
     }
@@ -1391,7 +1440,7 @@ function FormBody({
           </Flash>
         )}
         <span ref={loadedRef} hidden />
-        {clash && (
+        {(clash || caughtUp.length > 0) && (
           <Flash variant="danger" className="mb-4">
             {/* Placeholder copy, not yet worded by the designer, except the
                 first sentence. */}
@@ -1402,12 +1451,19 @@ function FormBody({
             >
               {CHANGED_SINCE}
             </span>
+            {caughtUp.length > 0 && (
+              <span className="block">
+                The form now shows the latest{" "}
+                {list(caughtUp.map((part) => PART_WORDS[part]))}.
+              </span>
+            )}
             <span className="block">
-              What you typed is still here. Choose which to keep, then save
-              again.
+              {clash
+                ? "What you typed is still here. Choose which to keep, then save again."
+                : "What you typed is still here."}
             </span>
-            <ul className="mt-2 flex flex-col gap-3">
-              {clash.parts.map(({ part, said }) => (
+            <ul className="mt-2 flex flex-col gap-3 empty:hidden">
+              {clash?.parts.map(({ part, said }) => (
                 <li key={part} className="flex flex-col gap-2">
                   <span id={`event-clash-${part}`} className="wrap-anywhere">
                     {said}
