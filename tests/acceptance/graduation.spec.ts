@@ -33,6 +33,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { optionTexts } from "./select-helpers";
 
 // The graduation order on Settings > Chapter > Account types, the officer
 // table's Status list, and Graduate…. The actions' rules (refusals, past
@@ -126,10 +127,7 @@ async function optionsOf(control: Locator) {
   if ((await control.evaluate((el) => el.tagName)) === "SELECT") {
     return control.locator("option").allTextContents();
   }
-  await control.click();
-  const options = await control.page().getByRole("option").allInnerTexts();
-  await control.page().keyboard.press("Escape");
-  return options;
+  return optionTexts(control);
 }
 
 /** Three account types of this test's own, in Account types order. */
