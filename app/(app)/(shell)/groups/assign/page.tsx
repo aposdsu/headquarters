@@ -43,6 +43,7 @@ export default async function AssignPage({ searchParams }: Props) {
           // A new term starts the form again from what's saved.
           key={term.id}
           term={{ id: term.id, name: term.name }}
+          isThisTerm={term.id === today?.id}
           terms={terms.map((t) => ({ id: t.id, name: t.name }))}
           groups={groups.filter((g) => g.positions.length > 0)}
           members={members}

@@ -8,6 +8,7 @@ import type { Database } from "../db/index.ts";
 import { accountTypes, featureSwitchAudience, grants } from "../db/schema.ts";
 import { followBuildsOn } from "../dues-tasks.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { currentTerm } from "../requirements.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Chapter settings › Account types: the kinds of member the chapter has,
@@ -244,11 +245,17 @@ export const deleteAccountType = defineAction({
     const type = types.find((t) => t.id === input.id);
     if (!type) throw new NotFound("That account type");
 
-    const refusal = deleteRefusal(
-      { ...type, memberCount: (await memberCounts(tx)).get(type.id) ?? 0 },
-      types,
-    );
-    if (refusal) throw new InvalidInput("id", refusal);
+    const refusal = async (termId?: string, when?: string) => {
+      const memberCount = (await memberCounts(tx, termId)).get(type.id) ?? 0;
+      return deleteRefusal({ ...type, memberCount }, types, when);
+    };
+    // The term marked current can be the next one, with its account types
+    // already given: deleting one would leave those members without a type.
+    const marked = await currentTerm(tx);
+    const why =
+      (await refusal()) ??
+      (marked && (await refusal(marked.id, `in ${marked.name}`)));
+    if (why) throw new InvalidInput("id", why);
 
     await tx
       .update(accountTypes)
