@@ -85,9 +85,9 @@ HQ keeps the posts you write for the chapter's blog, with their pictures, drafts
 
 - A draft is seen only by you. While it waits for approval, members with permission to publish posts, which starts with the exec board, can read it too. Once it's published, they can also go back to its earlier versions, which are deleted 90 days after the post is published, or 90 days after they were saved if that's later.
 - A published post shows your name. Every member can see it, and if it's set to "Public", so can anyone outside HQ, with its pictures.
-- Comments are seen by every member, with your name. Likes show only as a number. Neither is shown outside HQ. Admins can see a post's title in HQ's log, even a draft's, and who wrote, liked or opened it.
+- Comments are seen by every member, with your name. Likes show only as a number. Neither is shown outside HQ. Admins can see a post's title in HQ's log, and who wrote, liked or opened it.
 
-You can delete your own posts and comments. Deleting a post also deletes its pictures, earlier versions, comments and likes, and HQ's log keeps its title. If the post was public, copies of it can still load for up to a day. If you leave the chapter, your published posts and comments stay, with your name, unless your account is deleted.
+You can delete your own posts and comments. Deleting a post also deletes its pictures, earlier versions, comments and likes, and HQ's log keeps a published post's title. If the post was public, copies of it can still load for up to a day. If you leave the chapter, your published posts and comments stay, with your name, unless your account is deleted.
 
 ### Checking in
 
@@ -105,7 +105,7 @@ The chapter's calendars are public Google calendars, so anyone can see an event'
 
 If you install HQ on your phone and allow notifications, your phone gives HQ an address it can send that device notifications through. HQ uses it only for your notifications. Each notification passes through your phone maker's or browser maker's push service (Apple, Google or Mozilla), encrypted so they can't read it.
 
-You choose which notifications you get on your notification settings page. A few, such as event cancellations and anything about money, can't be turned off. You can also stop all notifications in your phone's settings. When you turn push notifications off, HQ deletes that device's address.
+Every notification shows in HQ, except the Sunday email of the week's events, which only comes by email. On your notification settings page, you choose which ones come by push or email, including event cancellations and anything about money, and you can turn the Sunday email off. Emails about your account, such as a password reset, and emails officers send to groups of members always come. So do HQ's own alerts to the people who look after it, such as an overdue backup, unless the system admin turns them off. One push always comes too: an announcement with an Urgent banner goes to every device where you've turned push on. You can also stop all notifications in your phone's settings. When you turn push notifications off, HQ deletes that device's address.
 
 ## Your Google Calendar, if you connect it
 
@@ -194,8 +194,10 @@ HQ may also share information if the law requires it.
 
 ## How long HQ keeps your information
 
-- Your profile and chapter record stay in HQ after you become an alum, as part of the chapter's history, until you ask for your account to be deleted.
+- Your profile stays in HQ after you become an alum, until you ask for your account to be deleted.
+- Your chapter record stays as part of the chapter's history. [When your account is deleted](#when-your-account-is-deleted) says which parts are kept after that.
 - Files uploaded for tasks, check-in photos, saved calendar busy times and recordings are deleted at the times given above.
+- HQ's own records of the email addresses it sent to are deleted after 12 months. The emails themselves stay in the chapter account that sends them.
 - Nightly backups are deleted after 30 days, so anything deleted from HQ is gone from every backup within 30 days.
 
 ## Your choices
@@ -204,9 +206,45 @@ HQ may also share information if the law requires it.
 - Turn off recordings, and email or push notifications, in your settings.
 - Disconnect Sign in with Google or your Google Calendar at any time.
 - Ask what HQ holds about you, or for a copy of it.
-- Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to, the credit you earned and the record of changes. Your blog posts and comments stay on the chapter's blog, shown as "Former member" instead of your name. Your drafts are deleted, and your likes and the posts you opened still count.
+- Ask for your account to be deleted. An officer with permission deletes it. [When your account is deleted](#when-your-account-is-deleted) says what's removed and what stays.
 
 Email [contact address] for anything on this list you can't do yourself. The chapter replies within 30 days.
+
+### When your account is deleted
+
+HQ removes:
+
+- your contact and profile details, your photo and your APOonline ID
+- your password and your connections to Google
+- your answers to task forms, and the files you sent with them
+- notes you wrote when you signed up for an event or sent your attendance, and notes officers wrote about you
+- your notifications, settings and private reports
+- your seats in other people's cars and, if you drove, where and when you left from
+- your email address in HQ's records of the emails it sent
+
+You also come off the sign-up and waiting lists of upcoming events, and out of any position or role you have this term or later.
+
+If you had an APOonline ID, HQ keeps a scrambled code made from it, only so a later import doesn't add you again.
+
+HQ keeps these as part of the chapter's history, with your name:
+
+- **Taking part:** past events you signed up for, went to or drove to, events you ran, the credit you earned, any requirement an officer adjusted for you, your account type for each term, and the positions and roles you had in past terms.
+- **Money:** your dues, fees, payments and store orders.
+- **What you did or shared for the chapter:** files and photos you added to events, shared files, events you suggested, tasks you finished, and your work as an officer, such as posting announcements or approving forms. The record of changes keeps your name too.
+
+HQ keeps these too, but shows "Former member" instead of your name:
+
+- your profile page
+- your place in the family tree, linked to your bigs and littles
+- reports you shared
+- your published blog posts and comments (your drafts, likes and views are deleted, but the record of changes still lists them)
+
+Some copies last longer:
+
+- Notifications other members already have can still say your name until they're 12 months old.
+- Emails already sent stay with the people who got them, and in the chapter account that HQ sends email from.
+- Push notifications already sent can't be taken back.
+- Nightly backups are deleted after 30 days.
 
 ## Changes to this notice
 

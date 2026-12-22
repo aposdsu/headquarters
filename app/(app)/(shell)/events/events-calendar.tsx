@@ -33,6 +33,7 @@ import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { stepsFrom } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
+import { mayCorrectAddress, onRestored } from "@/lib/navigation";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved } from "@/lib/utils";
@@ -262,9 +263,14 @@ export function EventsCalendar(props: Props) {
   // The address has no view: open the one the member used last here.
   useEffect(() => {
     if (!chooseView) return;
-    const mobile = window.matchMedia("(max-width: 767px)").matches;
-    const want = mobile ? chooseView.phone : chooseView.large;
-    router.replace(href(want === "week" && mobile ? "day" : want, date, show));
+    const correct = () => {
+      const mobile = window.matchMedia("(max-width: 767px)").matches;
+      const want = mobile ? chooseView.phone : chooseView.large;
+      const to = href(want === "week" && mobile ? "day" : want, date, show);
+      if (mayCorrectAddress(to)) router.replace(to);
+    };
+    correct();
+    return onRestored(correct);
   }, [chooseView, date, show, router]);
 
   // The picked view, Show and period count at once, while the page for them
