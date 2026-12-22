@@ -10,6 +10,8 @@ import {
   GripVertical,
   Megaphone,
   Wallet,
+  Folder,
+  ListChecks,
   type LucideIcon,
 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
@@ -34,9 +36,11 @@ import type { HomeBlock, HomeBlockId } from "@/server/home-blocks";
 const ICONS: Record<HomeBlockId, LucideIcon> = {
   "my-progress": Gauge,
   announcements: Megaphone,
+  "my-tasks": ListChecks,
   "what-i-owe": Wallet,
   "upcoming-events": CalendarCheck,
   "events-to-sign-up": CalendarPlus,
+  "shared-files": Folder,
 };
 
 /** The blocks with `id` at index `to`, or null when it's already there. */

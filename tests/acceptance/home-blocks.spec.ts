@@ -13,10 +13,16 @@ import {
   requirements,
   requirementTargets,
   requirementTerms,
+  taskAudiences,
+  taskCompletions,
+  tasks,
+  terms,
 } from "../../server/db/schema.ts";
+import { dayDate } from "../../lib/term-dates.ts";
 import { termForToday } from "../../server/terms.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -27,8 +33,9 @@ import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 // the two event blocks. What depends on one member having a switch off, the
 // preference's rules and the order the server works out are in
 // home-blocks.test.ts (the e2e servers force every switch on); Home with the
-// switches off is in home-blocks.switches-off.spec.ts. My progress's own rows
-// and Sort menu are in member-progress.spec.ts and progress-details.spec.ts.
+// switches off is in home-blocks.switches-off.spec.ts, and the Recently shared
+// files box (chapter-wide files) is in home-blocks.alone.spec.ts. My progress's
+// own rows and Sort menu are in member-progress.spec.ts and progress-details.spec.ts.
 //
 // Every test makes its own account type and member, so a saved order never
 // reaches another test, and the member's choices are read back from
@@ -36,8 +43,8 @@ import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 //
 // What the tests expect on screen (from the design):
 // - a block is a box (<section>) with its name as a heading: "My progress",
-//   "Announcements", "What I owe", "My upcoming events", "Events you can sign
-//   up for". The blocks fill two equal columns on desktop, alternating left
+//   "Announcements", "My tasks", "What I owe", "My upcoming events", "Events
+//   you can sign up for", "Recently shared files". The blocks fill two equal columns on desktop, alternating left
 //   and right in order, and one column on a phone. Positions are measured
 //   from the boxes themselves, never from their classes;
 // - the header line shows the current term and "Week N of M", with a button
@@ -55,16 +62,23 @@ import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 //   at most 5, then a link named "See all" to Events; the Signed up label is
 //   on My upcoming events' rows, and the spots ("Service 3h · 2 of 4 spots":
 //   the credit's requirement and hours, then spots taken of the limit, left out
-//   when there is no limit) on Events you can sign up for's.
+//   when there is no limit) on Events you can sign up for's;
+// - My tasks has a counter of the open tasks and a "See all" link to
+//   Requirements in its header, and at most 5 task rows (list items) as on
+//   Requirements: a checkbox named after the task, a link to the task, "Due
+//   Fri, Mar 19" or "Was due ... · Closes ...", overdue first;
+// - What I owe's rows are links to What I owe with the due date and amount.
 
 needsDatabase();
 
 const BLOCKS = [
   { id: "my-progress", name: "My progress" },
   { id: "announcements", name: "Announcements" },
+  { id: "my-tasks", name: "My tasks" },
   { id: "what-i-owe", name: "What I owe" },
   { id: "upcoming-events", name: "My upcoming events" },
   { id: "events-to-sign-up", name: "Events you can sign up for" },
+  { id: "shared-files", name: "Recently shared files" },
 ] as const;
 const STARTING = BLOCKS.map((b) => b.name);
 const IDS = BLOCKS.map((b) => b.id);
@@ -291,7 +305,7 @@ async function done(dialog: Locator) {
 
 // ---- tests: the blocks ------------------------------------------------------
 
-test("Confirm a member who hasn't customized sees My progress, Announcements, What I owe, My upcoming events and Events you can sign up for, in that order", async ({
+test("Confirm a member who hasn't customized sees My progress, Announcements, My tasks, What I owe, My upcoming events, Events you can sign up for and Recently shared files, in that order", async ({
   context,
   page,
 }, testInfo) => {
@@ -367,8 +381,12 @@ test("Confirm the blocks fill one column on a phone and two equal columns on des
       if (Math.abs(a - b) > gap) found.push(`${what}: ${a} against ${b}`);
     };
     const at = (name: string) => all.find((b) => b.name === name);
-    if (all.length !== 5) return [`${all.length} blocks on the page, not 5`];
-    const [mp, an, owe, up, sign] = STARTING.map((n) => at(n)!) as [
+    if (all.length !== STARTING.length)
+      return [`${all.length} blocks on the page, not ${STARTING.length}`];
+    const stack = STARTING.map((n) => at(n)!);
+    const [mp, an, tasks, owe, up, sign, files] = stack as [
+      Box,
+      Box,
       Box,
       Box,
       Box,
@@ -376,7 +394,6 @@ test("Confirm the blocks fill one column on a phone and two equal columns on des
       Box,
     ];
     if (isPhone(page)) {
-      const stack = [mp, an, owe, up, sign];
       stack.forEach((b, i) => {
         close(b.x, stack[0]!.x, `${b.name} is in the same column`);
         close(b.width, stack[0]!.width, `${b.name} is as wide as the first`);
@@ -392,8 +409,8 @@ test("Confirm the blocks fill one column on a phone and two equal columns on des
       return found;
     }
     const [left, right] = [
-      [mp, owe, sign],
-      [an, up],
+      [mp, tasks, up, files],
+      [an, owe, sign],
     ] as [Box[], Box[]];
     for (const [column, label] of [
       [left, "left"],
@@ -445,6 +462,7 @@ test("Confirm each block with nothing in it shows its own empty state, and Brows
     "You don't owe any requirements this term.",
   );
   await expect(block(page, "Announcements")).toContainText("No announcements.");
+  await expect(block(page, "My tasks")).toContainText("No tasks right now.");
   await expect(block(page, "What I owe")).toContainText(
     "You don't owe anything.",
   );
@@ -541,10 +559,12 @@ test("Confirm Move down in a block's More menu changes the page behind at once a
   await moveWithMenu(page, dialog, "Announcements", "Move down");
   const moved = [
     "My progress",
-    "What I owe",
+    "My tasks",
     "Announcements",
+    "What I owe",
     "My upcoming events",
     "Events you can sign up for",
+    "Recently shared files",
   ];
   await dialogOrder(dialog).toEqual(moved);
   // The page behind has changed already, with the dialog still open.
@@ -554,10 +574,12 @@ test("Confirm Move down in a block's More menu changes the page behind at once a
   await moveWithMenu(page, dialog, "Events you can sign up for", "Move up");
   await order(page).toEqual([
     "My progress",
-    "What I owe",
+    "My tasks",
     "Announcements",
+    "What I owe",
     "Events you can sign up for",
     "My upcoming events",
+    "Recently shared files",
   ]);
   await moveWithMenu(page, dialog, "Events you can sign up for", "Move down");
   await order(page).toEqual(moved);
@@ -591,10 +613,12 @@ test("Confirm the handle moves a block with the keyboard: Space picks it up, the
 
   const moved = [
     "Announcements",
-    "What I owe",
+    "My tasks",
     "My progress",
+    "What I owe",
     "My upcoming events",
     "Events you can sign up for",
+    "Recently shared files",
   ];
   await dialogOrder(dialog).toEqual(moved);
   await order(page).toEqual(moved);
@@ -607,9 +631,11 @@ test("Confirm the handle moves a block with the keyboard: Space picks it up, the
   const back = [
     "Announcements",
     "My progress",
+    "My tasks",
     "What I owe",
     "My upcoming events",
     "Events you can sign up for",
+    "Recently shared files",
   ];
   await dialogOrder(dialog).toEqual(back);
   await expect
@@ -636,8 +662,10 @@ test("Confirm dragging a block's handle with the pointer moves it, the page behi
     "Events you can sign up for",
     "My progress",
     "Announcements",
+    "My tasks",
     "What I owe",
     "My upcoming events",
+    "Recently shared files",
   ];
   await dialogOrder(dialog).toEqual(moved);
   await order(page).toEqual(moved);
@@ -698,7 +726,9 @@ test("Confirm the last block that's shown can't be hidden: its switch is disable
   const hint = dialog.getByText("Keep at least one block on your home page.");
 
   const keep = "Events you can sign up for";
-  for (const name of STARTING.filter((n) => n !== keep).slice(0, 3)) {
+  for (const name of STARTING.filter(
+    (n) => n !== keep && n !== "My upcoming events",
+  )) {
     await setShown(dialog, name, false);
   }
   // Two are still shown: either can go, so no hint yet.
@@ -744,9 +774,11 @@ test("Confirm Reset to the starting order puts every block back in its place and
   await setShown(dialog, "What I owe", false);
   await order(page).toEqual([
     "My progress",
+    "My tasks",
     "Announcements",
     "My upcoming events",
     "Events you can sign up for",
+    "Recently shared files",
   ]);
 
   await click(
@@ -780,9 +812,11 @@ test("Confirm a member's order and hidden blocks follow them to another browser,
   await setShown(dialog, "What I owe", false);
   const mine = [
     "My progress",
+    "My tasks",
     "Announcements",
     "My upcoming events",
     "Events you can sign up for",
+    "Recently shared files",
   ];
   await order(page).toEqual(mine);
   await expect
@@ -790,10 +824,12 @@ test("Confirm a member's order and hidden blocks follow them to another browser,
     .toEqual({
       order: [
         "my-progress",
-        "what-i-owe",
+        "my-tasks",
         "announcements",
+        "what-i-owe",
         "upcoming-events",
         "events-to-sign-up",
+        "shared-files",
       ],
       hidden: ["what-i-owe"],
     });
@@ -808,10 +844,12 @@ test("Confirm a member's order and hidden blocks follow them to another browser,
     const theirs = await openCustomize(there);
     await dialogOrder(theirs).toEqual([
       "My progress",
-      "What I owe",
+      "My tasks",
       "Announcements",
+      "What I owe",
       "My upcoming events",
       "Events you can sign up for",
+      "Recently shared files",
     ]);
     await expect(showSwitch(theirs, "What I owe")).not.toBeChecked();
   } finally {
@@ -1080,4 +1118,196 @@ test("Confirm each event block shows the next 5 events and ends with a See all l
     }),
   );
   await expect(page).toHaveURL(/\/events(\?.*)?$/);
+});
+
+// ---- tests: My tasks, What I owe and moving them ----------------------------
+
+/** A day this many days from today (negative: ago), "yyyy-mm-dd" in the chapter's time zone. */
+async function day(days: number) {
+  return (await wall(days * 24)).slice(0, 10);
+}
+
+/** Tasks for the member's own account type, so nobody else is asked to do them. */
+async function giveTasks(
+  typeId: string,
+  made: { title: string; dueOn: string }[],
+) {
+  const db = getDb();
+  const ids: string[] = [];
+  for (const { title, dueOn } of made) {
+    const [task] = await db
+      .insert(tasks)
+      .values({ title, dueOn, termId: THIS_TERM })
+      .returning({ id: tasks.id });
+    await db
+      .insert(taskAudiences)
+      .values({ taskId: task!.id, accountTypeId: typeId });
+    ids.push(task!.id);
+  }
+  return ids;
+}
+
+/** The header of a block: its heading with what sits beside it. */
+const header = (page: Page, name: string) =>
+  page.getByRole("heading", { name, exact: true }).locator("..");
+
+test("Confirm My tasks lists the member's open tasks with their due dates, overdue first, at most 5, with how many are open and a See all link to Requirements", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await newMember();
+  const other = await makeAccountType(`Home others ${s.t}`);
+  const [term] = await getDb()
+    .select({ endsOn: terms.endsOn })
+    .from(terms)
+    .where(eq(terms.id, THIS_TERM));
+  const open: { title: string; dueOn: string }[] = [
+    { title: `Late first ${s.t}`, dueOn: await day(-3) },
+    { title: `Late second ${s.t}`, dueOn: await day(-2) },
+  ];
+  // Far enough ahead that none of these says it is due soon.
+  for (let i = 1; i <= 5; i++) {
+    open.push({ title: `Ahead ${i} ${s.t}`, dueOn: await day(19 + i) });
+  }
+  // Made latest first, so the order can't come from when they were added.
+  const ids = (await giveTasks(s.type.id, [...open].reverse())).reverse();
+  const [finished] = await giveTasks(s.type.id, [
+    { title: `Finished ${s.t}`, dueOn: await day(-4) },
+  ]);
+  await getDb()
+    .insert(taskCompletions)
+    .values({ taskId: finished!, memberId: s.member.id });
+  await giveTasks(other.id, [
+    { title: `Not mine ${s.t}`, dueOn: await day(-5) },
+  ]);
+
+  await signIn(context, s.member.email);
+  await openHome(page);
+  const box = block(page, "My tasks");
+  const rows = box.getByRole("listitem");
+
+  await expect(rows).toHaveCount(5);
+  await expect(rows).toContainText(open.slice(0, 5).map((t) => t.title));
+  for (const [i, t] of open.slice(0, 5).entries()) {
+    await expect(rows.nth(i)).toContainText(
+      i < 2
+        ? `Was due ${dayDate(t.dueOn)} · Closes ${dayDate(term!.endsOn)}`
+        : `Due ${dayDate(t.dueOn)}`,
+    );
+    await expect(
+      rows.nth(i).getByRole("link", { name: new RegExp(t.title) }),
+    ).toHaveAttribute("href", `/tasks/${ids[i]}`);
+    await expect(
+      rows.nth(i).getByRole("checkbox", { name: new RegExp(t.title) }),
+    ).not.toBeChecked();
+  }
+  await expect(rows.nth(0)).toContainText("Overdue");
+  await expect(box).not.toContainText(`Finished ${s.t}`);
+  await expect(box).not.toContainText(`Not mine ${s.t}`);
+  // Every open task is counted, not only the five listed.
+  await expect(header(page, "My tasks")).toContainText("7");
+  const all = box.getByRole("link", { name: "See all", exact: true });
+  await expect(all).toHaveAttribute("href", "/tasks");
+  await shot(page, testInfo, "home-my-tasks");
+
+  await click(all);
+  await expect(page).toHaveURL(/\/tasks$/);
+});
+
+test("Confirm ticking a task in My tasks marks it done and takes it off the box, and Undo brings it back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await newMember();
+  const title = `Sign the waiver ${s.t}`;
+  const [id] = await giveTasks(s.type.id, [{ title, dueOn: await day(20) }]);
+  const completions = async () =>
+    (
+      await getDb()
+        .select()
+        .from(taskCompletions)
+        .where(eq(taskCompletions.taskId, id!))
+    ).length;
+
+  await signIn(context, s.member.email);
+  await openHome(page);
+  const box = block(page, "My tasks");
+  const tick = box.getByRole("checkbox", { name: new RegExp(title) });
+
+  await click(tick);
+  await expect(page.getByText("Marked done.")).toBeVisible();
+  await expect(box).toContainText("No tasks right now.");
+  await expect(tick).toHaveCount(0);
+  await expect.poll(completions).toBe(1);
+  await shot(page, testInfo, "home-task-ticked");
+
+  await click(page.getByRole("button", { name: "Undo" }));
+  await expect(tick).not.toBeChecked();
+  await expect.poll(completions).toBe(0);
+});
+
+test("Confirm What I owe on Home shows a member's dues with the amount and due date", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await newMember();
+  const treasurer = await makeTreasurer(`Treasurer${s.t}`);
+  await arrangeDues(treasurer, s.type.id, "85.00");
+
+  await signIn(context, s.member.email);
+  await openHome(page, ["What I owe"]);
+  const row = block(page, "What I owe")
+    .getByRole("listitem")
+    .filter({ hasText: "Fall 2026 dues" });
+
+  await expect(row).toContainText("$85.00");
+  await expect(row).toContainText(`Due ${dayDate("2099-03-19")}`);
+  await expect(row.getByRole("link")).toHaveAttribute("href", "/owe");
+  await shot(page, testInfo, "home-what-i-owe");
+});
+
+test("Confirm a member moves and hides My tasks and Recently shared files in Customize home like the other blocks, and it is kept after a reload", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await newMember();
+  await signIn(context, s.member.email);
+  await openHome(page);
+  const dialog = await openCustomize(page);
+
+  await moveWithMenu(page, dialog, "My tasks", "Move up");
+  await moveWithMenu(page, dialog, "Recently shared files", "Move up");
+  const moved = [
+    "My progress",
+    "My tasks",
+    "Announcements",
+    "What I owe",
+    "My upcoming events",
+    "Recently shared files",
+    "Events you can sign up for",
+  ];
+  await dialogOrder(dialog).toEqual(moved);
+  await order(page).toEqual(moved);
+
+  await setShown(dialog, "My tasks", false);
+  await setShown(dialog, "Recently shared files", false);
+  const shown = moved.filter(
+    (n) => n !== "My tasks" && n !== "Recently shared files",
+  );
+  await order(page).toEqual(shown);
+  await expect
+    .poll(async () => (await saved(s.member.id)).hidden.sort(), {
+      timeout: 10_000,
+    })
+    .toEqual(["my-tasks", "shared-files"]);
+  expect((await saved(s.member.id)).order).toEqual(moved.map(idOf));
+  await shot(page, testInfo, "home-tasks-and-files-hidden");
+
+  await done(dialog);
+  await page.reload();
+  await order(page).toEqual(shown);
+  const again = await openCustomize(page);
+  await setShown(again, "My tasks", true);
+  await setShown(again, "Recently shared files", true);
+  await order(page).toEqual(moved);
 });
