@@ -730,7 +730,7 @@
     // The chip's x and "Clear filters" take the filter off (Filter panel, filter chips and saved filters).
     var nf = !!st.nofilter;
     var chips = nf ? '' : '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: ' + (ev ? 'Event contains Chapter meeting' : 'Requirement is Service') + '" data-act="rs:report:nofilter:true">' + (ev ? 'Event contains <b>Chapter meeting' : 'Requirement <b>Service') + '</b>' + I('x', 16) + '</button><a href="#" data-act="rs:report:nofilter:true">Clear filters</a></div>';
-    var nonum = st.nonum || !ev || st.nodate ? '<p class="t-small muted" style="margin-top:8px">' + (st.nonum ? 'Add a number column, like Hours, to see a chart.' : ev ? 'Add the Date column to see a line chart.' : 'Credit reports have no dates, so there’s no line chart.') + '</p>' : '';
+    var nonum = st.nonum || !ev || st.nodate ? '<p class="t-small muted" style="margin-top:8px">' + (st.nonum ? 'Add the Hours column to see a chart.' : ev ? 'Add the Date column to see a line chart.' : 'Credit reports have no dates, so there’s no line chart.') + '</p>' : '';
     if (st.leftOut) nonum += '<p class="t-small muted" style="margin-top:8px">1 column is left out because you can’t see it.</p>';
     var tools;
     if (isP(ctx)) {
