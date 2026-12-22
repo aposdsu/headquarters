@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page, Route } from "@playwright/test";
+import type { BrowserContext, Locator, Page, Route } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { createEvent } from "../../server/actions/events.ts";
@@ -21,14 +21,24 @@ import {
   shot,
 } from "./shell-helpers";
 import {
+  boxEntry,
+  mainBox,
+  makeOfficer,
+  ownStars,
+  searchFor,
+  seedFile,
+  starButton,
+} from "./shared-files-helpers";
+import {
   memberIdOf,
   removeSubscribed,
   seedSubscribed,
 } from "./subscribed-calendar-helpers";
 
-// The shared button and dialog, checked on real screens: what a disabled button
-// looks like under the pointer, and where keyboard focus goes when a dialog or
-// Search closes. Each test makes what it changes, with names no other run uses.
+// The shared button, dialog and menu, checked on real screens: what a disabled
+// button looks like under the pointer, where keyboard focus goes when a dialog or
+// Search closes, and what pressing a menu's button does while the menu is open or
+// fading out. Each test makes what it changes, with names no other run uses.
 
 needsDatabase();
 
@@ -625,3 +635,152 @@ test("Confirm closing a dialog whose button was busy before it opened puts focus
   );
   expect(sent).toHaveLength(0);
 });
+
+// --- Pressing a menu's button again ------------------------------------------
+
+/**
+ * Two menus on Shared files, because the shared menu comes in two kinds: one that
+ * leaves the page around it usable while it's open, and one that blocks it.
+ */
+const MENUS = ["star", "Sort"] as const;
+
+/** Shared files searched down to one file, with one of its menus and two choices in it. */
+async function menuOnFiles(
+  context: BrowserContext,
+  page: Page,
+  which: (typeof MENUS)[number],
+) {
+  const mark = tag();
+  const member = await makeOfficer(`Officer${mark}`);
+  await signIn(context, member.email);
+  const file = await seedFile({ name: `Handbook ${mark}`, addedBy: member.id });
+  await page.goto("/files");
+  await searchFor(page, mark);
+  const row = boxEntry(mainBox(page), file.name);
+  await expect(row).toHaveCount(1);
+
+  if (which === "star") {
+    const button = starButton(row, file.name);
+    const starred = async (on: boolean) => {
+      await expect
+        .poll(() => ownStars(member.id), "the choice is saved")
+        .toEqual(on ? [file.id] : []);
+      await expect(button).toHaveAttribute("aria-pressed", String(on));
+    };
+    return {
+      button,
+      choices: [
+        { name: "Star for you", worked: () => starred(true) },
+        { name: "Unstar for you", worked: () => starred(false) },
+      ],
+    };
+  }
+  const sorted = (by: string) =>
+    expect(page, "the list is sorted by the choice").toHaveURL(
+      (url) => url.searchParams.get("sort") === by,
+    );
+  return {
+    // While its menu is there, role queries skip the rest of the page.
+    button: page.getByRole("button", {
+      name: "Sort",
+      exact: true,
+      includeHidden: true,
+    }),
+    choices: [
+      { name: "Name", worked: () => sorted("name") },
+      { name: "Last updated", worked: () => sorted("updated") },
+    ],
+  };
+}
+
+const menuItem = (page: Page, name: string) =>
+  page
+    .getByRole("menuitem", { name, exact: true })
+    .or(page.getByRole("menuitemradio", { name, exact: true }));
+
+/** A tap on a phone and a click on a desktop: a menu handles the two differently. */
+const press = (target: Locator, options?: { force: boolean }) =>
+  isPhone(target.page()) ? target.tap(options) : target.click(options);
+
+/** Lets the page draw what the last press changed. */
+const drawn = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let frames = 5;
+        const next = () =>
+          frames-- > 0 ? requestAnimationFrame(next) : done();
+        next();
+      }),
+  );
+
+for (const which of MENUS) {
+  test(`Confirm pressing the ${which} menu's button again while the menu is still fading out after a choice opens it to stay, its items work, and Escape closes it with focus back on its button`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { button, choices } = await menuOnFiles(context, page, which);
+    const menu = page.getByRole("menu", { includeHidden: true });
+    // Holds a closing menu at the start of its fade, so the next press always
+    // lands during it, however slow the run.
+    const hold = await page.addStyleTag({
+      content:
+        "[role=menu][data-state=closed] { animation-play-state: paused !important; }",
+    });
+
+    await press(button);
+    for (const { name, worked } of choices) {
+      await press(menuItem(page, name));
+      await worked();
+      await expect(menu, "the menu is closing").toHaveAttribute(
+        "data-state",
+        "closed",
+      );
+      expect(
+        await menu.evaluate((el) =>
+          el.getAnimations().map((fade) => fade.playState),
+        ),
+        "the menu is still fading out",
+      ).toEqual(["paused"]);
+
+      await press(button);
+      await drawn(page);
+      // Every fade ends, and a menu that is closing goes.
+      await menu.evaluateAll((menus) => {
+        for (const el of menus)
+          for (const fade of el.getAnimations()) fade.finish();
+      });
+      await drawn(page);
+      await expect(
+        menu,
+        "the menu is still open once the fade is done",
+      ).toHaveAttribute("data-state", "open");
+      await expect(menu).toBeVisible();
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+    }
+    await shot(page, testInfo, `${which.toLowerCase()}-menu-open-again`);
+
+    await hold.evaluate((style) => (style as HTMLStyleElement).remove());
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
+
+  test(`Confirm pressing the ${which} menu's button while the menu is open closes it, and it stays closed`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { button, choices } = await menuOnFiles(context, page, which);
+    const menu = page.getByRole("menu", { includeHidden: true });
+    await press(button);
+    await expect(menuItem(page, choices[0]!.name)).toBeVisible();
+
+    // Forced, because an open menu that blocks the page takes the press itself.
+    await press(button, { force: true });
+    await expect(menu).toHaveCount(0);
+    await drawn(page);
+    await expect(menu, "the menu stays closed").toHaveCount(0);
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await shot(page, testInfo, `${which.toLowerCase()}-menu-closed`);
+  });
+}
