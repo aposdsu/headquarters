@@ -282,42 +282,50 @@ const newAudience = z.object({
 
 /**
  * Renames and recolors a calendar that isn't a requirement's and sets who can
- * see it. Google follows: its new name, and public or private when it goes
- * between everyone in the chapter and some people.
+ * see it. What's left out stays as it is, so a page that's out of date can't
+ * undo who can see it by changing the name. Google follows: its new name, and
+ * public or private when it goes between everyone in the chapter and some
+ * people.
  */
 export const updateCalendar = defineAction({
   name: "calendars.update",
-  input: newAudience
-    .extend({ name, color: z.enum(REQUIREMENT_COLORS) })
-    .superRefine(chosen),
+  input: z
+    .object({
+      calendarId: z.uuid(),
+      name: name.optional(),
+      color: z.enum(REQUIREMENT_COLORS).optional(),
+      audience: audienceChoice.optional(),
+    })
+    .superRefine(({ audience }, ctx) => {
+      if (audience) chosen({ audience }, ctx);
+    }),
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }): Promise<Saved> => {
     const calendar = await ownCalendar(tx, input.calendarId, true);
-    await checkCalendarNameFree(tx, input.name, calendar.id);
+    const newName = input.name ?? calendar.name;
+    if (input.name) await checkCalendarNameFree(tx, input.name, calendar.id);
     const was = (await getCalendar(tx, calendar.id))!.audience;
-    const rows = await rowsFor(tx, input.audience);
+    const rows = input.audience && (await rowsFor(tx, input.audience));
     await tx
       .update(calendars)
-      .set({ name: input.name, color: input.color })
+      .set({ name: newName, color: input.color ?? calendar.color })
       .where(eq(calendars.id, calendar.id));
-    await saveAudience(tx, calendar.id, rows);
+    if (rows) await saveAudience(tx, calendar.id, rows);
     // A subscribed calendar's name, color and audience are HQ's own; HQ never
     // writes to it in Google.
-    if (calendar.subscribedGoogleId) {
-      return { id: calendar.id, name: input.name };
-    }
+    if (calendar.subscribedGoogleId) return { id: calendar.id, name: newName };
     // A calendar made in Google follows even while HQ isn't keeping Google
     // in step, so a private calendar never stays public there.
     if (await googleDeleteNeeded(tx, calendar)) {
-      if (input.name !== calendar.name) {
+      if (newName !== calendar.name) {
         await queueCalendarRename(tx, calendar.id);
       }
-      if ((was === "everyone") !== (rows.length === 0)) {
+      if (rows && (was === "everyone") !== (rows.length === 0)) {
         await queueCalendarSharing(tx, calendar.id);
       }
     }
-    return { id: calendar.id, name: input.name };
+    return { id: calendar.id, name: newName };
   },
   audit: audit("Changed a calendar"),
 });
@@ -565,10 +573,18 @@ const editor = z
   })
   .refine((e) => Object.values(e).filter(Boolean).length === 1);
 
+/** Editors by who they are, each once. */
+const byEditor = (list: z.output<typeof editor>[]) =>
+  new Map(
+    list.map((e) => [e.roleId ?? e.positionId ?? e.groupId ?? e.memberId!, e]),
+  );
+
 /**
  * Who can create, change, cancel and delete a calendar's events, and choose
  * its editors, like sharing a Google calendar: positions, groups, roles and
- * single members. Replaces its editors. Only its editors and whoever has Edit
+ * single members. Replaces its editors, or with `seen`, the ones the page
+ * showed, only adds and removes what differs from those: someone removed since
+ * isn't put back. Only its editors and whoever has Edit
  * all calendars may change them, and a subscribed calendar has none, since
  * its events come from Google.
  */
@@ -577,6 +593,7 @@ export const setCalendarEditors = defineAction({
   input: z.object({
     calendarId: z.uuid(),
     editors: z.array(editor).max(200),
+    seen: z.array(editor).max(200).optional(),
   }),
   // Edit access to the calendar, checked in `run`.
   permission: "any-member",
@@ -601,11 +618,35 @@ export const setCalendarEditors = defineAction({
         "Its events come from Google, so nobody edits them in HQ.",
       );
     }
-    const rows = [
-      ...new Map(
-        input.editors.map((e) => [JSON.stringify(e), e] as const),
-      ).values(),
-    ];
+    const chosenRows = byEditor(input.editors);
+    if (input.seen) {
+      const seen = byEditor(input.seen);
+      const current = byEditor(
+        (
+          await tx
+            .select({
+              roleId: calendarEditors.roleId,
+              positionId: calendarEditors.positionId,
+              groupId: calendarEditors.groupId,
+              memberId: calendarEditors.memberId,
+            })
+            .from(calendarEditors)
+            .where(eq(calendarEditors.calendarId, calendar.id))
+        ).map((r) => ({
+          roleId: r.roleId ?? undefined,
+          positionId: r.positionId ?? undefined,
+          groupId: r.groupId ?? undefined,
+          memberId: r.memberId ?? undefined,
+        })),
+      );
+      for (const key of seen.keys()) {
+        if (chosenRows.has(key)) chosenRows.delete(key);
+        else current.delete(key);
+      }
+      // What's left was picked on this page.
+      for (const [key, row] of current) chosenRows.set(key, row);
+    }
+    const rows = [...chosenRows.values()];
     const ids = (key: "roleId" | "positionId" | "groupId" | "memberId") =>
       rows.flatMap((r) => r[key] ?? []);
     const [roleIds, positionIds, groupIds, memberIds] = [

@@ -56,6 +56,36 @@ const WHO: { value: Kind; label: string }[] = [
   { value: "custom", label: "Something else…" },
 ];
 
+/** The same people, in whatever order they were picked. */
+function sameAudience(a: AnnouncementAudience, b: AnnouncementAudience) {
+  const words = (audience: AnnouncementAudience) =>
+    JSON.stringify(
+      Object.entries(audience)
+        .map(([key, v]) => [key, Array.isArray(v) ? [...v].sort() : v])
+        .sort(([x], [y]) => String(x).localeCompare(String(y))),
+    );
+  return words(a) === words(b);
+}
+
+type Saved = {
+  name: string;
+  color: RequirementColor;
+  audience: AnnouncementAudience;
+};
+const sameCalendar = (a: Saved, b: Saved | null) =>
+  b !== null &&
+  a.name === b.name &&
+  a.color === b.color &&
+  sameAudience(a.audience, b.audience);
+
+/** Everything picked under "Something else…", of any kind. */
+const everyoneIn = (a: Extract<AnnouncementAudience, { kind: "custom" }>) => [
+  ...a.accountTypeIds,
+  ...a.groupIds,
+  ...a.positionIds,
+  ...a.memberIds,
+];
+
 /** "A, B and C", or "A, B, C and 2 more" past three. */
 function listed(names: string[]) {
   if (names.length > 3) {
@@ -113,15 +143,13 @@ export function CalendarForm({
         : [],
   );
   const [chosen, setChosen] = useState<string[]>(
-    start?.kind === "custom"
-      ? [
-          ...start.accountTypeIds,
-          ...start.groupIds,
-          ...start.positionIds,
-          ...start.memberIds,
-        ]
-      : [],
+    start?.kind === "custom" ? everyoneIn(start) : [],
   );
+  // What the form last had saved. Only what differs from it is sent, so a page
+  // that's out of date can't undo someone else's change to the rest.
+  const [base, setBase] = useState(calendar);
+  /** The calendar as the page last had it from HQ. */
+  const [latest, setLatest] = useState(calendar);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [change, setChange] = useState<Change | null>(null);
@@ -152,6 +180,21 @@ export function CalendarForm({
       };
     }
     return { kind };
+  }
+
+  // A save brings back the calendar as it now is. What nobody touched here
+  // shows someone else's change; what's being typed stays.
+  if (calendar && base && !sameCalendar(calendar, latest)) {
+    setLatest(calendar);
+    setBase(calendar);
+    if (name.trim() === base.name) setName(calendar.name);
+    if (color === base.color) setColor(calendar.color);
+    if (sameAudience(audience(), base.audience)) {
+      const now = calendar.audience;
+      setKind(now.kind);
+      if (now.kind === "account-types") setTypeIds(now.accountTypeIds);
+      if (now.kind === "custom") setChosen(everyoneIn(now));
+    }
   }
 
   const covers = (ids: string[]) => {
@@ -205,9 +248,16 @@ export function CalendarForm({
     setSaving(true);
     try {
       const fields = { name: name.trim(), color, audience: audience() };
+      const changes = {
+        ...(fields.name !== base?.name && { name: fields.name }),
+        ...(color !== base?.color && { color }),
+        ...(!(base && sameAudience(fields.audience, base.audience)) && {
+          audience: fields.audience,
+        }),
+      };
       const result = await within15s(
-        !create
-          ? changeCalendar({ calendarId: id, ...fields })
+        base
+          ? changeCalendar({ calendarId: id, ...changes })
           : subscribed?.add
             ? subscribe({
                 id,
@@ -226,6 +276,7 @@ export function CalendarForm({
           );
           router.push(LIST);
         } else {
+          setBase((b) => b && { ...b, ...changes });
           toast.success("Saved.");
         }
       } else if (result.error === "invalid-input") {
@@ -253,7 +304,8 @@ export function CalendarForm({
       return;
     }
     if (found.audience) return;
-    if (create) return void save();
+    // Only a change to who can see it is asked about.
+    if (!base || sameAudience(audience(), base.audience)) return void save();
     setSaving(true);
     try {
       const said = await within15s(
