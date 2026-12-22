@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import {
@@ -7,6 +8,8 @@ import {
   seedAnnouncement,
   toAccountTypes,
 } from "./announcements-helpers";
+import { officer } from "./closing-helpers";
+import { makeAccountType, makeMany } from "./roster-helpers";
 import { SEEDED, needsDatabase, shot } from "./shell-helpers";
 import { makeOfficer, searchBox, seedMany, tag } from "./shared-files-helpers";
 
@@ -256,6 +259,66 @@ test("Confirm tabbing through the new event form on a phone and a tablet never l
     failures.push(...(await thereAndBack(page, where, 10)));
   }
   await shot(page, testInfo, "focus-new-event");
+  expect(failures, failures.join("\n")).toEqual([]);
+});
+
+/** A saved members report that lists only the members whose name holds `search`. */
+async function membersReport(by: { id: string }, search: string) {
+  const actions: Record<string, unknown> = await import(
+    /* @vite-ignore */ "../../server/actions/reports.ts"
+  );
+  const saveReport = actions.saveReport as (
+    ...args: unknown[]
+  ) => Promise<{ ok: boolean; data: { id: string } }>;
+  const before = process.env.APP_SWITCHES;
+  process.env.APP_SWITCHES = "on";
+  try {
+    const saved = await saveReport(
+      getDb(),
+      { memberId: by.id },
+      {
+        name: `Keys ${search}`,
+        subject: "members",
+        term: "current",
+        columns: ["name", "email"],
+        filters: {
+          rows: [{ column: "name", condition: "contains", value: search }],
+        },
+        view: "table",
+        shared: false,
+      },
+    );
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+    return saved.data.id;
+  } finally {
+    if (before === undefined) delete process.env.APP_SWITCHES;
+    else process.env.APP_SWITCHES = before;
+  }
+}
+
+test("Confirm tabbing through a long report on a phone never leaves the focused control behind the app bar or the report's sticky rows", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  test.slow();
+  const mark = tag();
+  const viewer = await officer(`Keys${mark}`, "view-reports");
+  const type = await makeAccountType(`Keys type ${mark}`);
+  const listed = `Row${mark}`;
+  await makeMany(listed, 30, type.id);
+  const report = await membersReport(viewer, listed);
+  await signIn(context, viewer.email);
+
+  await page.setViewportSize(PHONE);
+  await page.goto(`/reports/${report}`);
+  await expect(
+    page.getByRole("main").getByRole("link", { name: new RegExp(listed) }),
+  ).toHaveCount(30);
+  expect(await scrolls(page), "the report is long").toBeGreaterThan(500);
+  const where = `A members report at ${PHONE.width}x${PHONE.height}`;
+  const failures = await thereAndBack(page, where, 30);
+  await shot(page, testInfo, "focus-report");
   expect(failures, failures.join("\n")).toEqual([]);
 });
 
