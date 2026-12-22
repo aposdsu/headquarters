@@ -1,0 +1,141 @@
+"use client";
+
+import { useInsertionEffect, useRef, type RefObject } from "react";
+
+// Radix returns focus to a dialog's trigger. HQ opens most dialogs from state
+// instead, so there is no trigger to go back to. This notes what had focus as
+// a dialog opens and goes back there as it closes.
+
+const DIALOG = "[role=dialog]";
+
+/** What opened each dialog that has closed, for one opened from inside it. */
+const openedFrom = new WeakMap<Element, HTMLElement[]>();
+
+// A menu or a list of choices can be gone before the dialog its choice opens is
+// there, so what had focus is followed as it moves.
+let last: { target: Element; opener: Element | null } | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "focusin",
+    ({ target }) => {
+      if (target instanceof Element) last = { target, opener: button(target) };
+    },
+    true,
+  );
+}
+
+const controls = (id: string) =>
+  document.querySelector(`[aria-controls="${CSS.escape(id)}"]`);
+
+/** The element itself, or for one in a menu or list, the button that opened it. */
+function button(element: Element): Element | null {
+  const menu = element.closest("[role=menu], [role=listbox]");
+  if (!menu) return element;
+  const labelledBy = menu.getAttribute("aria-labelledby");
+  return (
+    (labelledBy && document.getElementById(labelledBy)) || controls(menu.id)
+  );
+}
+
+/** What has focus, then the triggers of the popovers and sheets it's in. */
+function openersNow(): HTMLElement[] {
+  const openers: HTMLElement[] = [];
+  const active = document.activeElement;
+  let at: Element | null = null;
+  if (active && active !== document.body) at = button(active);
+  else if (last && !last.target.isConnected) at = last.opener;
+  while (at instanceof HTMLElement) {
+    openers.push(at);
+    const id: string | undefined = at.closest(DIALOG)?.id;
+    const trigger: Element | null = id ? controls(id) : null;
+    at = trigger && button(trigger);
+  }
+  return openers;
+}
+
+function focusOn(element: HTMLElement | null | undefined): boolean {
+  // Without a scroll: someone using a mouse stays where they were.
+  element?.focus({ preventScroll: true });
+  return !!element && document.activeElement === element;
+}
+
+function focusFirstOf(openers: HTMLElement[]): boolean {
+  return openers.some((opener) => {
+    if (opener.isConnected) {
+      if (!focusOn(opener)) return false;
+      moveOnIfRemoved(opener, openers);
+      return true;
+    }
+    const closed = opener.closest(DIALOG);
+    const before = closed && openedFrom.get(closed);
+    return !!before && focusFirstOf(before);
+  });
+}
+
+const nothingFocused = () =>
+  !document.activeElement || document.activeElement === document.body;
+
+/** The dialog still open, or the page's title. */
+function focusPage() {
+  const open = document.querySelectorAll<HTMLElement>(
+    `${DIALOG}[data-state=open]`,
+  );
+  if (open.length > 0) focusOn(open[open.length - 1]);
+  else focusOn(document.querySelector<HTMLElement>("h1"));
+}
+
+/**
+ * A deleted row often goes a moment after its dialog closes, taking the button
+ * and the focus with it. Watches until the member moves on by themselves.
+ */
+function moveOnIfRemoved(opener: HTMLElement, openers: HTMLElement[]) {
+  const stop = () => {
+    removed.disconnect();
+    document.removeEventListener("focusin", stop);
+    document.removeEventListener("pointerdown", stop);
+  };
+  const removed = new MutationObserver(() => {
+    if (opener.isConnected) return;
+    stop();
+    if (!nothingFocused()) return;
+    if (!focusFirstOf(openers.filter((o) => o !== opener))) focusPage();
+  });
+  removed.observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("focusin", stop);
+  document.addEventListener("pointerdown", stop);
+}
+
+/**
+ * Returns focus to what opened a dialog when it closes. Render `noteOpener`
+ * inside the dialog's content and pass `onCloseAutoFocus` to it. A handler of
+ * the dialog's own that prevents the default keeps focus where it put it.
+ */
+export function useReturnFocus(own?: (event: Event) => void) {
+  const openers = useRef<HTMLElement[]>([]);
+  return {
+    noteOpener: <NoteOpener openersRef={openers} />,
+    onCloseAutoFocus: (event: Event) => {
+      if (event.target instanceof Element) {
+        openedFrom.set(event.target, openers.current);
+      }
+      own?.(event);
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      // Another dialog opened as this one closed, or focus was moved on purpose.
+      if (!nothingFocused()) return;
+      if (focusFirstOf(openers.current)) return;
+      // Nothing was focused before a dialog that opened by itself.
+      if (openers.current.length > 0 || document.querySelector(DIALOG)) {
+        focusPage();
+      }
+    },
+  };
+}
+
+function NoteOpener({ openersRef }: { openersRef: RefObject<HTMLElement[]> }) {
+  // Before a field with autoFocus takes focus, which later effects are too late for.
+  useInsertionEffect(() => {
+    openersRef.current = openersNow();
+  }, [openersRef]);
+  return null;
+}

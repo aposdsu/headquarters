@@ -8,14 +8,15 @@ import { cn } from "@/lib/utils";
 
 const VARIANT = {
   primary:
-    "border border-button-primary-border bg-button-primary font-medium text-white hover:bg-button-primary-hover",
+    "border border-button-primary-border bg-button-primary font-medium text-white hover:bg-button-primary-hover disabled:hover:bg-button-primary",
   default:
-    "border border-border-default bg-button-default font-medium text-button-default-fg hover:bg-control-hover [&_svg]:text-fg-muted",
+    "border border-border-default bg-button-default font-medium text-button-default-fg hover:bg-control-hover disabled:hover:bg-button-default [&_svg]:text-fg-muted",
   danger:
-    "border border-button-primary-border bg-button-danger font-medium text-white hover:bg-button-danger-hover",
+    "border border-button-primary-border bg-button-danger font-medium text-white hover:bg-button-danger-hover disabled:hover:bg-button-danger",
   "danger-outline":
-    "border border-border-default bg-button-default font-medium text-danger-fg hover:bg-control-hover",
-  invisible: "font-medium text-fg-default hover:bg-control-hover",
+    "border border-border-default bg-button-default font-medium text-danger-fg hover:bg-control-hover disabled:hover:bg-button-default",
+  invisible:
+    "font-medium text-fg-default hover:bg-control-hover disabled:hover:bg-transparent",
 };
 
 const SIZE = {
@@ -40,7 +41,7 @@ export function buttonClass(
 ) {
   return cn(
     // The ::before grows the tap area to 44px without changing the look.
-    "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-md whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[unset] [&_svg]:size-4 [&_svg]:shrink-0",
+    "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-md whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
     "before:absolute before:top-1/2 before:left-1/2 before:size-full before:min-h-11 before:min-w-11 before:-translate-1/2 lg:before:hidden pointer-coarse:before:block",
     VARIANT[variant],
     SIZE[size],

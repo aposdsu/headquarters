@@ -33,6 +33,7 @@ import { RICH_TEXT } from "@/components/rich-text-style";
 import { stepsFrom } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved } from "@/lib/utils";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
@@ -2120,6 +2121,7 @@ function SubscribedPopover({
   phone: boolean;
   onClose: () => void;
 }) {
+  const { noteOpener, onCloseAutoFocus } = useReturnFocus();
   const body = (
     <>
       <div className={cn(SMALL, "mt-2 flex flex-col text-fg-muted")}>
@@ -2171,8 +2173,10 @@ function SubscribedPopover({
           <Dialog.Overlay className="fixed inset-0 z-50 bg-backdrop" />
           <Dialog.Content
             aria-describedby={undefined}
+            onCloseAutoFocus={onCloseAutoFocus}
             className="fixed inset-x-0 bottom-0 z-50 flex max-h-[90vh] flex-col overflow-y-auto rounded-t-lg border-t border-border-default bg-canvas p-4 shadow-overlay"
           >
+            {noteOpener}
             <div className="flex items-start gap-2">
               {dot}
               <Dialog.Title className={cn(SECTION_TITLE, "min-w-0 flex-1")}>
