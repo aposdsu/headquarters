@@ -34,7 +34,7 @@ it("knows a size in px from one in rem", () => {
   ).toHaveLength(6);
   expect(
     found(
-      "text-[0.8125rem] leading-4.5 text-[0px] min-[30rem]:block min-w-[200px] fontSize: size fontSize="0.75rem" (min-width: 48rem)",
+      'text-[0.8125rem] leading-4.5 text-[0px] min-[30rem]:block min-w-[200px] fontSize: size fontSize="0.75rem" (min-width: 48rem)',
       IN_CODE,
     ),
   ).toEqual([]);
