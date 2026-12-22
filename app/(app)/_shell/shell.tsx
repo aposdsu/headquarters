@@ -56,7 +56,7 @@ import {
 import { ReportBugProvider, useReportBug } from "./report-bug";
 import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
-import { useClearOfColumn } from "./use-clear-of-column";
+import { useFocusInSight } from "./use-focus-in-sight";
 
 // The signed-in app shell: an app bar and a
 // bottom tab bar on phones, the app bar and a left rail on tablets, and the
@@ -70,7 +70,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(shell.collapsed);
-  useClearOfColumn();
+  useFocusInSight();
   const toggle = () => {
     const next = !collapsed;
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
