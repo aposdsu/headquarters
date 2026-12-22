@@ -109,13 +109,14 @@ export async function shownKinds(
     ]);
   const featureOn = {
     events: eventsOn,
-    minutes: minutesOn,
+    minutes: minutesOn && eventsOn,
     requirements: requirementsOn,
     "subscribed-calendars": subscribedOn,
     dues: duesOn,
   };
   const runs = eventsOn ? await organisesOrChairs(db, access) : null;
-  const linkedMinutes = minutesOn && (await hasLinkedMinutes(db, access));
+  const linkedMinutes =
+    featureOn.minutes && (await hasLinkedMinutes(db, access));
   // Closes wait for approval only while the chapter asks for a second one.
   const approving = (await getChapterSettings(db)).closeNeedsApproval;
   return SETTING_KINDS.filter((k) => {

@@ -5,11 +5,12 @@ import { eventMinutes, members } from "./db/schema.ts";
 import {
   canLinkMinutes,
   hearsOfMinutes,
-  MINUTES_FEATURE,
+  hasMinutesOn,
+  MINUTES_FEATURES,
   tellOfMinutes,
 } from "./event-minutes.ts";
 import { getEvent, type EventDetail } from "./events.ts";
-import { inUse, isOn } from "./features/check.ts";
+import { isOnForAnyone } from "./features/check.ts";
 import { queuedWorkIn } from "./jobs/outbox.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { loadAccess } from "./permissions/check.ts";
@@ -23,7 +24,9 @@ type Linked = typeof eventMinutes.$inferSelect;
 
 /** Every event's minutes, for the daily check; none while the feature is off. */
 export async function minutesToCheck(db: Database): Promise<LinkToCheck[]> {
-  if (!(await inUse(db, MINUTES_FEATURE))) return [];
+  for (const feature of MINUTES_FEATURES) {
+    if (!(await isOnForAnyone(db, feature))) return [];
+  }
   const linked = await db
     .select()
     .from(eventMinutes)
@@ -141,10 +144,7 @@ async function whoFixesIt(
   );
   if (linkerId && inChapter.has(linkerId)) {
     const access = await loadAccess(tx, linkerId);
-    if (
-      canLinkMinutes(access, event) &&
-      (await isOn(tx, MINUTES_FEATURE, access))
-    ) {
+    if (canLinkMinutes(access, event) && (await hasMinutesOn(tx, access))) {
       return [linkerId];
     }
   }

@@ -72,6 +72,7 @@ function Box({
   const id = useId();
   return (
     <section
+      data-minutes-box
       aria-labelledby={id}
       className={cn(
         "overflow-hidden rounded-md border border-border-default bg-canvas",
@@ -256,6 +257,7 @@ function UnlinkDialog({
   eventId: string;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<"failed" | "cant" | null>(null);
   const cant = problem === "cant";
@@ -268,6 +270,11 @@ function UnlinkDialog({
       if (result.ok) {
         toast.success("Minutes unlinked.");
         onClose();
+      } else if (result.error === "not-found") {
+        // Someone else unlinked them, or the event is out of reach now: the
+        // page as it is says which.
+        onClose();
+        router.refresh();
       } else {
         setProblem(result.error === "forbidden" ? "cant" : "failed");
       }
@@ -370,6 +377,16 @@ async function checkMinutes(
   return (await response.json()) as ActionResult<MinutesCheck>;
 }
 
+/** Scrolls to the box, whichever of the page's two is showing, clear of the toast. */
+function showMinutes() {
+  // After the dialog is gone, so the page is what scrolls.
+  setTimeout(() => {
+    [...document.querySelectorAll("[data-minutes-box]")]
+      .find((box) => box.getClientRects().length > 0)
+      ?.scrollIntoView({ block: "center" });
+  }, 0);
+}
+
 const PROBLEMS: Record<string, [string, string]> = {
   "not-a-doc": [
     "Minutes have to be a Google Doc.",
@@ -426,6 +443,7 @@ export function LinkMinutesDialog({
           `${changed ? "Minutes changed." : "Minutes linked."}${told(notified)}`,
         );
         onClose();
+        showMinutes();
       } else if (saved.error === "invalid-input") {
         await field.again();
       } else {

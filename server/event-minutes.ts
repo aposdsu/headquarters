@@ -28,6 +28,8 @@ import { driveFileId } from "./shared-files/drive.ts";
 // see the event see its minutes or hear about them.
 
 export const MINUTES_FEATURE = "minutes";
+/** Minutes are on the event's page, so they need events on too. */
+export const MINUTES_FEATURES = ["events", MINUTES_FEATURE] as const;
 const GOOGLE_DOC = "application/vnd.google-apps.document";
 
 export type EventMinutes = {
@@ -41,13 +43,24 @@ export type EventMinutes = {
   unavailable: boolean;
 };
 
+/** Whether the member has event pages and minutes switched on. */
+export async function hasMinutesOn(
+  db: Database,
+  access: Access,
+): Promise<boolean> {
+  for (const feature of MINUTES_FEATURES) {
+    if (!(await isOn(db, feature, access))) return false;
+  }
+  return true;
+}
+
 /** The event's minutes, or null when there are none or the member can't see the event. */
 export async function getEventMinutes(
   db: Database,
   access: Access,
   eventId: string,
 ): Promise<EventMinutes | null> {
-  if (!(await isOn(db, MINUTES_FEATURE, access))) return null;
+  if (!(await hasMinutesOn(db, access))) return null;
   const event = await getEvent(db, eventId);
   if (!event || !canSeeEvent(access, event)) return null;
   const [row] = await db
@@ -80,7 +93,7 @@ export function canLinkMinutes(access: Access, event: EventDetail): boolean {
   );
 }
 
-/** The members in the chapter who can see the event and have minutes switched on. */
+/** The members in the chapter who can see the event and have events and minutes switched on. */
 export async function whoHearsOfMinutes(
   db: Database,
   event: EventDetail,
@@ -91,8 +104,11 @@ export async function whoHearsOfMinutes(
       .from(members)
       .where(isNull(members.removedAt))
   ).map((m) => m.id);
+  const states = await Promise.all(
+    MINUTES_FEATURES.map((feature) => switchState(db, feature)),
+  );
   const everyoneHasIt =
-    forcedSwitches() ?? (await switchState(db, MINUTES_FEATURE)) === "everyone";
+    forcedSwitches() ?? states.every((state) => state === "everyone");
   if (
     everyoneHasIt &&
     event.whoCanSee === "everyone" &&
@@ -110,16 +126,14 @@ export async function whoHearsOfMinutes(
   return told;
 }
 
-/** Whether a member still in the chapter can see the event and has minutes switched on. */
+/** Whether a member still in the chapter can see the event and has events and minutes switched on. */
 export async function hearsOfMinutes(
   db: Database,
   event: EventDetail,
   memberId: string,
 ): Promise<boolean> {
   const access = await loadAccess(db, memberId);
-  return (
-    canSeeEvent(access, event) && (await isOn(db, MINUTES_FEATURE, access))
-  );
+  return canSeeEvent(access, event) && (await hasMinutesOn(db, access));
 }
 
 /** Tells everyone who can see the event, once for each `stamp`. Answers how many. */

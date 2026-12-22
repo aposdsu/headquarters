@@ -6,6 +6,7 @@ import { eventMinutes, events } from "../db/schema.ts";
 import {
   canLinkMinutes,
   checkMinutesDoc,
+  hasMinutesOn,
   MINUTES_FEATURE,
   tellOfMinutes,
   whoHearsOfMinutes,
@@ -57,7 +58,13 @@ async function eventToLink(
 ): Promise<EventDetail> {
   const event = await getEvent(db, eventId);
   const access = await loadAccess(db, actor.memberId);
-  if (!event || !canSeeEvent(access, event)) throw new NotFound("That event");
+  if (
+    !event ||
+    !canSeeEvent(access, event) ||
+    !(await hasMinutesOn(db, access))
+  ) {
+    throw new NotFound("That event");
+  }
   if (!canLinkMinutes(access, event)) throw new Forbidden();
   return event;
 }
@@ -160,10 +167,10 @@ export const linkMinutes = defineAction({
   permission: "any-member",
   feature: MINUTES_FEATURE,
   run: async ({ tx, actor, input }) => {
-    const event = await eventToLink(tx, actor, input.eventId);
+    const { id: eventId } = await eventToLink(tx, actor, input.eventId);
     // The check reads the link and Google while the transaction is open, but
     // before anything is locked, and a read is capped at a few seconds.
-    const checked = await checkMinutesDoc(tx, actor.memberId, event.id, input, {
+    const checked = await checkMinutesDoc(tx, actor.memberId, eventId, input, {
       countRead: false,
     });
     if (checked.status !== "passed") {
@@ -174,8 +181,11 @@ export const linkMinutes = defineAction({
     await tx
       .select({ id: events.id })
       .from(events)
-      .where(eq(events.id, event.id))
+      .where(eq(events.id, eventId))
       .for("update");
+    // Read again: who can see it, or who may link, may have changed while
+    // Google was asked.
+    const event = await eventToLink(tx, actor, eventId);
     const before = await linkedTo(tx, event.id);
     if (before?.driveFileId === doc.driveFileId) {
       throw new InvalidInput("url", REFUSALS["already-linked"]);

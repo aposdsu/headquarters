@@ -4,7 +4,7 @@ import type { Database } from "../db/index.ts";
 import { members, sharedFiles } from "../db/schema.ts";
 import type { ErrorClient } from "../errors.ts";
 import { minutesToCheck } from "../event-minutes-daily.ts";
-import { inUse, isOn } from "../features/check.ts";
+import { isOn, isOnForAnyone } from "../features/check.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 import { deliverSoon, queuedWorkIn } from "../jobs/outbox.ts";
 import { recheckLinkedFile, type LinkRecheck } from "../links/check.ts";
@@ -40,7 +40,7 @@ type Checked = Pick<
 
 /** Every shared file; none while the feature is off. On for some people only still counts. */
 async function sharedFilesToCheck(db: Database): Promise<LinkToCheck[]> {
-  if (!(await inUse(db, FEATURE))) return [];
+  if (!(await isOnForAnyone(db, FEATURE))) return [];
   const files = await db
     .select({
       id: sharedFiles.id,
