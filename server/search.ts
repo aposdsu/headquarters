@@ -11,6 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { listAnnouncements } from "./announcements.ts";
+import { findBlogPosts } from "./blog/read.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
@@ -67,10 +68,11 @@ export const SEARCH_TYPES = [
   "events",
   "pages",
   "announcements",
+  "blog-posts",
 ] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number];
 
-/** What Search looks in to start: announcements only when asked. */
+/** What Search looks in to start: announcements and blog posts only when asked. */
 export const DEFAULT_TYPES: readonly SearchType[] = [
   "members",
   "groups",
@@ -144,6 +146,8 @@ export async function search(
       (await isOn(db, "announcements", access))
         ? findAnnouncements(db, access, text)
         : [],
+    "blog-posts": async () =>
+      (await isOn(db, "blog", access)) ? findPosts(db, access, text) : [],
   };
   return Promise.all(
     SEARCH_TYPES.filter((t) => types.includes(t)).map(async (type) => {
@@ -219,6 +223,28 @@ async function findAnnouncements(
       date: postedAt,
     };
   });
+}
+
+/** The blog posts this member may read whose title, words or author matches. */
+async function findPosts(
+  db: Database,
+  access: Access,
+  text: string,
+): Promise<Found[]> {
+  const [{ timeZone }, found] = await Promise.all([
+    getChapterSettings(db),
+    findBlogPosts(db, access, text),
+  ]);
+  return found.map((p) => ({
+    key: `blog-post:${p.id}`,
+    // Placeholder copy, not yet worded by the designer.
+    label: p.title || "Untitled post",
+    href: `/blog/${p.id}`,
+    detail: `${p.author} · ${formatChapterTime(p.date, timeZone, "MMM d")}`,
+    icon: "newspaper",
+    words: [p.title, p.author],
+    date: p.date,
+  }));
 }
 
 /** Matches the text anywhere, with Postgres's wildcards taken literally. */
@@ -575,6 +601,7 @@ const SETTINGS_PAGES: readonly ExtraPage[] = [
 /** Everyday words a page also answers to, by address. */
 const ALSO: Readonly<Record<string, readonly string[]>> = {
   "/owe": ["dues", "pay"],
+  "/blog": ["posts", "news", "recap", "stories"],
   "/tasks": ["tasks", "tasks and requirements"],
   "/requirements": ["tasks"],
   "/members/invitations": ["members and invitations", "invitations", "invite"],

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -32,8 +33,7 @@ import {
 // notifications" that applies them. "Kind" is a checkbox each with its count
 // ("Events and sign-ups · 3"), "Only" has "Needs something from me" and
 // "Important, banners and pop-ups", and "From" and "To" are Date pickers. The
-// Blog checkbox only shows while the blog is on and there's no blog switch
-// yet, so its presence isn't tested.
+// Blog checkbox only shows while the blog is on.
 
 needsDatabase();
 
@@ -154,6 +154,7 @@ test("Confirm pressing Filter offers Kind with a count for each kind, Only with 
     await expect(kindBox(page, kind)).toHaveAccessibleName(count);
   for (const kind of ["Attendance and credit", "Members and access", "System"])
     await expect(kindBox(page, kind)).toBeVisible();
+  await expect(kindBox(page, "Blog")).toHaveCount(switchOn("blog") ? 1 : 0);
   await expect(
     page.getByRole("checkbox", { name: /^Needs something from me/ }),
   ).toBeVisible();

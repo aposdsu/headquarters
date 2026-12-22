@@ -17,28 +17,73 @@ import {
   zoomAround,
   ZOOM_STEP,
   type Crop,
+  type Frame,
 } from "@/lib/photo-crop";
 import { cn } from "@/lib/utils";
 
-// "Crop your photo": the chosen photo under a circle the member drags and
-// zooms until it frames them. What's inside the circle is what gets saved.
+// Cropping a chosen photo: it sits under a frame the member drags and zooms
+// it in, and what's inside the frame is what gets saved. The frame is a circle
+// for a profile photo and 16:9 for a blog post's cover.
 
 const INSET = 24;
 const ARROW_PIXELS = 8;
 
-export type CropPhotoProps = {
+const SHAPES = {
+  circle: {
+    title: "Crop your photo",
+    save: "Save photo",
+    another: "Choose another photo",
+    stage: "Your photo in the crop circle",
+    hint: "Drag to move your photo and zoom until you fit the circle. Members see what's inside it.",
+    stageClass: "aspect-square",
+    frameClass: "rounded-full",
+    frame: (inner: number): Frame => inner,
+  },
+  cover: {
+    title: "Crop the cover",
+    save: "Save cover",
+    another: "Choose another image",
+    // Placeholder copy, not yet worded by the designer.
+    stage: "The cover in the crop frame",
+    hint: "Drag to move the image and zoom until the frame holds what you want. Readers see what's inside it.",
+    stageClass: "aspect-[4/3]",
+    frameClass: "",
+    frame: (inner: number): Frame => ({
+      width: inner,
+      height: (inner * 9) / 16,
+    }),
+  },
+};
+
+export type CropPhotoProps<F extends Frame = number> = {
   open: boolean;
   /** The decoded photo and a link to show it, or null when there's none to crop. */
   photo: { bitmap: ImageBitmap; url: string } | null;
   /** Why the photo can't be used or saved, shown above the stage. */
   problem: string | null;
   saving: boolean;
-  onSave: (crop: Crop, circle: number) => void;
+  onSave: (crop: Crop, frame: F) => void;
   onChooseAnother: () => void;
   onClose: () => void;
 };
 
 export function CropPhoto(props: CropPhotoProps) {
+  return (
+    <CropDialog
+      {...props}
+      shape="circle"
+      onSave={(crop, frame) => props.onSave(crop, frame as number)}
+    />
+  );
+}
+
+export function CropCover(props: CropPhotoProps<Frame>) {
+  return <CropDialog {...props} shape="cover" />;
+}
+
+type CropDialogProps = CropPhotoProps<Frame> & { shape: keyof typeof SHAPES };
+
+function CropDialog(props: CropDialogProps) {
   return (
     <Dialog
       open={props.open}
@@ -55,7 +100,9 @@ function Cropper({
   saving,
   onSave,
   onChooseAnother,
-}: CropPhotoProps) {
+  shape,
+}: CropDialogProps) {
+  const words = SHAPES[shape];
   const size = photo
     ? { width: photo.bitmap.width, height: photo.bitmap.height }
     : { width: 1, height: 1 };
@@ -66,7 +113,8 @@ function Cropper({
   const [crop, setCrop] = useState<Crop>(() => startCrop(size));
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<number | null>(null);
-  const d = Math.max(side - INSET * 2, 1);
+  const inner = Math.max(side - INSET * 2, 1);
+  const d = words.frame(inner);
 
   useEffect(() => {
     if (!stage) return;
@@ -76,10 +124,10 @@ function Cropper({
     observer.observe(stage);
     return () => observer.disconnect();
   }, [stage]);
-  // The circle's size changes with the stage, which can leave a crop too far out.
+  // The frame's size changes with the stage, which can leave a crop too far out.
   const shown = clampCrop(crop, size, d);
 
-  /** A point in the stage as screen pixels from the circle's centre. */
+  /** A point in the stage as screen pixels from the frame's centre. */
   const fromCentre = (clientX: number, clientY: number) => {
     const box = stage!.getBoundingClientRect();
     return [
@@ -91,6 +139,8 @@ function Cropper({
     setCrop((c) => zoomAround(clampCrop(c, size, d), zoom, px, py, size, d));
 
   const scale = scaleOf(shown, size, d);
+  // Square for a circle, 4:3 for a cover.
+  const stageHeight = shape === "circle" ? side : (side * 3) / 4;
   useEffect(() => {
     // Not a React prop: those are passive, and the page mustn't scroll.
     if (!stage) return;
@@ -111,8 +161,8 @@ function Cropper({
     };
     stage.addEventListener("wheel", onWheel, { passive: false });
     return () => stage.removeEventListener("wheel", onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- size and fromCentre follow the photo and stage
-  }, [stage, d]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- size, d and fromCentre follow the photo and stage
+  }, [stage, inner]);
 
   const spread = () => {
     const [a, b] = [...pointers.current.values()];
@@ -121,7 +171,7 @@ function Cropper({
 
   return (
     <DialogContent
-      title="Crop your photo"
+      title={words.title}
       footer={
         <>
           <DialogClose asChild>
@@ -133,7 +183,7 @@ function Cropper({
             disabled={saving}
             onClick={onChooseAnother}
           >
-            Choose another photo
+            {words.another}
           </Button>
           <Button
             variant="primary"
@@ -141,7 +191,7 @@ function Cropper({
             disabled={!photo}
             onClick={() => onSave(shown, d)}
           >
-            {saving ? "Saving…" : "Save photo"}
+            {saving ? "Saving…" : words.save}
           </Button>
         </>
       }
@@ -157,10 +207,13 @@ function Cropper({
             ref={setStage}
             role="img"
             tabIndex={0}
-            aria-label="Your photo in the crop circle"
+            aria-label={words.stage}
             aria-describedby="crop-hint"
             data-testid="crop-stage"
-            className="relative aspect-square w-full touch-none overflow-hidden rounded-md bg-canvas-dark outline-offset-2 select-none"
+            className={cn(
+              "relative w-full touch-none overflow-hidden rounded-md bg-canvas-dark outline-offset-2 select-none",
+              words.stageClass,
+            )}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -229,15 +282,22 @@ function Cropper({
                   width: size.width * scale,
                   height: size.height * scale,
                   left: side / 2 - shown.cx * scale,
-                  top: side / 2 - shown.cy * scale,
+                  top: stageHeight / 2 - shown.cy * scale,
                 }}
               />
             )}
             <div
               aria-hidden
               data-testid="crop-circle"
-              className="pointer-events-none absolute rounded-full border-2 border-white shadow-[0_0_0_9999px_rgba(1,4,9,0.6)]"
-              style={{ inset: INSET }}
+              className={cn(
+                "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 border-2 border-white shadow-[0_0_0_9999px_rgba(1,4,9,0.6)]",
+                words.frameClass,
+              )}
+              style={
+                typeof d === "number"
+                  ? { width: d, height: d }
+                  : { width: d.width, height: d.height }
+              }
             />
           </div>
           <div className="mt-3 flex items-center gap-1">
@@ -270,8 +330,7 @@ function Cropper({
             </Button>
           </div>
           <p id="crop-hint" className={cn("mt-1 text-fg-muted", TYPE.small)}>
-            Drag to move your photo and zoom until you fit the circle. Members
-            see what&apos;s inside it.
+            {words.hint}
           </p>
         </div>
       )}

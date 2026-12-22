@@ -36,7 +36,12 @@ type Row = {
   about: string;
   /** The row shows only while this feature is on. */
   feature?:
-    "events" | "minutes" | "requirements" | "subscribed-calendars" | "dues";
+    | "events"
+    | "minutes"
+    | "requirements"
+    | "subscribed-calendars"
+    | "blog"
+    | "dues";
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
@@ -45,6 +50,7 @@ type Row = {
     | "manage-shared-files"
     | "close-events"
     | "manage-calendars"
+    | "publish-blog-posts"
     | "manage-dues-and-fees";
 };
 
@@ -212,6 +218,28 @@ const ROWS = [
     about: "announcements",
   },
   {
+    id: "blog-post",
+    group: "news",
+    label: "A blog post is published",
+    push: false,
+    email: false,
+    happenings: ["blog-post-published"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "new blog posts",
+    feature: "blog",
+  },
+  {
+    id: "own-blog-post",
+    group: "news",
+    label: "Your blog post is published or sent back",
+    push: true,
+    email: true,
+    happenings: ["own-blog-post-published", "own-blog-post-sent-back"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "your blog posts being published or sent back",
+    feature: "blog",
+  },
+  {
     id: "minutes",
     group: "news",
     label: "Meeting minutes are posted or updated",
@@ -261,6 +289,18 @@ const ROWS = [
     happenings: ["form-to-approve"],
     about: "forms waiting for your approval",
     permission: "approve-form-answers",
+  },
+  {
+    id: "blog-post-to-approve",
+    group: "officers",
+    label: "A blog post is waiting for your approval",
+    push: true,
+    email: false,
+    happenings: ["blog-post-to-approve"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "blog posts waiting for your approval",
+    feature: "blog",
+    permission: "publish-blog-posts",
   },
   {
     id: "calendar-unreadable",

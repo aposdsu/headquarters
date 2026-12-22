@@ -228,26 +228,36 @@
     var b = bar2(ctx, green, cancel);
     var body = head(ctx, 'Form for ' + (st.title || 'Spring transcript'), 'Members fill this in from the task. <a href="#" data-act="rs:form-editor:overlay:preview">Preview</a>' + (isD(ctx) ? ' · <a href="#" data-go="task-form">Back to the task</a>' : '')) + (flash ? flash + '<div class="set-gap"></div>' : '') +
       '<div class="stack fe-stack">' + boxes.join('') + '</div><div class="btn-row" style="margin-top:16px">' + U.btn('Add question', { icon: 'plus', size: bsz(ctx), act: 'rsm:form-editor:addq=' + ((+st.addq || 0) + 1) + '|open=n' + (+st.addq || 0) + '|qmenu=' }) + U.btn('Add section', { icon: 'plus', size: bsz(ctx), act: 'rsm:form-editor:mode=sections|qmenu=' }) + '</div>' + del + b.foot;
-    var ov = st.overlay === 'preview' ? fePreview(ctx, qs, m === 'sections' || m === 'loop') : '';
+    var ov = /^preview/.test(st.overlay || '') ? fePreview(ctx, qs, m === 'sections', st.overlay) : '';
     return { nav: 'tasks', back: 'Task', width: 'form', body: body, actionBar: b.actionBar, overlay: ov, toast: st.toast };
   };
-  // Preview (DESIGN.md › Forms for tasks › The form editor › Header): the member's view, read only, in a sheet on phones and a
-  // 640px dialog on tablet and desktop. Questions are fields: the question as the label, the help text as the hint, "Optional"
-  // on optional ones. With sections it shows section 1, with the step indicator worded "Section 1 of 3".
-  function fePreview(ctx, qs, sections) {
-    var q1 = sections ? [QS[0], { t: 'Your student ID', type: 'Short answer', req: true }] : qs;
+  // Preview (DESIGN.md › Forms for tasks › The preview): the member's form, which takes answers but saves and sends nothing, in a
+  // sheet on phones and a 640px dialog on tablet and desktop. at: 'preview' (section 1, or the whole form), 'preview2',
+  // 'preview3', and 'preview-end' after "Send answers".
+  function fePreview(ctx, qs, sections, at) {
+    var sec = at === 'preview2' ? 2 : at === 'preview3' ? 3 : 1, titles = { 1: 'Term and ID', 2: 'Transcript', 3: 'Anything else' };
+    var q1 = !sections ? qs : sec === 1 ? [QS[0], { t: 'Your student ID', type: 'Short answer', req: true }] : sec === 2 ? [{ t: 'Transcript', type: 'File upload', req: true }] : [{ t: 'Anything the exec board should know?', type: 'Paragraph' }];
+    var to = function (o) { return 'rs:form-editor:overlay:' + o; };
     var fieldOf = function (q) {
       var hint = q.type === 'File upload' ? 'A PDF or a clear photo of the whole page.' : null;
       if (q.type === 'Multiple choice' || q.type === 'Checkboxes') return '<div class="field"><div class="f-label"><span>' + esc(q.t) + '</span>' + (q.req ? '' : '<span class="opt">Optional</span>') + '</div><div class="radios">' + (q.opts || []).map(function (o) { return q.type === 'Checkboxes' ? U.check(false, o) : U.radio(false, o); }).join('') + '</div></div>';
       if (q.type === 'Paragraph') return U.field({ label: q.t, opt: !q.req, input: '<div class="ta"><span class="ph-text">Type here</span></div>' });
-      if (q.type === 'File upload') return U.field({ label: q.t, opt: !q.req, hint: hint, input: isP(ctx) ? '<div class="btn-row fa-up">' + U.btn('Take a photo', { icon: 'camera', size: 'lg', disabled: true }) + U.btn('Choose file', { icon: 'upload', size: 'lg', disabled: true }) + '</div>' : '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag a file here or choose a file</div><div class="t-small">An image or a PDF up to 10 MB.</div></div>' });
+      if (q.type === 'File upload') return U.field({ label: q.t, opt: !q.req, hint: hint, input: isP(ctx) ? '<div class="btn-row fa-up">' + U.btn('Take a photo', { icon: 'camera', size: 'lg', disabled: true }) + U.btn('Choose file', { icon: 'upload', size: 'lg', disabled: true }) + '</div>' : '<div class="drop" style="opacity:.5" aria-disabled="true">' + I('upload', 24) + '<div class="lead">Drag a file here or choose a file</div><div class="t-small">An image or a PDF up to 10 MB.</div></div>' }) + '<p class="t-small muted" style="margin-top:8px">Uploading is off in the preview.</p>';
       return U.field({ label: q.t, opt: !q.req, inp: { ph: '' } });
     };
-    // Read only: the preview shows the controls a member gets, but they don't take answers here (aria-disabled, no pointer).
-    var body = '<p class="t-small muted" style="margin-bottom:16px">This is what members see. Answers can’t be entered here.</p>' + (sections ? U.steps(1, 3).replace('Step 1 of 3', 'Section 1 of 3') + '<h2 class="t-section" style="margin-bottom:8px">Term and ID</h2>' : '') +
-      '<div class="form fe-prev" aria-disabled="true">' + q1.map(fieldOf).join('') + '</div>';
-    var close = U.btn('Close', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay', attrs: { 'data-autofocus': '' } });
-    return isP(ctx) ? SCR.sheet(ctx, { title: 'Preview', body: body, foot: close, stack: true, cls: 'tall' }) : SCR.dialog(ctx, { title: 'Preview', body: body, foot: close, cls: 'wide tall' });
+    var size = isD(ctx) ? 'md' : 'lg', close = U.btn('Close', { size: size, act: 'close-overlay' }), body, foot;
+    var pair = function (first, last) { return isP(ctx) ? last + first : first + last; };
+    if (at === 'preview-end') {
+      body = '<p tabindex="-1" data-autofocus>That’s the end of the form. Nothing was sent.</p>';
+      foot = pair(U.btn('Start again', { size: size, act: to('preview') }), close);
+    } else {
+      body = '<p class="t-small muted" style="margin-bottom:16px">This is what members see. Nothing you enter here is saved or sent.</p>' + (sections ? U.steps(sec, 3).replace('Step ' + sec + ' of 3', 'Section ' + sec + ' of 3') : '') +
+        '<h2 class="t-section" style="margin-bottom:16px">' + (sections ? titles[sec] : 'Spring transcript') + '</h2><div class="form">' + q1.map(fieldOf).join('') + '</div>';
+      var last = !sections || sec === 3;
+      var green = U.btn(last ? 'Send answers' : 'Next: ' + titles[sec + 1], { v: 'primary', size: size, act: to(last ? 'preview-end' : 'preview' + (sec + 1)) });
+      foot = pair(sec > 1 ? U.btn('Back', { size: size, act: to(sec === 2 ? 'preview' : 'preview2') }) : close, green);
+    }
+    return isP(ctx) ? SCR.sheet(ctx, { title: 'Preview', body: body, foot: foot, stack: true, cls: 'tall' }) : SCR.dialog(ctx, { title: 'Preview', body: body, foot: foot, cls: 'wide tall' });
   }
 
   // The member fills it in. st.section 1-3, st.errors

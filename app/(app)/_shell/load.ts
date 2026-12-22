@@ -63,6 +63,8 @@ export type Shell = {
   bugReports: boolean;
   /** Whether Search offers announcements. */
   announcements: boolean;
+  /** Whether Search offers blog posts. */
+  blog: boolean;
   member: { name: string; initials: string; email: string };
   /** The bell: how many notifications are new, or null with the feature off (no bell). */
   notifications: { count: number } | null;
@@ -149,6 +151,7 @@ export async function loadShell(): Promise<Shell | null> {
       }),
     bugReports: on.has("bug-reports"),
     announcements: on.has("announcements"),
+    blog: on.has("blog"),
     member: {
       name: memberName(member),
       initials: memberInitials(member),
@@ -186,6 +189,7 @@ export async function loadSystemShell(email: string): Promise<Shell> {
     profileOn: false,
     bugReports: false,
     announcements: false,
+    blog: false,
     member: { name: "System admin", initials: "SA", email },
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
