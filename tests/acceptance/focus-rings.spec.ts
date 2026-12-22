@@ -57,7 +57,7 @@ test("Confirm the blog feed's current tab and, on a desktop, each month in Archi
   await shot(page, testInfo, "archive-focus");
 });
 
-test("Confirm New event's tabs and both segments of its Add file window show a whole focus ring inside their edges", async ({
+test("Confirm New event's tabs, Reports' tabs and the chosen segment of the Add file window show a whole focus ring inside their edges", async ({
   context,
   page,
 }, testInfo) => {
@@ -75,29 +75,43 @@ test("Confirm New event's tabs and both segments of its Add file window show a w
   const upload = dialog.getByRole("radio", { name: "Upload" });
   await reachByKeyboard(page, upload);
   await expectWholeRingInside(page, "its own", "the Upload segment");
-  await page.keyboard.press("ArrowRight");
-  await expect(dialog.getByRole("radio", { name: "Link" })).toBeFocused();
-  await expectWholeRingInside(page, "its own", "the Link segment");
   await shot(page, testInfo, "segment-focus");
+
+  await page.goto("/reports/progress");
+  const reports = page.getByRole("navigation", { name: "Reports" });
+  for (const name of ["Member progress", "Custom reports"]) {
+    await expectTabRing(page, reports.getByRole("link", { name }), name);
+  }
+  await shot(page, testInfo, "reports-tab-focus");
 });
 
-test("Confirm an icon-only segment and, on a desktop, the More tab show a whole focus ring inside their edges", async ({
+test("Confirm segments in words and icon-only, and on a desktop the More tab, show a whole focus ring inside their edges", async ({
   page,
 }, testInfo) => {
   await page.goto("/test/components/members");
-  const segments = page
-    .getByRole("radiogroup", { name: "View" })
-    .getByRole("radio");
-  await reachByKeyboard(
-    page,
-    segments.and(page.locator('[aria-checked="true"]')),
-  );
+  const view = (name: string) =>
+    page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name });
+  await reachByKeyboard(page, view("List"));
   await expectWholeRingInside(page, "its own", "the chosen view");
   await page.keyboard.press("ArrowRight");
+  await expect(view("Cards")).toBeFocused();
   await expectWholeRingInside(page, "its own", "the next view");
+
+  await page.goto("/test/components/groups");
+  const effect = (name: string) =>
+    page
+      .getByRole("radiogroup", { name: "What it does", exact: true })
+      .getByRole("radio", { name });
+  await reachByKeyboard(page, effect("Take it away"));
+  await expectWholeRingInside(page, "its own", "the chosen segment");
+  await page.keyboard.press("ArrowLeft");
+  await expect(effect("Add it")).toBeFocused();
+  await expectWholeRingInside(page, "its own", "the next segment");
+  await shot(page, testInfo, "word-segment-focus");
 
   // Phones scroll the row of tabs, so only wider screens have More.
   if (isPhone(page)) return;
+  await page.goto("/test/components/members");
   // A row too narrow for its tabs puts the rest into More.
   await page
     .getByRole("region", { name: "Underline tabs" })
@@ -110,36 +124,85 @@ test("Confirm an icon-only segment and, on a desktop, the More tab show a whole 
   await shot(page, testInfo, "more-tab-focus");
 });
 
-test("Confirm every item in the sidebar, Help and Report a bug included, shows a whole focus ring inside its edge, full or collapsed to icons", async ({
+/** Tabs to each in turn. */
+async function expectRingOnEach(page: Page, items: Locator[], on: string) {
+  for (const [i, item] of items.entries()) {
+    await reachByKeyboard(page, item);
+    await expectWholeRingInside(page, "its own", `${on} ${i + 1}`);
+  }
+}
+
+/** The focused tab's ring starts below the line across the current tab's top. */
+const clearOfCurrentLine = (tab: Locator) =>
+  tab.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const line = getComputedStyle(el, "::before");
+    const top = el.getBoundingClientRect().top;
+    const lineBottom =
+      top + el.clientTop + parseFloat(line.top) + parseFloat(line.height);
+    const ringTop =
+      top - parseFloat(style.outlineOffset) - parseFloat(style.outlineWidth);
+    return ringTop >= lineBottom;
+  });
+
+test("Confirm each menu's items show a whole focus ring inside their edges: the tab bar on phones, and on wider screens the sidebar, full and collapsed, with its account button, the settings menu and the tablet's rail", async ({
   context,
   page,
 }, testInfo) => {
-  test.skip(isPhone(page), "Phones have no sidebar.");
   await signIn(context, SEEDED.exec);
   await page.goto("/");
-  const menu = page.getByRole("navigation", { name: "Menu" });
 
-  const checkEveryItem = async () => {
+  if (isPhone(page)) {
+    const bar = page.getByRole("navigation", { name: "Main pages" });
+    await expect(bar.getByRole("link").first()).toBeVisible();
+    const tabs = await bar.getByRole("link").all();
+    expect(tabs.length).toBeGreaterThan(2);
+    await expectRingOnEach(page, tabs, "tab");
+    // The home page's tab is current, with the line across its top.
+    const current = bar.locator('[aria-current="page"]');
+    await reachByKeyboard(page, current);
+    expect(await clearOfCurrentLine(current)).toBe(true);
+    await shot(page, testInfo, "tab-bar-focus");
+    return;
+  }
+
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  const checkSidebar = async () => {
     const report = control(menu, "Report a bug");
     await expect(report).toBeVisible();
     const items = [
       ...(await menu.getByRole("listitem").getByRole("link").all()),
       menu.getByRole("link", { name: "Help", exact: true }),
       report,
+      menu.getByRole("button", { name: /Avery/ }),
     ];
-    expect(items.length).toBeGreaterThan(5);
-    for (const [i, item] of items.entries()) {
-      await reachByKeyboard(page, item);
-      await expectWholeRingInside(page, "its own", `sidebar item ${i + 1}`);
-    }
+    expect(items.length).toBeGreaterThan(6);
+    await expectRingOnEach(page, items, "sidebar item");
   };
 
-  await checkEveryItem();
+  await checkSidebar();
   await shot(page, testInfo, "sidebar-focus");
   await click(page.getByRole("button", { name: "Collapse sidebar" }));
   await expect(
     page.getByRole("button", { name: "Expand sidebar" }),
   ).toBeVisible();
-  await checkEveryItem();
+  await checkSidebar();
   await shot(page, testInfo, "icon-strip-focus");
+
+  await page.goto("/settings");
+  const settings = page
+    .getByRole("navigation", { name: "Settings", exact: true })
+    .getByRole("link");
+  await expect(settings.first()).toBeVisible();
+  await expectRingOnEach(page, await settings.all(), "settings link");
+  await shot(page, testInfo, "settings-menu-focus");
+
+  // A tablet's width, where the menu is a rail down the left.
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/");
+  const rail = page.getByRole("navigation", { name: "Main pages" });
+  const items = rail.getByRole("link").or(rail.getByRole("button"));
+  await expect(rail.getByRole("button", { name: "More" })).toBeVisible();
+  await expectRingOnEach(page, await items.all(), "rail item");
+  await shot(page, testInfo, "rail-focus");
 });
