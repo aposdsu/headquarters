@@ -1,0 +1,319 @@
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  asSent,
+  type EventValues,
+} from "@/app/(app)/(shell)/events/event-form.tsx";
+import { loadFormData } from "@/app/(app)/(shell)/events/form-data.ts";
+import { createEvent, updateEvent } from "@/server/actions/events.ts";
+import { createRequirement } from "@/server/actions/requirements.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import {
+  admins,
+  calendars,
+  chapterSettings,
+  featureSwitches,
+  groups,
+  members,
+  terms,
+} from "@/server/db/schema.ts";
+import { opensUp } from "@/server/event-edits.ts";
+import { getEvent } from "@/server/events.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
+import { createTestDb } from "../support/db.ts";
+
+// The real form's values, sent as the form sends them: what it loads has to
+// read as unchanged on the server, or a save would undo someone's change.
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({}),
+  usePathname: () => "/events",
+}));
+// The form's server actions reach the database.
+vi.mock("@/app/(app)/(shell)/events/actions", () => ({}));
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let savedSwitches: string | undefined;
+let time = 0;
+const later = () => {
+  time += 60_000;
+  pinClock(new Date(time));
+};
+
+beforeEach(async () => {
+  savedSwitches = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+  clearSwitchCache();
+  t = await createTestDb();
+  time = Date.parse("2027-02-10T20:00:00Z");
+  later();
+  await t.db.insert(terms).values({
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: true,
+  });
+  await t.db.insert(chapterSettings).values([
+    { name: "timeZone", value: "America/Los_Angeles" },
+    { name: "chairCredit", value: "true" },
+  ]);
+  await t.db.insert(featureSwitches).values(
+    ["requirements", "events", "month-calendar", "check-in"].map((name) => ({
+      name,
+      state: "everyone" as const,
+    })),
+  );
+});
+afterEach(async () => {
+  unpinClock();
+  await t.close();
+  if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = savedSwitches;
+  clearSwitchCache();
+});
+
+async function world() {
+  const [priya, ben] = await t.db
+    .insert(members)
+    .values([
+      { firstName: "Priya", lastName: "Raman" },
+      { firstName: "Ben", lastName: "Okafor" },
+    ])
+    .returning();
+  await t.db
+    .insert(admins)
+    .values([priya, ben].map((m) => ({ memberId: m.id })));
+  const as = { memberId: priya.id };
+  const requirement = async (name: string, kind: "hours" | "count") => {
+    const r = await createRequirement(t.db, as, { name, kind });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.data.id;
+  };
+  const service = await requirement("Service", "hours");
+  const meetings = await requirement("Meetings", "count");
+  const [group] = await t.db
+    .insert(groups)
+    .values({ name: "Social committee" })
+    .returning();
+  const [calendar] = await t.db
+    .insert(calendars)
+    .values({ name: "Exec board", color: "red" })
+    .returning();
+  const only = { accountTypeIds: [], groupIds: [group.id], positionIds: [] };
+  const made = await createEvent(t.db, as, {
+    title: "Beach cleanup",
+    starts: "2027-03-02T14:00",
+    ends: "2027-03-02T16:30",
+    locations: [{ text: "Dock 3", note: "By the gate" }],
+    description: "<p>Bring <strong>water</strong> &amp; gloves</p>",
+    attendCredit: [
+      { requirementId: service, credit: "1h 30m" },
+      { requirementId: meetings, credit: "2" },
+    ],
+    driverCredit: [{ requirementId: service, credit: "45m" }],
+    chairIds: [ben.id],
+    chairCredits: [{ memberId: ben.id, requirementId: service, amount: 60 }],
+    volunteerChairs: 2,
+    attendanceLimit: 20,
+    signUpsOpen: "2027-02-20T09:00",
+    signUpsLock: "2027-03-01T17:00",
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const id = made.data.id;
+
+  /** What the edit page gives this member now, and a way to save from it. */
+  const open = async (who: { id: string }) => {
+    later();
+    const data = await loadFormData(
+      t.db,
+      await loadAccess(t.db, who.id),
+      await getEvent(t.db, id),
+    );
+    const shown = data.initial;
+    const loaded = { ...asSent(shown, data), at: data.reminderClock.now };
+    return (changes: Partial<EventValues>) => {
+      later();
+      return updateEvent(
+        t.db,
+        { memberId: who.id },
+        { ...asSent({ ...shown, ...changes }, data), id, loaded },
+      );
+    };
+  };
+  const read = async () => (await getEvent(t.db, id))!;
+  return { id, priya, ben, service, meetings, calendar, only, open, read };
+}
+
+type World = Awaited<ReturnType<typeof world>>;
+const at = (date: string, hour: number) => ({ date, time: hour * 60 });
+
+/** For each part of the form: a change to it, another one, and what the second person is told. */
+const CHANGES: [
+  string,
+  (w: World) => Partial<EventValues>,
+  (w: World) => Partial<EventValues>,
+  string,
+][] = [
+  [
+    "times",
+    () => ({ end: at("2027-03-02", 17) }),
+    () => ({ start: at("2027-03-02", 13) }),
+    "changed the date and time to Tue, Mar 2, 2:00–5:00 PM.",
+  ],
+  [
+    "description",
+    () => ({ description: "<p>Bring sunscreen</p>" }),
+    () => ({ description: "<p>Bring lunch</p>" }),
+    "changed the description.",
+  ],
+  [
+    "attendCredit",
+    (w) => ({ attendCredit: [{ requirementId: w.service, credit: "2h" }] }),
+    (w) => ({ attendCredit: [{ requirementId: w.service, credit: "3h" }] }),
+    "changed the credit for attending to Service 2h.",
+  ],
+  [
+    "driverCredit",
+    () => ({ driverCredit: [] }),
+    (w) => ({ driverCredit: [{ requirementId: w.meetings, credit: "1" }] }),
+    "took off the credit for drivers.",
+  ],
+  [
+    "chairs",
+    () => ({ chairIds: [], chairCredits: [] }),
+    (w) => ({ chairIds: [w.ben.id, w.priya.id] }),
+    "took off the event chairs.",
+  ],
+  [
+    "volunteerChairs",
+    () => ({ volunteerChairs: null }),
+    () => ({ volunteerChairs: 3 }),
+    "turned off volunteering to chair.",
+  ],
+  [
+    "signUps",
+    () => ({ signUpsOpen: null }),
+    () => ({ signUpsLock: at("2027-03-01", 12) }),
+    "changed when sign-ups open and lock. They open at once and lock Mon, Mar 1, 5:00 PM.",
+  ],
+  [
+    "audience",
+    (w) => ({ whoCanSee: w.only }),
+    (w) => ({ calendar: w.calendar.id }),
+    "changed who can see it, who can sign up or its calendar. Who can see it: Social committee. Who can sign up: everyone who can see it. Calendar: Service.",
+  ],
+  [
+    "checkIn",
+    () => ({ checkInOpens: "at-start" }),
+    () => ({ checkInCloses: "at-end" }),
+    "changed check-in. It opens at the start and closes halfway through.",
+  ],
+  [
+    "reminder",
+    () => ({ reminder: "none" }),
+    () => ({ reminder: "2-hours-before" }),
+    "changed the reminder to no reminder.",
+  ],
+];
+
+describe("the event form's own values", () => {
+  it("read as unchanged, so saving the form as it opened changes nothing", async () => {
+    const w = await world();
+    const before = await w.read();
+    const r = await (await w.open(w.ben))({});
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+    expect(await w.read()).toEqual(before);
+  });
+
+  it.each(CHANGES)(
+    "keep someone else's change to %s when only the title is typed over, and are refused when both changed it",
+    async (part, theirs, mine, said) => {
+      const w = await world();
+      const renaming = await w.open(w.ben);
+      const clashing = await w.open(w.ben);
+      const first = await (await w.open(w.priya))(theirs(w));
+      expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+
+      const now = await w.read();
+      expect(await clashing(mine(w))).toEqual({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { [`changed.${part}`]: [`Priya Raman ${said}`] },
+      });
+      expect(await w.read()).toEqual(now);
+
+      const r = await renaming({ title: "Harbor cleanup" });
+      expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+      expect(await w.read()).toEqual({ ...now, title: "Harbor cleanup" });
+    },
+  );
+
+  it("leave a limit to a group deleted since as it is, never open to everyone", async () => {
+    const w = await world();
+    expect((await (await w.open(w.priya))({ whoCanSee: w.only })).ok).toBe(
+      true,
+    );
+    await t.db
+      .update(groups)
+      .set({ deletedAt: new Date(time) })
+      .where(eq(groups.id, w.only.groupIds[0]!));
+    const r = await (await w.open(w.ben))({ title: "Harbor cleanup" });
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+    expect(await w.read()).toMatchObject({
+      title: "Harbor cleanup",
+      whoCanSee: w.only,
+    });
+  });
+});
+
+describe("whether an audience opens up", () => {
+  const reach = { members: new Map(), groupOf: new Map(), buildsOn: new Map() };
+  const types = (...ids: string[]) => ({
+    accountTypeIds: ids,
+    groupIds: [],
+    positionIds: [],
+  });
+  type Who = Parameters<typeof opensUp>[1];
+  const who = (over: Partial<Who> = {}): Who => ({
+    whoCanSee: null,
+    whoCanSignUp: null,
+    calendar: "everyone",
+    ...over,
+  });
+  const some: Who["calendar"] = [
+    { accountTypeId: "a", groupId: null, positionId: null, memberId: null },
+  ];
+
+  it.each<[string, Who, Who, boolean]>([
+    ["from everyone to some", who(), who({ whoCanSee: types("a") }), false],
+    ["from some to everyone", who({ whoCanSee: types("a") }), who(), true],
+    [
+      "to one type more",
+      who({ whoCanSee: types("a") }),
+      who({ whoCanSee: types("a", "b") }),
+      true,
+    ],
+    [
+      "to one type fewer",
+      who({ whoCanSee: types("a", "b") }),
+      who({ whoCanSee: types("a") }),
+      false,
+    ],
+    [
+      "to everyone who can see it signing up",
+      who({ whoCanSignUp: types("a") }),
+      who(),
+      true,
+    ],
+    [
+      "from a private calendar to one for everyone",
+      who({ calendar: some }),
+      who(),
+      true,
+    ],
+    ["to a private calendar", who(), who({ calendar: some }), false],
+  ])("says so going %s", (_, from, to, opens) => {
+    expect(opensUp(reach, from, to)).toBe(opens);
+  });
+});
