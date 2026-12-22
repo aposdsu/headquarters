@@ -7,5 +7,5 @@ import { format, parseISO } from "date-fns";
  */
 export const invitationsGoOut = (on: string | null) =>
   on
-    ? `Invitations go out on ${format(parseISO(on), "MMMM d")}. Nobody is emailed before then.`
+    ? `Invitations go out on ${format(parseISO(on), "MMMM d")}.`
     : "Invitations go out over the next few minutes.";

@@ -79,6 +79,18 @@ export async function importSendTime(
     : { sentAt, invitationsOn: null };
 }
 
+/**
+ * Gives the invitations held until `from` the send time an import would set
+ * now, for when the chapter's time zone changes.
+ */
+export async function moveHeldInvitations(tx: Database, from: Date) {
+  const { sentAt } = await importSendTime(tx);
+  await tx
+    .update(invitations)
+    .set({ sentAt, expiresAt: invitationExpiry(sentAt) })
+    .where(eq(invitations.sentAt, from));
+}
+
 function stateOf(row: {
   acceptedAt: Date | null;
   bouncedAt: Date | null;

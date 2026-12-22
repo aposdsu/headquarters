@@ -7,6 +7,7 @@ import {
   mappedRows,
   readCsv,
 } from "@/app/(app)/(shell)/members/import/read-csv.ts";
+import { changeChapterSettings } from "@/server/actions/chapter-settings.ts";
 import {
   importPeople,
   previewPeopleImport,
@@ -279,4 +280,46 @@ it("keeps accents in a file Excel saved in the Windows character set", () => {
   expect(readCsv(decodeCsv(windows.buffer))).toMatchObject({
     sheet: { records: [["José Núñez", "jose@example.com"]] },
   });
+});
+
+it("moves invitations that are waiting when the chapter's time zone is corrected", async () => {
+  const c = await chapter();
+  const setZone = async (timeZone: string) =>
+    expect(
+      await changeChapterSettings(c.db, admin, { timeZone }),
+    ).toMatchObject({ ok: true });
+  const dates = async () =>
+    (
+      await c.rowsOf<{ sent_at: Date; expires_at: Date }>(
+        `select distinct i.sent_at, i.expires_at from invitations i
+           join members m on m.id = i.member_id
+          where m.apoonline_id is not null`,
+      )
+    ).map((r) => [r.sent_at.toISOString(), r.expires_at.toISOString()]);
+  const others = () =>
+    c.rowsOf(
+      `select i.id, i.sent_at from invitations i
+         join members m on m.id = i.member_id
+        where m.apoonline_id is null order by i.id`,
+    );
+  const before = await others();
+
+  await setZone("UTC");
+  await c.importExport(madeUpExport());
+  expect(await dates()).toEqual([
+    ["2027-01-01T00:00:00.000Z", "2027-01-08T00:00:00.000Z"],
+  ]);
+  await setZone("America/Los_Angeles");
+  expect(await dates()).toEqual([
+    ["2027-01-01T08:00:00.000Z", "2027-01-08T08:00:00.000Z"],
+  ]);
+
+  // Once they've gone out, a new zone leaves them alone.
+  pinClock(new Date("2027-01-01T14:00:00Z"));
+  await setZone("UTC");
+  expect(await dates()).toEqual([
+    ["2027-01-01T08:00:00.000Z", "2027-01-08T08:00:00.000Z"],
+  ]);
+  expect(await others()).toEqual(before);
+  await c.close();
 });
