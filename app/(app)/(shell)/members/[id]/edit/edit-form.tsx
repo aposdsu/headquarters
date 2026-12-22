@@ -125,12 +125,27 @@ export function EditProfileForm({
     setErrors((e) => ({ ...e, [id]: undefined }));
   };
 
+  /** Shows what was refused, and goes to the first field with an error. */
+  function show(found: Record<string, string | undefined>) {
+    setErrors(found);
+    const first = fields.find((f) => found[f.id]);
+    const id = found.preferredFirstName
+      ? "preferredFirstName"
+      : first?.key === "birthday"
+        ? "birthdayMonth"
+        : `field-${first?.id}`;
+    const field = document.getElementById(id);
+    // Focus alone can leave it behind a phone's fixed Save changes bar.
+    field?.scrollIntoView({ block: "center" });
+    field?.focus({ preventScroll: true });
+  }
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     // Placeholder copy, not yet worded by the designer.
     if (birthdayField && !month !== !day) {
-      setErrors({ [birthdayField.id]: "Choose both the month and the day." });
+      show({ [birthdayField.id]: "Choose both the month and the day." });
       return;
     }
     const answers: Record<string, string | null> = {};
@@ -172,9 +187,7 @@ export function EditProfileForm({
         const next = Object.fromEntries(
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]]),
         );
-        setErrors(next);
-        const first = fields.find((f) => next[f.id]);
-        if (first) document.getElementById(`field-${first.id}`)?.focus();
+        show(next);
       } else {
         throw new Error(result.error);
       }
