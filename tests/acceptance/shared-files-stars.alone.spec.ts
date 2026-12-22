@@ -599,6 +599,58 @@ for (const view of ["list", "icons"] as const)
     await expect.poll(() => ownStars(officer.id)).toEqual([]);
   });
 
+test("Confirm taking the box's last star off by tap or mouse click, after another one on a freshly opened page, leaves the page at the top and not at the file's row far down", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  // All dated ahead, newest first: Alpha, thirty others, then Zulu far down,
+  // and still among the files listed at once.
+  const start = aheadOfTheRest().getTime();
+  const at = (minutes: number) => new Date(start + minutes * 60_000);
+  const add = (name: string, minutes: number) =>
+    seedFile({ name, kind: "file", addedBy: officer.id, addedAt: at(minutes) });
+  const zulu = await add(`Zulu ${t}`, 0);
+  for (let i = 1; i <= 30; i++) await add(`Minutes${i} ${t}`, i);
+  const alpha = await add(`Alpha ${t}`, 31);
+  for (const file of [alpha, zulu])
+    await seedStar(officer.id, { fileId: file.id });
+  await signIn(context, officer.email);
+  await page.goto("/files");
+  const box = starredBox(page);
+  const inBox = (name: string) => starButton(boxEntry(box, name), name);
+  const below = starButton(boxEntry(mainBox(page), zulu.name), zulu.name);
+  await expect(boxEntry(box, t)).toHaveCount(2);
+  await expect(boxEntry(box, t).last()).toContainText(zulu.name);
+  await expect(below).toBeAttached();
+  await expect(below).not.toBeInViewport();
+
+  const press = (target: Locator) =>
+    isPhone(page) ? target.tap() : target.click();
+  const unstar = async (name: string) => {
+    await press(inBox(name));
+    await press(
+      page.getByRole("menuitem", { name: "Unstar for you", exact: true }),
+    );
+  };
+  // Nothing has been pressed or typed on the page before this.
+  await unstar(alpha.name);
+  await expect(inBox(zulu.name)).toBeFocused();
+  await unstar(zulu.name);
+  await expect(box).toHaveCount(0);
+  await expect(below).toBeFocused();
+  // Long enough for a scroll that had started to show.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(below).not.toBeInViewport();
+});
+
 test("Confirm an officer who takes a star off in the box with the keyboard sees the tooltip of the star that takes focus", async ({
   context,
   page,
