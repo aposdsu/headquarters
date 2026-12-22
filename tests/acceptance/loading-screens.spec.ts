@@ -1,8 +1,8 @@
 // Loading screens: a page that shows a skeleton while it loads still shows its
 // content, or its "needs JavaScript" note, in a browser with JavaScript off,
 // and with JavaScript on the skeleton shows first. A sample of those pages: a
-// list, a record's page, a settings group, and two whose controls need
-// JavaScript. Nothing seeded is changed.
+// list, a record's page, a settings group, two whose controls need JavaScript,
+// and the System page, whose boxes load one by one. Nothing seeded is changed.
 //
 // Assumed markup:
 // - a skeleton's box is marked aria-busy;
@@ -12,6 +12,7 @@ import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { needsDatabase, SEEDED, shot } from "./shell-helpers";
+import { signInMember, test as systemTest } from "./system-page-helpers";
 
 needsDatabase();
 
@@ -23,6 +24,8 @@ type Sample = {
   content: (page: Page) => Locator;
   /** The page has no header row: the content is, or comes before, its title. */
   noHeaderAbove?: boolean;
+  /** A part with its own loading state, which must be on the page only once. */
+  once?: (page: Page) => Locator;
   /** How the page's note starts, when its controls need JavaScript. */
   note?: RegExp;
   /** The page shows its form at once with JavaScript on, with no skeleton. */
@@ -39,6 +42,7 @@ function profileSample(): Sample {
     path: async () => `/members/${(await makeMember({ lastName })).id}`,
     content: (page) =>
       page.getByRole("heading", { level: 1, name: `Pat ${lastName}` }),
+    once: (page) => page.getByRole("region", { name: "Timeline", exact: true }),
     noHeaderAbove: true,
   };
 }
@@ -102,6 +106,7 @@ for (const sample of SAMPLES) {
     // A loading screen left beside the page would repeat its title.
     const title = page.getByRole("heading", { level: 1 });
     await expect(title).toHaveCount(1);
+    if (sample.once) await expect(sample.once(page)).toHaveCount(1);
 
     // The content sits where the page starts, not a screen further down, under
     // the space a loading screen or the menus take.
@@ -165,3 +170,31 @@ for (const sample of SAMPLES) {
     await shot(page, testInfo, `with javascript ${sample.name}`);
   });
 }
+
+// Signing in as an admin takes a lock that this test type gives back.
+systemTest(
+  "Confirm without JavaScript the System page shows its boxes and no loading screen",
+  async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    await signInMember(context, { admin: true, grant: true });
+    const page = await context.newPage();
+    await page.goto("/system");
+
+    for (const name of [
+      "Database",
+      "Email",
+      "Background jobs",
+      "File storage",
+      "Google connection",
+      "Backups",
+      "Usage elsewhere",
+    ])
+      await expect(
+        page.getByRole("heading", { level: 2, name, exact: true }),
+      ).toBeVisible();
+    await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await shot(page, testInfo, "without javascript System");
+    await context.close();
+  },
+);
