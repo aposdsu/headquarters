@@ -266,6 +266,8 @@ const CALENDAR_NOTE =
   "The calendar needs JavaScript. Turn it on in your browser, or see events in a list.";
 const LIST_NOTE =
   "Filtering and showing earlier days need JavaScript. Turn it on in your browser to use them.";
+const VIEW_NOTE =
+  "Changing the view or date and filtering need JavaScript. Turn it on in your browser to use them, or see events in a list.";
 const TWO_STEP_NOTE =
   "Two-step sign-in needs JavaScript. Turn it on in your browser to enter your code.";
 
@@ -388,3 +390,47 @@ test("Confirm with JavaScript the two-step sign-in step shows no note", async ({
   await noNote(page);
   await shot(page, testInfo, "with javascript two-step sign-in");
 });
+
+for (const view of ["day", "week", "month"]) {
+  const path = `/events?view=${view}`;
+
+  test(`Confirm without JavaScript the events ${view} view still shows, under a note that links to the list`, async ({
+    browser,
+  }, testInfo) => {
+    const { context, page } = await withoutJavaScript(browser, SEEDED.exec);
+    await page.goto(path);
+
+    await expectNoteUnderTitle(page, "Events", VIEW_NOTE);
+    await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
+    // Looked for on the whole page: without JavaScript a calendar that streams
+    // in is shown from outside <main>.
+    await expect(calendar(page)).toBeVisible();
+    const noteBox = await boxOf(notes(page));
+    expect(
+      noteBox.y + noteBox.height,
+      "the note is above the calendar",
+    ).toBeLessThanOrEqual((await boxOf(calendar(page))).y);
+    await shot(page, testInfo, `without javascript events ${view}`);
+
+    const list = notes(page).locator("a");
+    await expect(list).toHaveText("see events in a list");
+    await expect(list).toHaveAttribute("href", "/events?view=list");
+    await click(list);
+    await expect(page).toHaveURL(/\/events\?view=list$/);
+    await expect(notes(page)).toHaveText(LIST_NOTE);
+    await context.close();
+  });
+
+  test(`Confirm with JavaScript the events ${view} view shows its calendar and no note`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    await page.goto(path);
+
+    await expect(calendar(page)).toBeVisible();
+    await expect(busy(page)).toHaveCount(0);
+    await noNote(page);
+    await shot(page, testInfo, `with javascript events ${view}`);
+  });
+}
