@@ -135,6 +135,7 @@ export function useDriveUpload(
       );
     let result;
     try {
+      // The form it's in is saved later, once the file is up.
       result = await within15s(asked, { read: true });
     } catch {
       void dropLate();
