@@ -272,6 +272,10 @@ function Form({
               taskId={taskId}
               value={isFileAnswer(value) ? value : null}
               sent={isFileAnswer(before) ? before.fileId : null}
+              inDraft={(fileId) => {
+                const saved = sectioned && readDraft(key, sentAt)?.values[q.id];
+                return isFileAnswer(saved) && saved.fileId === fileId;
+              }}
               settings={uploadSettings}
               error={errors[q.id]}
               onChange={(file) => set(q.id, file ?? "")}
