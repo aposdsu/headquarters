@@ -14,6 +14,7 @@ import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
 import { Button } from "@/components/ui/button";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
+import { useLeaving } from "@/lib/use-leaving";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import {
@@ -172,6 +173,7 @@ export function FilesList({
     // Only the typing restarts the pause.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
+  useLeaving(() => clearTimeout(wait.current));
 
   function sortTo(sort: Sort) {
     reshape({
