@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
+  eventSignUps,
   grants,
   members,
   rolePermissions,
@@ -75,7 +76,7 @@ async function makeMember(...permissions: string[]) {
       .insert(grants)
       .values({ roleId: role!.id, termId: THIS_TERM, memberId: member!.id });
   }
-  return { email, accountId };
+  return { email, accountId, id: member!.id };
 }
 
 type Member = Awaited<ReturnType<typeof makeMember>>;
@@ -357,28 +358,114 @@ for (const { when, cookieKept } of [
   });
 }
 
-test("Confirm an event's calendar file is refused after the session ended, without a redirect that would save the sign-in page as the file", async ({
+// ---- an event's calendar file -------------------------------------------------
+//
+// "Apple, Outlook or another app" in Add to calendar saves the event as a file.
+// Someone who isn't signed in gets sign-in instead, in the same tab, and never a
+// file: the sign-in page saved as one would be no use to them.
+
+const APPLE = "Apple, Outlook or another app";
+
+/** An event the member is signed up for, so its page offers Add to calendar. */
+async function signedUpEvent(member: Member) {
+  const title = `Calendar file ${randomUUID().slice(0, 8)}`;
+  const id = await makeAudienceEvent({ title });
+  await getDb()
+    .insert(eventSignUps)
+    .values({ eventId: id, memberId: member.id });
+  return { id, title };
+}
+
+/** The names of the files the browser starts saving from here on. */
+function recordDownloads(page: Page) {
+  const saved: string[] = [];
+  page.on("download", (download) => saved.push(download.suggestedFilename()));
+  return saved;
+}
+
+/** Sign-in is showing, and signing in opens the event's page, not the file's address. */
+async function signInToEvent(
+  page: Page,
+  member: Member,
+  event: { id: string; title: string },
+) {
+  await expectSignIn(page);
+  expect(new URL(page.url()).searchParams.get("next")).toBe(
+    `/events/${event.id}`,
+  );
+  await page.getByLabel("Email").fill(member.email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await click(page.getByRole("button", { name: "Sign in", exact: true }));
+
+  await expect(page).toHaveURL((url) => url.pathname === `/events/${event.id}`);
+  await expect(
+    page.getByRole("heading", { name: event.title, level: 1 }),
+  ).toBeVisible();
+  await expect(shown(page.getByText("You're signed up"))).toBeVisible();
+}
+
+const SIGNED_OUT = [
+  { when: "after the session ended", end: endSession },
+  {
+    when: "with no session cookie",
+    end: async (context: BrowserContext) => context.clearCookies(),
+  },
+];
+
+for (const { when, end } of SIGNED_OUT) {
+  test(`Confirm choosing ${APPLE} ${when} opens sign-in, saves no file, and signing in opens the event`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const member = await makeMember();
+    const event = await signedUpEvent(member);
+    const saved = recordDownloads(page);
+    await startSession(context, member);
+    await page.goto(`/events/${event.id}`);
+    await click(shown(control(page, "Add to calendar")));
+    const item = shown(
+      page.getByRole("menuitem", { name: APPLE }).or(control(page, APPLE)),
+    );
+    await expect(item).toBeVisible();
+    await end(context, member);
+
+    await click(item);
+    await expectSignIn(page);
+    await shot(page, testInfo, "sign-in-instead-of-calendar-file");
+    await signInToEvent(page, member, event);
+    expect(saved, "files saved").toEqual([]);
+  });
+
+  test(`Confirm opening a calendar file's address ${when} opens sign-in, saves no file, and signing in opens the event`, async ({
+    context,
+    page,
+  }) => {
+    const member = await makeMember();
+    const event = await signedUpEvent(member);
+    const saved = recordDownloads(page);
+    await startSession(context, member);
+    await end(context, member);
+
+    await page.goto(`/events/${event.id}/calendar.ics`);
+    await signInToEvent(page, member, event);
+    expect(saved, "files saved").toEqual([]);
+  });
+}
+
+test("Confirm a signed-in member opening the calendar file of an event that doesn't exist sees that it's no longer available, and no file is saved", async ({
   context,
+  page,
 }) => {
   const member = await makeMember();
-  const id = await makeAudienceEvent({
-    title: `Calendar file ${randomUUID().slice(0, 8)}`,
-  });
-  // The download link in Add to calendar, asked for as a browser may.
-  const download = () =>
-    context.request.get(`/events/${id}/calendar.ics`, {
-      headers: { accept: "text/html,*/*" },
-      maxRedirects: 0,
-    });
+  const saved = recordDownloads(page);
   await startSession(context, member);
-  const file = await download();
-  expect(file.status()).toBe(200);
-  expect(file.headers()["content-type"]).toContain("text/calendar");
-
-  await endSession(context, member);
-  const refused = await download();
-  expect(refused.status()).toBe(401);
-  expect(refused.headers()["location"]).toBeUndefined();
+  const id = randomUUID();
+  await page.goto(`/events/${id}/calendar.ics`);
+  await expect(
+    page.getByRole("heading", { name: "This is no longer available" }),
+  ).toBeVisible();
+  await expect(signInHeading(page)).toHaveCount(0);
+  expect(saved, "files saved").toEqual([]);
 });
 
 test("Confirm the system admin who opens a chapter page's address goes to the system pages and stays signed in", async ({

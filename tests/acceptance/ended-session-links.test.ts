@@ -8,9 +8,11 @@ import {
   it,
   vi,
 } from "vitest";
+import { GET as calendarFile } from "@/app/(app)/(shell)/events/[id]/calendar.ics/route.ts";
 import { createAccount } from "@/server/accounts.ts";
 import {
   accounts,
+  events,
   featureSwitches,
   members,
   sessions,
@@ -21,8 +23,8 @@ import { sessionCookies } from "../support/auth.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Who a page's lookup sends to sign in when there's no member, with Next's
-// request functions stood in for and a real session in the database. The
-// screens are in ended-session-links.spec.ts.
+// request functions stood in for and a real session in the database, and what
+// an event's calendar file answers when it has no file to give. The screens are in ended-session-links.spec.ts.
 
 /** What the proxy sets on every page request: the path and query asked for. */
 const PATH = "x-app-path";
@@ -211,4 +213,60 @@ it("Confirm a page behind a switch that's on for some people sends an ended sess
   await expect(requireFeature("roster")).rejects.toMatchObject({
     to: signInFor("/members"),
   });
+});
+
+describe("an event's calendar file", () => {
+  let eventId: string;
+  beforeAll(async () => {
+    const [event] = await t.db
+      .insert(events)
+      .values({
+        title: "Beach cleanup",
+        startsAt: new Date("2030-03-02T22:00:00Z"),
+        endsAt: new Date("2030-03-03T00:00:00Z"),
+      })
+      .returning({ id: events.id });
+    eventId = event!.id;
+  });
+
+  const ask = (id: string, cookie: string) =>
+    calendarFile(
+      new Request(`http://localhost:3000/events/${id}/calendar.ics`, {
+        headers: { cookie, accept: "text/html,*/*" },
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+
+  /** Sent to the event's page, which sends on to sign in or says it's gone. */
+  function expectEventPage(response: Response, id: string) {
+    expect([302, 303, 307]).toContain(response.status);
+    const to = new URL(
+      response.headers.get("location")!,
+      "http://localhost:3000",
+    );
+    expect(to.pathname + to.search).toBe(`/events/${id}`);
+    expect(response.headers.get("content-disposition")).toBeNull();
+  }
+
+  it("Confirm a signed-in member gets the file", async () => {
+    const response = await ask(eventId, await cookieFor(EMAIL));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/calendar");
+    expect(response.headers.get("content-disposition")).toContain("attachment");
+  });
+
+  it("Confirm someone with no session is sent to the event's page", async () => {
+    expectEventPage(await ask(eventId, ""), eventId);
+  });
+
+  it("Confirm an ended session is sent to the event's page", async () => {
+    expectEventPage(await ask(eventId, await endedCookie()), eventId);
+  });
+
+  it.each(["00000000-0000-4000-8000-00000000dead", "not-an-event"])(
+    "Confirm a signed-in member asking for %s, which is no event, is sent to its page",
+    async (id) => {
+      expectEventPage(await ask(id, await cookieFor(EMAIL)), id);
+    },
+  );
 });
