@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { PickOne, type PickableMember } from "@/components/member-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { DiscardChanges } from "@/components/ui/discard-changes";
 import { Field, fieldClass, FieldError } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import {
@@ -64,7 +63,6 @@ export function EditLinks({
   }));
   const [chosen, setChosen] = useState(before.chosen);
   const [familyId, setFamilyId] = useState(before.familyId);
-  const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -85,12 +83,6 @@ export function EditLinks({
           (b) => b.memberId === c.memberId && b.official === c.official,
         ),
     );
-
-  function close() {
-    if (busy) return;
-    if (changed) setDiscarding(true);
-    else onClose();
-  }
 
   const items = index.data.people
     .filter(
@@ -144,21 +136,11 @@ export function EditLinks({
     ),
   ].join("; ");
 
-  if (discarding) {
-    return (
-      <Dialog open onOpenChange={(open) => !open && setDiscarding(false)}>
-        <DiscardChanges
-          onKeep={() => setDiscarding(false)}
-          onDiscard={onClose}
-        />
-      </Dialog>
-    );
-  }
-
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         title={title}
+        changed={changed && !busy}
         className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
         footer={
           <>

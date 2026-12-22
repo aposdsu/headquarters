@@ -227,6 +227,10 @@ export function MemberSearch({
 
   const results = open && (
     <div
+      // The field keeps focus through a press anywhere in here, and Tab goes
+      // past the list rather than stopping on it to scroll.
+      onMouseDown={(e) => e.preventDefault()}
+      tabIndex={floating ? -1 : undefined}
       className={cn(
         "overflow-y-auto bg-canvas",
         floating
@@ -273,8 +277,6 @@ export function MemberSearch({
                   ? undefined
                   : `${optionId(i)}-detail`
               }
-              // Keeps focus in the field, so typing carries on after a click.
-              onMouseDown={(e) => e.preventDefault()}
               onClick={() => !m.disabled && onToggle(m.id)}
               className={cn(
                 "flex min-h-14 cursor-pointer items-center gap-3 px-4 lg:min-h-10 lg:gap-2",
@@ -370,6 +372,7 @@ export function MemberSearch({
             setActive(0);
           }}
           onKeyDown={key}
+          onBlur={() => floating && onClose?.()}
           {...(floating && open && ESCAPE_CLOSES_LIST)}
           className={cn(fieldClass(), "pl-9")}
         />
@@ -443,10 +446,15 @@ export function MemberPicker({
     <div>
       <div
         ref={box}
+        tabIndex={-1}
+        className="rounded-md"
         // On phones the field opens the sheet instead of a popover.
         onPointerDownCapture={(e) => {
           if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
+            // Where focus goes back to as the sheet closes. Not the field, which
+            // would bring the phone's keyboard up again.
+            box.current?.focus({ preventScroll: true });
             setTyped("");
             setSheet(true);
           }
@@ -733,10 +741,15 @@ export function PickOne({
       <div
         ref={box}
         id={id}
+        tabIndex={-1}
+        className="rounded-md"
         aria-describedby={describedBy}
         onPointerDownCapture={(e) => {
           if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
+            // Where focus goes back to as the sheet closes. Not the field, which
+            // would bring the phone's keyboard up again.
+            box.current?.focus({ preventScroll: true });
             setTyped("");
             setSheet(true);
           }

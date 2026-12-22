@@ -11,7 +11,6 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { DiscardChanges } from "@/components/ui/discard-changes";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
@@ -49,7 +48,6 @@ export function useReportBug() {
 
 export function ReportBugProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [text, setText] = useState("");
   // Kept across retries of the same words, so a resent report is filed once.
@@ -63,7 +61,6 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
     // The last report's toast would cover the dialog's words on a phone.
     toast.dismiss("report-sent");
     setOpen(true);
-    setDiscarding(false);
     setError(undefined);
     setFailed(undefined);
     // Offline, the last answer stands and Send stays disabled.
@@ -76,8 +73,9 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
   };
   const onOpenChange = (next: boolean) => {
     if (next || sending) return;
-    if (text.trim() && !status?.limitReached) setDiscarding(true);
-    else setOpen(false);
+    // Over the day's limit there's no form, so what was typed waits.
+    if (status?.limitReached) setOpen(false);
+    else clear();
   };
 
   const send = async (e: FormEvent) => {
@@ -129,12 +127,7 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
     <ReportBug value={show}>
       {children}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        {discarding ? (
-          <DiscardChanges
-            onKeep={() => setDiscarding(false)}
-            onDiscard={clear}
-          />
-        ) : status?.limitReached ? (
+        {status?.limitReached ? (
           <DialogContent
             title="Report a bug"
             hideX
@@ -145,6 +138,7 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
         ) : (
           <DialogContent
             title="Report a bug"
+            changed={!!text.trim() && !sending}
             footer={
               <>
                 <Button disabled={sending} onClick={clear}>

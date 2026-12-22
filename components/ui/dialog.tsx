@@ -2,8 +2,10 @@
 
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
+import { Button } from "./button";
 import { useReturnFocus } from "./return-focus";
 
 // shadcn/ui's Dialog: a sheet from
@@ -24,8 +26,10 @@ export function DialogContent({
   className,
   hideX = false,
   bodyClassName,
+  changed = false,
   onCloseAutoFocus: own,
   onEscapeKeyDown,
+  onInteractOutside,
   ...props
 }: Omit<ComponentProps<typeof DialogPrimitive.Content>, "title"> & {
   title: string;
@@ -36,19 +40,51 @@ export function DialogContent({
   description?: ReactNode;
   /** The buttons; null for a sheet the x closes. */
   footer: ReactNode;
+  /**
+   * Something in it isn't saved, so Escape, the x and the backdrop ask before
+   * they close it. Its own Cancel (`DialogClose`) doesn't.
+   */
+  changed?: boolean;
 }) {
   const { noteOpener, onCloseAutoFocus } = useReturnFocus(own);
+  const [asking, setAsking] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+  /** The control last used, to go back to after "Keep editing". */
+  const lastUsed = useRef<HTMLElement>(null);
+
+  function keepEditing() {
+    // Shown again first: something hidden can't take focus.
+    flushSync(() => setAsking(false));
+    const back = lastUsed.current?.isConnected ? lastUsed : content;
+    back.current?.focus();
+  }
+
+  /** On the way to closing: asks instead, or takes the question away. */
+  function onClosing(e: { defaultPrevented: boolean; preventDefault(): void }) {
+    if (e.defaultPrevented || !(asking || changed)) return;
+    e.preventDefault();
+    if (asking) keepEditing();
+    else setAsking(true);
+  }
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
+      <DialogPrimitive.Overlay
+        // A press here leaves focus where the dialog puts it.
+        onMouseDown={(e) => e.preventDefault()}
+        className="fixed inset-0 z-50 bg-backdrop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none"
+      />
       <DialogPrimitive.Content
-        {...(description ? {} : { "aria-describedby": undefined })}
+        ref={content}
+        {...(description || asking ? {} : { "aria-describedby": undefined })}
         className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-lg border border-border-default bg-canvas text-[15px] leading-[22px] shadow-overlay duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
           "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-[calc(50%+48px)] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
-          className,
+          !asking && className,
         )}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(e) => {
+          onCloseAutoFocus(e);
+          setAsking(false);
+        }}
         // Radix hears Escape before the field does, so without this it would
         // close the dialog while the field's list is still open.
         onEscapeKeyDown={(e) => {
@@ -56,6 +92,11 @@ export function DialogContent({
           const at = e.target;
           if (at instanceof Element && at.matches("[data-escape-closes-list]"))
             e.preventDefault();
+          onClosing(e);
+        }}
+        onInteractOutside={(e) => {
+          onInteractOutside?.(e);
+          onClosing(e);
         }}
         {...props}
       >
@@ -67,39 +108,62 @@ export function DialogContent({
         <div className="flex items-start justify-between gap-2 p-4">
           <div className="min-w-0">
             <DialogPrimitive.Title className="text-base leading-6 font-semibold">
-              {title}
+              {asking ? "Discard changes?" : title}
             </DialogPrimitive.Title>
-            {description && (
+            {(description || asking) && (
               <DialogPrimitive.Description className="mt-1">
-                {description}
+                {asking ? "Your changes to this won't be saved." : description}
               </DialogPrimitive.Description>
             )}
           </div>
-          {!hideX && (
+          {!hideX && !asking && (
             <DialogPrimitive.Close
               aria-label="Close"
+              onClick={onClosing}
               className="-m-1 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
             >
               <X aria-hidden className="size-4" />
             </DialogPrimitive.Close>
           )}
         </div>
-        {children && (
-          <div
-            className={cn(
-              "min-h-0 flex-1 overflow-y-auto px-4 pb-4",
-              bodyClassName,
-            )}
-          >
-            {children}
-          </div>
-        )}
-        {footer && (
-          <div className="flex flex-col-reverse gap-2 border-t border-border-default p-4 md:flex-row md:justify-end [&>*]:w-full md:[&>*]:w-auto">
-            {footer}
-          </div>
+        {/* Hidden, not taken away, while it asks: what was typed is kept. */}
+        <div
+          className={asking ? "hidden" : "contents"}
+          onFocusCapture={(e) => {
+            if (e.currentTarget.contains(e.target)) lastUsed.current = e.target;
+          }}
+        >
+          {children && (
+            <div
+              className={cn(
+                "min-h-0 flex-1 overflow-y-auto px-4 pb-4",
+                bodyClassName,
+              )}
+            >
+              {children}
+            </div>
+          )}
+          {footer && <DialogFooter>{footer}</DialogFooter>}
+        </div>
+        {asking && (
+          <DialogFooter>
+            <Button autoFocus onClick={keepEditing}>
+              Keep editing
+            </Button>
+            <DialogPrimitive.Close asChild>
+              <Button variant="danger">Discard</Button>
+            </DialogPrimitive.Close>
+          </DialogFooter>
         )}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
+  );
+}
+
+function DialogFooter({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col-reverse gap-2 border-t border-border-default p-4 md:flex-row md:justify-end [&>*]:w-full md:[&>*]:w-auto">
+      {children}
+    </div>
   );
 }
