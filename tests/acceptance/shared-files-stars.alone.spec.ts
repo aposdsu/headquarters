@@ -521,7 +521,7 @@ test("Confirm a member's own star is kept while the file is starred for everyone
 });
 
 for (const view of ["list", "icons"] as const)
-  test(`Confirm an officer who takes stars off by tap or mouse click in the box, in ${view} view, has focus where the keyboard would leave it, with the page not scrolled while the box shows`, async ({
+  test(`Confirm an officer who takes stars off by tap or mouse click in the box, in ${view} view, has focus where the keyboard would leave it, with no tooltip over the list and the page not scrolled while the box shows`, async ({
     context,
     page,
   }) => {
@@ -546,6 +546,8 @@ for (const view of ["list", "icons"] as const)
     // Enough below them that the page can be scrolled.
     await seedMany(30, officer.id, "Minutes", t);
     await signIn(context, officer.email);
+    // So the tooltip's delay can be run past without waiting for it.
+    await page.clock.install();
     await page.goto("/files");
     if (view === "icons") await showView(page, "icons");
     const box = starredBox(page);
@@ -560,6 +562,8 @@ for (const view of ["list", "icons"] as const)
       await press(
         page.getByRole("menuitem", { name: "Unstar for you", exact: true }),
       );
+      // Off whatever moves up to where the menu was.
+      if (!isPhone(page)) await page.mouse.move(0, 0);
     };
     const scrolled = () => page.evaluate(() => window.scrollY);
 
@@ -575,6 +579,14 @@ for (const view of ["list", "icons"] as const)
       await unstar(gone);
       await expect(boxEntry(box, t, view)).toHaveCount(left);
       await expect(inBox(next), `after ${gone}`).toBeFocused();
+      // The member's own star, so it has words a tooltip could show.
+      await expect(inBox(next)).toHaveAttribute("aria-pressed", "true");
+      if (!isPhone(page))
+        expect(await inBox(next).evaluate((el) => el.matches(":hover"))).toBe(
+          false,
+        );
+      await page.clock.runFor(1000);
+      await expect(page.getByRole("tooltip"), `after ${gone}`).toHaveCount(0);
       expect(await scrolled(), `after ${gone}`).toBe(100);
     }
 
@@ -586,6 +598,35 @@ for (const view of ["list", "icons"] as const)
     ).toBeFocused();
     await expect.poll(() => ownStars(officer.id)).toEqual([]);
   });
+
+test("Confirm an officer who takes a star off in the box with the keyboard sees the tooltip of the star that takes focus", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Phones show no tooltip for an icon button");
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  const names = [];
+  for (const word of ["Alpha", "Bravo"]) {
+    const file = await seedFile({
+      name: `${word} ${t}`,
+      addedBy: officer.id,
+      addedAt: aheadOfTheRest(),
+    });
+    await seedStar(officer.id, { fileId: file.id });
+    names.push(file.name);
+  }
+  const [alpha, bravo] = names as [string, string];
+  await signIn(context, officer.email);
+  await page.goto("/files");
+  const inBox = (name: string) =>
+    starButton(boxEntry(starredBox(page), name), name);
+
+  await pressStar(inBox(alpha), "Unstar for you");
+  await expect(boxEntry(starredBox(page), t)).toHaveCount(1);
+  await expect(inBox(bravo)).toBeFocused();
+  await expect(page.getByRole("tooltip")).toContainText("Starred by you");
+});
 
 test("Confirm focus that has left a Starred box star for the Sort menu isn't pulled back to it when the list is next drawn again", async ({
   context,
