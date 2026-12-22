@@ -757,7 +757,8 @@
     st = st || {}; var set = st.set || st.err;
     var form = '<div class="field" role="radiogroup" aria-label="Most people in a group"><div class="f-label"><span>Most people in a group</span></div>' + U.radio(!set, 'Everyone in the chapter', null, 'rs:ss-messages:set:') + U.radio(!!set, 'A set number', null, 'rs:ss-messages:set:1') +
       (set ? '<div style="margin:8px 0 0 24px">' + U.field({ hint: 'Counts everyone in the group, including the person who started it.', inp: { value: st.err ? '2' : '40', suffix: 'people', state: st.err ? 'error' : '', cls: 'ad-num w' }, err: st.err ? 'Enter a number from 3 to 500.' : null }) + '</div>' : '') + '</div>' +
-      '<p class="t-small muted" style="margin-top:24px">Groups that are already bigger keep everyone, but nobody can be added.</p>';
+      '<p class="t-small muted" style="margin-top:24px">Groups that are already bigger keep everyone, but nobody can be added.</p>' +
+      '<div style="margin-top:24px">' + U.field({ label: 'Space for photos and files', hint: 'They share HQ’s file storage, which has 10 GB free. When the space runs out, members can still send text.', inp: { value: st.gberr ? '0' : '5', suffix: 'GB', state: st.gberr ? 'error' : '', cls: 'ad-num w' }, err: st.gberr ? 'Enter a number from 1 to 100.' : null }) + '<p class="t-small muted" style="margin-top:8px">1.2 GB used.</p></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'toast:Saved.');
     return frame(ctx, SYSM, 'messages', 'Messages', '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
