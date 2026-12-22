@@ -246,7 +246,8 @@ test("Confirm a tablet opens Report a bug from More", async ({
   await page.setViewportSize({ width: 834, height: 1112 });
   await signIn(context, SEEDED.exec);
   await page.goto("/events");
-  await click(control(page, "More"));
+  // Exactly "More": a full month on this page has "8 more" buttons too.
+  await click(control(page, /^More$/));
   await click(control(page.getByRole("dialog"), "Report a bug"));
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page)).toContainText(WARNING);

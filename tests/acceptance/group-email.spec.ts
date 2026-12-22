@@ -5,7 +5,16 @@ import { expect, test } from "../support/test";
 import { officerWith, query } from "./officer-table-helpers";
 import { option, searchIn } from "./member-filters-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
-import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  WAYS,
+  expectGone,
+  expectNotOnScreen,
+  expectNothingLeft,
+  signInHeading,
+  signOut,
+  storedInBrowser,
+} from "./sign-out-helpers";
 
 // The Group email screens: the list of sent emails, writing a new one, the
 // preview, the confirmation, and the email's own page. What is sent, to whom,
@@ -143,7 +152,7 @@ test("Confirm an officer with Email a group has Group email in the menu and its 
   const t = tag();
   const sender = await makeSender();
   const other = await makeMember({ lastName: `Other${t}`, signIn: true });
-  const type = await makeType(`Actives${t}`);
+  const type = await makeType(`Mailed${t}`);
   await plantEmail(other.id, `Older news ${t}`, { typeId: type.id });
   await plantEmail(other.id, `Newer news ${t}`, {
     typeId: type.id,
@@ -173,7 +182,7 @@ test("Confirm an officer with Email a group has Group email in the menu and its 
   const [a, b] = await Promise.all([newer.boundingBox(), older.boundingBox()]);
   expect(a!.y, "newest first").toBeLessThan(b!.y);
   await expect(main(page)).toContainText("1 skipped");
-  await expect(main(page)).toContainText(`Actives${t}`);
+  await expect(main(page)).toContainText(`Mailed${t}`);
   await shot(page, testInfo, "group-email-list");
 });
 
@@ -287,7 +296,7 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   const t = tag();
   await giveChapterSendingAddress();
   const sender = await makeSender();
-  const type = await makeType(`Actives${t}`);
+  const type = await makeType(`Mailed${t}`);
   await typeMembers(type.id, 2, `Active${t}`);
   await startEmail(page, sender);
 
@@ -300,7 +309,7 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   await expect(dialog).toContainText("(nobody chosen yet)");
   await click(dialog.getByRole("button", { name: "Close" }));
 
-  await chooseTo(page, `Actives${t}`);
+  await chooseTo(page, `Mailed${t}`);
   await click(page.getByRole("button", { name: "Preview" }));
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Preview" })).toBeVisible();
@@ -329,14 +338,14 @@ test("Confirm Send asks first, names the audience and who replies, lists the ski
 }, testInfo) => {
   const t = tag();
   const sender = await makeSender();
-  const type = await makeType(`Actives${t}`);
+  const type = await makeType(`Mailed${t}`);
   const people = await typeMembers(type.id, 3, `Active${t}`);
   await query(
     "update members set email_bounced_at = now(), first_name = 'Grace', last_name = $2 where id = $1",
     [people[0]!.id, `Liu${t}`],
   );
   await startEmail(page, sender);
-  await chooseTo(page, `Actives${t}`);
+  await chooseTo(page, `Mailed${t}`);
   await subjectField(page).fill(`Dues reminder ${t}`);
   await click(page.getByRole("button", { name: "Send", exact: true }));
 
@@ -348,7 +357,7 @@ test("Confirm Send asks first, names the audience and who replies, lists the ski
     "Each member gets their own copy with their first name filled in.",
   );
   await expect(dialog).toContainText(`Replies go to ${sender.email}.`);
-  await expect(dialog).toContainText(`Actives${t}`);
+  await expect(dialog).toContainText(`Mailed${t}`);
   await expect(dialog).toContainText("1 skipped");
   await expect(dialog).toContainText(`Their email bounces: Grace Liu${t}.`);
   await shot(page, testInfo, "group-email-confirm");
@@ -366,14 +375,14 @@ test("Confirm confirming Send queues the email once, opens its page as Sending w
 }, testInfo) => {
   const t = tag();
   const sender = await makeSender();
-  const type = await makeType(`Actives${t}`);
+  const type = await makeType(`Mailed${t}`);
   const people = await typeMembers(type.id, 3, `Active${t}`);
   await query(
     "update members set email_bounced_at = now(), first_name = 'Noah', last_name = $2 where id = $1",
     [people[0]!.id, `Williams${t}`],
   );
   await startEmail(page, sender);
-  await chooseTo(page, `Actives${t}`);
+  await chooseTo(page, `Mailed${t}`);
   await subjectField(page).fill(`Chapter picnic ${t}`);
   await click(page.getByRole("button", { name: "Send", exact: true }));
   await click(
@@ -385,7 +394,7 @@ test("Confirm confirming Send queues the email once, opens its page as Sending w
   ).toBeVisible();
   await expect(page.getByText("Sending to 3 members.")).toBeVisible();
   await expect(main(page)).toContainText(/Sending|Sent/);
-  await expect(main(page)).toContainText(`Actives${t}`);
+  await expect(main(page)).toContainText(`Mailed${t}`);
   await expect(main(page)).toContainText(`Replies go to ${sender.email}`);
   await expect(main(page)).toContainText("Hi {first name},");
   const skipped = main(page).getByRole("heading", { name: "Skipped" });
@@ -416,7 +425,7 @@ test("Confirm another officer with Email a group opens an email someone else sen
 }, testInfo) => {
   const t = tag();
   const author = await makeMember({ lastName: `Author${t}`, signIn: true });
-  const type = await makeType(`Alumni${t}`);
+  const type = await makeType(`Graduates${t}`);
   const id = await plantEmail(author.id, `Homecoming ${t}`, {
     typeId: type.id,
   });
@@ -459,4 +468,60 @@ test("Confirm what is typed in New email is kept, and Discard draft empties it",
   await expect(page.getByText("Draft discarded.")).toBeVisible();
   await expect(subjectField(page)).toHaveValue("");
   await shot(page, testInfo, "group-email-draft");
+});
+
+for (const way of WAYS) {
+  test(`Confirm signing out from ${way} removes an officer's unsent group email draft from the browser, and Back doesn't bring it back`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      way === "the menu drawer" && !isPhone(page),
+      "Only a phone has the menu drawer",
+    );
+    const t = tag();
+    await giveChapterSendingAddress();
+    const sender = await makeSender();
+    const typed = [`Private subject ${t}`, `Private message ${t}`];
+    await startEmail(page, sender);
+    await subjectField(page).fill(typed[0]!);
+    await messageBox(page).fill(typed[1]!);
+    // The draft really is kept before signing out.
+    for (const text of typed) {
+      await expect.poll(() => storedInBrowser(page)).toContain(text);
+    }
+
+    // Leave by the app's own menu, as a person would, without a reload.
+    await click(page.getByRole("link", { name: "Home", exact: true }));
+    await expect(page).toHaveURL(/\/$/);
+    await signOut(page, way, sender.lastName);
+    await shot(page, testInfo, "signed-out-with-email-draft");
+
+    await expectNothingLeft(page, typed);
+  });
+}
+
+test("Confirm signing out in one tab sends an open New email tab to the sign-in screen, with the unsent email neither stored nor on screen", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  await giveChapterSendingAddress();
+  const sender = await makeSender();
+  const typed = [`Private subject ${t}`, `Private message ${t}`];
+  await startEmail(page, sender);
+  await subjectField(page).fill(typed[0]!);
+  await messageBox(page).fill(typed[1]!);
+  for (const text of typed) {
+    await expect.poll(() => storedInBrowser(page)).toContain(text);
+  }
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await signOut(other, "the account menu", sender.lastName);
+
+  // Nothing is done in the first tab: it has to leave on its own.
+  await expect(signInHeading(page)).toBeVisible();
+  await shot(page, testInfo, "other-tab-signed-out");
+  await expectGone(page, typed);
+  await expectNotOnScreen(page, typed);
 });

@@ -2,6 +2,7 @@ import {
   Archive,
   Calendar,
   ExternalLink,
+  Folder,
   Inbox,
   Mail,
   type LucideIcon,
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { mayManageGoogle } from "@/server/google/guard";
+import type { GoogleAccount } from "@/server/google/tokens";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
 import { getUnrecordedFiles } from "@/server/storage/check";
@@ -210,7 +212,7 @@ async function Boxes() {
       </div>
       <Box id="usage" title="Usage elsewhere">
         {[
-          ["PostHog", "Errors and recordings", "https://eu.posthog.com"],
+          ["PostHog", "Errors and recordings", "https://us.posthog.com"],
           ["Vercel", "Hosting", "https://vercel.com/dashboard"],
         ].map(([name, note, href]) => (
           <a
@@ -327,6 +329,12 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           href: "#google-calendar",
           danger: true,
           text: "Calendar account disconnected",
+        };
+      case "files-disconnected":
+        return {
+          href: "#google-files",
+          danger: true,
+          text: "Files account disconnected",
         };
       case "google-unreadable":
         return { href: "#google", text: "Couldn't read the Google connection" };
@@ -540,12 +548,13 @@ async function Storage({
 }
 
 const ACCOUNTS: {
-  id: "sending" | "calendar";
+  id: GoogleAccount;
   label: string;
   Icon: LucideIcon;
 }[] = [
   { id: "sending", label: "Sending account", Icon: Mail },
   { id: "calendar", label: "Calendar account", Icon: Calendar },
+  { id: "files", label: "Files account", Icon: Folder },
 ];
 
 const plural = (n: number, one: string) =>
@@ -607,6 +616,8 @@ async function Google({ readings }: { readings: Readings }) {
                 <StatusLabel variant="success">Connected</StatusLabel>
               ) : a.state === "broken" ? (
                 <StatusLabel variant="danger">Disconnected</StatusLabel>
+              ) : a.state === "wrong-account" ? (
+                <StatusLabel variant="danger">Wrong account</StatusLabel>
               ) : (
                 <StatusLabel>Not connected</StatusLabel>
               )

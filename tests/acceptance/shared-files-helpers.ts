@@ -9,8 +9,7 @@
 // - Add file is on the page "Manage shared files" (/files/manage); the Shared files
 //   page (/files) has no buttons that change anything;
 // - the Add file dialog is a dialog named "Add file". Its Upload | Link switch is a
-//   radio group, so a side is a radio named "Link"; until uploading exists the dialog
-//   may show only the Link side, with no switch;
+//   radio group, so a side is a radio named "Upload" or "Link"; it opens on Upload;
 // - the link field is the textbox named "Link", the title field the textbox named
 //   "Name in HQ", and the dialog's buttons "Add file", "Cancel" and, for a Drive file
 //   anyone can't open yet, "Turn on link sharing" in place of "Add file";
@@ -45,7 +44,7 @@
 //   longer opens begins with "Open in Google Drive" or "Open link".
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   grants,
@@ -54,12 +53,13 @@ import {
   rolePermissions,
   roles,
   sharedFileFolders,
+  sharedFileStars,
   sharedFiles,
 } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { LINK_PORT, googleURL, r2URL } from "../support/ports";
-import { expect } from "../support/test";
+import { checkAccessibility, expect } from "../support/test";
 import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { click, control, isPhone } from "./shell-helpers";
@@ -266,8 +266,7 @@ export async function openAddLink(page: Page, path = "/files/manage") {
   await click(page.getByRole("button", { name: "Add file", exact: true }));
   const dialog = page.getByRole("dialog", { name: "Add file" });
   await expect(dialog).toBeVisible();
-  const side = dialog.getByRole("radio", { name: "Link" });
-  if ((await side.count()) > 0) await click(side);
+  await click(dialog.getByRole("radio", { name: "Link", exact: true }));
   await expect(dialog.getByRole("textbox", { name: "Link" })).toBeVisible();
   return dialog;
 }
@@ -386,6 +385,12 @@ export type Seeded = {
   /** The file's id in the fake Drive. */
   driveId: string | null;
 };
+
+/**
+ * An `addedAt` for a test that reads the list without searching it: dated ahead,
+ * so the file stays on the first page however many others are added meanwhile.
+ */
+export const aheadOfTheRest = () => new Date(Date.now() + 86_400_000);
 
 export async function seedFile(f: SeedFile): Promise<Seeded> {
   const kind = f.kind ?? "doc";
@@ -556,6 +561,19 @@ export async function notificationCount(memberId: string) {
   const { rows } = await getDb().$client.query(
     "select count(*)::int as n from notifications where member_id = $1",
     [memberId],
+  );
+  return (rows[0] as { n: number }).n;
+}
+
+/**
+ * How many notifications, to anyone, name or link to something carrying `mark`.
+ * For "nobody is told" in a spec that runs beside others: every file anyone adds
+ * notifies every member, so a member's own count rises on its own.
+ */
+export async function notificationsNaming(mark: string) {
+  const { rows } = await getDb().$client.query(
+    "select count(*)::int as n from notifications where strpos(lower(parts::text || coalesce(href, '')), lower($1)) > 0",
+    [mark],
   );
   return (rows[0] as { n: number }).n;
 }
@@ -921,4 +939,162 @@ export async function addByLink(page: Page, link: string, name: string) {
     page.getByText(`Added ${name}. Members were notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
+}
+
+// ---- stars -----------------------------------------------------------------------
+// Expected on screen: the list's two boxes are regions named by their headings,
+// "Starred" (only on /files, only with something starred) and "Files" (or "In this
+// folder"), each followed by its counter. A starred item shows in both. A star
+// button is named "Star <name>" whether on or off, and says which with
+// aria-pressed. For a member without the permission, the star of something starred
+// for everyone is an image named "Starred for everyone by <who>" that takes focus,
+// which shows the same words as a tooltip.
+//
+// A star for everyone shows to every member, so a test that makes one goes in an
+// .alone spec and takes it off after (clearStarsForEveryone).
+
+export const starredBox = (page: Page) =>
+  MAIN(page).getByRole("region", { name: /^Starred/ });
+
+export const mainBox = (page: Page) =>
+  MAIN(page).getByRole("region", { name: /^(Files|In this folder)/ });
+
+/** A file's or folder's row (or tile) inside one of the two boxes. */
+export const boxEntry = (
+  box: Locator,
+  text: string | RegExp,
+  view: View = "list",
+) =>
+  box
+    .getByRole(view === "icons" || isPhone(box.page()) ? "listitem" : "row")
+    .filter({ hasText: text });
+
+export const starButton = (scope: Page | Locator, name: string) =>
+  scope.getByRole("button", { name: `Star ${name}`, exact: true });
+
+/**
+ * Focuses something to open its tooltip. A tooltip closes when the page scrolls,
+ * so anything not already clear of the window's edges is scrolled into view
+ * first, and the scroll's event let pass.
+ */
+export async function focusForTooltip(target: Locator) {
+  await target.evaluate(
+    (el) =>
+      new Promise<void>((settled) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        if (top < 80 || bottom > window.innerHeight - 80)
+          el.scrollIntoView({ block: "center", behavior: "instant" });
+        requestAnimationFrame(() => requestAnimationFrame(() => settled()));
+      }),
+  );
+  await target.focus();
+}
+
+/**
+ * Back to the top of the page: a control the test's own scrolling left under the
+ * fixed top bar fails axe's target size without being a tap problem. Before a
+ * reload too, which comes back where the page was and is checked at once.
+ */
+export const toTop = (page: Page) =>
+  page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+
+/** `checkAccessibility` from the top of the page. Scrolling closes a tooltip. */
+export async function checkAtTop(page: Page) {
+  await toTop(page);
+  await checkAccessibility(page);
+}
+
+/**
+ * Waits for a menu to be done with: it gives focus back to the button that opened
+ * it as it closes, which scrolls that button into view.
+ */
+export async function menuClosed(opener: Locator) {
+  await expect(opener.page().getByRole("menuitem")).toHaveCount(0);
+  await expect(opener).toBeFocused();
+}
+
+/**
+ * Searches the list ("" clears the search) and waits for it to apply. It waits a
+ * moment after typing, so until the address says so the list is still the old one.
+ */
+export async function searchFor(page: Page, text: string) {
+  await searchBox(page).fill(text);
+  await expect(page).toHaveURL(
+    (url) => (url.searchParams.get("q") ?? "") === text,
+  );
+}
+
+/** The toasts showing now. */
+export const toasts = (page: Page) =>
+  page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
+
+/** The ids of the files and folders the member has starred for themself. */
+export async function ownStars(memberId: string) {
+  const rows = await getDb()
+    .select({
+      fileId: sharedFileStars.fileId,
+      folderId: sharedFileStars.folderId,
+    })
+    .from(sharedFileStars)
+    .where(eq(sharedFileStars.memberId, memberId));
+  return rows.map((r) => (r.fileId ?? r.folderId)!).sort();
+}
+
+/** Puts a member's own star straight into the table. */
+export async function seedStar(
+  memberId: string,
+  item: { fileId: string } | { folderId: string },
+) {
+  await getDb()
+    .insert(sharedFileStars)
+    .values({ memberId, ...item });
+}
+
+/** Stars a file or folder for everyone, straight in the table. */
+export async function seedStarForEveryone(
+  byMemberId: string,
+  item: { fileId: string } | { folderId: string },
+) {
+  const values = {
+    starredForEveryoneByMemberId: byMemberId,
+    starredForEveryoneAt: new Date(),
+  };
+  if ("fileId" in item)
+    await getDb()
+      .update(sharedFiles)
+      .set(values)
+      .where(eq(sharedFiles.id, item.fileId));
+  else
+    await getDb()
+      .update(sharedFileFolders)
+      .set(values)
+      .where(eq(sharedFileFolders.id, item.folderId));
+}
+
+/** Who starred the file for everyone; null when nobody has. */
+export async function starredForEveryoneBy(fileId: string) {
+  const [row] = await getDb()
+    .select({
+      by: sharedFiles.starredForEveryoneByMemberId,
+      at: sharedFiles.starredForEveryoneAt,
+    })
+    .from(sharedFiles)
+    .where(eq(sharedFiles.id, fileId));
+  return row?.at ? row.by : null;
+}
+
+/** Takes off every star for everyone there is. Only for .alone specs. */
+export async function clearStarsForEveryone() {
+  const off = {
+    starredForEveryoneByMemberId: null,
+    starredForEveryoneAt: null,
+  };
+  await getDb()
+    .update(sharedFiles)
+    .set(off)
+    .where(isNotNull(sharedFiles.starredForEveryoneAt));
+  await getDb()
+    .update(sharedFileFolders)
+    .set(off)
+    .where(isNotNull(sharedFileFolders.starredForEveryoneAt));
 }

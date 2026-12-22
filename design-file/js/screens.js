@@ -159,7 +159,7 @@ window.SCR = (function () {
   }
   // The page header (DESIGN.md › Page patterns › Page header, Kingsley 2026-12-07). Tablet and desktop: one 48px row, level with
   // the sidebar's top row: the way back, the title, (desktop) the page's underline tabs right beside it and the search and
-  // filters, then the actions on the right. Tablets and phones keep the tabs on the next line (648px can't hold them all).
+  // filters, then the actions on the right. Tablets and phones keep the tabs on the next line (624px can't hold them all).
   // A banner (p.banner) is a full-width strip under the header, on every size.
   function headerRow(ctx, p, html, back) {
     if (typeof document === 'undefined') return back + html;
@@ -1370,6 +1370,15 @@ window.SCR = (function () {
   };
 
   // Import a spreadsheet. st.step 1-4; st.file: none|chosen|uploading|wrong|over; st.err (step 2)
+  // Invitations that wait for January 1 (DESIGN.md › When invitations wait for January 1). held: 'same' (this device's clock
+  // agrees with the chapter's time zone) | 'zone' (it doesn't).
+  var HELD_THERE = 'That’s December 31, 2026 at 4:00 PM on this device.';
+  function heldText(h) { return 'Invitations go out on January 1, 2027 at 12:00 AM, ' + (h === 'zone' ? 'UTC' : 'Pacific time (Los Angeles)') + '.'; }
+  function heldLine(h) {
+    if (!h) return '';
+    if (h === 'same') return '<p style="margin-top:12px">' + heldText(h) + '</p>';
+    return '<div style="margin-top:12px">' + U.flash('attention', '<b>Check the chapter’s time zone.</b> ' + heldText(h) + ' ' + HELD_THERE, null, { extra: '<div style="margin-top:8px"><a href="#" data-act="toast:Opens Chapter settings in a new tab.">Change the time zone</a></div>' }) + '</div>';
+  }
   S.import = function (ctx, st) {
     st = st || {};
     var step = st.step || 1, body = '', next = '', back = step > 1 && step < 4;
@@ -1395,7 +1404,7 @@ window.SCR = (function () {
       var tab = st.tab || 'all';
       var rows = D.importRows.filter(function (r) { return tab === 'all' || (tab === 'ready' ? r[1][0] !== 'danger' : r[1][0] === 'danger'); });
       // The intro stays in the 640px column with the step indicator; the tabs and table take the page's full width.
-      body = '<p class="measure">Nothing is saved until you import, and HQ doesn’t keep the file.</p><p style="margin-top:12px" class="tnum"><b>197</b> ready · <span class="danger-text strong">3 won’t import</span></p></div><div class="im-wide">' +
+      body = '<p class="measure">Nothing is saved until you import, and HQ doesn’t keep the file.</p><p style="margin-top:12px" class="tnum"><b>197</b> ready · <span class="danger-text strong">3 won’t import</span></p>' + heldLine(st.held) + '</div><div class="im-wide">' +
         '<div class="bleed">' + U.tabs([{ t: 'All', n: 200, cur: tab === 'all', act: 'itab:all' }, { t: 'Ready', n: 197, cur: tab === 'ready', act: 'itab:ready' }, { t: 'Won’t import', n: 3, cur: tab === 'bad', act: 'itab:bad' }]) + '</div><div style="height:16px"></div>' +
         U.box({ body: ctx.size === 'phone' ? '<ul class="im-list" aria-label="People in the file">' + rows.map(function (r) {
           return '<li class="row" style="display:block"><div class="im-top"><span class="row-title">' + esc(r[0]) + '</span>' + U.lbl(r[1][0], r[1][1]) + '</div><div class="row-meta im-vals">' + esc([r[2], r[3] && r[3] + ' PNM class'].filter(Boolean).join(' · ')) + '</div>' + (r[4] ? '<div class="row-meta im-warn">' + esc(r[4]) + '</div>' : '') + '</li>';
@@ -1404,7 +1413,7 @@ window.SCR = (function () {
         }).join('') + '</tbody></table>' + (isD(ctx) ? '' : '<span class="fade-edge"></span>') + '</div>' });
       next = U.btn('Import 197 people', { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', act: 'import-next' });
     } else {
-      body = U.box({ body: U.empty({ icon: 'check', title: '197 people imported', text: 'Invitations go out over the next few minutes.', btn: U.btn('See invitations', { size: isD(ctx) ? 'md' : 'lg', go: 'members' }) }) });
+      body = U.box({ body: U.empty({ icon: 'check', title: '197 people imported', text: st.held ? heldText(st.held) + (st.held === 'zone' ? ' ' + HELD_THERE + ' If the time zone is wrong, change it before then, and the invitations move with it.' : '') : 'Invitations go out over the next few minutes.', btn: U.btn('See invitations', { size: isD(ctx) ? 'md' : 'lg', go: 'members' }) }) });
     }
     var backBtn = back ? U.btn('Back', { size: isD(ctx) ? 'md' : 'bar', act: 'import-back' }) : (step === 1 ? U.btn('Cancel', { v: 'invisible', size: isD(ctx) ? 'md' : 'bar', go: 'members' }) : '');
     var page = U.steps(step, 4) + '<h1 class="t-page" style="margin-bottom:16px">' + titles[step] + '</h1>' + body + (isD(ctx) && step < 4 ? '<div class="btn-row" style="margin-top:24px">' + next + backBtn + '</div>' : '');

@@ -7,6 +7,7 @@ import { requireFeature } from "@/server/features/page";
 import { WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
 import { loadGoogleStatus } from "@/server/google/status";
+import { isGoogleAccount } from "@/server/google/tokens";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
 import { GoogleConnection, type AccountRow } from "./google-connection";
@@ -36,10 +37,15 @@ export default async function GooglePage({ searchParams }: Props) {
     searchParams,
   ]);
   const day = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
-  const rows: AccountRow[] = [status.sending, status.calendar].map((a) => ({
+  const rows: AccountRow[] = [
+    status.sending,
+    status.calendar,
+    status.files,
+  ].map((a) => ({
     account: a.account,
     address: a.address,
     state: a.state,
+    connectedAs: a.connectedAs,
     connectedOn: a.connectedAt ? day(a.connectedAt) : null,
     connectedBy: a.connectedBy,
     endedAt: a.brokenAt
@@ -48,10 +54,7 @@ export default async function GooglePage({ searchParams }: Props) {
     waiting: a.waiting,
     reconnect: a.missingAccess,
   }));
-  const account =
-    query.account === "sending" || query.account === "calendar"
-      ? query.account
-      : null;
+  const account = isGoogleAccount(query.account) ? query.account : null;
   // The address that signed in is in a short-lived cookie the callback set,
   // never the URL. A link someone made up has no cookie, so says nothing.
   const signedInAs = z

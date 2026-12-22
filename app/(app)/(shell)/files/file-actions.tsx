@@ -5,7 +5,9 @@ import {
   ExternalLink,
   FolderInput,
   Pencil,
+  Star,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -28,8 +30,8 @@ import { removeFile, removeFolder, renameFile, renameFolder } from "./actions";
 
 // What an officer does to a file or folder on Manage shared files: the "…"
 // menu on its row, tile and preview, and the dialogs for renaming and removing
-// it (moving it is move-dialog.tsx). Drive, or the site the link goes to, is
-// never touched.
+// it (moving it is move-dialog.tsx, a new version new-version.tsx). None of
+// these touch Drive, or the site the link goes to.
 
 /** The part of a file the menu and its dialogs need. */
 export type ManagedFile = {
@@ -39,9 +41,12 @@ export type ManagedFile = {
   kind: FileKind;
   /** The folder it's in; null at the top level. */
   parentId: string | null;
+  starredForEveryone: boolean;
   /** What the file called itself: its name in Drive. */
   title: string;
   fromDrive: boolean;
+  /** Uploaded from HQ, so it can be given a new version. */
+  uploaded: boolean;
   url: string;
   /** The daily check found it no longer opens. */
   unavailable: boolean;
@@ -53,6 +58,7 @@ export type ManagedFolder = {
   id: string;
   name: string;
   parentId: string | null;
+  starredForEveryone: boolean;
   /** Everything removing it takes. */
   files: number;
   folders: number;
@@ -65,6 +71,7 @@ export const managedFolder = (folder: SharedFolderRow): ManagedFolder => ({
   id: folder.id,
   name: folder.name,
   parentId: folder.parentId,
+  starredForEveryone: folder.starredForEveryone !== null,
   files: folder.allFiles,
   folders: folder.allFolders,
 });
@@ -75,16 +82,20 @@ export const managed = (file: SharedFileRow): ManagedFile => ({
   name: file.name,
   kind: file.kind,
   parentId: file.folderId,
+  starredForEveryone: file.starredForEveryone !== null,
   title: file.title,
   fromDrive: file.driveFileId !== null,
+  uploaded: file.uploaded,
   url: file.url,
   unavailable: file.unavailable,
 });
 
-export type FileAction = {
-  kind: "move" | "rename" | "remove";
-  item: ManagedItem;
-};
+export type FileAction =
+  | {
+      kind: "move" | "rename" | "remove" | "star-for-everyone";
+      item: ManagedItem;
+    }
+  | { kind: "new-version"; item: ManagedFile };
 
 /** The "…" button and its menu: 32px on desktop, 40px elsewhere. */
 export function FileMenu({
@@ -113,6 +124,14 @@ export function FileMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {item.type === "file" && item.uploaded && (
+          <DropdownMenuItem
+            onSelect={() => onChoose({ kind: "new-version", item })}
+          >
+            <Upload aria-hidden />
+            Upload a new version…
+          </DropdownMenuItem>
+        )}
         {item.type === "file" && item.unavailable && (
           // For an owner who can still reach it.
           <>
@@ -132,6 +151,14 @@ export function FileMenu({
         <DropdownMenuItem onSelect={() => onChoose({ kind: "rename", item })}>
           <Pencil aria-hidden />
           Rename…
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => onChoose({ kind: "star-for-everyone", item })}
+        >
+          <Star aria-hidden />
+          {item.starredForEveryone
+            ? "Unstar for everyone"
+            : "Star for everyone"}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -181,7 +208,8 @@ export function FileActionDialog({
   onDone: () => void;
   onClose: () => void;
 }) {
-  const mine = action?.kind === "move" ? null : action;
+  const mine =
+    action?.kind === "rename" || action?.kind === "remove" ? action : null;
   const { shown, key } = useLastOpened(mine);
   return (
     <Dialog open={mine !== null} onOpenChange={(open) => !open && onClose()}>
@@ -305,6 +333,9 @@ function removal(item: ManagedItem): string {
     return count === 0
       ? "Nothing is in it."
       : `Its ${holds(item)} ${count === 1 ? "comes" : "come"} out of Shared files too. The files stay in Google Drive, and nobody is notified.`;
+  }
+  if (item.uploaded) {
+    return "Members won't see it in HQ anymore. The file stays in HQ shared files in the chapter's Drive, and nobody is notified.";
   }
   return item.fromDrive
     ? "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified."

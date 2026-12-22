@@ -32,6 +32,10 @@ export function otherTimeZones(
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/** A zone's name as Chapter settings › General lists it. */
+export const timeZoneLabel = (zone: string): string =>
+  US_TIME_ZONES.find((z) => z.value === zone)?.label ?? city(zone);
+
 /** A zone's short name for summaries: "Pacific time", or its city. */
 export function timeZoneSummary(zone: string): string {
   const us = US_TIME_ZONES.find((z) => z.value === zone);

@@ -15,6 +15,7 @@ import {
   tag,
   THIS_TERM,
 } from "./roster-helpers";
+import { lineCount, overflowOfBoxes, sidewaysScroll } from "./layout-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Requirement leaderboards, screens: /leaderboards, a tab per requirement, a
@@ -519,4 +520,102 @@ test("Confirm the leaderboard has no Who select", async ({
   // Narrowing is the Filter button's job.
   await expect(filterButton(page)).toBeVisible();
   await shot(page, testInfo, "leaderboard-has-no-who-select");
+});
+
+/** A requirement of hours for this term. */
+async function hoursRequirement(name: string) {
+  const db = getDb();
+  const [r] = await db
+    .insert(requirements)
+    .values({ name, color: "green", kind: "hours" })
+    .returning({ id: requirements.id });
+  await db
+    .insert(requirementTerms)
+    .values({ requirementId: r!.id, termId: THIS_TERM });
+  return r!.id;
+}
+
+test("Confirm a tablet's leaderboard fits the screen with more requirement tabs than one row holds and a very long name", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const db = getDb();
+  const type = await makeAccountType(`Board type ${t}`);
+  const viewer = await makeMember({
+    firstName: "Vic",
+    lastName: `Viewer${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  // The tag is its own word, so it never widens the name's longest one.
+  const last = `Vanderbilt-Featherstonehaugh ${t}`;
+  const long = await makeMember({
+    firstName: "Anastasia-Gabrielle",
+    lastName: last,
+    typeId: type.id,
+  });
+  await db.$client.query(
+    "update members set imported_pnm_class = $2 where id = $1",
+    [long.id, (await classes()).fall],
+  );
+  const name = `Hrs ${t.slice(0, 4)}`;
+  const requirementId = await hoursRequirement(name);
+  await db.insert(credits).values({
+    requirementId,
+    termId: THIS_TERM,
+    memberId: long.id,
+    amount: 16 * 60 + 45,
+  });
+  await signIn(context, viewer.email);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/leaderboards");
+
+  // Add tabs one at a time until their row just outgrows the page: either it
+  // collapses into "More", or the tabs together are wider than the space right
+  // of the rail.
+  const tabs = MAIN(page).getByRole("tab");
+  const more = page.getByRole("tab", { name: /^More/ });
+  const outgrown = async () => {
+    await expect(tabs.first()).toBeVisible();
+    if (await more.isVisible()) return true;
+    let sum = 0;
+    for (const tab of await tabs.all()) {
+      sum += (await tab.boundingBox())?.width ?? 0;
+    }
+    return sum > 768 - 96 - 32;
+  };
+  for (let n = 1; !(await outgrown()); n++) {
+    expect(n, "tabs added without filling the row").toBeLessThan(20);
+    await hoursRequirement(`Hrs ${n} ${t.slice(0, 4)}`);
+    await page.reload();
+  }
+  await openBoard(page, name, last);
+
+  expect
+    .soft(await sidewaysScroll(page), "the page scrolls sideways")
+    .toBeLessThanOrEqual(0);
+  expect
+    .soft(
+      await overflowOfBoxes(MAIN(page).getByRole("table")),
+      "the table is wider than its box",
+    )
+    .toBeLessThanOrEqual(0);
+  const credit = row(page, last).getByRole("cell", {
+    name: "16h 45m",
+    exact: true,
+  });
+  expect.soft(await lineCount(credit), "lines of the credit").toBe(1);
+  // A long name wraps: all of it shows, none cut to an ellipsis.
+  const cut = await row(page, last).evaluate(
+    (el) =>
+      [...el.querySelectorAll("*")].filter(
+        (part) =>
+          getComputedStyle(part).textOverflow === "ellipsis" &&
+          part.scrollWidth > part.clientWidth,
+      ).length,
+  );
+  expect.soft(cut, "parts of the row cut short").toBe(0);
+  await shot(page, testInfo, "tablet-leaderboard-long-name");
 });

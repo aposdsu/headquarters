@@ -7,6 +7,7 @@ import {
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
+import { importSendTime, moveHeldInvitations } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { readObjectStart } from "../storage/client.ts";
 import { removeStoredFile } from "../storage/files.ts";
@@ -29,6 +30,7 @@ export const changeChapterSettings = defineAction({
     const saved = entries.flatMap(([name, value]) =>
       value === null ? [] : [{ name, value: String(value) }],
     );
+    const held = await importSendTime(tx);
     if (cleared.length) {
       await tx
         .delete(chapterSettings)
@@ -44,6 +46,7 @@ export const changeChapterSettings = defineAction({
         });
     }
     if ("timeZone" in input) {
+      if (held.invitationsOn) await moveHeldInvitations(tx, held.sentAt);
       // Moves the daily sweep to 6:00 am in the new zone. A new key each
       // time: the handler reads the zone when it runs, so repeats are harmless.
       await queueSideEffect(tx, {

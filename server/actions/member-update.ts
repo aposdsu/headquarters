@@ -5,11 +5,15 @@ import type { Database } from "../db/index.ts";
 import { invitations, members, profileAnswers } from "../db/schema.ts";
 import { startEmailChange } from "../email-change.ts";
 import {
+  heldUntil,
+  importSendTime,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
   newLink,
 } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
+import { lockMembers } from "../members/lock.ts";
 import {
   NoIdColumn,
   planMemberUpdate,
@@ -53,7 +57,7 @@ export const previewMemberUpdate = defineRead({
   feature: "invitations",
   run: async ({ db, actor, input }) => {
     const { writes: _, ...shown } = await plan(db, actor.memberId, input);
-    return shown;
+    return { ...shown, invitationsFrom: await heldUntil(db) };
   },
 });
 
@@ -64,10 +68,11 @@ async function invite(
   updateId: string,
   writes: Write[],
 ) {
+  const { sentAt } = await importSendTime(tx);
   const toEmail: { invitationId: string; sendId: string; token: string }[] = [];
   for (const w of writes) {
     if (!w.invite) continue;
-    const { token, columns } = newLink(actorId);
+    const { token, columns } = newLink(actorId, sentAt);
     let { invitationId } = w.invite;
     if (invitationId) {
       await tx
@@ -117,7 +122,13 @@ export const updateMembers = defineAction({
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
     const { writes } = await plan(tx, actor.memberId, input);
+    // Together and in one order, so this can't deadlock with a change to dues.
+    await lockMembers(
+      tx,
+      writes.map((w) => w.memberId),
+    );
     let links = 0;
+    const moved: string[] = [];
     for (const w of writes) {
       if (Object.keys(w.columns).length) {
         await tx
@@ -138,8 +149,11 @@ export const updateMembers = defineAction({
             set: { value: a.value },
           });
       }
-      if (w.accountTypeId) {
-        await recordStatus(tx, w.memberId, w.accountTypeId);
+      if (
+        w.accountTypeId &&
+        (await recordStatus(tx, w.memberId, w.accountTypeId))
+      ) {
+        moved.push(w.memberId);
       }
       if (w.linkEmail) {
         await startEmailChange(tx, {
@@ -150,8 +164,10 @@ export const updateMembers = defineAction({
         links++;
       }
     }
+    await followAccountTypes(tx, moved);
     const sent = await invite(tx, actor.memberId, input.id, writes);
-    return { updated: writes.length, invitations: sent, links };
+    const { invitationsOn } = await importSendTime(tx);
+    return { updated: writes.length, invitations: sent, links, invitationsOn };
   },
   audit: (input, result) =>
     result.updated === 0

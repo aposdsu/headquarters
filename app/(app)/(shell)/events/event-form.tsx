@@ -696,7 +696,10 @@ function FormBody({
   // Without edit access to the calendar it goes on, saving a new event, or
   // their own declined one, asks that calendar's editors to approve it.
   const goesOn = calendar === "main" ? mainCalendar : picked;
-  const needsApproval = goesOn?.approved ?? calendars.every((c) => c.approved);
+  // With no calendar yet there are no editors to ask.
+  const needsApproval =
+    goesOn?.approved ??
+    (calendars.length > 0 && calendars.every((c) => c.approved));
   const submits = saved
     ? saved.suggestion?.mine === true && saved.suggestion.state === "declined"
     : needsApproval;
@@ -1193,7 +1196,9 @@ function FormBody({
                 today={today}
                 className={cn(
                   "md:w-[136px]",
-                  errors.ends === END_DATE_BEFORE && "border-danger-fg",
+                  errors.ends &&
+                    errors.ends !== END_BEFORE_START &&
+                    "border-danger-fg",
                 )}
               />
             </TimeRow>
