@@ -84,8 +84,9 @@ async function forDeciding(tx: Database, actor: Actor, eventId: string) {
 type Deciding = Awaited<ReturnType<typeof forDeciding>>;
 
 /**
- * Saves the decision on every waiting date that hasn't passed, less any moved
- * to a calendar this member can't edit; the ids decided.
+ * Saves the decision on every waiting date, less any moved to a calendar this
+ * member can't edit; the ids decided. A date that has passed can only be
+ * declined.
  */
 async function decide(
   tx: Database,
@@ -103,7 +104,7 @@ async function decide(
           ? eq(events.seriesId, event.seriesId)
           : eq(events.id, event.id),
         eq(events.suggestionState, "waiting"),
-        gt(events.endsAt, at),
+        values.suggestionState === null ? gt(events.endsAt, at) : undefined,
       ),
     )
     .for("update");
@@ -235,9 +236,6 @@ export const declineSuggestion = defineAction({
     }
     if (event.suggestion.state === "declined") {
       return { ...done, decided: false };
-    }
-    if (event.ends <= now()) {
-      throw new InvalidInput("", "This event's date has passed.");
     }
     const reason = input.reason || null;
     await decide(tx, actor, deciding, { suggestionState: "declined", reason });

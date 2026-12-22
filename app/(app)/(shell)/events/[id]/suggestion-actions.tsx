@@ -34,10 +34,11 @@ export function SuggestionActions({
   /** Who and when, under the status on desktop. */
   under: string;
   /**
-   * For an officer who can approve it: who suggested it, or that its date
-   * has passed. Null for everyone else, who gets "Edit event".
+   * For an officer who can decide: who suggested it, and whether its date has
+   * passed, so it can only be declined. Null for everyone else, who gets
+   * "Edit event".
    */
-  decide: { name: string; firstName: string } | "passed" | null;
+  decide: { name: string; firstName: string; passed: boolean } | null;
 }) {
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
   const [declining, setDeclining] = useState(false);
@@ -91,12 +92,19 @@ export function SuggestionActions({
         className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents"
       >
         <div className="contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4">
-          {decide && decide !== "passed" ? (
-            <>
-              {/* The flash above says it on phones and tablets, where the
-                  buttons need the room. */}
-              <div className="hidden lg:contents">{status}</div>
-              <div className="contents lg:flex lg:flex-col lg:gap-2">
+          {/* The flash above says it on phones and tablets, where the
+              buttons need the room. */}
+          <div className={decide ? "hidden lg:contents" : "contents"}>
+            {status}
+          </div>
+          {decide?.passed && (
+            <p className={cn("text-fg-muted max-lg:flex-1", TYPE.small)}>
+              This event&apos;s date has passed.
+            </p>
+          )}
+          {decide ? (
+            <div className="contents lg:flex lg:flex-col lg:gap-2">
+              {!decide.passed && (
                 <Button
                   variant="primary"
                   size="bar"
@@ -114,39 +122,33 @@ export function SuggestionActions({
                 >
                   {busy === "approve" ? "Approving…" : "Approve"}
                 </Button>
-                <Button
-                  size="bar"
-                  onClick={() => setDeclining(true)}
-                  className="order-1 lg:order-2 lg:h-10 lg:w-full lg:font-medium"
-                >
-                  Decline…
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              {status}
-              {decide === "passed" ? (
-                <p className={cn("text-fg-muted", TYPE.small)}>
-                  This event&apos;s date has passed.
-                </p>
-              ) : (
-                <Link
-                  href={`/events/${id}/edit`}
-                  className={buttonClass(
-                    "default",
-                    "bar",
-                    "order-2 lg:h-10 lg:w-full lg:font-medium",
-                  )}
-                >
-                  Edit event
-                </Link>
               )}
-            </>
+              <Button
+                size="bar"
+                onClick={() => setDeclining(true)}
+                className={cn(
+                  "lg:order-2 lg:h-10 lg:w-full lg:font-medium",
+                  !decide.passed && "order-1",
+                )}
+              >
+                Decline…
+              </Button>
+            </div>
+          ) : (
+            <Link
+              href={`/events/${id}/edit`}
+              className={buttonClass(
+                "default",
+                "bar",
+                "order-2 lg:h-10 lg:w-full lg:font-medium",
+              )}
+            >
+              Edit event
+            </Link>
           )}
         </div>
       </div>
-      {decide && decide !== "passed" && (
+      {decide && (
         <Dialog open={declining} onOpenChange={setDeclining}>
           <DialogContent
             title={`Decline ${title}?`}

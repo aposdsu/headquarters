@@ -93,7 +93,6 @@ export async function SuggestedEvent({
   const decidedBy = nameOf(suggestion.decidedById)?.name ?? "An officer";
   const suggestedOn = day(event.createdAt);
   const decidedOn = suggestion.decidedAt && day(suggestion.decidedAt);
-  const passed = event.ends <= now();
   const repeats = repeatsWords(event, series, timeZone);
 
   return (
@@ -181,14 +180,13 @@ export async function SuggestedEvent({
                   : `Submitted ${suggestedOn}`
             }
             decide={
-              !deciding
-                ? null
-                : passed
-                  ? "passed"
-                  : {
-                      name: suggestedBy,
-                      firstName: suggester?.firstName ?? suggestedBy,
-                    }
+              deciding
+                ? {
+                    name: suggestedBy,
+                    firstName: suggester?.firstName ?? suggestedBy,
+                    passed: event.ends <= now(),
+                  }
+                : null
             }
           />
           {(deciding || mine) && (

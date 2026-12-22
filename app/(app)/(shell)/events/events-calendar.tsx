@@ -1359,11 +1359,12 @@ function ListRow({
             entry.title
           )}
         </span>
-        <span className={cn(SMALL, "flex items-center gap-1 text-fg-muted")}>
-          <span
-            className={cn("flex items-center gap-1", !dated && "md:hidden")}
-          >
-            {entry.inGoogleCalendar && <InGoogle size="size-3.5" />}
+        {/* Text in one run, so a long place wraps under the time. */}
+        <span className={cn(SMALL, "block text-fg-muted")}>
+          <span className={cn(!dated && "md:hidden")}>
+            {entry.inGoogleCalendar && (
+              <InGoogle size="mr-1 inline size-3.5 align-[-2px]" />
+            )}
             {time}
             {where && " · "}
           </span>

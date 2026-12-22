@@ -72,7 +72,7 @@ async function whoCanEdit(
 /** Tells the calendar's editors that a suggestion waits for them. */
 export async function tellEditors(
   tx: Database,
-  event: { id: string; title: string; startsAt: Date },
+  event: { id: string; title: string; startsAt: Date; repeats: boolean },
   calendarId: string | null,
   suggesterId: string,
 ): Promise<void> {
@@ -98,7 +98,8 @@ export async function tellEditors(
         text: ` on ${formatChapterTime(event.startsAt, timeZone, "EEE, MMM d")}.`,
       },
     ],
-    href: `/events/${event.id}`,
+    // By the time a repeating one is opened, this date may have passed.
+    href: `/events/${event.id}${event.repeats ? "?suggestion=next" : ""}`,
     email: {
       subject: `${suggester} suggested an event: ${event.title}`.slice(
         0,
@@ -106,6 +107,32 @@ export async function tellEditors(
       ),
     },
   });
+}
+
+/**
+ * The date of a repeating suggestion to decide on in place of this one: null
+ * unless this one waits and has passed, or when none this member can approve
+ * is still to come.
+ */
+export async function nextWaitingDate(
+  db: Database,
+  access: Access,
+  event: Pick<EventDetail, "seriesId" | "ends" | "suggestion">,
+): Promise<string | null> {
+  if (event.suggestion?.state !== "waiting") return null;
+  if (!event.seriesId || event.ends > now()) return null;
+  const later = await eventsWithCalendar(db)
+    .where(
+      and(
+        eq(events.seriesId, event.seriesId),
+        eq(events.suggestionState, "waiting"),
+        gt(events.endsAt, now()),
+      ),
+    )
+    .orderBy(asc(events.startsAt));
+  return (
+    later.find((d) => canEditCalendar(access, d.calendarId))?.eventId ?? null
+  );
 }
 
 /** A suggested event waiting for approval, for the closing queue. */
