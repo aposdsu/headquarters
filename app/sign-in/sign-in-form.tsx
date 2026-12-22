@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -40,6 +40,12 @@ export function SignInForm() {
   const emailInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
 
+  // On a slow connection a member can type before the page's scripts run. The
+  // form takes that over before its next render, which would empty the fields.
+  useLayoutEffect(() => {
+    if (emailInput.current) setEmail(emailInput.current.value);
+    if (passwordInput.current) setPassword(passwordInput.current.value);
+  }, []);
   // Signing in starts a visit, so the news window may open on its first page.
   useEffect(() => sessionStorage.removeItem(POPUPS_SHOWN_KEY), []);
   // What was typed before being signed out is only for the page signing in

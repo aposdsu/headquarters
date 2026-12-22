@@ -80,7 +80,7 @@
   }
 
   /* ================= Chapter settings ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'All three accounts connected' };
   window.CH_SUM = CH_SUM; // settings.js lists the Chapter group on phones with these
   // /chapter and /chapter/... redirect to /settings and /settings/chapter/... : on phones, the Settings list (You, then Chapter).
   S.chapterSettings = function (ctx, st) {
@@ -454,7 +454,8 @@
     ['blog', 'Blog', 'Posts, the Blog page and its chapter settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
     ['messages', 'Private messages', 'Messages between members, and Message reports', 0, '', 0, 'Never changed'],
     ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
-    ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed']];
+    ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed'],
+    ['minutes', 'Meeting minutes', 'The Minutes box on an event’s page, and linking a Google Doc to it', 0, '', 0, 'Never changed']];
   function fswOf(key) { return FSW.filter(function (s) { return s[0] === key; })[0] || FSW[4]; }
   function fswLabel(s, v) { return v === 2 ? U.lbl('success', 'Everyone') : v === 1 ? U.lbl('accent', 'Some people') : U.lbl('', 'Off'); }
   function fswWho(s, v) { return v === 1 ? s[4] + ' · ' + s[5] + ' people' : ''; }

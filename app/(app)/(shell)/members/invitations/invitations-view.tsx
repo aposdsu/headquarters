@@ -341,7 +341,7 @@ export function InvitationsView({
                 ))}
               </ul>
 
-              <div className="hidden overflow-x-auto lg:block">
+              <div className="relative hidden overflow-x-auto lg:block">
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className={cn("text-fg-muted", TYPE.small)}>

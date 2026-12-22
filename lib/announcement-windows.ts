@@ -1,4 +1,4 @@
-import { differenceInMinutes } from "date-fns";
+import { addDays, differenceInMinutes, format } from "date-fns";
 import { WINDOW_DAYS } from "./announcements.ts";
 
 // The window a banner or pop-up shows in, as the announcement form checks it
@@ -14,6 +14,17 @@ const asDate = ({ date, time }: When) => {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y!, m! - 1, d!, Math.floor(time / 60), time % 60);
 };
+
+const LAST_QUARTER_HOUR = 23 * 60 + 45;
+
+/**
+ * The first day with a quarter hour still to come: today, or tomorrow in the
+ * day's last 15 minutes.
+ */
+export function firstDayToPost(now: When): string {
+  if (now.time < LAST_QUARTER_HOUR) return now.date;
+  return format(addDays(asDate(now), 1), "yyyy-MM-dd");
+}
 
 /**
  * What's wrong with a window, in the words the server uses. It counts from

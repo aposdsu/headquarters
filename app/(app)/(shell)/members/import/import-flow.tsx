@@ -4,7 +4,7 @@ import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { buttonClass } from "@/components/ui/button";
@@ -25,6 +25,13 @@ import {
   readExportRow,
 } from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
+import type { HeldUntil } from "@/server/invitations";
+import {
+  InvitationsGoOut,
+  invitationsWentOut,
+  useInvitationsFrom,
+} from "../invitations-go-out";
+import { useSteps } from "../use-steps";
 import { preview, runImport } from "./actions";
 import {
   accountTypeValues,
@@ -57,8 +64,11 @@ type Previewed = {
   /** Each row's result, and what of an APOonline row HQ can't keep. */
   rows: { result: Result; warnings: string[] }[];
   ready: number;
+  /** How many of the ready have no email, so nobody contacts them. */
+  noEmail: number;
   existing: number;
   wontImport: number;
+  invitationsFrom: HeldUntil;
 };
 type Tab = "all" | "ready" | "wont";
 
@@ -112,14 +122,17 @@ export function ImportFlow({
   accountTypeId,
   accountTypes,
   apoonline,
+  canChangeZone,
 }: {
   accountTypeId: string | null;
   accountTypes: { id: string; name: string }[];
   /** Whether an APOonline export is recognised (its feature switch). */
   apoonline: boolean;
+  /** They can open the chapter setting for the time zone. */
+  canChangeZone: boolean;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
+  const [step, go] = useSteps("/members/import");
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<(Sheet & { ids: string[] }) | null>(null);
@@ -132,37 +145,14 @@ export function ImportFlow({
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
   const [importing, setImporting] = useState(false);
+  useInvitationsFrom(checked?.invitationsFrom != null, (invitationsFrom) =>
+    setChecked((c) => c && { ...c, invitationsFrom }),
+  );
   const [imported, setImported] = useState(0);
   const [updated, setUpdated] = useState(0);
+  const [invitationsOn, setInvitationsOn] = useState<string | null>(null);
   // One id for this import, so a double submit or a retry imports once.
   const [importId] = useState(() => crypto.randomUUID());
-
-  // Each step has its own address, so the browser's back button works. The
-  // file isn't kept, so an address past step 1 only works while the page is.
-  const go = useCallback((next: number) => {
-    window.history.pushState(
-      { step: next },
-      "",
-      next === 1 ? "/members/import" : `/members/import?step=${next}`,
-    );
-    setStep(next);
-    requestAnimationFrame(() => document.getElementById("page-title")?.focus());
-  }, []);
-  useEffect(() => {
-    // A reload on a later step lands on step 1: the file is gone.
-    if (window.location.search) {
-      window.history.replaceState(null, "", "/members/import");
-    }
-    // The step comes from the address, not the history entry's own data:
-    // Next's router rewrites that data whenever it finishes a navigation, so
-    // an entry can lose it and Back would land on step 1.
-    const back = () =>
-      setStep(
-        Number(new URLSearchParams(window.location.search).get("step")) || 1,
-      );
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  }, []);
 
   async function choose(chosen: File) {
     setFileError(undefined);
@@ -277,9 +267,10 @@ export function ImportFlow({
       if (!result.ok) throw new Error(result.error);
       // Nothing new: an earlier try that timed out had already imported
       // everyone who could be.
-      const { imported: made, updated } = result.data;
+      const { imported: made, updated, invitationsOn } = result.data;
       setImported(made === 0 ? checked.ready : made);
       setUpdated(updated ?? 0);
+      setInvitationsOn(invitationsOn);
       // Nothing of the file stays once it's imported.
       setSheet(null);
       go(4);
@@ -495,6 +486,13 @@ export function ImportFlow({
                 </span>
               )}
             </p>
+            {checked.ready > checked.noEmail && checked.invitationsFrom && (
+              <InvitationsGoOut
+                held={checked.invitationsFrom}
+                canChangeZone={canChangeZone}
+                before="import"
+              />
+            )}
             <UnderlineTabs
               label="Rows"
               tabs={[
@@ -659,7 +657,9 @@ export function ImportFlow({
                 : `${people(imported)} imported`}
             </p>
             <p className="text-fg-muted">
-              Invitations go out over the next few minutes.
+              {invitationsWentOut(
+                invitationsOn ? (checked?.invitationsFrom ?? null) : null,
+              )}
             </p>
             <Link
               href="/members/invitations"

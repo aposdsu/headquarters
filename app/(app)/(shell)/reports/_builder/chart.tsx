@@ -8,6 +8,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ReportRow } from "@/lib/report-builder";
 import {
   chartName,
+  periodLabel,
   perUnit,
   points,
   written,
@@ -91,13 +92,21 @@ function TipBox({
   const below = tip.y < 48;
   return (
     <div
+      // Centered on the point, but kept 8px inside the report's box, whose
+      // edges are 16px outside the chart's.
+      ref={(el) => {
+        if (!el) return;
+        const half = el.offsetWidth / 2;
+        const right = el.parentElement!.clientWidth + 8 - half;
+        el.style.left = `${Math.max(half - 8, Math.min(right, tip.x))}px`;
+      }}
       role="status"
       className={cn(
         TOOLTIP_CLASS,
         "pointer-events-none absolute -translate-x-1/2 text-center whitespace-nowrap tabular-nums",
         !below && "-translate-y-full",
       )}
-      style={{ left: tip.x, top: below ? tip.y + 8 : tip.y - 8 }}
+      style={{ top: below ? tip.y + 8 : tip.y - 8 }}
     >
       <span className="block font-semibold">
         {written(choice.shows.key, point.value)}
@@ -161,7 +170,10 @@ function Bars({ list, choice, name }: Drawn) {
 function Trend({ list, choice, name }: Drawn) {
   const { box, tip, handlers } = useTip("x");
   const unit = perUnit(choice.shows.key);
-  const data = list.map((p) => ({ label: p.label, value: p.value / unit }));
+  const data = list.map((p) => ({
+    tick: p.tick ?? p.label,
+    value: p.value / unit,
+  }));
   const tick = (n: number) =>
     choice.shows.key === "hours"
       ? `${n.toLocaleString("en-US")}h`
@@ -187,7 +199,7 @@ function Trend({ list, choice, name }: Drawn) {
             >
               <CartesianGrid vertical={false} stroke="var(--border-muted)" />
               <XAxis
-                dataKey="label"
+                dataKey="tick"
                 axisLine={false}
                 tickLine={false}
                 tick={{ fill: "var(--fg-muted)" }}
@@ -263,28 +275,42 @@ export function ReportChart({
   choice: ChartChoice;
 }) {
   const list = points(rows, choice);
+  if (list.length === 0) {
+    return (
+      <p className={cn("p-4 text-fg-muted", TYPE.small)}>
+        None of these rows has a date to chart.
+      </p>
+    );
+  }
   const name = chartName(list, choice);
   const Drawing = choice.view === "bar" ? Bars : Trend;
   return (
     <>
       <Drawing list={list} choice={choice} name={name} />
-      <table className="sr-only">
-        <caption>{name}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{choice.forEach.label}</th>
-            <th scope="col">{choice.shows.label}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((p) => (
-            <tr key={p.id}>
-              <th scope="row">{p.label}</th>
-              <td>{written(choice.shows.key, p.value)}</td>
+      {/* On a div, because a table ignores the 1px width and widens the page. */}
+      <div className="sr-only">
+        <table>
+          <caption>{name}</caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                {choice.view === "bar"
+                  ? choice.forEach.label
+                  : periodLabel(choice.forEach, choice.by)}
+              </th>
+              <th scope="col">{choice.shows.label}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.id}>
+                <th scope="row">{p.label}</th>
+                <td>{written(choice.shows.key, p.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

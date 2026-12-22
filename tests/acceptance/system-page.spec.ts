@@ -121,6 +121,21 @@ test("Confirm the system admin sees the database meters, the last backup and the
   });
 });
 
+test("Confirm the PostHog link under Usage elsewhere goes to PostHog's US site", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(60_000);
+  await asSystemAdmin(page, async () => {
+    await expect(page.getByRole("link", { name: /PostHog/ })).toHaveAttribute(
+      "href",
+      /^https:\/\/us\.posthog\.com\/?$/,
+    );
+    await shot(page, testInfo, "posthog-link");
+  });
+});
+
 test("Confirm a month on pace to run out shows Runs out early with the date, the paid plan's cost, and a link to it in what needs a look", async ({
   page,
   context,
@@ -422,9 +437,10 @@ test("Confirm the system admin sees the email, background jobs, file storage and
     const google = box(page, "Google connection");
     await expect(google.getByText("Sending account")).toBeVisible();
     await expect(google.getByText("Calendar account")).toBeVisible();
+    await expect(google.getByText("Files account")).toBeVisible();
     await expect(
       google.getByText("Not connected", { exact: true }),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
     await expect(google.getByText("Waiting to go out")).toBeVisible();
     await expect(google.getByText("Nothing waiting")).toBeVisible();
     await expect(

@@ -23,6 +23,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { fieldClass } from "@/components/ui/field";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 
@@ -761,6 +762,7 @@ export function PickFromButton({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState<"popover" | "sheet" | null>(null);
+  const { noteOpener, onCloseAutoFocus } = useReturnFocus();
   const pick = (id: string) => {
     onPick(id);
     setOpen(null);
@@ -811,8 +813,10 @@ export function PickFromButton({
           <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop" />
           <SheetPrimitive.Content
             aria-describedby={undefined}
+            onCloseAutoFocus={onCloseAutoFocus}
             className="fixed inset-x-0 bottom-0 z-50 flex h-[90dvh] flex-col rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-4 shadow-overlay"
           >
+            {noteOpener}
             <span
               aria-hidden
               className="mx-auto h-1 w-8 shrink-0 rounded-full bg-border-default"

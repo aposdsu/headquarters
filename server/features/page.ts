@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { getDb } from "../db/index.ts";
 import { getRequestAccess } from "../request.ts";
-import { forcedSwitches, isOn, switchState } from "./check.ts";
+import { forcedSwitch, isOn, switchState } from "./check.ts";
 import type { Feature } from "./list.ts";
 
 /**
@@ -19,7 +19,7 @@ import type { Feature } from "./list.ts";
 export async function requireFeature(feature: Feature): Promise<void> {
   await connection();
   // In tests every switch can be forced, so no database is needed.
-  const forced = forcedSwitches();
+  const forced = forcedSwitch(feature);
   if (forced !== null) {
     if (!forced) notFound();
     return;

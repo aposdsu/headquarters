@@ -30,7 +30,11 @@ import {
 import { Select } from "@/components/ui/select";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
-import { windowError, type When } from "@/lib/announcement-windows";
+import {
+  firstDayToPost,
+  windowError,
+  type When,
+} from "@/lib/announcement-windows";
 import {
   BANNER_TEXT_MAX,
   loneLinks,
@@ -728,7 +732,7 @@ function ScheduleDialog({
   onDone: (when: When | null) => void;
 }) {
   const now = chapterWhen(nowIso, timeZone);
-  const [date, setDate] = useState(start?.date ?? now.date);
+  const [date, setDate] = useState(start?.date ?? firstDayToPost(now));
   const [time, setTime] = useState<number | null>(start?.time ?? null);
   const options =
     date === now.date

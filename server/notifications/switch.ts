@@ -1,5 +1,5 @@
 import type { Database } from "../db/index.ts";
-import { forcedSwitches, isOn, switchState } from "../features/check.ts";
+import { forcedSwitch, isOn, switchState } from "../features/check.ts";
 import { loadAccess } from "../permissions/check.ts";
 
 /**
@@ -15,7 +15,7 @@ export async function withNotificationsOn(
   if (await isOn(db, "notifications", null)) return memberIds;
   // Off for everyone, or on for some people only.
   if (
-    forcedSwitches() !== null ||
+    forcedSwitch("notifications") !== null ||
     (await switchState(db, "notifications")) !== "some"
   ) {
     return [];

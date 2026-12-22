@@ -5,7 +5,7 @@ import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { eventSignUps, events, members } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
-import type { Handler } from "../jobs/outbox.ts";
+import { deliverSoon, queuedWorkIn, type Handler } from "../jobs/outbox.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { wants } from "../notifications/preferences.ts";
@@ -159,20 +159,24 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
       people.set(row.id, person);
     }
 
+    let queued = false;
     for (const [memberId, person] of people) {
       const mine = dates.filter((d) => person.ids.has(d.id));
       for (const date of mine) {
-        await sendNotification(db, {
-          key: `event-cancelled:${date.id}:${memberId}`,
-          memberId,
-          category: "events",
-          kind: "event-cancelled",
-          icon: "calendar-x",
-          text: [
-            { text: date.title, bold: true },
-            { text: ` on ${dayOf(date.startsAt, timeZone)} is cancelled.` },
-          ],
-          href: `/events/${date.id}`,
+        await db.transaction(async (tx) => {
+          await sendNotification(tx, {
+            key: `event-cancelled:${date.id}:${memberId}`,
+            memberId,
+            category: "events",
+            kind: "event-cancelled",
+            icon: "calendar-x",
+            text: [
+              { text: date.title, bold: true },
+              { text: ` on ${dayOf(date.startsAt, timeZone)} is cancelled.` },
+            ],
+            href: `/events/${date.id}`,
+          });
+          queued ||= queuedWorkIn(tx);
         });
       }
       if (!person.address) continue;
@@ -200,6 +204,8 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
         }),
       );
     }
+    // The pushes are rows of their own, for a delivery after this one.
+    if (queued) await deliverSoon();
   };
 }
 

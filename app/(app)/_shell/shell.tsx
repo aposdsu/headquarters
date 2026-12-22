@@ -40,11 +40,11 @@ import { cn } from "@/lib/utils";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { parentOf } from "@/server/menu";
 import { useWayBack } from "./way-back";
-import { AccountMenu, useSignOut } from "./account-menu";
+import { AccountMenu, useSignInPage } from "./account-menu";
 import { AnnouncementBanners } from "./announcement-banners";
 import { AnnouncementPopups } from "./announcement-popups";
 import { BellBadge, BellProvider, bellLabel, useBellCount } from "./bell";
-import { signOutAction } from "./sign-out-action";
+import { SignOutForm } from "./sign-out";
 import type { Shell } from "./load";
 import {
   ICONS,
@@ -56,6 +56,7 @@ import {
 import { ReportBugProvider, useReportBug } from "./report-bug";
 import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
+import { useFocusInSight } from "./use-focus-in-sight";
 
 // The signed-in app shell: an app bar and a
 // bottom tab bar on phones, the app bar and a left rail on tablets, and the
@@ -69,6 +70,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(shell.collapsed);
+  useFocusInSight();
   const toggle = () => {
     const next = !collapsed;
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
@@ -95,7 +97,7 @@ export function AppShell({
               <main
                 data-collapsed={collapsed || undefined}
                 className={cn(
-                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
                   collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
                 )}
               >
@@ -247,6 +249,7 @@ function IconButton({
       {href ? (
         <Link
           href={href}
+          aria-haspopup={onClick && "dialog"}
           onClick={
             onClick &&
             ((e) => {
@@ -600,7 +603,10 @@ function AppBar() {
   const [drawerOpen, setDrawerOpen] = useOpenOnThisPage();
   const openSearch = useOpenSearch();
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static">
+    <header
+      data-app-bar
+      className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static"
+    >
       {parent ? (
         <Link
           href={back?.href ?? parent.href}
@@ -637,6 +643,7 @@ function AppBar() {
               e.preventDefault();
               openSearch();
             }}
+            aria-haspopup="dialog"
             aria-label="Search"
             className="hidden size-11 items-center justify-center md:flex"
           >
@@ -664,7 +671,7 @@ function AccountGroup({
   /** Closes the drawer or sheet, so nothing that follows sits behind it. */
   onClose?: () => void;
 }) {
-  const signOut = useSignOut(onClose);
+  const signInPage = useSignInPage();
   const { profileOn, permissionsHref, systemAdmin, bugReports } = useShell();
   const reportBug = useReportBug();
   const help = useHelp();
@@ -716,19 +723,10 @@ function AccountGroup({
           Report a bug
         </button>
       )}
-      {/* Posts without JavaScript; with it, signs out in place (useSignOut). */}
-      <form
-        action={signOutAction}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void signOut();
-        }}
-      >
-        <button type="submit" className={item}>
-          <LogOut aria-hidden className={icon} />
-          Sign out
-        </button>
-      </form>
+      <SignOutForm to={signInPage} onFail={onClose} className={item}>
+        <LogOut aria-hidden className={icon} />
+        Sign out
+      </SignOutForm>
     </>
   );
 }
@@ -792,6 +790,7 @@ function MenuDrawer({
           ) : (
             <Link
               href="/search"
+              aria-haspopup="dialog"
               onClick={(e) => {
                 e.preventDefault();
                 toSearch.current = true;

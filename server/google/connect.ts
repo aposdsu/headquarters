@@ -59,6 +59,11 @@ export const GOOGLE_ACCOUNTS: Record<
       "https://www.googleapis.com/auth/calendar.events.readonly",
     ],
   },
+  files: {
+    label: "Files account",
+    // Only files HQ made, and the folder picked for it.
+    scopes: ["https://www.googleapis.com/auth/drive.file"],
+  },
 };
 
 /** What HQ asks Google to tell it about who signed in. */
@@ -79,11 +84,17 @@ export async function expectedAddress(
   return addressIn(await getChapterSettings(db), account);
 }
 
+const ADDRESS_SETTING = {
+  sending: "sendingEmail",
+  calendar: "calendarEmail",
+  files: "filesEmail",
+} as const satisfies Record<GoogleAccount, keyof ChapterSettings>;
+
 export function addressIn(
-  settings: Pick<ChapterSettings, "sendingEmail" | "calendarEmail">,
+  settings: Pick<ChapterSettings, (typeof ADDRESS_SETTING)[GoogleAccount]>,
   account: GoogleAccount,
 ): string | null {
-  return account === "sending" ? settings.sendingEmail : settings.calendarEmail;
+  return settings[ADDRESS_SETTING[account]];
 }
 
 /** Google's permission screen for `account`, asking for its permissions and a refresh token. */
