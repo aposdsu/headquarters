@@ -453,6 +453,20 @@ const PAGE_NOTE =
 const pageNote = (page: Page) =>
   notes(page).filter({ hasText: "HQ can't show this page" });
 
+// The note is held back while a page may only be slow.
+const NOTE_WAIT = { timeout: 15_000 };
+
+/**
+ * Ends every CSS delay now, so a note that is only being held back shows itself.
+ * Without this, finding no note in a page's first seconds proves nothing.
+ */
+const endDelays = (page: Page) =>
+  page.evaluate(() => {
+    for (const animation of document.getAnimations())
+      if (animation.effect?.getComputedTiming().endTime !== Infinity)
+        animation.finish();
+  });
+
 /** A position's address in a real group, for a position that isn't there. */
 async function missingPosition() {
   const [group] = await getDb().select({ id: groups.id }).from(groups).limit(1);
@@ -538,7 +552,7 @@ for (const gone of UNSHOWABLE) {
       await page.goto(path);
 
       const note = pageNote(page);
-      await expect(note, "the note").toHaveCount(1);
+      await expect(note, "the note").toHaveCount(1, NOTE_WAIT);
       await expect(note).toHaveText(PAGE_NOTE);
       await expect(notes(page), "no other note").toHaveCount(1);
       await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
@@ -574,6 +588,8 @@ for (const gone of UNSHOWABLE) {
       if (gone.signedIn) {
         await click(home);
         await expect(page).toHaveURL((url) => url.pathname === "/");
+        await page.waitForLoadState();
+        await endDelays(page);
         await expect(pageNote(page)).toHaveCount(0);
       }
       await context.close();
@@ -614,6 +630,26 @@ test("Confirm without JavaScript a page that redirects while loading still arriv
   await context.close();
 });
 
+test("Confirm without JavaScript a page that is only slow shows no note, while it loads or after", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await withoutJavaScript(browser);
+  // Back as soon as the response starts, while the content is still to come.
+  await page.goto(`${LATE}?then=slow`, { waitUntil: "commit" });
+  const content = page.getByText("The late content.");
+
+  await expect(page.locator("[aria-busy]")).toBeAttached();
+  await expect(pageNote(page)).toHaveCount(0);
+  await expect(content, "it was still loading").toHaveCount(0);
+
+  await expect(content).toBeVisible(NOTE_WAIT);
+  await page.waitForLoadState();
+  await endDelays(page);
+  await expect(pageNote(page)).toHaveCount(0);
+  await shot(page, testInfo, "without javascript slow content");
+  await context.close();
+});
+
 for (const path of [`${LATE}?then=shown`, LATE]) {
   test(`Confirm without JavaScript ${path} shows its late content and no note`, async ({
     browser,
@@ -623,6 +659,7 @@ for (const path of [`${LATE}?then=shown`, LATE]) {
 
     await expect(page.getByText("The late content.")).toBeVisible();
     await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
+    await endDelays(page);
     await expect(notes(page)).toHaveCount(0);
     await shot(page, testInfo, "without javascript late content");
     await context.close();
@@ -657,6 +694,7 @@ for (const fine of LOADS_FINE) {
     await page.goto(path);
 
     await expect(fine.content(page)).toBeVisible();
+    await endDelays(page);
     await expect(pageNote(page)).toHaveCount(0);
     await context.close();
   });
@@ -673,6 +711,7 @@ systemTest(
     await expect(
       page.getByRole("heading", { level: 2, name: "Database", exact: true }),
     ).toBeVisible();
+    await endDelays(page);
     await expect(pageNote(page)).toHaveCount(0);
     await context.close();
   },
