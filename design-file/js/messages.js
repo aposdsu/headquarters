@@ -12,6 +12,10 @@
     send: '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /><path d="M20.7 3.3 9.34 14.66" />',
     flag: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />',
     ban: '<path d="M4.929 4.929 19.07 19.071" /><circle cx="12" cy="12" r="10" />',
+    paperclip: '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />',
+    smile: '<circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><path d="M9 9h.01" /><path d="M15 9h.01" />',
+    'smile-plus': '<path d="M22 11v1a10 10 0 1 1-9-10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><path d="M9 9h.01" /><path d="M15 9h.01" /><path d="M16 5h6" /><path d="M19 2v6" />',
+    reply: '<path d="M20 18v-2a4 4 0 0 0-4-4H4" /><path d="m9 17-5-5 5-5" />',
     'bell-off': '<path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742" /><path d="m2 2 20 20" /><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05" />'
   };
   for (var ic in ADD) if (!window.ICONS[ic]) window.ICONS[ic] = ADD[ic];
@@ -35,12 +39,18 @@
     chapter: { name: 'Whole chapter', n: 150, people: ['hp', 'ak', 'mc', 'gl', 'en', 'am', 'nw', 'pr'], owner: 'hp', when: '1:50 PM', unread: 1, m: ['Today', { sys: 'Hannah Park started the group · 1:40 PM' },
       ['hp', 'Dinner after the meeting tonight, everyone’s welcome.', '1:41 PM'], ['nw', 'I can drive four people.', '1:46 PM'], ['gl', 'Save me a seat!', '1:50 PM', { re: [['👍', ['hp', 'nw', 'pr']]] }]] },
     pr: { with: 'pr', when: '11:20 AM', m: ['Today', ['pr', 'Can you send me the minutes from Sunday?', '11:02 AM'], ['me', 'Just posted them in Shared files.', '11:20 AM', { seen: true }]] },
+    // Photos, a file, a link's preview card, a reply, a mention, emoji on their own, and a pinned message.
+    beach: { name: 'Beach cleanup', people: ['nw', 'jl', 'pr', 'gl', 'mc'], owner: 'nw', when: '3:05 PM', pin: ['nw', 'Meet at 2700 N Mission Bay Dr at 9:00. Park on the east side.'], m: ['Today',
+      ['nw', 'The volunteer page has the waiver.', '2:30 PM', { url: 'missionbayconservancy.org/volunteer', link: { kind: 'web', site: 'Mission Bay Conservancy', fav: 'M', title: 'Volunteer with us', desc: 'Shoreline cleanups every Saturday, all supplies provided.', img: 'right', url: 'https://missionbayconservancy.org/volunteer' } }],
+      ['jl', 'From last time:', '2:41 PM', { ph: 3 }], ['gl', '', '2:44 PM', { file: ['Cleanup checklist.pdf', 'PDF · 240 KB'] }],
+      ['pr', '@ME can you bring the gloves?', '2:58 PM', { re: [['🧤', ['nw']], ['👍', ['gl', 'mc']]] }], ['me', 'Yes, two boxes.', '3:01 PM', { q: ['pr', '@ME can you bring the gloves?'] }], ['nw', '🎉🙌', '3:05 PM']] },
     trio: { people: ['ak', 'nw', 'gl', 'en'], owner: 'nw', when: 'Yesterday', m: ['Yesterday', ['nw', 'Carpool leaves from the library at 7:30.', '6:40 PM']] },
     mc: { with: 'mc', when: 'Sat', muted: true, m: ['Sat, Mar 13', ['mc', 'Your reimbursement went out today.', '3:15 PM']] },
     df: { with: 'df', when: 'Mar 10', m: ['Wed, Mar 10', ['me', 'Agenda is ready for you to look at.', '9:12 AM'], ['df', 'Looks good to me.', '9:40 AM', { edited: true }]] },
     bc: { with: 'bc', when: 'Mar 4', m: ['Thu, Mar 4', ['bc', 'Good luck with rush! Happy to help with interviews.', '5:21 PM']] },
     former: { with: FORMER, when: 'Feb 19', m: ['Fri, Feb 19', ['me', 'Thanks for everything this term.', '2:00 PM']] }
   };
+  CONV.beach.m.forEach(function (x) { if (Array.isArray(x)) { x[1] = x[1].replace('@ME', '@' + nm(D.me)); if (x[3] && x[3].q) x[3].q[1] = x[3].q[1].replace('@ME', '@' + nm(D.me)); } });
   var ORDER = ['jl', 'formal', 'pr', 'trio', 'mc', 'df', 'bc', 'former'];
   var DEMO = { sent: {}, read: {} }; // what the demo typed and opened
   function isGroup(c) { return !!c.people; }
@@ -49,8 +59,18 @@
   function cav(c, size) { return isGroup(c) ? U.av(null, size, { icon: 'users' }) : c.with === FORMER ? '<span class="av s' + size + ' av-former" aria-hidden="true">' + I('user', 16) + '</span>' : U.av(c.with, size); }
   function msgs(ctx, id) { var c = CONV[id]; return c.m.concat(ctx.demo && DEMO.sent[id] || []); }
   function last(ctx, id) { var l = msgs(ctx, id).filter(function (x) { return Array.isArray(x); }); return l[l.length - 1]; }
-  // Web addresses in a message are links. Nothing else is formatted, and no preview is fetched.
-  function text(t) { return esc(t).replace(/\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:gov|org|com|edu)(?:\/[^\s<]*)?)/gi, '<a href="#" data-act="toast:Opens in a new tab.">$1</a>'); }
+  // Web addresses are links, and @ with a member's name is a mention. Nothing else is formatted.
+  function text(t) {
+    t = t || '';
+    D.members.forEach(function (x) { var n = '@' + U.name(x), i = t.indexOf(n); if (i >= 0) t = t.slice(0, i) + '\u0001' + (x.id === D.me ? 'm' : 'o') + n + '\u0002' + t.slice(i + n.length); });
+    return esc(t).replace(/\u0001m([^\u0002]*)\u0002/g, '<span class="ms-men me">$1</span>').replace(/\u0001o([^\u0002]*)\u0002/g, '<span class="ms-men">$1</span>').replace(/\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:gov|org|com|edu)(?:\/[^\s<]*)?)/gi, '<a href="#" data-act="toast:Opens in a new tab.">$1</a>'); }
+
+  // One to three emoji and nothing else: shown large, with no bubble.
+  function bigEmoji(t) { return /^(?:\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*\s*){1,3}$/u.test(t || ''); }
+  function photo(i, act, more) { return '<button type="button" class="ms-ph" aria-label="Photo ' + (i + 1) + ' (placeholder), opens full size" data-act="' + act + 'overlay=photo">' + I('image', 24) + (more ? '<span class="more">+' + more + '</span>' : '') + '</button>'; }
+  function photos(n, act) { var h = ''; for (var i = 0; i < Math.min(n, 4); i++) h += photo(i, act, i === 3 && n > 4 ? n - 4 : 0); return '<div class="ms-phs n' + Math.min(n, 4) + '">' + h + '</div>'; }
+  function fileRow(f) { return '<a href="#" class="ms-file" data-act="toast:Downloads the file."><span class="ic">' + I('file-text', 16) + '</span><span class="tx"><span class="nm">' + esc(f[0]) + '</span><span class="s">' + esc(f[1]) + '</span></span></a>'; }
+  function what(l) { var o = l[3] || {}; return o.del ? 'Message deleted' : l[1] || (o.ph ? (o.ph === 1 ? 'Photo' : o.ph + ' photos') : o.file ? o.file[0] : ''); }
 
   /* ---------- The list ---------- */
   function convRow(ctx, id, st) {
@@ -58,7 +78,7 @@
     var big = c.n > 20, by = big ? '' : l[0] === 'me' ? 'You: ' : isGroup(c) ? first(l[0]) + ': ' : '';
     return '<a href="#" class="ms-row' + (st.id === id ? ' cur' : '') + (un ? ' un' : '') + '"' + (st.dock ? ' data-act="msg:dockid:' + id + '"' : ' data-go="messages:' + id + '"') + (st.id === id ? ' aria-current="true"' : '') + '>' + cav(c, 40) +
       '<span class="ms-rm"><span class="ms-r1"><span class="nm">' + esc(title(c, id === 'formal' ? st : null)) + '</span>' + (c.muted ? I('bell-off', 16) + '<span class="sr">Muted</span>' : '') + '<span class="t">' + esc(ctx.demo && DEMO.sent[id] ? 'Now' : c.when) + '</span></span>' +
-      '<span class="ms-r2"><span class="s">' + esc(big ? (un ? 'New messages' : c.n + ' people') : by + (l[3] && l[3].del ? 'Message deleted' : l[1])) + '</span>' + (un && big ? '<span class="ms-dot" aria-hidden="true"></span>' : un ? '<span class="badge" aria-label="' + un + ' unread"><span class="lt">' + un + '</span></span>' : '') + '</span></span></a>';
+      '<span class="ms-r2"><span class="s">' + esc(big ? (un ? (st.men ? 'Hannah mentioned you' : 'New messages') : c.n + ' people') : by + what(l)) + '</span>' + (un && big ? '<span class="ms-dot" aria-hidden="true"></span>' : un ? '<span class="badge" aria-label="' + un + ' unread"><span class="lt">' + un + '</span></span>' : '') + '</span></span></a>';
   }
   function skel(n) { var h = ''; for (var i = 0; i < n; i++) h += '<div class="ms-row sk"><span class="skel ms-ska"></span><span class="ms-rm"><span class="skel" style="width:' + [55, 40, 62, 48, 58][i % 5] + '%"></span><span class="skel" style="width:' + [80, 90, 70, 84, 66][i % 5] + '%"></span></span></div>'; return h; }
   var PAUSED = 'Messages are paused until 5:00 PM.';
@@ -88,9 +108,18 @@
     if (o.st === 'failed') return '<div class="ms-st me bad" role="alert">' + I('circle-alert', 16) + '<span>Not sent.</span><button type="button" class="linkbtn" data-act="' + act + 'fixed=1">Try again</button><button type="button" class="linkbtn" data-act="' + act + 'fixed=1">Delete</button></div>';
     return '';
   }
-  // Reactions (Messages › Reactions): one each per person, from a fixed set of six. Tapping one adds or removes yours.
+  // Reactions (Messages › Reactions): one each per person, any emoji. These six are one tap away; the rest are in the picker.
   var REACT = [['👍', 'Thumbs up'], ['❤️', 'Heart'], ['😂', 'Laughing'], ['🎉', 'Celebrate'], ['😮', 'Surprised'], ['😢', 'Sad']];
-  function reName(e) { return REACT.filter(function (r) { return r[0] === e; })[0][1]; }
+  // The picker's placeholder emoji: the real one holds every emoji the device can draw.
+  var EMO = [['😀', 'Grinning'], ['😂', 'Laughing'], ['🥹', 'Holding back tears'], ['😍', 'Heart eyes'], ['😎', 'Cool'], ['🤔', 'Thinking'], ['😴', 'Asleep'], ['🥳', 'Party'], ['😭', 'Crying'], ['😤', 'Huffing'], ['🫡', 'Salute'], ['🤯', 'Mind blown'], ['👍', 'Thumbs up'], ['👎', 'Thumbs down'], ['👏', 'Clapping'], ['🙌', 'Raised hands'], ['🙏', 'Folded hands'], ['💪', 'Strong'], ['🤝', 'Handshake'], ['👀', 'Eyes'], ['❤️', 'Heart'], ['💙', 'Blue heart'], ['🔥', 'Fire'], ['✨', 'Sparkles'], ['🎉', 'Celebrate'], ['🧤', 'Gloves'], ['🚗', 'Car'], ['📚', 'Books'], ['📷', 'Camera'], ['🍕', 'Pizza'], ['☕', 'Coffee'], ['✅', 'Check']];
+  function reName(e) { return (REACT.concat(EMO).filter(function (r) { return r[0] === e; })[0] || [0, 'Emoji'])[1]; }
+  function picker(ctx, st) {
+    var q = (st.eq || '').toLowerCase(), list = EMO.filter(function (e) { return e[1].toLowerCase().indexOf(q) >= 0; });
+    var grid = function (t, l) { return '<div class="ms-eg" role="group" aria-label="' + t + '"><div class="h">' + t + '</div><div class="g">' + l.map(function (e) { return '<button type="button" class="ms-e" aria-label="' + e[1] + '" title="' + e[1] + '" data-act="toast:' + (st.emo === 'react' ? 'Reaction added.' : 'Added to your message.') + '">' + e[0] + '</button>'; }).join('') + '</div></div>'; };
+    return '<div class="ms-ep">' + U.input({ icon: 'search', ph: 'Search emoji', aria: 'Search emoji', value: st.eq || '', state: isD(ctx) ? 'focus' : '' }) + '<div class="ms-es">' +
+      (st.efail ? U.emptyRow('Couldn’t load the emoji.') + '<div class="btn-row" style="justify-content:center">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:messages:efail=' }) + '</div>' : q ? (list.length ? grid('Results', list) : U.emptyRow('No emoji match “' + st.eq + '”.')) : grid('Used lately', [EMO[16], EMO[22], EMO[7], EMO[19]]) + grid('Smileys and people', EMO.slice(0, 20)) + grid('Everything else', EMO.slice(20))) +
+      '</div><div class="ms-ef"><span>Skin tone</span><button type="button" class="ms-e" aria-label="Skin tone: yellow" data-act="toast:Six tones to choose from.">👋</button></div></div>';
+  }
   function reNames(ids) { return ids.map(function (p) { return p === 'me' ? 'You' : nm(p); }).join(', '); }
   function reacts(re, side, open) {
     if (!re || !re.length) return '';
@@ -115,12 +144,14 @@
       if (firstOf && g && !me) h += '<div class="ms-by">' + U.av(x[0], 24) + '<span>' + esc(nm(x[0])) + '</span></div>';
       var inner = hid ? '<span class="ms-hid">Message from someone you blocked. <button type="button" class="linkbtn" data-act="' + act + 'blockedIn=">Show</button></span>'
         : o.del ? (me ? '<span class="ms-hid">You deleted this message.</span>' : '<div class="ms-hid" data-act="' + act + 'sel=' + (sel ? '' : i) + '">Message deleted</div><button type="button" class="ms-mo" aria-label="Message options" aria-expanded="' + (sel ? 'true' : 'false') + '" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + I('ellipsis', 16) + '</button>')
-        : '<div class="ms-b" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + text(x[1]) + '</div><button type="button" class="ms-mo" aria-label="Message options" aria-expanded="' + (sel ? 'true' : 'false') + '" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + I('ellipsis', 16) + '</button>';
+        : '<div class="ms-bc">' + (o.ph ? photos(o.ph, act) : '') + (o.file ? fileRow(o.file) : '') +
+          (x[1] || o.q ? '<div class="ms-b' + (bigEmoji(x[1]) && !o.q ? ' big' : '') + (st.hit && +st.hit === i ? ' hit' : '') + '" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + (o.q ? '<button type="button" class="ms-qt" data-act="toast:Goes to that message."><b>' + esc(o.q[0] ? nm(o.q[0]) : 'Earlier message') + '</b><span>' + esc(o.q[1]) + '</span></button>' : '') + text(x[1] + (o.url ? ' ' + o.url : '')) + '</div>' : '') +
+          (o.link ? U.linkCard(o.link) : '') + '</div><button type="button" class="ms-mo" aria-label="Message options" aria-expanded="' + (sel ? 'true' : 'false') + '" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + I('ellipsis', 16) + '</button>';
       h += '<div class="ms-m' + side + (sel ? ' sel' : '') + '"><span class="sr">' + esc(me ? 'You' : nm(x[0])) + ', ' + esc(x[2]) + ': </span>' + inner + '</div>';
       if (!hid && !o.del) h += reacts(o.re, side, sel);
       // Someone else's deleted message can still be reported for 14 days, so its one option is Report.
       if (sel && o.del) h += '<div class="ms-acts' + side + '"><span class="t">' + esc(x[2]) + '</span>' + U.btn('Report', { v: 'invisible', size: 'sm', icon: 'flag', act: act + 'repdel=1|overlay=report' }) + '</div>';
-      else if (sel) h += '<div class="ms-pick' + side + '" role="group" aria-label="React">' + REACT.map(function (r) { return '<button type="button" class="ms-e" aria-label="' + r[1] + '" title="' + r[1] + '" data-act="toast:Reaction added.">' + r[0] + '</button>'; }).join('') + '</div><div class="ms-acts' + side + '"><span class="t">' + esc(x[2]) + (o.edited ? ' · Edited' : '') + '</span>' + (me && st.canedit ? U.btn('Edit', { v: 'invisible', size: 'sm', icon: 'pencil', act: act + 'sel=|editing=' + i }) : '') + U.btn('Copy', { v: 'invisible', size: 'sm', icon: 'copy', act: 'toast:Copied.' }) +
+      else if (sel) h += '<div class="ms-pick' + side + '" role="group" aria-label="React">' + REACT.map(function (r) { return '<button type="button" class="ms-e" aria-label="' + r[1] + '" title="' + r[1] + '" data-act="toast:Reaction added.">' + r[0] + '</button>'; }).join('') + '<button type="button" class="ms-e more" aria-label="More reactions" title="More reactions" data-act="' + act + 'emo=react">' + I('smile-plus', 16) + '</button></div><div class="ms-acts' + side + '"><span class="t">' + esc(x[2]) + (o.edited ? ' · Edited' : '') + '</span>' + U.btn('Reply', { v: 'invisible', size: 'sm', icon: 'reply', act: act + 'sel=|reply=' + i }) + (me && st.canedit ? U.btn('Edit', { v: 'invisible', size: 'sm', icon: 'pencil', act: act + 'sel=|editing=' + i }) : '') + U.btn('Copy', { v: 'invisible', size: 'sm', icon: 'copy', act: 'toast:Copied.' }) + U.btn(st.unpin ? 'Unpin' : 'Pin', { v: 'invisible', size: 'sm', icon: 'pin', act: st.unpin ? 'toast:Unpinned.' : 'toast:Pinned.' }) + (o.link && me ? U.btn('Remove preview', { v: 'invisible', size: 'sm', icon: 'x', act: 'toast:Preview removed.' }) : '') +
         (me ? U.btn('Delete', { v: 'invisible', size: 'sm', icon: 'trash-2', act: act + 'overlay=delete' }) : U.btn('Report', { v: 'invisible', size: 'sm', icon: 'flag', act: act + 'overlay=report' })) + '</div>';
       else if (o.st) h += stateLine(o, act);
       else if (lastOf) h += '<div class="ms-st' + side + '">' + esc(x[2]) + (o.edited ? ' · Edited' : '') + (me && i === mineLast && !st.noseen && (o.seen || st.seen) ? '<span aria-live="off"> · ' + (st.seen && st.seen !== '1' ? '<button type="button" class="linkbtn" aria-expanded="' + (st.seenby ? 'true' : 'false') + '" data-act="' + act + 'seenby=' + (st.seenby ? '' : 1) + '">' + esc(st.seen) + '</button>' : 'Seen') + '</span>' : '') + '</div>' + (me && i === mineLast && st.seenby ? '<div class="ms-rw me" aria-live="off">Seen by ' + esc(others(c).slice(0, 3).map(nm).join(', ')) + '</div>' : '');
@@ -131,9 +162,24 @@
   function convMenu(ctx, id, st) {
     var c = CONV[id], R = 'rsm:messages:', un = st.muted || c.muted, g = isGroup(c), gone = c.with === FORMER;
     return '<div class="popover menu open-in" role="menu">' + (g ? menuItem('users', 'Group details', R + 'menu=|overlay=group') : gone ? '' : '<a href="#" class="menu-item" role="menuitem" data-go="profile:' + c.with + '">' + I('user', 16) + '<span>View profile</span></a>') +
-      menuItem(un ? 'bell' : 'bell-off', un ? 'Unmute' : 'Mute', R + 'menu=|muted=' + (un ? '' : 1)) + (gone ? '' : '<div class="menu-div"></div>') +
+      menuItem('search', 'Search conversation', R + 'menu=|find=1') + menuItem(un ? 'bell' : 'bell-off', un ? 'Unmute' : 'Mute', R + 'menu=|muted=' + (un ? '' : 1)) + (gone ? '' : '<div class="menu-div"></div>') +
       (g ? menuItem('log-out', 'Leave group', R + 'menu=|overlay=leave', true) : gone ? '' : st.blocked ? menuItem('ban', 'Unblock ' + first(c.with), R + 'menu=|blocked=') : menuItem('ban', 'Block ' + first(c.with), R + 'menu=|overlay=block', true)) + '</div>';
   }
+  // Search inside a conversation: its field takes the header's place, and the results take the messages' place.
+  function findHead(ctx, st) { return '<header class="ms-ch find">' + U.input({ icon: 'search', ph: 'Search this conversation', aria: 'Search this conversation', value: st.fq || '', state: 'focus' }) + U.btn('Cancel', { v: 'invisible', size: isP(ctx) ? null : 'md', act: 'rsm:messages:find=|fq=' }) + '</header>'; }
+  function findBody(ctx, id, st) {
+    var q = (st.fq || '').toLowerCase(); if (!q) return '<p class="ms-sys">Finds words in messages, and file names.</p>';
+    if (st.find === 'busy') return '<div aria-busy="true" aria-label="Searching">' + skel(3) + '</div>';
+    if (st.find === 'failed') return '<div class="ms-pad">' + U.flash('danger', 'Couldn’t search. Try again.') + '</div>';
+    if (st.find === 'limit') return '<div class="ms-pad">' + U.flash('attention', 'You’ve searched a lot in the last hour. Wait a while and try again.') + '</div>';
+    var hits = msgs(ctx, id).filter(function (x) { return Array.isArray(x) && what(x).toLowerCase().indexOf(q) >= 0; }).reverse();
+    if (!hits.length) return U.empty({ icon: 'search', title: 'Nothing here matches “' + st.fq + '”.', text: 'Search finds words in this conversation only.' });
+    return '<div class="ms-found" role="list" aria-label="' + hits.length + ' found">' + hits.map(function (x) {
+      var t = what(x), k = t.toLowerCase().indexOf(q);
+      return '<div role="listitem"><a href="#" class="ms-row" data-act="rsm:messages:find=|fq=">' + U.av(x[0] === 'me' ? D.me : x[0], 32) + '<span class="ms-rm"><span class="ms-r1"><span class="nm">' + esc(x[0] === 'me' ? 'You' : nm(x[0])) + '</span><span class="t">' + esc(x[2]) + '</span></span><span class="ms-r2"><span class="s">' + esc(t.slice(0, k)) + '<mark>' + esc(t.slice(k, k + q.length)) + '</mark>' + esc(t.slice(k + q.length)) + '</span></span></span></a></div>';
+    }).join('') + '</div>';
+  }
+  function pinBar(ctx, id, st) { var p = CONV[id].pin; return !p || st.nopin ? '' : '<div class="ms-pin">' + I('pin', 16) + '<button type="button" class="ms-pt" data-act="toast:Goes to that message."><span class="sr">Pinned message from </span><b>' + esc(nm(p[0])) + '</b><span>' + esc(p[1]) + '</span></button></div>'; }
   function convHead(ctx, id, st, pop) {
     var c = CONV[id], g = isGroup(c), sub = g ? (c.n || c.people.length) + ' people' : c.with === FORMER ? 'No longer in the chapter' : M(c.with).pos || M(c.with).type;
     var who = '<span class="ms-hw"><span class="nm">' + esc(title(c, st)) + '</span><span class="s">' + (st.muted || c.muted ? 'Muted · ' : '') + esc(sub) + '</span></span>';
@@ -153,9 +199,14 @@
     if (st.paused) return no('<b>' + PAUSED + '</b> HQ reached today’s limit for messages. What you typed is kept.');
     var v = st.draft || '', over = st.over, note = st.note, ed = !!st.editing;
     if (ed && !v) v = (msgs(ctx, id)[+st.editing] || [])[1] || '';
-    return '<div class="ms-cmp">' + (ed ? '<div class="ms-ed"><span>Editing your message</span>' + U.btn('Cancel', { v: 'invisible', size: 'sm', act: R + 'editing=|draft=|over=' }) + '</div>' : '') + (note ? '<div class="ms-ed" role="status"><span>' + esc(note) + '</span></div>' : '') + (over ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>' + esc(over) + '</span></div>' : '') +
-      '<div class="ms-ci"><textarea class="ta ms-ta' + (st.focus ? ' focus' : '') + '" id="ms-text" rows="1" aria-label="Message ' + esc(title(c, st)) + '" placeholder="Write a message">' + esc(v) + '</textarea>' +
-      U.btn('', { v: 'icon', icon: ed ? 'check' : 'send', aria: ed ? 'Save' : 'Send', act: ed ? R + 'editing=|toast=Saved.' : 'msg:send:' + id, cls: 'ms-send' + (v && !over ? ' on' : '') }) + '</div></div>';
+    var rp = st.reply ? msgs(ctx, id)[+st.reply] : null, tr = st.tray;
+    var tray = !tr ? '' : '<div class="ms-tray" role="group" aria-label="Photos and files to send">' + [0, 1].map(function (i) { return '<span class="ms-tp ms-ph">' + I('image', 24) + (tr === 'up' && i ? '<span class="bar" role="progressbar" aria-label="Uploading photo 2" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100"><i></i></span>' : '') + '<button type="button" class="x" aria-label="Remove photo ' + (i + 1) + '" data-act="' + R + 'tray=">' + I('x', 16) + '</button></span>'; }).join('') +
+      '<span class="ms-tf' + (tr === 'bad' ? ' bad' : '') + '">' + I(tr === 'bad' ? 'circle-alert' : 'file-text', 16) + '<span class="nm">' + (tr === 'bad' ? 'Upload failed. <button type="button" class="linkbtn" data-act="' + R + 'tray=1">Try again</button>' : 'Cleanup checklist.pdf') + '</span><button type="button" class="x" aria-label="Remove Cleanup checklist.pdf" data-act="' + R + 'tray=">' + I('x', 16) + '</button></span></div>';
+    var men = !st.at ? '' : '<div class="ms-at popover" role="listbox" aria-label="People in this conversation">' + others(c).slice(0, 4).map(function (p, i) { return '<div class="pick-row" role="option" aria-selected="' + (i ? 'false' : 'true') + '" data-act="' + R + 'at=|draft=@' + esc(nm(p)) + ' ">' + U.av(p, 24) + '<span class="nm">' + esc(nm(p)) + '</span></div>'; }).join('') + '</div>';
+    var emo = st.emo && st.emo !== 'react' && isD(ctx) ? '<div class="popover ms-epop open-in">' + picker(ctx, st) + '</div>' : '';
+    return '<div class="ms-cmp">' + men + emo + (rp ? '<div class="ms-rq">' + I('reply', 16) + '<span class="tx"><b>Replying to ' + esc(rp[0] === 'me' ? 'yourself' : nm(rp[0])) + '</b><span>' + esc(what(rp)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Stop replying', size: isD(ctx) ? 'md' : null, act: R + 'reply=' }) + '</div>' : '') + tray + (ed ? '<div class="ms-ed"><span>Editing your message</span>' + U.btn('Cancel', { v: 'invisible', size: 'sm', act: R + 'editing=|draft=|over=' }) + '</div>' : '') + (note ? '<div class="ms-ed" role="status"><span>' + esc(note) + '</span></div>' : '') + (over ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>' + esc(over) + '</span></div>' : '') +
+      '<div class="ms-ci">' + (ed ? '' : U.btn('', { v: 'icon', icon: 'paperclip', aria: 'Add photos or files', act: R + 'tray=1', cls: 'ms-send' })) + '<textarea class="ta ms-ta' + (st.focus ? ' focus' : '') + '" id="ms-text" rows="1" aria-label="Message ' + esc(title(c, st)) + '" placeholder="Write a message">' + esc(v) + '</textarea>' +
+      (isD(ctx) ? U.btn('', { v: 'icon', icon: 'smile', aria: 'Emoji', act: R + 'emo=' + (st.emo ? '' : 1), cls: 'ms-send' }) : '') + U.btn('', { v: 'icon', icon: ed ? 'check' : 'send', aria: ed ? 'Save' : 'Send', act: ed ? R + 'editing=|toast=Saved.' : 'msg:send:' + id, cls: 'ms-send' + ((v || tr) && !over && tr !== 'up' && tr !== 'bad' ? ' on' : '') }) + '</div></div>';
   }
   function convPane(ctx, st, pop) {
     var id = st.id, c = CONV[id];
@@ -165,8 +216,9 @@
     else if (st.conv === 'failed') body = '<div class="ms-pad">' + U.flash('danger', 'Couldn’t load this conversation.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:messages:conv=' }) + '</div>' }) + '</div>';
     else if (st.conv === 'new') body = '<div class="ms-start">' + cav(c, 48) + '<div class="nm">' + esc(title(c, st)) + '</div><p>' + (isGroup(c) ? 'Only the people in this group can read it.' : 'Only the two of you can read this.') + ' Messages are deleted after 12 months.</p></div>';
     else body = (st.older ? '<div class="ms-sks older" aria-busy="true"><span class="skel blk"></span><span class="skel blk me s"></span></div>' : '') + (st.start ? '<p class="ms-sys">Messages older than 12 months are deleted.</p>' : '') + '<div class="ms-th" role="log" aria-label="Messages in ' + esc(title(c, st)) + '">' + thread(ctx, id, st) + '</div><div class="ms-typ">' + (st.typing ? esc(typingText(st.typing)) : '') + '</div>';
-    return '<section class="ms-conv">' + convHead(ctx, id, st, pop) + (st.offline ? U.banner('attention', 'You’re offline. Messages send when you reconnect.', { icon: 'wifi-off' }) : st.recon === 'stopped' ? U.banner('attention', 'Couldn’t reconnect. <a href="#" data-act="rsm:messages:recon=1">Try again</a>') : st.recon ? U.banner('info', 'Reconnecting…') : '') +
-      '<div class="ms-cs main-scroll">' + body + '</div>' + (st.pill ? '<button type="button" class="ms-pill" data-act="rsm:messages:pill=">' + I('arrow-down', 16) + '<span>' + esc(st.pill) + '</span></button>' : '') + (st.conv === 'loading' || st.conv === 'failed' ? '' : composer(ctx, id, st)) + '</section>';
+    if (st.find) body = findBody(ctx, id, st);
+    return '<section class="ms-conv">' + (st.find ? findHead(ctx, st) : convHead(ctx, id, st, pop) + (st.conv ? '' : pinBar(ctx, id, st))) + (st.offline ? U.banner('attention', 'You’re offline. Messages send when you reconnect.', { icon: 'wifi-off' }) : st.recon === 'stopped' ? U.banner('attention', 'Couldn’t reconnect. <a href="#" data-act="rsm:messages:recon=1">Try again</a>') : st.recon ? U.banner('info', 'Reconnecting…') : '') +
+      '<div class="ms-cs main-scroll' + (st.find && st.fq ? ' flat' : '') + '">' + body + '</div>' + (st.drop ? '<div class="ms-drop"><span>Drop to add to your message</span></div>' : '') + (st.pill ? '<button type="button" class="ms-pill" data-act="rsm:messages:pill=">' + I('arrow-down', 16) + '<span>' + esc(st.pill) + '</span></button>' : '') + (st.find || st.conv === 'loading' || st.conv === 'failed' ? '' : composer(ctx, id, st)) + '</section>';
   }
 
   /* ---------- Dialogs and sheets ---------- */
@@ -176,7 +228,13 @@
   function err(t) { return '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>' + esc(t) + '</span></div>'; }
   function overlay(ctx, st) {
     var ov = st.overlay, R = 'rsm:messages:', id = st.id || 'jl', c = CONV[id] || CONV.jl;
+    if (!ov && st.emo && (st.emo === 'react' || !isD(ctx))) return two(ctx, { title: 'React', body: picker(ctx, st), main: '', cancel: '' });
     if (!ov) return '';
+    if (ov === 'photo') {
+      var pic = '<div class="ann-img" style="height:' + (isP(ctx) ? '480px' : '400px') + ';width:100%;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder photo</span></div>';
+      var bar = '<div class="ms-pv"><span class="muted">1 of 3 · Today, 2:41 PM</span><span class="r">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', disabled: true, size: bsz(ctx) }) + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', size: bsz(ctx) }) + U.btn('', { v: 'icon', icon: 'download', aria: 'Download', size: bsz(ctx) }) + '</span></div>';
+      return !isP(ctx) ? SCR.dialog(ctx, { title: 'Jordan Lee', cls: 'image', body: pic + bar }) : '<div class="backdrop"></div><div class="sheet full open-in" role="dialog" aria-label="Photo from Jordan Lee"><div class="dlg-h"><h2 class="t-section">Jordan Lee</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: R + 'overlay=' }) + '</div><div class="dlg-b" style="display:flex;flex-direction:column;justify-content:center">' + pic + bar + '</div></div>';
+    }
     if (ov === 'new' && st.stopped) return two(ctx, { title: 'New message', body: '<p>Sending messages is turned off for you. Talk to the executive board if you have questions.</p>', main: '', cancel: U.btn('Close', { size: bsz(ctx), act: R + 'overlay=' }) });
     if (ov === 'new' || ov === 'add') {
       var got = String(st.pick || '').split('.').filter(Boolean), q = (st.pq || '').toLowerCase(), add = ov === 'add';
@@ -208,7 +266,7 @@
       return two(ctx, { title: 'Report this message?', body: '<blockquote class="ms-q"><b>' + esc(nm(who)) + '</b><span>' + esc(st.repdel ? 'This message was deleted. HQ can still send it with your report.' : isGroup(c) ? 'Thanks! There are 11 left.' : last(ctx, id)[1]) + '</span></blockquote>' +
         '<div class="field" role="radiogroup" aria-label="What’s wrong?" style="margin-top:16px"><div class="f-label"><span>What’s wrong?</span></div>' + rs.map(function (r) { return U.radio(st.why === r[0], r[1], null, R + 'why=' + r[0]); }).join('') + (st.needwhy ? err('Choose what’s wrong.') : '') + '</div>' +
         '<div style="margin-top:16px">' + U.field({ label: 'Anything they should know', opt: true, input: '<textarea class="ta" rows="2" aria-label="Anything they should know"></textarea>' }) + '</div>' +
-        '<p class="ms-fine">The executive board and admins get this message, the 10 before it (yours included) and your name. ' + esc(first(who)) + ' isn’t told. If someone is in danger, call 911.</p>',
+        '<p class="ms-fine">The executive board and admins get this message, the 10 before it (yours included), any photos and files in them, and your name. ' + esc(first(who)) + ' isn’t told. If someone is in danger, call 911.</p>',
         main: U.btn('Send report', { v: 'primary', size: bsz(ctx), loading: !!st.busy, loadingText: 'Sending…', act: R + 'overlay=reported' }), cancel: cancel(ctx) });
     }
     if (ov === 'reported') return two(ctx, { title: 'Report sent', body: '<p>The executive board and admins were told. One of them will look at it and may contact you.</p>', main: isGroup(c) ? '' : U.btn('Block ' + first(c.with) + ' too', { size: bsz(ctx), act: R + 'overlay=block' }), cancel: U.btn('Done', { v: 'primary', size: bsz(ctx), act: R + 'overlay=' }) });
@@ -250,7 +308,7 @@
     var th = RMSG.map(function (x) {
       if (typeof x === 'string') return '<div class="ms-day">' + x + '</div>';
       var o = x[3] || {};
-      return '<div class="ms-rl' + (o.flag ? ' flag' : '') + '">' + U.av(x[0], 24) + '<div class="row-main"><div class="ms-rh"><b>' + esc(nm(x[0])) + '</b><span>' + esc(x[2]) + (o.edited ? ' · Edited' : '') + '</span>' + (o.flag ? U.lbl('danger', 'Reported', 'flag') : '') + '</div><div>' + esc(x[1]) + '</div>' + (o.was ? '<div class="row-meta">Before the edit: ' + esc(o.was) + '</div>' : '') + '</div></div>';
+      return '<div class="ms-rl' + (o.flag ? ' flag' : '') + '">' + U.av(x[0], 24) + '<div class="row-main"><div class="ms-rh"><b>' + esc(nm(x[0])) + '</b><span>' + esc(x[2]) + (o.edited ? ' · Edited' : '') + '</span>' + (o.flag ? U.lbl('danger', 'Reported', 'flag') : '') + '</div><div>' + esc(x[1]) + '</div>' + (o.flag && st.photo ? (st.photo === 'show' ? '<div class="ms-rph">' + photos(1, 'rsm:msg-report:') + '</div>' : '<div class="ms-rhide"><span>1 photo, hidden until you choose to see it.</span>' + U.btn('Show photo', { size: isD(ctx) ? 'sm' : 'lg', act: R + 'photo=show' }) + '</div>') : '') + (o.was ? '<div class="row-meta">Before the edit: ' + esc(o.was) + '</div>' : '') + '</div></div>';
     }).join('');
     var facts = U.fact('flag', esc(r.why), 'What’s wrong') + U.fact('user', '<a href="#" data-go="profile:' + r.by + '">' + esc(nm(r.by)) + '</a>', 'Reported by, ' + esc(r.when)) + U.fact('message-square', esc(r.where), 'Where it was said') + U.fact('sticky-note', esc(r.note), 'Their note');
     var status = closed ? U.flash('success', 'Closed by you.', st.out === '' ? null : 'Talked to Ryan. Sending is off until the board meets.') : '';

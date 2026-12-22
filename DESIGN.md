@@ -2755,10 +2755,11 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
 - Members' setup and sign-in screens: Two-step sign-in setup and Backup codes (Screens designed so far), and Member settings › Account.
 - **While the `two-step-sign-in` switch is off:** an info flash above the form, "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready.", and the fields disabled. The system admin's own two-step sign-in is always on.
 
-**Messages** (Kingsley, 2026-12-21: "do the whole chapter, then have the group limit as a system setting"). A form with one setting.
+**Messages** (Kingsley, 2026-12-21: "do the whole chapter, then have the group limit as a system setting"). A form with two settings.
 - **"Most people in a group"**, two radio buttons: "Everyone in the chapter" (to start) and "A set number". Choosing the second shows a 96px number field under it with the suffix "people" and the hint "Counts everyone in the group, including the person who started it."
 - Under it, a small `fg-muted` line: "Groups that are already bigger keep everyone, but nobody can be added."
 - Error: "Enter a number from 3 to 500." Even "Everyone in the chapter" stops at 500, the most HQ is built for.
+- **"Space for photos and files"**, a 96px number field with the suffix "GB", 5 to start, and the hint "They share HQ's file storage, which has 10 GB free. When the space runs out, members can still send text." Under it, "1.2 GB used." in small `fg-muted` (left out if HQ couldn't find out). Error: "Enter a number from 1 to 100." A number below what's used deletes nothing; it stops new ones.
 - Green "Save changes" ("Saving…") and "Cancel". Saved: the toast "Saved." Failed: "Couldn't save. Try again.", and the form keeps what was typed.
 
 **Don't**
@@ -4002,7 +4003,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 ### Messages (private messages, off at launch)
 
-**Designed 2026-12-21** behind its own feature switch, `messages` (Feature switches). Kingsley: "similar to linkedin or facebook messanger, something simple as those", with both the full page and a small window on computers, "like LinkedIn", and Seen, reactions, "Typing…" and editing "within 5 minutes" in the first version. It borrows how those products work, not how they look: it's drawn in HQ's own boxes, colors and type. Until the switch is on, nothing here shows: no menu item, no icon in the app bar, no bar on desktop, no Message button on profiles, no Privacy box, no notification kinds.
+**Designed 2026-12-21** behind its own feature switch, `messages` (Feature switches). Kingsley: "similar to linkedin or facebook messanger, something simple as those", with both the full page and a small window on computers, "like LinkedIn", and Seen, reactions, "Typing…" and editing "within 5 minutes" in the first version. The same day Kingsley added emoji "like imessage", photos and files, link previews, replies, mentions, search in a conversation and a pinned message. It borrows how those products work, not how they look: it's drawn in HQ's own boxes, colors and type. Until the switch is on, nothing here shows: no menu item, no icon in the app bar, no bar on desktop, no Message button on profiles, no Privacy box, no notification kinds.
 
 **The design file** draws every state below on its Messages page.
 
@@ -4026,11 +4027,11 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - The header row holds "Messages" and "New message" (default, `square-pen`; "New" on tablets), then the search field.
 
 **The list**
-- **A row,** 64px: a 40px avatar (a group: a 40px square with 6px corners and the `users` icon), the name, the time at the right end, and under them the last message in small `fg-muted`, cut to one line. "You: " starts your own; a group's starts with the sender's first name.
+- **A row,** 64px: a 40px avatar (a group: a 40px square with 6px corners and the `users` icon), the name, the time at the right end, and under them the last message in small `fg-muted`, cut to one line. "You: " starts your own; a group's starts with the sender's first name. A message with no words says what it holds: "Photo", "3 photos", or the file's name.
 - **Unread:** the name and message in 600 `fg-default`, and a badge with the number of new messages. The open row has the `control-hover` background. Muted: a 16px `bell-off` after the name.
 - **Order:** the latest message first. **Time:** "2:14 PM" today, "Yesterday", the weekday within a week ("Sat"), then "Mar 10".
 - **A group without a name** shows its people's first names: "Noah, Grace, Ethan".
-- **A group of more than 20 people** never shows a message's words in the list, because sending them to everyone would use up the day's limit. Its second line is "New messages" (600, `fg-default`) with an 8px `accent-emphasis` dot in the badge's place, or "150 people" when there's nothing new. The time is when it last had something new for you.
+- **A group of more than 20 people** never shows a message's words in the list, because sending them to everyone would use up the day's limit. Its second line is "New messages", or "Hannah mentioned you" once someone has (600, `fg-default`), with an 8px `accent-emphasis` dot in the badge's place, or "150 people" when there's nothing new. The time is when it last had something new for you.
 - **Search conversations** filters by people's and groups' names as you type.
 - 30 load at a time as the list scrolls, with two skeleton rows at the bottom.
 
@@ -4039,7 +4040,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Bubbles:** 12px radius, 8px 12px padding, a 1px border, up to 88% of the width with the options button beside it (596px at most). Others' are `canvas-subtle` on the left, yours `accent-muted` on the right. A side and a fill both say whose it is, and a screen reader hears the name first.
 - **Grouping:** messages from one person within 5 minutes sit 2px apart and share one time under the last. In a group, their 24px avatar and name are above the first.
 - **Days** are a centred small 600 line: "Today", "Yesterday", "Fri, Mar 12". What happened to the group is a centred `fg-muted` line: "Hannah Park added Aisha Mohammed · 12:05 PM", "Grace Liu left", "Noah Williams removed Ethan Nguyen", "Priya Raman named the group Spring formal".
-- **Text and links only.** Web addresses become links and open in a new tab. Nothing else is formatted, and HQ fetches no preview. Line breaks are kept.
+- **What a message holds:** words, emoji, photos and files. Web addresses become links and open in a new tab. Nothing else is formatted. Line breaks are kept. Photos come first, then files, then the words, then a link's preview card.
 - **New:** opening a conversation with unread messages puts an `accent-emphasis` line with "New" above the first, and scrolls to it.
 - **A message that arrives while you're scrolled up** doesn't move your place: a pill "1 new message" (`arrow-down`) floats above the box and scrolls to it.
 - **Read** means on screen: HQ marks messages read only while the conversation is open, the page is visible and its window has focus, as on the notifications page.
@@ -4048,10 +4049,10 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **In a group of more than 20 people** there's no Seen and no "Typing…": the space for the typing line isn't kept, and the last message shows its time alone. Both come back if the group drops to 20 or fewer.
 - **Older messages** load 50 at a time on scrolling up. At the very start: "Messages older than 12 months are deleted."
 - **A new conversation,** before the first message: their 48px avatar and name, and "Only the two of you can read this. Messages are deleted after 12 months." A group: "Only the people in this group can read it. Messages are deleted after 12 months."
-- **"…" menu:** one to one: View profile, Mute (or Unmute), then Block Jordan in `danger-fg`. A group: Group details, Mute, then Leave group.
+- **"…" menu:** one to one: View profile, Search conversation, Mute (or Unmute), then Block Jordan in `danger-fg`. A group: Group details, Search conversation, Mute, then Leave group.
 
 **Writing and sending**
-- **The box** is a field, "Write a message", that grows to 5 lines and then scrolls, with a `send` icon button after it, in `link` once there's something to send. On desktop Enter sends and Shift+Enter starts a new line. On phones and tablets the keyboard's return key starts a new line and the button sends.
+- **The box** is a field, "Write a message", that grows to 5 lines and then scrolls, with a `paperclip` button before it ("Add photos or files") and a `send` button after it, in `link` once there's something to send. Desktop also has a `smile` button ("Emoji") before Send. On desktop Enter sends and Shift+Enter starts a new line. On phones and tablets the keyboard's return key starts a new line and the button sends.
 - **The message shows at once** with "Sending…" under it, which becomes the time. After 15 seconds: "Not sent." in `danger-fg` with "Try again" and "Delete" links. Trying again never sends it twice.
 - **What was typed is kept** for that conversation until it's sent, the tab closes or the member signs out.
 - **Up to 2,000 characters.** Longer: "Messages can be up to 2,000 characters. This one is 2,143.", and Send is off.
@@ -4062,12 +4063,59 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Reconnecting** for more than 3 seconds: an info band, "Reconnecting…". Shorter drops say nothing.
 - **Couldn't reconnect,** after 5 tries: the band turns to attention, "Couldn't reconnect." with "Try again" as a link. HQ stops trying until that's chosen, the tab is opened again, or the device comes back online. Being offline doesn't use up tries. What was typed stays, and messages that hadn't gone wait.
 
+**Photos and files**
+- **Adding:** the paperclip opens the device's own picker, which on a phone offers the camera and the photo library. On desktop, dropping onto the conversation (an `accent-muted` cover, "Drop to add to your message") or pasting works too.
+- **Before sending,** they sit in a row above the box: a photo as a 64px square, a file as a 64px-high tile with its name, each with a 24px x ("Remove photo 2"). A 4px bar fills while each uploads, and Send waits for all of them. Failed: "Upload failed." with "Try again" in the tile.
+- **Up to 10 in one message, 30 a day.** Photos of any size, made smaller before they're sent, which also removes where they were taken. Files up to 10 MB: PDF, Word, Excel and PowerPoint. No video.
+- **Errors,** above the box: "You can send up to 10 at a time.", "You've reached today's limit for photos and files. You can send more after 5:00 PM.", "Report.pdf is 14 MB. Files can be up to 10 MB.", "HQ can't send clip.mov. You can send photos, PDFs, and Word, Excel and PowerPoint files.", "Photos and files are off for now because HQ's space for them is full. You can still send text."
+- **Photos show** 280px wide with 12px corners: one at 4:3, two or four as squares, three as a wide one over two squares. More than four: the fourth says "+3". Before they load, the same space in `avatar-bg`.
+- **A photo opens full size,** as an event's does: a dialog with an x, a full-screen sheet on phones. Titled with who sent it; under it "1 of 3 · Today, 2:41 PM", Previous, Next and Download. The arrow keys work too.
+- **A file** is a bordered tile: `file-text` in a 40px square, its name cut to one line, and "PDF · 240 KB". Choosing it downloads it. HQ doesn't check files for viruses, so the first download on each device says so in a toast: "HQ doesn't check files for viruses. Only open ones from people you trust."
+- **Gone or not loading:** `image-off` with "Couldn't load this photo.", or "This photo is no longer available." once HQ has deleted it.
+- **A photo's name for screen readers** is "Photo 1 of 3 from Jordan Lee". Nobody is asked to describe it.
+- They're deleted with their message.
+
+**Link previews**
+- The first web address in a message gets the Link preview card (Components › Link preview card), 360px wide at most, under the bubble. It appears a moment after the message, without moving your place. No card if the page has no title, can't be read, or is HQ's own.
+- HQ reads the page once, when the message is sent, and everyone sees that copy, so the other site never learns who looked.
+- Your own message's options have "Remove preview" (`x`) while it has a card. Editing the message never adds or changes one; taking the address out removes it.
+
+**Emoji**
+- **In a message,** any emoji. Phones use their own keyboard. On desktop the `smile` button opens the picker above the box, 320px wide: a search field, "Used lately", then every emoji by kind, and a skin tone at the bottom that's remembered on that device. Choosing one adds it and leaves the picker open; Escape closes it.
+- **One to three emoji and nothing else** show at 40px with no bubble.
+- No match: "No emoji match "{search}"." Failed: "Couldn't load the emoji." with "Try again".
+
+**Replies**
+- "Reply" in a message's options puts "Replying to Priya Raman" above the box, with the start of the message and an x. Sent, the reply holds a quote above its words: a 1px `border-field` line on its left, the name in 600 and up to two lines, all small `fg-muted`.
+- Choosing the quote goes to that message.
+- **When the quoted message can't be shown,** the quote says only "Message deleted", "Message from someone you blocked", or, for someone added to the group after it, "An earlier message". Those don't go anywhere.
+
+**Mentions** (groups only)
+- Typing @ opens a list of the group's people above the box, narrowed as you type; Enter or a tap adds "@Jordan Lee". Up to 10 in a message.
+- A mention is in 600. One of you also has an `attention-muted` background, so it's easy to find.
+- **It notifies the person at once,** even in a group of more than 20 people, where other messages wait. Muting the group or blocking the sender still stops it. There's no way to mention everyone.
+- Adding a mention while editing doesn't notify.
+
+**Search in a conversation**
+- "Search conversation" in the "…" menu puts a search field and "Cancel" in the header's place. Under it, before typing: "Finds words in messages, and file names." From two letters on, results list the newest 50, each with the avatar, name, time and the line with the words marked in 600 on `attention-muted`.
+- Choosing one goes to it in the conversation.
+- Only this conversation, and only what you can already see in it. HQ's own search never finds messages.
+- Nothing: "Nothing here matches "{search}"." with "Search finds words in this conversation only." More than 60 in an hour: "You've searched a lot in the last hour. Wait a while and try again." Failed: "Couldn't search. Try again."
+
+**Going to a message** (from a quote, a result or the pinned message) loads that part of the conversation, puts the message in the middle and gives it a 2px `accent-emphasis` outline until the next tap. The "newest" pill (`arrow-down`, "Go to the newest") returns.
+
+**The pinned message**
+- One for each conversation, in a 44px `canvas-subtle` bar under the header: `pin`, who wrote it, and its first line. Choosing it goes to the message.
+- **Pin** is in every message's options, and "Unpin" in the pinned one's. Pinning another replaces it. Everyone sees "Noah Williams pinned a message" in the conversation; unpinning says nothing.
+- **Anyone in the conversation can,** except in a group of more than 20 people, where only the person who started it can.
+- Someone added after it was written doesn't see it. Deleting it unpins it.
+
 **A message's options**
 - Tapping a message opens its options under it; tapping again closes them. With a mouse or keyboard, a 28px "…" button ("Message options") also shows beside it on hover or focus.
-- **Six reactions** in a row of 44px buttons (32px on desktop): 👍 Thumbs up, ❤️ Heart, 😂 Laughing, 🎉 Celebrate, 😮 Surprised, 😢 Sad. They're what the member sends, so they're the one place an emoji is content. One each: choosing another replaces it, and choosing the same one takes it back.
-- **Reactions show** as 24px pills under the message, each with its count; yours has an `accent-emphasis` border and `accent-muted` fill. Hover, focus or the open options say who.
-- **Then,** on one line: the time, Edit (yours, for 5 minutes), Copy, and Delete (yours) or Report (someone else's).
-- **Editing** happens in the box: "Editing your message" with "Cancel" above it, and a `check` button to save. The message then says "Edited" after its time. If the 5 minutes run out first, the text stays in the box and the line reads "It's been more than 5 minutes, so that message can't be changed. You can send this as a new one."
+- **Six reactions** in a row of 44px buttons (32px on desktop): 👍 Thumbs up, ❤️ Heart, 😂 Laughing, 🎉 Celebrate, 😮 Surprised, 😢 Sad. A seventh, `smile-plus` ("More reactions"), opens every emoji in a dialog (a sheet on phones). Emoji are what the member sends, so Messages is the one place they're content. One each: choosing another replaces it, and choosing the same one takes it back.
+- **Reactions show** as 24px pills over the bubble's lower edge, each with its count; yours has an `accent-emphasis` border and `accent-muted` fill. The six used most show, then "+4" for the rest. Hover, focus or the open options say who.
+- **Then,** wrapping if they must: the time, Reply, Edit (yours, for 5 minutes), Copy, Pin, Remove preview (yours, with a card), and Delete (yours) or Report (someone else's).
+- **Editing** changes the words only, never the photos or files. It happens in the box: "Editing your message" with "Cancel" above it, and a `check` button to save. The message then says "Edited" after its time. If the 5 minutes run out first, the text stays in the box and the line reads "It's been more than 5 minutes, so that message can't be changed. You can send this as a new one."
 - **Deleting** works at any time. "Delete this message?", "It's deleted for everyone in the conversation, and they see "Message deleted" in its place. Someone may already have read it." and "HQ keeps it out of sight for 14 days in case someone reports it, then erases it.", danger "Delete message". In its place, a dashed bubble: "Message deleted", or "You deleted this message." for you.
 - **Someone else's deleted message** still opens, with Report as its only option, for those 14 days. Its report dialog shows "This message was deleted. HQ can still send it with your report." in place of the text. After that the bubble doesn't open.
 - Reacting, editing and deleting don't count as something unread and never notify.
@@ -4104,12 +4152,12 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Reporting a message** (a dialog; a sheet on phones)
 - "Report this message?" shows the message, then "What's wrong?": Harassment or bullying, Someone may be unsafe, Spam or a scam, Something else. Nothing chosen: "Choose what's wrong." Then "Anything they should know" (optional).
-- Always under it: "The executive board and admins get this message, the 10 before it (yours included) and your name. Jordan isn't told. If someone is in danger, call 911."
+- Always under it: "The executive board and admins get this message, the 10 before it (yours included), any photos and files in them, and your name. Jordan isn't told. If someone is in danger, call 911."
 - **Sent:** "Report sent", "The executive board and admins were told. One of them will look at it and may contact you.", with "Block Jordan too" and "Done".
 
 **Message reports** (`/message-reports`, `flag`, last in the Officer group, for the executive board and admins)
 - **The list:** tabs Open (with a counter) and Closed. A row: the reported member, then what's wrong, who reported it and when. Closed rows add who closed it and what was done. Empty: "No open reports." "When a member reports a message, it shows here and you're notified."
-- **A report:** the title "Report about Ryan Cooper". "The message and the 10 before it" lists them plainly, not as bubbles, each with its name and time. The reported one has a `danger-muted` background and a danger "Reported" label. An edited one adds "Before the edit: …". A side column (on top on phones and tablets) holds "About this report" and "What you can do".
+- **A report:** the title "Report about Ryan Cooper". "The message and the 10 before it" lists them plainly, not as bubbles, each with its name and time. The reported one has a `danger-muted` background and a danger "Reported" label. An edited one adds "Before the edit: …". Photos stay hidden, "1 photo, hidden until you choose to see it." with "Show photo", because a reported one may be upsetting. Files are tiles, as in the conversation. A side column (on top on phones and tablets) holds "About this report" and "What you can do".
 - **Under it:** "Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on Mar 15, 2028."
 - **Close report** (green): "What was done" (optional, seen only by people who can open reports), and "Zoe is told that someone looked at the report, not what was done." A closed report can be reopened.
 - **Turn off sending** (danger outline): "Turn off sending for Ryan Cooper?", "Ryan can't write messages, react or start conversations until someone turns it back on. Ryan sees that sending is off and is asked to talk to the executive board.", "Ryan can still read messages and use the rest of HQ." Afterwards the box says since when, with "Turn on sending".
@@ -4148,7 +4196,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Don't show what a message says in a push notification, an email, the notifications page or the audit log.
 - Don't tell anyone they were blocked, muted or reported, or let an error give it away.
 - Don't add a list of who's online. "Typing…" is the only sign that someone is there.
-- Don't add channels, photos, files, voice notes, calls, replies to one message, forwarding or search inside messages. They're left for later.
+- Don't add channels, video, voice notes, calls, GIF search, polls, forwarding, mentioning everyone or searching every conversation at once. They're left for later.
+- Don't load anything from another site when a link or its card shows.
 - Don't open the window or play a sound when a message arrives.
 
 ## Elevation & Depth
@@ -4920,7 +4969,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog post (built in milestone 4) | Submitted, for people with "Publish blog posts" | `newspaper` | **Jordan Lee** submitted **Beach cleanup recap** for approval. | Beach cleanup recap is waiting for approval | The post, with Approve and publish |
 | Blog post (built in milestone 4) | Published, for its author | `circle-check` | Your post **Beach cleanup recap** was published. | Your post was published: Beach cleanup recap | The post |
 | Blog post (built in milestone 4) | Sent back, for its author | `circle-alert` | **Diego Flores** sent back **Beach cleanup recap**: "Add who drove and the total hours." | Your post was sent back: Beach cleanup recap | The post's editor, with the note |
-| Someone messages you (Messages, off at launch) | One conversation; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people") | The conversation |
+| Someone messages you (Messages, off at launch) | One conversation; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. A mention: **Hannah Park** mentioned you in **Spring formal**, at once. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people") | The conversation |
 | A member reports a message (Messages, off at launch) | To the executive board and admins, never to the person reported | `flag` | A member reported a message. | A member reported a message | The report |
 | Your report (always in HQ only, no setting) | The report is closed, for the person who sent it | `flag` | Someone looked at the message you reported. Thank you for telling us. | None | Nothing: the row isn't a link |
 | Sending messages (always in HQ only, no setting) | Turned off or on for a member | `ban` / `circle-check` | Sending messages is turned off for you. Talk to the executive board if you have questions. (On: You can send messages again.) | None | Messages |

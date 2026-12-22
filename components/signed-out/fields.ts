@@ -1,0 +1,323 @@
+import { flushSync } from "react-dom";
+import { hash, isSecretField, type KeptForm } from "@/lib/kept-forms";
+
+// Reads what's typed in the page's forms and types it back, whichever form it
+// is. Text fields, checkboxes, radio groups and switches are read and set on
+// the page itself; HQ's own pickers say how through useKeptControl. Setting a
+// field goes through its own change handler, as typing does, so the form's
+// state follows.
+
+export type Control = {
+  /** Its name, when the page doesn't label the element itself. */
+  label?: string;
+  /**
+   * A choice, unlike something typed or picked, may save as soon as it
+   * changes when it isn't in a form with a Save button, so it's only kept
+   * inside one.
+   */
+  choice?: boolean;
+  get: () => unknown;
+  set: (value: unknown) => void;
+};
+
+type Field = Control & { name: string };
+
+const MARK = "data-kept-control";
+const controls = new WeakMap<Element, Control>();
+
+/** Says how to read and set a picker the page's elements can't. */
+export function registerControl(element: Element, control: Control) {
+  controls.set(element, control);
+  element.setAttribute(MARK, "");
+}
+
+const FIELDS = [
+  `[${MARK}]`,
+  "input",
+  "textarea",
+  "select",
+  "[role=checkbox]",
+  "[role=switch]",
+  "[role=radiogroup]",
+].join(",");
+
+const SCOPES = "form, [role=dialog]";
+
+const NOT_TYPED = new Set([
+  "hidden",
+  "file",
+  "submit",
+  "button",
+  "reset",
+  "image",
+  "search",
+  "radio",
+]);
+
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+const textOf = (element: Element | null) =>
+  element?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+
+function labelledBy(element: Element): string {
+  return (element.getAttribute("aria-labelledby") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => textOf(document.getElementById(id)))
+    .join(" ");
+}
+
+function nameOf(element: Element): string {
+  const label =
+    element.id &&
+    document.querySelector(`label[for="${CSS.escape(element.id)}"]`);
+  return (
+    element.getAttribute("aria-label") ||
+    labelledBy(element) ||
+    (label && textOf(label)) ||
+    textOf(element.closest("label")) ||
+    element.getAttribute("placeholder") ||
+    element.id
+  );
+}
+
+/** Sets a native field as typing does: React hears the event it listens for. */
+function type(
+  field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  value: unknown,
+) {
+  // React replaces `value` on the element, so the browser's own setter is used.
+  Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(field) as object,
+    "value",
+  )?.set?.call(field, String(value));
+  const event = field instanceof HTMLSelectElement ? "change" : "input";
+  field.dispatchEvent(new Event(event, { bubbles: true }));
+}
+
+function controlOf(element: Element): Control | null {
+  const registered = controls.get(element);
+  if (registered) return registered;
+  // A picker's own search box, and the hidden fields Radix adds for a form.
+  if (element.parentElement?.closest(`[${MARK}]`)) return null;
+  if (element.getAttribute("aria-hidden") === "true") return null;
+
+  const role = element.getAttribute("role");
+  if (role === "checkbox" || role === "switch") {
+    const get = () => element.getAttribute("aria-checked") === "true";
+    return {
+      choice: true,
+      get,
+      set: (value) => {
+        if (get() !== value) (element as HTMLElement).click();
+      },
+    };
+  }
+  if (role === "radiogroup") {
+    const radios = () => [
+      ...element.querySelectorAll<HTMLButtonElement>("button[role=radio]"),
+    ];
+    return {
+      choice: true,
+      get: () =>
+        radios().find((r) => r.getAttribute("aria-checked") === "true")
+          ?.value ?? null,
+      set: (value) =>
+        radios()
+          .find((r) => r.value === value)
+          ?.click(),
+    };
+  }
+  if (role === "combobox") return null;
+  if (element instanceof HTMLSelectElement) {
+    return {
+      choice: true,
+      get: () => element.value,
+      set: (value) => type(element, value),
+    };
+  }
+  if (element instanceof HTMLInputElement && element.type === "checkbox") {
+    return {
+      choice: true,
+      get: () => element.checked,
+      set: (value) => {
+        if (element.checked !== value) element.click();
+      },
+    };
+  }
+  if (
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLInputElement && !NOT_TYPED.has(element.type))
+  ) {
+    return {
+      get: () => element.value,
+      set: (value) => type(element, value),
+    };
+  }
+  return null;
+}
+
+/** The form, or the dialog without one, that a field belongs to. */
+export const scopeOf = (element: Element) =>
+  element.closest<HTMLElement>(SCOPES);
+
+const scopes = () => [...document.querySelectorAll<HTMLElement>(SCOPES)];
+
+/** A form's fields, named by their labels: "Name", then "Name 2" for a second. */
+function fieldsIn(scope: HTMLElement): Field[] {
+  const inForm = scope instanceof HTMLFormElement;
+  const seen = new Map<string, number>();
+  const fields: Field[] = [];
+  for (const element of scope.querySelectorAll(FIELDS)) {
+    if (scopeOf(element) !== scope) continue;
+    const control = controlOf(element);
+    if (!control || (control.choice && !inForm)) continue;
+    const label = control.label ?? nameOf(element);
+    const secret = isSecretField({
+      type: element.getAttribute("type") ?? "",
+      autocomplete: element.getAttribute("autocomplete") ?? "",
+      name: label,
+      neverKept: element.hasAttribute("data-never-kept"),
+    });
+    if (secret) continue;
+    const nth = (seen.get(label) ?? 0) + 1;
+    seen.set(label, nth);
+    fields.push({ ...control, name: nth === 1 ? label : `${label} ${nth}` });
+  }
+  return fields;
+}
+
+const dialogOf = (scope: HTMLElement) => scope.closest("[role=dialog]");
+
+/** What tells a form apart from the page's others. */
+function idOf(scope: HTMLElement): string {
+  const dialog = dialogOf(scope);
+  return [
+    dialog ? `dialog ${labelledBy(dialog)}` : "page",
+    // React's and Radix's own ids differ from one visit to the next.
+    /^(radix-|_r_|_R_|:)/.test(scope.id) ? "" : scope.id,
+    scope.getAttribute("aria-label") ?? "",
+  ].join("|");
+}
+
+/** The form's id, with its place among those that share it. */
+function placedId(scope: HTMLElement): string {
+  const id = idOf(scope);
+  return `${id}|${scopes()
+    .filter((s) => idOf(s) === id)
+    .indexOf(scope)}`;
+}
+
+/** What a form held before the member changed anything. */
+type Start = { values: Map<string, unknown>; opened: string };
+const starts = new WeakMap<HTMLElement, Start>();
+
+/** The last form sent, which may leave the page for an "Are you sure?" step. */
+let sent: {
+  scope: HTMLElement;
+  start: Start;
+  values: string;
+  changes: KeptForm | null;
+} | null = null;
+
+const valuesOf = (scope: HTMLElement) =>
+  JSON.stringify(fieldsIn(scope).map((f) => [f.name, f.get()]));
+
+const opening = (scope: HTMLElement) =>
+  starts.get(scope)?.opened ?? hash(valuesOf(scope));
+
+/**
+ * Notes a form's values as the member first reaches it, and those of fields
+ * that appeared since, so only what they change is ever kept.
+ */
+export function noteStart(scope: HTMLElement) {
+  let start = starts.get(scope);
+  if (!start) {
+    // Back from the "Are you sure?" step, the form still holds what was typed.
+    start =
+      sent && !sent.scope.isConnected && sent.values === valuesOf(scope)
+        ? sent.start
+        : { values: new Map(), opened: opening(scope) };
+    starts.set(scope, start);
+  }
+  for (const field of fieldsIn(scope)) {
+    if (!start.values.has(field.name)) {
+      start.values.set(field.name, field.get());
+    }
+  }
+}
+
+function changesIn(scope: HTMLElement): KeptForm | null {
+  const start = starts.get(scope);
+  if (!start) return null;
+  const fields = fieldsIn(scope)
+    .map(({ name, get }) => ({ name, value: get() }))
+    .filter(
+      ({ name, value }) =>
+        start.values.has(name) && !same(start.values.get(name), value),
+    );
+  if (fields.length === 0) return null;
+  return {
+    id: placedId(scope),
+    opened: dialogOf(scope) ? start.opened : null,
+    fields,
+  };
+}
+
+/** Whether the form differs from how it was before anything was typed. */
+export const isChanged = (scope: HTMLElement) => changesIn(scope) !== null;
+
+/** Remembers a form as it's sent, in memory only. */
+export function noteSent(scope: HTMLElement) {
+  noteStart(scope);
+  sent = {
+    scope,
+    start: starts.get(scope)!,
+    values: valuesOf(scope),
+    changes: changesIn(scope),
+  };
+}
+
+export function forgetSent() {
+  sent = null;
+}
+
+/** What the member changed in each of the page's forms. */
+export function changedForms(): KeptForm[] {
+  const forms = scopes()
+    .map(changesIn)
+    .filter((form) => form !== null);
+  if (sent?.changes && !sent.scope.isConnected) forms.push(sent.changes);
+  return forms;
+}
+
+/** React has taken over this element, so it hears the events set on it. */
+const isLive = (element: Element) =>
+  Object.keys(element).some((key) => key.startsWith("__reactProps$"));
+
+/**
+ * Types a kept form's values back once it's on the page; null while it isn't,
+ * or while the dialog that's open is for another record.
+ */
+export function restoreForm(form: KeptForm): HTMLElement | null {
+  const scope = scopes().find((s) => placedId(s) === form.id);
+  if (!scope || !isLive(scope)) return null;
+  if (form.opened !== null && opening(scope) !== form.opened) return null;
+  noteStart(scope);
+  // One field can show or change another, so later passes set what an earlier
+  // one couldn't.
+  for (let pass = 0; pass < 3; pass++) {
+    let settled = true;
+    for (const { name, value } of form.fields) {
+      const field = fieldsIn(scope).find((f) => f.name === name);
+      if (field && same(field.get(), value)) continue;
+      settled = false;
+      if (!field) continue;
+      flushSync(() => field.set(value));
+      noteStart(scope);
+    }
+    if (settled) break;
+  }
+  return scope;
+}

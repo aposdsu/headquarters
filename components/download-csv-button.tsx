@@ -31,7 +31,7 @@ export function DownloadCsvButton({
     if (busy) return;
     setBusy(true);
     try {
-      const result = await within15s(download());
+      const result = await within15s(download(), { read: true });
       if (!result.ok) throw new Error(result.error);
       const url = URL.createObjectURL(
         new Blob([result.data.csv], { type: "text/csv;charset=utf-8" }),
