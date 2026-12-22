@@ -413,6 +413,9 @@ describe("Content security policy", () => {
     "https://drive.google.com",
     GOOGLE,
   ];
+  // Where the browser sends a shared file's bytes: a Drive upload HQ's server started.
+  // Only that path, since the same host serves many other Google APIs.
+  const GOOGLE_UPLOADS = "https://www.googleapis.com/upload/drive/";
   const ALLOWED = new Set([
     "'self'",
     "'none'",
@@ -428,9 +431,10 @@ describe("Content security policy", () => {
     GOOGLE,
     ...GOOGLE_SCRIPTS,
     ...GOOGLE_FRAMES,
+    GOOGLE_UPLOADS,
   ]);
 
-  it("Confirm the policy allows HQ's own addresses, PostHog's, Google's file picker and file viewer, and nothing else", async () => {
+  it("Confirm the policy allows HQ's own addresses, PostHog's, Google's file picker, file viewer and Drive uploads, and nothing else", async () => {
     const { contentSecurityPolicy } = await load("@root/server/csp.ts");
     const directives = parse(contentSecurityPolicy({ nonce: "abc123" }));
     expect(directives["default-src"]).toBeDefined();
@@ -457,12 +461,15 @@ describe("Content security policy", () => {
     }
     expect(directives["script-src"].join(" ")).not.toContain("unsafe-eval");
     // Google's addresses are allowed only where listed: the connect form's
-    // redirect, the picker's scripts and the frames of the picker and viewer.
+    // redirect, the picker's scripts, the frames of the picker and viewer, and
+    // uploads straight to Drive.
     const googleAllowed: Record<string, string[]> = {
       "form-action": [GOOGLE],
       "script-src": GOOGLE_SCRIPTS,
       "frame-src": GOOGLE_FRAMES,
+      "connect-src": [GOOGLE_UPLOADS],
     };
+    expect(directives["connect-src"]).toContain(GOOGLE_UPLOADS);
     expect(directives["form-action"]).toContain(GOOGLE);
     expect(directives["script-src"]).toEqual(
       expect.arrayContaining(GOOGLE_SCRIPTS),

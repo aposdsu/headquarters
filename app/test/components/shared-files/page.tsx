@@ -4,14 +4,16 @@ import { FilesList } from "@/app/(app)/(shell)/files/files-list";
 import { parseAddress } from "@/server/shared-files/address";
 import type { SharedFolderRow } from "@/server/shared-files/folders";
 import type { FilesScreen, ScreenRow } from "@/server/shared-files/screen";
+import { UploadExamples } from "./uploads";
 
-// Test-only: the shared files list and its empty states, for the screenshot
-// tests. Not inside the shell, so its fixed tab bar never covers an example.
+// Test-only: the shared files list, its empty states and uploads, for the
+// screenshot tests. Not inside the shell, so its fixed tab bar never covers an example.
 export const instant = false;
 
 const FILE = {
   title: "",
   resourceKey: null,
+  uploaded: false,
   hasPicture: false,
   picture: null,
   unavailable: false,
@@ -230,6 +232,7 @@ export default async function SharedFilesExamplesPage() {
           ])}
         />
       </div>
+      <UploadExamples />
     </main>
   );
 }

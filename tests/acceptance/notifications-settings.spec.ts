@@ -10,6 +10,7 @@ import {
 } from "../../server/db/schema.ts";
 import type { Permission } from "../../server/permissions/list.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -177,6 +178,27 @@ test("Confirm notification settings list every kind with Push and Email starting
     page.getByText(/Urgent banners? always comes? as push\./),
   ).toBeVisible();
   await shot(page, info, "notification-settings-every-kind");
+});
+
+test("Confirm notification settings list the blog's kinds exactly when the blog is on", async ({
+  context,
+  page,
+}) => {
+  const member = await makeMember();
+  await signIn(context, member.email);
+  await open(page);
+
+  for (const label of [
+    "A blog post is published",
+    "Your blog post is published or sent back",
+  ]) {
+    for (const channel of ["Push", "Email"] as const) {
+      await expect(
+        box(page, [label, false, false], channel),
+        `${label}, ${channel}`,
+      ).toHaveCount(switchOn("blog") ? 1 : 0);
+    }
+  }
 });
 
 test("Confirm An event you signed up for is deleted is in the Events group with push and email on", async ({
