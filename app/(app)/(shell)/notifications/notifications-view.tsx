@@ -165,15 +165,17 @@ export function NotificationsView({
       wasUnseen && filterCount(state.current.filters) === 0
         ? nowIso
         : undefined;
-    void saved(readNotifications({ ids, upTo })).then((ok) => {
-      if (ok) {
-        // What's held back is still new: the bell keeps counting it.
-        setCount(state.current.held.length);
-        return;
-      }
-      for (const id of ids) markedRead.current.delete(id);
-      unseen.current = wasUnseen;
-    });
+    void saved(readNotifications({ ids, upTo }), { background: true }).then(
+      (ok) => {
+        if (ok) {
+          // What's held back is still new: the bell keeps counting it.
+          setCount(state.current.held.length);
+          return;
+        }
+        for (const id of ids) markedRead.current.delete(id);
+        unseen.current = wasUnseen;
+      },
+    );
   }, [looking, items, bellCount, nowIso, setCount]);
 
   // ---- New ones arrive live ----

@@ -141,7 +141,10 @@ export async function queueGuestSync(
   });
 }
 
-/** The calendar an event belongs on: its own pick, or its main requirement's. */
+/**
+ * The calendar an event belongs on in Google: its own pick, or its main
+ * requirement's. A suggested event is on none until it's approved.
+ */
 export async function eventCalendar(
   db: Database,
   eventId: string,
@@ -149,7 +152,7 @@ export async function eventCalendar(
   const [event] = await db
     .select({ calendarId: events.calendarId })
     .from(events)
-    .where(eq(events.id, eventId));
+    .where(and(eq(events.id, eventId), isNull(events.suggestionState)));
   if (!event) return null;
   if (event.calendarId) {
     const [own] = await db
@@ -267,7 +270,11 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
     .orderBy(asc(calendars.name));
   const audiences = await loadCalendarAudiences(db);
   const upcoming = await eventsWithCalendar(db).where(
-    and(gte(events.startsAt, now()), isNull(events.cancelledAt)),
+    and(
+      gte(events.startsAt, now()),
+      isNull(events.cancelledAt),
+      isNull(events.suggestionState),
+    ),
   );
   const listed = rows.map((c) => ({
     ...c,

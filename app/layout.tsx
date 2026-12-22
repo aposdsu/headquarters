@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { KeptFormsExpiry } from "@/components/signed-out/kept-forms-expiry";
 import { THEME_COLOR } from "@/lib/theme-color";
 import { ServiceWorker } from "./service-worker";
 import "./globals.css";
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
         {children}
+        <KeptFormsExpiry />
         {/* Read at build: each deploy installs a worker with its own offline page. */}
         <ServiceWorker version={process.env.VERCEL_GIT_COMMIT_SHA ?? "local"} />
       </body>
