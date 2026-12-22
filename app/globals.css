@@ -537,7 +537,10 @@ body {
 @layer theme {
   @media (scripting: none) {
     template[id^="B:"] + [aria-busy="true"],
-    template[id^="B:"] + :has([aria-busy="true"]) {
+    template[id^="B:"] + :has([aria-busy="true"]),
+    /* One whose content failed before it was sent is never replaced. */
+    template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]) + [aria-busy="true"],
+    template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]) + :has([aria-busy="true"]) {
       display: none !important;
     }
 
