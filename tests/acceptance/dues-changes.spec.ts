@@ -63,6 +63,18 @@ test("Confirm the Treasurer changes a member's dues in the dialog, is refused wi
   });
   await expect(dialog).toBeVisible();
 
+  const box = dialog.getByRole("textbox", { name: "Note" });
+  // Every line shows, with nothing to scroll inside the box.
+  await box.fill("One\nTwo\nThree");
+  const heights = await box.evaluate(({ scrollHeight, clientHeight }) => ({
+    scrollHeight,
+    clientHeight,
+  }));
+  expect(
+    heights.scrollHeight,
+    `3 lines take ${heights.scrollHeight}px and the box shows ${heights.clientHeight}px`,
+  ).toBeLessThanOrEqual(heights.clientHeight);
+
   await dialog.getByRole("textbox", { name: "New amount" }).fill("90.00");
   await dialog.getByRole("textbox", { name: "Note" }).fill(NOTE(t));
   await click(dialog.getByRole("button", { name: "Change dues" }));
