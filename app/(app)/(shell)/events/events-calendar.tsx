@@ -1510,10 +1510,10 @@ function MonthView({
     el.scrollTop = 0;
     const week = el.children[shownWeek];
     if (!week) return;
-    el.scrollTop = Math.max(
-      0,
-      week.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
-    );
+    const box = el.getBoundingClientRect();
+    const { top, bottom } = week.getBoundingClientRect();
+    // A week taller than the box starts at its top, where its dates are.
+    el.scrollTop = Math.max(0, Math.min(bottom - box.bottom, top - box.top));
   }, [month, shownWeek, phone]);
   return (
     <div
