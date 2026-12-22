@@ -3034,6 +3034,9 @@
 .app-ui:not(.sz-phone) .bl-feed { gap: 16px; }
 .app-ui.sz-desktop .bl-feed { max-width: 800px; }
 .app-ui .bl-cols { display: grid; grid-template-columns: minmax(0, 800px) 256px; gap: 24px; align-items: start; }
+/* Archive comes before the endless feed in the tab order, and is drawn to its right. */
+.app-ui .bl-cols > .bl-arch { grid-column: 2; grid-row: 1; }
+.app-ui .bl-cols > .bl-feedcol { grid-column: 1; grid-row: 1; min-width: 0; }
 .app-ui .bl-arch .box { position: sticky; top: 16px; }
 .app-ui .bl-mo.cur { background: var(--control-hover); }
 .app-ui .bl-card { position: relative; display: flex; gap: 16px; padding: 16px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--canvas); }

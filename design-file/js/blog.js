@@ -210,7 +210,7 @@
     // Desktop: the archive by month in a 256px right column (phones and tablets have it as the Filter panel's Month).
     var arch = isD(ctx) && months().length ? '<aside class="bl-arch">' + U.box({ title: 'Archive', body: months().map(function (m) { var on = st.fmonth === m[0]; return '<a href="#" class="row row-link bl-mo' + (on ? ' cur' : '') + '" data-act="rsm:blog:fmonth=' + (on ? '' : m[0]) + '|batch=2"' + (on ? ' aria-current="true"' : '') + '><div class="row-main"><div class="row-title">' + m[1] + '</div></div>' + U.counter(m[2]) + '</a>'; }).join('') }) + '</aside>' : '';
     var feedHtml = '<div class="bl-feed" aria-busy="' + !!st.more + '">' + feed + '</div>';
-    return { nav: 'blog', body: head + tabs + row + chips + (arch ? '<div class="bl-cols">' + feedHtml + arch + '</div>' : feedHtml) + live, overlay: overlay, toast: st.toast };
+    return { nav: 'blog', body: head + tabs + row + chips + (arch ? '<div class="bl-cols">' + arch + '<div class="bl-feedcol">' + feedHtml + '</div></div>' : feedHtml) + live, overlay: overlay, toast: st.toast };
   };
 
   /* ================= The post page ================= */

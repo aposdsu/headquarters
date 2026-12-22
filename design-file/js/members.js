@@ -62,7 +62,7 @@
   var INV_LBL = { bounce: ['danger', 'Email bounces'], expired: ['attention', 'Expired'], none: ['', 'No email'], waiting: ['', 'Waiting'], accepted: ['success', 'Accepted'] };
   var SHOW = { open: 'Not accepted (25)', bounce: 'Email bounces (1)', expired: 'Expired (3)', none: 'No email (9)', waiting: 'Waiting (12)', accepted: 'Accepted (180)', all: 'All (205)' };
   var SHOW_EMPTY = { bounce: 'No invitations are bouncing.', expired: 'No invitations have expired.', none: 'Everyone has an email.', waiting: 'No invitations are waiting.', accepted: 'No one has accepted yet.' };
-  var REMOVED = [['oh', 'Removed Mar 15 by Diego Flores', 'Mar 15', 'Diego Flores'], ['do', 'Account deleted Mar 2 by Diego Flores', 'Mar 2', 'Diego Flores', true], ['cw', 'Removed Feb 20 by Maya Chen', 'Feb 20', 'Maya Chen'], ['jb', 'Removed Jan 28 by Diego Flores', 'Jan 28', 'Diego Flores']];
+  var REMOVED = [['oh', 'Removed Mar 15 by Diego Flores', 'Mar 15', 'Diego Flores'], ['cw', 'Removed Feb 20 by Maya Chen', 'Feb 20', 'Maya Chen'], ['jb', 'Removed Jan 28 by Diego Flores', 'Jan 28', 'Diego Flores']];
 
   /* ---------- The test data sets (js/testdata.js) ----------
      Each screen here starts with useSet(): Typical's arrays below, or the active set's (TD.get) in their place.
@@ -101,7 +101,7 @@
     // Kingsley, 2026-12-09: "What PNMs see" (with Manage families) joins them, first.
     var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('What PNMs see', { icon: 'eye', size: 'lg', act: 'rs:members:overlay:pnm' }) + '<span class="menu-anchor r">' + U.btn('Import', { icon: 'upload', size: 'lg', act: 'rs:members:overlay:' + (st.overlay === 'importmenu' ? '' : 'importmenu'), attrs: { 'aria-expanded': st.overlay === 'importmenu' ? 'true' : 'false' } }) + (st.overlay === 'importmenu' ? importMenu() : '') + '</span>' + U.btn('Invite someone', { v: st.edit && tab === 'members' ? null : 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
       : '<div class="btn-row" style="gap:8px">' + U.btn('', { icon: 'user-plus', aria: 'Invite someone', size: 'lg', cls: 'sq', act: 'rs:members:overlay:invite' }) + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for Membership', size: 'lg', act: 'rs:members:overlay:importmenu' }) + '</div>';
-    var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: OT_TOTAL, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? INVITES_N() - 1 : st.sent && st.newPerson ? INVITES_N() + 1 : INVITES_N(), cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: st.empty && tab === 'removed' ? 0 : REMOVED.length + (st.deleted ? 1 : 0), cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
+    var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: OT_TOTAL, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? INVITES_N() - 1 : st.sent && st.newPerson ? INVITES_N() + 1 : INVITES_N(), cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: st.empty && tab === 'removed' ? 0 : REMOVED.length, cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
     if (st.overlay === 'editdet' && isP(ctx)) return editDetails(ctx, st);
     var out = {};
     var body = tab === 'invitations' ? invitations(ctx, st) : tab === 'removed' ? removed(ctx, st) : membersTab(ctx, st, out);
@@ -703,18 +703,18 @@
       var open = any && st.who === id;
       return '<span class="menu-anchor r">' + more(ctx, nm(id), 'rsm:members:overlay=' + (open ? '' : 'delmenu') + '|who=' + id) + (open ? '<div class="popover menu open-in" role="menu" aria-label="More for ' + esc(nm(id)) + '"><a href="#" class="menu-item danger" role="menuitem" data-act="rsx:profile:overlay,id,removed:delete,' + id + ',true:">' + I('trash-2', 16) + 'Delete account…</a></div>' : '') + '</span>';
     };
-    // st.deleted: a member id (e.g. 'jl') whose account was just deleted: listed first, "Account deleted", no Restore
-    var list = st.deleted ? [[st.deleted, 'Account deleted Mar 15 by Diego Flores', 'Mar 15', 'Diego Flores', true]].concat(REMOVED.filter(function (r) { return r[0] !== st.deleted; })) : REMOVED;
+    // A deleted account isn't listed: there's nothing left to restore or do. st.deleted: whose account was just deleted.
+    var list = REMOVED.filter(function (r) { return r[0] !== st.deleted; });
     var body;
     if (d) {
       body = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Removed</th><th>By</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + list.map(function (r) {
         var m = who(r[0]);
-        return '<tr><td><span class="who">' + U.av(m, 24) + '<span class="strong">' + esc(U.name(m)) + '</span>' + (r[4] ? U.lbl('', 'Account deleted') : '') + '</span></td><td class="nw">' + r[2] + '</td><td>' + esc(r[3]) + '</td><td class="r">' + (r[4] ? '' : '<span class="mb-iacts">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:members:overlay:restore' }) + more3(r[0]) + '</span>') + '</td></tr>';
+        return '<tr><td><span class="who">' + U.av(m, 24) + '<span class="strong">' + esc(U.name(m)) + '</span>' + '</span></td><td class="nw">' + r[2] + '</td><td>' + esc(r[3]) + '</td><td class="r">' + '<span class="mb-iacts">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:members:overlay:restore' }) + more3(r[0]) + '</span>' + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     } else {
       body = list.map(function (r) {
         var m = who(r[0]);
-        return '<div class="row">' + U.av(m, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + r[1] + '</div>' + (r[4] ? '' : '<div style="margin-top:8px">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:members:overlay:restore' }) + '</div>') + '</div>' + '<div style="flex:none">' + (r[4] ? U.lbl('', 'Account deleted') : more3(r[0])) + '</div></div>';
+        return '<div class="row">' + U.av(m, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + r[1] + '</div>' + '<div style="margin-top:8px">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:members:overlay:restore' }) + '</div>' + '</div>' + '<div style="flex:none">' + more3(r[0]) + '</div></div>';
       }).join('');
     }
     return '<div style="height:16px"></div>' + U.box({ cls: any ? 'ev-ovf' : '', head: '<h2 class="t-section">' + list.length + ' removed</h2>', body: body });
@@ -759,9 +759,9 @@
         return U.box({ title: g.length === 1 ? '1 ' + t + ' becomes ' + next(g[0]) : g.length + ' ' + PL[t] + ' become ' + next(g[0]), body: g.slice(0, st.gradAll ? 99 : 5).map(function (w) { return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])) }); }).join('') +
           (g.length > 5 && !st.gradAll ? '<a href="#" class="row row-link" data-act="rs:members:gradAll:1"><div class="row-main" style="color:var(--link)">Show ' + (g.length - 5) + ' more</div></a>' : '') });
       }).filter(Boolean);
-      if (stays.length) boxes.push(U.box({ title: stays.length === 1 ? '1 person doesn’t change' : stays.length + ' people don’t change', body: stays.map(function (w) {
+      if (stays.length) boxes.push(U.box({ title: stays.length === 1 ? '1 person doesn’t change' : stays.length + ' people don’t change', body: stays.slice(0, 5).map(function (w) {
         return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])), meta: w[1] + (ORDER.indexOf(w[1]) < 0 ? ', not in the graduation order' : ', the last status in the order') });
-      }).join('') }));
+      }).join('') + (stays.length > 5 ? '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show ' + (stays.length - 5) + ' more</div></a>' : '') }));
       var keep = moves.filter(function (w) { return M(w[0]).pos; }).map(function (w) { return M(w[0]).first; });
       var gbody = (ov === 'graduate-failed' ? U.flash('danger', 'Nobody’s status changed. Try again.') + '<div style="height:16px"></div>' : '') +
         U.field({ label: 'Term', hint: 'Each person moves to the next status in the graduation order for this term. Earlier terms don’t change.', inp: { value: 'Spring 2027', select: true } }) +
@@ -962,10 +962,10 @@
     return r;
   };
   function deletedProfile(ctx, st) {
-    // st.id: whose deleted account (default Daniel Ortiz, deleted Mar 2; anyone else was deleted Mar 15, as on the Removed tab)
-    var id = st.id || 'do', src = M(id) || M('do'), m = { first: src.first, last: src.last, id: src.id }, when = id === 'do' ? 'Mar 2' : 'Mar 15';
-    var inner = '<div class="mb-deleted">' + U.av(m, isD(ctx) ? 128 : 96) + '<div style="min-width:0"><h1 class="' + (isD(ctx) ? 'mb-pname' : 't-page') + '" style="margin-top:0">' + esc(U.name(m)) + '</h1><div class="labels" style="margin-top:8px">' + U.lbl('', 'Account deleted') + '</div>' +
-      '<p class="muted" style="margin-top:12px">This account was deleted ' + when + '. Its name stays on past events and credit.</p></div></div>';
+    // An old link to the profile: no name. st.id: whose (default an account deleted Mar 2; anyone else's was deleted today, Mar 15).
+    var when = !st.id || st.id === 'do' ? 'Mar 2' : 'Mar 15', s = isD(ctx) ? 128 : 96;
+    var inner = '<div class="mb-deleted"><span class="av s' + s + ' av-former" aria-hidden="true">' + I('user', isD(ctx) ? 56 : 40) + '</span><div style="min-width:0"><h1 class="' + (isD(ctx) ? 'mb-pname' : 't-page') + '" style="margin-top:0">Former member</h1>' +
+      '<p class="muted" style="margin-top:8px">This account was deleted ' + when + '.</p></div></div>';
     return { nav: 'members', back: 'Membership', width: 'form', body: inner };
   }
 
@@ -981,11 +981,11 @@
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }
     if (ov === 'delete') {
-      var drows = (st.removed ? '' : U.fact('user-minus', 'Removed from the chapter', 'Leaves 1 position, comes off 3 sign-ups, owes $123.00')) + U.fact('trash-2', 'Personal details deleted', 'Contact details, address, birthday, photo, profile fields and Google connection') + U.fact('archive', 'Name kept', 'On past events, credit and payments') +
+      var drows = (st.removed ? '' : U.fact('user-minus', 'Removed from the chapter', 'Leaves 1 position, comes off 3 sign-ups, owes $123.00')) + U.fact('trash-2', 'Personal details deleted', 'Contact details, address, birthday, photo, profile fields and Google connection') + U.fact('archive', 'Name kept', 'On past sign-up lists, credit and the audit log') + U.fact('user', 'Former member everywhere else', 'Payments, the family tree, files and announcements') +
         (st.blog ? U.fact('newspaper', 'Blog posts and comments stay', 'Shown as Former member. 2 drafts are deleted.') : ''); // st.blog: they posted or commented
       var typed = !!st.typed;
       var confirmF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Type <b>' + esc(name) + '</b> to confirm</span></div><div data-act="rs:profile:typed:true">' + U.input({ value: typed ? name : '', state: 'focus' }) + '</div></div>';
-      return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name in the chapter’s history.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
+      return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name only on past events, credit and the audit log.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
         foot: foot(ctx, dangerBtn('Delete account', 'rsx:members:tab:removed:Account deleted.', { disabled: !typed })) });
     }
     if (ov === 'reset' || ov === 'reset-bounce') {

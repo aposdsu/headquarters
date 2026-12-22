@@ -374,7 +374,7 @@ window.TD = (function () {
       return { id: p.id, email: st === 'none' ? '' : p.email, st: st, when: st === 'bounce' ? 'Bounced Mar ' + (d + 1) : st === 'expired' ? 'Expired Mar ' + d : st === 'none' ? 'Imported Mar 8' : st === 'accepted' ? 'Accepted Mar ' + d : 'Sent Mar ' + d + ' · expires Mar ' + (d + 7),
         sent: st === 'none' ? '—' : 'Mar ' + d, exp: st === 'none' ? '—' : st === 'expired' ? 'Expired Mar ' + d : st === 'accepted' ? 'Accepted Mar ' + d : 'Mar ' + (d + 7) };
     });
-    var removed = others.filter(function (p) { return p.type === 'Alum'; }).slice(0, 12).map(function (p, i) { var d = 'Mar ' + (14 - i), by = ['Diego Flores', 'Maya Chen'][i % 2]; return i === 3 ? [p.id, 'Account deleted ' + d + ' by ' + by, d, by, true] : [p.id, 'Removed ' + d + ' by ' + by, d, by]; });
+    var removed = others.filter(function (p) { return p.type === 'Alum'; }).slice(0, 12).map(function (p, i) { var d = 'Mar ' + (14 - i), by = ['Diego Flores', 'Maya Chen'][i % 2]; return [p.id, 'Removed ' + d + ' by ' + by, d, by]; });
     return { 'roster.people': people, counts: countsOf(people), 'members.table': table, 'members.total': people.length, 'members.email': {}, 'members.bounce': bounce, 'members.missing': missing, 'members.invites': invites, 'members.removed': removed };
   });
   define('new', 'members', function () {

@@ -212,7 +212,7 @@ window.DATA = (function () {
     notifications: [
       // Newest first, today being Mon, Mar 15 (DESIGN.md › Bell and notifications; wording from Notification wording).
       // go: what the row opens; action: 'spot' (Accept spot, Decline) or 'task' (Mark as done, for a task the member ticks off); task: its id.
-      { id: 'n-behind', icon: 'circle-alert', html: 'You’re behind on <b>Chapter meetings</b>: 2 of the 3 needed by now.', when: '20m ago', day: 'Today', unread: true, go: 'home' },
+      { id: 'n-behind', icon: 'circle-alert', html: 'You’re behind on <b>Chapter meetings</b>.', when: '20m ago', day: 'Today', unread: true, go: 'tasks' },
       { id: 'n-spot', icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>. Accept it by 6:15 PM Mon, Mar 15.', when: '1h ago', day: 'Today', unread: true, go: 'event:e3', action: 'spot', event: 'e3' },
       // prio: an announcement's priority, which styles its row (Kingsley, 2026-12-08): urgent (danger), important (attention), standard (none).
       { id: 'n-ann', icon: 'megaphone', html: '<b>Diego Flores</b> posted an urgent announcement: Sunday’s chapter meeting moves to Room 220.', when: '2h ago', day: 'Today', unread: true, go: 'announcements', prio: 'urgent' },

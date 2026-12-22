@@ -231,7 +231,7 @@
         { label: 'The chapter’s only admin', from: 'mm', act: 'Taps <b>Remove from chapter…</b>', steps: [st('mprofile', { id: 'df', overlay: 'lastadmin' }, 'Can’t be removed', 'Make another member an admin in Permissions first.', 'Taps <b>Close</b>', 'Close', W({ next: 'Nothing changed' }))] },
         { label: 'From the members list', steps: [st('members', { overlay: 'rowmenu' }, 'A row’s … menu', 'The same items, and View profile.', null, null, D)] },
         { label: 'Restoring', steps: [
-          st('members', { tab: 'removed' }, 'Removed tab', 'Removed members, and deleted accounts with no button.', 'Taps <b>Restore…</b> on Omar Haddad', 'Restore', D),
+          st('members', { tab: 'removed' }, 'Removed tab', 'Everyone removed, newest first.', 'Taps <b>Restore…</b> on Omar Haddad', 'Restore', D),
           st('members', { tab: 'removed', overlay: 'restore' }, 'Restore Omar Haddad?', 'Old positions, sign-ups and tasks don’t come back.', 'Taps <b>Restore</b>', null, W({ next: '“Restored. Omar Haddad can sign in again.”' }))] },
         { label: 'No one removed', steps: [st('members', { tab: 'removed', empty: true }, 'Empty', '“No one has been removed.”', null, null, D)] }
       ] },
@@ -242,8 +242,8 @@
           st('mprofile', { id: 'jl', overlay: 'menu' }, 'The … menu', null, 'Taps <b>Delete account…</b>', 'Delete account', D),
           st('mprofile', { id: 'jl', overlay: 'delete' }, 'Delete Jordan Lee’s account?', 'Delete account stays off until the name is typed.', 'Types <b>Jordan Lee</b>', null, D),
           st('mprofile', { id: 'jl', overlay: 'delete', typed: true }, 'Name typed', null, 'Taps <b>Delete account</b>', 'Delete account', D),
-          st('members', { tab: 'removed', deleted: 'jl', toast: 'Account deleted.' }, 'Removed tab', '“Account deleted.” Listed with the Account deleted label and no Restore.', 'Opens the deleted account', null, D),
-          st('mprofile', { deleted: true, id: 'jl' }, 'A deleted account', 'Initials, name and one line. Nothing else.', null, null, D)] },
+          st('members', { tab: 'removed', deleted: 'jl', toast: 'Account deleted.' }, 'Removed tab', '“Account deleted.” They’re gone from the list.', 'Opens the deleted account', null, D),
+          st('mprofile', { deleted: true, id: 'jl' }, 'A deleted account', '“Former member” and one line. No name.', null, null, D)] },
         { label: 'The chapter’s only admin', steps: [
           st('mprofile', { id: 'df', overlay: 'menu' }, 'Diego Flores’s … menu', 'He’s the chapter’s only admin.', 'Taps <b>Delete account…</b>', 'Delete account', D),
           st('mprofile', { id: 'df', overlay: 'lastadmin-delete' }, 'Diego Flores can’t be deleted', 'The same refusal as removing. Make another member an admin in Permissions first.', 'Taps <b>Close</b>', 'Close', W({ next: 'Nothing changed' }))] }

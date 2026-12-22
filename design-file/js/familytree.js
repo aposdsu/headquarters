@@ -38,7 +38,10 @@
   var FAMS = [['Phoenix', ['bc', 'ns', 'oh']], ['Redwood', ['f01', 'f06']], ['Tidepool', ['f10', 'f14']]];
   var NOFAM = ['f17', 'cw'];
   var M = function (id) { return D.member(id); };
-  var nm = function (id) { return U.name(M(id)); };
+  // A deleted account keeps its place in the tree without its name (Members and access › Delete account).
+  var DEL = { 'do': 1 };
+  var nm = function (id) { return DEL[id] ? 'Former member' : U.name(M(id)); };
+  var fav = function (id, size) { return DEL[id] ? '<span class="av s' + size + ' av-former" aria-hidden="true">' + I('user', 16) + '</span>' : U.av(M(id), size); };
   var lineName = function (root) { return nm(root) + '’s line'; };
   var termN = function (cls) { var p = String(cls).split(' '); return (+p[1]) * 2 + (p[0] === 'Fall' ? 1 : 0); };
   var typeWord = function (mm) { return mm.type === 'Alum' ? 'Alumni' : mm.type; };
@@ -162,14 +165,14 @@
     return out;
   }
   // Removed from the chapter, or a deleted account: they keep their place, so nobody's line breaks (Family tree › States).
-  var GONE = { oh: 1, cw: 1, 'do': 1 }, GONE_T = 'Not in the chapter';
+  var GONE = { oh: 1, cw: 1, jb: 1, 'do': 1 }, GONE_T = 'Not in the chapter';
   function cardHtml(ctx, c, o) {
     var mm = M(c.id), bigs = bigsOf(c.id), ls = littlesOf(c.id);
-    var label = U.name(mm) + ', ' + (GONE[c.id] ? 'not in the chapter' : mm.cls + ' PNM class') + ', ' + (bigs.length ? (bigs.length === 1 ? 'big ' : 'bigs ') + bigs.map(function (b) { return nm(b[0]) + (b[1] === 'unofficial' ? ' (unofficial)' : ''); }).join(' and ') : 'no big on record') + ', ' + (ls.length ? plural(ls.length, 'little', 'littles') : 'no littles');
+    var label = nm(c.id) + ', ' + (GONE[c.id] ? 'not in the chapter' : mm.cls + ' PNM class') + ', ' + (bigs.length ? (bigs.length === 1 ? 'big ' : 'bigs ') + bigs.map(function (b) { return nm(b[0]) + (b[1] === 'unofficial' ? ' (unofficial)' : ''); }).join(' and ') : 'no big on record') + ', ' + (ls.length ? plural(ls.length, 'little', 'littles') : 'no littles');
     // Phones: a tap opens the person's sheet. Tablet and desktop: the details panel over the tree's right side.
     var act = o.phone ? 'rsm:family-tree:sel=' + c.id + '|overlay=person' : 'rsm:family-tree:sel=' + c.id + '|hide=';
     return '<button type="button" class="ft-card' + (c.id === o.sel ? ' cur' : '') + (GONE[c.id] ? ' gone' : '') + '" style="left:' + c.x + 'px;top:' + c.y + 'px" data-act="' + act + '" aria-label="' + esc(label) + '"' + (c.id === o.sel ? ' aria-pressed="true"' : '') + '>' +
-      U.av(mm, 40) + '<span class="ft-nm"><span class="ft-n">' + esc(U.name(mm)) + '</span>' + (c.id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</span><span class="ft-cls">' + (GONE[c.id] ? GONE_T : esc(mm.cls)) + '</span></button>';
+      fav(c.id, 40) + '<span class="ft-nm"><span class="ft-n">' + esc(nm(c.id)) + '</span>' + (c.id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</span><span class="ft-cls">' + (GONE[c.id] ? GONE_T : esc(mm.cls)) + '</span></button>';
   }
   // The transform that puts canvas point (ax, ay) at the middle of the view, panned by (px, py), at zoom z (25% to 200%).
   function tf(v) { return 'translate(' + v.px + 'px,' + v.py + 'px) scale(' + v.z + ') translate(' + (-v.ax) + 'px,' + (-v.ay) + 'px)'; }
@@ -217,7 +220,7 @@
     var mm = M(r.id), tag = r.cur ? 'div' : 'a';
     var meta = (r.rel ? '<span class="ft-rel">' + esc(r.rel) + '</span> · ' : '') + (GONE[r.id] ? esc(String(r.meta).replace(mm.cls, GONE_T)) : esc(r.meta));
     return '<' + tag + ' class="row ft-row' + (r.cur ? ' cur' : ' row-link') + (GONE[r.id] ? ' gone' : '') + '"' + (r.cur ? ' aria-current="true"' : ' href="#" data-act="rs:family-tree:sel:' + r.id + '"') + ' style="padding-left:' + (16 + 28 * (r.lvl || []).length) + 'px">' +
-      guides(r.lvl || [], r.kids) + U.av(mm, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + (GONE[r.id] ? '' : esc(mm.pronouns)) + '</span></div><div class="row-meta">' + meta + '</div></div>' +
+      guides(r.lvl || [], r.kids) + fav(r.id, 32) + '<div class="row-main"><div class="row-title">' + esc(nm(r.id)) + ' <span class="ft-pron">' + (GONE[r.id] ? '' : esc(mm.pronouns)) + '</span></div><div class="row-meta">' + meta + '</div></div>' +
       (r.you ? '<div style="flex:none;align-self:center">' + U.lbl('accent', 'You') + '</div>' : '') + (r.cur ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
   }
   var withKids = function (id) { var n = kids(id).length; return M(id).cls + (n ? ' · ' + plural(n, 'little', 'littles') : ''); };
@@ -314,7 +317,7 @@
   function personCard(ctx, id, o) {
     o = o || {};
     var mm = M(id), size = isD(ctx) ? 'md' : 'lg';
-    return '<div class="ft-who">' + '<div class="ft-who-top">' + U.av(mm, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + (GONE[id] ? '' : esc(mm.pronouns)) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</div>' +
+    return '<div class="ft-who">' + '<div class="ft-who-top">' + fav(id, 40) + '<div class="row-main"><div class="row-title">' + esc(nm(id)) + ' <span class="ft-pron">' + (GONE[id] ? '' : esc(mm.pronouns)) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</div>' +
       '<div class="row-meta">' + (GONE[id] ? GONE_T : esc(whoLine(mm))) + '</div></div>' + (o.more || '') + '</div>' +
       (GONE[id] ? '' : U.btn('View profile', { icon: 'user', size: size, full: true, go: 'profile:' + id })) + '</div>';
   }

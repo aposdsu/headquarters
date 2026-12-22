@@ -110,7 +110,7 @@ window.QA = (function () {
     ['busy', 'Officer table: Edit… on 50 selected', 'The page’s 50 rows selected, “Select all 600” in the bulk bar, and the Edit 50 members dialog.', 'members', { rs: { members: { sel: 'page', overlay: 'bulkedit' } } }, 'desktop'],
     ['busy', 'Officer table on a phone', '600 members: 50 rows, then “50 of 615” and Show 50 more; the Filter and Columns buttons keep to one line.', 'members', null, 'phone'],
     ['busy', 'Invitations', '40 invitations with Show at All (40): every status label, the bouncing ones with Fix email.', 'members', { rs: { members: { tab: 'invitations', show: 'all' } } }, 'desktop'],
-    ['busy', 'Removed', '12 removed, one with Account deleted and no Restore.', 'members', { rs: { members: { tab: 'removed' } } }, 'phone'],
+    ['busy', 'Removed', '12 removed, each with Restore.', 'members', { rs: { members: { tab: 'removed' } } }, 'phone'],
     ['edge', 'Members: the directory', 'José Ñúñez-García, Zoë O’Connor-Łukasiewicz, a 40-character name and no pronouns; Mai Ng’s missing phone and email show “—”.', 'roster', null, 'desktop'],
     ['edge', 'Members: several positions', 'Wilhelmina holds 5 positions: her row shows Historian and a “+4” label, whose tooltip lists all 5; the same on her card and in the officer table.', 'roster', { rs: { roster: { q: 'Wilhelmina' } } }, 'desktop'],
     ['edge', 'Members: several positions on a phone', 'Wilhelmina’s row: Historian and “+4” on the right, never wrapping the name.', 'roster', { rs: { roster: { q: 'Wilhelmina' } } }, 'phone'],
