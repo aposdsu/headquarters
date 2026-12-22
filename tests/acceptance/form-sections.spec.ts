@@ -363,6 +363,10 @@ const descriptionField = (page: Page, n: number) =>
     name: /^Description\s*\(?Optional\)?$/,
   });
 
+/** Whether a text box is tall enough to show all of its text without scrolling. */
+const allInSight = (field: Locator) =>
+  field.evaluate((el) => el.scrollHeight <= el.clientHeight);
+
 const top = async (target: Locator) => (await target.boundingBox())!.y;
 
 test("Confirm each section's box has an optional Description field, and what an officer saves there is still there when the form is opened again, until they remove it", async ({
@@ -390,22 +394,26 @@ test("Confirm each section's box has an optional Description field, and what an 
   const third = "Sign with your full name.";
   await descriptionField(page, 1).fill(first);
   await descriptionField(page, 3).fill(third);
+  expect(await allInSight(descriptionField(page, 1))).toBe(true);
   await shot(page, testInfo, "form-editor-section-description");
   const stored = async () =>
     (await readSections(task.id)).map((s) => s.description);
-  await click(page.getByRole("button", { name: "Save form" }));
+  /** Saving leaves for the task, so the editor is opened again once it has. */
+  const saveAndReopen = async () => {
+    await click(page.getByRole("button", { name: "Save form" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    await page.goto(`/tasks/${task.id}/form`);
+  };
+  await saveAndReopen();
   await expect.poll(stored).toEqual([first, null, third]);
-
-  await page.reload();
   await expect(descriptionField(page, 1)).toHaveValue(first);
+  expect(await allInSight(descriptionField(page, 1))).toBe(true);
   await expect(descriptionField(page, 2)).toHaveValue("");
   await expect(descriptionField(page, 3)).toHaveValue(third);
 
   await descriptionField(page, 3).fill("");
-  await click(page.getByRole("button", { name: "Save form" }));
+  await saveAndReopen();
   await expect.poll(stored).toEqual([first, null, null]);
-
-  await page.reload();
   await expect(descriptionField(page, 1)).toHaveValue(first);
   await expect(descriptionField(page, 3)).toHaveValue("");
 });
