@@ -411,6 +411,10 @@ const box = (dialog: Locator, name: string) =>
 /** The dialog's box headings, top to bottom. */
 const headings = (dialog: Locator) => dialog.getByRole("heading", { level: 3 });
 
+/** The line under someone who already has another status in a later term. */
+const already = (status: string) =>
+  `Already set to ${status} for Spring 2027. That doesn't change.`;
+
 /** What happens to requirements and dues, and who keeps a position. */
 const after = (term: string, keeps = "") =>
   `Their requirements and dues for ${term} change to match their new status.${keeps && ` ${keeps}`}`;
@@ -449,8 +453,18 @@ test("Confirm Graduate… shows a box for each move and why anyone stays, then m
   const none = await make(`F${t}`);
   const staying = [last, apart, none];
   await query(
-    "insert into member_account_types (member_id, term_id, account_type_id) values ($1, $2, $3), ($4, $5, $6)",
-    [first!.id, LAST_TERM, pledge.id, newest!.id, NEXT_TERM, brother.id],
+    "insert into member_account_types (member_id, term_id, account_type_id) values ($1, $2, $3), ($4, $5, $6), ($7, $5, $6)",
+    [
+      first!.id,
+      LAST_TERM,
+      pledge.id,
+      // The status this one moves to in Fall, so there's nothing to say.
+      newest!.id,
+      NEXT_TERM,
+      brother.id,
+      // Not the status this one moves to in Fall.
+      second!.id,
+    ],
   );
   // Someone who stays holds one too, and isn't named for keeping it.
   await givePosition(first!.id, `Keeper1${t}`);
@@ -492,6 +506,15 @@ test("Confirm Graduate… shows a box for each move and why anyone stays, then m
     ).toBeVisible();
     await expect(box(dialog, stay).getByText(reason)).toBeVisible();
   }
+  // Only the one with a different status later has a line, and comes first.
+  const later = already(brother.name);
+  await expect(box(dialog, toGrad).getByText(later)).toBeVisible();
+  await expect(dialog.getByText(/^Already set to/)).toHaveCount(1);
+  const [lined, unlined] = await placesOf(box(dialog, toGrad), [
+    `Pat ${second!.lastName}`,
+    `Pat ${first!.lastName}`,
+  ]);
+  expect(lined).toBeLessThan(unlined!);
   // Everyone who stays is listed after everyone who moves.
   const movers = await placesOf(
     dialog,
@@ -518,6 +541,8 @@ test("Confirm Graduate… shows a box for each move and why anyone stays, then m
   await expect(
     box(dialog, stay).getByText("No status in Spring 2027"),
   ).toBeVisible();
+  // Spring is the term chosen, so its status is where that one starts.
+  await expect(dialog.getByText(/^Already set to/)).toHaveCount(0);
   await expect(
     dialog.getByText(
       after("Spring 2027", "Pat and Pat keep their positions."),
@@ -549,6 +574,7 @@ test("Confirm Graduate… shows a box for each move and why anyone stays, then m
     ).toContainText(to.name);
   }
   expect(await statusNow(first!.id, LAST_TERM)).toBe(pledge.id);
+  expect(await statusNow(second!.id, NEXT_TERM)).toBe(brother.id);
   expect(await statusNow(last.id, THIS_TERM)).toBe(grad.id);
   expect(await statusNow(apart.id, THIS_TERM)).toBe(outside.id);
   expect(await statusNow(none.id, THIS_TERM)).toBeUndefined();
@@ -561,7 +587,7 @@ test("Confirm Graduate… shows a box for each move and why anyone stays, then m
   expect(await bodyText(page)).not.toMatch(/\bstage\b/i);
 });
 
-test("Confirm Graduate… leaves alone anyone who changed while it was open, and says how many", async ({
+test("Confirm Graduate… leaves alone anyone whose status or next step changed while it was open, and says what changed", async ({
   context,
   page,
 }, testInfo) => {
@@ -608,6 +634,62 @@ test("Confirm Graduate… leaves alone anyone who changed while it was open, and
   expect(await statusNow(pledges[1]!.id, THIS_TERM)).toBe(brother.id);
   expect(await statusNow(active.id, THIS_TERM)).toBe(grad.id);
   expect(await auditFor(pledges[0]!.id, officer.id)).toHaveLength(0);
+
+  const full = [pledge.id, brother.id, grad.id];
+  const joined = [
+    await make(`E${t}`, pledge.id),
+    await make(`F${t}`, pledge.id),
+  ];
+  const reopen = async (people: { lastName: string }[]) => {
+    await setOrder({ accountTypeIds: full });
+    await openTable(page, t);
+    return openGraduate(page, people);
+  };
+  const stillPledges = async () => {
+    for (const who of joined) {
+      expect(await statusNow(who.id, THIS_TERM)).toBe(pledge.id);
+    }
+  };
+
+  // The order loses a step some were about to take, and keeps the others'.
+  let again = await reopen([...pledges, ...joined]);
+  await setOrder({ accountTypeIds: [brother.id, grad.id] });
+  await click(again.getByRole("button", { name: "Graduate 4 members" }));
+  await expect(
+    page.getByText(
+      "Graduated 2 members. The graduation order has changed, so 2 members stay as they are.",
+    ),
+  ).toBeVisible();
+  for (const who of pledges) {
+    expect(await statusNow(who.id, THIS_TERM)).toBe(grad.id);
+  }
+  await stillPledges();
+
+  // Nobody's next step is the one shown.
+  again = await reopen(joined);
+  await setOrder({ accountTypeIds: [pledge.id, grad.id] });
+  await click(again.getByRole("button", { name: "Graduate 2 members" }));
+  await expect(
+    page.getByText("Nobody was graduated. The graduation order has changed."),
+  ).toBeVisible();
+  await stillPledges();
+
+  // One status and, for the other, the order.
+  again = await reopen(joined);
+  await withSwitchesOn(() =>
+    graduateAs(other.id, [
+      { id: joined[0]!.id, from: pledge.id, to: brother.id },
+    ]),
+  );
+  await setOrder({ accountTypeIds: [pledge.id, grad.id] });
+  await click(again.getByRole("button", { name: "Graduate 2 members" }));
+  await expect(
+    page.getByText(
+      "Nobody was graduated. Their statuses or the graduation order had changed.",
+    ),
+  ).toBeVisible();
+  expect(await statusNow(joined[0]!.id, THIS_TERM)).toBe(brother.id);
+  expect(await statusNow(joined[1]!.id, THIS_TERM)).toBe(pledge.id);
 });
 
 test("Confirm a graduation that didn't save says so and stays open, and saving again after another officer graduated the same people moves nobody", async ({
@@ -721,7 +803,7 @@ test("Confirm a box in Graduate… shows five people and the rest on request, an
   page,
 }, testInfo) => {
   const t = tag();
-  const [pledge, brother] = await threeTypes(t);
+  const [pledge, brother, grad] = await threeTypes(t);
   const officer = await officerWith("change-a-members-status");
   const prefix = `Many${t}`;
   const ids = await makeMany(prefix, 12, pledge.id);
@@ -730,12 +812,15 @@ test("Confirm a box in Graduate… shows five people and the rest on request, an
   await setOrder({ accountTypeIds: [pledge.id, brother.id] });
   await signIn(context, officer.email);
   await openTable(page, t);
-  const dialog = await openGraduate(
-    page,
-    ids.map((_, i) => ({ lastName: `${prefix}${String(i).padStart(3, "0")}` })),
-  );
+  const people = ids.map((_, i) => ({
+    lastName: `${prefix}${String(i).padStart(3, "0")}`,
+  }));
+  const dialog = await openGraduate(page, people);
 
-  const moves = box(dialog, `12 ${pledge.name} become ${brother.name}`);
+  const moves = box(
+    page.getByRole("dialog"),
+    `12 ${pledge.name} become ${brother.name}`,
+  );
   const shown = moves
     .getByText(new RegExp(`^Pat ${prefix}\\d{3}$`))
     .filter({ visible: true });
@@ -754,6 +839,24 @@ test("Confirm a box in Graduate… shows five people and the rest on request, an
   await expect(
     dialog.getByRole("button", { name: "Graduate 12 members" }),
   ).toBeEnabled();
+
+  // The last six by name get another status for a later term.
+  for (const id of ids.slice(6)) {
+    await query(
+      "insert into member_account_types (member_id, term_id, account_type_id) values ($1, $2, $3)",
+      [id, NEXT_TERM, grad.id],
+    );
+  }
+  await openTable(page, t);
+  await openGraduate(page, people);
+  // All of them show, though that's more than five, and nobody else yet.
+  await expect(shown).toHaveCount(6);
+  for (const who of people.slice(6)) {
+    await expect(moves.getByText(`Pat ${who.lastName}`)).toBeVisible();
+  }
+  await expect(moves.getByText(already(grad.name))).toHaveCount(6);
+  await click(moves.getByRole("button", { name: "Show 6 more" }));
+  await expect(shown).toHaveCount(12);
 });
 
 test("Confirm Graduate… with no graduation order says to set one, linking Account types only for those who can", async ({
