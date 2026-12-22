@@ -133,6 +133,15 @@ const focusedStop = (page: Page) =>
       const style = getComputedStyle(bar);
       const at = bar.getBoundingClientRect();
       if (at.width < window.innerWidth / 2) continue;
+      // A column that sticks only sideways takes no room at the top or bottom,
+      // however wide it is. Counted as bars, its cells would leave no room, and
+      // then nothing would be measured.
+      if (
+        style.position === "sticky" &&
+        style.top === "auto" &&
+        style.bottom === "auto"
+      )
+        continue;
       if (style.position === "sticky" && at.top > parseFloat(style.top) + 1)
         continue;
       if (at.top < window.innerHeight / 2) top = Math.max(top, at.bottom);
