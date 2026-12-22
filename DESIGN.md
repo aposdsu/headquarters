@@ -4100,7 +4100,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - "Search conversation" in the "…" menu puts a search field and "Cancel" in the header's place. Under it, before typing: "Finds words in messages, and file names." From two letters on, results list the newest 50, each with the avatar, name, time and the line with the words marked in 600 on `attention-muted`.
 - Choosing one goes to it in the conversation.
 - Only this conversation, and only what you can already see in it. HQ's own search never finds messages.
-- Nothing: "Nothing here matches "{search}"." with "Search finds words in this conversation only." More than 60 in an hour: "You've searched a lot in the last hour. Wait a while and try again." Failed: "Couldn't search. Try again."
+- Nothing: "Nothing here matches "{search}"." with "Search finds words in this conversation only." Past the day's limit: "You've reached today's limit for searching. You can search again after 5:00 PM." Failed: "Couldn't search. Try again."
 
 **Going to a message** (from a quote, a result or the pinned message) loads that part of the conversation, puts the message in the middle and gives it a 2px `accent-emphasis` outline until the next tap. The "newest" pill (`arrow-down`, "Go to the newest") returns.
 
