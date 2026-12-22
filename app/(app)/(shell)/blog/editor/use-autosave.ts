@@ -45,7 +45,10 @@ export function useAutosave(
       window.clearTimeout(timer.current);
       await flight.current;
       const fields = JSON.stringify(latest.current);
-      if (fields === kept.current) return true;
+      if (fields === kept.current) {
+        setState((s) => (s.now === "idle" ? s : { ...s, now: "idle" }));
+        return true;
+      }
       // A new post isn't made until something is written in it.
       if (!always && !kept.current && fields === untouched.current) return true;
       setState((s) => ({ ...s, now: "saving" }));
@@ -84,21 +87,37 @@ export function useAutosave(
   }, [now, saveNow]);
 
   useEffect(() => {
-    // The page may be gone before an answer, so nothing waits for one.
+    // The page may be gone before an answer, so nothing waits for one. If it's
+    // still here and the save failed, the words count as unsaved again.
     // ponytail: a post over 60 KB is sent without keepalive, which the browser may drop; its last pause's save stands.
-    const leave = async () => {
-      window.clearTimeout(timer.current);
-      const fields = JSON.stringify(latest.current);
-      if (fields === (kept.current ?? untouched.current)) return false;
-      kept.current = fields;
+    const send = async (fields: string, before: string | null) => {
       const body = `{"id":"${id}","fields":${fields}}`;
-      await fetch("/api/blog/draft", {
+      const result = await fetch("/api/blog/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body,
         keepalive: new Blob([body]).size < KEEPALIVE_MAX,
-      }).catch(() => {});
-      return true;
+        signal: AbortSignal.timeout(15_000),
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<Result>) : null))
+        .catch(() => null);
+      if (result?.ok) {
+        setState({ savedAt: result.data.savedAt, now: "idle" });
+      } else {
+        // Unless something else was saved meanwhile.
+        if (kept.current === fields) kept.current = before;
+        setState((s) => ({ ...s, now: result ? "refused" : "retrying" }));
+      }
+    };
+    const leave = () => {
+      window.clearTimeout(timer.current);
+      const fields = JSON.stringify(latest.current);
+      const before = kept.current;
+      if (fields === (before ?? untouched.current)) return;
+      kept.current = fields;
+      const sent = send(fields, before);
+      flight.current = sent;
+      return sent;
     };
     // Where saves can't skip the service worker, one sent at `pagehide` is lost
     // and one sent at `beforeunload` isn't. Phones may only send `pagehide`.
@@ -107,8 +126,12 @@ export function useAutosave(
     return () => {
       window.removeEventListener("beforeunload", leave);
       window.removeEventListener("pagehide", leave);
-      // Still in HQ: the page now showing may have been read before this save.
-      void leave().then((sent) => sent && router.refresh());
+      // Still in HQ: Your drafts may have been read before this save.
+      void leave()?.then(() => {
+        const { pathname, search } = window.location;
+        const tab = new URLSearchParams(search).get("tab");
+        if (pathname === "/blog" && tab === "drafts") router.refresh();
+      });
     };
   }, [id, router]);
 
