@@ -28,15 +28,35 @@ export async function holdChapterSettings(
   return () => client.end();
 }
 
-// What saving the General form writes.
-const SAVED_BY_GENERAL = ["name", "timeZone", "color", "workspaceDomain"];
+// Every row that saving Settings › Chapter › General writes.
+const SAVED_BY_GENERAL = [
+  "name",
+  "timeZone",
+  "color",
+  "workspaceDomain",
+  "progressSoFar",
+];
 
-/** Remembers what General saves; returns how to put it back. */
-export async function keepGeneralSettings() {
+// Every row that saving Settings › Chapter › Events writes, the waiting list's
+// included. It writes them all at once, whichever one a test changed.
+const SAVED_BY_EVENTS = [
+  "chairsCanEditEvents",
+  "cancelAfterStart",
+  "closeNeedsApproval",
+  "chairCredit",
+  "closeTaskTo",
+  "waitlistAskFirst",
+  "waitlistHoldHours",
+  "wakingHoursStart",
+  "wakingHoursEnd",
+];
+
+/** Remembers these rows; returns how to put them back. */
+async function keepRows(names: string[]) {
   const { $client } = getDb();
   const { rows } = await $client.query(
     "select name, value from chapter_settings where name = any($1)",
-    [SAVED_BY_GENERAL],
+    [names],
   );
   // Never removes a row that was there, even for a moment: other specs read
   // the time zone and name all the time.
@@ -44,7 +64,7 @@ export async function keepGeneralSettings() {
     const kept = rows as { name: string; value: string }[];
     await $client.query(
       "delete from chapter_settings where name = any($1) and not (name = any($2))",
-      [SAVED_BY_GENERAL, kept.map((row) => row.name)],
+      [names, kept.map((row) => row.name)],
     );
     for (const row of kept) {
       await $client.query(
@@ -54,3 +74,7 @@ export async function keepGeneralSettings() {
     }
   };
 }
+
+export const keepGeneralSettings = () => keepRows(SAVED_BY_GENERAL);
+
+export const keepEventsSettings = () => keepRows(SAVED_BY_EVENTS);
