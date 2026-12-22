@@ -3,7 +3,7 @@
 import { Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ClipboardEvent, type FormEvent } from "react";
+import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   EditableLinkPreviewCard,
@@ -107,6 +107,8 @@ export function AnnouncementForm({
       : null,
   );
   const [imageError, setImageError] = useState<string>();
+  /** The upload under way, until another image is chosen or it's removed. */
+  const imageUpload = useRef<object>(null);
   const [description, setDescription] = useState(
     draft?.image?.description ?? "",
   );
@@ -242,11 +244,14 @@ export function AnnouncementForm({
   };
 
   const chooseImage = async (file: File) => {
+    const upload = {};
+    imageUpload.current = upload;
     setImageError(undefined);
     setImage({ fileId: null, name: file.name, detail: "Uploading…" });
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't add the image. Try again.";
     const refuse = (reason: string) => {
+      if (imageUpload.current !== upload) return;
       setImage(null);
       setImageError(reason);
     };
@@ -282,6 +287,7 @@ export function AnnouncementForm({
         { read: true },
       );
       if (!done.ok) return refuse(failed);
+      if (imageUpload.current !== upload) return;
       setImage({
         fileId: link.data.fileId,
         name: file.name,
@@ -460,7 +466,10 @@ export function AnnouncementForm({
             file={image}
             error={imageError ?? errors.imageFileId}
             onChoose={(f) => void chooseImage(f)}
-            onRemove={() => setImage(null)}
+            onRemove={() => {
+              imageUpload.current = null;
+              setImage(null);
+            }}
           />
         </div>
         {image && (

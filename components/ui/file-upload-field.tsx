@@ -40,15 +40,30 @@ export function FileUploadField({
   const pick = () => input.current?.click();
   const describedBy = `${id}-label ${id}-hint${error ? ` ${id}-error` : ""}`;
 
-  // Choosing or removing a file here takes away the button that did it. A file
-  // that comes or goes any other way leaves the focus alone.
+  // Choosing or removing a file here takes away the button that did it, and can
+  // do it twice when the file is then refused. Once the member has moved on, a
+  // file that comes or goes leaves the focus alone.
   const hasFile = Boolean(file);
+  const root = useRef<HTMLDivElement>(null);
   const changedHere = useRef(false);
   useEffect(() => {
-    if (!changedHere.current) return;
-    changedHere.current = false;
-    if (document.activeElement === document.body) focusField(id);
+    if (changedHere.current && document.activeElement === document.body)
+      focusField(id);
   }, [hasFile, id]);
+  useEffect(() => {
+    const movedOn = (e: Event) => {
+      const to = e.target as Element;
+      // A crop window opened by the choice isn't moving on.
+      if (!root.current?.contains(to) && !to.closest("[role=dialog]"))
+        changedHere.current = false;
+    };
+    document.addEventListener("focusin", movedOn);
+    document.addEventListener("pointerdown", movedOn);
+    return () => {
+      document.removeEventListener("focusin", movedOn);
+      document.removeEventListener("pointerdown", movedOn);
+    };
+  }, []);
 
   const choose = (chosen?: File) => {
     if (!chosen) return;
@@ -56,7 +71,7 @@ export function FileUploadField({
     onChoose(chosen);
   };
   return (
-    <div>
+    <div ref={root}>
       <label id={`${id}-label`} htmlFor={id} className="sr-only">
         {label}
       </label>
