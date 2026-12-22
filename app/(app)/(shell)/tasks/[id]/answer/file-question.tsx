@@ -4,6 +4,7 @@ import { Camera, Trash2, Upload as UploadIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { putFile, UploadRow, type Upload } from "@/components/add-file-dialog";
 import { FileRow, FileRows } from "@/components/file-row";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -65,6 +66,10 @@ export function FileQuestion({
   const [row, setRow] = useState<Upload | null>(null);
   // The upload going on now; an older one's answers are ignored.
   const current = useRef<{ key: string; abort?: () => void } | null>(null);
+  useKeptControl(question, {
+    get: () => value,
+    set: (kept) => onChange(kept as HeldFile | null),
+  });
 
   useEffect(
     () => () => {
