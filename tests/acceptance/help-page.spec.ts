@@ -235,6 +235,43 @@ test.describe("signed in", () => {
 
   const member = () => makeMember({ lastName: `Help${tag()}`, signIn: true });
 
+  test("Confirm in-app Help keeps Help and the app's name in the tab title, opened directly or by a link, and the next page drops Help", async ({
+    context,
+    page,
+  }) => {
+    const me = await member();
+    await signIn(context, me.email);
+    const heading = page.getByRole("heading", {
+      level: 1,
+      name: "Help",
+      exact: true,
+    });
+    const follow = async (name: string) => {
+      const menu = await openMenu(page);
+      await click(
+        menu
+          .getByRole("link", { name, exact: true })
+          .filter({ visible: true })
+          .first(),
+      );
+    };
+
+    await page.goto("/help");
+    await expect(heading).toBeVisible();
+    await expect(page).toHaveTitle("Help · APO HQ");
+    await follow("Home");
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await expect(page).toHaveTitle("APO HQ");
+
+    await follow("Help");
+    await expect(page).toHaveURL(/\/help$/);
+    await expect(heading).toBeVisible();
+    await expect(page).toHaveTitle("Help · APO HQ");
+    await follow("Home");
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await expect(page).toHaveTitle("APO HQ");
+  });
+
   test("Confirm a signed-in member opens /help inside the app shell, with Help marked as the current page, one Help title and no Sign in link", async ({
     context,
     page,
