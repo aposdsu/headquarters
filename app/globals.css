@@ -509,19 +509,20 @@ body {
   content: "" / ", ";
 }
 
+@layer base {
+  /* A box that scrolls sideways holds everything in it. Hidden labels are
+     absolutely placed, so without this one in a far column widens the page.
+     A variant, such as `md:overflow-x-auto`, needs its own `relative`. */
+  .overflow-x-auto {
+    position: relative;
+  }
+}
+
 /* Without JavaScript, a page that streams would stay on its loading screen:
    its content arrives after it, hidden, at the end of <body>, and only a
    script moves it into place. So hide each loading screen (the one element
    after a waiting boundary's marker, when it's busy) and show the content where it landed,
    lined up with where <main> puts it. */
-
-@layer base {
-  /* A box that scrolls sideways holds everything in it. Hidden labels are
-     absolutely placed, so without this one in a far column widens the page. */
-  .overflow-x-auto {
-    position: relative;
-  }
-}
 
 /* In the theme layer, so these beat the base layer's !important on [hidden]. */
 @layer theme {
