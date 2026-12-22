@@ -37,12 +37,12 @@ export default async function FamilyPage({
         name: lineName(p),
         initials: p.initials,
         detail: [
-          plural(line.memberIds.length, "member"),
+          plural(index.count(line.memberIds), "member"),
           p.pnmClass && `starts ${p.pnmClass}`,
         ]
           .filter(Boolean)
           .join(" · "),
-        size: line.memberIds.length,
+        size: index.count(line.memberIds),
       };
     });
   return (

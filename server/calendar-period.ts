@@ -116,6 +116,9 @@ export type ViewEntry = {
   calendarName: string | null;
   place: string | null;
   signedUp: boolean;
+  /** Their place in line, or when the spot held for them runs out: "10:00 AM Thu". */
+  waiting:
+    { kind: "waiting"; place: number } | { kind: "held"; until: string } | null;
   cancelled: boolean;
   suggestion: ChapterEntry["suggestion"];
   suggestedByMe: boolean;
@@ -178,6 +181,17 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       calendarName: e.calendarName,
       place: chapter?.place ?? theirs?.place ?? null,
       signedUp: chapter?.signedUp ?? false,
+      waiting:
+        chapter?.waiting?.kind === "held"
+          ? {
+              kind: "held",
+              until: formatChapterTime(
+                chapter.waiting.until,
+                timeZone,
+                "h:mm a EEE",
+              ),
+            }
+          : (chapter?.waiting ?? null),
       cancelled: !!chapter?.cancelledAt,
       suggestion: chapter?.suggestion ?? null,
       suggestedByMe: chapter?.suggestedByMe ?? false,

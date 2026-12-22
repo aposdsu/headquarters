@@ -12,6 +12,7 @@ import {
   giveCredit,
   onTheList,
   recomputeLinkedCredit,
+  type Decision,
 } from "../closing.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -172,6 +173,12 @@ export const saveDecisions = defineAction({
             .record(z.string().max(40), z.number().int().min(0).max(MAX_AMOUNT))
             .nullish(),
           drove: z.boolean(),
+          /**
+           * The decision the page showed, null for none, when this isn't a
+           * new one: it saves only while that still stands. Left out, it
+           * replaces whatever is saved.
+           */
+          seen: z.enum(DECISIONS).nullable().optional(),
         }),
       )
       .min(1)
@@ -201,54 +208,95 @@ export const saveDecisions = defineAction({
     const amountsOf = new Map(
       rows.map((r) => [creditKey(r.kind, r.position), r.amount]),
     );
+    // The event is locked, so nobody changes these before they're saved.
+    const before = new Map(
+      (
+        await tx
+          .select({
+            memberId: eventAttendanceDecisions.memberId,
+            decision: eventAttendanceDecisions.decision,
+            amounts: eventAttendanceDecisions.amounts,
+            drove: eventAttendanceDecisions.drove,
+            byId: eventAttendanceDecisions.decidedByMemberId,
+          })
+          .from(eventAttendanceDecisions)
+          .where(eq(eventAttendanceDecisions.eventId, event.id))
+      ).map(({ memberId, ...d }) => [
+        memberId,
+        { ...d, decision: d.decision as Decision },
+      ]),
+    );
+    const stillStands = (d: (typeof input.decisions)[number]) =>
+      d.seen === undefined ||
+      d.seen === (before.get(d.memberId)?.decision ?? null);
     const at = now();
-    await tx
-      .insert(eventAttendanceDecisions)
-      .values(
-        input.decisions.map((d) => {
-          const amounts = d.amounts ?? null;
-          if (amounts && Object.keys(amounts).some((k) => !amountsOf.has(k))) {
-            throw new InvalidInput(
-              "decisions",
-              "That credit isn't the event's.",
-            );
-          }
-          // Amounts that are all the event's own are no change.
-          const changed =
-            amounts &&
-            Object.entries(amounts).some(([k, v]) => amountsOf.get(k) !== v);
-          return {
-            eventId: event.id,
-            memberId: d.memberId,
-            decision: d.decision,
-            amounts: changed ? amounts : null,
-            drove: d.drove,
-            decidedByMemberId: actor.memberId,
-            decidedAt: at,
-          };
-        }),
-      )
-      .onConflictDoUpdate({
-        target: [
-          eventAttendanceDecisions.eventId,
-          eventAttendanceDecisions.memberId,
-        ],
-        set: {
-          decision: sql`excluded.decision`,
-          amounts: sql`excluded.amounts`,
-          drove: sql`excluded.drove`,
-          decidedByMemberId: sql`excluded.decided_by_member_id`,
-          decidedAt: sql`excluded.decided_at`,
-        },
-      });
-    return { id: event.id, title: event.title };
+    const values = input.decisions.filter(stillStands).map((d) => {
+      const amounts = d.amounts ?? null;
+      if (amounts && Object.keys(amounts).some((k) => !amountsOf.has(k))) {
+        throw new InvalidInput("decisions", "That credit isn't the event's.");
+      }
+      // Amounts that are all the event's own are no change.
+      const changed =
+        amounts &&
+        Object.entries(amounts).some(([k, v]) => amountsOf.get(k) !== v);
+      return {
+        eventId: event.id,
+        memberId: d.memberId,
+        decision: d.decision,
+        amounts: changed ? amounts : null,
+        drove: d.drove,
+        decidedByMemberId: actor.memberId,
+        decidedAt: at,
+      };
+    });
+    if (values.length) {
+      await tx
+        .insert(eventAttendanceDecisions)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [
+            eventAttendanceDecisions.eventId,
+            eventAttendanceDecisions.memberId,
+          ],
+          set: {
+            decision: sql`excluded.decision`,
+            amounts: sql`excluded.amounts`,
+            drove: sql`excluded.drove`,
+            decidedByMemberId: sql`excluded.decided_by_member_id`,
+            decidedAt: sql`excluded.decided_at`,
+          },
+        });
+    }
+    const kept = input.decisions
+      .filter((d) => !stillStands(d))
+      .map((d) => ({ memberId: d.memberId, found: before.get(d.memberId) }));
+    const names = await loadMemberNames(
+      tx,
+      kept.flatMap((k) => k.found?.byId ?? []),
+    );
+    return {
+      id: event.id,
+      title: event.title,
+      saved: values.length,
+      // What stands in place of the ones not saved, and whose decision it is,
+      // for the page to show.
+      kept: kept.map(({ memberId, found }) => {
+        if (!found) return { memberId, standing: null };
+        const { byId, ...standing } = found;
+        const by = (byId && names.get(byId)?.name) || null;
+        return { memberId, standing: { ...standing, by } };
+      }),
+    };
   },
-  audit: (_input, event) => ({
-    summary: "Saved attendance decisions",
-    recordType: "event",
-    recordId: event.id,
-    recordName: event.title,
-  }),
+  audit: (_input, event) =>
+    event.saved
+      ? {
+          summary: "Saved attendance decisions",
+          recordType: "event",
+          recordId: event.id,
+          recordName: event.title,
+        }
+      : null,
 });
 
 /**

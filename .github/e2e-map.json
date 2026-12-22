@@ -323,6 +323,7 @@
   "app/announcements": ["announcements"],
   "app/api/auth": ["google-sign-in", "sign-in"],
   "app/api/blog": ["blog"],
+  "app/api/check-in": ["check-in"],
   "app/api/error-check": ["error-check"],
   "app/api/event-minutes": ["event-minutes"],
   "app/api/google": ["calendar-connection", "google-connection"],

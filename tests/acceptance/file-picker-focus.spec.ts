@@ -4,6 +4,7 @@ import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { r2URL } from "../support/ports";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { makePhoto, makePoster, openForm } from "./announcements-helpers";
 import { button, expectSaved, makeWriter, titleField } from "./blog-helpers";
@@ -355,6 +356,7 @@ test.describe("on screens with the chapter's data", () => {
     context,
     page,
   }, testInfo) => {
+    test.skip(!switchOn("blog"), "The blog is switched off in this run");
     const writer = await makeWriter();
     await signIn(context, writer.email);
     await page.goto("/blog/new");

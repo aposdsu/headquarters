@@ -22,6 +22,7 @@ import { dueLabel } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import {
   filterOwes,
+  owesHeading,
   type OwesFilters,
   type OwesShow,
 } from "@/lib/report-filters";
@@ -30,12 +31,12 @@ import { cn } from "@/lib/utils";
 import type { OwesRow } from "@/server/dues";
 import { copyEmails, downloadWhoOwes } from "./actions";
 
-// Who owes what: every member with what they owe, the figures right after
-// the name, searchable and filtered by status and overdue. Every member who
-// owes shows on one page. Rows open the member's account. While the store is
-// on, Owes counts store orders not paid too, and the Store column shows them.
-// The file and Copy emails hold what the search and filters leave, whatever
-// the page shows.
+// Who owes what: every member charged this term or still owing, with what
+// they owe, the figures right after the name, searchable and filtered by
+// status and overdue. Every member who owes shows on one page. Rows open the
+// member's account. While the store is on, Owes counts store orders not paid
+// too, and the Store column shows them. The file and Copy emails hold what the
+// search and filters leave, whatever the page shows.
 
 type Show = OwesShow;
 type Column = "name" | "owed" | "next" | "dues" | "fees" | "store" | "status";
@@ -106,24 +107,28 @@ export function WhoOwes({
     down: true,
   });
 
+  const everyone = useMemo(
+    () => filterOwes(rows, { show: "everyone" }, today),
+    [rows, today],
+  );
   const statuses = useMemo(
     () =>
       [
         ...new Map(
-          rows.flatMap((r) =>
+          everyone.flatMap((r) =>
             r.accountTypeId && r.status
               ? [[r.accountTypeId, r.status] as const]
               : [],
           ),
         ),
       ].sort((a, b) => a[1].localeCompare(b[1])),
-    [rows],
+    [everyone],
   );
   const statusName = statuses.find(([id]) => id === status)?.[1] ?? "";
   const counts = {
-    owe: rows.filter((r) => r.owedCents > 0).length,
-    paid: rows.filter((r) => r.owedCents === 0).length,
-    everyone: rows.length,
+    owe: filterOwes(rows, { show: "owe" }, today).length,
+    paid: filterOwes(rows, { show: "paid" }, today).length,
+    everyone: everyone.length,
   };
   const term = search.trim().toLocaleLowerCase();
   const listed: OwesFilters = {
@@ -261,8 +266,7 @@ export function WhoOwes({
       <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
         <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
           <h2 className={cn(TYPE.sectionTitle, "tabular-nums")}>
-            {shown.length} {shown.length === 1 ? "member owes" : "members owe"}{" "}
-            {money(owed)}
+            {owesHeading(show, shown)}
           </h2>
           <span className="ml-auto flex items-center gap-2">
             {canDownload && (
@@ -303,9 +307,10 @@ export function WhoOwes({
               </>
             ) : show === "owe" ? (
               "Nobody owes anything."
+            ) : show === "paid" ? (
+              "Nobody has paid up yet."
             ) : (
-              // Placeholder copy, not yet worded by the designer.
-              "Nobody here."
+              "No dues or fees this term yet."
             )}
           </p>
         ) : (
@@ -370,27 +375,29 @@ export function WhoOwes({
                     </tr>
                   );
                 })}
-                <tr className="h-11 border-t border-border-default bg-canvas-subtle font-semibold tabular-nums">
-                  <td className="sticky left-0 z-10 bg-canvas-subtle px-4 py-2 lg:static">
-                    Total
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <Cents cents={owed} />
-                  </td>
-                  <td />
-                  <td className="px-4 py-2 text-right">
-                    <Cents cents={total((r) => r.duesCents)} />
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <Cents cents={total((r) => r.feesCents)} />
-                  </td>
-                  {store && (
-                    <td className="px-4 py-2 text-right">
-                      <Cents cents={total((r) => r.storeCents)} />
+                {show !== "paid" && (
+                  <tr className="h-11 border-t border-border-default bg-canvas-subtle font-semibold tabular-nums">
+                    <td className="sticky left-0 z-10 bg-canvas-subtle px-4 py-2 lg:static">
+                      Total
                     </td>
-                  )}
-                  <td />
-                </tr>
+                    <td className="px-4 py-2 text-right">
+                      <Cents cents={owed} />
+                    </td>
+                    <td />
+                    <td className="px-4 py-2 text-right">
+                      <Cents cents={total((r) => r.duesCents)} />
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <Cents cents={total((r) => r.feesCents)} />
+                    </td>
+                    {store && (
+                      <td className="px-4 py-2 text-right">
+                        <Cents cents={total((r) => r.storeCents)} />
+                      </td>
+                    )}
+                    <td />
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

@@ -5,8 +5,12 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
+  calendars,
+  eventCredits,
   eventSignUps,
   eventWaitlist,
+  hiddenChapterCalendars,
+  members,
   notifications,
 } from "../../server/db/schema.ts";
 import {
@@ -16,6 +20,20 @@ import {
 } from "../../server/actions/events.ts";
 import * as eventActions from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
+import {
+  connect,
+  makeMember as makeGoogleMember,
+  setGoogle,
+} from "./calendar-helpers";
+import {
+  clickUntil,
+  closeFilter,
+  main,
+  makeCalendarEvent,
+  open,
+  openFilter,
+  ownMonth,
+} from "./events-calendar-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
 import {
@@ -446,5 +464,285 @@ test("Confirm two members cancelling the last two spots at the same moment on th
     expect(inside, `round ${round}`).toHaveLength(2);
     expect(inside.sort()).toEqual([waiters[0]!.id, waiters[1]!.id].sort());
     expect(await waitingIds(ev.id)).toEqual([waiters[2]!.id]);
+  }
+});
+
+test("Confirm a waiting-list place and a held spot show once, labelled, in Home's My upcoming events and on Events among the member's sign-ups, never as fitting", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const db = getDb();
+  const g = await makeGoogleMember();
+  const [me] = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.email, g.email));
+  await setGoogle(g.address, [{ id: g.address, name: "Personal", events: [] }]);
+  await connect(g.userId, g.address);
+
+  const waiting = await makeLimitedEvent(1);
+  const held = await makeLimitedEvent(1);
+  const free = await makeLimitedEvent(5);
+  const title = (e: { t: string }) => `Waiting ${e.t}`;
+  const filler = await makeMember({ lastName: `Filler${waiting.t}` });
+  await db
+    .insert(eventSignUps)
+    .values({ eventId: waiting.id, memberId: filler.id });
+  await db.insert(eventWaitlist).values([
+    { eventId: waiting.id, memberId: me!.id },
+    {
+      eventId: held.id,
+      memberId: me!.id,
+      offeredAt: new Date(),
+      holdUntil: new Date(Date.now() + 2 * 60 * 60_000),
+    },
+  ]);
+  const places = [
+    [waiting, "Waiting list"],
+    [held, "Spot held"],
+  ] as const;
+
+  /** The one row for each of the two, with its label and never "Signed up". */
+  const labelled = async (scope: Locator, where: string) => {
+    for (const [ev, label] of places) {
+      const row = scope.getByRole("listitem").filter({ hasText: title(ev) });
+      await expect(row, where).toHaveCount(1);
+      await expect(row, where).toContainText(label);
+      await expect(row, where).not.toContainText(/signed up/i);
+    }
+  };
+  const block = (name: string) =>
+    MAIN(page)
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) })
+      .last();
+  const home = async (where: string) => {
+    await page.goto("/");
+    await labelled(block("My upcoming events"), where);
+    const canSignUp = block("Events you can sign up for");
+    for (const [ev] of places) {
+      await expect(canSignUp.getByText(title(ev)), where).toHaveCount(0);
+    }
+  };
+  /** The "Your sign-ups" counter, and on large screens its box. */
+  const summary = async () => {
+    if (isPhone(page)) {
+      const panel = await openFilter(page);
+      await expect(
+        panel.getByRole("menuitemradio", { name: /^Your sign-ups\s*2/ }),
+      ).toBeVisible();
+      await closeFilter(page);
+    } else {
+      await labelled(
+        page
+          .getByRole("complementary")
+          .getByRole("region", { name: "Your sign-ups, 2" }),
+        "box",
+      );
+    }
+  };
+  const chosen = async (where: string) => {
+    await page.goto("/events?view=list&date=2030-03-01&show=signed-up");
+    await labelled(main(page), where);
+    await expect(main(page).getByText(title(free))).toHaveCount(0);
+  };
+
+  await signIn(context, g.email);
+  await home("Home");
+  await shot(page, testInfo, "home-waiting-and-held");
+  await open(page, "list", "2030-03-01");
+  await labelled(main(page), "List");
+  await summary();
+  await shot(page, testInfo, "events-waiting-and-held");
+  await chosen("Show Your sign-ups");
+
+  await page.goto("/events?view=list&date=2030-03-01&show=fits");
+  await expect(main(page).getByText(title(free))).toBeVisible();
+  for (const [ev] of places) {
+    await expect(main(page).getByText(title(ev))).toHaveCount(0);
+    if (!isPhone(page)) {
+      await expect(
+        page
+          .getByRole("complementary")
+          .getByRole("region", { name: /^Fits your free time/ })
+          .getByText(title(ev)),
+      ).toHaveCount(0);
+    }
+  }
+
+  // Hiding their calendars takes none of this away.
+  for (const [ev] of places) {
+    const [calendar] = await db
+      .select({ id: calendars.id })
+      .from(calendars)
+      .innerJoin(
+        eventCredits,
+        eq(eventCredits.requirementId, calendars.requirementId),
+      )
+      .where(eq(eventCredits.eventId, ev.id));
+    await db
+      .insert(hiddenChapterCalendars)
+      .values({ memberId: me!.id, calendarId: calendar!.id });
+  }
+  await home("Home, calendars hidden");
+  await chosen("Show Your sign-ups, calendars hidden");
+  await summary();
+});
+
+// ---- the event popover on Events ----------------------------------------------
+
+/**
+ * A member on the waiting list of an event with one spot, with its popover open
+ * in Month. `held` holds the spot for them for two more hours; otherwise someone
+ * has the spot and another member is ahead of them in line.
+ */
+async function openPopover(browser: Browser, held: boolean) {
+  const db = getDb();
+  const month = ownMonth();
+  const ev = await makeCalendarEvent({
+    starts: `${month}-27T14:00`,
+    ends: `${month}-27T16:00`,
+    attendanceLimit: 1,
+  });
+  const me = await makeMember({ lastName: `Popover${tag()}`, signIn: true });
+  if (held) {
+    await db.insert(eventWaitlist).values({
+      eventId: ev.id,
+      memberId: me.id,
+      offeredAt: new Date(),
+      holdUntil: new Date(Date.now() + 2 * 60 * 60_000),
+    });
+  } else {
+    const holder = await makeMember({ lastName: `Holder${tag()}` });
+    const ahead = await makeMember({ lastName: `Ahead${tag()}` });
+    await db
+      .insert(eventSignUps)
+      .values({ eventId: ev.id, memberId: holder.id });
+    await db.insert(eventWaitlist).values([
+      {
+        eventId: ev.id,
+        memberId: ahead.id,
+        joinedAt: new Date(Date.now() - 60_000),
+      },
+      { eventId: ev.id, memberId: me.id },
+    ]);
+  }
+  const context = await browser.newContext();
+  await signIn(context, me.email);
+  const page = await context.newPage();
+  await open(page, "month", `${month}-01`);
+  const name = new RegExp(ev.title);
+  const entry = main(page).getByRole("button", { name }).first();
+  const popover = page.getByRole("dialog", { name });
+  await clickUntil(entry, () => expect(popover).toBeVisible());
+
+  const mine = async () => ({
+    signedUp: (
+      await db
+        .select()
+        .from(eventSignUps)
+        .where(
+          and(
+            eq(eventSignUps.eventId, ev.id),
+            eq(eventSignUps.memberId, me.id),
+          ),
+        )
+    ).filter((s) => !s.cancelledAt).length,
+    waiting: (
+      await db
+        .select()
+        .from(eventWaitlist)
+        .where(
+          and(
+            eq(eventWaitlist.eventId, ev.id),
+            eq(eventWaitlist.memberId, me.id),
+          ),
+        )
+    ).length,
+  });
+  const button = (label: string) =>
+    popover.getByRole("button", { name: label, exact: true });
+  const toast = (text: string) =>
+    page.getByRole("region", { name: /^Notifications/ }).getByText(text);
+  /** "Open event", then the one action, and neither of the sign-up buttons. */
+  const offers = async (action: string) => {
+    await expect(
+      popover.getByRole("link", { name: "Open event" }),
+    ).toBeVisible();
+    await expect(button(action)).toBeVisible();
+    await expect(button("Sign up")).toHaveCount(0);
+    await expect(button("Cancel sign-up")).toHaveCount(0);
+  };
+  return { ev, me, context, page, entry, popover, mine, button, toast, offers };
+}
+
+const skipPhones = () =>
+  test.skip(
+    test.info().project.name.startsWith("phone"),
+    "Phones open the event page instead of a popover.",
+  );
+
+test("Confirm the popover for a held spot says until when and offers Accept spot, which signs the member up", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openPopover(browser, true);
+  try {
+    await expect(
+      s.popover.getByText(/^A spot is held for you until .+\.$/),
+    ).toBeVisible();
+    await s.offers("Accept spot");
+    await shot(s.page, testInfo, "popover-held-spot");
+
+    await click(s.button("Accept spot"));
+    await expect(s.toast("You're signed up.")).toBeVisible();
+    await expect.poll(s.mine).toEqual({ signedUp: 1, waiting: 0 });
+    await expect(s.entry).toHaveAccessibleName(/signed up/);
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm the popover for a waiting-list place says which place and offers Leave waiting list, which signs the member up for nothing", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openPopover(browser, false);
+  try {
+    await expect(
+      s.popover.getByText("You're 2nd on the waiting list.", { exact: true }),
+    ).toBeVisible();
+    await s.offers("Leave waiting list");
+    await shot(s.page, testInfo, "popover-waiting");
+
+    await click(s.button("Leave waiting list"));
+    await expect.poll(s.mine).toEqual({ signedUp: 0, waiting: 0 });
+    await expect(s.button("Leave waiting list")).toHaveCount(0);
+    await expect(s.entry).not.toHaveAccessibleName(/signed up/);
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm Accept spot on a popover whose hold has since run out says the spot isn't held anymore and signs nobody up", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openPopover(browser, true);
+  try {
+    await expect(s.button("Accept spot")).toBeVisible();
+    await getDb()
+      .update(eventWaitlist)
+      .set({ holdUntil: new Date(Date.now() - 60_000) })
+      .where(eq(eventWaitlist.eventId, s.ev.id));
+    await click(s.button("Accept spot"));
+    await expect(
+      s.page.getByText("This spot isn't held for you anymore."),
+    ).toBeVisible();
+    expect((await s.mine()).signedUp).toBe(0);
+    await shot(s.page, testInfo, "popover-hold-ran-out");
+  } finally {
+    await s.context.close();
   }
 });

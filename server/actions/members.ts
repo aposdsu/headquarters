@@ -19,6 +19,7 @@ import {
   storedFiles,
   systemGrants,
 } from "../db/schema.ts";
+import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import { sendAgain } from "../invitations.ts";
@@ -33,6 +34,7 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
+import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
 import { forgetDevices } from "../notifications/devices.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -49,7 +51,14 @@ import {
   startEmailChange,
 } from "../email-change.ts";
 import { forgetGoogleCalendar } from "./google-calendar.ts";
-import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
+import {
+  defineAction,
+  defineRead,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+} from "./define.ts";
+import { leaveUpcomingEvents } from "./waitlist.ts";
 
 // Members' records. Adding a member by hand needs
 // "Manage the roster"; a member edits their own profile without it.
@@ -444,6 +453,29 @@ export const forcePasswordReset = defineAction({
 });
 
 /**
+ * What removing a member would change, for the confirmations that remove them
+ * or delete their account.
+ */
+export const describeRemoval = defineRead({
+  input: z.object({ memberId: z.uuid() }),
+  // Removing members or deleting accounts, checked below.
+  permission: "any-member",
+  feature: "remove-members",
+  run: async ({ db, actor, input }) => {
+    const access = await loadAccess(db, actor.memberId);
+    if (!can(access, "remove-members") && !can(access, "delete-an-account")) {
+      throw new Forbidden();
+    }
+    const [member] = await db
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.id, input.memberId));
+    if (!member) throw new NotFound("That member");
+    return removalImpact(db, access, member.id);
+  },
+});
+
+/**
  * Removes a member from the chapter (removeFromChapter): signed out, unable
  * to sign in, off the roster, with their history kept. Refused for the only
  * person who can change permissions, and for the officer themself.
@@ -469,6 +501,7 @@ export const removeMember = defineAction({
     // Already removed (a second tab, say): nothing changes.
     if (member.removedAt)
       return { id: member.id, name: memberName(member), changed: false };
+    await leaveUpcomingEvents(tx, member.id);
     await removeFromChapter(tx, member, actor.memberId);
     return { id: member.id, name: memberName(member), changed: true };
   },
@@ -484,8 +517,8 @@ export const removeMember = defineAction({
 });
 
 /**
- * Restores a removed member: they can sign in again. The positions removing
- * them ended stay ended.
+ * Restores a removed member: they can sign in again. The positions and
+ * sign-ups removing them ended stay ended.
  */
 export const restoreMember = defineAction({
   name: "members.restore",
@@ -543,6 +576,8 @@ export const deleteAccount = defineAction({
   run: async ({ tx, actor, input }) => {
     // Nobody deletes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
+    // Someone already removed may still have places from before.
+    await leaveUpcomingEvents(tx, input.memberId);
     const [member] = await tx
       .select({
         ...memberNameColumns,
@@ -558,6 +593,7 @@ export const deleteAccount = defineAction({
     // Already deleted (a second tab, say): nothing changes.
     if (member.deletedAt) return { id: member.id, name, changed: false };
     if (!member.removedAt) await removeFromChapter(tx, member, actor.memberId);
+    await forgetStoppedDriver(tx, member.id);
     await forgetGoogleCalendar(tx, member);
     // The last-admin check can still refuse after this, so the photo's
     // objects go only once the deletion commits.
