@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createAccount } from "../../server/accounts.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   grants,
@@ -12,16 +13,19 @@ import {
 } from "../../server/db/schema.ts";
 import { sessionCookies } from "../support/auth";
 import { test, expect } from "../support/test";
+import { execMemberId } from "./events-helpers";
 import { THIS_TERM } from "./roster-helpers";
 import { driveFile, enterLink, openAddLink } from "./shared-files-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 
 // A member whose session ends while a form is open: the save opens "You're
 // signed out", signing in brings them back with what they typed, and they save
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
 // Change password (passwords), the Add file dialog (fields that only show once a
-// link has been checked), and the typed-code page at /check-in.
+// link has been checked), and the typed-code page at /check-in. New event stands
+// for a form that asks before it's left: signing in again doesn't ask.
 //
 // Each test makes its own member, so parallel tests share nothing.
 needsDatabase();
@@ -546,6 +550,55 @@ for (const ending of ENDINGS) {
     await expect(signedOutDialog(page)).toHaveCount(0);
   });
 }
+
+// ---- a form that asks before it's left ----------------------------------------
+
+test("Confirm Sign in from You're signed out on New event with an unsaved title asks no Leave site question, and the title comes back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember("edit-all-calendars");
+  const requirement = `Service ${tag()}`;
+  const made = await createRequirement(
+    getDb(),
+    { memberId: await execMemberId() },
+    { name: requirement, kind: "hours" },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const title = `Kept event ${tag()}`;
+  const titleField = page.getByLabel("Title");
+  const attending = page.getByRole("group", {
+    name: "Credit for attending",
+    exact: true,
+  });
+  await startSession(context, member);
+  await page.goto("/events/new");
+  // Real clicks and key presses: without them the browser never asks.
+  await click(titleField);
+  await titleField.pressSequentially(title);
+  // The rest of what a save needs, so it gets as far as the server.
+  const picker = attending.getByLabel("Requirement");
+  if ((await picker.evaluate((el) => el.tagName)) === "SELECT") {
+    await picker.selectOption({ label: requirement });
+  } else {
+    await click(picker);
+    await click(page.getByRole("option", { name: requirement }));
+  }
+  await attending.getByLabel("Credit", { exact: true }).fill("1h");
+  await expect.poll(() => asksBeforeLeaving(page)).toBe(true);
+  await COOKIE_GONE.end(context, member);
+  await click(page.getByRole("button", { name: "Create event" }));
+  await expectSignedOut(page);
+
+  const asked = recordDialogs(page);
+  await goToSignIn(page);
+  expect(asked, "the browser asked before leaving").toEqual([]);
+  await fillSignIn(page, member);
+
+  await expect(page).toHaveURL((url) => url.pathname === "/events/new");
+  await expect(titleField).toHaveValue(title);
+  await shot(page, testInfo, "new-event-title-restored");
+});
 
 // ---- Add file: a dialog whose fields come with the link's check ----------------
 

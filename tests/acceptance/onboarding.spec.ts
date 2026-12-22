@@ -30,6 +30,7 @@ import {
   test,
 } from "./onboarding-helpers";
 import { click, shot } from "./shell-helpers";
+import { expectGone, plantDrafts } from "./sign-out-helpers";
 
 // Accepting an invitation and onboarding, screens. The link is /invite/<token>;
 // onboarding is /welcome/about, /welcome/contact and /welcome/details, with
@@ -324,4 +325,17 @@ test("Confirm a used invitation link says it was already used and to ask an offi
   await click(buttonOrLink(page, "Sign in"));
   await expect(heading(page, "Sign in to APO HQ")).toBeVisible();
   expect(await accountsFor(invited.email)).toHaveLength(1);
+});
+
+test("Confirm signing out during onboarding removes the drafts already in the browser", async ({
+  page,
+}, testInfo) => {
+  const invited = await invitePerson();
+  await acceptInvitation(page, invited.link);
+  const typed = await plantDrafts(page);
+
+  await click(buttonOrLink(page, "Sign out"));
+  await expect(heading(page, /^Sign in to /)).toBeVisible();
+  await shot(page, testInfo, "onboarding-signed-out");
+  await expectGone(page, typed);
 });

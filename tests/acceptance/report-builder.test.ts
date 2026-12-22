@@ -725,3 +725,68 @@ describe("Report builder: charts", () => {
     expect(report.chart).toBeUndefined();
   });
 });
+
+describe("Report builder: a line chart's labels", () => {
+  /** The labels and the name of a line over these dates and figures. */
+  async function lineOf(by: "week" | "month", dated: [string, number][]) {
+    const { chartChoice, points, chartName } = await load(
+      "lib/report-chart.ts",
+    );
+    const choice = chartChoice(
+      "line",
+      { shows: "attended", forEach: "date", by },
+      [
+        { key: "date", label: "Date", type: "date" },
+        { key: "attended", label: "Attended", type: "number" },
+      ],
+    );
+    const list = points(
+      dated.map(([date, n]) => ({
+        id: date,
+        cells: {
+          date: { text: date, sort: date },
+          attended: { text: String(n), sort: n },
+        },
+      })),
+      choice,
+    );
+    return {
+      labels: list.map((p: { label: string }) => p.label),
+      name: chartName(list, choice),
+    };
+  }
+
+  it("Confirm a week is labelled from its Sunday to its Saturday, naming both months when it crosses one", async () => {
+    const line = await lineOf("week", [
+      ["2027-03-02", 47],
+      ["2027-04-01", 3],
+    ]);
+    expect(line.labels).toEqual([
+      "Feb 28 – Mar 6",
+      "Mar 7 – 13",
+      "Mar 14 – 20",
+      "Mar 21 – 27",
+      "Mar 28 – Apr 3",
+    ]);
+    expect(line.name).toBe(
+      "Attended by week, 5 weeks, highest Feb 28 – Mar 6, 47",
+    );
+  });
+
+  it("Confirm every week and month has its year when the points start in two different years", async () => {
+    const dated: [string, number][] = [
+      ["2026-12-29", 2],
+      ["2027-01-05", 3],
+    ];
+    const weeks = await lineOf("week", dated);
+    expect(weeks.labels).toEqual([
+      "Dec 27, 2026 – Jan 2, 2027",
+      "Jan 3 – 9, 2027",
+    ]);
+    expect(weeks.name).toBe(
+      "Attended by week, 2 weeks, highest Jan 3 – 9, 2027, 3",
+    );
+    const months = await lineOf("month", dated);
+    expect(months.labels).toEqual(["Dec 2026", "Jan 2027"]);
+  });
+});
