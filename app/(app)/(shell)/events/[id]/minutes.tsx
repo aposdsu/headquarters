@@ -121,15 +121,7 @@ export function MinutesBox({
   }, [minutes.url]);
   const words = (
     <>
-      <span
-        className={cn(
-          "block",
-          unavailable ? "break-words" : "truncate",
-          TYPE.itemTitle,
-        )}
-      >
-        {name}
-      </span>
+      <span className={cn("block break-words", TYPE.itemTitle)}>{name}</span>
       {unavailable ? (
         <StatusLabel variant="danger" className="mt-0.5">
           No longer available
@@ -371,7 +363,7 @@ export function LinkMinutesButton({
       <Button
         variant={variant}
         onClick={() => setOpen(true)}
-        className={cn("w-full lg:justify-start", className)}
+        className={cn("lg:w-full lg:justify-start", className)}
       >
         <FileText aria-hidden />
         Link minutes

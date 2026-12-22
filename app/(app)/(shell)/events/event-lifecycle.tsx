@@ -433,9 +433,16 @@ export function MoreActions({
       {/* Not modal: a modal menu hides the rest of the page from screen readers. */}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button className="w-full" busy={busy !== null}>
-            <Ellipsis aria-hidden />
-            More actions
+          {/* The icon alone on phones, as wide as it is tall. */}
+          <Button
+            className="max-md:w-9 max-md:px-0 lg:w-full"
+            busy={busy !== null}
+          >
+            <Ellipsis
+              aria-hidden
+              className={cn(busy !== null && "max-md:hidden")}
+            />
+            <span className="max-md:sr-only">More actions</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

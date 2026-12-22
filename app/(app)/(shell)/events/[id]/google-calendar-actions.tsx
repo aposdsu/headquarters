@@ -45,7 +45,7 @@ export function AddToGoogleCalendarButton({
       variant={variant}
       busy={busy}
       onClick={add}
-      className={cn("w-full lg:justify-start", className)}
+      className={cn("lg:w-full lg:justify-start", className)}
     >
       <Calendar aria-hidden />
       Add to Google Calendar
@@ -75,7 +75,7 @@ export function AddToCalendarMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant={variant}
-          className={cn("w-full lg:justify-start", className)}
+          className={cn("lg:w-full lg:justify-start", className)}
         >
           <CalendarPlus aria-hidden />
           Add to calendar
