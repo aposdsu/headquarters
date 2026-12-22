@@ -210,6 +210,20 @@ const attendanceBox = (page: import("@playwright/test").Page) =>
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Attendance" }) });
 
+/**
+ * Waits for the list itself before anything is measured. The loading screen has
+ * an Attendance box and a table of its own, and can still be up once the page
+ * has loaded; measured as it's swapped for the list, its box is 0 wide. Only
+ * the list has a decision to make, so that comes first: before the loading
+ * screen appears there's no busy box either.
+ */
+async function listLoaded(page: import("@playwright/test").Page) {
+  await expect(MAIN(page).getByRole("radiogroup").first()).toBeVisible();
+  await expect(
+    page.locator('[aria-busy="true"]').filter({ visible: true }),
+  ).toHaveCount(0);
+}
+
 // Measured rather than asked whether it's visible: a button the box cuts off
 // still counts as visible. Nothing is scrolled first, since scrolling would
 // bring a cut-off button back.
@@ -244,6 +258,7 @@ test("Confirm on a small desktop window with the sidebar open, people are listed
   const page = await sessionFor(browser, organiser.email);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
   await expect(
     page.getByRole("button", { name: "Collapse sidebar" }),
   ).toBeVisible();
@@ -289,9 +304,11 @@ test("Confirm on a small desktop window with the sidebar collapsed, people are l
   const page = await sessionFor(browser, organiser.email);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
   await click(page.getByRole("button", { name: "Collapse sidebar" }));
   // Loaded afresh, so nothing is measured while the sidebar is still moving.
   await page.reload();
+  await listLoaded(page);
   await expect(
     page.getByRole("button", { name: "Expand sidebar" }),
   ).toBeVisible();
@@ -384,6 +401,7 @@ test("Confirm at the narrowest window that shows the table, a long name, a check
     const height = 1600;
     await page.setViewportSize({ width: 1280, height });
     await page.goto(`/events/${ev.id}/close`);
+    await listLoaded(page);
     await expect(
       page.getByRole("button", { name: "Collapse sidebar" }),
     ).toBeVisible();
