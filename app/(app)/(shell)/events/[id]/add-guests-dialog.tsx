@@ -2,8 +2,9 @@
 
 import { CircleAlert, Mail, X } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -12,6 +13,7 @@ import { Flash } from "@/components/ui/flash";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { guestInitials, isEmailAddress, splitAddresses } from "@/lib/guests";
+import { isSignedOut } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 import { addGuestToEvent } from "./guest-actions";
 
@@ -55,6 +57,20 @@ export function AddGuestsDialog({
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [adding, setAdding] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+
+  const root = useRef<HTMLDivElement>(null);
+  // Each guest keeps their id, so adding them again after signing in can't
+  // add one twice.
+  useKeptControl(root, {
+    label: "Guests",
+    get: () => ({ side, text, chosen }),
+    set: (kept) => {
+      const was = kept as { side: Side; text: string; chosen: Chosen[] };
+      setSide(was.side);
+      setText(was.text);
+      setChosen(was.chosen);
+    },
+  });
 
   const full = spotsLeft !== null && spotsLeft <= 0;
   const over = spotsLeft !== null && chosen.length > spotsLeft;
@@ -105,6 +121,7 @@ export function AddGuestsDialog({
     setFailure(null);
     const added = new Set<string>();
     let problem: string | null = null;
+    let signedOut = false;
     // One at a time, so a refusal part-way leaves the rest on the list.
     for (const row of chosen) {
       try {
@@ -120,6 +137,9 @@ export function AddGuestsDialog({
           added.add(row.key);
           continue;
         }
+        // "You're signed out" opens over the dialog and says what happened.
+        signedOut = isSignedOut(result);
+        if (signedOut) break;
         problem =
           result.error === "invalid-input"
             ? (Object.values(result.fieldErrors).flat()[0] ?? FAILED)
@@ -130,7 +150,7 @@ export function AddGuestsDialog({
       break;
     }
     setAdding(false);
-    if (problem) {
+    if (problem || signedOut) {
       setChosen((rows) => rows.filter((r) => !added.has(r.key)));
       setFailure(problem);
       return;
@@ -164,7 +184,7 @@ export function AddGuestsDialog({
           </>
         }
       >
-        <div className="flex flex-col gap-4">
+        <div ref={root} className="flex flex-col gap-4">
           {full && (
             <Flash
               variant="attention"
