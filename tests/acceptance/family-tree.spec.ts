@@ -1,4 +1,7 @@
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { members } from "../../server/db/schema.ts";
 import { checkAccessibility, expect, test } from "../support/test";
 import {
   FAMILIES,
@@ -15,6 +18,7 @@ import {
   world,
   type Person,
 } from "./family-tree-helpers";
+import { grantOnly } from "./invitations-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // The family tree's screens: editing bigs and littles, the diagram, lines and
@@ -491,4 +495,104 @@ test("Confirm on a phone a member can drag through the tree and open any member'
   await shot(page, testInfo, "phone-sheet");
   await click(control(sheet, "View profile"));
   await expect(page).toHaveURL(new RegExp(`/members/${little.id}$`));
+});
+
+test("Confirm removing a big from the chapter keeps their line and family whole, saying Not in the chapter in the tree, list and details, leaving them out of counts, search and suggestions, with their profile offered only to an officer who may remove members", async ({
+  page,
+}, testInfo) => {
+  const w = await world();
+  const family = await w.family("Redwood");
+  const grandbig = await w.person("Gwen");
+  const big = await w.person("Priya");
+  const little = await w.person("Alex");
+  const outsider = await w.person("Nora");
+  await lineIn(grandbig, family);
+  await bigOf(grandbig, big);
+  await bigOf(big, little);
+  await getDb()
+    .update(members)
+    .set({ removedAt: new Date() })
+    .where(eq(members.id, grandbig.id));
+
+  const tree = `${TREE}?family=${family.id}`;
+  const gone = page.getByRole("region", { name: grandbig.name });
+  await signInAs(page, w);
+  await page.goto(tree);
+  await expectBelow(card(page, grandbig), card(page, big));
+  await expectBelow(card(page, big), card(page, little));
+  await expect(card(page, grandbig)).toContainText("Not in the chapter");
+  await expect(card(page, grandbig)).not.toContainText("Fall 2026");
+  await expect(card(page, little)).toContainText("Fall 2026");
+  await shot(page, testInfo, "removed-big-in-line");
+
+  await click(card(page, grandbig));
+  await expect(gone).toContainText("Not in the chapter");
+  await expect(control(page, "View profile")).toHaveCount(0);
+  await shot(page, testInfo, "removed-big-card");
+
+  // The List view: the same words in the rows, and they aren't counted.
+  await page.goto(`${TREE}?member=${big.id}`);
+  await showList(page);
+  const row = page
+    .getByRole("region", { name: "Big and littles" })
+    .getByRole("listitem")
+    .filter({ hasText: grandbig.name });
+  await expect(row).toContainText("Not in the chapter");
+  await expect(row).not.toContainText("Fall 2026");
+  await shot(page, testInfo, "removed-big-list");
+  await page.goto(tree);
+  await expect(
+    page.getByRole("link", { name: new RegExp(lineName(grandbig)) }),
+  ).toContainText(/\b2 members\b/);
+
+  // Find a member offers others in the family, never them.
+  const find = page.getByRole("combobox", { name: "Find a member" });
+  const match = (person: Person) =>
+    page.getByRole("option", { name: new RegExp(person.last) });
+  await find.fill(big.last);
+  await expect(match(big)).toBeVisible();
+  await find.fill(grandbig.last);
+  await expect(match(big)).toHaveCount(0);
+  await expect(match(grandbig)).toHaveCount(0);
+  // The list view is remembered; the rest looks at the diagram.
+  await click(page.getByRole("radio", { name: "Tree", exact: true }));
+
+  await profileRow(page, little, family.title, grandbig);
+  await profileRow(page, big, family.title, grandbig);
+
+  await page.context().clearCookies();
+  const officer = await signInAs(page, w, "remove-members");
+  await page.goto(tree);
+  await click(card(page, grandbig));
+  await expect(gone).toContainText("Not in the chapter");
+  await expect(control(page, "View profile")).toBeVisible();
+
+  await grantOnly(officer.id, "edit-the-family-tree");
+  for (const side of ["bigs", "littles"] as const) {
+    await page.goto(`${TREE}?member=${little.id}`);
+    await click(card(page, little));
+    await click(
+      page.getByRole("button", { name: new RegExp(`^Edit ${side}`) }),
+    );
+    await expect(
+      dialog(page).filter({
+        hasText: new RegExp(`${little.name}['’]s ${side}`),
+      }),
+    ).toBeVisible();
+    const search = page
+      .getByRole("combobox", {
+        name: side === "bigs" ? /Add a big|Search/ : /Add a little|Search/,
+      })
+      .last();
+    await click(search);
+    // A search that matches everyone in this test: once someone else is
+    // offered, the results are in. On a phone the sheet's own search may not
+    // be up when the first text is typed, so typing and looking repeat
+    // together.
+    await expect(async () => {
+      await search.fill(w.t);
+      await expect(match(outsider)).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await expect(match(grandbig)).toHaveCount(0);
+  }
 });

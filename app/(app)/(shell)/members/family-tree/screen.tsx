@@ -560,15 +560,19 @@ function FamilyPicker({
       : scope === "none"
         ? "No family"
         : index.families.get(scope)!.name;
-  const everyone = index.data.people.length;
+  const everyone = index.count(index.data.people.map((p) => p.id));
   const rows = [
     { scope: "all", name: "All families", count: everyone },
     ...index.data.families.map((f) => ({
       scope: f.id,
       name: familyName(f),
-      count: index.membersOf(f.id).length,
+      count: index.count(index.membersOf(f.id)),
     })),
-    { scope: "none", name: "No family", count: index.membersOf("none").length },
+    {
+      scope: "none",
+      name: "No family",
+      count: index.count(index.membersOf("none")),
+    },
   ].filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase()));
 
   const button = (props: object) => (
@@ -675,6 +679,7 @@ function FindMember({
   const found = needle
     ? index.data.people.filter(
         (p) =>
+          !p.gone &&
           (!inScope || inScope.has(p.id)) &&
           (p.name.toLocaleLowerCase().startsWith(needle) ||
             p.name

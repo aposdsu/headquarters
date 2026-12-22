@@ -58,7 +58,7 @@ export default async function EveryonePage({
     <Page
       title={`Everyone in the ${familyName(family)}`}
       width="list"
-      sub={`${plural(index.membersOf(family.id).length, "member")} in ${plural(lines.length, "line")}`}
+      sub={`${plural(index.count(index.membersOf(family.id)), "member")} in ${plural(lines.length, "line")}`}
     >
       <div className="flex flex-col gap-4">
         {lines.length === 0 && (
@@ -67,7 +67,10 @@ export default async function EveryonePage({
           </p>
         )}
         {lines.map((line) => {
-          const people = line.memberIds.map((id) => index.people.get(id)!);
+          const people = line.memberIds
+            .map((id) => index.people.get(id)!)
+            .filter((p) => !p.gone);
+          if (people.length === 0) return null;
           // Newest class first; by first name within it.
           const sorted = [...people].sort(
             (a, b) =>

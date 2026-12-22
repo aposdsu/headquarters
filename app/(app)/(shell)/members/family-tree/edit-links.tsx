@@ -75,7 +75,9 @@ export function EditLinks({
       : `${member.name}'s bigs`;
 
   const items = index.data.people
-    .filter((p) => p.id !== id && !chosen.some((c) => c.memberId === p.id))
+    .filter(
+      (p) => !p.gone && p.id !== id && !chosen.some((c) => c.memberId === p.id),
+    )
     .map((p) => pickable(index, p));
 
   async function save() {

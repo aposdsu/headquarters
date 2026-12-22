@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
+import type { ResetBlock } from "@/server/forced-reset";
 import type { TwoStepResetOffer } from "@/server/two-step";
 import { forceReset as resetPassword, resetTwoStepSignIn } from "./actions";
 import {
@@ -35,12 +36,20 @@ import { ResetTwoStepDialog } from "./reset-two-step";
 // The "…" menu on a member's profile, with the items the officer may use.
 // Forcing a password reset: the reset and its confirmation, resetting two-step
 // sign-in for someone who set it up, and changing the sign-in email. Without a
-// password (Google only) there's nothing to reset, so that item is disabled.
+// password there's nothing to reset, so that item is disabled and says why.
 // Someone who doesn't sign in yet has no sign-in email to change. Then Remove
 // from chapter and Delete account, each with its confirmation.
 
+const BLOCKED: Record<ResetBlock, string> = {
+  "google-only": "Signs in with Google only",
+  "never-signed-in": "Hasn't signed in yet",
+  // Placeholder copy, not yet worded by the designer.
+  "no-password": "Hasn't set a password yet",
+};
+
 export type ForceResetOffer = {
-  googleOnly: boolean;
+  /** Why there's no password to reset; null when there is one. */
+  blocked: ResetBlock | null;
   signIn: SignInEmail | null;
   /** Null for someone who hasn't set two-step sign-in up. */
   twoStep: TwoStepResetOffer | null;
@@ -61,7 +70,7 @@ export function MemberMenu({
   remove?: RemoveOffer;
   deleteAccount?: DeleteOffer;
 }) {
-  const googleOnly = forceReset?.googleOnly ?? false;
+  const blocked = forceReset?.blocked;
   const signIn = forceReset?.signIn ?? null;
   const twoStep = forceReset?.twoStep ?? null;
   const [open, setOpen] = useState(false);
@@ -107,7 +116,7 @@ export function MemberMenu({
         <DropdownMenuContent align="end">
           {forceReset && (
             <DropdownMenuItem
-              disabled={googleOnly}
+              disabled={!!blocked}
               onSelect={() => {
                 setRefused(null);
                 setOpen(true);
@@ -116,9 +125,9 @@ export function MemberMenu({
               <KeyRound aria-hidden />
               <span className="flex flex-col">
                 Force password reset…
-                {googleOnly && (
+                {blocked && (
                   <span className={cn("text-fg-muted", TYPE.small)}>
-                    Signs in with Google only
+                    {BLOCKED[blocked]}
                   </span>
                 )}
               </span>
