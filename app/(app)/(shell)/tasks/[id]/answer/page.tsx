@@ -47,13 +47,21 @@ export default async function AnswerPage({
     redirect(`/tasks/${id}`);
   }
   return (
-    <Page title={task.title} width="form">
+    <Page
+      title={task.title}
+      width="form"
+      titleInContent={form.sections.length > 0}
+    >
       <NeedsJavaScript />
       <AnswerForm
         key={own?.submittedAt.getTime() ?? "new"}
         taskId={id}
+        memberId={access.memberId}
+        taskTitle={task.title}
+        sections={form.sections}
         questions={form.questions}
         initial={own?.answers ?? {}}
+        sentAt={own?.submittedAt.getTime() ?? null}
       />
     </Page>
   );

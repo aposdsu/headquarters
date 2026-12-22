@@ -100,6 +100,7 @@ export function Ledger({
           to: v.to || undefined,
           category: v.category || undefined,
         }),
+        { read: true },
       );
       if (!r.ok) throw new Error(r.error);
       const url = URL.createObjectURL(

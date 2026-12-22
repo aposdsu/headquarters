@@ -13,6 +13,7 @@ import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
+import { keepEventsSettings } from "./chapter-settings-helpers";
 import {
   SEEDED,
   click,
@@ -45,10 +46,12 @@ needsDatabase();
 const tag = () => randomUUID().replace(/-/g, "").slice(0, 6);
 const LIST = "Extra credit for chairs";
 
+let restoreSettings: (() => Promise<void>) | undefined;
+test.beforeEach(async () => {
+  restoreSettings = await keepEventsSettings();
+});
 test.afterEach(async () => {
-  await getDb()
-    .delete(chapterSettings)
-    .where(eq(chapterSettings.name, "chairCredit"));
+  await restoreSettings?.();
 });
 
 const setChairCredit = async (on: boolean) => {

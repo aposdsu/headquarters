@@ -1,3 +1,5 @@
+import { reportSignedOut } from "./signed-out";
+
 // Helpers for the sign-in, forgot-password and reset-password screens, which
 // run in the browser and talk to Better Auth's own endpoints, so its rate
 // limits apply.
@@ -80,6 +82,9 @@ export async function postAuth(
       data && typeof data === "object" && "code" in data
         ? String(data.code)
         : undefined;
+    // Better Auth's answer when the session has ended; a wrong password or
+    // code has its own.
+    if (res.status === 401 && code === "UNAUTHORIZED") reportSignedOut();
     return { ok: false, status: res.status, code };
   } catch {
     return { ok: false, status: 0 };

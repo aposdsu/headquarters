@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { SignedOut } from "@/components/signed-out/signed-out";
 import { getDb } from "@/server/db";
 import {
   requestVisit,
@@ -25,7 +26,10 @@ export default async function SystemLayout({
     return <ChapterAdminVisit visit={visit}>{children}</ChapterAdminVisit>;
   if (visit.status !== "ready" || !visit.email) redirect("/system/sign-in");
   return (
-    <AppShell shell={await loadSystemShell(visit.email)}>{children}</AppShell>
+    <AppShell shell={await loadSystemShell(visit.email)}>
+      {children}
+      <SignedOut owner="system-admin" signIn="/system/sign-in" />
+    </AppShell>
   );
 }
 
@@ -46,5 +50,10 @@ async function ChapterAdminVisit({
   if (access === "not-found") notFound();
   const shell = await loadShell();
   if (!shell) notFound();
-  return <AppShell shell={shell}>{children}</AppShell>;
+  return (
+    <AppShell shell={shell}>
+      {children}
+      {visit.memberId && <SignedOut owner={visit.memberId} />}
+    </AppShell>
+  );
 }
