@@ -6,6 +6,15 @@ const starsIn = (box: Element | null | undefined) => [
   ...(box?.querySelectorAll<HTMLElement>("[data-star]") ?? []),
 ];
 
+/** The star whose menu this is in, if it's in one. */
+const starOfMenu = (inMenu: Element | null) => {
+  const menu = inMenu?.closest('[role="menu"]');
+  const button = document.getElementById(
+    menu?.getAttribute("aria-labelledby") ?? "",
+  );
+  return button?.dataset.star ? button : null;
+};
+
 /**
  * Taking a star off removes its row from the Starred box, and the focused
  * button with it. Focus then goes to the star that takes its place, or the
@@ -42,15 +51,11 @@ export function useStarFocus(
 
   return {
     onFocus(e: FocusEvent<HTMLElement>) {
-      const menu = e.target.closest('[role="menu"]');
-      if (menu) {
+      const opened = starOfMenu(e.target);
+      if (opened) {
         // A click opens a star's menu without the star getting focus.
-        const button = document.getElementById(
-          menu.getAttribute("aria-labelledby") ?? "",
-        );
-        const id = button?.dataset.star;
-        if (!id || id === focused.current) return;
-        focused.current = id;
+        if (opened.dataset.star === focused.current) return;
+        focused.current = opened.dataset.star!;
         byKeyboard.current = false;
         return;
       }
@@ -61,7 +66,11 @@ export function useStarFocus(
     },
     // React doesn't call this for a button it removes itself.
     onBlur(e: FocusEvent<HTMLElement>) {
-      if (!e.relatedTarget?.closest('[role="menu"]')) focused.current = null;
+      const opened = starOfMenu(e.relatedTarget);
+      const own =
+        opened?.dataset.star === focused.current &&
+        e.currentTarget.contains(opened);
+      if (!own) focused.current = null;
     },
   };
 }
