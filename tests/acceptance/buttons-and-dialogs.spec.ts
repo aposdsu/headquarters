@@ -1198,3 +1198,59 @@ test("Confirm a button that is disabled as well as busy keeps keyboard focus whi
   await expect(dialog).toBeHidden();
   await expect(preview).toBeFocused();
 });
+
+test("Confirm a menu's button that is busy opens no menu when pressed by pointer or keyboard, keeps focus and has no hover colour", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { url } = await makeEventWithGuest();
+  await signIn(context, SEEDED.exec);
+  await page.goto(url);
+  const button = page
+    .getByRole("button", { name: "More actions", exact: true })
+    .filter({ visible: true });
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const dialog = dialogNamed(page, "Delete this event?");
+  if (!isPhone(page)) {
+    const ready = await restingAndHovered(page, button);
+    expect(ready.hovered.background).not.toBe(ready.resting.background);
+  }
+
+  // The button is busy while what deleting would do is read.
+  await openWithKeyboard(button, menu);
+  const release = await holdSaves(page);
+  await menuItem(page, "Delete event…").press("Enter");
+  await expectBusy(button);
+  await expect(menu).toHaveCount(0);
+  await expect(button, "focus once the menu has closed").toBeFocused();
+
+  const pressed = async (how: string) => {
+    await drawn(page);
+    await expect(menu, `no menu after ${how}`).toHaveCount(0);
+    await expect(button, `focus after ${how}`).toBeFocused();
+  };
+  // Forced, because a click waits for a busy button to be ready again.
+  await press(button, { force: true });
+  await pressed("a click or tap");
+  // A menu opens as one of these keys goes down, before any click.
+  for (const key of ["Enter", "Space", "ArrowDown"]) {
+    await page.keyboard.press(key);
+    await pressed(key);
+  }
+  if (!isPhone(page)) {
+    const busy = await restingAndHovered(page, button);
+    expect(busy.hovered, "busy, under the pointer").toEqual(busy.resting);
+  }
+  await shot(page, testInfo, "busy-menu-button-stays-closed");
+  await expect(button, "still busy after every press").toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+
+  release();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
