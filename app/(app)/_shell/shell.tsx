@@ -94,7 +94,7 @@ export function AppShell({
               )}
               <main
                 className={cn(
-                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
                   collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
                 )}
               >
