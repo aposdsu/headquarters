@@ -927,8 +927,9 @@ function TabBar() {
             aria-label={item.label}
             aria-current={isCurrent ? "page" : undefined}
             className={cn(
-              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-fg-muted min-[480px]:min-h-14",
-              // Far enough in to stay clear of the current one's line.
+              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] text-fg-muted min-[480px]:min-h-14",
+              // In far enough to clear the current one's line. Corners tighten on the
+              // way in, so 10px here draws 6px.
               "focus-visible:-outline-offset-6",
               isCurrent &&
                 "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
