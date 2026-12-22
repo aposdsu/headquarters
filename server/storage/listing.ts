@@ -106,7 +106,7 @@ export async function listStoredFiles(
   const memberIds = files
     .filter((f) => f.belongsToType.startsWith("member-photo-"))
     .map((f) => f.belongsToId);
-  const uuid = /^[0-9a-f-]{36}$/i;
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const sharedIds = files
     .filter((f) => f.belongsToType === "shared-file")
     .map((f) => f.belongsToId);
