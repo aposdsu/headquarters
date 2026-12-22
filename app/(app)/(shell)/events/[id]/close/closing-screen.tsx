@@ -709,7 +709,7 @@ function Attendance({
                   key={row.memberId}
                   className="border-t border-border-muted align-middle"
                 >
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 wrap-anywhere">
                     <div className="flex items-start gap-3">
                       <MemberAvatar
                         initials={row.initials}
@@ -722,13 +722,13 @@ function Attendance({
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-2 text-fg-muted">
+                  <td className="px-4 py-2 wrap-anywhere text-fg-muted">
                     <span className="flex items-center gap-2">
                       {row.happened}
                       <CheckInPhoto row={row} />
                     </span>
                   </td>
-                  <td className="px-4 py-2 tabular-nums">
+                  <td className="px-4 py-2 wrap-anywhere tabular-nums">
                     {creditWords(
                       amountsFor(row, attending),
                       data.requirements,
