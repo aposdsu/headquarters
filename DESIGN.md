@@ -638,7 +638,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - **Right,** 8px apart: the bell (see Components; the same invisible icon button as in the desktop sidebar, its count in a badge over its corner; it opens the notifications page) and the member's avatar (32px, opens the account menu: Your profile, Settings and Sign out; see Settings). There's no Search button here: Search is at the top of the drawer, and `/` or Ctrl+K still opens it with a keyboard. Lists keep their own search fields, which narrow the list in front of the member; Search finds things anywhere in HQ.
 - **Bottom tab bar** (Kingsley, 2026-12-09: back to a flat bar; the floating pill hid the bottom of the calendar, "covering the calendar slightly, that is unacceptable"): a bar fixed to the bottom edge, running edge to edge, `canvas` with a 1px `border-default` line on top. Its tabs are 48px tall, and the bar adds the safe-area inset under them, so on an iPhone with a home indicator the icons sit above it.
   - **Nothing sits under the tab bar.** The page's own area ends at the bar's top edge: a calendar grid, a list's last row, a sticky action bar or a toast all stop above it. Nothing scrolls behind it and nothing shows through it.
-  - Four equal tabs: the menu's top group (Kingsley, 2026-12-09: the drawer holds everything else, so there's no More tab). Home (`house`) is always first; the three after it are the rest of the top group, the member's own pages (Kingsley, 2026-12-08; see Chapter settings › Menu): to start, Events (`calendar-days`), Requirements (`list-checks`) and What I owe (`wallet`). The desktop sidebar and tablet rail use the same icons.
+  - Four equal tabs, five while Messages is on: the menu's top group (Kingsley, 2026-12-09: the drawer holds everything else, so there's no More tab). Home (`house`) is always first; the ones after it are the rest of the top group, the member's own pages (Kingsley, 2026-12-08; see Chapter settings › Menu): to start, Events (`calendar-days`), Requirements (`list-checks`), What I owe (`wallet`) and, once its switch is on, Messages (`message-square`, with its count; Kingsley, 2026-12-22). The desktop sidebar and tablet rail use the same icons.
   - **Icons only on phones** (Kingsley, 2026-12-09): each tab is its 24px icon, with the page's name as its accessible name and tooltip. When the bar is at least 456px wide (a screen 480px or wider: a big phone turned sideways, a small browser window), the tabs are 56px tall and every tab shows its full name under a 20px icon, in label type, 2px apart: "Requirements" needs about 88px a tab, so names never shorten.
   - Events holds the calendar (see Events and the calendar), so there's no separate Calendar tab.
   - With fewer pages shown in the top group, the bar has fewer tabs, all equal. Pages from the Chapter group never fill a tab.
@@ -697,7 +697,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 
 **Tablet (768–1023px)**
 - **App bar:** the phone's earlier layout, since there's room: the logo mark and app name on the left (8px apart, linking home; a back button on detail pages), and on the right, 8px apart, **Search** (a default-style bordered 32px square button with a 16px `search` icon in `fg-muted`, `aria-label` "Search"), the bell and the avatar. Settings stays in the account menu.
-- The bottom tab bar becomes a **left rail**, 96px wide (Kingsley, 2026-12-09: wide enough that every name fits on one line, "Requirements" and "What I owe" included, never shortened), full height under the app bar, with a right border. Same five items, icon (24px) over its full name (4px apart), each 64px tall, inset 4px from the rail's edges and 4px apart. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. Pages reached from More mark More.
+- The bottom tab bar becomes a **left rail**, 96px wide (Kingsley, 2026-12-09: wide enough that every name fits on one line, "Requirements" and "What I owe" included, never shortened), full height under the app bar, with a right border. The same items and More, icon (24px) over its full name (4px apart), each 64px tall, inset 4px from the rail's edges and 4px apart. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. Pages reached from More mark More.
 - **More** opens the same list as a sheet from the left: 320px wide, the screen's full height (over the app bar and the rail), `canvas`, 12px radius on its right corners, the overlay shadow and backdrop. Its header is the sheet header ("More" and an x; see Dialog and sheet), and the list scrolls under it. Escape, the backdrop and the x close it, and so does any change of page, Back included, as the phone's drawer.
 - The page uses the width right of the rail, with 24px page padding (Page width below, narrowed by the rail), arranged as Tablets says.
 
@@ -2366,8 +2366,8 @@ A group added later goes before Google connection. There is no group for renamin
 
 **Menu** (decided 2026-12-06, Kingsley: "we should be able to hide or show certain parts of the nav if we're not using that part of the site, and reorganize the menu, as a permission"). What everyone's menu holds and in what order: the sidebar on desktop, the rail and tab bar on tablets and phones, and More. Anyone with "Change the menu" (admins, to start) can change it. It changes the menu for the whole chapter; each member's own home page order is theirs (see Page patterns › Home).
 - **The menu's groups** (Kingsley, 2026-12-08; The shell › The menu's groups): one box per group, and each page moves and hides **within its group** only. Nothing moves a page to another group.
-- **Above the boxes,** in small `fg-muted`: "Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and every page is in the menu."
-- **"Your pages" box,** with a counter: the top group, in menu order: Home, Events, Requirements, What I owe. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` "Phone tab" line on the three after Home, a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first".
+- **Above the boxes,** in small `fg-muted`: "Pages move and hide within their group. Home is always first; on phones this group is the tabs at the bottom, and every page is in the menu."
+- **"Your pages" box,** with a counter: the top group, in menu order: Home, Events, Requirements, What I owe. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` "Phone tab" line on the ones after Home, a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first".
 - **"Chapter" box:** the same rows for Members, Leaderboards, Shared files, Announcements, Blog and Store. A page whose feature isn't switched on yet (Feature switches) isn't listed.
 - **"Officer" box:** the same rows for Closing queue, Free time, Manage requirements, Money, Reports, Group email, Membership, and Groups and positions. Officers still see only the ones their permissions allow; hiding one hides it from everyone. Membership and Groups and positions move but can't be hidden, because they're how people get their permissions: their switch is on and disabled, with "Always shown, to people with its permission" under the name.
 - **The Admin group isn't here.** It can't be hidden or reordered, so the way back to these settings never disappears.
@@ -4014,15 +4014,15 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - While the switch is on for some people only, New message finds only the people who have it.
 
 **Where it shows**
-- **Menu:** "Messages" (`message-square`), last in the top group, on the sidebar, the tablet's More and the phone's drawer. It never fills a phone tab: the tab bar keeps its four. A counter at the row's right end (Components › Counter) says how many conversations have something unread.
-- **App bar (phones and tablets):** a Messages icon button just before the bell, the same size and badge as the bell (Bell and notifications). `aria-label` "Messages, 2 unread". It opens Messages, and it's current there.
+- **Menu:** "Messages" (`message-square`), last in the top group, on the sidebar, the tablet's rail and the phone's drawer. A counter at the row's right end (Components › Counter) says how many conversations have something unread.
+- **Phones:** the fifth tab at the bottom (Kingsley, 2026-12-22), with the bell's badge at its icon's top right. Its accessible name is "Messages, 2 unread". **Tablets:** the same in the rail. The app bar has no Messages icon, because the tab is always in view.
 - **The count** is conversations, not messages: five new messages in one group count once. A muted conversation never counts. More than 99 shows "99+".
 - **A member's profile:** a default "Message" button (`message-square`) under their name, on other members' profiles only. It opens the conversation, or a new one: in the window on desktop, on the Messages page on phones and tablets.
 - **Notifications page:** messages aren't listed there. The bell and Messages each count their own.
 - **Search** finds the Messages page, never what was written.
 
 **The page** (`/messages`, and `/messages/{conversation}`)
-- **Phones:** one thing at a time. The list has the app bar and tab bar. A conversation takes the whole screen, with neither: its own 56px header holds the back chevron, the avatar, the name and "…".
+- **Phones:** one thing at a time. The list has the app bar and tab bar, with Messages current. A conversation takes the whole screen, with neither: its own 56px header holds the back chevron, the avatar, the name and "…".
 - **Tablets and desktop:** the list on the left (264px on tablets, 320px on desktop) with a right border, the conversation beside it. Both fill the height and scroll on their own. Nothing chosen: the empty state "Pick a conversation." with "Or start a new one.".
 - The header row holds "Messages" and "New message" (default, `square-pen`; "New" on tablets), then the search field.
 
@@ -4056,7 +4056,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **"…" menu:** one to one: View profile, Search conversation, Pin to top (or Unpin from top), Mute (or Unmute), then Block Jordan in `danger-fg`. A group: Group details, Search conversation, Pin to top, Mute, then Leave group.
 
 **Writing and sending**
-- **The box** is a field, "Write a message", that grows to 5 lines and then scrolls, with a `paperclip` button before it ("Add photos or files") and a `send` button after it, in `link` once there's something to send. Desktop also has a `smile` button ("Emoji") before Send. On desktop Enter sends and Shift+Enter starts a new line. On phones and tablets the keyboard's return key starts a new line and the button sends.
+- **The box** is a field, "Write a message", that grows to 5 lines and then scrolls, with a `plus` button before it ("Add to your message") and a `send` button after it, in `link` once there's something to send. Desktop also has a `smile` button ("Emoji") before Send. On desktop Enter sends and Shift+Enter starts a new line. On phones and tablets the keyboard's return key starts a new line and the button sends.
 - **The message shows at once** with "Sending…" under it, which becomes the time. After 15 seconds: "Not sent." in `danger-fg` with "Try again" and "Delete" links. Trying again never sends it twice.
 - **What was typed is kept** for that conversation until it's sent, the tab closes or the member signs out.
 - **Up to 2,000 characters.** Longer: "Messages can be up to 2,000 characters. This one is 2,143.", and Send is off.
@@ -4068,7 +4068,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Couldn't reconnect,** after 5 tries: the band turns to attention, "Couldn't reconnect." with "Try again" as a link. HQ stops trying until that's chosen, the tab is opened again, or the device comes back online. Being offline doesn't use up tries. What was typed stays, and messages that hadn't gone wait.
 
 **Photos and files**
-- **Adding:** the paperclip opens the device's own picker, which on a phone offers the camera and the photo library. On desktop, dropping onto the conversation (an `accent-muted` cover, "Drop to add to your message") or pasting works too.
+- **Adding:** `plus` opens a small menu above it: "Photos or files" (`image`) and "Poll" (`chart-column`). The first opens the device's own picker, which on a phone offers the camera and the photo library. On desktop, dropping onto the conversation (an `accent-muted` cover, "Drop to add to your message") or pasting works too.
 - **Before sending,** they sit in a row above the box: a photo as a 64px square, a file as a 64px-high tile with its name, each with a 24px x ("Remove photo 2"). A 4px bar fills while each uploads, and Send waits for all of them. Failed: "Upload failed." with "Try again" in the tile.
 - **Up to 10 in one message, 30 a day.** Photos of any size, made smaller before they're sent, which also removes where they were taken. Files up to 10 MB: PDF, Word, Excel and PowerPoint. No video.
 - **Errors,** above the box: "You can send up to 10 at a time.", "You've reached today's limit for photos and files. You can send more after 5:00 PM.", "Report.pdf is 14 MB. Files can be up to 10 MB.", "HQ can't send clip.mov. You can send photos, PDFs, and Word, Excel and PowerPoint files.", "Photos and files are off for now because HQ's space for them is full. You can still send text."
@@ -4081,10 +4081,32 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - They're deleted with their message.
 
 **Link previews**
-- The first web address in a message gets the Link preview card (Components › Link preview card), 360px wide at most, under the bubble. It appears a moment after the message, without moving your place. No card if the page has no title, can't be read, or is HQ's own.
+- The first web address in a message gets the Link preview card (Components › Link preview card), 360px wide at most, under the bubble. It appears a moment after the message, without moving your place. No card if the page has no title, can't be read, or is HQ's own (an HQ event gets its own card; see Event cards).
 - HQ reads the page once, when the message is sent, and everyone sees that copy, so the other site never learns who looked.
 - It always takes the card's "A web page" kind, with the `link-2` icon in place of the site's own, and has no loading box. After 90 days its picture goes and the card stays.
 - Your own message's options have "Remove preview" (`x`) while it has a card. Failed: the toast "Couldn't remove the preview. Try again." Editing the message never adds or changes one; taking the address out removes it.
+
+**Event cards**
+- When the first web address in a message is one of HQ's own events, the event shows under the bubble, in place of a link preview. A box as wide as a preview card (360px at most), 12px padding: the title in 600, which opens the event; the date and time; the place; and "14 of 20 spots", in small `fg-muted`, each with its 16px icon (`calendar`, `map-pin`, `users`).
+- **At the bottom,** one line that says where the member stands, in the event page's own words and icons:
+  - can sign up: a default "Sign up" button, full width. One tap signs up, with the toast "You're signed up." It isn't green, because a conversation can hold several;
+  - signed up: `circle-check` in `success-fg`, "You're signed up";
+  - full: "This event is full", with "View event" for the waiting list;
+  - `lock`, "Sign-ups are locked"; `clock`, "You're 4th in line"; "This event is over"; or a danger "Cancelled" label by the title.
+- **It's what's true now,** not when the message was sent: it's read when it comes on screen, and again after 5 minutes on screen.
+- **Someone who can't see the event,** or whose card can't be read, gets only the link, as for one that was deleted. Nothing says why.
+- It appears a moment after the message, without moving your place. Failed to sign up: a toast with the event page's own reason ("This event is full.").
+
+**Polls**
+- **Making one:** "Poll" in the `plus` menu opens "New poll" (a sheet on phones): "Question" (up to 200 characters), two "Option" fields (up to 80 each) with "Add an option" up to 10, a "People can choose more than one" checkbox, and "Send poll". Under it, in small `fg-muted`: "Everyone in the conversation can see who voted for what." Errors: "Write a question.", "Add at least two options.", "Two options are the same."
+- **In the conversation** it's a box of its own, 320px at most, `canvas`, 12px radius: the question in 600, "Choose one" or "Choose any" in small `fg-muted`, then a row for each option: a radio or checkbox, its words, its votes at the right end, and a 4px `accent-emphasis` bar on `progress-track` under them. At the bottom, "14 people voted" and "See who voted". Nobody yet: "No votes yet".
+- **Voting:** tapping a row votes at once, tapping it again takes the vote back, and tapping another moves it (or adds it, when more than one is allowed). Counts change as votes come in; nothing else moves. In a group of more than 20 people they can be a few seconds behind.
+- **See who voted** opens a dialog (a sheet on phones) with a box for each option and its people.
+- **Ending it:** "End poll" (`circle-check`) in its options, for whoever made it. Then it says "Poll ended" in place of "Choose one", the rows can't be chosen, and what won is in 600. It can't be opened again.
+- It can be replied to, pinned, reacted to, deleted and reported like any message, but not edited. The list, a quote and the pinned bar say "Poll: Where should we eat?" Search finds its question and options.
+- A vote is never something unread and never notifies. Someone who can't write there can see the poll but not vote.
+- Failed: "Couldn't save your vote. Try again.", "Couldn't send the poll. Try again.", "Couldn't end the poll. Try again."
+- Each row is a real radio or checkbox in a group named by the question, read out as "Tacos, 6 votes". Counts that change aren't announced.
 
 **Emoji**
 - **In a message,** any emoji. Phones use their own keyboard. On desktop the `smile` button opens the picker above the box, 320px wide: a search field, "Used lately", then every emoji by kind, and a skin tone at the bottom that's remembered on that device. Choosing one adds it and leaves the picker open; Escape closes it.
@@ -4121,7 +4143,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Tapping a message opens its options under it; tapping again closes them. With a mouse or keyboard, a 28px "…" button ("Message options") also shows beside it on hover or focus.
 - **Six reactions** in a row of 44px buttons (32px on desktop): 👍 Thumbs up, ❤️ Heart, 😂 Laughing, 🎉 Celebrate, 😮 Surprised, 😢 Sad. A seventh, `smile-plus` ("More reactions"), opens every emoji in a dialog (a sheet on phones). Emoji are what the member sends, so Messages is the one place they're content. One each: choosing another replaces it, and choosing the same one takes it back.
 - **Reactions show** as 24px pills over the bubble's lower edge, each with its count; yours has an `accent-emphasis` border and `accent-muted` fill. The six used most show, then "+4" for the rest. Hover, focus or the open options say who.
-- **Then,** wrapping if they must: the time, Reply, Edit (yours, for 5 minutes), Copy, Pin, Remove preview (yours, with a card), and Delete (yours) or Report (someone else's).
+- **Then,** wrapping if they must: the time, Reply, Edit (yours, for 5 minutes), Copy, Pin, Remove preview (yours, with a card), End poll (yours), and Delete (yours) or Report (someone else's).
 - **Editing** changes the words only, never the photos or files. It happens in the box: "Editing your message" with "Cancel" above it, and a `check` button to save. The message then says "Edited" after its time. If the 5 minutes run out first, the text stays in the box and the line reads "It's been more than 5 minutes, so that message can't be changed. You can send this as a new one."
 - **Deleting** works at any time. "Delete this message?", "It's deleted for everyone in the conversation, and they see "Message deleted" in its place. Someone may already have read it." and "HQ keeps it out of sight for 14 days in case someone reports it, then erases it.", danger "Delete message". In its place, a dashed bubble: "Message deleted", or "You deleted this message." for you.
 - **Someone else's deleted message** still opens, with Report as its only option, for those 14 days. Its report dialog shows "This message was deleted. HQ can still send it with your report." in place of the text. After that the bubble doesn't open.
@@ -4149,7 +4171,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Leave:** "Leave Spring formal?", "You stop getting this group's messages, and it goes from your list. The others see that you left. Anyone in the group can add you back.", danger "Leave group".
 - Someone removed while the group is open sees "You're no longer in this group." in place of the box; it's gone from their list next time.
 
-**Muting** stops the push, the email and the count for that conversation until it's unmuted. It still moves up the list, with its unread badge. The others aren't told.
+**Muting** asks for how long (a sheet on phones, a small dialog elsewhere): "Mute Spring formal?" with three rows that each mute at once: "For 1 hour" ("Until 3:20 PM"), "Until tomorrow" ("Tue, Mar 16 at 8:00 AM") and "Until I unmute it". Times are in the chapter's time zone. The toast says "Muted until 3:20 PM." or "Muted." It ends by itself and says nothing. While it's on, "Mute this group" in Group details has "Until 3:20 PM" under it, and "Unmute" ends it early. Turning that switch on asks the same question. Failed: "Couldn't mute the conversation. Try again."
+- It stops the push, the email and the count for that conversation until it ends. It still moves up the list, with its unread badge. The others aren't told.
 
 **Blocking**
 - "Block Jordan Lee?", with a list: "Jordan can't message you or add you to a group.", "In groups you're both in, Jordan's messages are hidden from you.", "Jordan isn't told, and you can unblock at any time." Then "You still see each other in the rest of HQ, such as events and Members." Danger "Block".
@@ -4202,8 +4225,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **Don't**
 - Don't show what a message says in a push notification, an email, the notifications page or the audit log.
 - Don't tell anyone they were blocked, muted or reported, or let an error give it away.
-- Don't add a list of who's online. "Typing…" is the only sign that someone is there.
-- Don't add channels, video, voice notes, calls, GIF search, polls, forwarding, mentioning everyone or searching every conversation at once. They're left for later.
+- Don't add a list of everyone who's online, or a "last active" time. The green dot is only for people you're already looking at.
+- Don't add channels, video, voice notes, calls, GIF search, forwarding, mentioning everyone or searching every conversation at once. They're left for later.
 - Don't load anything from another site when a link or its card shows.
 - Don't open the window or play a sound when a message arrives.
 
