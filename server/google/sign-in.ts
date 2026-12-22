@@ -3,7 +3,7 @@ import { APIError, getOAuthState } from "better-auth/api";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { accounts, members, signInMethods } from "../db/schema.ts";
-import { forcedSwitches, switchState } from "../features/check.ts";
+import { forcedSwitch, switchState } from "../features/check.ts";
 import { googleUrl } from "./urls.ts";
 
 // Signing in with Google: a member connects their own Google account from
@@ -84,7 +84,7 @@ export async function googleSignInUser(
  * so a switch on for some people still only lets those people connect.
  */
 export async function signInAvailable(db: Database): Promise<boolean> {
-  const forced = forcedSwitches();
+  const forced = forcedSwitch("google-sign-in");
   if (forced !== null) return forced;
   return (await switchState(db, "google-sign-in")) !== "off";
 }

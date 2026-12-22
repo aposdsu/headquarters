@@ -1,6 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { getDb, type Database } from "../db/index.ts";
-import { forcedSwitches, switchState } from "./check.ts";
+import { forcedSwitch, switchState } from "./check.ts";
 import { featureForPath, reachedSignedOut } from "./list.ts";
 
 /**
@@ -25,7 +25,7 @@ export async function featureGate(
   }
   const feature = featureForPath(pathname);
   if (!feature) return "pass";
-  const forced = forcedSwitches();
+  const forced = forcedSwitch(feature);
   if (forced !== null) return forced ? "pass" : "not-found";
   if (!getSessionCookie(headers) && !reachedSignedOut(feature)) return "pass";
   return (await switchState(database(), feature)) === "off"
