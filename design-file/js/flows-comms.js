@@ -55,8 +55,8 @@
           st('homeUrgent', { off: 'df|2h ago' }, 'The next banner', 'A closed banner doesn’t come back.', null, null, M)] }
       ] },
 
-    /* ---------- 2026-12-08: the chapter blog (built in Spring) ---------- */
-    { page: P, id: 'com-blog', title: 'Writing and approving a blog post', who: ['Member', 'Officer with “Publish blog posts”'], ref: 'Layout › The chapter blog (built in Spring)',
+    /* ---------- 2026-12-08: the chapter blog (built in milestone 4) ---------- */
+    { page: P, id: 'com-blog', title: 'Writing and approving a blog post', who: ['Member', 'Officer with “Publish blog posts”'], ref: 'Layout › The chapter blog (built in milestone 4)',
       intro: 'Any member writes a post and submits it. A publisher approves it or sends it back with a note. Public posts reach the chapter website through the feed files.',
       lanes: [
         { label: 'A member writes one', steps: [
