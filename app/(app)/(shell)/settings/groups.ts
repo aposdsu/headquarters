@@ -9,6 +9,7 @@ import { isOn } from "@/server/features/check";
 import type { Database } from "@/server/db";
 import { listSubscribedCalendars } from "@/server/subscribed-calendars";
 import { getCalendarConnection } from "@/server/google/member-calendar";
+import { GOOGLE_ACCOUNTS } from "@/server/google/connect";
 import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { menuPageGroups } from "@/server/menu";
@@ -295,14 +296,14 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   if (can(access, "manage-hqs-google-connection")) {
-    const { sending, calendar } = await loadGoogleStatus(db);
+    const { sending, calendar, files } = await loadGoogleStatus(db);
     groups.push({
       slug: "google",
       section: "Chapter",
       label: "Google connection",
       href: "/settings/chapter/google",
       icon: "link-2",
-      ...googleSummary([sending, calendar]),
+      ...googleSummary([sending, calendar, files]),
     });
   }
   return groups;
@@ -327,26 +328,34 @@ async function calendarsSummary(
       };
 }
 
-// "Both accounts connected", or "Sending account disconnected" in danger. The
+// "All three accounts connected", or "Sending account disconnected" in danger. The
 // wording for the other cases is placeholder copy, not yet worded by the
 // designer.
 function googleSummary(accounts: AccountStatus[]): {
   summary: string;
   tone?: "danger";
 } {
-  const name = (a: AccountStatus) =>
-    a.account === "sending" ? "Sending account" : "Calendar account";
+  const name = (a: AccountStatus) => GOOGLE_ACCOUNTS[a.account].label;
   const broken = accounts.filter((a) => a.state === "broken");
   const never = accounts.filter((a) => a.state === "never");
   if (broken.length) {
     return {
-      summary: `${broken.map(name).join(" and ")} disconnected`,
+      summary: `${new Intl.ListFormat("en").format(broken.map(name))} disconnected`,
+      tone: "danger",
+    };
+  }
+  const wrong = accounts.find((a) => a.state === "wrong-account");
+  if (wrong) {
+    // Placeholder copy, not yet worded by the designer.
+    return {
+      summary: `${name(wrong)} connected as the wrong account`,
       tone: "danger",
     };
   }
   if (never.length === accounts.length) return { summary: "Not connected" };
   if (never.length) return { summary: `${name(never[0])} not connected` };
-  return { summary: "Both accounts connected" };
+  // Placeholder copy, not yet worded by the designer.
+  return { summary: "All three accounts connected" };
 }
 
 export async function featuresOn(

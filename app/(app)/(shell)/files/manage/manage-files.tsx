@@ -3,7 +3,7 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
-import { googleUrl } from "@/server/google/urls";
+import { pickerSetup } from "@/server/google/picker";
 import { positionAccountsOf } from "@/server/shared-files/check";
 import { folderBySlug } from "@/server/shared-files/folders";
 import { Page } from "../../../_shell/page-frame";
@@ -38,7 +38,6 @@ export async function ManageFiles({
   if (slug !== undefined && !folder) notFound();
   const parent = folder?.path.at(-2);
   const accounts = await positionAccountsOf(db, access.positionIds);
-  const clientId = process.env.GOOGLE_INTERNAL_CLIENT_ID;
   return (
     <Page
       title={folder?.name ?? "Manage shared files"}
@@ -52,17 +51,7 @@ export async function ManageFiles({
           <AddFileButton
             folderId={folder?.id ?? null}
             accounts={accounts}
-            picker={
-              clientId
-                ? {
-                    clientId,
-                    apiScript: googleUrl("https://apis.google.com/js/api.js"),
-                    signInScript: googleUrl(
-                      "https://accounts.google.com/gsi/client",
-                    ),
-                  }
-                : null
-            }
+            picker={pickerSetup()}
           />
         </>
       }
