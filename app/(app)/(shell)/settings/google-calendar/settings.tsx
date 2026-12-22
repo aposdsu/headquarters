@@ -18,7 +18,6 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { GoogleCalendar } from "@/server/google/member-calendar";
 import type { AddingSettings } from "@/server/google/member-copies";
-import { correctAddress } from "@/lib/navigation";
 import { cn, saved } from "@/lib/utils";
 import {
   addAll,
@@ -65,10 +64,10 @@ export function GoogleCalendarSettings({
   // "Connected." once, then the address loses its ?connected=1.
   const toasted = useRef(false);
   useEffect(() => {
-    if (cameBack !== "connected") return;
-    if (!toasted.current) toast.success("Connected.");
+    if (cameBack !== "connected" || toasted.current) return;
     toasted.current = true;
-    correctAddress(router, PAGE);
+    toast.success("Connected.");
+    router.replace(PAGE);
   }, [cameBack, router]);
 
   return (
