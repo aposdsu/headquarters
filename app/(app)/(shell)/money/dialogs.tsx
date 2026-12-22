@@ -77,6 +77,21 @@ export type EditablePayment = {
 
 type Result = ActionResult<unknown>;
 
+/**
+ * What an amount does to a member's dues task, from what's left to pay now and
+ * what would be left after; undefined when the task stays as it is.
+ */
+export function duesTaskNote(
+  firstName: string,
+  leftNow: number,
+  leftAfter: number,
+): string | undefined {
+  if (leftNow > 0 === leftAfter > 0) return undefined;
+  return leftAfter > 0
+    ? `This also opens ${firstName}'s dues task again.`
+    : `This also ticks off ${firstName}'s dues task.`;
+}
+
 const CHARGE_ERROR = "Choose what this payment is for.";
 
 const keyOf = (c: Pick<PayableCharge, "kind" | "id">) => `${c.kind}:${c.id}`;
@@ -199,6 +214,12 @@ export function PaymentDialog({
     : chosen
       ? chosen.amountCents - chosen.paidCents
       : 0;
+  const typed = readMoney(f.amount);
+  // An amount past the most it can be is refused, so it says nothing.
+  const taskNote =
+    who && payment?.hasDuesTask && typeof typed === "number" && typed <= most
+      ? duesTaskNote(who.firstName, payment.leftCents, most - typed)
+      : undefined;
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
 
   function close() {
@@ -250,7 +271,10 @@ export function PaymentDialog({
                 onClick: () =>
                   void removing(
                     () => removePayment({ paymentId: id }),
-                    "Removed.",
+                    (removed) =>
+                      removed.duesTask === "open"
+                        ? "Removed. Their dues task is open again."
+                        : "Removed.",
                   ),
               },
             },
@@ -403,6 +427,7 @@ export function PaymentDialog({
                       : undefined
             }
             error={errors.amount}
+            below={taskNote}
           >
             {(props) => (
               <MoneyInput
@@ -735,14 +760,14 @@ export function Confirm({
 }
 
 /** Runs a removal and says how it went; true when it was done. */
-async function removing(
-  run: () => Promise<Result>,
-  done: string,
+async function removing<T>(
+  run: () => Promise<ActionResult<T>>,
+  done: string | ((data: T) => string),
 ): Promise<boolean> {
   try {
     const result = await within15s(run());
     if (result.ok) {
-      toast.success(done);
+      toast.success(typeof done === "string" ? done : done(result.data));
       return true;
     }
     if (result.error === "invalid-input" && result.fieldErrors[""]) {
@@ -830,11 +855,10 @@ export function PaymentMenu({
           setBusy(false);
         }}
       >
-        {member.name} will owe{" "}
-        {money(payment.charge ? more : payment.amountCents)} more
-        {payment.charge && ` on ${payment.charge.name}`}
-        {reopens && ", and their dues task opens again"}. The audit log keeps a
-        record.
+        {payment.charge && more === 0
+          ? `${member.name} won't owe any more on ${payment.charge.name}, because they've paid more than they owe.`
+          : `${member.name} will owe ${money(payment.charge ? more : payment.amountCents)} more${payment.charge ? ` on ${payment.charge.name}` : ""}${reopens ? ", and their dues task opens again" : ""}.`}{" "}
+        The audit log keeps a record.
       </Confirm>
     </>
   );

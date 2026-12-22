@@ -302,7 +302,6 @@ const ROWS = [
     push: true,
     email: true,
     happenings: ["paid-more-than-owed"],
-    // Placeholder copy, not yet worded by the designer.
     about: "members who have paid more than they owe",
     feature: "dues",
     permission: "manage-dues-and-fees",

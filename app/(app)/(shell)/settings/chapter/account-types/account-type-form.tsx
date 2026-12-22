@@ -55,7 +55,11 @@ export function AccountTypeForm({
 
   const others = types.filter((t) => t.id !== editing?.id);
   const chosen = others.find((t) => t.id === buildsOnId);
-  const chain = chosen ? [chosen.name, ...builtOnChain(types, chosen.id)] : [];
+  const builtOn = chosen ? builtOnChain(types, chosen.id) : [];
+  // A choice that leads back to this type is a loop: it can't be saved, so it
+  // gives nothing.
+  const loops = editing !== null && builtOn.includes(editing.name);
+  const chain = chosen && !loops ? [chosen.name, ...builtOn] : [];
 
   function check(): Errors {
     const found: Errors = {};
