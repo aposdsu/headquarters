@@ -22,7 +22,7 @@ import {
 import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
-import { sendAgain } from "../invitations.ts";
+import { newInvitationToken, sendAgain } from "../invitations.ts";
 import {
   removeStoredFile,
   removeStoredFileAfterCommit,
@@ -417,10 +417,11 @@ export const changeMemberEmail = defineAction({
         ),
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
-    if (invited) {
+    if (pending) {
       await queueInvitationMoved(tx, {
         memberId: member.id,
         byMemberId: actor.memberId,
+        invitationId: pending.id,
         from: {
           email: target.recordEmail,
           bouncedAt: target.bouncedAt,
@@ -428,7 +429,17 @@ export const changeMemberEmail = defineAction({
         },
         newEmail: input.email,
       });
-      await sendAgain(tx, pending.id, actor.memberId);
+      // A link sent to the old address never works for the new one, even when
+      // no new invitation goes out.
+      if (invited) await sendAgain(tx, pending.id, actor.memberId);
+      else if (
+        target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
+      ) {
+        await tx
+          .update(invitations)
+          .set({ tokenHash: newInvitationToken().tokenHash })
+          .where(eq(invitations.id, pending.id));
+      }
     }
     return {
       id: member.id,

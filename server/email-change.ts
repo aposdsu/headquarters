@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, like, ne, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, like, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { maskEmail } from "../lib/sign-in.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -9,12 +9,14 @@ import type { Database } from "./db/index.ts";
 import {
   accounts,
   members,
+  emailSends,
   outbox,
   signInMethods,
   verifications,
 } from "./db/schema.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./email/send.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
+import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "./invitations.ts";
 import { queueSideEffect, type Handler } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import {
@@ -220,11 +222,12 @@ const expiryFrom = (sentAt: Date) =>
 
 /**
  * Sends the link again with a new token and a fresh 7 days, so the earlier
- * link stops working.
+ * link stops working. `byMemberId` is who the change belongs to from now on.
  */
 export async function resendEmailChange(
   tx: Database,
   memberId: string,
+  byMemberId: string,
 ): Promise<PendingEmailChange | null> {
   const pending = await getPendingEmailChange(tx, memberId);
   if (!pending) return null;
@@ -236,7 +239,7 @@ export async function resendEmailChange(
       value: JSON.stringify({
         email: pending.email,
         tokenHash: hash(token),
-        requestedByMemberId: pending.requestedByMemberId,
+        requestedByMemberId: byMemberId,
         sentAt: sentAt.toISOString(),
       }),
       expiresAt: expiryFrom(sentAt),
@@ -254,7 +257,12 @@ export async function resendEmailChange(
       url: confirmLink(token),
     },
   });
-  return { ...pending, sentAt, expiresAt: expiryFrom(sentAt) };
+  return {
+    ...pending,
+    requestedByMemberId: byMemberId,
+    sentAt,
+    expiresAt: expiryFrom(sentAt),
+  };
 }
 
 /** Drops the member's waiting change; true when there was one. */
@@ -438,6 +446,50 @@ export function sendNoticeEmail(send = sendEmails): Handler {
 }
 
 /**
+ * Whether an invitation reached this address: one was sent to it, or none is
+ * still waiting in the outbox.
+ */
+async function invitationWentTo(
+  db: Database,
+  invitationId: string,
+  address: string,
+) {
+  const [sent] = await db
+    .select({ id: emailSends.id })
+    .from(emailSends)
+    .where(
+      and(
+        eq(emailSends.kind, INVITE_EMAIL_KIND),
+        eq(emailSends.address, address.toLowerCase()),
+        isNotNull(emailSends.sentAt),
+      ),
+    )
+    .limit(1);
+  if (sent) return true;
+  const [waiting] = await db
+    .select({ id: outbox.id })
+    .from(outbox)
+    .where(
+      and(
+        isNull(outbox.doneAt),
+        or(
+          and(
+            eq(outbox.kind, INVITE_EMAIL_KIND),
+            sql`${outbox.payload}->>'invitationId' = ${invitationId}`,
+          ),
+          // An import's invitations go out many to one row.
+          and(
+            eq(outbox.kind, INVITE_BATCH_KIND),
+            sql`${outbox.payload}->'invitations' @> ${JSON.stringify([{ invitationId }])}::jsonb`,
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  return !waiting;
+}
+
+/**
  * Queues the email telling an address that the invitation sent to it now goes
  * to another. Nobody is told when it hadn't gone out yet, bounced, or is going
  * to the same address again.
@@ -447,6 +499,7 @@ export async function queueInvitationMoved(
   move: {
     memberId: string;
     byMemberId: string;
+    invitationId: string;
     from: { email: string | null; bouncedAt: Date | null; sentAt: Date };
     newEmail: string;
   },
@@ -456,7 +509,8 @@ export async function queueInvitationMoved(
     !from.email ||
     from.bouncedAt ||
     from.sentAt > now() ||
-    from.email.toLowerCase() === newEmail.toLowerCase()
+    from.email.toLowerCase() === newEmail.toLowerCase() ||
+    !(await invitationWentTo(tx, move.invitationId, from.email))
   ) {
     return;
   }

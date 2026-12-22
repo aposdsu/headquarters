@@ -191,6 +191,7 @@ export const changeInvitationEmail = defineAction({
     await queueInvitationMoved(tx, {
       memberId: row.id,
       byMemberId: actor.memberId,
+      invitationId: row.invitationId,
       from: row,
       newEmail: input.email,
     });

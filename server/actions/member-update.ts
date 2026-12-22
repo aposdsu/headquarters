@@ -83,6 +83,7 @@ async function invite(
         await queueInvitationMoved(tx, {
           memberId: w.memberId,
           byMemberId: actorId,
+          invitationId,
           from: { ...w.oldEmail, sentAt: before.sentAt },
           newEmail: w.columns.email!,
         });

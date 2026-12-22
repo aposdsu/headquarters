@@ -16,6 +16,7 @@ import {
   newEmailInput,
   cancelEmailChange as dropChange,
   findEmailChangeByToken,
+  getPendingEmailChange,
   hasGoogleSignIn,
   matchRecordToSignIn,
   queueChangedEmail,
@@ -177,7 +178,28 @@ async function officerSwitchOn(tx: Database, actor: string, memberId: string) {
   }
 }
 
-/** Sends the waiting change's link again; the one sent before stops working. */
+/**
+ * Whether an officer's change is still theirs to make when its link is sent
+ * again or opened: they're a member who may change sign-in emails, and the member isn't someone
+ * who can change permissions.
+ */
+async function stillTheirs(tx: Database, officerId: string, memberId: string) {
+  const [officer] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, officerId), isNull(members.removedAt)));
+  return (
+    officer !== undefined &&
+    can(await loadAccess(tx, officerId), "force-a-password-reset") &&
+    !(await givesPermissions(tx, memberId))
+  );
+}
+
+/**
+ * Sends the waiting change's link again; the one sent before stops working. An
+ * officer who sends one an officer asked for takes it on as theirs. One the
+ * member asked for stays the member's.
+ */
 export const resendEmailChange = defineAction({
   name: "account.resend-email-change",
   input: waitingInput,
@@ -186,7 +208,17 @@ export const resendEmailChange = defineAction({
   run: async ({ tx, actor, input }) => {
     await officerSwitchOn(tx, actor.memberId, input.memberId);
     const member = await memberWithAccount(tx, input.memberId);
-    const pending = await sendAgain(tx, input.memberId);
+    const waiting = await getPendingEmailChange(tx, input.memberId);
+    if (!waiting) throw new NotFound("That change");
+    const own = waiting.requestedByMemberId === input.memberId;
+    const by =
+      own || actor.memberId === input.memberId
+        ? waiting.requestedByMemberId
+        : actor.memberId;
+    if (!own && !(await stillTheirs(tx, by, input.memberId))) {
+      throw new NotFound("That change");
+    }
+    const pending = await sendAgain(tx, input.memberId, by);
     if (!pending) throw new NotFound("That change");
     return { id: member.id, name: memberName(member), email: pending.email };
   },
@@ -222,29 +254,12 @@ export const cancelEmailChange = defineAction({
 });
 
 /**
- * Whether an officer's change is still theirs to make when its link is opened:
- * they're a member who may change sign-in emails, and the member isn't someone
- * who can change permissions.
- */
-async function stillTheirs(tx: Database, officerId: string, memberId: string) {
-  const [officer] = await tx
-    .select({ id: members.id })
-    .from(members)
-    .where(and(eq(members.id, officerId), isNull(members.removedAt)));
-  return (
-    officer !== undefined &&
-    can(await loadAccess(tx, officerId), "force-a-password-reset") &&
-    !(await givesPermissions(tx, memberId))
-  );
-}
-
-/**
  * Opening the link: the new address becomes the member's sign-in and contact
  * email, and HQ tells the old one. A connected Google account must use the
  * sign-in email, so Google sign-in is disconnected. A member left without a
  * password then gets a one-time token for Better Auth's set-a-new-password
- * page, so they can still sign in. Links to set a password sent before stop
- * working, and every session ends but that of the browser that opened it.
+ * page, so they can still sign in. Links to set a password sent before and
+ * sign-ins waiting for a code stop working, and every session ends but that of the browser that opened it.
  */
 const confirm = defineAction({
   name: "account.confirm-email-change",
@@ -301,8 +316,11 @@ const confirm = defineAction({
       .delete(verifications)
       .where(
         and(
-          like(verifications.identifier, "reset-password:%"),
           eq(verifications.value, member.accountId),
+          or(
+            like(verifications.identifier, "reset-password:%"),
+            like(verifications.identifier, "2fa-%"),
+          ),
         ),
       );
     await tx
