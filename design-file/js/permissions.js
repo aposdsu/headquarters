@@ -222,11 +222,11 @@
     st = st || {};
     var d = isD(ctx), next = st.term === 'next', term = next ? NEXT : st.term === 'past' ? 'Fall 2026' : TERM, sz = d ? 24 : 32;
     var termSel = U.selectBtn({ value: term, aria: 'Term', act: rs('groups-assign', 'termOpen', !st.termOpen), open: !!st.termOpen, options: [TERM, NEXT], cur: term, pick: 'rsm:groups-assign:termOpen=false|open=|term=' });
-    var termField = '<div class="field pm-asg-term"><div class="f-label"><span>Term</span></div>' + (next ? '<div class="f-hint">Next term’s holders made here start the usual transition tasks.</div>' : '') + termSel + '</div>';
+    var termField = '<div class="field pm-asg-term"><div class="f-label"><span>Term</span></div>' + (next ? '<div class="f-hint">Next term’s holders made here start the usual hand-over tasks.</div>' : '') + termSel + '</div>';
     var holderRow = function (id) { var m = M(id); return U.chosen({ lead: U.av(m, sz), name: U.name(m), meta: m.type === 'Active' ? 'Active' : m.type }); };
     var picker = function (g, p) {
       var key = g.id + ':' + p[0], open = st.open === key;
-      var who = next ? (p[2] ? p[1] : []) : p[1];
+      var who = next ? (p[2] ? ['gl', 'en'] : []) : p[1]; // next term's, as the position's own page has them
       if (st.off && key === 'exec:Treasurer') who = who.filter(function (id) { return id !== 'mc'; }); // st.off: Maya Chen taken off Treasurer, not saved yet
       var chosen = who.map(holderRow).join('');
       var pickRow = function (id) { var m = M(id), meta = m.cls + ' · ' + m.type; return '<div class="pick-row" role="option" data-act="rsm:groups-assign:open=">' + U.av(m, sz) + '<div style="min-width:0">' + (d ? '<span class="nm">' + esc(U.name(m)) + '</span> <span class="t-small muted">' + esc(meta) + '</span>' : '<div class="nm">' + esc(U.name(m)) + '</div><div class="t-small muted">' + esc(meta) + '</div>') + '</div></div>'; };

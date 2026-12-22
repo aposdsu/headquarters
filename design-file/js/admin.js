@@ -293,11 +293,13 @@
   var TS_ROLES = [['r0', 'Executive board', 'Group: Executive Board'], ['r1', 'Event organiser', 'Group: Executive Board'], ['r2', 'Event organiser', 'Position: Service Chair'], ['r3', 'Event organiser', 'Given to Alex Kim', 'Roles given to one person start unticked.'], ['r4', 'Treasurer money', 'Position: Treasurer'], ['r5', 'Chair', 'Position: Service Chair'], ['r6', 'Chair', 'Position: Fellowship Chair']];
   var TS_REQS = [['q0', 'Service', 'Hours · Potential New Member 10h · Active 15h'], ['q1', 'Fellowship', 'Count · Potential New Member 4 · Active 6'], ['q2', 'Leadership', 'Count · Active 2'], ['q3', 'Chapter meetings', 'Percentage of events · Potential New Member 75% · Active 75%'], ['q4', 'Interviews', 'Counter only']];
   var TS_START = ['p5', 'p14', 'r3']; // unticked to start
+  // st.unnamed: nobody is named for Treasurer yet, so last term's two are listed (t0, t1)
   // st.off: what's unticked, as "p5,p14" ; st.reviewed ; st.ro: parts that are read only, "positions,roles,requirements" ; st.err: conflict | started ; st.wait ; st.loading ; st.saving ; st.nostatus
   // st.done: reviewed | unreviewed | current | late (the term has started: a record)
   S.chStart = function (ctx, st) {
     st = st || {};
-    var done = st.done, ro = String(st.ro || '').split(','), off = st.off != null ? String(st.off).split(',').filter(Boolean) : TS_START;
+    var POS = !st.unnamed ? TS_POS : TS_POS.reduce(function (l, p) { return l.concat(p[0] ? [p] : [['t0', p[1], p[2], 'Maya Chen'], ['t1', p[1], p[2], 'Ethan Nguyen']]); }, []);
+    var done = st.done, ro = st.err === 'started' ? ['positions', 'roles', 'requirements'] : String(st.ro || '').split(','), off = st.off != null ? String(st.off).split(',').filter(Boolean) : TS_START;
     var who = function (x) { return x.length === 2 ? U.name(D.member(x)) : x; };
     var sm = isD(ctx) ? 'sm' : 'md';
     var note = function (t) { return '<p class="ts-note t-small muted">' + t + '</p>'; };
@@ -310,35 +312,35 @@
       return '<label class="row ts-row" data-act="rs:ch-start:off:' + to.join(',') + '"><span class="cb' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(title + ', ' + meta) + '">' + (on ? I('check', 16) : '') + '</span><div class="row-main"><div class="row-title">' + esc(title) + '</div><div class="row-meta">' + esc(meta) + '</div></div></label>';
     };
     var lead = done ? { reviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM, with the choices Priya Raman saved on Mar 15.', unreviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM.', current: 'It started when Priya Raman made it the current term, on Fri, May 21 at 10:02 AM.', late: 'It started when Priya Raman created it, on Wed, Aug 25 at 9:30 AM.' }[done]
-      : 'HQ carries these over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing changes until then.' + (st.reviewed ? ' Priya Raman reviewed this on Mar 15 at 4:12 PM.' : '');
+      : st.err === 'started' ? '' : 'HQ carries these over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing changes until then.' + (st.reviewed ? ' Priya Raman reviewed this on Mar 15 at 4:12 PM.' : '');
     var title = st.wait ? 'What carries over to Spring 2028' : done ? 'What carried over to Fall 2027' : 'What carries over to Fall 2027';
     if (st.wait) return frame(ctx, CH, 'terms', title, U.box({ body: U.empty({ icon: 'calendar-range', title: 'Fall 2027 starts first', text: 'What carries over to Spring 2028 shows here once Fall 2027 has started, on Aug 24.' }) }), { back: 'Terms' });
     var gap = '<div style="height:24px"></div>', smallBtn = function (t, act) { return { extra: '<div style="margin-top:8px">' + U.btn(t, { size: sm, act: act }) + '</div>' }; };
     if (st.loading) return frame(ctx, CH, 'terms', title, ['Positions', 'Roles given', 'Requirements', 'Statuses'].map(function (t) { return U.box({ title: t, body: U.skelRows(3) }); }).join(gap), { back: 'Terms', lead: lead });
     var allow = { positions: 'manage groups and positions', roles: 'change permissions', requirements: 'set requirements' };
-    var intro = function (part, t) { return done ? '' : note(ro.indexOf(part) >= 0 ? 'People who can ' + allow[part] + ' choose these.' : t); };
+    var intro = function (part, t) { return done || st.err === 'started' ? '' : note(ro.indexOf(part) >= 0 ? 'People who can ' + allow[part] + ' choose these.' : t); };
     // Rows under group headings; in the record, what was left out comes last under its own heading.
     var kept = function (k) { return !done || !k || off.indexOf(k) < 0; }, head2 = function (t) { return '<div class="pick-h">' + esc(t) + '</div>'; };
     var posRow = function (p) { return p[0] ? item('positions', p[0], p[2], who(p[3]) + (p[4] ? ' · ' + p[4] : '')) : line('user-check', '', p[2], p[3]); };
-    var g0 = '', posRows = TS_POS.filter(function (p) { return kept(p[0]); }).map(function (p) { var h = p[1] !== g0 ? head2(p[1]) : ''; g0 = p[1]; return h + posRow(p); }).join('');
+    var g0 = '', posRows = POS.filter(function (p) { return kept(p[0]); }).map(function (p) { var h = p[1] !== g0 ? head2(p[1]) : ''; g0 = p[1]; return h + posRow(p); }).join('');
     var cut = function (list, fn) { var l = done ? list.filter(function (x) { return !kept(x[0]); }) : []; return l.length ? head2('Left out') + l.map(fn).join('') : ''; };
     var roleRow = function (r) { return item('roles', r[0], r[1], r[2] + (r[3] && !done ? '. ' + r[3] : '')); }, reqRow = function (q) { return item('requirements', q[0], q[1], q[2]); };
-    var n = TS_POS.filter(function (p) { return p[0]; }), nOn = n.filter(function (p) { return off.indexOf(p[0]) < 0; }).length;
-    var noExec = !done && !n.some(function (p) { return p[1] === 'Executive Board' && off.indexOf(p[0]) < 0; });
+    var n = POS.filter(function (p) { return p[0]; }), nOn = n.filter(function (p) { return off.indexOf(p[0]) < 0; }).length;
+    var noExec = !done && !POS.some(function (p) { return p[1] === 'Executive Board' && (!p[0] || off.indexOf(p[0]) < 0); });
     var pad = function (h) { return '<div class="ts-pad">' + h + '</div>'; };
     var pos = U.box({ title: 'Positions', aside: '<span class="tnum">' + nOn + ' of ' + n.length + (done ? ' carried on' : ' carry on') + '</span>', body: intro('positions', 'Untick anyone who’s leaving. To put someone new in, name them in <a href="#" data-act="rsm:groups-assign:term=next">Assign positions</a>, and they replace whoever is here.') +
       (noExec ? pad(U.flash('attention', 'Nobody on the executive board carries on, so Fall 2027 starts with no officers.')) : '') + posRows + cut(n, posRow) + '<p class="ts-end t-small muted">Nobody ' + (done ? 'held' : 'holds') + ' Mentorship Lead, Sponsorship Lead or Publicity, so they ' + (done ? 'started' : 'start') + ' empty.</p>' });
     var roles = U.box({ title: 'Roles given', body: intro('roles', 'What each position, group and person can do beyond every member.') + TS_ROLES.filter(function (r) { return kept(r[0]); }).map(roleRow).join('') + cut(TS_ROLES, roleRow) });
     var reqs = U.box({ title: 'Requirements', body: intro('requirements', 'Their required amounts come with them. Adjustments for one member don’t.') + TS_REQS.filter(function (r) { return kept(r[0]); }).map(reqRow).join('') + cut(TS_REQS, reqRow) });
     var counts = { active: 51, alumni: st.nostatus ? 530 : 532 };
-    var stat = U.box({ title: 'Statuses', aside: '<span class="tnum">615 members</span>', body: (done ? '' : note('Everyone keeps the status they have when Spring 2027 ends. Nobody graduates by themselves.')) +
-      (st.nostatus ? pad(U.flash('attention', '2 members have no status, so they ' + (done ? 'started' : 'start') + ' Fall 2027 without one.')) + ['Sam Rivera', 'Rosa Alvarez'].map(function (x) { return U.row({ title: x, meta: 'No status', right: U.btn('Set status', { size: sm, go: 'profile', aria: 'Set status for ' + x }) }); }).join('') : '') +
+    var stat = U.box({ title: 'Statuses', aside: '<span class="tnum">615 members</span>', body: (done ? '' : note('Everyone keeps the status they have when Spring 2027 ends. Starting a term doesn’t graduate anyone.')) +
+      (st.nostatus ? pad(U.flash('attention', '2 members have no status, so they ' + (done ? 'started' : 'start') + ' Fall 2027 without one.')) + ['Nina Shah', 'Omar Haddad'].map(function (x) { return U.row({ title: x, meta: 'No status', right: U.btn('Set status', { size: sm, go: 'profile', aria: 'Set status for ' + x }) }); }).join('') : '') +
       TYPES0.map(function (t) { return '<div class="row ts-count"><span>' + esc(t[0]) + '</span><span class="tnum">' + (counts[t[5]] || t[4]) + '</span></div>'; }).join('') + '<p class="ts-end t-small muted">Marcus Brown ' + (done ? 'was already set to Alumni for Fall 2027, and stayed so.' : 'is already set to Alumni for Fall 2027, and stays so.') + '</p>' });
-    var todo = done ? U.box({ title: 'Left to do', body: [['graduation-cap', 'Graduate members', '18 Potential New Members', 'roster'], ['users', 'Assign positions', '3 have nobody', 'groups-assign'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'money']].map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, go: r[3] }); }).join('') }) + gap : '';
+    var todo = done ? U.box({ title: 'Left to do', body: [['graduation-cap', 'Graduate members', '18 Potential New Members', 'roster'], ['users', 'Assign positions', '5 have nobody', 'groups-assign'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'money']].map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, go: r[3] }); }).join('') }) + gap : '';
     var flash = done === 'unreviewed' ? U.flash('attention', 'Nobody reviewed this, so last term’s officers carried on.', 'Someone who should have left may still have a position.', smallBtn('Assign positions', 'rsm:groups-assign:term=')) :
       st.err === 'conflict' ? U.flash('danger', 'Priya Raman saved this at 4:12 PM, after you opened it. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|off=|reviewed=true')) :
       st.err === 'started' ? U.flash('danger', 'Fall 2027 has started, so this can’t change anymore.', null, smallBtn('See what carried over', 'rsm:ch-start:err=|done=reviewed')) : null;
-    var b = done ? {} : saveBtns(ctx, 'Save choices', 'Saving…', !!st.saving, 'ch-terms', 'rst:ch-terms:reviewed:true|Saved. Fall 2027 starts with these on Aug 24.');
+    var b = done || st.err === 'started' ? {} : saveBtns(ctx, 'Save choices', 'Saving…', !!st.saving, 'ch-terms', 'rst:ch-terms:reviewed:true|Saved. Fall 2027 starts with these on Aug 24.');
     var after = done ? '' : '<p class="t-small muted" style="margin-top:16px">Dues, fees, budgets, tasks and credit don’t carry over. What someone still owes stays on their account.</p>';
     return frame(ctx, CH, 'terms', title, todo + pos + gap + roles + gap + reqs + gap + stat + after, { back: 'Terms', lead: lead, flash: flash, bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
@@ -357,7 +359,7 @@
     var tb = function (t, act) { return { extra: '<div style="margin-top:8px">' + U.btn(t, { size: isD(ctx) ? 'sm' : 'md', act: act }) + '</div>' }; };
     if (st.near) flash = U.flash('attention', 'Fall 2027 starts on Tue, Aug 24, and nobody has reviewed what carries over.', null, tb('Review it', 'rs:ch-start:err:'));
     if (st.last) flash = U.flash('attention', st.last === 'ended' ? 'Spring 2027 ended on Fri, May 14, and there’s no term after it. Only admins have their permissions.' : 'Spring 2027 ends on Fri, May 14, and there’s no term after it. Only admins have their permissions until the next one starts.', null, tb('New term', 'rs:ch-term:mode:new'));
-    return frame(ctx, CH, 'terms', 'Terms', body, { flash: flash, toast: st.toast, only: st.only });
+    return frame(ctx, CH, 'terms', 'Terms', body, { flash: flash, toast: st.toast && !/^</.test(st.toast) ? U.toast(st.toast) : st.toast, only: st.only });
   };
 
   // A term. st.mode: new | edit ; st.err: dates | overlap | name ; st.overlay: current | lastday | delete | refuse ; st.datesOnly ; st.cur (this is the current term) ; st.notcur (Spring 2027 while no term is current)
