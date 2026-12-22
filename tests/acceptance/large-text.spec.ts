@@ -1527,3 +1527,88 @@ test("Confirm tapping the right-hand end of the word Push on a phone at 200% cha
     await large.close();
   }
 });
+
+/** The words are all there to see, inside the field that holds them. */
+async function expectWholeInField(
+  field: Locator,
+  words: Locator,
+  what: string,
+) {
+  expect.soft(await cutShort(words), `${what}: cut off`).toEqual([]);
+  expect
+    .soft(
+      inside((await seen(words, "text"))!, await boxOf(field)),
+      `${what}: inside its field`,
+    )
+    .toBe(true);
+}
+
+test("Confirm a chosen reminder and a chosen organiser's long name are shown whole inside their fields on a phone at 200%, wrapping onto more lines, and the reminder's field is 36px with one line at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  // Whoever writes a new event starts as its organiser.
+  const lastName = `Montgomery-Fitzgerald-Worthington${tag()}`;
+  const member = await makeMember({
+    firstName: "Bartholomew-Alexander",
+    lastName,
+    signIn: true,
+  });
+  await grantOnly(member.id, "suggest-events");
+  const name = `Bartholomew-Alexander ${lastName}`;
+  const reminder = "6 PM the evening before";
+
+  const fields = (on: Page) => {
+    const chosen = on.getByRole("combobox", { name: "Reminder", exact: true });
+    const organiser = on.getByRole("combobox", {
+      name: "Organiser",
+      exact: true,
+    });
+    return {
+      reminder: chosen,
+      reminderWords: chosen.getByText(reminder, { exact: true }),
+      organiser,
+      organiserWords: organiser.getByText(name, { exact: true }),
+    };
+  };
+
+  await signIn(context, member.email);
+  await page.setViewportSize(PHONE.viewport);
+  await page.goto("/events/new");
+  const normal = fields(page);
+  await expect(normal.reminderWords).toBeVisible();
+  await expect(normal.organiserWords).toBeVisible();
+  const box = await boxOf(normal.reminder);
+  expect
+    .soft(box.bottom - box.top, "the reminder's field at normal size")
+    .toBeCloseTo(36, 0);
+  expect.soft(await lineCount(normal.reminderWords), "its lines").toBe(1);
+  await expectWholeInField(normal.reminder, normal.reminderWords, "reminder");
+  await expectWholeInField(normal.organiser, normal.organiserWords, "name");
+
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await on.goto("/events/new");
+    await enlarge(on, "browser");
+    const at = fields(on);
+    for (const [what, field, words] of [
+      ["reminder", at.reminder, at.reminderWords],
+      ["organiser", at.organiser, at.organiserWords],
+    ] as const) {
+      await expect(words).toBeVisible();
+      await field.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await shot(on, testInfo, `large-chosen-${what}`);
+      await expectWholeInField(field, words, `large ${what}`);
+      // Too long for one line here, so one line would mean it's cut.
+      expect
+        .soft(await lineCount(words), `large ${what}: lines`)
+        .toBeGreaterThan(1);
+    }
+    expect.soft(await sidewaysScroll(on), "sideways").toBeLessThanOrEqual(0);
+  } finally {
+    await large.close();
+  }
+});
