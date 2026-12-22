@@ -3,9 +3,9 @@
 // actions and queries keep are in shared-files-stars.test.ts.
 //
 // What these tests expect on the screen beyond what shared-files-helpers.ts says:
-// for someone with "manage shared files" a star button opens a menu (a sheet on
-// phones) of menu items "Star for you" and "Star for everyone", "Unstar for ..."
-// for what's on.
+// for someone with "manage shared files" a star button opens a menu (a dropdown
+// at every width) of menu items "Star for you" and "Star for everyone", "Unstar
+// for ..." for what's on.
 import type { Locator } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
@@ -21,6 +21,7 @@ import {
   menuClosed,
   otherBrowser,
   ownStars,
+  pressStar,
   searchFor,
   seedFile,
   seedFolder,
@@ -228,3 +229,51 @@ test("Confirm closing the preview of a file that is in both the Starred box and 
     await expect(linkIn(box)).toBeFocused();
   }
 });
+
+for (const view of ["list", "icons"] as const)
+  for (const who of ["a member", "an officer"] as const)
+    test(`Confirm taking off ${who}'s star inside the Starred box, in ${view} view, moves focus to the star that takes its place, or to the box's last one`, async ({
+      context,
+      page,
+    }) => {
+      const t = tag();
+      const adder = await makeMember({ lastName: `Adder${t}` });
+      const reader =
+        who === "an officer"
+          ? await makeOfficer(`Officer${t}`)
+          : await makeMember({ lastName: `Reader${t}`, signIn: true });
+      // An officer's star opens a menu; a member's is pressed straight off.
+      const item = who === "an officer" ? "Unstar for you" : undefined;
+      const files = [];
+      for (const word of ["Alpha", "Bravo", "Charlie"]) {
+        const file = await seedFile({
+          name: `${word} ${t}`,
+          addedBy: adder.id,
+        });
+        await seedStar(reader.id, { fileId: file.id });
+        files.push(file);
+      }
+      const [alpha, bravo, charlie] = files as [
+        (typeof files)[0],
+        (typeof files)[0],
+        (typeof files)[0],
+      ];
+      await signIn(context, reader.email);
+      await page.goto("/files");
+      if (view === "icons") await showView(page, "icons");
+      const box = starredBox(page);
+      const inBox = (name: string) =>
+        starButton(boxEntry(box, name, view), name);
+      await expect(boxEntry(box, t, view)).toHaveCount(3);
+
+      // One from the middle: the next one moves into its place.
+      await pressStar(inBox(bravo.name), item);
+      await expect(boxEntry(box, t, view)).toHaveCount(2);
+      await expect(inBox(charlie.name)).toBeFocused();
+
+      // The last one: what is now last.
+      await pressStar(inBox(charlie.name), item);
+      await expect(boxEntry(box, t, view)).toHaveCount(1);
+      await expect(inBox(alpha.name)).toBeFocused();
+      await expect.poll(() => ownStars(reader.id)).toEqual([alpha.id]);
+    });

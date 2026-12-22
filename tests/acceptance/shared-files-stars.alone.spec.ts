@@ -6,6 +6,7 @@ import { checkAccessibility, expect, test } from "../support/test";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import {
   MAIN,
+  aheadOfTheRest,
   boxEntry,
   checkAtTop,
   clearStarsForEveryone,
@@ -18,6 +19,7 @@ import {
   notificationCount,
   otherBrowser,
   ownStars,
+  pressStar,
   searchFor,
   seedFile,
   seedFolder,
@@ -357,4 +359,160 @@ test("Confirm Manage shared files has no Starred box or personal stars, keeps th
   await expect.poll(() => starredForEveryoneBy(file.id)).toBeNull();
   // The officer's own star was never touched.
   expect(await ownStars(officer.id)).toEqual([file.id]);
+});
+
+// ---- where focus goes when a star leaves the Starred box ---------------------
+
+for (const view of ["list", "icons"] as const)
+  for (const who of ["a member", "an officer"] as const)
+    test(`Confirm taking off the only star in the box, as ${who} in ${view} view, moves focus to the file's star in the main box, or to the main box's heading when it isn't listed there`, async ({
+      context,
+      page,
+    }) => {
+      const t = tag();
+      const adder = await makeMember({ lastName: `Adder${t}` });
+      const reader =
+        who === "an officer"
+          ? await makeOfficer(`Officer${t}`)
+          : await makeMember({ lastName: `Reader${t}`, signIn: true });
+      const item = who === "an officer" ? "Unstar for you" : undefined;
+      const listed = await seedFile({
+        name: `Handbook ${t}`,
+        addedBy: adder.id,
+        addedAt: aheadOfTheRest(),
+      });
+      await seedStar(reader.id, { fileId: listed.id });
+      await signIn(context, reader.email);
+      await page.goto("/files");
+      if (view === "icons") await showView(page, "icons");
+
+      await pressStar(
+        starButton(boxEntry(starredBox(page), listed.name, view), listed.name),
+        item,
+      );
+      await expect(starredBox(page)).toHaveCount(0);
+      await expect(
+        starButton(boxEntry(mainBox(page), listed.name, view), listed.name),
+      ).toBeFocused();
+
+      // A file in a folder is in the box but not in the top level's list.
+      const folder = await seedFolder({
+        name: `Rush week ${t}`,
+        createdBy: adder.id,
+      });
+      const inside = await seedFile({
+        name: `Agenda ${t}`,
+        addedBy: adder.id,
+        folderId: folder.id,
+      });
+      await seedStar(reader.id, { fileId: inside.id });
+      await toTop(page);
+      await page.reload();
+      await pressStar(
+        starButton(boxEntry(starredBox(page), inside.name, view), inside.name),
+        item,
+      );
+      await expect(starredBox(page)).toHaveCount(0);
+      await expect(
+        mainBox(page).getByRole("heading", { name: /^Files/ }),
+      ).toBeFocused();
+    });
+
+test("Confirm taking off the box's last star, when the one before it is a star for everyone the member can't press, moves focus to that star", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Raman${t}`);
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  const forAll = await seedFile({ name: `Budget ${t}`, addedBy: officer.id });
+  const own = await seedFile({ name: `Agenda ${t}`, addedBy: officer.id });
+  await seedStarForEveryone(officer.id, { fileId: forAll.id });
+  await seedStar(reader.id, { fileId: own.id });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+
+  await pressStar(starButton(boxEntry(starredBox(page), own.name), own.name));
+  await expect(boxEntry(starredBox(page), t)).toHaveCount(1);
+  await expect(
+    boxEntry(starredBox(page), forAll.name).getByRole("img", {
+      name: `Starred for everyone by Pat Raman${t}`,
+    }),
+  ).toBeFocused();
+});
+
+test("Confirm Unstar for everyone inside the box keeps focus on the same file's star when the officer's own star moves it further down, and otherwise moves focus to the star that takes its place", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Officer${t}`);
+  const both = await seedFile({ name: `Alpha ${t}`, addedBy: officer.id });
+  const forAll = await seedFile({ name: `Bravo ${t}`, addedBy: officer.id });
+  const own = await seedFile({ name: `Charlie ${t}`, addedBy: officer.id });
+  await seedStarForEveryone(officer.id, { fileId: both.id });
+  await seedStarForEveryone(officer.id, { fileId: forAll.id });
+  await seedStar(officer.id, { fileId: both.id });
+  await seedStar(officer.id, { fileId: own.id });
+  await signIn(context, officer.email);
+  await page.goto("/files");
+  await showView(page, "icons");
+  const box = starredBox(page);
+  const inBox = (name: string) =>
+    starButton(boxEntry(box, name, "icons"), name);
+  const order = async () =>
+    (await boxEntry(box, t, "icons").allInnerTexts()).map((text) =>
+      [both, forAll, own].findIndex(({ name }) => text.includes(name)),
+    );
+  await expect.poll(order).toEqual([0, 1, 2]);
+
+  // Now only the officer's own, so it goes after what's starred for everyone.
+  await pressStar(inBox(both.name), "Unstar for everyone");
+  await expect.poll(order).toEqual([1, 0, 2]);
+  await expect(inBox(both.name)).toBeFocused();
+
+  // Starred by nobody else, so it leaves the box and the next one moves up.
+  await pressStar(inBox(forAll.name), "Unstar for everyone");
+  await expect.poll(order).toEqual([0, 2]);
+  await expect(inBox(both.name)).toBeFocused();
+});
+
+test("Confirm a member's own star is kept while the file is starred for everyone, shows as a plain star meanwhile, and can be taken off once that star is removed", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Raman${t}`);
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  const file = await seedFile({
+    name: `Handbook ${t}`,
+    addedBy: officer.id,
+    addedAt: aheadOfTheRest(),
+  });
+  await seedStar(reader.id, { fileId: file.id });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+  const row = () => boxEntry(mainBox(page), file.name);
+  const star = () => starButton(row(), file.name);
+  await expect(star()).toHaveAttribute("aria-pressed", "true");
+
+  await seedStarForEveryone(officer.id, { fileId: file.id });
+  await toTop(page);
+  await page.reload();
+  await expect(
+    row().getByRole("img", {
+      name: `Starred for everyone by Pat Raman${t}`,
+    }),
+  ).toBeVisible();
+  await expect(star()).toHaveCount(0);
+  expect(await ownStars(reader.id)).toEqual([file.id]);
+
+  await clearStarsForEveryone();
+  await toTop(page);
+  await page.reload();
+  await expect(star()).toHaveAttribute("aria-pressed", "true");
+  await click(star());
+  await expect(star()).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => ownStars(reader.id)).toEqual([]);
+  await expect(starredBox(page)).toHaveCount(0);
 });
