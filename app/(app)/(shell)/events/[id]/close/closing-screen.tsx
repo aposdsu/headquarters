@@ -684,7 +684,7 @@ function Attendance({
                     size={32}
                     photoUrl={row.photoUrl}
                   />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 wrap-anywhere">
                     <span className="block font-semibold">{row.name}</span>
                     <span className={cn("block text-fg-muted", TYPE.small)}>
                       {row.happened}
@@ -709,14 +709,14 @@ function Attendance({
                   key={row.memberId}
                   className="border-t border-border-muted align-middle"
                 >
-                  <td className="px-4 py-2 wrap-anywhere">
+                  <td className="px-4 py-2">
                     <div className="flex items-start gap-3">
                       <MemberAvatar
                         initials={row.initials}
                         size={32}
                         photoUrl={row.photoUrl}
                       />
-                      <div className="min-w-0">
+                      <div className="min-w-28 wrap-anywhere">
                         <span className="block font-semibold">{row.name}</span>
                         {lines(row)}
                       </div>
@@ -724,15 +724,19 @@ function Attendance({
                   </td>
                   <td className="px-4 py-2 text-fg-muted">
                     <span className="flex items-center gap-2">
-                      {row.happened}
+                      <span className="min-w-24 wrap-anywhere">
+                        {row.happened}
+                      </span>
                       <CheckInPhoto row={row} />
                     </span>
                   </td>
-                  <td className="px-4 py-2 wrap-anywhere tabular-nums">
-                    {creditWords(
-                      amountsFor(row, attending),
-                      data.requirements,
-                    ) || "–"}
+                  <td className="px-4 py-2 tabular-nums">
+                    <div className="min-w-24 wrap-anywhere">
+                      {creditWords(
+                        amountsFor(row, attending),
+                        data.requirements,
+                      ) || "–"}
+                    </div>
                   </td>
                   <td className="px-4 py-2">
                     <div className="w-[300px]">{decision(row)}</div>
