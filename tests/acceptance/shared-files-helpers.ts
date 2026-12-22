@@ -558,6 +558,19 @@ export async function notificationCount(memberId: string) {
   return (rows[0] as { n: number }).n;
 }
 
+/**
+ * How many notifications, to anyone, name or link to something carrying `mark`.
+ * For "nobody is told" in a spec that runs beside others: every file anyone adds
+ * notifies every member, so a member's own count rises on its own.
+ */
+export async function notificationsNaming(mark: string) {
+  const { rows } = await getDb().$client.query(
+    "select count(*)::int as n from notifications where strpos(lower(parts::text || coalesce(href, '')), lower($1)) > 0",
+    [mark],
+  );
+  return (rows[0] as { n: number }).n;
+}
+
 /** The member's name as the list prints it ("Added by Pat Adder1a2b3c4d"). */
 export const addedByWords = (member: { lastName: string }) =>
   new RegExp(`Added by .*${escapeRegExp(member.lastName)}`);
