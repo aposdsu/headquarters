@@ -460,6 +460,7 @@ window.CATALOG = (function () {
         sr('Starting', 'messages', { overlay: 'new', pick: 'pr.mc', busy: true }, { viewport: true }),
         sr('Someone who can’t be added', 'messages', { overlay: 'new', pick: 'pr.mc', err: 'Maya Chen can’t be added to this group.' }, { viewport: true }),
         sr('Someone you blocked', 'messages', { overlay: 'new', pick: 'pr.mc', err: 'You blocked Maya Chen. Unblock them to add them.' }, { viewport: true }),
+        sr('One person you blocked', 'messages', { overlay: 'new', pick: 'mc', err: 'You blocked Maya Chen. Unblock them to message them.' }, { viewport: true }),
         sr('One person who can’t get messages', 'messages', { overlay: 'new', pick: 'mc', err: 'Maya Chen can’t get messages right now.' }, { viewport: true }),
         sr('Too many conversations started', 'messages', { overlay: 'new', pick: 'mc', err: 'You’ve started a lot of conversations. Wait an hour and try again.' }, { viewport: true }),
         sr('Sending is turned off for you', 'messages', { overlay: 'new', stopped: true }, { viewport: true }),
