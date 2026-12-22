@@ -521,3 +521,97 @@ body {
 .spoken-pause::before {
   content: "" / ", ";
 }
+
+/* Without JavaScript, a page that streams would stay on its loading screen:
+   its content arrives after it, hidden, at the end of <body>, and only a
+   script moves it into place. So hide each loading screen (the one element
+   after a waiting boundary's marker, when it's busy) and show the content where it landed,
+   lined up with where <main> puts it. */
+
+/* In the theme layer, so these beat the base layer's !important on [hidden]. */
+@layer theme {
+  @media (scripting: none) {
+    template[id^="B:"] + [aria-busy="true"],
+    template[id^="B:"] + :has([aria-busy="true"]) {
+      display: none !important;
+    }
+
+    div[hidden][id^="S:"] {
+      display: block !important;
+    }
+  }
+}
+
+/* In no layer, so these beat the reset and the utilities on <main>. */
+@media (scripting: none) {
+  /* <main> is left empty, so it mustn't fill the screen above the content. */
+  body:has(> div[id^="S:"]) {
+    padding-bottom: calc(48px + env(safe-area-inset-bottom));
+
+    > main {
+      flex: none;
+      padding-bottom: 0;
+    }
+
+    @media (min-width: 480px) {
+      padding-bottom: calc(56px + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 768px) {
+      padding-bottom: 24px;
+    }
+  }
+
+  /* <main>'s side padding and type, on each piece that landed after it. */
+  main ~ div[id^="S:"] {
+    margin: 0 16px;
+    font-size: 15px;
+    line-height: 22px;
+
+    @media (min-width: 768px) {
+      margin-left: 120px;
+    }
+    @media (min-width: 1024px) {
+      margin-left: 296px;
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+
+  /* Home's blocks land one by one: keep the gap between them. */
+  main ~ div[id^="S:"] ~ div[id^="S:"] > section {
+    margin-top: 16px;
+  }
+
+  @media (min-width: 1024px) {
+    main[data-collapsed] ~ div[id^="S:"] {
+      margin-left: 72px;
+    }
+  }
+
+  /* Settings' content goes beside the list of groups, not under it: the list
+     gives up its height, and the content moves past its width. */
+  @media (min-width: 768px) {
+    main:has(nav[aria-label="Settings"] ~ div template[id^="B:"]) {
+      nav[aria-label="Settings"] {
+        height: 0;
+      }
+
+      ~ div[id^="S:"] {
+        max-width: 640px;
+        margin-left: 344px;
+      }
+    }
+  }
+
+  @media (min-width: 1024px) {
+    main:has(nav[aria-label="Settings"] ~ div template[id^="B:"]) {
+      ~ div[id^="S:"] {
+        margin-left: 540px;
+      }
+
+      &[data-collapsed] ~ div[id^="S:"] {
+        margin-left: 316px;
+      }
+    }
+  }
+}

@@ -197,6 +197,7 @@ function AddFileDialog({
     try {
       const result = await within15s(
         checkLink({ url: value, accessToken: accessToken ?? undefined }),
+        { read: true },
       );
       if (run !== latest.current) return;
       if (result.ok) {
