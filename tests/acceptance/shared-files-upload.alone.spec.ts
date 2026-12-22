@@ -792,7 +792,13 @@ async function signedOutNamingUpload(context: BrowserContext, page: Page) {
     .getByRole("dialog", { name: "You're signed out" })
     .or(page.getByRole("alertdialog", { name: "You're signed out" }));
   await click(signedOut.getByRole("button", { name: "Sign in", exact: true }));
-  await expect(page).toHaveURL((url) => url.pathname === "/session-ended");
+  // Sign-in, which remembers the page to come back to. Once it shows, the
+  // redirect that clears the old cookie is over, and can't clear the new one.
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/" && url.searchParams.get("next") === "/files/manage",
+  );
   await signIn(context, officer.email);
   return { t, typed, choose };
 }
