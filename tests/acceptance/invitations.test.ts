@@ -100,11 +100,13 @@ function unquote(body: string, encoding: string): string {
   const e = encoding.toLowerCase();
   if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
   if (e === "quoted-printable") {
-    return body
+    // Each =XX is one byte of UTF-8, so a character can span several.
+    const bytes = body
       .replace(/=\r?\n/g, "")
       .replace(/=([0-9A-F]{2})/gi, (_, h) =>
         String.fromCharCode(parseInt(h, 16)),
       );
+    return Buffer.from(bytes, "latin1").toString("utf8");
   }
   return body;
 }
@@ -1058,5 +1060,75 @@ describe("Telling the old address that an invitation has moved", () => {
     );
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(await movedRows(w)).toHaveLength(0);
+  });
+});
+
+const MOVED_SUBJECT = "Your APO HQ invitation is going to a new address";
+const noticesTo = (w: World) =>
+  w
+    .mails()
+    .filter((m: any) => m.h.subject === MOVED_SUBJECT)
+    .map((m: any) => m.to);
+const moveFromTable = async (w: World, memberId: string, address: string) => {
+  const r = await corrections[1][1](w, w.inviter, memberId, address);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+};
+
+describe("Which old addresses an invitation had reached", () => {
+  it("Confirm an address that was sent the invitation is told it moved, even with another copy still waiting to go out", async () => {
+    const { w, liam } = await invitedAndEditor();
+    await w.deliver();
+    const r = await w.actions.resendInvitation(w.db, w.as(w.inviter), {
+      invitationId: (await w.list())[0].id,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+
+    await moveFromTable(w, liam.id, "moved@example.test");
+    await w.deliver();
+    expect(noticesTo(w)).toEqual(["liam.patel@example.test"]);
+  });
+
+  it("Confirm an address the invitation moved to and hasn't gone out to yet isn't told when it moves on", async () => {
+    const { w, liam } = await invitedAndEditor();
+    await w.deliver();
+    await moveFromTable(w, liam.id, "second@example.test");
+    await moveFromTable(w, liam.id, "third@example.test");
+    await w.deliver();
+    expect(noticesTo(w)).toEqual(["liam.patel@example.test"]);
+  });
+
+  it("Confirm correcting an address while invitations are off stops a link that has gone out, sends no new one and still tells the old address", async () => {
+    const { w, liam } = await invitedAndEditor();
+    await w.deliver();
+    const sent = w.mails()[0]!.token!;
+    await w.setSwitch("off");
+    expect(await w.lib.findInvitationByToken(w.db, sent)).not.toBeNull();
+    const queued = (await w.inviteRows()).length;
+
+    await moveFromTable(w, liam.id, "moved@example.test");
+
+    expect(await w.lib.findInvitationByToken(w.db, sent)).toBeNull();
+    expect(await w.inviteRows()).toHaveLength(queued);
+    await w.deliver();
+    expect(noticesTo(w)).toEqual(["liam.patel@example.test"]);
+  });
+
+  it("Confirm correcting an address while invitations are off tells nobody when the invitation never went out", async () => {
+    const { w, liam } = await invitedAndEditor();
+    await w.setSwitch("off");
+    await moveFromTable(w, liam.id, "moved@example.test");
+    expect(await movedRows(w)).toHaveLength(0);
+  });
+
+  it("Confirm correcting an address while invitations are off keeps the link of an email still waiting, which goes to the corrected address", async () => {
+    const { w, liam } = await invitedAndEditor();
+    await w.setSwitch("off");
+    await moveFromTable(w, liam.id, "moved@example.test");
+    await w.deliver();
+
+    expect(w.mails().map((m: any) => m.to)).toEqual(["moved@example.test"]);
+    expect(
+      await w.lib.findInvitationByToken(w.db, w.mails()[0]!.token!),
+    ).not.toBeNull();
   });
 });

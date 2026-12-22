@@ -22,7 +22,7 @@ import {
 import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
-import { sendAgain } from "../invitations.ts";
+import { replaceSentLink, sendAgain } from "../invitations.ts";
 import {
   removeStoredFile,
   removeStoredFileAfterCommit,
@@ -416,7 +416,11 @@ export const changeMemberEmail = defineAction({
     // officer who has invitations switched on: the switch is what stops HQ
     // emailing real people before launch.
     const [pending] = await tx
-      .select({ id: invitations.id, sentAt: invitations.sentAt })
+      .select({
+        id: invitations.id,
+        sentAt: invitations.sentAt,
+        tokenHash: invitations.tokenHash,
+      })
       .from(invitations)
       .where(
         and(
@@ -425,10 +429,11 @@ export const changeMemberEmail = defineAction({
         ),
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
-    if (invited) {
+    if (pending) {
       await queueInvitationMoved(tx, {
         memberId: member.id,
         byMemberId: actor.memberId,
+        invitationId: pending.id,
         from: {
           email: target.recordEmail,
           bouncedAt: target.bouncedAt,
@@ -436,7 +441,12 @@ export const changeMemberEmail = defineAction({
         },
         newEmail: input.email,
       });
-      await sendAgain(tx, pending.id, actor.memberId);
+      if (invited) await sendAgain(tx, pending.id, actor.memberId);
+      else if (
+        target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
+      ) {
+        await replaceSentLink(tx, pending);
+      }
     }
     return {
       id: member.id,

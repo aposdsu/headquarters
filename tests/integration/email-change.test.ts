@@ -13,6 +13,7 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
   admins,
+  emailSends,
   featureSwitches,
   grants,
   invitations,
@@ -32,7 +33,13 @@ import {
   sendInvitationMovedEmail,
 } from "@/server/email-change.ts";
 import type { Email } from "@/server/email/send.ts";
+import {
+  newInvitationToken,
+  queueInvitationEmail,
+  readInvitationLink,
+} from "@/server/invitations.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { Waiting } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -338,6 +345,13 @@ it("tells the old address when an invitation that went out moves", async () => {
     .where(eq(members.id, bouncing.id));
   await change(bouncing.id, "bouncing.new@example.test");
   const pat = await invited("Pat");
+  // Its email went out, as every email HQ sends is recorded.
+  await t.db.insert(emailSends).values({
+    jobKey: "invite-email:pat",
+    address: "pat@example.test",
+    kind: "invite-email",
+    sentAt: new Date(NOW - DAY),
+  });
   await change(pat.id, "PAT@example.test");
   expect(await moved()).toHaveLength(0);
 
@@ -477,4 +491,150 @@ it("limits wrong passwords when changing your own email", async () => {
   expect(await getPendingEmailChange(t.db, pat.id)).toBeNull();
   pinClock(new Date(NOW + 11_000));
   expect(await ask(right)).toMatchObject({ ok: true });
+});
+
+it("tells the old address by whether an invitation reached it, not by when it was made", async () => {
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "invitations", state: "everyone" });
+  clearSwitchCache();
+  const admin = await member("admin", true);
+  const change = (memberId: string, email: string) =>
+    changeInvitationEmail(t.db, { memberId: admin.id }, { memberId, email });
+
+  // Its email is still in the outbox, though its time has come.
+  const pat = await invited("pat", new Date(NOW));
+  const [invitation] = await t.db
+    .select()
+    .from(invitations)
+    .where(eq(invitations.memberId, pat.id));
+  await queueInvitationEmail(t.db, invitation!.id, "token");
+  await change(pat.id, "pat.two@example.test");
+  expect(await moved()).toHaveLength(0);
+
+  // One went out to this address, and another is waiting to.
+  await t.db.insert(emailSends).values({
+    jobKey: "invite-email:earlier",
+    address: "pat.two@example.test",
+    kind: "invite-email",
+    sentAt: new Date(NOW),
+  });
+  await change(pat.id, "pat.three@example.test");
+  expect((await moved()).map((row) => row.payload)).toMatchObject([
+    { oldEmail: "pat.two@example.test", newEmail: "pat.three@example.test" },
+  ]);
+});
+
+it("an officer who sends the link again takes the change on as theirs", async () => {
+  const { officer, pat } = await officersChange();
+  const [spring] = await t.db.select().from(terms);
+  const second = await member("second");
+  await give(second.id, spring!.id, ["force-a-password-reset"]);
+  await t.db.delete(grants).where(eq(grants.memberId, officer.id));
+  const again = (memberId: string) =>
+    resendEmailChange(t.db, { memberId }, { memberId: pat.id });
+  const newest = async () => {
+    const rows = await t.db
+      .select()
+      .from(outbox)
+      .where(eq(outbox.kind, CONFIRM_KIND));
+    const { url } = rows.at(-1)!.payload as { url: string };
+    return url.slice(url.lastIndexOf("/") + 1);
+  };
+
+  // Its first officer can't make it any more, so the member can't send a link
+  // that would open as expired.
+  expect(await again(pat.id)).toMatchObject({ ok: false });
+  expect(await again(second.id)).toMatchObject({ ok: true });
+  expect((await getPendingEmailChange(t.db, pat.id))?.requestedByMemberId).toBe(
+    second.id,
+  );
+  expect(await confirmEmailChange(t.db, await newest())).toMatchObject({
+    ok: true,
+    data: { byOfficer: true },
+  });
+
+  // One the member asked for stays theirs.
+  await requestEmailChange(
+    t.db,
+    { memberId: pat.id },
+    { email: "pat.own@example.test", password: "a-long-made-up-password" },
+  );
+  expect(await again(second.id)).toMatchObject({ ok: true });
+  expect((await getPendingEmailChange(t.db, pat.id))?.requestedByMemberId).toBe(
+    pat.id,
+  );
+});
+
+it("a corrected address always replaces the invitation's link, sent again or not", async () => {
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "invitations", state: "some" });
+  clearSwitchCache();
+  const spring = await makeTerm("Spring 2027", "2027-01-19", "2027-05-14");
+  const officer = await member("officer");
+  await give(officer.id, spring, ["edit-member-details"]);
+  const pat = await invited("pat");
+  const { token, tokenHash } = newInvitationToken();
+  await t.db
+    .update(invitations)
+    .set({ tokenHash })
+    .where(eq(invitations.memberId, pat.id));
+  const change = (email: string) =>
+    changeMemberEmail(
+      t.db,
+      { memberId: officer.id },
+      { memberId: pat.id, email },
+    );
+  const link = async () => (await readInvitationLink(t.db, token)).state;
+
+  await change("PAT@example.test");
+  expect(await link()).toBe("open");
+  expect(await change("pat.new@example.test")).toMatchObject({
+    ok: true,
+    data: { invited: false },
+  });
+  expect(await link()).toBe("expired");
+  expect(await moved()).toHaveLength(1);
+});
+
+it("a confirmed email ends sign-ins waiting for a code", async () => {
+  const { officer, pat, token } = await officersChange();
+  const waiting = (id: string, value: string) => ({
+    id,
+    identifier: `2fa-${id}`,
+    value,
+    expiresAt: new Date(NOW + DAY),
+  });
+  await t.db
+    .insert(verifications)
+    .values([
+      waiting("pats", pat.accountId!),
+      waiting("officers", officer.accountId!),
+    ]);
+  expect(await confirmEmailChange(t.db, token)).toMatchObject({ ok: true });
+  const left = await t.db.select().from(verifications);
+  expect(left.map((v) => v.id)).toEqual(["officers"]);
+});
+
+it("tells the old address only once a held invitation goes out", async () => {
+  const admin = await member("admin", true);
+  const pat = await invited("pat", new Date(NOW + DAY));
+  const payload = {
+    memberId: pat.id,
+    sendId: crypto.randomUUID(),
+    byMemberId: admin.id,
+    oldEmail: "pat@example.test",
+    newEmail: "pat.new@example.test",
+  };
+  const sent: Email[] = [];
+  const deliver = () =>
+    sendInvitationMovedEmail(async ({ emails }) => {
+      sent.push(...emails);
+    })({ payload, db: t.db, step: async (_name, run) => run() });
+  await expect(deliver()).rejects.toThrow(Waiting);
+  expect(sent).toHaveLength(0);
+  pinClock(new Date(NOW + DAY));
+  await deliver();
+  expect(sent).toHaveLength(1);
 });

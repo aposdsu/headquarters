@@ -1,4 +1,11 @@
 import type { Page } from "@playwright/test";
+import { changeMemberEmail } from "../../server/actions/members.ts";
+import { getDb } from "../../server/db/index.ts";
+import { invitations } from "../../server/db/schema.ts";
+import {
+  invitationExpiry,
+  newInvitationToken,
+} from "../../server/invitations.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -15,6 +22,7 @@ import { bodyText, makeOfficer, main } from "./roster-helpers";
 import {
   INVITATIONS,
   chooseType,
+  grantOnly,
   invitationRow,
   invitationRows,
   makeAccountType,
@@ -488,4 +496,49 @@ test("Confirm the Invitations table scrolls inside its box, never the whole page
   await expect(main(page).getByRole("table")).toContainText(t);
   expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await shot(page, testInfo, "invitations-table");
+});
+
+test("Confirm an invitation that couldn't go out is labelled Not sent, and Resend puts it back to Waiting", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  // Imported with no address, then given one by an officer who has invitations
+  // switched off.
+  const editor = await makeMember({ lastName: `Editor${t}`, signIn: true });
+  await grantOnly(editor.id, "edit-member-details");
+  const person = await makeMember({ lastName: `Later${t}`, email: null });
+  const now = new Date();
+  await getDb()
+    .insert(invitations)
+    .values({
+      memberId: person.id,
+      tokenHash: newInvitationToken().tokenHash,
+      sentAt: now,
+      expiresAt: invitationExpiry(now),
+    });
+  const before = process.env.APP_SWITCHES;
+  process.env.APP_SWITCHES = "on except invitations";
+  try {
+    const added = await changeMemberEmail(
+      getDb(),
+      { memberId: editor.id },
+      { memberId: person.id, email: `later-${t}@example.test` },
+    );
+    expect(added.ok, JSON.stringify(added)).toBe(true);
+  } finally {
+    if (before === undefined) delete process.env.APP_SWITCHES;
+    else process.env.APP_SWITCHES = before;
+  }
+
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  const row = invitationRow(page, `Pat Later${t}`);
+  await expect(row.getByText("Not sent", { exact: true })).toBeVisible();
+  await shot(page, testInfo, "invitation-not-sent");
+
+  await click(row.getByRole("button", { name: "Resend", exact: true }));
+  await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(row.getByText("Not sent", { exact: true })).toHaveCount(0);
 });

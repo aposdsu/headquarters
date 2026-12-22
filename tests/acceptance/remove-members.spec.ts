@@ -486,10 +486,20 @@ test("Confirm the Remove dialog lists the upcoming sign-ups and open tasks a mem
     .filter({
       has: page.getByRole("heading", { name: "Sign-up list", exact: true }),
     });
+  const row = (who: string) =>
+    signUpList.getByRole("listitem").filter({ hasText: who });
+  const cancelled = (who: string) =>
+    row(who).getByText("Cancelled", { exact: true });
+  // As for anyone who cancels, the leaver stays on the list marked cancelled.
+  // The event takes one, so a spot they still held would make it 2 of 1.
   const expectSpotPassedOn = async () => {
     await page.goto(`/events/${eventId}`);
-    await expect(signUpList.getByText(`Pat Waiter${t}`)).toBeVisible();
-    await expect(signUpList.getByText(name)).toHaveCount(0);
+    await expect(cancelled(name)).toBeVisible();
+    await expect(row(`Pat Waiter${t}`)).toBeVisible();
+    await expect(cancelled(`Pat Waiter${t}`)).toHaveCount(0);
+    await expect(
+      main(page).getByText("1 of 1 signed up", { exact: true }),
+    ).toBeVisible();
   };
   await expectSpotPassedOn();
   await shot(page, testInfo, "spot-passed-on");

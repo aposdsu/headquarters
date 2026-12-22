@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Two-step sign-in, server side: which second steps are offered after an officer
-// has changed someone's sign-in email. Vitest + PGlite, through Better Auth's
+// has changed someone's sign-in email, and what a new sign-in email ends. Vitest + PGlite, through Better Auth's
 // own endpoints. The screens are in two-step-sign-in.spec.ts and
 // two-step-sign-in.alone.spec.ts (Playwright).
 //
@@ -116,9 +116,10 @@ async function world() {
       password: PASSWORD,
       name: "Pat Rivera",
     });
-    await db
+    const [{ id: memberId }] = await db
       .insert(s.members)
-      .values({ firstName: "Pat", lastName: "Rivera", email, accountId });
+      .values({ firstName: "Pat", lastName: "Rivera", email, accountId })
+      .returning({ id: s.members.id });
     const signIn = async () => {
       const res = await post("sign-in/email", { email, password: PASSWORD });
       expect(res.status).toBe(200);
@@ -163,7 +164,40 @@ async function world() {
           emailChangedByOfficerAt: new Date(Date.now() - hoursAgo * HOUR),
         })
         .where(eq(s.accounts.id, accountId));
-    return { accountId, uri, atCodeStep, officerChangedEmail };
+    /** Asks for a new sign-in email and opens the link sent to it. */
+    const changeEmail = async (to: string) => {
+      const { requestEmailChange, confirmEmailChange } = await load(
+        "@root/server/actions/email-change.ts",
+      );
+      const asked = await requestEmailChange(
+        db,
+        { memberId },
+        { email: to, password: PASSWORD },
+      );
+      expect(asked.ok, JSON.stringify(asked)).toBe(true);
+      const { rows } = await t.client.query(
+        "select payload::text as text from outbox where kind = 'email-change-confirm'",
+      );
+      const token = /\/confirm-email\/([^"\s\\?#]+)/.exec(
+        (rows[0] as { text: string }).text,
+      )![1]!;
+      expect((await confirmEmailChange(db, token)).ok).toBe(true);
+    };
+    const sessionCount = async () =>
+      (
+        await db
+          .select()
+          .from(s.sessions)
+          .where(eq(s.sessions.userId, accountId))
+      ).length;
+    return {
+      accountId,
+      uri,
+      atCodeStep,
+      officerChangedEmail,
+      changeEmail,
+      sessionCount,
+    };
   }
 
   return { post, setUp, emailedCode };
@@ -211,5 +245,23 @@ describe("Emailed codes after an officer changes a sign-in email", () => {
       cookie,
     );
     expect(res.status).toBe(200);
+  });
+});
+
+describe("A new sign-in email and a sign-in waiting for its code", () => {
+  it("Confirm confirming a new email ends a sign-in that was waiting for a two-step code", async () => {
+    const w = await world();
+    const member = await w.setUp("app");
+    const waiting = await member.atCodeStep();
+
+    await member.changeEmail("new.address@example.test");
+
+    const res = await w.post(
+      "two-factor/verify-totp",
+      { code: await appCode(member.uri, 30_000) },
+      waiting,
+    );
+    expect(res.ok).toBe(false);
+    expect(await member.sessionCount()).toBe(0);
   });
 });
