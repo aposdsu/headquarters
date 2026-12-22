@@ -536,7 +536,7 @@ window.TD = (function () {
     });
     var people = (H.val('others') || []).filter(function (m) { return m.type !== 'Alum'; }).slice(0, 50).map(function (m) { return m.id; });
     return { 'reports.card': { term: 'Spring 2027', week: 'Week 7 of 16', members: 476, behind: 352, pace: 101, met: 23, reqs: reqs, people: people,
-      weeks: [['Jan 25', 180], ['Feb 1', 236], ['Feb 8', 262], ['Feb 15', 251], ['Feb 22', 298], ['Mar 1', 322], ['Mar 8', 363]], weekMax: 400, weekTotal: '1,912h this term',
+      weeks: [['Jan 24', 180], ['Jan 31', 236], ['Feb 7', 262], ['Feb 14', 251], ['Feb 21', 298], ['Feb 28', 322], ['Mar 7', 363]], weekMax: 400, weekTotal: '1,912h this term',
       events: [['Held', '212'], ['Closed', '188'], ['Waiting to close', '24'], ['Check-ins', '9,840'], ['Average turnout', '46']], money: {} },
       'reports.saved': ['Hours by member', 'Chapter meetings by week', 'Spring dues paid', 'PNM interviews', 'Fundraising by event', 'Retreat carpools', 'Committee attendance', 'Who hasn’t signed in', 'Study hours by week', 'Socials turnout', 'Campus service by member', 'Workshops attended']
         .map(function (n, i) { var by = ['Priya Raman', '', 'Marcus Brown', 'Diego Flores'][i % 4]; return [n, ['Credit', 'Attendance', 'Money', 'Members', 'Events'][i % 5], by, 'Mar ' + (14 - i), by ? true : i % 3 !== 1]; }) }; // others' reports are listed only when shared

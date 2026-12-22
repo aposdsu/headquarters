@@ -1,4 +1,4 @@
-/* The chapter blog (DESIGN.md › Layout › The chapter blog, built in Spring), announcement pop-ups and the announcement form's
+/* The chapter blog (DESIGN.md › Layout › The chapter blog, built in milestone 4), announcement pop-ups and the announcement form's
    banner and pop-up sections (Components › Announcement pop-ups, Banner), and the Search results page, all decided 2026-12-08. Every name, post, date and picture is placeholder data.
    In the demo, rs:/rsm: acts change a screen's state (demo.js); blog:<command> acts go to BLOG.act below. */
 (function () {
