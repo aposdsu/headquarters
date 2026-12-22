@@ -2,8 +2,8 @@
 // open. Every save goes through within15s (lib/utils.ts), which tells the page
 // here, so no form has to recognise that answer itself.
 
-/** What was refused: a file the member asked for, or anything else. */
-export type Refused = "download" | "save";
+/** What was refused: a file, a copy to the clipboard, or anything else. */
+export type Refused = "download" | "copy" | "save";
 
 type Listener = {
   /** A request was refused because nobody is signed in. */
@@ -41,18 +41,22 @@ export type RequestKind = {
   read?: boolean;
   /** It makes a file for the member to download. */
   download?: boolean;
+  /** It fetches what a button copies to the clipboard. */
+  copy?: boolean;
 };
 
 /** Tells the page what a request answered. */
 export function reportAnswer(
   answer: unknown,
-  { read = false, download = false }: RequestKind = {},
+  { read = false, download = false, copy = false }: RequestKind = {},
 ) {
-  if (isSignedOut(answer))
-    return reportSignedOut(download ? "download" : "save");
+  if (isSignedOut(answer)) {
+    return reportSignedOut(download ? "download" : copy ? "copy" : "save");
+  }
   if (
     !read &&
     !download &&
+    !copy &&
     typeof answer === "object" &&
     answer !== null &&
     "ok" in answer &&

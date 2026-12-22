@@ -23,14 +23,17 @@ describe("a save's answer", () => {
     expect(signedOut).toHaveBeenCalledOnce();
   });
 
-  it("says when what was refused is a file to download, which isn't a save", async () => {
+  it("says when what was refused is a download or a copy, which isn't a save", async () => {
     await within15s(Promise.resolve(signedOutAnswer), { download: true });
     expect(signedOut).toHaveBeenLastCalledWith("download");
+    await within15s(Promise.resolve(signedOutAnswer), { copy: true });
+    expect(signedOut).toHaveBeenLastCalledWith("copy");
     await within15s(Promise.resolve(signedOutAnswer), { read: true });
     expect(signedOut).toHaveBeenLastCalledWith("save");
     await within15s(Promise.resolve(signedOutAnswer));
     expect(signedOut).toHaveBeenLastCalledWith("save");
     await within15s(Promise.resolve({ ok: true }), { download: true });
+    await within15s(Promise.resolve({ ok: true }), { copy: true });
     expect(heardSaved).not.toHaveBeenCalled();
   });
 

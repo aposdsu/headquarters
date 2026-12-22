@@ -32,12 +32,14 @@ export function CopyContactButtons({
   async function run(field: ContactField) {
     if (busy) return;
     setBusy(field);
+    let none = false;
     try {
       let count = 0;
       // The clipboard is written as the answer arrives, so the browser still
       // counts it as the click's doing.
-      const text = within15s(copy(field), { read: true }).then((result) => {
-        if (!result.ok || result.data.length === 0) throw new Error();
+      const text = within15s(copy(field), { copy: true }).then((result) => {
+        none = result.ok && result.data.length === 0;
+        if (!result.ok || none) throw new Error();
         count = result.data.length;
         return new Blob([result.data.join(", ")], { type: "text/plain" });
       });
@@ -50,8 +52,8 @@ export function CopyContactButtons({
       }
       toast.success(`Copied ${count} ${WORDS[field][count === 1 ? 0 : 1]}.`);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't copy. Try again.");
+      if (none) toast(`No ${WORDS[field][1]} to copy.`);
+      else toast.error("Couldn't copy. Try again.");
     }
     setBusy(null);
   }

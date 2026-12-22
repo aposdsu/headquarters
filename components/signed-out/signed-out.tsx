@@ -27,6 +27,7 @@ const WORDS: Record<Refused, string> = {
   save: "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed.",
   download:
     "Your session ended, so the file didn't download. Sign in again and HQ brings you back here to download it.",
+  copy: "Your session ended, so nothing was copied. Sign in again and HQ brings you back here to try again.",
 };
 
 const here = () => window.location.pathname + window.location.search;
