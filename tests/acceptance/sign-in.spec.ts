@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Page, Response } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { and, eq, like, sql } from "drizzle-orm";
 import { sessionCookies, signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -15,11 +15,7 @@ import {
   sharedFiles,
   verifications,
 } from "../../server/db/schema.ts";
-import {
-  escapeRegExp,
-  makeMember as makeAdder,
-  seedFile,
-} from "./shared-files-helpers";
+import { makeMember as makeAdder, seedFile } from "./shared-files-helpers";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 
 // The sign-in screen at `/`, sign out, forgot and change password.
@@ -459,15 +455,13 @@ test("Confirm changing the password with the right current password signs the me
 }, testInfo) => {
   const m = await makeMember();
   await context.addCookies(await freshSession(m.email));
-  // Home loads a picture for a recently shared file, and that request caches the
-  // session in a cookie again. A file with a picture is seeded so this happens
-  // on every run, dated ahead so it stays among the newest ones Home lists.
+  // A file's picture is one of the requests that caches the session in a cookie
+  // again. The other device asks for this one's below.
   const tag = randomUUID().slice(0, 8);
   const file = await seedFile({
     name: `Agenda ${tag}`,
     addedBy: (await makeAdder({ lastName: `Adder${tag}` })).id,
     kind: "doc",
-    addedAt: new Date(Date.now() + 60 * 60_000),
   });
   const other: BrowserContext = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
@@ -476,27 +470,18 @@ test("Confirm changing the password with the right current password signs the me
   try {
     await other.addCookies(await freshSession(m.email));
     const otherPage = await other.newPage();
-    let picture: Response | undefined;
-    otherPage.on("response", (r) => {
-      if (
-        r.url().includes("/api/shared-files/picture") &&
-        r.url().includes(file.id)
-      )
-        picture ??= r;
-    });
     await otherPage.goto("/");
     await expectHome(otherPage);
-    // The picture loads only once its row is near the screen. A phone redraws
-    // Home's blocks as one list once the page's script runs, so the row can be
-    // replaced while it is being scrolled to, or move after: scroll to it again
-    // until its picture has been answered.
-    const row = otherPage.getByRole("link", {
-      name: new RegExp(escapeRegExp(file.name)),
-    });
-    await expect(async () => {
-      await row.scrollIntoViewIfNeeded({ timeout: 2_000 });
-      expect(picture?.status(), "the file's picture on Home").toBe(200);
-    }).toPass({ timeout: 15_000 });
+    // Asked for directly, so it doesn't matter which files Home lists or when
+    // their rows load. This request shares the browser's cookies, both ways.
+    const picture = await other.request.get(
+      `/api/shared-files/picture?id=${file.id}&size=thumbnail`,
+    );
+    expect(picture.status(), "the file's picture").toBe(200);
+    expect(
+      (await other.cookies()).map((c) => c.name),
+      "the other device holds a cached session",
+    ).toContainEqual(expect.stringContaining("session_data"));
 
     await page.goto("/settings/account");
     await click(page.getByRole("link", { name: /^Password/ }));
