@@ -2720,7 +2720,7 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
 - **"Who can change feature switches"** (Kingsley, 2026-12-09), a third box, 24px below, built the same way: "These admins find Feature switches in their Admin menu and can turn features still being built on or off." The picker is limited to admins ("Add an admin"). Adding and removing save at once ("Saved."). Empty, as it starts: a muted row, "Only you can change feature switches." Removing someone's admin role takes them off this list too.
 - **No admins yet** (a new copy of HQ): the empty state in the box, `shield` icon, "No admins yet", "Add the first admin. They set up the chapter from there."
 
-**Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: for Alerts, "Database hours on; 3 off" with one on, "2 on; 2 off" with two or three, "All 4 on" and "All off"; "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
+**Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`), and Messages (`message-square`), which is there only while the `messages` switch is on for anyone. Summary lines: for Messages, "Groups up to everyone" or "Groups up to 40 people"; for Alerts, "Database hours on; 3 off" with one on, "2 on; 2 off" with two or three, "All 4 on" and "All off"; "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
 
 **Alerts**
 - One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Advisor", "At 80% · Kingsley Ramos", or "Off"; past two people, "System admin, Advisor and 3 more"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off). A meter built later adds a row, off.
@@ -2754,6 +2754,12 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
 - **Saving Off** while people have it set up confirms too: "Turn off two-step sign-in for everyone?" (or "for admins?"), "12 members set it up. HQ stops asking them for a code, and their authenticator app and backup codes stop working.", danger "Turn it off". Moving from Required to Optional needs no confirmation: everyone who set it up keeps it.
 - Members' setup and sign-in screens: Two-step sign-in setup and Backup codes (Screens designed so far), and Member settings › Account.
 - **While the `two-step-sign-in` switch is off:** an info flash above the form, "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready.", and the fields disabled. The system admin's own two-step sign-in is always on.
+
+**Messages** (Kingsley, 2026-12-21: "do the whole chapter, then have the group limit as a system setting"). A form with one setting.
+- **"Most people in a group"**, two radio buttons: "Everyone in the chapter" (to start) and "A set number". Choosing the second shows a 96px number field under it with the suffix "people" and the hint "Counts everyone in the group, including the person who started it."
+- Under it, a small `fg-muted` line: "Groups that are already bigger keep everyone, but nobody can be added."
+- Error: "Enter a number from 3 to 500." Even "Everyone in the chapter" stops at 500, the most HQ is built for.
+- Green "Save changes" ("Saving…") and "Cancel". Saved: the toast "Saved." Failed: "Couldn't save. Try again.", and the form keeps what was typed.
 
 **Don't**
 - Don't give the system admin chapter pages. Its login has only System, Admins, Feature switches and Settings.
@@ -4000,7 +4006,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **The design file** draws every state below on its Messages page.
 
 **Who does what**
-- **Every member who can sign in** can message any other, one to one or in a group of up to 20 people. No permission is needed.
+- **Every member who can sign in** can message any other, one to one or in a group. No permission is needed. A group can hold everyone in the chapter, unless the system admin sets a lower limit (System admin: Admins and Settings › Messages).
 - **Only the people in a conversation can read it.** Officers and admins can't, except for a message someone in it reports.
 - **The executive board and admins** open Message reports. That's fixed, not a permission that can be given on the Permissions page.
 - While the switch is on for some people only, New message finds only the people who have it.
@@ -4023,6 +4029,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Unread:** the name and message in 600 `fg-default`, and a badge with the number of new messages. The open row has the `control-hover` background. Muted: a 16px `bell-off` after the name.
 - **Order:** the latest message first. **Time:** "2:14 PM" today, "Yesterday", the weekday within a week ("Sat"), then "Mar 10".
 - **A group without a name** shows its people's first names: "Noah, Grace, Ethan".
+- **A group of more than 20 people** never shows a message's words in the list, because sending them to everyone would use up the day's limit. Its second line is "New messages" (600, `fg-default`) with an 8px `accent-emphasis` dot in the badge's place, or "150 people" when there's nothing new. The time is when it last had something new for you.
 - **Search conversations** filters by people's and groups' names as you type.
 - 30 load at a time as the list scrolls, with two skeleton rows at the bottom.
 
@@ -4037,6 +4044,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Read** means on screen: HQ marks messages read only while the conversation is open, the page is visible and its window has focus, as on the notifications page.
 - **Seen** shows after the time under your last message only: "11:20 AM · Seen", or "Seen by 3" in a group, a button that lists their names under it.
 - **Typing:** a small `fg-muted` line above the box: "Jordan is typing…", "Grace and Ethan are typing…", "3 people are typing…". It has a line of its own, so nothing jumps, and it goes about 12 seconds after they stop. No moving dots.
+- **In a group of more than 20 people** there's no Seen and no "Typing…": the space for the typing line isn't kept, and the last message shows its time alone. Both come back if the group drops to 20 or fewer.
 - **Older messages** load 50 at a time on scrolling up. At the very start: "Messages older than 12 months are deleted."
 - **A new conversation,** before the first message: their 48px avatar and name, and "Only the two of you can read this. Messages are deleted after 12 months." A group: "Only the people in this group can read it. Messages are deleted after 12 months."
 - **"…" menu:** one to one: View profile, Mute (or Unmute), then Block Jordan in `danger-fg`. A group: Group details, Mute, then Leave group.
@@ -4048,6 +4056,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Up to 2,000 characters.** Longer: "Messages can be up to 2,000 characters. This one is 2,143.", and Send is off.
 - **More than 30 in a minute:** "You're sending messages too quickly. Wait a minute and try again."
 - **More than 500 in a day:** "You've reached today's limit for messages. You can send more after 5:00 PM." (the time the daily limit starts again; see Paused until the reset).
+- **A very busy group** has a limit of its own, so it can't pause everyone's messages: "This group has reached today's limit for messages. You can send more after 5:00 PM." Send is off there; every other conversation still works.
 - **Offline:** an attention band under the header, "You're offline. Messages send when you reconnect.", and "Waiting to send" under each. The list says "You're offline. These may be out of date."
 - **Reconnecting** for more than 3 seconds: an info band, "Reconnecting…". Shorter drops say nothing.
 - **Couldn't reconnect,** after 5 tries: the band turns to attention, "Couldn't reconnect." with "Try again" as a link. HQ stops trying until that's chosen, the tab is opened again, or the device comes back online. Being offline doesn't use up tries. What was typed stays, and messages that hadn't gone wait.
@@ -4066,7 +4075,9 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Search members, focused, over a list of every member with a checkbox, their position or account type under the name. The chosen ones are chips under the field.
 - **One person:** "Next" opens the conversation. Nothing is sent, and they see nothing, until the first message.
 - **Two or more:** a "Group name" field appears (optional, up to 60 characters; its placeholder is the first names it would show), and the button is "Start group". The others see the group once someone writes in it.
-- **Errors,** under the chips: "Maya Chen can't be added to this group." (whatever the reason, so it never says who blocked whom), "You blocked Maya Chen. Unblock them to add them.", "A group can have 20 people, you included."
+- **Everyone in the chapter:** the first row, above the members, with the `users` icon and "149 people" under it. Choosing it clears the chips, turns the other rows off and leaves one chip, "Everyone in the chapter". The Group name field shows with the same words as its placeholder, and that's the group's name in the list if none is given. Under the chip, in small `fg-muted`: "People who join the chapter later aren't added on their own." The row isn't there while a search is typed, or when the group limit is smaller than the chapter.
+- **Some people couldn't be added** with Everyone: the group is made without them, and a toast says "146 people added. 3 couldn't be added." It never says who. Anyone who left the group before counts among them; they can still be added by name.
+- **Errors,** under the chips: "Maya Chen can't be added to this group." (whatever the reason, so it never says who blocked whom), "You blocked Maya Chen. Unblock them to add them.", "A group can have 40 people, you included." (the limit that's set).
 - **One person who can't be messaged,** under the chip: "Maya Chen can't get messages right now.", whatever the reason. Someone you blocked: "You blocked Maya Chen. Unblock them to message them."
 - **More than 20 new conversations in an hour:** "You've started a lot of conversations. Wait an hour and try again."
 - **While sending is turned off for you,** the dialog holds only "Sending messages is turned off for you. Talk to the executive board if you have questions." and "Close".
@@ -4074,9 +4085,10 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Nobody matches: "No members match "{search}"." Failed: the toast "Couldn't start the conversation. Try again."
 
 **Group details** (a dialog; a sheet on phones)
-- The name with "Started by Hannah Park" and "Rename"; a People box with "6 of 20" and "Add people"; "Mute this group"; and "Leave group" (danger outline).
+- The name with "Started by Hannah Park" and "Rename"; a People box with a counter ("6", or "6 of 40" when a limit is set) and "Add people"; "Mute this group"; and "Leave group" (danger outline).
 - **Anyone in the group** can rename it and add people. **Only the person who started it** can remove people, with an x on each row. When that person leaves, it's whoever has been in longest.
-- **Add people** says "They see messages from now on, not earlier ones." The button counts: "Add 1 person". People already in it are listed, off, with "Already in the group".
+- **More than 20 people:** the People box starts with a "Search people" field, and its rows load 30 at a time as it scrolls.
+- **Add people** has "Everyone in the chapter" too, as in New message, and says "They see messages from now on, not earlier ones." The button counts: "Add 1 person". People already in it are listed, off, with "Already in the group".
 - **Remove:** "Remove Grace Liu from the group?", "Grace stops getting this group's messages. The group sees that you removed Grace.", danger "Remove".
 - **Leave:** "Leave Spring formal?", "You stop getting this group's messages, and it goes from your list. The others see that you left. Anyone in the group can add you back.", danger "Leave group".
 - Someone removed while the group is open sees "You're no longer in this group." in place of the box; it's gone from their list next time.
@@ -4114,7 +4126,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - A member can turn it off in Settings › Privacy.
 
 **Settings**
-- **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from a conversation with them."
+- **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "Groups of more than 20 people never show either." and "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from a conversation with them."
 - **Notifications** adds a "Messages" group: "Someone messages you" (push on, email off, with "The email comes at most once a day, in the morning, if you haven't opened it by then."), and for people who can open reports, "A member reports a message" (both on).
 
 **Paused until the reset.** HQ's message service has a daily limit, which starts again at 5:00 PM in summer and 4:00 PM in winter, Pacific time. If it's reached:
@@ -5007,7 +5019,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog search | No posts match "{search}". | Clear search |
 | Blog, Your drafts | No drafts. | none |
 | Blog, Waiting for approval | Nothing is waiting for approval. | none |
-| Messages (off at launch) | No messages yet. Message anyone in the chapter, or start a group of up to 20. | none (the header's New message) |
+| Messages (off at launch) | No messages yet. Message anyone in the chapter, or start a group. | none (the header's New message) |
 | Messages search | No conversations match "{search}". Search finds people and group names, not what was said. | none |
 | Message reports | No open reports. When a member reports a message, it shows here and you're notified. | none |
 | Announcements, Scheduled | Nothing scheduled. | none |
