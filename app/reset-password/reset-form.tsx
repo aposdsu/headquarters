@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useRef, useState } from "react";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
@@ -102,6 +103,10 @@ export function ResetForm() {
           {failed ?? `Fix ${problems} problems before saving.`}
         </Flash>
       )}
+      <NeedsJavaScriptNote>
+        Setting a new password needs JavaScript. Turn it on in your browser to
+        choose one.
+      </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <Field
           id="new-password"

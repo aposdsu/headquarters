@@ -1,5 +1,6 @@
 "use client";
 
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useRef, useState } from "react";
 import { panelClass } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
@@ -65,6 +66,10 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
           {failed}
         </Flash>
       )}
+      <NeedsJavaScriptNote>
+        Creating your account needs JavaScript. Turn it on in your browser to
+        set a password.
+      </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         {/* For password managers: which account this password is for. */}
         <input

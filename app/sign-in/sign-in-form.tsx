@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
@@ -127,6 +128,9 @@ export function SignInForm() {
           </Flash>
         )
       )}
+      <NeedsJavaScriptNote>
+        Signing in needs JavaScript. Turn it on in your browser to continue.
+      </NeedsJavaScriptNote>
       <EarlyForm onSubmit={signIn} noValidate className={panelClass}>
         <Field id="email" label="Email" error={emailError}>
           {(props) => (

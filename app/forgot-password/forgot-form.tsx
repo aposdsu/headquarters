@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AuthScreen,
@@ -110,6 +111,10 @@ export function ForgotForm({ app }: { app: string }) {
           {failed}
         </Flash>
       )}
+      <NeedsJavaScriptNote>
+        Resetting your password needs JavaScript. Turn it on in your browser to
+        get a link by email.
+      </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <Field id="email" label="Email" error={error}>
           {(props) => (

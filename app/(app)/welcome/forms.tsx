@@ -98,8 +98,8 @@ function StepForm({
         onSubmit();
       }}
     >
-      {/* Placeholder copy. Saving needs JavaScript, so say so instead of
-          letting the button do nothing. */}
+      {/* Saving needs JavaScript, so say so instead of letting the button do
+          nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
           Joining HQ needs JavaScript. Turn it on in your browser to continue.

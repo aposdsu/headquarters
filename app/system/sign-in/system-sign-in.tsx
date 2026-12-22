@@ -1,5 +1,6 @@
 "use client";
 
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useEffect, useRef, useState } from "react";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
@@ -97,6 +98,9 @@ export function SystemSignIn({ heading }: { heading: string }) {
           {flash}
         </Flash>
       )}
+      <NeedsJavaScriptNote>
+        Signing in needs JavaScript. Turn it on in your browser to continue.
+      </NeedsJavaScriptNote>
       {step.name === "password" && (
         <PasswordStep
           onFlash={setFlash}
