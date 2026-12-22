@@ -42,6 +42,18 @@ export function useStarFocus(
 
   return {
     onFocus(e: FocusEvent<HTMLElement>) {
+      const menu = e.target.closest('[role="menu"]');
+      if (menu) {
+        // A click opens a star's menu without the star getting focus.
+        const button = document.getElementById(
+          menu.getAttribute("aria-labelledby") ?? "",
+        );
+        const id = button?.dataset.star;
+        if (!id || id === focused.current) return;
+        focused.current = id;
+        byKeyboard.current = false;
+        return;
+      }
       const star = e.target.closest<HTMLElement>("[data-star]");
       if (!star) return;
       focused.current = star.dataset.star!;

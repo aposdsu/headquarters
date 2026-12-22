@@ -372,7 +372,7 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           <li key={i.text}>
             <a
               href={i.href}
-              className="inline-block py-0.5 text-link underline"
+              className="inline-block py-0.5 align-top text-link underline"
             >
               {i.text}
             </a>
