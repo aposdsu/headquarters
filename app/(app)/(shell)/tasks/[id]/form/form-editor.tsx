@@ -420,6 +420,8 @@ export function FormEditor({
           <DialogContent
             title="Preview"
             footer={null}
+            // The preview's buttons are its own, pinned to the bottom edge.
+            bodyClassName="pb-0"
             onCloseAutoFocus={(e) => {
               e.preventDefault();
               previewLink.current?.focus();

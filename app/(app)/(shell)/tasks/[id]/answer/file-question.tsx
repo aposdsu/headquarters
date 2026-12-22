@@ -180,7 +180,13 @@ export function FileQuestion({
     e.target.value = "";
     void upload(file);
   };
-  const describedBy = `${id}-hint${error ? ` ${id}-error` : ""}`;
+  const describedBy = [
+    `${id}-hint`,
+    !settings && `${id}-off`,
+    error && `${id}-error`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const pick = () => chooser.current?.click();
 
   return (
@@ -244,7 +250,7 @@ export function FileQuestion({
           <div
             onDragOver={(e) => {
               e.preventDefault();
-              setOver(true);
+              setOver(settings !== null);
             }}
             onDragLeave={() => setOver(false)}
             onDrop={(e) => {
@@ -349,7 +355,7 @@ export function FileQuestion({
         </div>
       )}
       {!settings && (
-        <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+        <p id={`${id}-off`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
           Uploading is off in the preview.
         </p>
       )}

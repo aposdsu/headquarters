@@ -481,7 +481,7 @@ function Description({ text }: { text: string }) {
 /** The preview's buttons, held at the foot of its dialog. */
 function PreviewFooter({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky bottom-0 -mx-4 mt-4 -mb-4 flex flex-col-reverse gap-2 border-t border-border-default bg-canvas p-4 md:flex-row md:justify-end">
+    <div className="sticky bottom-0 -mx-4 mt-4 flex flex-col-reverse gap-2 border-t border-border-default bg-canvas p-4 md:flex-row md:justify-end">
       {children}
     </div>
   );
@@ -517,7 +517,12 @@ function Question({
   const text = typeof value === "string" ? value : "";
   const ticked = Array.isArray(value) ? value : [];
 
-  if (q.kind === "choice" || q.kind === "checkboxes") {
+  // A list still without options, as the preview can show, says so too.
+  if (
+    q.kind === "choice" ||
+    q.kind === "checkboxes" ||
+    (q.kind === "dropdown" && q.options.length === 0)
+  ) {
     // Several controls share one label, so the question is the group's.
     return (
       <div>
