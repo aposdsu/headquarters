@@ -302,6 +302,7 @@ export function useAutosave(
       }
       // Sent as they were, so the server can tell whether it has newer ones.
       confirmed.current = words.base.savedAt;
+      setState((s) => ({ ...s, savedAt: words.base.savedAt }));
       unanswered.current = [
         ...words.base.saves
           .filter((save) => save !== words.saveId)
