@@ -154,8 +154,8 @@
     var sendAct = blank ? 'rs:email-new:errors:true' : 'rs:email-new:overlay:confirm';
     var errs = st.errors ? ['Choose who gets this email.', 'Add a subject.'] : [];
     // The draft flash: a small default "Discard draft" on its right. It empties the form at once; the toast offers Undo.
-    var discard = U.btn('Discard draft', { size: 'sm', cls: 'cm-fbtn', act: 'rsm:email-new:discarded=true|draft=' });
-    var flashes = (st.draft ? '<div class="flash info cm-draft" role="status">' + I('info', 16) + '<div class="f-main"><div>Picking up where you left off.</div></div>' + discard + '</div><div style="height:16px"></div>' : '') +
+    var discard = U.btn('Discard draft', { size: 'sm', act: 'rsm:email-new:discarded=true|draft=' });
+    var flashes = (st.draft ? U.flash('info', 'Picking up where you left off.', null, { extra: '<div style="margin-top:8px">' + discard + '</div>' }) + '<div style="height:16px"></div>' : '') +
       (errs.length > 1 ? U.flash('danger', 'Fix ' + errs.length + ' problems before sending.', '<a href="#" class="ul">Choose who gets this email.</a><br><a href="#" class="ul">Add a subject.</a>') + '<div style="height:16px"></div>' : '');
     var to = '<div class="field"><div class="f-label"><span>To</span></div><div class="f-hint">Saved filters are counted again when you send.</div><div class="cm-to" data-act="rs:email-new:overlay:' + (st.overlay === 'picker' ? '' : 'picker') + '">' +
       U.input({ icon: 'search', ph: 'Search saved filters, account types, groups and positions', state: st.overlay === 'picker' ? 'focus' : (st.errors ? 'error' : '') }) + (st.overlay === 'picker' && ctx.size !== 'phone' ? audPicker(ctx) : '') + '</div>' +
