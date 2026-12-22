@@ -374,7 +374,7 @@
       lanes: [
         { label: 'Requiring it for everyone', steps: [
           st('ss-twostep', {}, 'Off for admins and members', null, 'Picks Required for everyone, taps <b>Save changes</b>', 'Save changes', sa('ts')),
-          st('ss-twostep', { everyone: 'required', overlay: 'require' }, 'Require two-step sign-in for everyone?', '71 members set it up the next time they sign in.', 'Taps <b>Require it</b>', 'Require it', SA),
+          st('ss-twostep', { everyone: 'required', overlay: 'require' }, 'Require two-step sign-in for everyone?', 'The 71 members who haven’t set it up are signed out, and set it up when they sign in again.', 'Taps <b>Require it</b>', 'Require it', SA),
           st('ss-twostep', { everyone: 'required' }, 'Required for everyone', 'For admins shows Required, disabled: “Included in Everyone.”', null, null, SA)] },
         { label: 'Optional for everyone', from: 'ts', act: 'Picks Optional for everyone', steps: [st('ss-twostep', { everyone: 'optional' }, 'Optional for everyone', 'For admins can’t be Off.', null, null, SA)] },
         { label: 'Required for admins only', from: 'ts', act: 'Picks Required for admins', steps: [st('ss-twostep', { admins: 'required', everyone: 'optional' }, 'Required for admins, optional for members', null, null, null, SA)] },

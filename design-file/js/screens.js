@@ -506,8 +506,8 @@ window.SCR = (function () {
   // no tasks from before he joined, not signed up for anything, no Google Calendar (so no clashes). page.me is the viewer.
   var FRESH = {
     progress: [
-      { name: 'Service', status: 'pace', pct: 0, done: '0h of 10h', need: '0h needed by now', aria: '0%, on pace' },
-      { name: 'Fellowship', status: 'pace', pct: 0, done: '0 of 4 events', need: '0 needed by now', aria: '0%, on pace' },
+      { name: 'Service', status: 'pace', pct: 0, done: '0h of 10h', need: '0h needed by now', aria: '0%, on pace', signed: 0, more: '10h more to sign up for' },
+      { name: 'Fellowship', status: 'pace', pct: 0, done: '0 of 4 events', need: '0 needed by now', aria: '0%, on pace', signed: 0, more: '4 more to sign up for' },
       { name: 'Chapter meetings', status: 'pace', pct: 0, done: 'No events yet', need: '75% required', aria: '0%, on pace, no events yet', year: 'no events' }
     ],
     tasks: [
@@ -1508,7 +1508,7 @@ window.SCR = (function () {
   S.twostep = function (ctx, st) {
     st = st || {};
     var field = st.backup
-      ? U.field({ label: 'Backup code', inp: { value: st.used ? '4f7k-29qd' : '', mono: true, state: st.used ? 'error' : '', live: !!ctx.demo, aria: 'Backup code' }, err: st.used ? 'That code has already been used.' : null })
+      ? U.field({ label: 'Backup code', inp: { value: st.used ? '4f7k-29qd' : '', mono: true, state: st.used ? 'error' : '', live: !!ctx.demo, aria: 'Backup code' }, err: st.used ? 'That code didn’t work. Check it, or try another one: each works once.' : null })
       : U.field({ label: 'Code', inp: { value: st.wrong ? '482 913' : '', mono: true, state: st.wrong ? 'error' : '', live: !!ctx.demo, inputmode: 'numeric', autocomplete: 'one-time-code', aria: 'Code' }, err: st.wrong ? 'That code didn’t work. Try the newest code in the app.' : null });
     return auth(ctx, U.mark(48) + '<h1>Two-step sign-in</h1><div class="panel"><p style="margin-bottom:16px">' + (st.backup ? 'Enter one of your backup codes.' : st.emailed ? 'We emailed a 6-digit code to a•••••@example.edu. It works for 10 minutes.' : 'Enter the 6-digit code from your authenticator app.') + '</p>' + field +
       U.btn('Verify', { v: 'primary', full: true, size: 'lg', act: 'verify' }) + '</div><div class="auth-foot" style="display:flex;flex-direction:column;gap:8px">' +
@@ -1567,7 +1567,8 @@ window.SCR = (function () {
         U.field({ label: 'Pronouns', opt: true, inp: st.other ? { select: true, value: 'Something else' } : { select: true, ph: 'Choose your pronouns' } }) +
         (st.other ? U.field({ label: 'Your pronouns', inp: { ph: 'For example, ze/zir', state: 'focus' } }) : '');
     } else if (step === 2) {
-      body = U.field({ label: 'Phone', inp: { value: '(619) 555-0119' } }) + U.field({ label: 'Email', inp: { value: 'liam.patel@example.edu' } });
+      // The email is the one the invitation went to, read only: it's what they sign in with, and a new one has to be confirmed (Settings › Account).
+      body = U.field({ label: 'Phone', hint: 'Every member can see it.', inp: { value: '(619) 555-0119' } }) + U.field({ label: 'Email', hint: 'You sign in with this, and every member can see it. You can change it later in Settings, under Account.', inp: { value: 'liam.patel@example.edu', state: 'disabled' } });
     } else {
       // Birthday: two selects side by side, Month and Day, never a date typed by hand.
       body = '<div class="field"><div class="f-label"><span>Birthday</span></div><div class="f-hint">Members see it; the year stays private.</div><div class="ob-bday">' + U.input({ select: true, ph: 'Month' }) + U.input({ select: true, ph: 'Day' }) + '</div></div>' + U.field({ label: 'Major', inp: {} });

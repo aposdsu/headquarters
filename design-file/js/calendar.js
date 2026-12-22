@@ -58,11 +58,11 @@
   (function () {
     if (D.calEvents.some(function (e) { return e.d >= 42; })) return;
     var SIGNED = ['Campus garden workday', 'Senior center bingo', 'Habitat build day', 'Fellowship hike', 'Chapter meeting', 'Tutoring at Hoover High', 'Leadership retreat planning', 'Beach cleanup at Ocean Beach', 'Chapter meeting', 'Food bank sorting shift', 'Big–little dinner', 'Animal shelter walk', 'Chapter meeting', 'Spring formal setup', 'Blood drive volunteers'];
-    var FITS = ['Library book sale teardown', 'Park cleanup at Balboa', 'Study night', 'Coffee with alumni', 'Rescue mission meal service', 'Pickleball social', 'Interview practice', 'Canyon cleanup', 'Movie night', 'Reading buddies', 'Officer Q&A', 'Recycling drive', 'Potluck', 'Soup kitchen shift', 'Board games night', 'Trail restoration, part 2'];
+    var FITS = ['Library book sale teardown', 'Park cleanup at Balboa', 'Study night', 'Coffee with alumni', 'Rescue mission meal service', 'Pickleball social', 'Interview practice', 'Chapter meeting', 'Movie night', 'Reading buddies', 'Officer Q&A', 'Recycling drive', 'Potluck', 'Soup kitchen shift', 'Chapter meeting', 'Trail restoration, part 2'];
     var CAL = function (t) { return /meeting|planning|Q&A|Interview/.test(t) ? 'Chapter meetings' : /hike|dinner|social|night|Potluck|Pickleball|Coffee|formal/i.test(t) ? 'Fellowship' : 'Service'; };
     var IDS = ['e1', 'e6', 'e7', 'e8'];
     SIGNED.forEach(function (t, i) { D.calEvents.push({ d: 42 + i, s: [9, 13, 18, 10][i % 4], e: [12, 15, 19.5, 12][i % 4], k: 's', t: t, id: IDS[i % 4], cal: CAL(t), place: 'Student union' }); });
-    FITS.forEach(function (t, i) { D.calEvents.push({ d: 42 + i, s: [19, 8, 16, 11][i % 4], e: [21, 11, 18, 13][i % 4], k: 'c', t: t, id: IDS[(i + 1) % 4], cal: CAL(t), place: 'Aztec Student Union' }); });
+    FITS.forEach(function (t, i) { var mt = t === 'Chapter meeting'; D.calEvents.push({ d: 42 + i, s: mt ? 18 : [19, 8, 16, 11][i % 4], e: mt ? 19.5 : [21, 11, 18, 13][i % 4], k: 'c', t: t, id: IDS[(i + 1) % 4], cal: CAL(t), place: 'Aztec Student Union' }); });
   })();
 
   /* ---------- Entries ---------- */
@@ -102,7 +102,15 @@
       if (g.days.indexOf(d) < 0 || hid.indexOf(g.cal) >= 0 || g.copyOf) return;
       out.push({ d: d, s: g.s || 0, e: g.e || 24, allDay: g.allDay, k: 'g', t: g.t, cal: g.cal });
     });
-    return out.sort(byTime);
+    return st.show === 'fits' ? out.sort(function (a, b) { return helps(b) - helps(a) || byTime(a, b); }) : out.sort(byTime);
+  }
+  // What fits puts first the events that count toward a requirement the member is behind on, as their progress rows say.
+  function behindOn() { return ((D.progressBy || {})[D.me] || D.progress || []).filter(function (p) { return p.status === 'behind'; }).map(function (p) { return p.name; }); }
+  function givesTo(e, req) { return e.k !== 'g' && (evOf(e).credit || []).some(function (c) { return c.replace(/ [\d.]+[hm]?( \d+m)?$/, '') === req; }); }
+  function helps(e) { return behindOn().some(function (r) { return givesTo(e, r); }) ? 1 : 0; }
+  function whyFirst() {
+    var b = behindOn(); if (!b.length) return '';
+    return 'You’re behind on ' + (b.length > 2 ? b.length + ' requirements' : b.join(' and ')) + ', so events that count toward ' + (b.length > 1 ? 'them' : 'it') + ' come first.';
   }
   // Show (DESIGN.md › Events and the calendar › Show): Signed up is sign-ups, held spots and waiting-list places;
   // Fits your free time is open events from today on that the member can sign up for and that don't clash.
@@ -115,7 +123,7 @@
   function fits(e, st) { return e.k !== 'p' && e.k !== 'x' && st.gc !== false && e.d >= TODAY && !mine(e) && !e.full && !e.cancelled && !e.clash; }
   // One requirement's events (st.gives: its name), what "6 more to sign up for" on a progress row opens: events from today on that give
   // its credit and that the member can still sign up for.
-  function gives(e, req) { return e.k === 'c' && e.d >= TODAY && !mine(e) && !e.cancelled && !evOf(e).locked && (evOf(e).credit || []).some(function (c) { return c.replace(/ [\d.]+[hm]?( \d+m)?$/, '') === req; }); }
+  function gives(e, req) { return e.k === 'c' && e.d >= TODAY && !mine(e) && !e.cancelled && !evOf(e).locked && givesTo(e, req); }
   function kindLabel(e) {
     if (e.k === 'g') return 'Your Google Calendar: ';
     if (e.k === 'p') return 'Suggested, waiting for approval: ';
@@ -303,7 +311,8 @@
     for (var d = TODAY, L = last(); d <= L && out.length < n; d++) entries(d, all).forEach(function (e) { if (e.k !== 'g' && test(e, all) && out.length < n) out.push(e); });
     return out;
   }
-  var WHY = 'You’re behind on Service, so Service events come first.';
+  // Everything that fits, the ones that count toward what the member is behind on first, each part by date.
+  function fitList(st) { var r = upcoming(st, fits, 999); return r.filter(helps).concat(r.filter(function (e) { return !helps(e); })); }
   // What a Show's empty line says for the period ("in March", "this week", "on Thu, Mar 18").
   function inPeriod(st, per) {
     if (st.view === 'month' || st.view === 'list') return 'in ' + per.name;
@@ -324,7 +333,7 @@
     if (TODAY > per.from && TODAY <= per.to && !st.early) { from = TODAY; trimmed = true; }
     for (var d = from; d <= per.to; d++) if (entries(d, st).length) days.push(d);
     var earlier = trimmed ? '<div class="ev-earlier">' + U.btn('Show earlier days', { v: 'invisible', size: sz, act: 'calearly' }) + '</div>' : '';
-    var why = st.show === 'fits' && days.length ? '<p class="cal-note ev-why">' + WHY + '</p>' : '';
+    var why = st.show === 'fits' && days.length && whyFirst() ? '<p class="cal-note ev-why">' + whyFirst() + '</p>' : '';
     if (!days.length && st.gives) return U.box({ body: U.empty({ icon: 'calendar', title: 'No events to sign up for give ' + st.gives + ' credit right now.', text: { Service: 'An officer can also add credit for service outside the chapter, up to 5h this term.', Leadership: 'An officer can also add credit for leadership outside the chapter, up to 1 this term.' }[st.gives], btn: U.btn('Show all events', { go: 'events', size: sz }) }) });
     if (!days.length) {
       var se = showEmpty(st, per);
@@ -349,7 +358,7 @@
     var boxes = [U.box({ cls: mineRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Your sign-ups</h2>' + U.counter(c.signed), body: mineRows.length ? list(mineRows) + link('signed') : U.emptyRow('You’re not signed up for anything coming up.') })];
     if (st.gc === false) boxes.push(U.box({ title: 'Fits your free time', body: '<div class="row-empty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', go: 'gcal' }) + '</div></div>' }));
     else if (noGoogle(st)) boxes.push(U.box({ title: 'Fits your free time', body: U.emptyRow(NO_GOOGLE) }));
-    else { var fitRows = upcoming(st, fits, 999); boxes.push(U.box({ cls: fitRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Fits your free time</h2>' + U.counter(c.fits), body: fitRows.length ? list(fitRows, '<div class="row t-small muted ev-swhy">' + WHY + '</div>') + link('fits') : U.emptyRow('No open events fit your free time right now.') })); }
+    else { var fitRows = fitList(st); boxes.push(U.box({ cls: fitRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Fits your free time</h2>' + U.counter(c.fits), body: fitRows.length ? list(fitRows, whyFirst() ? '<div class="row t-small muted ev-swhy">' + whyFirst() + '</div>' : '') + link('fits') : U.emptyRow('No open events fit your free time right now.') })); }
     return boxes;
   }
   // The filters that are on: a Show other than All events counts one, and each hidden calendar one.
@@ -383,9 +392,9 @@
   }
   function listPanel(ctx, st, which) {
     var c = counts(st), mineL = which === 'mine', show = mineL ? 'signed' : 'fits', t = mineL ? 'Your sign-ups' : 'Fits your free time';
-    var ng = !mineL && noGoogle(st), rows = ng ? [] : upcoming(st, mineL ? mine : fits, 999), off = !mineL && st.gc === false;
+    var ng = !mineL && noGoogle(st), rows = ng ? [] : mineL ? upcoming(st, mine, 999) : fitList(st), off = !mineL && st.gc === false;
     var body = off ? '<div class="ev-lempty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'lg', go: 'gcal' }) + '</div></div>'
-      : rows.length ? (mineL ? '' : '<div class="t-small muted ev-lwhy">' + WHY + '</div>') + '<div class="ev-lrows" tabindex="0" role="region" aria-label="' + rows.length + ' events">' + rows.map(sideRow).join('') + '</div>'
+      : rows.length ? (mineL || !whyFirst() ? '' : '<div class="t-small muted ev-lwhy">' + whyFirst() + '</div>') + '<div class="ev-lrows" tabindex="0" role="region" aria-label="' + rows.length + ' events">' + rows.map(sideRow).join('') + '</div>'
       : '<div class="ev-lempty">' + (mineL ? 'You’re not signed up for anything coming up.' : ng ? NO_GOOGLE : 'No open events fit your free time right now.') + '</div>';
     var on = st.show === show, act = on ? 'callistshow:all' : 'callistshow:' + show, words = on ? 'Show all events' : 'Show on calendar';
     if (!big(ctx)) return SCR.sheet(ctx, { title: t, body: '<div class="ev-lsheet">' + body + '</div>', foot: off || !rows.length ? '' : U.btn(words, { size: 'lg', full: true, act: act }), cls: 'tall' });

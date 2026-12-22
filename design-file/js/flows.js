@@ -109,7 +109,7 @@
         { label: 'No authenticator handy', from: 'tf', act: 'Taps <b>Email me a code</b>', steps: [
           st('twostep', { emailed: true }, 'Code emailed', 'Works for 10 minutes.', 'Types it, taps <b>Verify</b>', 'Verify'),
           st('home', {}, 'Home', null, null, null, M)] },
-        { label: 'Phone lost: a backup code', from: 'tf', act: 'Taps <b>Use a backup code</b>', steps: [st('twostep', { backup: true }, 'Backup code', 'Each code works once.', 'Types a used code, taps <b>Verify</b>', 'Verify'), st('twostep', { backup: true, used: true }, 'A used code is refused', null)] },
+        { label: 'Phone lost: a backup code', from: 'tf', act: 'Taps <b>Use a backup code</b>', steps: [st('twostep', { backup: true }, 'Backup code', 'Each code works once.', 'Types a wrong or used code, taps <b>Verify</b>', 'Verify'), st('twostep', { backup: true, used: true }, 'It’s refused', 'HQ can’t tell which it was, so it says to check it or try another.')] },
         { label: 'Forgot password', from: 'si', act: 'Taps <b>Forgot password?</b>', steps: [
           st('forgot', { state: 'ask' }, 'Reset your password', null, 'Taps <b>Email me a link</b>', 'Email me a link'),
           st('forgot', { state: 'sent' }, 'Check your email', 'Never says whether the account exists.', 'Opens the email’s link', null, { id: 'sent' }),
@@ -122,11 +122,11 @@
       lanes: [
         { label: 'The usual way', steps: [
           st('invite', {}, 'Join APO HQ', 'From the invitation email’s link.', 'Sets a password, taps <b>Create account</b>', 'Create account', { id: 'inv' }),
+          st('setup-2fa', {}, 'Two-step setup', 'Only when it’s required for them. No second sign-in: they’re already in.', 'Scans, types the code, taps <b>Verify</b>', 'Verify'),
+          st('backup-codes', { ticked: true }, 'Save your backup codes', 'Only after two-step setup.', 'Taps <b>Continue</b>', 'Continue'),
           st('onboarding', { step: 1 }, '1. About you', 'Names, preferred first name and pronouns.', 'Taps <b>Add contact details</b>', 'Add contact details'),
-          st('onboarding', { step: 2 }, '2. Contact', 'Phone and email.', 'Taps <b>Add chapter details</b>', 'Add chapter details'),
+          st('onboarding', { step: 2 }, '2. Contact', 'Phone. The email is the one the invitation went to, read only.', 'Taps <b>Add chapter details</b>', 'Add chapter details'),
           st('onboarding', { step: 3 }, '3. Chapter details', 'Fields the chapter marks required.', 'Taps <b>Go to HQ</b>', 'Go to HQ'),
-          st('setup-2fa', {}, 'Two-step setup', 'Only when the system admin requires it.', 'Scans, types the code, taps <b>Verify</b>', 'Verify'),
-          st('backup-codes', { ticked: true }, 'Save your backup codes', null, 'Taps <b>Continue</b>', 'Continue'),
           st('home', { newMember: true }, 'Home', 'His first home page: nothing done yet, only tasks due from now on, no events yet.', null, null, M)] },
         { label: 'The invitation is older than 7 days', from: 'inv', act: 'Opens the link', steps: [st('invite', { expired: true }, 'Expired', 'Asks the officer for a new one.')] },
         { label: 'Already joined', from: 'inv', act: 'Opens the link again', steps: [st('invite', { used: true }, 'Already used', 'Points to sign-in.')] }
