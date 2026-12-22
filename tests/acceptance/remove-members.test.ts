@@ -323,14 +323,14 @@ describe("Removing a member", () => {
 
   it("Confirm a removed member stops counting among the people who can change permissions", async () => {
     const w = await world();
-    const officer = await w.grantOnly(PERMISSION);
     const keeper = await w.admin();
     const leaving = await w.admin();
     expect(await w.canChange()).toEqual(
       expect.arrayContaining([keeper.id, leaving.id]),
     );
 
-    expect((await w.remove(officer.id, leaving.id)).ok).toBe(true);
+    // An admin removes them, since it changes who can change permissions.
+    expect((await w.remove(keeper.id, leaving.id)).ok).toBe(true);
 
     const who = await w.canChange();
     expect(who).toContain(keeper.id);
@@ -365,7 +365,9 @@ describe("Removing the last person who can change permissions", () => {
     const first = await w.admin();
     const second = await w.admin();
 
-    expect((await w.remove(officer.id, first.id)).ok).toBe(true);
+    // The other admin removes the first, since it changes who can change
+    // permissions.
+    expect((await w.remove(second.id, first.id)).ok).toBe(true);
     const r = await w.remove(officer.id, second.id);
 
     expect(r).toMatchObject({ ok: false, error: "invalid-input" });
