@@ -1,6 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
+import Link from "next/link";
 import { StatusLabel } from "@/components/ui/status-label";
 import { fieldClass } from "@/components/ui/field";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
@@ -26,6 +27,8 @@ export type WhoRowView = {
   /** "Mar 4", or null while not done. */
   doneOn: string | null;
   state: WhoState;
+  /** Their answers' page, once they sent the form. */
+  href: string | null;
 };
 
 const VARIANT: Record<WhoState, "done" | "attention" | "danger" | "default"> = {
@@ -135,9 +138,30 @@ export function WhosDone({
               </tr>
             ) : (
               shown.map((r) => (
-                <tr key={r.id} className="h-11 border-t border-border-muted">
-                  <td className="sticky left-0 bg-canvas px-4 py-2 whitespace-nowrap">
-                    {r.name}
+                <tr
+                  key={r.id}
+                  className={cn(
+                    "group h-11 border-t border-border-muted",
+                    r.href && "relative hover:bg-control-hover",
+                  )}
+                >
+                  <td
+                    className={cn(
+                      "sticky left-0 bg-canvas px-4 py-2 whitespace-nowrap",
+                      r.href && "group-hover:bg-control-hover",
+                    )}
+                  >
+                    {r.href ? (
+                      <Link
+                        href={r.href}
+                        prefetch={false}
+                        className="text-link"
+                      >
+                        {r.name}
+                      </Link>
+                    ) : (
+                      r.name
+                    )}
                   </td>
                   <td className="px-4 py-2">
                     <StatusLabel variant={VARIANT[r.state]}>
