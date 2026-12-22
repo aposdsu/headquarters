@@ -43,7 +43,9 @@
 //
 // Dates: "today" is pinned to 2027-02-10 (20:00 UTC); the fake R2 uses the
 // same pinned clock.
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeR2 } from "./support/fake-r2.ts";
@@ -530,9 +532,20 @@ describe("The uploads bucket's CORS rules", () => {
     AllowedHeaders: string[];
     MaxAgeSeconds: number;
   };
+  const SCRIPT = "scripts/storage-cors.ts";
   /** The array Cloudflare's dashboard takes for a bucket's CORS policy. */
   const rules = (): Rule[] => {
-    const list = readJson("server/storage/cors.json");
+    const run = spawnSync(
+      process.execPath,
+      ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", SCRIPT],
+      {
+        cwd: fileURLToPath(new URL("../../", import.meta.url)),
+        encoding: "utf8",
+        timeout: 60_000,
+      },
+    );
+    expect(run.status, run.stderr).toBe(0);
+    const list = JSON.parse(run.stdout);
     expect(Array.isArray(list)).toBe(true);
     expect(list).toHaveLength(1);
     expect(Object.keys(list[0]).sort()).toEqual([
@@ -553,6 +566,12 @@ describe("The uploads bucket's CORS rules", () => {
     const [rule] = rules();
     expect(rule.AllowedOrigins).toEqual([origin]);
     expect(rule.AllowedOrigins.join()).not.toContain("*");
+    // Read from the settings, so a new address needs no change to the code.
+    const source = readFileSync(
+      new URL(`../../${SCRIPT}`, import.meta.url),
+      "utf8",
+    );
+    expect(source).not.toContain(new URL(production).hostname);
   });
 
   it("Confirm the bucket allows only the upload's method and the one header the browser sets", () => {
