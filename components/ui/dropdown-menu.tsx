@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
+import { returnFocusIfNone } from "./return-focus";
 
 // shadcn/ui's DropdownMenu: fades in and moves 8px from its button.
 
@@ -14,12 +15,14 @@ export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
 export function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onCloseAutoFocus,
   ...props
 }: ComponentProps<typeof MenuPrimitive.Content>) {
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content
         sideOffset={sideOffset}
+        onCloseAutoFocus={returnFocusIfNone(onCloseAutoFocus)}
         className={cn(
           // A long menu (every account type, say) scrolls instead of running
           // off the screen.
