@@ -1,6 +1,12 @@
 "use client";
 
-import { Ellipsis, ExternalLink, Pencil, Trash2 } from "lucide-react";
+import {
+  Ellipsis,
+  ExternalLink,
+  FolderInput,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,17 +21,24 @@ import {
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
+import type { SharedFolderRow } from "@/server/shared-files/folders";
+import type { FileKind } from "@/server/shared-files/kinds";
 import type { SharedFileRow } from "@/server/shared-files/list";
-import { removeFile, renameFile } from "./actions";
+import { removeFile, removeFolder, renameFile, renameFolder } from "./actions";
 
-// What an officer does to a file on Manage shared files: the "…" menu on its
-// row, tile and preview, and the two dialogs it opens. Drive, or the site the
-// link goes to, is never touched.
+// What an officer does to a file or folder on Manage shared files: the "…"
+// menu on its row, tile and preview, and the dialogs for renaming and removing
+// it (moving it is move-dialog.tsx). Drive, or the site the link goes to, is
+// never touched.
 
 /** The part of a file the menu and its dialogs need. */
 export type ManagedFile = {
+  type: "file";
   id: string;
   name: string;
+  kind: FileKind;
+  /** The folder it's in; null at the top level. */
+  parentId: string | null;
   /** What the file called itself: its name in Drive. */
   title: string;
   fromDrive: boolean;
@@ -34,24 +47,52 @@ export type ManagedFile = {
   unavailable: boolean;
 };
 
+/** The part of a folder the menu and its dialogs need. */
+export type ManagedFolder = {
+  type: "folder";
+  id: string;
+  name: string;
+  parentId: string | null;
+  /** Everything removing it takes. */
+  files: number;
+  folders: number;
+};
+
+export type ManagedItem = ManagedFile | ManagedFolder;
+
+export const managedFolder = (folder: SharedFolderRow): ManagedFolder => ({
+  type: "folder",
+  id: folder.id,
+  name: folder.name,
+  parentId: folder.parentId,
+  files: folder.allFiles,
+  folders: folder.allFolders,
+});
+
 export const managed = (file: SharedFileRow): ManagedFile => ({
+  type: "file",
   id: file.id,
   name: file.name,
+  kind: file.kind,
+  parentId: file.folderId,
   title: file.title,
   fromDrive: file.driveFileId !== null,
   url: file.url,
   unavailable: file.unavailable,
 });
 
-export type FileAction = { kind: "rename" | "remove"; file: ManagedFile };
+export type FileAction = {
+  kind: "move" | "rename" | "remove";
+  item: ManagedItem;
+};
 
 /** The "…" button and its menu: 32px on desktop, 40px elsewhere. */
 export function FileMenu({
-  file,
+  item,
   onChoose,
   className,
 }: {
-  file: ManagedFile;
+  item: ManagedItem;
   onChoose: (action: FileAction) => void;
   className?: string;
 }) {
@@ -60,7 +101,7 @@ export function FileMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`More for ${file.name}`}
+          aria-label={`More for ${item.name}`}
           className={cn(
             "relative flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover data-[state=open]:bg-control-hover lg:size-8",
             // A 44px tap area around the 40px button.
@@ -72,29 +113,33 @@ export function FileMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {file.unavailable && (
+        {item.type === "file" && item.unavailable && (
           // For an owner who can still reach it.
           <>
             <DropdownMenuItem asChild>
-              <a href={file.url} target="_blank" rel="noopener noreferrer">
+              <a href={item.url} target="_blank" rel="noopener noreferrer">
                 <ExternalLink aria-hidden />
-                {file.fromDrive ? "Open in Google Drive" : "Open link"}
+                {item.fromDrive ? "Open in Google Drive" : "Open link"}
               </a>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
         )}
-        <DropdownMenuItem onSelect={() => onChoose({ kind: "rename", file })}>
+        <DropdownMenuItem onSelect={() => onChoose({ kind: "move", item })}>
+          <FolderInput aria-hidden />
+          Move to…
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onChoose({ kind: "rename", item })}>
           <Pencil aria-hidden />
           Rename…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="text-danger-fg [&_svg]:text-danger-fg"
-          onSelect={() => onChoose({ kind: "remove", file })}
+          onSelect={() => onChoose({ kind: "remove", item })}
         >
           <Trash2 aria-hidden />
-          Remove…
+          {item.type === "folder" ? "Remove folder…" : "Remove…"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -102,9 +147,31 @@ export function FileMenu({
 }
 
 // Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't save that. Try again.";
+export const FAILED = "Couldn't save that. Try again.";
+// Placeholder copy, not yet worded by the designer.
+export const GONE = {
+  file: "That file isn't in the list anymore.",
+  folder: "That folder isn't in the list anymore.",
+  either: "That file or folder isn't in the list anymore.",
+};
 
-/** Rename (a dialog, a sheet on phones) or the removal's confirmation. */
+/**
+ * What a dialog last opened with, kept while it fades out, and a key that's
+ * new each time it opens, so nothing chosen or typed before is left in it.
+ */
+export function useLastOpened<T>(now: T | null) {
+  const [last, setLast] = useState({ now, shown: now, key: 0 });
+  if (now !== last.now) {
+    setLast({
+      now,
+      shown: now ?? last.shown,
+      key: now === null ? last.key : last.key + 1,
+    });
+  }
+  return last;
+}
+
+/** Renaming (a dialog, a sheet on phones) and the removal's confirmation. */
 export function FileActionDialog({
   action,
   onDone,
@@ -114,29 +181,28 @@ export function FileActionDialog({
   onDone: () => void;
   onClose: () => void;
 }) {
-  // Keeps the last action while the dialog fades out.
-  const [shown, setShown] = useState(action);
-  if (action && action !== shown) setShown(action);
+  const mine = action?.kind === "move" ? null : action;
+  const { shown, key } = useLastOpened(mine);
   return (
-    <Dialog open={action !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={mine !== null} onOpenChange={(open) => !open && onClose()}>
       {shown?.kind === "rename" && (
-        <RenameDialog file={shown.file} onDone={onDone} />
+        <RenameDialog key={key} item={shown.item} onDone={onDone} />
       )}
       {shown?.kind === "remove" && (
-        <RemoveDialog file={shown.file} onDone={onDone} />
+        <RemoveDialog key={key} item={shown.item} onDone={onDone} />
       )}
     </Dialog>
   );
 }
 
 function RenameDialog({
-  file,
+  item,
   onDone,
 }: {
-  file: ManagedFile;
+  item: ManagedItem;
   onDone: () => void;
 }) {
-  const [name, setName] = useState(file.name);
+  const [name, setName] = useState(item.name);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -147,7 +213,11 @@ function RenameDialog({
     setBusy(true);
     setError(undefined);
     try {
-      const result = await within15s(renameFile({ fileId: file.id, name }));
+      const result = await within15s(
+        item.type === "folder"
+          ? renameFolder({ folderId: item.id, name })
+          : renameFile({ fileId: item.id, name }),
+      );
       if (result.ok) {
         toast.success("Renamed.");
         onDone();
@@ -155,8 +225,7 @@ function RenameDialog({
         setError(result.fieldErrors.name?.[0] ?? FAILED);
       } else if (result.error === "not-found") {
         // Someone removed it since the page loaded.
-        // Placeholder copy, not yet worded by the designer.
-        toast.error("That file isn't in the list anymore.");
+        toast.error(GONE[item.type]);
         onDone();
       } else {
         setError(FAILED);
@@ -170,7 +239,7 @@ function RenameDialog({
 
   return (
     <DialogContent
-      title="Rename file"
+      title={item.type === "folder" ? "Rename folder" : "Rename file"}
       onOpenAutoFocus={(e) => {
         // The name is what an officer came to change.
         e.preventDefault();
@@ -196,12 +265,12 @@ function RenameDialog({
       <form id="rename-file" onSubmit={save} noValidate>
         <Field
           id="rename-file-name"
-          label="Name in HQ"
+          label={item.type === "folder" ? "Name" : "Name in HQ"}
           error={error}
           below={
-            file.fromDrive ? (
+            item.type === "file" && item.fromDrive ? (
               <span className={cn("text-fg-muted", TYPE.small)}>
-                Name in Drive: {file.title}
+                Name in Drive: {item.title}
               </span>
             ) : undefined
           }
@@ -222,11 +291,32 @@ function RenameDialog({
   );
 }
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** "2 files and 1 folder", leaving out what there's none of. */
+const holds = ({ files, folders }: ManagedFolder) =>
+  [files ? plural(files, "file") : "", folders ? plural(folders, "folder") : ""]
+    .filter(Boolean)
+    .join(" and ");
+
+function removal(item: ManagedItem): string {
+  if (item.type === "folder") {
+    const count = item.files + item.folders;
+    return count === 0
+      ? "Nothing is in it."
+      : `Its ${holds(item)} ${count === 1 ? "comes" : "come"} out of Shared files too. The files stay in Google Drive, and nobody is notified.`;
+  }
+  return item.fromDrive
+    ? "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified."
+    : // Placeholder copy, not yet worded by the designer.
+      "Members won't see it in HQ anymore. The page or file at the link isn't changed, and nobody is notified.";
+}
+
 function RemoveDialog({
-  file,
+  item,
   onDone,
 }: {
-  file: ManagedFile;
+  item: ManagedItem;
   onDone: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -234,7 +324,11 @@ function RemoveDialog({
   async function remove() {
     setBusy(true);
     try {
-      const result = await within15s(removeFile({ fileId: file.id }));
+      const result = await within15s<{ ok: boolean; error?: string }>(
+        item.type === "folder"
+          ? removeFolder({ folderId: item.id })
+          : removeFile({ fileId: item.id }),
+      );
       if (result.ok || result.error === "not-found") {
         toast.success("Removed from the list.");
         onDone();
@@ -250,20 +344,23 @@ function RemoveDialog({
 
   return (
     <DialogContent
-      title={`Remove ${file.name}?`}
-      description={
-        file.fromDrive
-          ? "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified."
-          : // Placeholder copy, not yet worded by the designer.
-            "Members won't see it in HQ anymore. The page or file at the link isn't changed, and nobody is notified."
+      title={
+        item.type === "folder"
+          ? `Remove the ${item.name} folder?`
+          : `Remove ${item.name}?`
       }
+      description={removal(item)}
       footer={
         <>
           <DialogClose asChild>
             <Button disabled={busy}>Cancel</Button>
           </DialogClose>
           <Button variant="danger" busy={busy} onClick={remove}>
-            {busy ? "Removing…" : "Remove file"}
+            {busy
+              ? "Removing…"
+              : item.type === "folder"
+                ? "Remove folder"
+                : "Remove file"}
           </Button>
         </>
       }

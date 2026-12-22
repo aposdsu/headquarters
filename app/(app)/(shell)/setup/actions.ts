@@ -7,6 +7,7 @@ import {
   finishSetup,
   previewPositions,
 } from "@/server/actions/setup";
+import { isSignedOut } from "@/lib/signed-out";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -32,7 +33,8 @@ export async function preview(input: unknown) {
 
 export async function finish() {
   const result = await finishSetup(getDb(), await getRequestActor(), {});
-  // A refusal means the page is out of date, so it's refreshed either way.
-  refresh();
+  // Another refusal means the page is out of date, so it's refreshed too.
+  // Signed out, a refresh would leave the page.
+  if (!isSignedOut(result)) refresh();
   return result;
 }

@@ -15,7 +15,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { useOnline } from "@/components/use-online";
-import { cn } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import { recordingUrl } from "../posthog-loader";
 import { loadBugReport, sendBugReport } from "./report-bug-actions";
 
@@ -93,12 +93,14 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
     const sendKey = key ?? crypto.randomUUID();
     setKey(sendKey);
     try {
-      const result = await sendBugReport({
-        key: sendKey,
-        description: text,
-        path: window.location.pathname,
-        recordingUrl: await recordingUrl().catch(() => undefined),
-      });
+      const result = await within15s(
+        sendBugReport({
+          key: sendKey,
+          description: text,
+          path: window.location.pathname,
+          recordingUrl: await recordingUrl().catch(() => undefined),
+        }),
+      );
       if (result.ok) {
         clear();
         toast.success("Report sent. Thanks.", {

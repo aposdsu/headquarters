@@ -1,0 +1,178 @@
+// Picks the Playwright specs a pull request runs before the merge queue, and
+// how many runners to split them over:
+// - the specs it adds or changes;
+// - the specs of every app folder it changes, from .github/e2e-map.json;
+// - the specs that import a file it changes.
+//
+// Usage: node scripts/e2e-specs.ts [base]
+// Compares HEAD with base (default HEAD~1, the base of a pull request's merge
+// commit). In CI it writes `specs` and `shards` to the step's outputs.
+
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
+
+const MAP = ".github/e2e-map.json";
+const SPECS = "tests/acceptance";
+
+// A runner gets through about 29 tests a minute, so 300 take 10 minutes on top
+// of the 3 to set up and build: well inside the job's time limit.
+const TESTS_PER_SHARD = 300;
+// The account runs 20 jobs at once, shared by every pull request and the queue.
+const MAX_SHARDS = 4;
+
+const sorted = (files: Iterable<string>) => [...new Set(files)].sort();
+
+/** The part of a spec's file name that says which feature it tests. */
+const feature = (spec: string) =>
+  spec
+    .slice(spec.lastIndexOf("/") + 1)
+    .replace(/(\.alone)?(\.switches-off)?\.spec\.ts$/, "");
+
+/**
+ * The specs of the app folders these files are in. The longest folder in the
+ * map wins. One ending in `/.` covers only the files directly in that folder,
+ * so a new folder beside them is reported instead of borrowing their specs.
+ */
+export function mappedSpecs(
+  changed: string[],
+  map: Record<string, string[]>,
+  specs: string[],
+): { specs: string[]; unmapped: string[] } {
+  const features = new Set<string>();
+  const unmapped: string[] = [];
+  for (const file of changed) {
+    if (!file.startsWith("app/")) continue;
+    let folder = dirname(file);
+    if (Object.hasOwn(map, `${folder}/.`)) folder += "/.";
+    while (folder !== "." && !Object.hasOwn(map, folder))
+      folder = dirname(folder);
+    if (folder === ".") unmapped.push(dirname(file));
+    else for (const name of map[folder]) features.add(name);
+  }
+  return {
+    specs: sorted(specs.filter((spec) => features.has(feature(spec)))),
+    unmapped: sorted(unmapped),
+  };
+}
+
+/** Runs as much as fits on MAX_SHARDS runners, and leaves the rest to the merge queue. */
+export function planSpecs({
+  own,
+  mapped,
+  importers,
+  tests,
+}: {
+  own: string[];
+  mapped: string[];
+  importers: string[];
+  tests: Record<string, number>;
+}): { specs: string[]; shards: number; left: string[] } {
+  const all = sorted([...own, ...mapped, ...importers]);
+  for (const specs of [all, sorted([...own, ...mapped]), sorted(own)]) {
+    // Specs that run alone run one at a time, others two at a time.
+    const load = specs.reduce(
+      (sum, spec) =>
+        sum + (tests[spec] ?? 0) * (spec.includes(".alone.") ? 2 : 1),
+      0,
+    );
+    const shards = Math.ceil(load / TESTS_PER_SHARD);
+    if (shards <= MAX_SHARDS)
+      return { specs, shards, left: all.filter((s) => !specs.includes(s)) };
+  }
+  return { specs: [], shards: 0, left: all };
+}
+
+/** How many tests each spec has, over every project, as Playwright lists them. */
+function listTests(...options: string[]): Record<string, number> {
+  const list = execFileSync(
+    "pnpm",
+    [
+      "exec",
+      "playwright",
+      "test",
+      "--list",
+      "--no-deps",
+      "--reporter=list",
+    ].concat(options),
+    {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      // Windows runs pnpm through its .cmd file, which needs a shell.
+      shell: process.platform === "win32",
+    },
+  );
+  const tests: Record<string, number> = {};
+  for (const [, file] of list.matchAll(/^\s*\[[\w-]+\] › (\S+\.spec\.ts):/gm)) {
+    const spec = `${SPECS}/${file}`;
+    tests[spec] = (tests[spec] ?? 0) + 1;
+  }
+  return tests;
+}
+
+function main(base: string) {
+  const diff = (...options: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--name-only",
+        "--no-renames",
+        ...options,
+        base,
+        "HEAD",
+      ],
+      { encoding: "utf8" },
+    )
+      .split("\n")
+      .filter(Boolean);
+
+  const { specs: mapped, unmapped } = mappedSpecs(
+    diff(),
+    JSON.parse(readFileSync(MAP, "utf8")),
+    readdirSync(SPECS)
+      .filter((file) => file.endsWith(".spec.ts"))
+      .map((file) => `${SPECS}/${file}`),
+  );
+  for (const folder of unmapped)
+    console.log(
+      `::warning file=${MAP}::No specs are listed for ${folder}, so a change there is first tested in the merge queue. Add the folder to ${MAP} with the features whose specs cover it.`,
+    );
+
+  const tests = listTests();
+  if (Object.keys(tests).length === 0)
+    throw new Error(
+      "Playwright listed no tests, or in a form this script can't read. Run `pnpm exec playwright test --list` and compare it with listTests here.",
+    );
+  const plan = planSpecs({
+    own: diff("--diff-filter=AM").filter(
+      (file) => file.startsWith(`${SPECS}/`) && file.endsWith(".spec.ts"),
+    ),
+    mapped,
+    importers: Object.keys(
+      listTests(`--only-changed=${base}`, "--pass-with-no-tests"),
+    ),
+    tests,
+  });
+  console.log(
+    [
+      `${plan.specs.length} spec files on ${plan.shards} runners:`,
+      ...plan.specs,
+    ].join("\n"),
+  );
+  if (plan.left.length)
+    console.log(
+      `::notice::This change picks more specs than ${MAX_SHARDS} runners can finish in time, so ${plan.left.length} spec files first run in the merge queue: ${plan.left.join(", ")}`,
+    );
+  if (process.env.GITHUB_OUTPUT) {
+    const shards = Array.from({ length: plan.shards }, (_, i) => i + 1);
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `specs=${plan.specs.join(" ")}\nshards=${JSON.stringify(shards)}\n`,
+    );
+  }
+}
+
+if (import.meta.main) main(process.argv[2] ?? "HEAD~1");

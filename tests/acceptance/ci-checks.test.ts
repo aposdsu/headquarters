@@ -1,0 +1,633 @@
+// What the CI checks do before a change reaches the merge queue: which
+// end-to-end specs a pull request runs and on how many runners, what happens to
+// flaky and quarantined tests, and how component pictures are updated. No YAML
+// parser is installed as a direct dependency, so the workflow checks read text.
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const require = createRequire(path.join(ROOT, "package.json"));
+
+const at = (rel: string) => path.join(ROOT, rel);
+function read(rel: string) {
+  expect(existsSync(at(rel)), `${rel} exists`).toBe(true);
+  return readFileSync(at(rel), "utf8").replaceAll("\r\n", "\n");
+}
+
+const temps: string[] = [];
+function tempDir() {
+  const dir = mkdtempSync(path.join(tmpdir(), "ci-checks-"));
+  temps.push(dir);
+  return dir;
+}
+afterAll(() => {
+  for (const dir of temps)
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
+type SpecMap = Record<string, string[]>;
+type Planner = {
+  mappedSpecs(
+    changed: string[],
+    map: SpecMap,
+    specs: string[],
+  ): { specs: string[]; unmapped: string[] };
+  planSpecs(input: {
+    own: string[];
+    mapped: string[];
+    importers: string[];
+    tests: Record<string, number>;
+  }): { specs: string[]; shards: number; left: string[] };
+};
+
+const SCRIPT = "scripts/e2e-specs.ts";
+async function planner(): Promise<Planner> {
+  expect(existsSync(at(SCRIPT)), `${SCRIPT} exists`).toBe(true);
+  const url = pathToFileURL(at(SCRIPT)).href;
+  return (await import(/* @vite-ignore */ url)) as Planner;
+}
+
+const spec = (name: string) => `tests/acceptance/${name}.spec.ts`;
+
+describe("Picking the specs for the app folders a change touches", () => {
+  const map: SpecMap = {
+    "app/events": ["events", "events-calendar"],
+    "app/events/[id]/check-in": ["check-in"],
+    "app/money": [],
+  };
+  const all = [
+    "events",
+    "events.alone",
+    "events.switches-off",
+    "events.alone.switches-off",
+    "events-calendar",
+    "events-other",
+    "check-in",
+    "roster",
+  ].map(spec);
+
+  it("Confirm a changed app file picks every spec file of the features mapped to its folder, sorted and once each", async () => {
+    const { mappedSpecs } = await planner();
+    const got = mappedSpecs(
+      ["app/events/event-form.tsx", "app/events/new/page.tsx"],
+      map,
+      all,
+    );
+    expect(got.specs).toEqual(
+      [
+        "events",
+        "events.alone",
+        "events.switches-off",
+        "events.alone.switches-off",
+        "events-calendar",
+      ]
+        .map(spec)
+        .sort(),
+    );
+    expect(got.unmapped).toEqual([]);
+  });
+
+  it("Confirm the longest mapped folder decides the specs, matched on whole folder names", async () => {
+    const { mappedSpecs } = await planner();
+    expect(
+      mappedSpecs(["app/events/[id]/check-in/page.tsx"], map, all).specs,
+    ).toEqual([spec("check-in")]);
+    expect(mappedSpecs(["app/events-old/page.tsx"], map, all)).toEqual({
+      specs: [],
+      unmapped: ["app/events-old"],
+    });
+  });
+
+  it("Confirm app folders no entry covers are reported, while empty entries and files outside app add nothing", async () => {
+    const { mappedSpecs } = await planner();
+    expect(
+      mappedSpecs(
+        [
+          "app/store/page.tsx",
+          "app/store/actions.ts",
+          "app/layout.tsx",
+          "app/money/page.tsx",
+          "lib/dates.ts",
+          "application/page.tsx",
+          "tests/acceptance/roster.spec.ts",
+          "README.md",
+        ],
+        map,
+        all,
+      ),
+    ).toEqual({ specs: [], unmapped: ["app", "app/store"] });
+  });
+
+  it("Confirm loading the planning script prints and writes nothing", () => {
+    expect(existsSync(at(SCRIPT)), `${SCRIPT} exists`).toBe(true);
+    const dir = tempDir();
+    const output = path.join(dir, "output");
+    const summary = path.join(dir, "summary");
+    writeFileSync(output, "");
+    writeFileSync(summary, "");
+    const r = spawnSync(
+      process.execPath,
+      [
+        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+        "--input-type=module",
+        "-e",
+        `await import(${JSON.stringify(pathToFileURL(at(SCRIPT)).href)})`,
+      ],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+        timeout: 90_000,
+        env: {
+          ...process.env,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: summary,
+        },
+      },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout + r.stderr).toBe("");
+    expect(readFileSync(output, "utf8")).toBe("");
+    expect(readFileSync(summary, "utf8")).toBe("");
+  }, 120_000);
+});
+
+describe("Planning the runners for a pull request's specs", () => {
+  // Each group is spec name to number of tests.
+  async function plan(
+    own: Record<string, number>,
+    mapped: Record<string, number> = {},
+    importers: Record<string, number> = {},
+  ) {
+    const { planSpecs } = await planner();
+    const paths = (group: Record<string, number>) =>
+      Object.keys(group).map(spec);
+    return planSpecs({
+      own: paths(own),
+      mapped: paths(mapped),
+      importers: paths(importers),
+      tests: Object.fromEntries(
+        Object.entries({ ...own, ...mapped, ...importers }).map(([n, c]) => [
+          spec(n),
+          c,
+        ]),
+      ),
+    });
+  }
+
+  it("Confirm nothing to run plans no runner", async () => {
+    expect(await plan({})).toEqual({ specs: [], shards: 0, left: [] });
+  });
+
+  it("Confirm changed, mapped and importing specs all run, sorted and once each", async () => {
+    expect(await plan({ c: 10 }, { b: 10, c: 10 }, { a: 10, b: 10 })).toEqual({
+      specs: ["a", "b", "c"].map(spec),
+      shards: 1,
+      left: [],
+    });
+  });
+
+  it("Confirm each runner takes up to 300 tests, over at most four runners", async () => {
+    expect((await plan({ a: 200, b: 100 })).shards).toBe(1);
+    expect((await plan({ a: 200, b: 101 })).shards).toBe(2);
+    expect(await plan({ a: 600 }, { b: 600 })).toEqual({
+      specs: ["a", "b"].map(spec),
+      shards: 4,
+      left: [],
+    });
+  });
+
+  it("Confirm a test in a spec that runs alone counts as two", async () => {
+    expect((await plan({ "a.alone": 150 })).shards).toBe(1);
+    expect((await plan({ "a.alone": 151 })).shards).toBe(2);
+    expect((await plan({ "a.alone.switches-off": 151 })).shards).toBe(2);
+    expect((await plan({ "a.alone": 601 })).shards).toBe(0);
+  });
+
+  it("Confirm too many specs leaves the ones that only import a changed file to the merge queue", async () => {
+    expect(
+      await plan(
+        { own: 100 },
+        { mapped: 250 },
+        { mapped: 250, z: 500, y: 500 },
+      ),
+    ).toEqual({
+      specs: ["mapped", "own"].map(spec),
+      shards: 2,
+      left: ["y", "z"].map(spec),
+    });
+  });
+
+  it("Confirm specs still too many run only the ones the change adds or changes", async () => {
+    expect(await plan({ own: 100 }, { n: 700, m: 500 }, { z: 5 })).toEqual({
+      specs: [spec("own")],
+      shards: 1,
+      left: ["m", "n", "z"].map(spec),
+    });
+  });
+
+  it("Confirm changed specs too many for four runners are all left to the merge queue", async () => {
+    expect(await plan({ b: 700, a: 501 }, { c: 1 }, { d: 1 })).toEqual({
+      specs: [],
+      shards: 0,
+      left: ["a", "b", "c", "d"].map(spec),
+    });
+  });
+});
+
+const REPORTER = "tests/support/ci-reporter.ts";
+
+// Runs Playwright for real, without a browser, on small specs in a temporary
+// folder, with only the CI reporter and a line reporter.
+function runPlaywright(
+  files: Record<string, string>,
+  { summary, teardown }: { summary?: string; teardown?: string } = {},
+) {
+  expect(existsSync(at(REPORTER)), `${REPORTER} exists`).toBe(true);
+  const dir = tempDir();
+  const pw = JSON.stringify(require.resolve("@playwright/test"));
+  if (teardown)
+    writeFileSync(
+      path.join(dir, "teardown.js"),
+      `module.exports = ${teardown};\n`,
+    );
+  writeFileSync(
+    path.join(dir, "playwright.config.js"),
+    `module.exports = {
+  testDir: __dirname,
+  testMatch: '*.spec.js',
+  retries: 1,
+  workers: 1,
+  outputDir: require('path').join(__dirname, 'out'),
+  reporter: [['line'], [${JSON.stringify(at(REPORTER))}]],
+  ${teardown ? "globalTeardown: require('path').join(__dirname, 'teardown.js')," : ""}
+};\n`,
+  );
+  for (const [name, body] of Object.entries(files))
+    writeFileSync(
+      path.join(dir, name),
+      `const { test, expect } = require(${pw});\n${body}\n`,
+    );
+  const env = { ...process.env };
+  delete env.GITHUB_STEP_SUMMARY;
+  if (summary) env.GITHUB_STEP_SUMMARY = summary;
+  const r = spawnSync(
+    process.execPath,
+    [
+      require.resolve("@playwright/test/cli"),
+      "test",
+      "-c",
+      path.join(dir, "playwright.config.js"),
+    ],
+    { cwd: ROOT, env, encoding: "utf8", timeout: 150_000 },
+  );
+  return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+}
+
+const PASSES = "test('always fine', () => { expect(1).toBe(1); });";
+const FLAKY =
+  "test('wobbles once', ({}, info) => { expect(info.retry).toBe(1); });";
+const QUARANTINED =
+  "test('known to wobble', { tag: '@quarantine' }, () => { expect(1).toBe(2); });";
+const BROKEN = "test('really broken', () => { expect(1).toBe(2); });";
+
+const EARLIER = "written by an earlier step\n";
+function summaryFile() {
+  const file = path.join(tempDir(), "summary.md");
+  writeFileSync(file, EARLIER);
+  return file;
+}
+
+describe("Reporting flaky and quarantined tests", () => {
+  const timeout = 200_000;
+
+  it(
+    "Confirm flaky and quarantined failures are listed apart in the job summary and do not fail the run",
+    () => {
+      const summary = summaryFile();
+      const r = runPlaywright(
+        {
+          "passes.spec.js": PASSES,
+          "wobbly.spec.js": FLAKY,
+          "shelved.spec.js": QUARANTINED,
+        },
+        { summary },
+      );
+      expect(r.code, r.out).toBe(0);
+      const text = readFileSync(summary, "utf8");
+      expect(text.startsWith(EARLIER)).toBe(true);
+      expect(text).not.toContain("always fine");
+      const sections = text.split(/^(?=#{1,6} )/m);
+      const flaky = sections.find((s) => s.includes("wobbles once"));
+      const shelved = sections.find((s) => s.includes("known to wobble"));
+      expect(flaky, text).toMatch(/^#{1,6} /);
+      expect(shelved, text).toMatch(/^#{1,6} /);
+      expect(flaky).toContain("wobbly.spec.js");
+      expect(flaky).not.toContain("known to wobble");
+      expect(shelved).toContain("shelved.spec.js");
+    },
+    timeout,
+  );
+
+  it(
+    "Confirm a failing test that is not quarantined still fails the run",
+    () => {
+      const r = runPlaywright(
+        { "shelved.spec.js": QUARANTINED, "broken.spec.js": BROKEN },
+        { summary: summaryFile() },
+      );
+      expect(r.out).toContain("really broken");
+      expect(r.code, r.out).toBe(1);
+    },
+    timeout,
+  );
+
+  it(
+    "Confirm an error outside any test still fails a run whose only failed tests are quarantined",
+    () => {
+      const r = runPlaywright(
+        { "shelved.spec.js": QUARANTINED },
+        {
+          summary: summaryFile(),
+          teardown: "() => { throw new Error('teardown blew up'); }",
+        },
+      );
+      expect(r.out).toContain("teardown blew up");
+      expect(r.code, r.out).toBe(1);
+    },
+    timeout,
+  );
+
+  it(
+    "Confirm a spec that throws while loading fails the run",
+    () => {
+      const r = runPlaywright(
+        {
+          "passes.spec.js": PASSES,
+          "throws.spec.js": "throw new Error('cannot load this spec');",
+        },
+        { summary: summaryFile() },
+      );
+      expect(r.out).toContain("cannot load this spec");
+      expect(r.code, r.out).toBe(1);
+    },
+    timeout,
+  );
+
+  it(
+    "Confirm a run with nothing flaky or quarantined writes nothing to the job summary",
+    () => {
+      const summary = summaryFile();
+      const r = runPlaywright({ "passes.spec.js": PASSES }, { summary });
+      expect(r.code, r.out).toBe(0);
+      expect(readFileSync(summary, "utf8")).toBe(EARLIER);
+    },
+    timeout,
+  );
+
+  it(
+    "Confirm the reporter works where there is no job summary",
+    () => {
+      const r = runPlaywright({
+        "wobbly.spec.js": FLAKY,
+        "shelved.spec.js": QUARANTINED,
+      });
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/TypeError|ENOENT|Error in reporter/);
+    },
+    timeout,
+  );
+
+  it("Confirm CI adds the reporter and retries a failed test only in the merge queue", async () => {
+    const before = { ...process.env };
+    const load = async (event: string) => {
+      vi.stubEnv("CI", "true");
+      vi.stubEnv("GITHUB_EVENT_NAME", event);
+      vi.resetModules();
+      return (await import("../../playwright.config")).default;
+    };
+    try {
+      for (const event of [
+        "merge_group",
+        "pull_request",
+        "workflow_dispatch",
+      ]) {
+        const config = await load(event);
+        expect(JSON.stringify(config.reporter), event).toContain("ci-reporter");
+        if (event === "merge_group") expect(config.retries).toBeGreaterThan(0);
+        else expect(config.retries, event).toBe(0);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      // Loading the config sets the e2e server's variables.
+      for (const key of Object.keys(process.env))
+        if (!(key in before)) delete process.env[key];
+      Object.assign(process.env, before);
+    }
+  });
+});
+
+// A workflow's text without comment lines, and its jobs' text by name.
+function workflow(name: string) {
+  const text = read(`.github/workflows/${name}`).replace(/^\s*#.*\n/gm, "");
+  const [head, body = ""] = text.split(/^jobs:\s*$/m);
+  const jobs = new Map<string, string>();
+  for (const block of body.split(/^(?= {2}[\w-]+:)/m)) {
+    const id = block.match(/^ {2}([\w-]+):/)?.[1];
+    if (id) jobs.set(id, block);
+  }
+  return { text, head, jobs };
+}
+
+describe("The ci workflow", () => {
+  it("Confirm pull requests run the planned specs split over the planned runners, all behind the required check", () => {
+    const { text, jobs } = workflow("ci.yml");
+    expect(text).toContain("scripts/e2e-specs.ts");
+    const sharded = [...jobs.values()].filter(
+      (job) =>
+        job.includes("--shard=") &&
+        /^\s+matrix:/m.test(job) &&
+        !/^ {4}if:.*==\s*'merge_group'/m.test(job),
+    );
+    expect(
+      sharded.length,
+      "a job outside the merge queue splits its specs over a matrix",
+    ).toBeGreaterThan(0);
+    const needs = jobs.get("ci")?.match(/^ {4}needs:\s*\[([^\]]*)\]/m)?.[1];
+    const needed = (needs ?? "").split(",").map((n) => n.trim());
+    for (const id of jobs.keys())
+      if (id !== "ci") expect(needed, `ci waits for ${id}`).toContain(id);
+  });
+
+  it("Confirm the merge queue splits each width over more than two runners with every part run", () => {
+    const { text } = workflow("ci.yml");
+    const parts = new Map<string, { shard: number; shards: number }[]>();
+    for (const [, project, shard, shards] of text.matchAll(
+      /project:\s*([\w-]+),?\s+shard:\s*(\d+),?\s+shards:\s*(\d+)/g,
+    ))
+      parts.set(project, [
+        ...(parts.get(project) ?? []),
+        { shard: Number(shard), shards: Number(shards) },
+      ]);
+    expect([...parts.keys()].sort()).toEqual([
+      "desktop",
+      "desktop-alone",
+      "phone",
+      "phone-alone",
+    ]);
+    for (const [project, list] of parts) {
+      const count = list[0].shards;
+      expect(
+        list.map((p) => p.shards),
+        `${project}: every part names the same total`,
+      ).toEqual(list.map(() => count));
+      expect(
+        list.map((p) => p.shard).sort((a, b) => a - b),
+        `${project}: parts 1 to ${count} each run once`,
+      ).toEqual(Array.from({ length: count }, (_, i) => i + 1));
+    }
+    expect(parts.get("desktop")!.length).toBeGreaterThan(2);
+    expect(parts.get("phone")!.length).toBeGreaterThan(2);
+  });
+});
+
+describe("Updating component pictures from a pull request", () => {
+  // The picture commit is checked by a run started by hand, which GitHub doesn't
+  // show on the pull request. Without this report the required check would stay
+  // missing until someone pushed again, and a picture change takes one push.
+  it("Confirm a ci run started by hand reports pass or fail on its commit under the required check's name, and only that job may write statuses", () => {
+    const { head, jobs } = workflow("ci.yml");
+    const step = jobs
+      .get("ci")
+      ?.split(/^ {6}- /m)
+      .find((s) => s.includes("/statuses/$GITHUB_SHA"));
+    expect(
+      step,
+      "the required check's job reports on the commit",
+    ).toBeDefined();
+    // always(), so a failed run is reported too.
+    expect(step).toMatch(
+      /if:\s*always\(\) && github\.event_name == 'workflow_dispatch'/,
+    );
+    expect(step).toContain("job.status == 'success' && 'success' || 'failure'");
+    expect(step).toMatch(/-f state="\$STATE"/);
+    expect(step).toMatch(/-f context=ci\s/);
+
+    expect(head).not.toMatch(/statuses:\s*write|write-all/);
+    const writers = [...jobs.entries()]
+      .filter(([, job]) => /statuses:\s*write|write-all/.test(job))
+      .map(([id]) => id);
+    expect(writers).toEqual(["ci"]);
+  });
+
+  const FILE = "screenshots.yml";
+  function jobsByRole() {
+    const w = workflow(FILE);
+    const all = [...w.jobs.entries()];
+    const takes = all.filter(([, j]) =>
+      /--update-snapshots|screenshots:update/.test(j),
+    );
+    const pushes = all.filter(([, j]) => /\bgit\b.*\bpush\b/.test(j));
+    expect(takes.length, "one job takes the pictures").toBe(1);
+    expect(pushes.length, "one job pushes them").toBe(1);
+    const [takeId, take] = takes[0];
+    const [pushId, push] = pushes[0];
+    expect(takeId).not.toBe(pushId);
+    return { ...w, takeId, take, push };
+  }
+
+  it("Confirm adding the screenshots label to a pull request from this repository starts it, and the label is taken off afterwards", () => {
+    const { text, head } = workflow(FILE);
+    expect(head).toMatch(/^\s+pull_request:/m);
+    expect(head).toMatch(/types:\s*(\[\s*labeled\s*\]|\n\s*-\s*labeled\b)/);
+    expect(text).not.toContain("pull_request_target");
+    expect(text).toMatch(/label\.name\s*==\s*'screenshots'/);
+    expect(text).toMatch(/head\.repo\.(full_name|fork)/);
+    expect(text).toMatch(/--remove-label|labels\/screenshots|removeLabel/);
+  });
+
+  it("Confirm the job that runs the pull request's code cannot write, and the job that pushes runs none of it", () => {
+    const { text, head, take, takeId, push } = jobsByRole();
+    // A job's own permissions replace the workflow's.
+    const permissions = (s: string, indent: string) =>
+      s.match(
+        new RegExp(`^${indent}permissions:.*(\\n${indent} +.*)*`, "m"),
+      )?.[0];
+    const taking = permissions(take, " {4}") ?? permissions(head, "");
+    expect(taking, "the picture job's permissions are set").toBeDefined();
+    expect(taking).not.toContain("write");
+
+    expect(permissions(push, " {4}")).toMatch(/contents:\s*write/);
+    expect(push).toMatch(new RegExp(`needs:.*\\b${takeId}\\b`));
+    expect(push).not.toMatch(/\b(pnpm|npm|npx|yarn|node)\b/);
+    expect(push).not.toMatch(/uses:\s*\.\//);
+
+    for (const [, secret] of text.matchAll(/secrets\.(\w+)/g))
+      expect(secret).toBe("GITHUB_TOKEN");
+    expect(text).not.toMatch(/secrets:\s*inherit/);
+  });
+
+  it("Confirm only the pictures are pushed to the pull request's branch and ci starts for that commit", () => {
+    const { text, push } = jobsByRole();
+    expect(push).toContain("tests/screenshots");
+    expect(text).not.toMatch(/\bpush\b[^\n]*\bmain\b/);
+    // A push made with the workflow's own token starts no checks.
+    expect(text).toMatch(
+      /workflow run\s+["']?ci(\.yml)?\b|workflows\/ci\.yml\/dispatches/,
+    );
+    expect(text).toMatch(/actions:\s*write/);
+    expect(workflow("ci.yml").head).toMatch(/^\s+workflow_dispatch:/m);
+  });
+});
+
+describe("The map from app folders to specs", () => {
+  const MAP = ".github/e2e-map.json";
+  const load = () => JSON.parse(read(MAP)) as SpecMap;
+  const specFiles = () =>
+    readdirSync(at("tests/acceptance"))
+      .filter((f) => f.endsWith(".spec.ts"))
+      .map((f) => `tests/acceptance/${f}`);
+
+  it("Confirm every folder in the map exists and every feature in it has a spec", () => {
+    const entries = Object.entries(load());
+    expect(entries.length).toBeGreaterThan(0);
+    const specs = new Set(specFiles());
+    for (const [folder, features] of entries) {
+      expect(folder).toMatch(/^app(\/[^/]+)*$/);
+      expect(
+        existsSync(at(folder)) && statSync(at(folder)).isDirectory(),
+        `${folder} is a folder`,
+      ).toBe(true);
+      expect(Array.isArray(features), folder).toBe(true);
+      for (const name of features)
+        expect(
+          ["", ".alone", ".switches-off", ".alone.switches-off"].some((s) =>
+            specs.has(spec(`${name}${s}`)),
+          ),
+          `${folder}: ${name} has a spec file`,
+        ).toBe(true);
+    }
+  });
+
+  it("Confirm a change to the event form picks the event specs", async () => {
+    const form = "app/(app)/(shell)/events/event-form.tsx";
+    expect(existsSync(at(form))).toBe(true);
+    const map = load();
+    const { mappedSpecs } = await planner();
+    const got = mappedSpecs([form], map, specFiles());
+    expect(got.specs).toContain(spec("events"));
+    expect(got.unmapped).toEqual([]);
+  });
+});

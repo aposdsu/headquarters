@@ -465,7 +465,7 @@
       { k: 'Chapter meetings', kind: 'Percentage of events', t: 'Potential New Member 75%, Active 75%', owe: 70, met: 0, behind: 4, cant: 1, total: '71% average attendance', sum: '71%' },
       { k: 'Interviews', kind: 'Counter only', t: 'Nothing required', owe: 18, total: '46 this term', sum: '46' }
     ],
-    weeks: [['Jan 25', 40], ['Feb 1', 56], ['Feb 8', 62], ['Feb 15', 54], ['Feb 22', 78], ['Mar 1', 96], ['Mar 8', 126]], weekMax: 150, weekTotal: '512h 30m this term',
+    weeks: [['Jan 24', 40], ['Jan 31', 56], ['Feb 7', 62], ['Feb 14', 54], ['Feb 21', 78], ['Feb 28', 96], ['Mar 7', 126]], weekMax: 150, weekTotal: '512h 30m this term',
     events: [['Held', '23'], ['Closed', '21'], ['Waiting to close', '2'], ['Check-ins', '612'], ['Average turnout', '27']],
     money: { billed: '$6,380.00', paid: '$5,452.50', owed: '$927.50', overdueN: '3' }
   };
@@ -632,7 +632,7 @@
     }
     return { nav: 'reports', width: tab === 'custom' ? '' : 'full', body: hd + body, overlay: tab === 'custom' ? savedOverlay(ctx, st) : '', toast: st.toast };
   };
-  var SAVED_REPORTS = [['Hours by member', 'Credit', 'Priya Raman', 'Mar 12', true], ['Chapter meetings by week', 'Attendance', '', 'Mar 8', true], ['My follow-ups', 'Members', '', 'Mar 6', false], ['Spring dues paid', 'Money', 'Marcus Brown', 'Feb 27', true]];
+  var SAVED_REPORTS = [['Hours by member', 'Credit', 'Priya Raman', 'Mar 12', true], ['Chapter meetings by week', 'Events', '', 'Mar 8', true], ['My follow-ups', 'Members', '', 'Mar 6', false], ['Spring dues paid', 'Money', 'Marcus Brown', 'Feb 27', true]];
   function savedRow(ctx, st, r, i) {
     var mine = !r[2], who = r[4] ? 'Shared by ' + (mine ? 'you' : r[2]) : 'Only you';
     var lead = '<span class="rp-who-ic" role="img" aria-label="' + (r[4] ? 'Shared' : 'Private') + '">' + I(r[4] ? 'users' : 'lock', 16) + '</span>';
@@ -648,7 +648,7 @@
       }).join('') + '</div>' : '';
       more = '<span class="menu-anchor r">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + r[0], size: bsz(ctx), act: 'rs:reports:menu:' + (open ? '' : i) }) + menuHtml + '</span>';
     }
-    return '<div class="row row-link rp-saved" data-go="report">' + lead + '<div class="row-main"><div class="row-title">' + esc(r[0]) + '</div><div class="row-meta">' + esc(r[1] + ' · ' + who + ' · ' + r[3]) + '</div></div>' + more + '</div>';
+    return '<div class="row row-link rp-saved" data-act="rsm:report:nodate=false|' + (r[0] === 'Chapter meetings by week' ? 'report=events|view=line' : 'report=credit|view=table') + '">' + lead + '<div class="row-main"><div class="row-title">' + esc(r[0]) + '</div><div class="row-meta">' + esc(r[1] + ' · ' + who + ' · ' + r[3]) + '</div></div>' + more + '</div>';
   }
   function savedOverlay(ctx, st) {
     var saved = TDg('reports.saved', SAVED_REPORTS), r = saved[+st.which || 0];
@@ -667,7 +667,12 @@
     return '';
   }
   var HOURS = [41, 36.5, 31, 28, 25, 22, 18.5, 12];
-  var WEEKS0 = [['Jan 25', 38], ['Feb 1', 41], ['Feb 8', 36], ['Feb 15', 44], ['Feb 22', 40], ['Mar 1', 47], ['Mar 8', 43], ['Mar 15', 45]];
+  var WEEKS0 = [['Jan 24', 38], ['Jan 31', 41], ['Feb 7', 36], ['Feb 14', 44], ['Feb 21', 40], ['Feb 28', 47], ['Mar 7', 43], ['Mar 14', 45]];
+  // A week's whole span from its Sunday, "Mar 7 – 13" or "Mar 28 – Apr 3": the tooltip and the hidden table (the axis has the Sunday alone).
+  function weekSpan(sunday) {
+    var a = new Date(sunday + ', 2027'), b = new Date(a); b.setDate(a.getDate() + 6);
+    return sunday + ' – ' + (a.getMonth() === b.getMonth() ? '' : b.toLocaleString('en-US', { month: 'short' }) + ' ') + b.getDate();
+  }
   function fmtH(h) { var w = Math.floor(h), m = Math.round((h - w) * 60); return w + 'h' + (m ? ' ' + m + 'm' : ''); }
   var HOURS20 = [41, 36.5, 31, 28, 25, 22, 18.5, 17, 16, 15.5, 14, 13, 12.5, 12, 11, 10, 9.5, 8, 7, 6];
   function barChart(ctx) {
@@ -676,10 +681,16 @@
       return '<div class="rp-bar" tabindex="-1"><span class="rp-lab">' + esc(U.name(m)) + '</span><span class="rp-track"><i style="width:calc((100% - 64px) * ' + (HOURS[i] / max).toFixed(3) + ')"></i><b class="tnum">' + fmtH(HOURS[i]) + '</b></span></div>';
     }).join('') + '</div><p class="t-small muted" style="padding:0 16px 12px">Showing the 20 largest of 52. The table has them all.</p>';
   }
+  function eventBars(rows) {
+    var r = rows.slice().sort(function (a, b) { return b[2] - a[2]; }), max = r[0][2];
+    return '<div class="rp-bars" role="img" aria-label="Attended by event, ' + r.length + ' events, highest ' + r[0][0] + ', ' + max + '">' + r.map(function (e) {
+      return '<div class="rp-bar" tabindex="-1"><span class="rp-lab">' + e[0] + '</span><span class="rp-track"><i style="width:calc((100% - 64px) * ' + (e[2] / max).toFixed(3) + ')"></i><b class="tnum">' + e[2] + '</b></span></div>';
+    }).join('') + '</div>';
+  }
   // o (optional, the report card's Credit by week): { data: [[label, value]], W, max, name, unit }.
   function lineChart(ctx, tip, o) {
     o = o || {};
-    var WEEKS = o.data || WEEKS0, u = o.unit || '', nm = o.name || 'Members at chapter meetings by week';
+    var WEEKS = o.data || WEEKS0, u = o.unit || '', nm = o.name || 'Attended by week', top = WEEKS.reduce(function (a, b) { return b[1] > a[1] ? b : a; }, ['', -1]);
     var W = o.W || { phone: 326, tablet: 638, desktop: 946 }[ctx.size], H = ctx.size === 'phone' ? 240 : 320, L = 36, R = 40, T = 12, B = 28;
     var max = o.max || 50, x = function (i) { return L + (W - L - R) * i / (WEEKS.length - 1); }, y = function (v) { return T + (H - T - B) * (1 - v / max); };
     var grid = [0, 1, 2, 3, 4, 5].map(function (k) { var v = max * k / 5; return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="rp-grid"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" class="rp-ax">' + v + '</text>'; }).join('');
@@ -688,48 +699,53 @@
     var pts = WEEKS.map(function (w, i) { return x(i).toFixed(1) + ',' + y(w[1]).toFixed(1); }).join(' ');
     var last = WEEKS.length - 1;
     var tipH = tip != null ? '<line x1="' + x(tip) + '" x2="' + x(tip) + '" y1="' + T + '" y2="' + (H - B) + '" class="rp-cross"/>' : '';
-    var svg = '<svg class="rp-line" viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + esc(nm + ', ' + WEEKS.length + ' weeks, latest ' + WEEKS[WEEKS.length - 1][1] + u) + '">' + grid + xl + tipH + '<polyline points="' + pts + '" class="rp-path"/><circle cx="' + x(last) + '" cy="' + y(WEEKS[last][1]) + '" r="4" class="rp-dot"/><text x="' + (x(last) + 8) + '" y="' + (y(WEEKS[last][1]) + 4) + '" class="rp-val">' + WEEKS[last][1] + u + '</text>' + (tip != null ? '<circle cx="' + x(tip) + '" cy="' + y(WEEKS[tip][1]) + '" r="4" class="rp-dot"/>' : '') + '</svg>';
-    var tipBox = tip != null ? '<div class="tip rp-tip" style="left:calc(16px + ' + (x(tip) / W * 100).toFixed(2) + '% - 44px);top:' + (y(WEEKS[tip][1]) < 48 ? y(WEEKS[tip][1]) + 28 : y(WEEKS[tip][1]) - 22) + 'px"><b class="tnum">' + WEEKS[tip][1] + '</b> · ' + WEEKS[tip][0] + '</div>' : '';
-    return '<div class="rp-chart">' + svg + tipBox + '</div><table class="sr-only"><caption>' + esc(nm) + '</caption><tr><th>Week</th><th>' + (u ? 'Hours' : 'Members') + '</th></tr>' + WEEKS.map(function (w) { return '<tr><td>' + w[0] + '</td><td>' + w[1] + '</td></tr>'; }).join('') + '</table>';
+    var svg = '<svg class="rp-line" viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + esc(nm + ', ' + WEEKS.length + ' weeks, highest ' + weekSpan(top[0]) + ', ' + top[1] + u) + '">' + grid + xl + tipH + '<polyline points="' + pts + '" class="rp-path"/><circle cx="' + x(last) + '" cy="' + y(WEEKS[last][1]) + '" r="4" class="rp-dot"/><text x="' + (x(last) + 8) + '" y="' + (y(WEEKS[last][1]) + 4) + '" class="rp-val">' + WEEKS[last][1] + u + '</text>' + (tip != null ? '<circle cx="' + x(tip) + '" cy="' + y(WEEKS[tip][1]) + '" r="4" class="rp-dot"/>' : '') + '</svg>';
+    var tipBox = tip != null ? '<div class="tip rp-tip" style="left:calc(16px + ' + (x(tip) / W * 100).toFixed(2) + '%);top:' + (y(WEEKS[tip][1]) < 48 ? y(WEEKS[tip][1]) + 28 : y(WEEKS[tip][1]) - 22) + 'px"><b class="tnum">' + WEEKS[tip][1] + '</b> · ' + weekSpan(WEEKS[tip][0]) + '</div>' : '';
+    return '<div class="rp-chart">' + svg + tipBox + '</div><table class="sr-only"><caption>' + esc(nm) + '</caption><tr><th>Week</th><th>' + (u ? 'Hours' : 'Attended') + '</th></tr>' + WEEKS.map(function (w) { return '<tr><td>' + weekSpan(w[0]) + '</td><td>' + w[1] + '</td></tr>'; }).join('') + '</table>';
   }
-  // st.report: hours | attendance ; st.view: table | bar | line (or 0-2) ; st.overlay: columns | save ; st.loading ; st.empty ; st.nonum ; st.tip
+  // st.report: credit | events ; st.nodate: an Events report without its Date column ; st.view: table | bar | line (or 0-2) ; st.overlay: columns | save ; st.loading ; st.empty ; st.nonum ; st.tip
   S.report = function (ctx, st) {
     st = st || {};
     var views = ['table', 'bar', 'line'], view = isNaN(+st.view) ? (st.view || 'table') : views[+st.view];
-    var att = st.report === 'attendance' || view === 'line', d = isD(ctx);
-    var name = st.fresh ? 'New report' : att ? 'Chapter meetings by week' : 'Hours by member';
+    var ev = st.report === 'events' || view === 'line', d = isD(ctx);
+    // The Events report's rows, newest first: one chapter meeting a week.
+    var EV = WEEKS0.map(function (w, i) { return ['Chapter meeting ' + (i + 1), w[0], w[1]]; }).reverse();
+    var name = st.fresh ? 'New report' : ev ? 'Chapter meetings by week' : 'Hours by member';
     var hid = !!st.sumHidden;
     // A saved report: who it's for under the title. Someone else's shared report (st.other) is changed only by its saver and admins
     // (st.admin), so anyone else gets "Save as a copy" (Kingsley, 2026-12-17).
     var copy = st.other && !st.admin, saveLbl = st.fresh ? 'Save' : copy ? 'Save as a copy' : 'Save changes', saveOv = copy ? 'copy' : 'save';
     var who = st.fresh ? null : '<span class="rp-who">' + I(st.other || st.shared ? 'users' : 'lock', 16) + '<span>' + (st.other ? 'Shared by Priya Raman · Mar 12' : st.shared ? 'Shared by you · Mar 8' : 'Only you') + '</span></span>';
     var actions = d ? '<div class="btn-row">' + SCR.hideSummaryBtn(ctx, hid, 'rs:report:sumHidden:' + !hid) + U.btn(saveLbl, { v: 'primary', size: 'lg', act: 'rs:report:overlay:' + saveOv }) + '</div>' : '';
-    var selects = '<div class="rp-sets">' + U.field({ label: 'Report on', inp: { value: att ? 'Attendance' : 'Credit', select: true } }) + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>';
-    var viewSeg = U.segs([['Table', 'table'], ['Bar', 'chart-bar'], ['Line', 'chart-line']], views.indexOf(view), { act: 'rs:report:view', aria: 'View', alwaysIcon: true });
+    var selects = '<div class="rp-sets">' + U.field({ label: 'Report on', inp: { value: ev ? 'Events' : 'Credit', select: true } }) + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>';
+    // Credit has no date column, so its Line is disabled, with the reason under the control.
+    var viewSeg = U.segs([['Table', 'table'], ['Bar', 'chart-bar', '', st.nonum], ['Line', 'chart-line', '', st.nonum || !ev || st.nodate]], views.indexOf(view), { act: 'rs:report:view', aria: 'View', alwaysIcon: true });
     var colsOpen = st.overlay === 'columns' && !isP(ctx);
-    var cols = [['Member', true], ['Requirement', true], ['Hours', true], ['Events', true], ['PNM class', false], ['Position', false]];
+    var cols = ev ? [['Event', true], ['Date', !st.nodate], ['Attended', true]] : [['Member', true], ['Requirement', true], ['Hours', true], ['Events', true], ['PNM class', false], ['Position', false]];
     var colList = cols.map(function (c, i) { return '<div class="rp-col">' + U.check(c[1], c[0]) + '<span class="grow"></span>' + U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move ' + c[0] + ' up', size: isD(ctx) ? 'md' : 'lg', disabled: i === 0 }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move ' + c[0] + ' down', size: isD(ctx) ? 'md' : 'lg', disabled: i === cols.length - 1 }) + '</div>'; }).join('') + '<p class="t-small muted" style="margin-top:8px">Only columns you’re allowed to see are listed.</p>';
     // Tablet and desktop: Columns opens a 360px popover under its button, with no Done (changes apply as they're made).
-    var colsBtn = '<span class="sel-anchor"><button type="button" class="btn' + (d ? '' : ' lg') + '" aria-expanded="' + colsOpen + '" data-act="rs:report:overlay:' + (colsOpen ? '' : 'columns') + '">' + I('list-checks', 16) + '<span>Columns</span>' + U.counter(4) + '</button>' +
+    var colsBtn = '<span class="sel-anchor"><button type="button" class="btn' + (d ? '' : ' lg') + '" aria-expanded="' + colsOpen + '" data-act="rs:report:overlay:' + (colsOpen ? '' : 'columns') + '">' + I('list-checks', 16) + '<span>Columns</span>' + U.counter(ev ? (st.nodate ? 2 : 3) : 4) + '</button>' +
       (colsOpen ? '<div class="popover menu open-in rp-colpop" role="dialog" aria-label="Columns">' + colList + '</div>' : '') + '</span>';
     var filterBtn = '<button type="button" class="btn' + (d ? '' : ' lg') + '" data-act="filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.nofilter ? '' : U.counter(1)) + '</button>';
     // The chip's x and "Clear filters" take the filter off (Filter panel, filter chips and saved filters).
     var nf = !!st.nofilter;
-    var chips = nf ? '' : '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Requirement is ' + (att ? 'Chapter meetings' : 'Service') + '" data-act="rs:report:nofilter:true">Requirement <b>' + (att ? 'Chapter meetings' : 'Service') + '</b>' + I('x', 16) + '</button><a href="#" data-act="rs:report:nofilter:true">Clear filters</a></div>';
-    var nonum = st.nonum ? '<p class="t-small muted" style="margin-top:8px">Add a number column, like Hours, to see a chart.</p>' : '';
+    var chips = nf ? '' : '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: ' + (ev ? 'Event contains Chapter meeting' : 'Requirement is Service') + '" data-act="rs:report:nofilter:true">' + (ev ? 'Event contains <b>Chapter meeting' : 'Requirement <b>Service') + '</b>' + I('x', 16) + '</button><a href="#" data-act="rs:report:nofilter:true">Clear filters</a></div>';
+    var nonum = st.nonum || !ev || st.nodate ? '<p class="t-small muted" style="margin-top:8px">' + (st.nonum ? 'Add a number column, like Hours, to see a chart.' : ev ? 'Add the Date column to see a line chart.' : 'Credit reports have no dates, so there’s no line chart.') + '</p>' : '';
     if (st.leftOut) nonum += '<p class="t-small muted" style="margin-top:8px">1 column is left out because you can’t see it.</p>';
     var tools;
     if (isP(ctx)) {
       // Phones: the settings, Columns and Filter collapse into one summary row; Edit opens Report settings. The view switch stays pinned.
-      tools = '<div class="rp-sum"><p class="t-small muted"><b>' + (att ? 'Attendance' : 'Credit') + '</b> · Spring 2027 · 4 columns' + (st.nofilter ? '' : ' · 1 filter') + '</p>' + U.btn('Edit', { size: 'lg', act: 'rs:report:overlay:settings' }) + '</div>' + chips +
+      tools = '<div class="rp-sum"><p class="t-small muted"><b>' + (ev ? 'Events' : 'Credit') + '</b> · Spring 2027 · ' + (ev ? (st.nodate ? 2 : 3) : 4) + ' columns' + (st.nofilter ? '' : ' · 1 filter') + '</p>' + U.btn('Edit', { size: 'lg', act: 'rs:report:overlay:settings' }) + '</div>' + chips +
         '<div class="rp-pin">' + viewSeg + nonum + '</div>';
       selects = '';
     } else tools = '<div class="rp-tools">' + colsBtn + filterBtn + '<span class="grow"></span>' + viewSeg + '</div>' + nonum + chips;
     var ms = people(8), box;
     if (st.loading) box = U.box({ head: '<h2 class="t-section">Rows</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>Requirement</th><th class="r">Hours</th><th class="r">Events</th></tr></thead></table></div>' + U.skelRows(5) });
     else if (st.empty) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:report:empty=false|nofilter=true' }) }) });
+    else if (ev && view === 'bar') box = U.box({ head: '<h2 class="t-section">8 rows</h2>', body: '<div class="rp-pick">' + U.field({ label: 'Bars show', inp: { value: 'Attended', select: true } }) + U.field({ label: 'For each', inp: { value: 'Event', select: true } }) + '</div>' + eventBars(EV) });
     else if (view === 'bar') box = U.box({ head: '<h2 class="t-section">Hours by member</h2>', aside: '52 rows', body: '<div class="rp-pick">' + U.field({ label: 'Bars show', inp: { value: 'Hours', select: true } }) + U.field({ label: 'For each', inp: { value: 'Member', select: true } }) + '</div>' + barChart(ctx) });
-    else if (view === 'line') box = U.box({ head: '<h2 class="t-section">Members at chapter meetings</h2>', aside: '8 weeks', body: '<div class="rp-pick">' + U.field({ label: 'The line shows', inp: { value: 'Members attended', select: true } }) + U.field({ label: 'For each', inp: { value: 'Week', select: true } }) + '</div>' + lineChart(ctx, st.tip == null ? null : +st.tip) });
+    else if (view === 'line') box = U.box({ head: '<h2 class="t-section">8 rows</h2>', body: '<div class="rp-pick">' + U.field({ label: 'The line shows', inp: { value: 'Attended', select: true } }) + U.field({ label: 'For each', inp: { value: 'Week', select: true } }) + '</div>' + lineChart(ctx, st.tip == null ? null : +st.tip) });
+    else if (ev) box = U.box({ cls: 'rp-box', head: '<h2 class="t-section">8 rows</h2>', body: '<div class="tbl-wrap" style="position:relative"><table class="tbl rp-tbl"><thead><tr><th class="sticky-col">Event</th>' + (st.nodate ? '' : '<th>Date</th>') + '<th class="r">Attended</th></tr></thead><tbody>' + EV.map(function (e) { return '<tr><td class="sticky-col strong">' + e[0] + '</td>' + (st.nodate ? '' : '<td class="nw">' + e[1] + '</td>') + '<td class="r tnum">' + e[2] + '</td></tr>'; }).join('') + '<tr class="tot"><td class="sticky-col strong">Total</td>' + (st.nodate ? '' : '<td></td>') + '<td class="r tnum strong">334</td></tr></tbody></table></div>' });
     else {
       // Phones: the figures straight after Member; Requirement is left out, since the filter fixes it to Service.
       var rq = !isP(ctx);
@@ -747,15 +763,15 @@
         foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save report', { v: 'primary', act: 'toast:' + saved }) : U.btn('Save report', { v: 'primary', size: 'lg', act: 'toast:' + saved }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
     }
     if (isP(ctx) && (st.overlay === 'columns' || st.overlay === 'settings')) {
-      var setBody = '<div class="rp-sets rp-sets-sheet">' + U.field({ label: 'Report on', inp: { value: att ? 'Attendance' : 'Credit', select: true } }) + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>' +
+      var setBody = '<div class="rp-sets rp-sets-sheet">' + U.field({ label: 'Report on', inp: { value: ev ? 'Events' : 'Credit', select: true } }) + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>' +
         '<div class="field"><div class="f-label">Columns</div>' + colList + '</div><div class="field">' + filterBtn.replace('class="btn lg"', 'class="btn lg full"') + '</div>';
       overlay = SCR.sheet(ctx, { title: 'Report settings', body: setBody, foot: U.btn('Done', { v: 'primary', size: 'lg', cls: 'grow', act: 'close-overlay', attrs: { style: 'flex:1' } }) });
     }
     var bar = d ? null : U.btn(saveLbl, { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:report:overlay:' + saveOv }) + U.btn('Download CSV', { size: 'bar', icon: 'download', act: 'toast:Downloaded.' });
     // Summary column (DESIGN.md › Page patterns › Summary column): the report's totals and Download CSV beside the results.
     var row = function (k, v) { return '<div class="sum-row"><span class="k">' + k + '</span><span class="tnum">' + v + '</span></div>'; };
-    var sumBox = st.loading ? '' : U.box({ title: 'Totals', body: (st.empty ? row('Members', '0') : row('Members', '52') + row('Credit', '512h 30m') + row('Average', '9h 51m') + row('Highest', '41h')) +
-      (d ? '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: 'md', full: true, act: 'toast:Downloaded hours-by-member-2027-03-15.csv.' }) + '</div>' : '') });
+    var sumBox = st.loading ? '' : U.box({ title: 'Totals', body: (st.empty ? row(ev ? 'Events' : 'Members', '0') : ev ? row('Events', '8') + row('Attended', '334') + row('Average', '42') + row('Highest', '47') : row('Members', '52') + row('Credit', '512h 30m') + row('Average', '9h 51m') + row('Highest', '41h')) +
+      (d ? '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: 'md', full: true, act: 'toast:Downloaded ' + (ev ? 'chapter-meetings-by-week' : 'hours-by-member') + '-2027-03-15.csv.' }) + '</div>' : '') });
     return { nav: 'reports', back: 'Reports', width: d ? 'full' : '', body: head(ctx, name, who, actions) + selects + (sumBox ? SCR.summaryCols(ctx, tools + box, [sumBox], hid) : tools + box), actionBar: bar, overlay: overlay, toast: st.toast };
   };
 
