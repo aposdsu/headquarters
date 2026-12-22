@@ -1,7 +1,7 @@
 import { count, desc, eq, inArray } from "drizzle-orm";
 import { listAccountTypes } from "./account-types.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterToday } from "./chapter-time.ts";
+import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { auditLog, chapterSettings, invitations, roles } from "./db/schema.ts";
 import { listGroups, type GroupRow } from "./groups.ts";
@@ -12,7 +12,7 @@ import {
   type Permission,
 } from "./permissions/list.ts";
 import { listTerms } from "./terms.ts";
-import { includesDay, noPermissionsToday } from "../lib/term-changes.ts";
+import { noPermissionsToday, officersTerm } from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
@@ -55,8 +55,8 @@ export type SetupProgress = {
   /** `by` is the name of whoever finished, when HQ knows it. */
   finished: null | { at: Date; by: string | null };
   /**
-   * The current term, while it's still ahead and no other includes today: the
-   * starting permissions wait for its first day.
+   * The term the starting permissions are for, while it's still ahead: they
+   * wait for its first day.
    */
   startsLater: null | { name: string; startsOn: string };
 };
@@ -124,6 +124,16 @@ export async function leaders(
   };
 }
 
+/**
+ * The term finishing setup gives the starting permissions for: the one today
+ * is in, or the next to start. Never one that's over, even when it's still
+ * marked current, since setup is finished once and nobody would ever get them.
+ */
+export async function startingTerm(db: Database) {
+  const { timeZone } = await getChapterSettings(db);
+  return officersTerm(await listTerms(db), chapterToday(timeZone));
+}
+
 /** Changes that count as an admin having looked over the roles. */
 const ROLE_CHANGES = [
   "roles.create",
@@ -178,9 +188,15 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
       terms.filter((t) => t !== term),
       today,
     );
+  // The term finishing was, or would be, for. Its first day is worth saying
+  // only until it comes, never again in a later break.
+  const since = finishedAt
+    ? formatChapterTime(new Date(finishedAt), settings.timeZone, "yyyy-MM-dd")
+    : today;
+  const starting = officersTerm(terms, since);
   const startsLater =
-    term && term.startsOn > today && !terms.some((t) => includesDay(t, today))
-      ? { name: term.name, startsOn: term.startsOn }
+    starting && starting.startsOn > today
+      ? { name: starting.name, startsOn: starting.startsOn }
       : null;
 
   const step = (

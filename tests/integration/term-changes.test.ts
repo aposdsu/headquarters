@@ -3,15 +3,18 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   changeTermDates,
+  createTerm,
   deleteTerm,
   termUsage,
   updateTerm,
 } from "@/server/actions/terms.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  accountTypes,
   admins,
   auditLog,
   budgets,
+  chapterSettings,
   duesTerms,
   featureSwitches,
   fees,
@@ -31,7 +34,8 @@ import {
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { can, loadAccess } from "@/server/permissions/check.ts";
-import { setupProgress } from "@/server/setup.ts";
+import { finishSetup } from "@/server/actions/setup.ts";
+import { FINISHED_ROW, setupProgress, TREASURER_ROW } from "@/server/setup.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Officers' permissions follow a term's dates, and requirements follow the
@@ -154,6 +158,7 @@ describe("changing the dates of the term that includes today", () => {
   });
 
   it("asks when another term is the one marked current", async () => {
+    await t.db.update(terms).set({ isCurrent: false });
     await updateTerm(t.db, actor(), { termId: ids.fall, isCurrent: true });
     const r = await changeTermDates(t.db, actor(), {
       termId: ids.spring,
@@ -204,10 +209,54 @@ describe("the current mark", () => {
     });
   });
 
+  it("isn't taken from the term that has it unless that's the one they agreed to replace", async () => {
+    const summer = {
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-08-14",
+      isCurrent: true,
+    };
+    // Unasked, from a page opened while none was current, then having agreed
+    // to replace a term that no longer has it.
+    for (const replaces of [undefined, ids.fall]) {
+      const refusal = {
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: {
+          replaces: [
+            "Spring 2027 is the current term, and would stop being current.",
+          ],
+        },
+      };
+      expect(await createTerm(t.db, actor(), { ...summer, replaces })).toEqual(
+        refusal,
+      );
+      expect(
+        await updateTerm(t.db, actor(), {
+          termId: ids.fall,
+          name: "Autumn 2026",
+          isCurrent: true,
+          replaces,
+        }),
+      ).toEqual(refusal);
+    }
+    expect(await t.db.select().from(terms)).toHaveLength(2);
+    expect((await term(ids.spring)).isCurrent).toBe(true);
+    expect((await term(ids.fall)).name).toBe("Fall 2026");
+
+    // Nothing to replace: it's the current one already.
+    const again = await updateTerm(t.db, actor(), {
+      termId: ids.spring,
+      isCurrent: true,
+    });
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+  });
+
   it("moves to another term, which changes nobody's permissions", async () => {
     const r = await updateTerm(t.db, actor(), {
       termId: ids.fall,
       isCurrent: true,
+      replaces: ids.spring,
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect((await term(ids.spring)).isCurrent).toBe(false);
@@ -264,6 +313,101 @@ describe("setup's Terms step", () => {
     const s = await step();
     expect(s.done).toBe(false);
     expect(s.unmarked).toBeUndefined();
+  });
+});
+
+describe("finishing setup", () => {
+  /** The required steps done, with the officer on the executive board. */
+  async function ready() {
+    const db = t.db;
+    await db
+      .update(groups)
+      .set({ isExecutiveBoard: true })
+      .where(eq(groups.id, ids.group));
+    await db.insert(chapterSettings).values([
+      { name: "name", value: "APO" },
+      { name: "timeZone", value: "America/Los_Angeles" },
+      { name: TREASURER_ROW, value: ids.position },
+    ]);
+    await db.insert(accountTypes).values({ name: "Active" });
+  }
+  const officerCan = async (permission: "create-tasks" | "manage-the-ledger") =>
+    can(await loadAccess(t.db, ids.officer), permission);
+  const grantedTerms = async () => [
+    ...new Set(
+      (
+        await t.db
+          .select()
+          .from(grants)
+          .innerJoin(roles, eq(roles.id, grants.roleId))
+      )
+        .filter((g) => g.roles.name !== "Reports")
+        .map((g) => g.grants.termId),
+    ),
+  ];
+
+  it("in a break gives the next term's officers their permissions, from midnight on its first day in the chapter's time zone", async () => {
+    await ready();
+    // Fall is over but still marked current, and Spring starts on January 1.
+    await t.db.update(terms).set({ isCurrent: false });
+    await t.db
+      .update(terms)
+      .set({ isCurrent: true })
+      .where(eq(terms.id, ids.fall));
+    await t.db
+      .update(terms)
+      .set({ startsOn: "2027-01-01" })
+      .where(eq(terms.id, ids.spring));
+    pinClock(new Date("2026-12-22T20:00:00Z"));
+    const later = { name: "Spring 2027", startsOn: "2027-01-01" };
+    expect((await setupProgress(t.db)).startsLater).toEqual(later);
+
+    const r = await finishSetup(t.db, actor(), {});
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await grantedTerms()).toEqual([ids.spring]);
+    expect((await setupProgress(t.db)).startsLater).toEqual(later);
+
+    // Los Angeles is eight hours behind UTC in January.
+    pinClock(new Date("2027-01-01T07:59:59Z"));
+    expect(await officerCan("create-tasks")).toBe(false);
+    pinClock(new Date("2027-01-01T08:00:00Z"));
+    expect(await officerCan("create-tasks")).toBe(true);
+    expect(await officerCan("manage-the-ledger")).toBe(true);
+    expect((await setupProgress(t.db)).startsLater).toBeNull();
+  });
+
+  it("stops saying when they start once that term has come and gone", async () => {
+    await ready();
+    pinClock(new Date("2027-01-05T20:00:00Z"));
+    await finishSetup(t.db, actor(), {});
+    await t.db.insert(terms).values({
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-08-14",
+    });
+    pinClock(new Date("2027-05-20T20:00:00Z"));
+    expect((await setupProgress(t.db)).startsLater).toBeNull();
+  });
+
+  it("is refused while every term is over, and can be finished later", async () => {
+    await ready();
+    pinClock(new Date("2027-05-20T20:00:00Z"));
+    expect(await finishSetup(t.db, actor(), {})).toEqual({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        "": [
+          "Every term is over. Add the term you're in, or the next one, first.",
+        ],
+      },
+    });
+    expect(await grantedTerms()).toEqual([]);
+    expect(
+      await t.db
+        .select()
+        .from(chapterSettings)
+        .where(eq(chapterSettings.name, FINISHED_ROW)),
+    ).toEqual([]);
   });
 });
 

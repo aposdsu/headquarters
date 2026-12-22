@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { useLeaving } from "@/lib/use-leaving";
 import { cn, within15s } from "@/lib/utils";
 import type { GroupRow } from "@/server/groups";
 import { FormButtons } from "../../members/form-buttons";
@@ -53,6 +54,13 @@ export function AssignForm({
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, [unsaved, saving]);
+
+  useLeaving((link, click) => {
+    // Another site's link leaves the app, which the browser asks about.
+    if (!unsaved || saving || link.origin !== window.location.origin) return;
+    click.preventDefault();
+    setLeaving(link.pathname + link.search + link.hash);
+  });
 
   /** Goes there, asking first when it would drop unsaved choices. */
   const go = (href: string) => (unsaved ? setLeaving(href) : router.push(href));

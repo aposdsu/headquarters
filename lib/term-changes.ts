@@ -6,6 +6,7 @@ import { addDays, shortDate } from "./term-dates.ts";
 
 type Dates = { startsOn: string; endsOn: string };
 type NamedDates = Dates & { name: string };
+type Marked = NamedDates & { isCurrent: boolean };
 
 export const includesDay = (term: Dates, day: string) =>
   term.startsOn <= day && day <= term.endsOn;
@@ -23,6 +24,8 @@ export type TermQuestion = {
   button: string;
   /** Saving takes officers' permissions away today. */
   takesAway: boolean;
+  /** The id of the term that stops being current. */
+  replaces?: string;
 };
 
 export const outsideToday = (name: string): TermQuestion => ({
@@ -36,7 +39,7 @@ export const outsideToday = (name: string): TermQuestion => ({
 function makeCurrent(
   name: string,
   next: Dates,
-  current: string,
+  current: { id: string; name: string },
   others: NamedDates[],
   today: string,
 ): TermQuestion {
@@ -54,9 +57,10 @@ function makeCurrent(
         : `HQ switches to ${name} now.`;
   return {
     title: `Make ${name} the current term?`,
-    description: `${current} stops being current. ${rest}`,
+    description: `${current.name} stops being current. ${rest}`,
     button: "Make current",
     takesAway: false,
+    replaces: current.id,
   };
 }
 
@@ -94,16 +98,16 @@ export function termQuestions({
   today,
 }: {
   /** The term as it's saved; null for a new one. */
-  saved: (NamedDates & { isCurrent: boolean }) | null;
-  next: NamedDates & { isCurrent: boolean };
-  others: (NamedDates & { isCurrent: boolean })[];
+  saved: Marked | null;
+  next: Marked;
+  others: (Marked & { id: string })[];
   /** Today in the chapter's time zone, "YYYY-MM-DD". */
   today: string;
 }): TermQuestion[] {
   const asks: TermQuestion[] = [];
   const current = others.find((t) => t.isCurrent);
   if (next.isCurrent && !saved?.isCurrent && current) {
-    asks.push(makeCurrent(next.name, next, current.name, others, today));
+    asks.push(makeCurrent(next.name, next, current, others, today));
   }
   if (saved && leavesToday(saved, next, today)) {
     asks.push(outsideToday(saved.name));
@@ -129,14 +133,22 @@ export function noPermissionsToday(
 ): string | null {
   if (!term.startsOn || !term.endsOn) return null;
   if ([term, ...others].some((t) => includesDay(t, today))) return null;
-  const [next] = [{ ...term, name: "this term" }, ...others]
-    .filter((t) => t.startsOn > today)
-    .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+  const next = officersTerm([{ ...term, name: "this term" }, ...others], today);
   // Placeholder copy, not yet worded by the designer.
   return next
     ? `Officers can't use their permissions until ${monthDay(next.startsOn)}, when ${next.name} starts. If it has already started, change its first day.`
     : "Officers can't use their permissions, because no term includes today. Add the term you're in, or change this one's dates.";
 }
+
+/** The term officers have their permissions in: today's, or the next to start. */
+export const officersTerm = <T extends Dates>(
+  terms: T[],
+  today: string,
+): T | undefined =>
+  terms.find((t) => includesDay(t, today)) ??
+  terms
+    .filter((t) => t.startsOn > today)
+    .sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0];
 
 /** A kind of record a term has; no count for one it has or hasn't. */
 export type TermRecords = { label: string; count?: number };

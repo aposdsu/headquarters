@@ -1,13 +1,19 @@
 import { expect, it } from "vitest";
-import { noPermissionsToday, termQuestions } from "@/lib/term-changes.ts";
+import {
+  noPermissionsToday,
+  officersTerm,
+  termQuestions,
+} from "@/lib/term-changes.ts";
 
 const spring = {
+  id: "spring",
   name: "Spring 2027",
   startsOn: "2027-01-26",
   endsOn: "2027-05-14",
   isCurrent: true,
 };
 const summer = {
+  id: "summer",
   name: "Summer 2027",
   startsOn: "2027-06-01",
   endsOn: "2027-08-14",
@@ -114,4 +120,22 @@ it("says when officers can use their permissions while no term includes today", 
   expect(note("2027-01-26")).toBeNull();
   expect(note("2027-06-01")).toBeNull();
   expect(note("2027-01-10", [], { ...spring, startsOn: "" })).toBeNull();
+});
+
+it("names the term that stops being current, for the server to check", () => {
+  const [question] = termQuestions({
+    saved: null,
+    next: { ...summer, isCurrent: true },
+    others: [spring],
+    today: "2027-03-10",
+  });
+  expect(question.replaces).toBe("spring");
+});
+
+it("finds the term officers have their permissions in: today's, or the next to start, never one that's over", () => {
+  const on = (today: string) => officersTerm([summer, spring], today)?.id;
+  expect(on("2027-01-01")).toBe("spring");
+  expect(on("2027-05-14")).toBe("spring");
+  expect(on("2027-05-15")).toBe("summer");
+  expect(on("2027-08-15")).toBeUndefined();
 });
