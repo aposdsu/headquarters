@@ -173,7 +173,7 @@ export async function isOnForAnyone(
   db: Database,
   feature: Feature,
 ): Promise<boolean> {
-  return forcedSwitches() ?? (await switchState(db, feature)) !== "off";
+  return forcedSwitch(feature) ?? (await switchState(db, feature)) !== "off";
 }
 
 /**
