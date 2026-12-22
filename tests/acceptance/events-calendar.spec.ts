@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { test, expect as baseExpect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -7,6 +7,7 @@ import {
   eventAttendanceDecisions,
   events,
   eventSignUps,
+  hiddenChapterCalendars,
   members,
   requirements,
 } from "../../server/db/schema.ts";
@@ -444,10 +445,26 @@ test("Confirm List shows the month by day with Show earlier days and Previous in
       main(page).getByRole("heading", { name: /Tue, Mar 3/ }),
     ).toBeVisible();
     await shot(page, testInfo, "list-past");
-    await page.goto("/events?view=list");
-    await expect(
-      page.getByRole("button", { name: "Show earlier days" }),
-    ).toBeVisible();
+    // On the 1st the month has no earlier days to show. Loaded again if the
+    // chapter's day turns while the page loads.
+    const chapterDay = () =>
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Los_Angeles",
+        day: "numeric",
+      }).format(new Date());
+    let day = "";
+    await expect(async () => {
+      day = chapterDay();
+      await page.goto("/events?view=list");
+      // A day's heading, or the month's empty state: the list is drawn.
+      await expect(
+        main(page).getByRole("heading", { level: 3 }).first(),
+      ).toBeVisible();
+      expect(chapterDay()).toBe(day);
+    }).toPass();
+    const earlier = page.getByRole("button", { name: "Show earlier days" });
+    if (day === "1") await expect(earlier).toHaveCount(0);
+    else await expect(earlier).toBeVisible();
     await expect(period(page).first()).toHaveText(/\S/);
     const before = (await period(page).first().textContent())!;
     const previous = page
@@ -1359,6 +1376,323 @@ test("Confirm showing a hidden calendar straight after Next keeps the new month 
     ).toHaveCount(0);
     await expect(main(page).getByText(later.title)).toBeVisible();
     await shot(page, testInfo, "next-then-show-all");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm on a phone-width screen a place written as one long word wraps inside its row in the list", async ({
+  browser,
+}, testInfo) => {
+  const word = `Warehouse${tag()}${"northparking".repeat(10)}`;
+  const event = await makeCalendarEvent({ locations: [{ text: word }] });
+  const { context, page } = await asNewMember(browser, "LongPlace");
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "list");
+    const row = main(page)
+      .getByRole("listitem")
+      .filter({ hasText: event.title });
+    await expect(row).toBeVisible();
+    const found = await row.evaluate((el, wanted) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node.nodeValue ?? "").indexOf(wanted);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + wanted.length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (!rects.length) continue;
+        // Any box around the word that holds more than it shows.
+        let cut = false;
+        for (let box = node.parentElement; box; box = box.parentElement) {
+          if (box.clientWidth && box.scrollWidth > box.clientWidth + 1) {
+            cut = true;
+          }
+          if (box === el) break;
+        }
+        return {
+          lines: new Set(rects.map((r) => Math.round(r.top))).size,
+          right: Math.max(...rects.map((r) => r.right)),
+          edge: el.getBoundingClientRect().right,
+          cut,
+        };
+      }
+      return null;
+    }, word);
+    expect(found).not.toBeNull();
+    expect(found!.lines).toBeGreaterThan(1);
+    expect(found!.right).toBeLessThanOrEqual(found!.edge + 1);
+    expect(found!.cut).toBe(false);
+    await shot(page, testInfo, "long-word-place");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/**
+ * A member with a Show chosen and a calendar hidden, so the toolbar's button
+ * reads "Filter 2", which leaves the period's title the least room.
+ */
+async function withTwoFilters(browser: Browser, lastName: string) {
+  const calendar = await makeCalendar();
+  const made = await asNewMember(browser, lastName);
+  await getDb()
+    .insert(hiddenChapterCalendars)
+    .values({ memberId: made.member.id, calendarId: calendar.id });
+  return made;
+}
+const filtered = (view: string, date: string) =>
+  `/events?view=${view}&date=${date}&show=signed-up`;
+
+/** How far the title runs past its box; nothing when it's shown in full. */
+const cutOff = (page: Page) =>
+  period(page).evaluate((el) => el.scrollWidth - el.clientWidth);
+
+/** Where the toolbar's controls sit, and the calendar's right edge. */
+async function toolbar(page: Page) {
+  const calendar = main(page);
+  const box = async (at: Locator) => (await at.boundingBox())!;
+  return {
+    edge: (await box(calendar)).x + (await box(calendar)).width,
+    today: await box(calendar.getByRole("button", { name: "Today" })),
+    previous: await box(calendar.getByRole("button", { name: "Previous" })),
+    next: await box(calendar.getByRole("button", { name: "Next" })),
+    title: await box(period(page)),
+    views: await box(calendar.getByRole("radiogroup", { name: "View" })),
+    filter: await box(page.getByRole("button", { name: "Filter 2" })),
+  };
+}
+
+test("Confirm at tablet width the toolbar fits one row with the month or the week's dates in full, the week's year left to screen readers", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await withTwoFilters(browser, "LongMonth");
+  const titles = [
+    { view: "month", date: "2026-09-01", title: "September 2026" },
+    { view: "list", date: "2026-09-01", title: "September 2026" },
+    { view: "week", date: "2026-09-13", title: "Sep 13 – 19, 2026" },
+    { view: "week", date: "2026-09-27", title: "Sep 27 – Oct 3, 2026" },
+  ];
+  // The width the year takes on screen.
+  const yearWidth = () =>
+    period(page).evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeValue?.includes("2026")) {
+          return node.parentElement!.getBoundingClientRect().width;
+        }
+      }
+      return null;
+    });
+  try {
+    for (const { view, date, title } of titles) {
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await page.goto(filtered(view, date));
+      await expect(
+        page.getByRole("button", { name: "Filter 2" }),
+      ).toBeVisible();
+      // A screen reader hears the year even where it isn't drawn.
+      await expect(period(page)).toHaveText(title);
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(() => cutOff(page)).toBeLessThanOrEqual(0);
+      if (view === "week") {
+        await expect.poll(yearWidth).toBeLessThanOrEqual(1);
+      } else {
+        expect(await yearWidth()).toBeGreaterThan(1);
+      }
+      const row = await toolbar(page);
+      const middle = row.today.y + row.today.height / 2;
+      for (const item of [
+        row.previous,
+        row.next,
+        row.title,
+        row.views,
+        row.filter,
+      ]) {
+        expect(Math.abs(item.y + item.height / 2 - middle)).toBeLessThan(4);
+      }
+      expect(row.filter.x + row.filter.width).toBeLessThanOrEqual(row.edge + 1);
+      expect(row.views.height).toBeCloseTo(40, 0);
+      await shot(page, testInfo, `title-${view}-${date}`);
+
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect(period(page)).toHaveText(title);
+      await expect.poll(yearWidth).toBeGreaterThan(1);
+      await expect
+        .poll(async () => (await toolbar(page)).views.height)
+        .toBeCloseTo(32, 0);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm on a small desktop with the sidebar and sign-ups column showing, the toolbar keeps the month in full and nothing overlaps", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await withTwoFilters(browser, "SmallDesk");
+  try {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    for (const view of ["month", "list"]) {
+      await page.goto(filtered(view, "2026-09-01"));
+      await expect(
+        page.getByRole("button", { name: "Collapse sidebar" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      ).toBeVisible();
+      await expect(period(page)).toHaveText("September 2026");
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(() => cutOff(page)).toBeLessThanOrEqual(0);
+
+      const { edge, ...items } = await toolbar(page);
+      const boxes = Object.entries(items);
+      for (const [name, a] of boxes) {
+        expect(a.x + a.width, `${name} stays inside`).toBeLessThanOrEqual(
+          edge + 1,
+        );
+        for (const [other, b] of boxes) {
+          if (name >= other) continue;
+          const overlap =
+            a.x < b.x + b.width - 1 &&
+            b.x < a.x + a.width - 1 &&
+            a.y < b.y + b.height - 1 &&
+            b.y < a.y + a.height - 1;
+          expect(overlap, `${name} overlaps ${other}`).toBe(false);
+        }
+      }
+      // Too wide for one row, the view switch and Filter drop together.
+      const { today, views, filter } = items;
+      expect(views.height).toBeCloseTo(32, 0);
+      if (views.y >= today.y + today.height) {
+        expect(views.y - (today.y + today.height)).toBeCloseTo(8, 0);
+        expect(Math.abs(views.x - today.x)).toBeLessThan(2);
+        expect(
+          Math.abs(filter.y + filter.height / 2 - (views.y + views.height / 2)),
+        ).toBeLessThan(4);
+      } else {
+        expect(filter.y).toBeLessThan(today.y + today.height);
+      }
+      await shot(page, testInfo, `small-desktop-${view}`);
+
+      // Text at twice the size: the controls may wrap further, the view
+      // buttons inside their box too, but none is pushed out of reach.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      const buttons = main(page)
+        .getByRole("radiogroup", { name: "View" })
+        .getByRole("radio");
+      await expect(buttons).toHaveCount(4);
+      const large = await toolbar(page);
+      const controls = Object.entries(large).flatMap(([name, box]) =>
+        typeof box === "number" ? [] : [{ name, box }],
+      );
+      for (const button of await buttons.all()) {
+        controls.push({
+          name: (await button.textContent()) ?? "a view button",
+          box: (await button.boundingBox())!,
+        });
+      }
+      for (const { name, box } of controls) {
+        expect(box.x + box.width, `${name} stays inside`).toBeLessThanOrEqual(
+          large.edge + 1,
+        );
+      }
+      await shot(page, testInfo, `small-desktop-large-text-${view}`);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a week block too narrow for words shows none and is still named by its title", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "phones have no Week view");
+  const calendar = await makeCalendar();
+  // Eight at once, so each gets an eighth of one day's column.
+  const atOnce = [];
+  for (let i = 0; i < 8; i++) {
+    atOnce.push(await makeCalendarEvent({ calendar }));
+  }
+  const { context, page } = await asNewMember(browser, "Sliver");
+  try {
+    await open(page, "week", `${testMonth()}-12`);
+    const block = main(page).getByRole("button", {
+      name: new RegExp(atOnce[0]!.title),
+    });
+    await expect(block).toBeVisible();
+    expect((await block.boundingBox())!.width).toBeLessThan(28);
+    // How wide each piece of text in the block can show: the narrowest box
+    // between it and the block. A screen reader still reads it.
+    const widths = await block.evaluate((el) => {
+      const found: number[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.nodeValue?.trim()) continue;
+        let narrowest = Infinity;
+        for (
+          let box = node.parentElement;
+          box && box !== el;
+          box = box.parentElement
+        ) {
+          const { display } = getComputedStyle(box);
+          if (display !== "inline") {
+            narrowest = Math.min(narrowest, box.getBoundingClientRect().width);
+          }
+        }
+        found.push(narrowest);
+      }
+      return found;
+    });
+    expect(widths.length).toBeGreaterThan(0);
+    for (const width of widths) expect(width).toBeLessThanOrEqual(1);
+    await shot(page, testInfo, "narrow-week-blocks");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a Day block's time and place that don't fit end in an ellipsis", async ({
+  browser,
+}, testInfo) => {
+  const place =
+    `Warehouse ${tag()} ${"behind the north parking structure ".repeat(12)}`.trim();
+  const event = await makeCalendarEvent({ locations: [{ text: place }] });
+  const { context, page } = await asNewMember(browser, "Ellipsis");
+  try {
+    await open(page, "day", `${testMonth()}-12`);
+    // A block is a link on a phone and a button on larger screens.
+    const block = main(page).getByRole(onPhone() ? "link" : "button", {
+      name: new RegExp(event.title),
+    });
+    await expect(block).toBeVisible();
+    // The box that clips the line: the nearest one around it that isn't inline.
+    const line = await block.evaluate((el, wanted) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.nodeValue?.includes(wanted)) continue;
+        let box = node.parentElement!;
+        while (getComputedStyle(box).display === "inline") {
+          box = box.parentElement!;
+        }
+        const style = getComputedStyle(box);
+        return {
+          ellipsis: style.textOverflow,
+          flex: style.display.includes("flex"),
+          over: box.scrollWidth - box.clientWidth,
+        };
+      }
+      return null;
+    }, place);
+    expect(line).not.toBeNull();
+    expect(line!.ellipsis).toBe("ellipsis");
+    expect(line!.flex).toBe(false);
+    expect(line!.over).toBeGreaterThan(0);
+    await shot(page, testInfo, "day-block-ellipsis");
   } finally {
     await closeContext(context);
   }

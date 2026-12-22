@@ -265,6 +265,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --animate-pulse: pulse 1.5s ease-in-out infinite;
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -527,6 +528,15 @@ body {
   content: "" / ", ";
 }
 
+/* Hidden until the animation ends, so `animate-[appear_10s_step-end]` shows
+   an element after 10 seconds. A loading screen can't use a timer, since its
+   scripts don't run until the page has arrived. */
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
 /* Without JavaScript, a page that streams would stay on its loading screen:
    its content arrives after it, hidden, at the end of <body>, and only a
    script moves it into place. So hide each loading screen (the one element
@@ -537,7 +547,10 @@ body {
 @layer theme {
   @media (scripting: none) {
     template[id^="B:"] + [aria-busy="true"],
-    template[id^="B:"] + :has([aria-busy="true"]) {
+    template[id^="B:"] + :has([aria-busy="true"]),
+    /* One whose content failed before it was sent is never replaced. */
+    template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]) + [aria-busy="true"],
+    template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]) + :has([aria-busy="true"]) {
       display: none !important;
     }
 
@@ -573,9 +586,11 @@ body {
     line-height: 22px;
 
     @media (min-width: 768px) {
+      margin-right: 24px;
       margin-left: 120px;
     }
     @media (min-width: 1024px) {
+      margin-right: 16px;
       margin-left: 296px;
       font-size: 14px;
       line-height: 20px;

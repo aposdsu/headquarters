@@ -212,7 +212,7 @@ async function Boxes() {
       </div>
       <Box id="usage" title="Usage elsewhere">
         {[
-          ["PostHog", "Errors and recordings", "https://eu.posthog.com"],
+          ["PostHog", "Errors and recordings", "https://us.posthog.com"],
           ["Vercel", "Hosting", "https://vercel.com/dashboard"],
         ].map(([name, note, href]) => (
           <a

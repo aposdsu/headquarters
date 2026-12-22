@@ -45,3 +45,10 @@ export function guestNameShown(
     guest.email !== null && guest.name.toLowerCase() === guest.email;
   return byEmailOnly && !seesEmails ? "Guest" : guest.name;
 }
+
+const FRESH_MS = 10 * 60 * 1000;
+
+/** Whether guests' answers were read from Google in the last 10 minutes. */
+export function guestAnswersAreFresh(readAt: Date | null, at: Date): boolean {
+  return readAt !== null && at.getTime() - readAt.getTime() < FRESH_MS;
+}

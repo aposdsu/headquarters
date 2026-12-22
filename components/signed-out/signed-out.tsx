@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
 import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
-import { onSaveAnswers } from "@/lib/signed-out";
+import { onSaveAnswers, type Refused } from "@/lib/signed-out";
 import {
   changedForms,
   forgetSent,
@@ -24,6 +24,13 @@ import {
 // it, and they save again. Nothing is kept until they choose "Sign in", and
 // the copy goes once the form is saved, closed or left.
 
+const WORDS: Record<Refused, string> = {
+  save: "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed.",
+  download:
+    "Your session ended, so the file didn't download. Sign in again and HQ brings you back here to download it.",
+  copy: "Your session ended, so nothing was copied. Sign in again and HQ brings you back here to try again.",
+};
+
 const here = () => window.location.pathname + window.location.search;
 
 export function SignedOut({
@@ -36,6 +43,7 @@ export function SignedOut({
   signIn?: "/session-ended" | "/system/sign-in";
 }) {
   const [open, setOpen] = useState(false);
+  const [refused, setRefused] = useState<Refused>("save");
   useStartingValues();
   useRestoredForms(owner);
 
@@ -48,7 +56,7 @@ export function SignedOut({
     () =>
       onSaveAnswers({
         saved: forgetSent,
-        signedOut: () => {
+        signedOut: (what) => {
           const before = new Set(toast.getToasts().map((t) => t.id));
           // The form handles its answer first. The dialog says what happened,
           // so the "Couldn't save" toast it raised goes.
@@ -56,6 +64,7 @@ export function SignedOut({
             for (const { id } of toast.getToasts()) {
               if (!before.has(id)) toast.dismiss(id);
             }
+            setRefused(what);
             setOpen(true);
           });
         },
@@ -76,7 +85,7 @@ export function SignedOut({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         title="You're signed out"
-        description="Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed."
+        description={WORDS[refused]}
         footer={
           <>
             <DialogClose asChild>

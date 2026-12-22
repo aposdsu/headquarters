@@ -58,8 +58,22 @@ function animationsSettled(page: Page) {
   );
 }
 
-/** Throws axe's report if the page as it stands has any WCAG 2.2 AA violation. */
-export async function checkAccessibility(page: Page): Promise<void> {
+// The last check started on each page.
+const lastCheck = new WeakMap<Page, Promise<void>>();
+
+/**
+ * Throws axe's report if the page as it stands has any WCAG 2.2 AA violation.
+ * Checks on one page take turns: axe can't run twice at once there, and a page
+ * can finish loading, which starts a check, while another is running.
+ */
+export function checkAccessibility(page: Page): Promise<void> {
+  const before = lastCheck.get(page) ?? Promise.resolve();
+  const check = before.catch(() => undefined).then(() => runAxe(page));
+  lastCheck.set(page, check);
+  return check;
+}
+
+async function runAxe(page: Page): Promise<void> {
   const analyze = async () => {
     await animationsSettled(page);
     return (await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze())
@@ -72,6 +86,27 @@ export async function checkAccessibility(page: Page): Promise<void> {
   if (violations.length > 0) violations = await analyze();
   if (violations.length > 0)
     throw new AccessibilityProblems(report(page.url(), violations));
+}
+
+/**
+ * Checks the page scrolled to its top, then puts the scroll back. A test's own
+ * scrolling, which a reload, back or forward keeps, can leave a control partly
+ * under a fixed bar, where it measures as too small to tap though nobody taps
+ * it there.
+ */
+async function checkFromTop(page: Page): Promise<void> {
+  const top = await page.evaluate(() => {
+    const y = window.scrollY;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return y;
+  });
+  await checkAccessibility(page);
+  if (top > 0) {
+    await page.evaluate(
+      (y) => window.scrollTo({ top: y, behavior: "instant" }),
+      top,
+    );
+  }
 }
 
 // Pages in the middle of a navigation the test started, which checks them itself.
@@ -112,7 +147,7 @@ export const test = base.extend({
       inGoto.add(page);
       try {
         const response = await run();
-        await checkAccessibility(page);
+        await checkFromTop(page);
         return response;
       } finally {
         inGoto.delete(page);
@@ -132,12 +167,10 @@ export const test = base.extend({
       testInfo.status === testInfo.expectedStatus &&
       page.url() !== "about:blank"
     ) {
-      // A click just before the end may have started a load check; axe can't
-      // run twice at once on one page.
+      // A click just before the end may have started a load check. Let it see
+      // the page before the scroll below.
       await Promise.all(loadChecks.get(page) ?? []);
-      // Controls the test's scroll left under the fixed top bar aren't a tap problem.
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await checkAccessibility(page);
+      await checkFromTop(page);
     }
   },
 });

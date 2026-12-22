@@ -2,8 +2,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { shortDate } from "../../lib/term-dates.ts";
-import { seedTerms, seedTermsOn } from "../../server/db/seed.ts";
-import { chapterToday } from "../../server/chapter-time.ts";
+import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -19,6 +18,7 @@ import {
 } from "./shell-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
+import { seededTerms } from "./seeded-terms-helpers";
 
 // Groups, positions and the executive board, screens. Making a group, adding
 // positions, assigning holders on Assign positions, the empty-positions
@@ -41,7 +41,6 @@ needsDatabase();
 
 // The seed moves the current term's last day (and, once it has to, next term) so
 // that term covers today.
-const seeded = seedTermsOn(chapterToday("America/Los_Angeles"));
 const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
 
 const dialog = (page: Page) =>
@@ -460,6 +459,7 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   context,
   page,
 }, testInfo) => {
+  const { spring2027 } = await seededTerms();
   await signIn(context, SEEDED.admin);
   const t = tag();
   const early = await makeMember({ lastName: `Ee${t}`, signIn: true });
@@ -472,7 +472,7 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   ).toBeVisible();
   await expect(
     page.getByText(
-      `They get the position's permissions when the hand-over is done, or on ${monthDay(seeded.spring2027.startsOn)}.`,
+      `They get the position's permissions when the hand-over is done, or on ${monthDay(spring2027.startsOn)}.`,
     ),
   ).toBeVisible();
   await expect(
@@ -610,7 +610,8 @@ test("Confirm a holder of the position without permission to manage groups sees 
 // positions and holders straight to the database and remove them at the end.
 
 const NEXT_TERM = seedTerms.spring2027.id;
-const NEXT_LABEL = `Spring 2027, from ${monthDay(seeded.spring2027.startsOn)}`;
+const nextLabel = async () =>
+  `Spring 2027, from ${monthDay((await seededTerms()).spring2027.startsOn)}`;
 
 const insertId = async (sql: string, values: unknown[]) =>
   (await getDb().$client.query(`${sql} returning id`, values)).rows[0]
@@ -671,7 +672,7 @@ test("Confirm a holder's own profile links this term's position to its page with
   const box = positionsBox(page);
   await expect(box.getByRole("listitem")).toHaveText([
     new RegExp(`${now}.*${group} · Fall 2026`),
-    new RegExp(`${next}.*${group} · ${NEXT_LABEL}`),
+    new RegExp(`${next}.*${group} · ${await nextLabel()}`),
   ]);
   for (const [i, name] of [now, next].entries()) {
     const row = box.getByRole("link", { name: new RegExp(name) });
@@ -774,7 +775,7 @@ test("Confirm another member's profile shows their positions as plain rows to so
   const box = positionsBox(page);
   await expect(box.getByRole("listitem")).toHaveText([
     new RegExp(names[0]!),
-    new RegExp(`${names[1]}.*${NEXT_LABEL}`),
+    new RegExp(`${names[1]}.*${await nextLabel()}`),
   ]);
   await expect(box.getByRole("link")).toHaveCount(0);
   await shot(page, testInfo, "other-profile-plain-rows");

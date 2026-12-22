@@ -5,6 +5,9 @@
 // with the switches off is in home-blocks.switches-off.spec.ts. Vitest +
 // PGlite. The e2e servers force every switch on, so everything that depends
 // on one member having a switch off is here.
+// What a block does when its data can't be loaded, and how many shared files
+// Home asks the database for, are here too: the browser tests have no way to
+// make one block fail.
 // Project modules are loaded with load() so a missing module fails only the
 // test that needs it, with a plain "cannot find" message.
 //
@@ -53,9 +56,17 @@
 //                                - With home-page off for the member, saved
 //                                  choices are ignored: the starting order,
 //                                  all shown.
+//   server/errors.ts             a block that can't load reports the error it
+//                                caught through
+//                                createErrorClient(process.env).captureException(error, ...).
+//   server/shared-files/list.ts  listSharedFiles(db, query, limit?): at most
+//                                limit files, asked of the database; with no
+//                                limit, every file.
 //
 // "Today" is pinned to 2027-02-10 (20:00 UTC); the current term is Spring 2027.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createElement, type FunctionComponent } from "react";
+import { renderToReadableStream } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -666,5 +677,288 @@ describe("Home with the home-page switch off", () => {
     expect(await w.ids(me)).toEqual(
       STARTING.filter((id) => id !== "what-i-owe"),
     );
+  });
+});
+
+// The modules the failing-block tests replace, put back after each test.
+const REPLACED = [
+  "react",
+  "next/navigation",
+  "@/server/errors",
+  "@/server/db",
+  "@/server/request",
+  "@/server/features/check",
+  "@/server/chapter-settings",
+  "@/server/actions/progress",
+  "@/server/actions/tasks",
+  "@/server/announcements",
+  "@/server/dues",
+  "@/server/store",
+  "@/server/home-events",
+  "@/server/shared-files/list",
+];
+
+/** Replaces some of a module's exports for the modules loaded after this. */
+function replace(specifier: string, exports: Record<string, unknown>) {
+  vi.doMock(specifier, async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    ...exports,
+  }));
+}
+
+/**
+ * React's per-request cache, which outside a server render calls through every
+ * time. Within a test it behaves as it does within one request: one call per
+ * set of arguments, and a failed load stays failed for everyone who shares it.
+ */
+function requestCache<A extends unknown[], R>(fn: (...args: A) => R) {
+  const calls: { args: A; result: R }[] = [];
+  return (...args: A): R => {
+    const same = calls.find(
+      (c) =>
+        c.args.length === args.length &&
+        c.args.every((a, i) => Object.is(a, args[i])),
+    );
+    if (same) return same.result;
+    const result = fn(...args);
+    calls.push({ args, result });
+    return result;
+  };
+}
+
+/**
+ * A signed-in member whose Home blocks all load with nothing in them, except
+ * for the reads named in `reads`, and a stand-in for error tracking.
+ */
+async function request(reads: Record<string, () => unknown> = {}) {
+  vi.resetModules();
+  const report = vi.fn();
+  const read = (name: string, otherwise: unknown) =>
+    vi.fn(async () => (reads[name] ? reads[name]() : otherwise));
+
+  vi.doMock("react", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("react")>();
+    return { ...actual, default: actual, cache: requestCache };
+  });
+  replace("next/navigation", { useRouter: () => ({ refresh() {} }) });
+  replace("@/server/errors", {
+    createErrorClient: () => ({ captureException: report }),
+  });
+  replace("@/server/db", { getDb: () => ({}) });
+  const me = { memberId: "00000000-0000-4000-8000-000000000001" };
+  replace("@/server/request", {
+    getRequestAccess: async () => me,
+    getRequestActor: async () => me,
+  });
+  replace("@/server/features/check", { isOn: async () => true });
+  replace("@/server/chapter-settings", {
+    getChapterSettings: async () => ({ timeZone: "America/New_York" }),
+  });
+  replace("@/server/actions/progress", {
+    viewMemberProgress: read("progress", { ok: false, error: "not-found" }),
+  });
+  replace("@/server/actions/tasks", {
+    viewOwnTasks: read("tasks", { ok: false, error: "not-found" }),
+  });
+  replace("@/server/announcements", {
+    listAnnouncements: read("announcements", []),
+  });
+  replace("@/server/dues", { getWhatIOwe: read("dues", null) });
+  replace("@/server/store", {
+    listUnpaidOrders: read("orders", []),
+    getVenmoAccount: read("venmo", null),
+  });
+  const homeEvents = read("events", {
+    signedUp: { rows: [], more: false },
+    open: { rows: [], more: false },
+  });
+  replace("@/server/home-events", { homeEvents });
+  const listSharedFiles = read("files", []);
+  replace("@/server/shared-files/list", { listSharedFiles });
+
+  /** A block as it arrives in the page: its words, and its markup. */
+  const show = async (file: string, name: string) => {
+    const loaded = await load(`@root/app/(app)/(shell)/${file}`);
+    const errors: unknown[] = [];
+    const stream = await renderToReadableStream(
+      createElement(loaded[name] as FunctionComponent),
+      { onError: (error: unknown) => void errors.push(error) },
+    );
+    await stream.allReady;
+    const html = await new Response(stream).text();
+    // A block that throws takes more than its own box down.
+    expect(errors, `${name} failed instead of showing its message`).toEqual([]);
+    // Read in one pass: a comment joins the text on either side of it (React
+    // puts them between pieces of one sentence), and a tag separates words.
+    const words = (part: string) =>
+      Array.from(part.matchAll(/<!--[\s\S]*?-->|<[^>]*>|[^<]+/g), ([token]) => {
+        if (token.startsWith("<!--")) return "";
+        return token.startsWith("<") ? " " : token;
+      })
+        .join("")
+        .replace(/&#x27;|\u2019/g, "'")
+        .replace(/\s+/g, " ")
+        .trim();
+    return { html, words };
+  };
+
+  return { show, report, listSharedFiles, homeEvents };
+}
+
+type Shown = Awaited<ReturnType<Awaited<ReturnType<typeof request>>["show"]>>;
+
+/** The block is its own box: its heading, a danger message and Try again. */
+function expectFailed({ html, words }: Shown, title: string, message: string) {
+  const heading = html.match(/<h2[^>]*>([\s\S]*?)<\/h2>/)?.[1] ?? "";
+  expect(words(heading)).toBe(title);
+  const alert = html.slice(html.indexOf('role="alert"'));
+  expect(html, "a danger message").toContain('role="alert"');
+  expect(words(alert)).toContain(message);
+  expect(alert).toMatch(/<button[^>]*>Try again<\/button>/);
+}
+
+const down = () => new Error("the database is down");
+
+describe("A Home block whose data fails to load", () => {
+  afterEach(() => {
+    for (const specifier of REPLACED) vi.doUnmock(specifier);
+    vi.resetModules();
+  });
+
+  it.each([
+    {
+      title: "My progress",
+      file: "my-progress-box.tsx",
+      name: "MyProgressBox",
+      read: "progress",
+      message: "Couldn't load your progress.",
+    },
+    {
+      title: "Announcements",
+      file: "announcements/home-box.tsx",
+      name: "AnnouncementsBox",
+      read: "announcements",
+      message: "Couldn't load announcements.",
+    },
+    {
+      title: "My tasks",
+      file: "tasks/home-box.tsx",
+      name: "MyTasksBox",
+      read: "tasks",
+      message: "Couldn't load your tasks.",
+    },
+    {
+      title: "What I owe",
+      file: "owe/home-box.tsx",
+      name: "WhatIOweBox",
+      read: "dues",
+      message: "Couldn't load what you owe.",
+    },
+    {
+      title: "Recently shared files",
+      file: "files/home-box.tsx",
+      name: "SharedFilesBox",
+      read: "files",
+      message: "Couldn't load shared files.",
+    },
+  ])(
+    "Confirm when $title can't load, its box says so with Try again and the error is reported once to error tracking",
+    async ({ title, file, name, read, message }) => {
+      const error = down();
+      const page = await request({
+        [read]: () => {
+          throw error;
+        },
+      });
+
+      expectFailed(await page.show(file, name), title, message);
+      expect(page.report).toHaveBeenCalledTimes(1);
+      expect(page.report.mock.calls[0]![0]).toBe(error);
+    },
+  );
+
+  it("Confirm when events can't load, both event blocks say so and the one failure is reported once to error tracking", async () => {
+    const error = down();
+    const page = await request({
+      events: () => {
+        throw error;
+      },
+    });
+
+    for (const [name, title] of [
+      ["UpcomingEventsBox", "My upcoming events"],
+      ["EventsToSignUpBox", "Events you can sign up for"],
+    ] as const) {
+      expectFailed(
+        await page.show("home/event-blocks.tsx", name),
+        title,
+        "Couldn't load events.",
+      );
+    }
+    expect(page.homeEvents, "one read shared by both").toHaveBeenCalledTimes(1);
+    expect(page.report).toHaveBeenCalledTimes(1);
+    expect(page.report.mock.calls[0]![0]).toBe(error);
+  });
+});
+
+describe("The shared files Home reads", () => {
+  afterEach(() => {
+    for (const specifier of REPLACED) vi.doUnmock(specifier);
+    vi.resetModules();
+  });
+
+  it("Confirm Recently shared files asks for only the three newest files it shows", async () => {
+    const page = await request();
+
+    await page.show("files/home-box.tsx", "SharedFilesBox");
+
+    expect(page.listSharedFiles).toHaveBeenCalledTimes(1);
+    expect(page.listSharedFiles).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ sort: "added", dir: "desc" }),
+      3,
+    );
+  });
+
+  it("Confirm a limit on the shared files list is asked of the database and gives the newest, and no limit gives every file", async () => {
+    vi.resetModules();
+    const w = await world();
+    const me = await w.member();
+    for (const day of [3, 1, 5, 2, 4]) {
+      await w.db.insert(w.s.sharedFiles).values({
+        key: `key-${day}`,
+        url: `https://example.org/${day}`,
+        name: `File ${day}`,
+        title: `File ${day}`,
+        kind: "link",
+        site: "example.org",
+        addedByMemberId: me.id,
+        addedAt: new Date(`2027-02-0${day}T12:00:00Z`),
+        slug: `file-${day}`,
+      });
+    }
+    const { listSharedFiles } = await load("@root/server/shared-files/list.ts");
+    const { parseAddress } = await load("@root/server/shared-files/address.ts");
+    const names = (files: { name: string }[]) => files.map((f) => f.name);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const sent = vi.spyOn((w as any).client, "query");
+
+    const some = await listSharedFiles(w.db, parseAddress({}), 3);
+
+    expect(names(some)).toEqual(["File 5", "File 4", "File 3"]);
+    const asked = sent.mock.calls.filter(([text]) =>
+      /from "shared_files"/.test(String(text)),
+    );
+    expect(asked, "one read of the files").toHaveLength(1);
+    expect(String(asked[0]![0])).toMatch(/ limit \$\d+/);
+    expect(asked[0]![1]).toContain(3);
+
+    expect(names(await listSharedFiles(w.db, parseAddress({})))).toEqual([
+      "File 5",
+      "File 4",
+      "File 3",
+      "File 2",
+      "File 1",
+    ]);
   });
 });

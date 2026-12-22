@@ -493,6 +493,33 @@ test("Confirm Copy emails and Copy phones on Member progress copy every member t
   await expect(page.getByText("Copied 2 emails.")).toBeVisible();
 });
 
+test("Confirm Copy phones on a list where nobody has a phone says No phones to copy and leaves the clipboard as it was", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await officerWith("view-reports");
+  const type = await makeAccountType(`Phoneless ${t}`);
+  await makeRequirement(`Hours ${t}`, "hours", [[type.id, 60]]);
+  const member = await makeMember({
+    lastName: `Nophone${t}`,
+    typeId: type.id,
+  });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(context, officer.email);
+  await openProgress(page, member.lastName);
+  await expect(rowOf(page, member)).toHaveCount(1);
+  await page.evaluate(() => navigator.clipboard.writeText("already there"));
+
+  await click(page.getByRole("button", { name: "Copy phones", exact: true }));
+  await expect(page.getByText("No phones to copy.")).toBeVisible();
+  await expect(page.getByText("Couldn't copy. Try again.")).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "already there",
+  );
+  await shot(page, testInfo, "member-progress-no-phones");
+});
+
 test("Confirm Copy emails on Member progress copies every member past a page of the list, not only the rows a screen shows at first", async ({
   context,
   page,

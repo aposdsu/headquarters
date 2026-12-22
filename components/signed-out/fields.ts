@@ -52,7 +52,7 @@ const FIELDS = [
   "[role=radiogroup]",
 ].join(",");
 
-const SCOPES = "form, [role=dialog]";
+const SCOPES = "form, [role=dialog], [data-kept-scope]";
 
 const NOT_TYPED = new Set([
   "hidden",
@@ -182,6 +182,8 @@ function fieldsIn(scope: HTMLElement): Field[] {
   const fields: Field[] = [];
   for (const element of scope.querySelectorAll(FIELDS)) {
     if (scopeOf(element) !== scope) continue;
+    // What it sets is kept with the page's own state.
+    if (element.closest("[data-kept-with-page]")) continue;
     const control = controlOf(element);
     if (!control || (control.choice && !inForm)) continue;
     const label = control.label ?? nameOf(element);
@@ -264,6 +266,12 @@ export function noteStart(scope: HTMLElement) {
       start.values.set(field.name, field.get());
     }
   }
+}
+
+/** Says what a field held before it was changed, such as after a save. */
+export function setStart(scope: HTMLElement, name: string, value: unknown) {
+  noteStart(scope);
+  starts.get(scope)!.values.set(name, value);
 }
 
 function changesIn(scope: HTMLElement): KeptForm | null {

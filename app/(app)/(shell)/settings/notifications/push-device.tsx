@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { currentSubscription } from "@/lib/push-device";
 import { cn, saved, within15s } from "@/lib/utils";
 import type { PushSetup } from "@/server/notifications/push-setup";
 import { turnOffPush, turnOnPush } from "./actions";
@@ -29,11 +30,6 @@ function needsHomeScreen(): boolean {
   return apple && !matchMedia("(display-mode: standalone)").matches;
 }
 
-async function subscription(): Promise<PushSubscription | null> {
-  const worker = await navigator.serviceWorker.getRegistration();
-  return (await worker?.pushManager.getSubscription()) ?? null;
-}
-
 async function readDevice(endpoints: string[]): Promise<DeviceState> {
   if (needsHomeScreen()) return "needs-home-screen";
   if (
@@ -44,7 +40,7 @@ async function readDevice(endpoints: string[]): Promise<DeviceState> {
     return "unsupported";
   }
   if (Notification.permission === "denied") return "blocked";
-  const current = await subscription();
+  const current = await currentSubscription();
   // One that isn't theirs is from someone else who used this device.
   return current && endpoints.includes(current.endpoint) ? "on" : "off";
 }
@@ -82,7 +78,7 @@ async function subscribe(publicKey: string): Promise<boolean> {
 }
 
 async function unsubscribe(): Promise<boolean> {
-  const current = await subscription();
+  const current = await currentSubscription();
   if (!current) return true;
   if (!(await saved(turnOffPush({ endpoint: current.endpoint })))) return false;
   // HQ sends it nothing from here on, whether or not the browser lets go.

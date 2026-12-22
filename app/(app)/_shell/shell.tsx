@@ -56,7 +56,7 @@ import {
 import { ReportBugProvider, useReportBug } from "./report-bug";
 import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
-import { useClearOfColumn } from "./use-clear-of-column";
+import { useFocusInSight } from "./use-focus-in-sight";
 
 // The signed-in app shell: an app bar and a
 // bottom tab bar on phones, the app bar and a left rail on tablets, and the
@@ -70,7 +70,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(shell.collapsed);
-  useClearOfColumn();
+  useFocusInSight();
   const toggle = () => {
     const next = !collapsed;
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
@@ -97,7 +97,7 @@ export function AppShell({
               <main
                 data-collapsed={collapsed || undefined}
                 className={cn(
-                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
                   collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
                 )}
               >
@@ -249,6 +249,7 @@ function IconButton({
       {href ? (
         <Link
           href={href}
+          aria-haspopup={onClick && "dialog"}
           onClick={
             onClick &&
             ((e) => {
@@ -642,6 +643,7 @@ function AppBar() {
               e.preventDefault();
               openSearch();
             }}
+            aria-haspopup="dialog"
             aria-label="Search"
             className="hidden size-11 items-center justify-center md:flex"
           >
@@ -788,6 +790,7 @@ function MenuDrawer({
           ) : (
             <Link
               href="/search"
+              aria-haspopup="dialog"
               onClick={(e) => {
                 e.preventDefault();
                 toSearch.current = true;

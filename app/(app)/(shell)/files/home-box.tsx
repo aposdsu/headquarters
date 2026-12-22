@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { addressHref, parseAddress } from "@/server/shared-files/address";
 import { listSharedFiles } from "@/server/shared-files/list";
+import { reportBlockError } from "@/server/home-block-errors";
 import { Box, MutedRow } from "../groups/parts";
 import { TryAgain } from "../requirements/try-again";
 import { HomeFileRow } from "./home-row";
@@ -16,8 +17,9 @@ export async function SharedFilesBox() {
   let files: Awaited<ReturnType<typeof listSharedFiles>>;
   try {
     // With nothing asked for, the list is newest first.
-    files = await listSharedFiles(getDb(), parseAddress({}));
-  } catch {
+    files = await listSharedFiles(getDb(), parseAddress({}), SHOWN);
+  } catch (error) {
+    reportBlockError(error);
     // Only this box failed: the rest of Home still works.
     return (
       <Box title="Recently shared files">
@@ -39,7 +41,7 @@ export async function SharedFilesBox() {
       }
     >
       {files.length === 0 && <MutedRow>No shared files yet.</MutedRow>}
-      {files.slice(0, SHOWN).map((f) => (
+      {files.map((f) => (
         <HomeFileRow
           key={f.id}
           file={f}

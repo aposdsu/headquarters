@@ -35,7 +35,8 @@ type Row = {
    */
   about: string;
   /** The row shows only while this feature is on. */
-  feature?: "events" | "requirements" | "subscribed-calendars" | "dues";
+  feature?:
+    "events" | "minutes" | "requirements" | "subscribed-calendars" | "dues";
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
@@ -218,6 +219,7 @@ const ROWS = [
     email: false,
     happenings: ["minutes-posted", "minutes-updated"],
     about: "meeting minutes",
+    feature: "minutes",
   },
   {
     id: "file-added",
@@ -302,7 +304,6 @@ const ROWS = [
     push: true,
     email: true,
     happenings: ["paid-more-than-owed"],
-    // Placeholder copy, not yet worded by the designer.
     about: "members who have paid more than they owe",
     feature: "dues",
     permission: "manage-dues-and-fees",
