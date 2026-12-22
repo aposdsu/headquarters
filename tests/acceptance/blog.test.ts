@@ -1074,6 +1074,31 @@ describe("the blog switch", () => {
     }
   });
 
+  it("Confirm the blog's notification kinds are listed only while the blog is on, even for a publisher", async () => {
+    const w = await world();
+    const { shownKinds } = await load(
+      "@root/server/notifications/preferences.ts",
+    );
+    const { loadAccess } = await load("@root/server/permissions/check.ts");
+    const writer = await w.member();
+    const exec = await w.publisher();
+    const listed = async (memberId: string): Promise<string[]> =>
+      (await shownKinds(w.db, await loadAccess(w.db, memberId)))
+        .filter((id: string) => id.includes("blog"))
+        .sort();
+    const everyones = ["blog-post", "own-blog-post"];
+    const publishers = ["blog-post", "blog-post-to-approve", "own-blog-post"];
+
+    await w.switchBlog("everyone");
+    expect(await listed(writer.id)).toEqual(everyones);
+    expect(await listed(exec.id)).toEqual(publishers);
+    await w.switchBlog("off");
+    expect(await listed(writer.id)).toEqual([]);
+    expect(await listed(exec.id)).toEqual([]);
+    await w.switchBlog("everyone");
+    expect(await listed(exec.id)).toEqual(publishers);
+  });
+
   it("Confirm every blog action answers not found while the blog switch is off, even for an admin, and nothing changes", async () => {
     const w = await world();
     const exec = await w.publisher();

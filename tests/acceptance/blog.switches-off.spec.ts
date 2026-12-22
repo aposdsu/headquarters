@@ -29,7 +29,7 @@ test("Confirm every blog page answers not found while the blog switch is off, ev
   }
 });
 
-test("Confirm no menu entry, Chapter settings group, Search choice, notification kind or link points to the blog while it's off", async ({
+test("Confirm no menu entry, Chapter settings group, Search choice or link points to the blog while it's off", async ({
   context,
   page,
 }) => {
@@ -54,9 +54,6 @@ test("Confirm no menu entry, Chapter settings group, Search choice, notification
     page.getByRole("main").getByText("Blog", { exact: true }),
   ).toHaveCount(0);
   await noBlogLinks();
-  await page.goto("/settings/notifications");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByText(/blog post/i)).toHaveCount(0);
   await page.goto("/");
   await openSearch(page);
   await expect(choice(page, "Members")).toBeVisible();

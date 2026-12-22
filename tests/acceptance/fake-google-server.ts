@@ -75,14 +75,55 @@
 //   pick      {id, name, mimeType, url, resourceKey?} the file "chosen"; null or missing: the picker is closed
 //   blocked   true: the browser blocks Google's sign-in window (the token client's error_callback gets popup_failed_to_open)
 // and what happened is in `window.__fakeGoogle` (reset by a reload): tokenRequests [{hint, account, scope}],
-// tokens [string], pickers [{title, token, views}]. A token is `picker-<account>-<8 hex>`, good for userinfo
+// tokens [string], pickers [{title, token, views, folders}]. As in Google's picker, a folder in `pick` can only be
+// chosen when a view lets folders be selected (setSelectFolderEnabled(true); `folders` says so); otherwise the
+// picker just closes. A token is `picker-<account>-<8 hex>`, good for userinfo
 // and the Drive routes above, and nothing else, so no database or server state is needed.
+//
+// Uploading to Drive as one of HQ's own accounts, with Google's resumable upload. Uploaded files are Drive files
+// like the ones above. /__fake/drive-file also takes `parents` (folder ids), `driveId` (the shared drive it's in)
+// and `hiddenFromHq` (true: Google answers 404 to HQ's own accounts, as it does for a file HQ neither made nor was
+// given; a token from the picker still reads it).
+//   POST  /upload/drive/v3/files?uploadType=resumable        {name, parents, mimeType?,
+//        appProperties?}: starts a new file
+//   PATCH /upload/drive/v3/files/{id}?uploadType=resumable   starts a new version of that file
+//        Both need a Bearer token from /token, answer 200 with the session's address in `Location` (on this server,
+//        /upload/drive/v3/files?uploadType=resumable&upload_id=...) and keep the Origin header they were sent. 404
+//        for a parent folder or file the account can't see. X-Upload-Content-Length and -Type, when sent, are what
+//        the session then takes: other bytes are refused with 400.
+//   PUT   <session>   the bytes, whole or in pieces with Content-Range (each piece but the last a multiple of
+//        256 KiB): 308 with `Range: bytes=0-<last>` until the last byte, then 200 with {id, name, mimeType}.
+//        `Content-Range: bytes */<total>` and no body asks how far it got: 308 (no Range when nothing arrived), or
+//        200 with the file once it's done. A piece that doesn't start where the last one ended is 400.
+//   DELETE <session>  gives the upload up: 499, and 404 from then on. Bytes that arrived make no file.
+//   OPTIONS <session> and every answer above carry Access-Control-Allow-Origin with the Origin the session was
+//        started with, and none when it had none, so the browser can only upload to a session HQ's server started
+//        with HQ's address. `Range` is exposed.
+//   PATCH /drive/v3/files/{id}   {trashed?, name?, appProperties?}: the app's own marks on a file. Keys are merged into
+//        what's there, and a null value takes its key away. files.get answers them only when `fields` names them.
+//   DELETE /drive/v3/files/{id}  deletes for good: 403 in a shared drive, where only its managers may (HQ's files
+//        account is a content manager, which may move a file to the trash), 204 elsewhere
+//   Files in a shared drive (driveId) are 404 to any API call without supportsAllDrives=true, as Google's are. Reads
+//   of them give `driveId` and `parents`, and no owners.
+// The control API for uploads:
+//   GET  /__fake/uploads?name=   the sessions whose file name contains it (or whose file has that id), oldest first:
+//        [{id, name, fileId (null until a new file is finished), version (true for a new version), parents, startedBy,
+//        origin, declaredLength, declaredType, received, state: "open" | "done" | "cancelled",
+//        puts: [{start, end, total}]}]
+//   GET  /__fake/drive-file?id=  also gives an uploaded file's `size` and `sha256`
+//   POST /__fake/upload-mode {key, mode, after?}   for sessions and files whose name contains `key` or whose id is it:
+//        "stop"         the connection drops once `after` bytes arrived (whole 256 KiB pieces are kept), and every
+//                       later request to the session is dropped too
+//        "hold"         the upload waits, unfinished, once `after` bytes arrived, however long
+//        "unavailable"  Google answers 503: starting a session, and reading, sharing or changing the file
+//        "ok"           back to normal; a held upload goes on
 import {
   createServer,
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
 import { solidPng } from "./test-files.ts";
 
 type Event = {
@@ -174,6 +215,14 @@ type DriveFile = {
   modifiedTime: string;
   shareable: boolean;
   thumbnail: "ok" | "none" | "fails";
+  /** The folders it's in, and its shared drive. */
+  parents?: string[];
+  driveId?: string;
+  hiddenFromHq?: boolean;
+  /** Set for uploaded files. */
+  size?: number;
+  sha256?: string;
+  appProperties?: Record<string, string>;
 };
 const driveFiles = new Map<string, DriveFile>();
 /** What HQ asked Drive to change, by file id. */
@@ -201,6 +250,306 @@ async function holdIfHeld(
     res.on("close", resolve);
   });
   return !res.destroyed;
+}
+
+// ---- resumable uploads (see the header)
+
+const FOLDER = "application/vnd.google-apps.folder";
+/** Google takes a piece of an upload only in multiples of this, except the last. */
+const PIECE = 256 * 1024;
+const SESSION_PATH = "/upload/drive/v3/files";
+
+type Upload = {
+  id: string;
+  name: string;
+  fileId: string | null;
+  version: boolean;
+  parents: string[];
+  appProperties: Record<string, string | null>;
+  startedBy: string;
+  origin: string | null;
+  declaredLength: number | null;
+  declaredType: string | null;
+  content: Buffer;
+  state: "open" | "done" | "cancelled";
+  puts: { start: number; end: number; total: number }[];
+};
+const uploads = new Map<string, Upload>();
+
+type UploadMode = {
+  mode: "stop" | "hold" | "unavailable";
+  after: number;
+  waiting: Set<() => void>;
+};
+const uploadModes = new Map<string, UploadMode>();
+/** The mode a test set for this file or session, by part of its name or its id. */
+const modeFor = (name: string, id: string | null) =>
+  [...uploadModes].find(([key]) => name.includes(key) || key === id)?.[1];
+
+const notFound = (res: ServerResponse) =>
+  send(res, 404, { error: { code: 404, message: "File not found." } });
+const unavailable = (res: ServerResponse) =>
+  send(res, 503, { error: { code: 503, message: "Backend Error" } });
+
+/** Merges an app's marks into the file's: null takes a key away. */
+function markFile(file: DriveFile, given: Record<string, string | null> = {}) {
+  const marks = { ...file.appProperties };
+  for (const [key, value] of Object.entries(given))
+    if (value === null) delete marks[key];
+    else marks[key] = value;
+  if (Object.keys(marks).length) file.appProperties = marks;
+  else delete file.appProperties;
+}
+
+/** Whether the call can see the file, the way Drive decides it for HQ's own accounts. */
+function canSee(file: DriveFile, url: URL, hqsOwn: boolean): boolean {
+  if (file.driveId && url.searchParams.get("supportsAllDrives") !== "true")
+    return false;
+  return !(hqsOwn && file.hiddenFromHq);
+}
+
+const header = (req: IncomingMessage, name: string) => {
+  const value = req.headers[name];
+  return (Array.isArray(value) ? value[0] : value) ?? null;
+};
+
+/** Starts a session: a new file, or a new version of `fileId`. */
+async function startUpload(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  fileId: string | null,
+) {
+  const text = await readBody(req);
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
+  const startedBy = accessTokens.get(token ?? "");
+  if (!startedBy) return send(res, 401, { error: "unauthorized" });
+  if (url.searchParams.get("uploadType") !== "resumable")
+    return send(res, 400, { error: "only resumable uploads" });
+  const meta = (text ? JSON.parse(text) : {}) as {
+    name?: string;
+    parents?: string[];
+    mimeType?: string;
+    appProperties?: Record<string, string | null>;
+  };
+  const was = fileId === null ? null : driveFiles.get(fileId);
+  const name = meta.name ?? was?.name ?? "Untitled";
+  if (modeFor(name, fileId)?.mode === "unavailable") return unavailable(res);
+  if (fileId !== null && (!was || was.trashed || !canSee(was, url, true)))
+    return notFound(res);
+  const parents = was ? (was.parents ?? []) : (meta.parents ?? []);
+  if (fileId === null)
+    for (const id of parents) {
+      const folder = driveFiles.get(id);
+      if (
+        !folder ||
+        folder.trashed ||
+        folder.mimeType !== FOLDER ||
+        !canSee(folder, url, true)
+      )
+        return notFound(res);
+    }
+  const length = header(req, "x-upload-content-length");
+  const upload: Upload = {
+    id: randomUUID().replace(/-/g, ""),
+    name,
+    fileId,
+    version: fileId !== null,
+    parents,
+    appProperties: meta.appProperties ?? {},
+    startedBy,
+    origin: header(req, "origin"),
+    declaredLength: length === null ? null : Number(length),
+    declaredType: header(req, "x-upload-content-type") ?? meta.mimeType ?? null,
+    content: Buffer.alloc(0),
+    state: "open",
+    puts: [],
+  };
+  uploads.set(upload.id, upload);
+  res.writeHead(200, {
+    location: `http://${req.headers.host}${SESSION_PATH}?uploadType=resumable&upload_id=${upload.id}`,
+    "x-guploader-uploadid": upload.id,
+    ...corsFor(upload),
+  });
+  res.end();
+}
+
+/** What lets a page on the session's Origin, and no other, talk to it. */
+const corsFor = (upload: Upload): Record<string, string> =>
+  upload.origin
+    ? {
+        "access-control-allow-origin": upload.origin,
+        "access-control-expose-headers":
+          "Content-Length, Content-Type, Location, Range, X-GUploader-UploadID",
+        vary: "Origin",
+      }
+    : {};
+
+/** The finished upload as a Drive file: a new one, or new content in the same one. */
+function finishUpload(upload: Upload): DriveFile {
+  const now = new Date().toISOString();
+  const content = {
+    size: upload.content.length,
+    sha256: createHash("sha256").update(upload.content).digest("hex"),
+    modifiedTime: now,
+  };
+  let file = upload.fileId ? driveFiles.get(upload.fileId) : undefined;
+  const mimeType =
+    upload.declaredType ?? file?.mimeType ?? "application/octet-stream";
+  if (file) Object.assign(file, content, { mimeType, name: upload.name });
+  else {
+    const id = `1${randomUUID().replace(/-/g, "")}`;
+    const driveId = driveFiles.get(upload.parents[0] ?? "")?.driveId;
+    file = {
+      id,
+      name: upload.name,
+      mimeType,
+      owner: upload.startedBy,
+      anyone: false,
+      strangerSees: "sign-in",
+      trashed: false,
+      resourceKey: `0-${randomUUID().slice(0, 13)}`,
+      createdTime: now,
+      shareable: true,
+      thumbnail: "ok",
+      parents: upload.parents,
+      ...(driveId ? { driveId } : {}),
+      ...content,
+    };
+    driveFiles.set(id, file);
+    upload.fileId = id;
+  }
+  markFile(file, upload.appProperties);
+  upload.state = "done";
+  return file;
+}
+
+/** Anything sent to a session's own address. */
+async function talkToSession(
+  req: IncomingMessage,
+  res: ServerResponse,
+  upload: Upload,
+) {
+  const cors = corsFor(upload);
+  const answer = (
+    status: number,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) => {
+    if (res.destroyed) return;
+    res.writeHead(status, {
+      ...cors,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...headers,
+    });
+    res.end(body === undefined ? undefined : JSON.stringify(body));
+  };
+  const soFar = () =>
+    answer(
+      308,
+      undefined,
+      upload.content.length
+        ? { range: `bytes=0-${upload.content.length - 1}` }
+        : {},
+    );
+  const done = () => {
+    const file = driveFiles.get(upload.fileId ?? "");
+    answer(200, {
+      kind: "drive#file",
+      id: upload.fileId,
+      name: file?.name ?? upload.name,
+      mimeType: file?.mimeType,
+    });
+  };
+  const mode = () => modeFor(upload.name, upload.fileId);
+  const dropped = () => {
+    const now = mode();
+    return now?.mode === "stop" && upload.content.length + PIECE > now.after;
+  };
+
+  // The connection is down: the browser hears nothing at all.
+  if (dropped() && upload.state === "open") return void req.socket.destroy();
+  if (req.method === "OPTIONS")
+    return answer(204, undefined, {
+      "access-control-allow-methods": "PUT, POST, GET, DELETE, OPTIONS",
+      "access-control-allow-headers":
+        header(req, "access-control-request-headers") ?? "",
+    });
+  if (upload.state === "cancelled")
+    return answer(404, { error: { code: 404, message: "No such upload." } });
+  if (req.method === "DELETE") {
+    if (upload.state === "open") {
+      upload.state = "cancelled";
+      return answer(499);
+    }
+    return answer(400, { error: "the upload is finished" });
+  }
+  if (req.method !== "PUT") return answer(405);
+
+  const range = header(req, "content-range") ?? "";
+  if (/^bytes \*\/(\d+|\*)$/.test(range)) {
+    req.resume();
+    return upload.state === "done" ? done() : soFar();
+  }
+  if (upload.state === "done") {
+    req.resume();
+    return done();
+  }
+  const given = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);
+  const length = Number(header(req, "content-length") ?? "0");
+  const [start, end, total] = given
+    ? [Number(given[1]), Number(given[2]), Number(given[3])]
+    : [0, length - 1, length];
+  const last = end + 1 === total;
+  if (
+    start !== upload.content.length ||
+    end + 1 > total ||
+    (!last && (end + 1 - start) % PIECE !== 0) ||
+    (upload.declaredLength !== null && upload.declaredLength !== total)
+  ) {
+    req.resume();
+    return answer(400, { error: { code: 400, message: "Bad range." } });
+  }
+  upload.puts.push({ start, end, total });
+
+  const chunks: Buffer[] = [];
+  let got = 0;
+  /** Keeps the whole pieces that arrived, as Google does when a connection drops. */
+  const keepWhole = (upTo: number) => {
+    if (upload.state !== "open") return;
+    const all = Buffer.concat([upload.content, ...chunks]);
+    const kept = Math.floor(Math.min(all.length, upTo) / PIECE) * PIECE;
+    upload.content = all.subarray(0, Math.max(kept, start));
+  };
+  try {
+    for await (const chunk of req) {
+      chunks.push(chunk as Buffer);
+      got += (chunk as Buffer).length;
+      const now = mode();
+      if (!now || start + got < now.after) continue;
+      if (now.mode === "stop") {
+        keepWhole(now.after);
+        return void req.socket.destroy();
+      }
+      if (now.mode === "hold" && !res.destroyed)
+        await new Promise<void>((resolve) => {
+          now.waiting.add(resolve);
+          res.on("close", resolve);
+        });
+    }
+  } catch {
+    // The browser went away partway through.
+    return keepWhole(Infinity);
+  }
+  if (res.destroyed) return keepWhole(Infinity);
+  // Given up while it was held.
+  if ((upload.state as string) === "cancelled") return answer(404, {});
+  if (got !== end + 1 - start)
+    return answer(400, { error: { code: 400, message: "Bad length." } });
+  upload.content = Buffer.concat([upload.content, ...chunks]);
+  if (!last) return soFar();
+  finishUpload(upload);
+  done();
 }
 
 const THUMBNAIL = solidPng(40, 30, [220, 120, 40]);
@@ -268,8 +617,10 @@ const PICKER_SCRIPTS = `
 
   function installPicker() {
     class View { constructor(id) { this.id = id; } }
-    for (const method of ["setIncludeFolders", "setSelectFolderEnabled", "setEnableDrives", "setMimeTypes", "setMode", "setParent", "setOwnedByMe", "setStarred", "setQuery"])
+    const FOLDER = "application/vnd.google-apps.folder";
+    for (const method of ["setIncludeFolders", "setEnableDrives", "setMimeTypes", "setMode", "setParent", "setOwnedByMe", "setStarred", "setQuery"])
       View.prototype[method] = function () { return this; };
+    View.prototype.setSelectFolderEnabled = function (on) { this.folders = on; return this; };
     class PickerBuilder {
       constructor() { this.settings = { views: [] }; }
       addView(view) { this.settings.views.push(view); return this; }
@@ -281,8 +632,10 @@ const PICKER_SCRIPTS = `
         return {
           setVisible(visible) {
             if (!visible) return;
-            log.pickers.push({ title: settings.title, token: settings.token, views: settings.views.length });
-            const pick = config().pick;
+            const folders = settings.views.some((view) => view && view.folders === true);
+            log.pickers.push({ title: settings.title, token: settings.token, views: settings.views.length, folders });
+            const chosen = config().pick;
+            const pick = chosen && chosen.mimeType === FOLDER && !folders ? null : chosen;
             setTimeout(() => settings.callback(pick
               ? { action: "picked", docs: [pick] }
               : { action: "cancel" }), 0);
@@ -316,7 +669,7 @@ const SCOPE_NAMES: Record<string, string> = {
     "See, create, change, and delete events on Google calendars you own",
 };
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname;
   const method = req.method ?? "GET";
@@ -350,6 +703,24 @@ createServer(async (req, res) => {
         ...given,
       });
       return send(res, 200, {});
+    }
+    if (path === "/__fake/upload-mode" && method === "POST") {
+      const { key, mode, after = 0 } = JSON.parse(await readBody(req));
+      for (const resume of uploadModes.get(key)?.waiting ?? []) resume();
+      uploadModes.delete(key);
+      if (mode !== "ok")
+        uploadModes.set(key, { mode, after, waiting: new Set() });
+      return send(res, 200, {});
+    }
+    if (path === "/__fake/uploads") {
+      const wanted = url.searchParams.get("name") ?? "";
+      return send(
+        res,
+        200,
+        [...uploads.values()]
+          .filter((u) => u.name.includes(wanted) || u.fileId === wanted)
+          .map(({ content, ...u }) => ({ ...u, received: content.length })),
+      );
     }
     if (path === "/__fake/hold" || path === "/__fake/release") {
       const { kind, key } = JSON.parse(await readBody(req));
@@ -556,6 +927,23 @@ createServer(async (req, res) => {
       return void res.end();
     }
 
+    // ---- Drive: resumable uploads
+    if (path === SESSION_PATH || path.startsWith(`${SESSION_PATH}/`)) {
+      const session = url.searchParams.get("upload_id");
+      if (session !== null) {
+        const upload = uploads.get(session);
+        return upload
+          ? await talkToSession(req, res, upload)
+          : send(res, 404, { error: "no such upload" });
+      }
+      const target = decodeURIComponent(path.slice(SESSION_PATH.length + 1));
+      if (method === "POST" && !target)
+        return await startUpload(req, res, url, null);
+      if (method === "PATCH" && target)
+        return await startUpload(req, res, url, target);
+      return send(res, 404, { error: "nothing here" });
+    }
+
     // ---- Drive: the API
     const driveMatch = /^\/drive\/v3\/files\/([^/]+)(\/permissions)?$/.exec(
       path,
@@ -563,6 +951,12 @@ createServer(async (req, res) => {
     if (driveMatch) {
       const file = driveFiles.get(decodeURIComponent(driveMatch[1]!));
       const signedIn = bearerAddress(req);
+      const hqsOwn = accessTokens.has(
+        (req.headers.authorization ?? "").replace(/^Bearer /, ""),
+      );
+      if (file && !canSee(file, url, hqsOwn)) return notFound(res);
+      if (file && modeFor(file.name, file.id)?.mode === "unavailable")
+        return unavailable(res);
       if (method !== "GET") {
         const id = decodeURIComponent(driveMatch[1]!);
         driveWrites.set(id, [...(driveWrites.get(id) ?? []), { method, path }]);
@@ -594,15 +988,48 @@ createServer(async (req, res) => {
         return send(res, 404, {
           error: { code: 404, message: "File not found." },
         });
+      if (method === "PATCH" || method === "DELETE") {
+        if (!signedIn) return send(res, 401, { error: "unauthorized" });
+        if (method === "DELETE") {
+          if (file.driveId)
+            return send(res, 403, {
+              error: {
+                code: 403,
+                message:
+                  "The user does not have sufficient permissions for this file.",
+                errors: [{ reason: "insufficientFilePermissions" }],
+              },
+            });
+          driveFiles.delete(file.id);
+          res.writeHead(204);
+          return void res.end();
+        }
+        const change = JSON.parse(await readBody(req)) as {
+          trashed?: boolean;
+          name?: string;
+          appProperties?: Record<string, string | null>;
+        };
+        markFile(file, change.appProperties);
+        if (change.trashed !== undefined) file.trashed = change.trashed;
+        if (change.name !== undefined) file.name = change.name;
+      }
       return send(res, 200, {
         id: file.id,
         name: file.name,
         mimeType: file.mimeType,
         ...(file.resourceKey ? { resourceKey: file.resourceKey } : {}),
-        owners: [{ emailAddress: file.owner }],
+        ...(file.driveId
+          ? { driveId: file.driveId }
+          : { owners: [{ emailAddress: file.owner }] }),
+        ...(file.parents ? { parents: file.parents } : {}),
+        ...(file.size === undefined ? {} : { size: String(file.size) }),
         createdTime: file.createdTime,
         modifiedTime: file.modifiedTime,
         trashed: file.trashed,
+        ...(file.appProperties &&
+        /\bappProperties\b|\*/.test(url.searchParams.get("fields") ?? "")
+          ? { appProperties: file.appProperties }
+          : {}),
         webViewLink: `https://drive.google.com/file/d/${file.id}/view`,
         ...(file.thumbnail === "none"
           ? {}
@@ -726,8 +1153,10 @@ createServer(async (req, res) => {
     console.error(error);
     send(res, 500, { error: "fake google failed" });
   }
-}).listen(Number(process.env.PORT ?? 3103), () =>
-  console.log(`Fake Google on ${process.env.PORT ?? 3103}`),
+});
+// PORT=0 takes a free port, and the line says which.
+server.listen(Number(process.env.PORT ?? 3103), () =>
+  console.log(`Fake Google on ${(server.address() as AddressInfo).port}`),
 );
 
 // An unsigned id token carrying the account's email, for code that reads it.
