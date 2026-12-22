@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -392,4 +392,83 @@ test("Confirm nobody can edit Registered on APOonline or Last signed in to APOon
     await page.goto(profilePath(me.id));
     expect(await bodyText(page)).not.toMatch(/APOonline ID/i);
   }
+});
+
+/** True when the middle of the element is on screen with nothing drawn over it. */
+const uncovered = (target: Locator) =>
+  target.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return el.contains(
+      document.elementFromPoint(x + width / 2, y + height / 2),
+    );
+  });
+
+test("Confirm a member who saves a too-long answer from a field hidden behind the Save changes bar on Edit profile is brought to the field and its message, with what they typed kept", async ({
+  context,
+  page,
+}, testInfo) => {
+  const field = await makeField("Motto");
+  const me = await makeMember({ lastName: `Long${tag()}`, signIn: true });
+  const typed = "a".repeat(2001);
+
+  await signIn(context, me.email);
+  await page.goto(editPath(me.id));
+  const input = page.getByRole("textbox", { name: field.name, exact: true });
+  await input.fill(typed);
+  // The field goes to the very bottom of the window: still inside it, so
+  // focusing it alone doesn't scroll, but under the bar fixed there on phones.
+  await input.evaluate((el) => el.scrollIntoView({ block: "end" }));
+  if (isPhone(page)) {
+    expect(await uncovered(input), "hidden before saving").toBe(false);
+  }
+  await click(page.getByRole("button", { name: /^Save/ }));
+
+  const message = page.getByText("Keep it to 200 characters or fewer.");
+  await expect(message).toBeVisible();
+  await expect
+    .poll(() => uncovered(message), { message: "the message is on screen" })
+    .toBe(true);
+  expect(await uncovered(input), "the field is on screen").toBe(true);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(typed);
+  await shot(page, testInfo, "edit-profile-too-long");
+});
+
+test("Confirm half a birthday or a too-long preferred first name, saved from the bottom of Edit profile, brings the member to that box and its message", async ({
+  context,
+  page,
+}) => {
+  const me = await makeMember({ lastName: `Half${tag()}`, signIn: true });
+  await signIn(context, me.email);
+  await page.goto(editPath(me.id));
+
+  /** Saves from the foot of the page and expects to be taken to the refusal. */
+  async function refusedFromBelow(box: Locator, text: string) {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    if (isPhone(page)) await expect(box).not.toBeInViewport();
+    await click(page.getByRole("button", { name: /^Save/ }));
+    await expect(box).toBeFocused();
+    const message = page.getByText(text);
+    await expect
+      .poll(() => uncovered(message), { message: `"${text}" is on screen` })
+      .toBe(true);
+    expect(await uncovered(box), "the box is on screen").toBe(true);
+  }
+
+  // A month with no day.
+  const month = page.getByLabel("Month", { exact: true });
+  await month.selectOption({ index: 3 });
+  const chosen = await month.inputValue();
+  await refusedFromBelow(month, "Choose both the month and the day.");
+  await expect(month).toHaveValue(chosen);
+
+  await month.selectOption({ index: 0 });
+  const preferred = page.getByLabel(/^Preferred first name/);
+  const typed = "a".repeat(51);
+  await preferred.fill(typed);
+  await refusedFromBelow(
+    preferred,
+    "Keep the preferred first name to 50 characters or fewer.",
+  );
+  await expect(preferred).toHaveValue(typed);
 });
