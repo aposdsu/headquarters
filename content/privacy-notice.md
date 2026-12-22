@@ -1,6 +1,6 @@
 # Privacy notice
 
-Last updated: December 21, 2026
+Last updated: December 22, 2026
 
 HQ is the website the Alpha Phi Omega chapter at San Diego State University uses to run each semester: members, requirements, events, tasks and dues. The chapter runs HQ for its own members. San Diego State University and Alpha Phi Omega's national office don't run it.
 
@@ -78,6 +78,16 @@ Files you upload for a task, such as a transcript, are private. Only you and the
 If your submission is sent back, the file is deleted when you upload a replacement, or when the task closes. After a file is deleted, HQ keeps only a record of its name, who submitted it, who approved it and when.
 
 The chapter's shared file list holds links to files in the chapter's own Google Drive. HQ doesn't store those files. When an officer uploads one in HQ, HQ puts it in a folder in the chapter's Google Drive, using the chapter account files@app.aposdsu.org, where anyone with the link can open it; HQ doesn't keep a copy. When an officer adds one already in Drive, they sign in to Google's file picker with their position's chapter Google account. HQ reads the file's name, link and last-updated date, checks which chapter account picked it, and doesn't keep the officer's access to Drive afterwards.
+
+### Blog posts, comments and likes
+
+HQ keeps the posts you write for the chapter's blog, with their pictures, drafts and earlier versions. It also keeps your comments, your likes and which posts you've opened.
+
+- A draft is seen only by you. While it waits for approval, members with permission to publish posts, which starts with the exec board, can read it too. Once it's published, they can also go back to its earlier versions, which are deleted 90 days after the post is published, or 90 days after they were saved if that's later.
+- A published post shows your name. Every member can see it, and if it's set to "Public", so can anyone outside HQ, with its pictures.
+- Comments are seen by every member, with your name. Likes show only as a number. Neither is shown outside HQ. Admins can see a post's title in HQ's log, even a draft's, and who wrote, liked or opened it.
+
+You can delete your own posts and comments. Deleting a post also deletes its pictures, earlier versions, comments and likes, and HQ's log keeps its title. If the post was public, copies of it can still load for up to a day. If you leave the chapter, your published posts and comments stay, with your name, unless your account is deleted.
 
 ### Checking in
 
@@ -176,7 +186,7 @@ HQ may also share information if the law requires it.
 ## How HQ protects your information
 
 - Every page is sent over an encrypted connection.
-- Uploaded files are stored privately. HQ gives you a link to a file that stops working after an hour.
+- Uploaded files are stored privately. HQ gives you a link to a file that stops working after an hour. Pictures in a public blog post are the exception: anyone can open those.
 - The keys HQ uses to reach your Google account are stored encrypted.
 - HQ checks every action against the person's permissions before it runs.
 - The chapter's most powerful login, the system admin, always needs two-step sign-in. The system admin decides whether admins and members need it too.
@@ -194,7 +204,7 @@ HQ may also share information if the law requires it.
 - Turn off recordings, and email or push notifications, in your settings.
 - Disconnect Sign in with Google or your Google Calendar at any time.
 - Ask what HQ holds about you, or for a copy of it.
-- Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to, the credit you earned and the record of changes.
+- Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to, the credit you earned and the record of changes. Your blog posts and comments stay on the chapter's blog, shown as "Former member" instead of your name. Your drafts are deleted, and your likes and the posts you opened still count.
 
 Email [contact address] for anything on this list you can't do yourself. The chapter replies within 30 days.
 
