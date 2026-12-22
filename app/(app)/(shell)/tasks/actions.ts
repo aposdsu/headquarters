@@ -26,7 +26,6 @@ import {
   markTransitionStep,
   tickOffTransition,
 } from "@/server/actions/transitions";
-import type { Action } from "@/server/actions/define";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
