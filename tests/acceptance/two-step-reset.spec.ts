@@ -48,13 +48,14 @@ const CHANGE_EMAIL = "Change sign-in email…";
 const anHourAgo = () => new Date(Date.now() - 60 * 60 * 1000);
 
 // The end of the wait, such as "Wed, Dec 23 at 4:05 PM".
-const UNTIL = String.raw`\w{3}, \w{3} \d{1,2} at \d{1,2}:\d{2}\s[AP]M\.`;
+const UNTIL = String.raw`\w{3}, \w{3} \d{1,2} at \d{1,2}:\d{2}\s[AP]M`;
 
-/** What a refused email change says, about "Pat's" or "Your" two-step sign-in. */
-const emailMustWait = (whose: string) =>
-  new RegExp(
-    `${whose} two-step sign-in was reset in the last 24 hours\\. If the email changed too, someone else could take over the account, so it can't change until ${UNTIL}`,
-  );
+const officerEmailWait = new RegExp(
+  `Pat's email can't change until ${UNTIL}, a day after Pat's two-step sign-in was reset\\. The wait stops someone pretending to be Pat from changing both at once\\.`,
+);
+const ownEmailWait = new RegExp(
+  `Your email can't change until ${UNTIL}, a day after your two-step sign-in was reset\\. The wait stops someone who got into your account from changing both at once\\.`,
+);
 
 /** Lets a member change permissions without making them an admin. */
 const letChangePermissions = (memberId: string) =>
@@ -75,15 +76,25 @@ async function expectBothDisabled(page: Page) {
   await click(moreActions(page));
   await expect(resetItem(page)).toBeDisabled();
   await expect(
-    page.getByText("Only the system admin can reset an admin's"),
+    page.getByText("Only the system admin can reset theirs"),
   ).toBeVisible();
   await expect(
     page.getByRole("menuitem", { name: CHANGE_EMAIL }),
   ).toBeDisabled();
   await expect(
-    page.getByText("An admin changes their own, in Settings"),
+    page.getByText("Only they can change it, in Settings"),
   ).toBeVisible();
   await expect(forceItem(page)).toBeEnabled();
+}
+
+/** Their Edit profile has the email read only, with no link to change it. */
+async function expectNoEmailLinkOnEdit(page: Page, memberId: string) {
+  await page.goto(`/members/${memberId}/edit`);
+  await expect(page.getByLabel("Email")).toBeDisabled();
+  await expect(page.getByText(/also signs in with this\./)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Change sign-in email" }),
+  ).toHaveCount(0);
 }
 
 async function adminRecord(email: string) {
@@ -112,6 +123,7 @@ test("Confirm an officer resets a member's two-step sign-in from More actions: t
   const at = (start: string) =>
     items.findIndex((text) => text.trim().startsWith(start));
   expect(at(RESET)).toBe(at("Force password reset") + 1);
+  expect(at("Change sign-in email")).toBe(at(RESET) + 1);
   await shot(page, testInfo, "reset-two-step-menu");
 
   await click(resetItem(page));
@@ -251,6 +263,7 @@ test("Confirm an officer finds Reset two-step sign-in and Change sign-in email d
   context,
 }, testInfo) => {
   const officer = await makeResetter();
+  await grantRoster(officer.id);
   const admin = await makeAdminMember();
   try {
     await turnOnTwoStep(admin.userId);
@@ -259,6 +272,7 @@ test("Confirm an officer finds Reset two-step sign-in and Change sign-in email d
     await page.goto(`/members/${id}`);
     await expectBothDisabled(page);
     await shot(page, testInfo, "reset-two-step-admin-profile");
+    await expectNoEmailLinkOnEdit(page, id);
     expect((await twoStepState(admin.userId)).enabled).toBe(true);
   } finally {
     await admin.release();
@@ -270,6 +284,7 @@ test("Confirm both are disabled too for someone who can change permissions witho
   context,
 }, testInfo) => {
   const officer = await makeResetter();
+  await grantRoster(officer.id);
   const target = await makeTarget();
   await letChangePermissions(target.id);
   try {
@@ -277,6 +292,7 @@ test("Confirm both are disabled too for someone who can change permissions witho
     await page.goto(`/members/${target.id}`);
     await expectBothDisabled(page);
     await shot(page, testInfo, "reset-two-step-permissions-profile");
+    await expectNoEmailLinkOnEdit(page, target.id);
   } finally {
     await takeGrantsAway(target.id);
   }
@@ -294,8 +310,15 @@ test("Confirm the system admin resets two-step sign-in for someone who can chang
     await signInElsewhere(browser, target.email);
     await asSystemAdmin(page, async () => {
       const main = page.getByRole("main");
-      const more = (name: string) =>
-        main.getByRole("button", { name: `More for ${name}` });
+      const ITEM = "Reset two-step sign-in…";
+      // The innermost element holding both the name and the button.
+      const resetFor = (name: string) =>
+        main
+          .locator("li, tr, div")
+          .filter({ hasText: name })
+          .filter({ has: page.getByRole("button", { name: ITEM }) })
+          .last()
+          .getByRole("button", { name: ITEM });
 
       await page.goto("/system/admins");
       await expect(
@@ -303,11 +326,18 @@ test("Confirm the system admin resets two-step sign-in for someone who can chang
           name: "Others who can change permissions",
         }),
       ).toBeVisible();
-      await expect(more(notSetUp.name)).toHaveCount(0);
+      await expect(
+        main.getByText(
+          "They aren't admins, but a role or position lets them change permissions, so only you can reset their two-step sign-in. People who haven't set it up aren't listed.",
+        ),
+      ).toBeVisible();
+      await expect(main.getByText(notSetUp.name)).toHaveCount(0);
+      await expect(
+        main.getByRole("button", { name: `More for ${target.name}` }),
+      ).toHaveCount(0);
       await shot(page, testInfo, "others-who-can-change-permissions");
 
-      await click(more(target.name));
-      await click(resetItem(page));
+      await click(resetFor(target.name));
       const dialog = await expectResetDialog(page, target.name, "Pat");
       await click(dialog.getByRole("button", { name: RESET }));
       await expect(
@@ -315,7 +345,7 @@ test("Confirm the system admin resets two-step sign-in for someone who can chang
       ).toBeVisible();
       await expect(dialog).toBeHidden();
       // Nothing left to reset, so they're no longer listed.
-      await expect(more(target.name)).toHaveCount(0);
+      await expect(main.getByText(target.name)).toHaveCount(0);
 
       expect(await sessionCount(target.accountId)).toBe(0);
       expect(await twoStepState(target.accountId)).toEqual({
@@ -350,7 +380,7 @@ test("Confirm an officer can't change a member's sign-in email within 24 hours o
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("New email").fill(address);
   await click(dialog.getByRole("button", { name: "Send link" }));
-  await expect(dialog.getByText(emailMustWait("Pat's"))).toBeVisible();
+  await expect(dialog.getByText(officerEmailWait)).toBeVisible();
   await shot(page, testInfo, "change-email-after-reset");
   expect(await emailsMentioning(address)).toBe(0);
 });
@@ -371,7 +401,7 @@ test("Confirm a member can't change their own email within 24 hours of their two
   await page.getByLabel("New email").fill(address);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await click(page.getByRole("button", { name: "Send link" }));
-  await expect(page.getByText(emailMustWait("Your"))).toBeVisible();
+  await expect(page.getByText(ownEmailWait)).toBeVisible();
   await shot(page, testInfo, "own-email-after-reset");
   expect(await emailsMentioning(address)).toBe(0);
 });
@@ -392,14 +422,20 @@ test("Confirm two-step sign-in can't be reset within 24 hours of an officer chan
   await signIn(context, officer.email);
   await page.goto(`/members/${target.id}`);
   await openResetDialog(page);
-  await click(resetDialog(page).getByRole("button", { name: RESET }));
+  const dialog = resetDialog(page);
   await expect(
-    page.getByRole("alert").filter({
-      hasText: new RegExp(
-        `An officer changed Pat's sign-in email in the last 24 hours\\. If two-step sign-in was reset too, someone else could take over the account, so it can't be reset until ${UNTIL}`,
+    dialog.getByText(
+      new RegExp(
+        `Pat's two-step sign-in can't be reset until ${UNTIL}, a day after an officer changed Pat's sign-in email\\.`,
       ),
-    }),
+    ),
   ).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "The wait stops someone pretending to be Pat from changing both at once.",
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: RESET })).toBeDisabled();
   await shot(page, testInfo, "reset-after-email-change");
 
   expect(await sessionCount(target.accountId)).toBeGreaterThan(0);

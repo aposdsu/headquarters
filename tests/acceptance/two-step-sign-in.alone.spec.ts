@@ -630,7 +630,7 @@ test("Confirm the code step tells a member who lost their phone and backup codes
       await expect(stepHeading(m)).toBeVisible();
       await expect(
         m.getByText(
-          "Lost your phone and your backup codes? Ask an officer to reset your two-step sign-in. If you're an admin, ask the system admin.",
+          "Lost your phone and your backup codes? Ask an officer to reset your two-step sign-in. If the officer can't, ask the system admin.",
         ),
       ).toBeVisible();
       await shot(m, testInfo, "lost-phone-help");
