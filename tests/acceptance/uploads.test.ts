@@ -43,6 +43,7 @@
 //
 // Dates: "today" is pinned to 2027-02-10 (20:00 UTC); the fake R2 uses the
 // same pinned clock.
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeR2 } from "./support/fake-r2.ts";
@@ -517,5 +518,50 @@ describe("The daily check", () => {
     for (const f of [a, b, c]) expect(paged.has(f.key)).toBe(true);
     expect(paged.log.filter((l) => l.method === "DELETE")).toEqual([]);
     expect(await w.files()).toHaveLength(3);
+  });
+});
+
+describe("The uploads bucket's CORS rules", () => {
+  const readJson = (rel: string) =>
+    JSON.parse(readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8"));
+  type Rule = {
+    AllowedOrigins: string[];
+    AllowedMethods: string[];
+    AllowedHeaders: string[];
+    MaxAgeSeconds: number;
+  };
+  /** The array Cloudflare's dashboard takes for a bucket's CORS policy. */
+  const rules = (): Rule[] => {
+    const list = readJson("server/storage/cors.json");
+    expect(Array.isArray(list)).toBe(true);
+    expect(list).toHaveLength(1);
+    expect(Object.keys(list[0]).sort()).toEqual([
+      "AllowedHeaders",
+      "AllowedMethods",
+      "AllowedOrigins",
+      "MaxAgeSeconds",
+    ]);
+    return list;
+  };
+
+  it("Confirm the bucket lets a browser upload from HQ's production address and no other", () => {
+    const production: string =
+      readJson("agency.json").environments.production_url;
+    // An origin has no path or trailing slash, and browsers compare it exactly.
+    const origin = new URL(production).origin;
+    expect(origin).toMatch(/^https:/);
+    const [rule] = rules();
+    expect(rule.AllowedOrigins).toEqual([origin]);
+    expect(rule.AllowedOrigins.join()).not.toContain("*");
+  });
+
+  it("Confirm the bucket allows only the upload's method and the one header the browser sets", () => {
+    const [rule] = rules();
+    expect(rule.AllowedMethods).toEqual(["PUT"]);
+    expect(rule.AllowedHeaders.map((h) => h.toLowerCase())).toEqual([
+      "content-type",
+    ]);
+    expect(Number.isInteger(rule.MaxAgeSeconds)).toBe(true);
+    expect(rule.MaxAgeSeconds).toBeGreaterThan(0);
   });
 });
