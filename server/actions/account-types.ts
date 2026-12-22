@@ -22,7 +22,6 @@ const FEATURE = "chapter-setup";
 const direction = z.enum(["up", "down"]);
 
 const fields = {
-  // Only the taken-name message has approved wording; the rest is placeholder copy.
   name: z
     .string()
     .trim()

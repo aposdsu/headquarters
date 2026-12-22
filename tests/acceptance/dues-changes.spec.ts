@@ -217,7 +217,80 @@ test("Confirm typing what a member has already paid as their new dues says it al
   const amount = dialog.getByRole("textbox", { name: "New amount" });
   await amount.fill("45.00");
   await expect(dialog.getByText(also)).toHaveCount(0);
+  // The task is still open, so more than what's paid doesn't open it.
+  await expect(dialog.getByText(/opens Jordan's dues task/)).toHaveCount(0);
   await amount.fill("30");
   await expect(dialog.getByText(also, { exact: true })).toBeVisible();
   await shot(page, testInfo, "change dues says it ticks off the dues task");
+});
+
+test("Confirm that with the dues task done, Change dues again to more than what's paid says it opens the task again, and Put back says so too", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { treasurer, member } = await scene(t);
+  const paid = await recordPayment(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      memberId: member.id,
+      charge: { kind: "dues", termId: THIS_TERM },
+      amount: "45.00",
+      paidOn: "2026-12-01",
+    },
+  );
+  expect(paid.ok, JSON.stringify(paid)).toBe(true);
+  // Lowered to what's paid, which finishes the dues and ticks off the task.
+  const lowered = await changeDues(
+    getDb(),
+    { memberId: treasurer.id },
+    { memberId: member.id, termId: THIS_TERM, amount: "45.00", note: NOTE(t) },
+  );
+  expect(lowered.ok, JSON.stringify(lowered)).toBe(true);
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${member.id}`);
+  const openMenu = () =>
+    click(
+      main(page)
+        .getByText("Dues changed", { exact: true })
+        .locator("xpath=ancestor::li[1]")
+        .getByRole("button")
+        .first(),
+    );
+
+  await openMenu();
+  await click(page.getByRole("menuitem", { name: "Change dues again…" }));
+  const change = page.getByRole("dialog", {
+    name: `Change Jordan Lee${t}'s dues`,
+  });
+  await expect(change).toBeVisible();
+  const amount = change.getByRole("textbox", { name: "New amount" });
+  const opens = "This also opens Jordan's dues task again.";
+  await amount.fill("60.00");
+  await expect(change.getByText(opens, { exact: true })).toBeVisible();
+  await shot(page, testInfo, "change dues says it opens the dues task");
+  await amount.fill("45.00");
+  await expect(change.getByText(/dues task/)).toHaveCount(0);
+  // The most the type pays.
+  await amount.fill("85.00");
+  await expect(change.getByText(opens, { exact: true })).toBeVisible();
+  // More than that is refused, so it opens nothing.
+  await amount.fill("90.00");
+  await expect(change.getByText(/dues task/)).toHaveCount(0);
+  await click(change.getByRole("button", { name: "Cancel" }));
+  await expect(change).toBeHidden();
+
+  await openMenu();
+  await click(page.getByRole("menuitem", { name: "Put back to $85.00…" }));
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByText(
+        `Jordan Lee${t} will owe $40.00 more for Fall 2026 dues, and their dues task opens again.`,
+        { exact: true },
+      ),
+  ).toBeVisible();
+  await shot(page, testInfo, "put back says the dues task opens again");
 });
