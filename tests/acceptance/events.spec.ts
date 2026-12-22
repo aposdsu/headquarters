@@ -2998,3 +2998,35 @@ test("Confirm after a typed time, Down and then Enter steps on from the time the
   await start.press("Enter");
   await expect(start).toHaveValue("5:15 PM");
 });
+
+test("Confirm from a time between quarter hours, Down and Up take the next and the earlier quarter hour, and Enter alone keeps it", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const start = page.getByLabel("Start time");
+  /** Puts 2:07 PM in the field and comes back to it, so its list opens afresh. */
+  const reopenAtSevenPast = async () => {
+    await start.fill("2:07 PM");
+    await start.press("Enter");
+    await expect(start).toHaveValue("2:07 PM");
+    await start.blur();
+    await start.focus();
+    await expect(start).toHaveAttribute("aria-expanded", "true");
+  };
+
+  await reopenAtSevenPast();
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:07 PM");
+
+  await reopenAtSevenPast();
+  await start.press("ArrowDown");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:15 PM");
+
+  await reopenAtSevenPast();
+  await start.press("ArrowUp");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:00 PM");
+});
