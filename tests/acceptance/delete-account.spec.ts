@@ -476,6 +476,68 @@ test("Confirm deleting an account takes the member off upcoming events altogethe
   }
 });
 
+test("Confirm a deleted account reads as Former member for organiser on its upcoming event and comes off as chair, while its past event still names it as organiser and chair", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const goes = await makeMember({ lastName: `Runner${t}`, signIn: true });
+  const other = await makeMember({ lastName: `Cochair${t}` });
+  const goesName = `Pat Runner${t}`;
+  const run = async (title: string, day: string, chairIds: string[]) => {
+    const actor = { memberId: await execMemberId() };
+    const requirement = await createRequirement(getDb(), actor, {
+      name: `Service ${tag()}`,
+      kind: "hours",
+    });
+    if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+    const made = await createEvent(getDb(), actor, {
+      title,
+      starts: `${day}T14:00`,
+      ends: `${day}T16:00`,
+      organiserId: goes.id,
+      chairIds,
+      attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made));
+    return made.data.id as string;
+  };
+  const upcomingTitle = `Still on ${t}`;
+  const upcoming = await run(upcomingTitle, "2030-04-13", [goes.id, other.id]);
+  // Long over, so it has ended whenever the suite runs.
+  const past = await run(`Been and gone ${t}`, "2020-03-09", [goes.id]);
+  const line = (text: string) =>
+    main(page).getByText(text, { exact: true }).filter({ visible: true });
+
+  // The seeded executive board member can edit both.
+  await signIn(context, SEEDED.exec);
+  await page.goto(`/events/${upcoming}`);
+  await expect(line(`Organiser ${goesName}`).first()).toBeVisible();
+
+  await deleteAccountByOfficer(goes.id);
+
+  const expectNameNowhere = async () => {
+    await expect(page.locator("body")).not.toContainText(`Runner${t}`);
+    expect(await page.content()).not.toContain(`Runner${t}`);
+  };
+  await page.goto(`/events/${upcoming}`);
+  await expect(line("Organiser Former member").first()).toBeVisible();
+  await expect(line(`Event chair Pat Cochair${t}`).first()).toBeVisible();
+  await expectNameNowhere();
+  await shot(page, testInfo, "deleted-organiser-upcoming-event");
+
+  await page.goto(`/events/${upcoming}/edit`);
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+    upcomingTitle,
+  );
+  await expectNameNowhere();
+
+  await page.goto(`/events/${past}`);
+  await expect(line(`Organiser ${goesName}`).first()).toBeVisible();
+  await expect(line(`Event chair ${goesName}`).first()).toBeVisible();
+  await shot(page, testInfo, "deleted-organiser-past-event");
+});
+
 test("Confirm deleting the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({
   context,
   page,
