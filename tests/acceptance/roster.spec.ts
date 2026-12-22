@@ -10,6 +10,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { optionTexts } from "./select-helpers";
 import {
   LAST_TERM,
   THIS_TERM,
@@ -313,9 +314,7 @@ test("Confirm Rows per page offers 25, 50, 100 and All on desktop, and All shows
   if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
     offered = await field.locator("option").allInnerTexts();
   } else {
-    await click(field);
-    offered = await page.getByRole("option").allInnerTexts();
-    await page.keyboard.press("Escape");
+    offered = await optionTexts(field);
   }
   expect(offered.map((o) => o.trim())).toEqual(["25", "50", "100", "All"]);
 

@@ -85,12 +85,12 @@ The test author reads this file before writing any test and adds a line to the f
 ## Rules every test follows
 
 - Chapter-wide settings: a test that changes one (two-step sign-in, chapter or system settings, feature switch rows, setup state, HQ's Google connection) goes in `<feature>.alone.spec.ts` (`.alone.switches-off.spec.ts`) and puts it back, unless no other spec file reads what it changes; a lock alone isn't enough, because a new test that reads the setting won't know to take it.
-- Account types: a browser spec's own type never has a name or plural name starting "Actives", because specs in one run share a database and the real type's box is found by that start.
 - Current term: a test that needs a term today falls inside uses `currentTestTerm()` (`acceptance/current-term-helpers.ts`), never written-out term dates, because grants, holdings and permissions count only inside a term and fixed dates start failing once the real term ends.
 - Any hour: a test must pass when the run crosses midnight in the chapter's time zone. Read seeded dates from the database (the seed worked them out on the day it ran), take "today" from the chapter's zone rather than the runner's, and keep anything seeded as earlier today from landing on yesterday (`earlierToday`, `acceptance/notifications-helpers.ts`).
 - No fixed waits: wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
 - Role queries skip what a modal dialog hides: while one is open the rest of the page has `aria-hidden`, so a row looks gone at once. Assert that something is gone, and read the database, only after the dialog has closed.
 - Don't run another CI job's command (lint, typecheck, the screenshot suite) inside the e2e suite: check that CI runs it instead.
+- Account types: a type a test makes never starts with a seeded type's name (`server/db/seed.ts`), because made types stay in the shared database and a search for the seeded one by name then finds two.
 
 ## Rules for specific areas
 
