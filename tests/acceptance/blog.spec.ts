@@ -6,6 +6,7 @@
 import { eq, like } from "drizzle-orm";
 import { draftKey } from "../../lib/drafts.ts";
 import { createAccount } from "../../server/accounts.ts";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
 import { blogPosts, members } from "../../server/db/schema.ts";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -2745,6 +2746,72 @@ test("Confirm opening the menu right after typing in Search posts keeps the sear
   await expect(searchPosts(page)).toHaveValue(t);
   await expect(titleLink(page, wanted)).toBeVisible();
   await expect(titleLink(page, unsearched)).toHaveCount(0);
+});
+
+test.describe("the tab title while a post loads", () => {
+  // A service worker's requests can't be held back by the test.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm the tab keeps the app's name while a followed post card's page is still on its way, and after it arrives", async ({
+    context,
+    page,
+  }) => {
+    const publisher = await makePublisher();
+    const title = `Named ${tag()}`;
+    const id = await seedPost(publisher, title, "published");
+    await signIn(context, publisher.email);
+    // The signed-in app goes by the name the chapter has saved.
+    const name = appName(await getChapterSettings(getDb()));
+    // Quiet, so what the app fetches ahead for the cards is already here.
+    await page.goto("/blog", { waitUntil: "networkidle" });
+    await expect(page).toHaveTitle(name);
+
+    // Every title the document has from here on, however briefly.
+    await page.evaluate(() => {
+      const titles = [document.title];
+      Object.assign(window, { titles });
+      new MutationObserver(() => titles.push(document.title)).observe(
+        document.documentElement,
+        { subtree: true, childList: true, characterData: true },
+      );
+    });
+    let held = 0;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      (url) => url.pathname === `/blog/${id}`,
+      async (route) => {
+        const headers = route.request().headers();
+        // What's fetched ahead goes through: the skeleton is drawn from it.
+        if (
+          headers["next-router-prefetch"] ||
+          headers["next-router-segment-prefetch"]
+        ) {
+          await route.fallback();
+          return;
+        }
+        held++;
+        await released;
+        await route.continue().catch(() => {});
+      },
+    );
+
+    await click(titleLink(page, title));
+    await expect(page).toHaveURL(new RegExp(`/blog/${id}$`));
+    await expect(
+      MAIN(page).locator("[aria-busy]").filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expect.poll(() => held).toBeGreaterThan(0);
+    expect(await page.title(), "while the post is on its way").toBe(name);
+
+    release();
+    await expect(button(page, "More for this post")).toBeVisible();
+    await expect(page).toHaveTitle(name);
+    const titles = await page.evaluate(
+      () => (window as unknown as { titles: string[] }).titles,
+    );
+    expect([...new Set(titles)], "every title along the way").toEqual([name]);
+  });
 });
 
 test.describe("signed out while writing a new post", () => {

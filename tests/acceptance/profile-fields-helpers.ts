@@ -3,7 +3,7 @@
 // as the member, and looks only at those. Fields and answers are made through
 // the same actions the screens use, with the test process's switches turned on
 // the way the app server's are.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { positionHolders, positions } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
@@ -125,3 +125,12 @@ export const fieldRow = (page: Page, name: string) =>
     .or(main(page).getByRole("row"))
     .filter({ hasText: name })
     .first();
+
+/** True when the middle of the element is on screen with nothing drawn over it. */
+export const uncovered = (target: Locator) =>
+  target.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return el.contains(
+      document.elementFromPoint(x + width / 2, y + height / 2),
+    );
+  });

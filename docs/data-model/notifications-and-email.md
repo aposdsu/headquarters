@@ -20,7 +20,7 @@ erDiagram
 
 **`notification_choices`**: a member's push and email choices, only the ones they changed. Primary key (`member_id`, `kind`, `channel`), `channel` push or email.
 
-**`push_subscriptions`**: a phone or computer a member turned push on for: `member_id` (cascade), `endpoint` (unique; the browser maker's push service, and only those are accepted), `p256dh` and `auth` (the browser's encryption keys), `last_used_at`. Turning push on again on a shared device moves the row to that member. Delete: by the member, when they're removed from the chapter, or when the push service answers that it's gone.
+**`push_subscriptions`**: a phone or computer a member turned push on for: `member_id` (cascade), `endpoint` (unique; the browser maker's push service, and only those are accepted), `p256dh` and `auth` (the browser's encryption keys), `last_used_at`. Turning push on again on a shared device moves the row to that member. Delete: by the member, when they sign out on that device, when HQ ends their session there on purpose (a password change or reset, setting up two-step sign-in), when they're removed from the chapter, or when the push service answers that it's gone.
 
 **`notification_seen`**: when a member last looked at the notifications page; the bell counts what came after.
 

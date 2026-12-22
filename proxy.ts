@@ -1,6 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
-import { PATH_HEADER } from "@/app/(app)/_shell/path-header";
+import { PATH_HEADER } from "@/server/path-header";
 import { isSignedInPath } from "@/server/menu";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
@@ -59,7 +59,10 @@ async function route(request: NextRequest): Promise<Response> {
   // database; the page itself checks the session.
   if (isSignedInPath(pathname) && !getSessionCookie(request)) {
     const signIn = new URL("/", request.url);
-    signIn.searchParams.set("next", pathname + request.nextUrl.search);
+    // An event's calendar file only downloads, which would leave the member on
+    // the sign-in screen, so signing in opens the event instead.
+    const page = pathname.replace(/\/calendar\.ics$/, "");
+    signIn.searchParams.set("next", page + request.nextUrl.search);
     return NextResponse.redirect(signIn);
   }
 

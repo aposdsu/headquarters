@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchRow, SearchType } from "@/server/search";
 import { ICONS, useShell } from "./nav";
@@ -77,6 +78,7 @@ export const useOpenSearch = () => use(OpenSearch);
 /** Holds Search for the shell, and opens it with / or Ctrl+K (⌘K). */
 export function SearchProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { noteOpener, onCloseAutoFocus } = useReturnFocus();
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -105,8 +107,10 @@ export function SearchProvider({ children }: { children: ReactNode }) {
             aria-describedby={undefined}
             // The field takes focus, not the first chip.
             onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={onCloseAutoFocus}
             className="fixed inset-0 z-50 flex flex-col bg-canvas md:inset-auto md:top-[15vh] md:left-[calc(50%+48px)] md:max-h-[70vh] md:w-[min(640px,calc(100vw-144px))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-default md:shadow-overlay lg:left-1/2 lg:w-[min(640px,calc(100vw-48px))]"
           >
+            {noteOpener}
             <Dialog.Title className="sr-only">Search</Dialog.Title>
             <SearchBox onDone={() => setOpen(false)} />
           </Dialog.Content>

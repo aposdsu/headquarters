@@ -209,7 +209,7 @@ export const saveContact = defineAction({
 /** Step 3: every field the chapter requires. Finishes onboarding. */
 export const saveDetails = defineAction({
   name: "members.onboard-details",
-  input: z.object({ answers: z.record(z.uuid(), answerText(2000)) }),
+  input: z.object({ answers: z.record(z.uuid(), answerText) }),
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
     const fields = await detailFields(tx);
