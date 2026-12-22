@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { CHECK_THIS } from "@/lib/refusals";
 import { cn, within15s } from "@/lib/utils";
 
 /** What a CSV download action gives back: the file's name and its text. */
@@ -35,9 +36,11 @@ export function DownloadCsvButton({
     setBusy(true);
     try {
       const result = await within15s(download(), { download: true });
-      const [refused] = result.ok
-        ? []
-        : Object.values(result.fieldErrors ?? {}).flat();
+      const refused = result.ok
+        ? undefined
+        : Object.values(result.fieldErrors ?? {})
+            .flat()
+            .find((words) => words !== CHECK_THIS);
       if (refused) {
         toast.error(refused);
         setBusy(false);

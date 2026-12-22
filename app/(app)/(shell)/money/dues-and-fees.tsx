@@ -14,7 +14,13 @@ const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 
 /** The Dues and fees tab: the term's dues per account type, and its one-off fees. */
-export async function DuesAndFees({ term }: { term: MoneyTerm }) {
+export async function DuesAndFees({
+  term,
+  today,
+}: {
+  term: MoneyTerm;
+  today: string;
+}) {
   const db = getDb();
   const [{ dueOn, types, fees }, late] = await Promise.all([
     loadDuesAndFees(db, term.id),
@@ -113,6 +119,7 @@ export async function DuesAndFees({ term }: { term: MoneyTerm }) {
                   amountCents: f.cents,
                   dueOn: f.dueOn,
                   members: f.members,
+                  addedEarlier: f.addedOn < today,
                 }}
               />
             }

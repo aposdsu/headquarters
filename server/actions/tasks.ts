@@ -469,7 +469,10 @@ const downloadInput = z.object({
   filter: z
     .object({
       tab: z.enum(WHO_TABS).default("all"),
-      search: z.string().max(200).optional(),
+      search: z
+        .string()
+        .max(200, "Use 200 characters or fewer in the search.")
+        .optional(),
     })
     .default({ tab: "all" }),
 });

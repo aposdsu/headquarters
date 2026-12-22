@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { formatChapterTime } from "./chapter-time.ts";
+import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
@@ -27,7 +27,8 @@ import {
 import { can, type Access } from "./permissions/check.ts";
 import { TREASURER_ROW } from "./setup.ts";
 import { unpaidOrderTotals } from "./store.ts";
-import { dueDay } from "../lib/due-label.ts";
+import { termForToday } from "./terms.ts";
+import { chargeLabel, dueDay } from "../lib/due-label.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 import { dayDate } from "../lib/term-dates.ts";
 
@@ -520,12 +521,6 @@ export const payableCharges = (a: Account): PayableCharge[] =>
     }),
   );
 
-/** The earliest due date among what's still owed, or null. */
-export function nextDue(a: Account): string | null {
-  const first = unpaid(a)[0];
-  return first ? dueDay(first) : null;
-}
-
 /** "spring-2027": a term's name in an address. */
 export const termSlug = (name: string) =>
   name
@@ -549,6 +544,19 @@ export async function listMoneyTerms(db: Database) {
 
 export type MoneyTerm = Awaited<ReturnType<typeof listMoneyTerms>>[number];
 
+/**
+ * Whether the term starts before this one (the newest, when the chapter has no
+ * current term). Who owes what for one shows only what's owed from it.
+ */
+export async function isEarlierTerm(
+  db: Database,
+  termId: string,
+): Promise<boolean> {
+  const [all, now] = await Promise.all([listMoneyTerms(db), termForToday(db)]);
+  const at = (id: string | undefined) => all.findIndex((t) => t.id === id);
+  return at(termId) < (now ? at(now.id) : all.length - 1);
+}
+
 /** A row of Who owes what: one member's balance, split as the table shows it. */
 export type OwesRow = {
   memberId: string;
@@ -564,6 +572,10 @@ export type OwesRow = {
   duesCents: number;
   feesCents: number;
   nextDue: string | null;
+  /** Whether any of it is past due. */
+  overdue: boolean;
+  /** All they owe in dues and fees, whichever term the row counts. */
+  accountOwedCents: number;
   /** What Record payment can be for. */
   charges: PayableCharge[];
 };
@@ -582,7 +594,7 @@ const chargedIn = (a: Account | undefined, termId: string) =>
   );
 
 /** Every member still in the chapter, with their account type in the term. */
-async function loadTermPeople(db: Database, termId: string) {
+export async function loadTermPeople(db: Database, termId: string) {
   return db
     .select({
       id: members.id,
@@ -607,36 +619,69 @@ async function loadTermPeople(db: Database, termId: string) {
     .where(isNull(members.removedAt));
 }
 
-/** Every member still in the chapter, with what they owe now. */
-export async function loadOwesTable(
-  db: Database,
-  termId: string,
-): Promise<OwesRow[]> {
-  const [people, accounts] = await Promise.all([
-    loadTermPeople(db, termId),
-    loadAccounts(db),
-  ]);
+/** What's left of each kind of charge, the earliest due day, and whether any is past due. */
+function splitOwed(charges: Charge[], today: string) {
+  const left = (kind: Charge["kind"]) =>
+    charges.filter((c) => c.kind === kind).reduce((s, c) => s + leftOn(c), 0);
+  const due = charges.filter((c) => leftOn(c) > 0);
+  return {
+    duesCents: left("dues"),
+    feesCents: left("fee"),
+    lateFeesCents: left("late-fee"),
+    nextDue: due[0] ? dueDay(due[0]) : null,
+    overdue: due.some((c) => chargeLabel(c, today) === "Overdue"),
+  };
+}
+
+/** A row for each of these people; with `onlyTerm`, of what's owed from that term alone. */
+export function owesRows(
+  people: Awaited<ReturnType<typeof loadTermPeople>>,
+  accounts: Map<string, Account>,
+  {
+    termId,
+    onlyTerm,
+    today,
+  }: { termId: string; onlyTerm: boolean; today: string },
+): OwesRow[] {
   return people.map((p) => {
     const a = accounts.get(p.id);
-    const left = (kind: Charge["kind"]) =>
-      (a ? unpaid(a) : [])
-        .filter((c) => c.kind === kind)
-        .reduce((s, c) => s + c.amountCents - c.paidCents, 0);
-    const name = memberName(p);
+    const { lateFeesCents, ...owed } = splitOwed(
+      (a?.charges ?? []).filter((c) => !onlyTerm || c.termId === termId),
+      today,
+    );
+    const feesCents = owed.feesCents + lateFeesCents;
+    const accountOwedCents = a?.owedCents ?? 0;
     return {
       memberId: p.id,
-      name,
+      name: memberName(p),
       firstName: shownFirstName(p),
       initials: memberInitials(p),
       status: p.status,
       accountTypeId: p.accountTypeId,
       charged: chargedIn(a, termId),
-      owedCents: a?.owedCents ?? 0,
-      duesCents: left("dues"),
-      feesCents: left("fee") + left("late-fee"),
-      nextDue: a ? nextDue(a) : null,
+      ...owed,
+      feesCents,
+      owedCents: onlyTerm ? owed.duesCents + feesCents : accountOwedCents,
+      accountOwedCents,
       charges: a ? payableCharges(a) : [],
     };
+  });
+}
+
+/** Every member still in the chapter, with what they owe now, whatever term it's from. */
+export async function loadOwesTable(
+  db: Database,
+  termId: string,
+): Promise<OwesRow[]> {
+  const [people, accounts, { timeZone }] = await Promise.all([
+    loadTermPeople(db, termId),
+    loadAccounts(db),
+    getChapterSettings(db),
+  ]);
+  return owesRows(people, accounts, {
+    termId,
+    onlyTerm: false,
+    today: chapterToday(timeZone),
   });
 }
 
@@ -690,6 +735,8 @@ export type WhoOwesRow = {
   /** Store orders not paid, counted in `owedCents`; 0 while the store is off. */
   storeCents: number;
   nextDue: string | null;
+  /** Whether any of it is past due. */
+  overdue: boolean;
   charges: WhoOwesCharge[];
   /** Dues a money officer changed; `by` and `note` only in a money officer's read. */
   changes: DuesChange[];
@@ -720,7 +767,8 @@ function paymentsByCharge(a: Account): WhoOwesCharge["payments"][] {
  * Who owes what for a term: every member still in the chapter who owes more
  * than $0, largest balance first (the members `listWhoOwes` lists), with each
  * charge and the payments toward it, and the dues a money officer changed.
- * Owes counts store orders not paid, as the screen does.
+ * Owes counts store orders not paid, as the screen does. For an earlier term it
+ * counts only what's still owed from that term, as the screen does too.
  * `paidUp` adds the members who owe nothing, for the "Paid up" and "Everyone"
  * views. Checks no permission; `access` only decides whether the notes on
  * changed dues, and who made the change, are in the rows.
@@ -731,22 +779,30 @@ export async function whoOwesReport(
   termId: string,
   { paidUp = false }: { paidUp?: boolean } = {},
 ): Promise<WhoOwesRow[]> {
-  const [people, accounts, orders] = await Promise.all([
+  const [people, accounts, orders, onlyTerm, { timeZone }] = await Promise.all([
     loadTermPeople(db, termId),
     loadAccounts(db, undefined, { notes: can(access, "manage-dues-and-fees") }),
     storeOrdersOwed(db, access),
+    isEarlierTerm(db, termId),
+    getChapterSettings(db),
   ]);
+  const today = chapterToday(timeZone);
+  const counts = (c: { termId: string }) => !onlyTerm || c.termId === termId;
   return people
     .flatMap((p): WhoOwesRow[] => {
       const a = accounts.get(p.id);
-      const storeCents = orders?.get(p.id) ?? 0;
-      const owedCents = (a?.owedCents ?? 0) + storeCents;
-      if (owedCents <= 0 && !paidUp) return [];
+      const storeCents = onlyTerm ? 0 : (orders?.get(p.id) ?? 0);
       const toward = a ? paymentsByCharge(a) : [];
-      const left = (kind: Charge["kind"]) =>
-        (a ? unpaid(a) : [])
-          .filter((c) => c.kind === kind)
-          .reduce((s, c) => s + c.amountCents - c.paidCents, 0);
+      const charges = (a?.charges ?? [])
+        .map((c, i) => ({ ...c, toward: toward[i]! }))
+        .filter(counts);
+      const owed = splitOwed(charges, today);
+      const owedCents =
+        storeCents +
+        (onlyTerm
+          ? owed.duesCents + owed.feesCents + owed.lateFeesCents
+          : (a?.owedCents ?? 0));
+      if (owedCents <= 0 && !paidUp) return [];
       return [
         {
           memberId: p.id,
@@ -755,21 +811,18 @@ export async function whoOwesReport(
           accountTypeId: p.accountTypeId,
           charged: chargedIn(a, termId),
           owedCents,
-          duesCents: left("dues"),
-          feesCents: left("fee"),
-          lateFeesCents: left("late-fee"),
+          ...owed,
           storeCents,
-          nextDue: a ? nextDue(a) : null,
-          charges: (a?.charges ?? []).map((c, i) => ({
+          charges: charges.map((c) => ({
             kind: c.kind,
             name: c.name,
             amountCents: c.amountCents,
             paidCents: c.paidCents,
             leftCents: leftOn(c),
             dueOn: c.dueOn,
-            payments: toward[i]!,
+            payments: c.toward,
           })),
-          changes: a?.changes ?? [],
+          changes: (a?.changes ?? []).filter(counts),
         },
       ];
     })
@@ -778,7 +831,7 @@ export async function whoOwesReport(
 
 /** The Dues and fees tab: a term's dues per account type, and its one-off fees. */
 export async function loadDuesAndFees(db: Database, termId: string) {
-  const [[due], types, usual, feeRows, accounts] = await Promise.all([
+  const [[due], types, usual, feeRows, accounts, settings] = await Promise.all([
     db.select().from(duesTerms).where(eq(duesTerms.termId, termId)),
     db
       .select({
@@ -796,6 +849,7 @@ export async function loadDuesAndFees(db: Database, termId: string) {
         id: fees.id,
         name: fees.name,
         dueOn: fees.dueOn,
+        createdAt: fees.createdAt,
         cents: memberFees.cents,
         memberId: memberFees.memberId,
       })
@@ -804,6 +858,7 @@ export async function loadDuesAndFees(db: Database, termId: string) {
       .where(eq(fees.termId, termId))
       .orderBy(fees.createdAt),
     loadAccounts(db),
+    getChapterSettings(db),
   ]);
   const amounts = usual.get(termId);
   const plural = new Map(types.map((t) => [t.id, t.pluralName || t.name]));
@@ -841,7 +896,13 @@ export async function loadDuesAndFees(db: Database, termId: string) {
   }
   const byFee = new Map<
     string,
-    { id: string; name: string; dueOn: string | null; amounts: number[] }
+    {
+      id: string;
+      name: string;
+      dueOn: string | null;
+      createdAt: Date;
+      amounts: number[];
+    }
   >();
   for (const f of feeRows) {
     const fee = byFee.get(f.id) ?? { ...f, amounts: [] };
@@ -861,8 +922,9 @@ export async function loadDuesAndFees(db: Database, termId: string) {
       paidInFull: paidInFull.get(t.id) ?? 0,
       changed: changed.get(t.id) ?? 0,
     })),
-    fees: [...byFee.values()].map(({ amounts: list, ...f }) => ({
+    fees: [...byFee.values()].map(({ amounts: list, createdAt, ...f }) => ({
       ...f,
+      addedOn: formatChapterTime(createdAt, settings.timeZone, "yyyy-MM-dd"),
       members: list.length,
       cents: mostCommon(list),
     })),

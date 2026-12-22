@@ -99,7 +99,7 @@ async function Owed() {
       title: c.name,
       meta: (
         <>
-          <DueLabel dueOn={dueDay(c)} today={today} />
+          <DueLabel charge={c} today={today} />
           {c.kind === "late-fee" ? chargeMeta(c, today) : dueText(c, today)}
         </>
       ),
