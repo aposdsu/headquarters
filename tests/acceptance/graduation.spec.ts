@@ -413,7 +413,7 @@ const headings = (dialog: Locator) => dialog.getByRole("heading", { level: 3 });
 
 /** The line under someone who already has another status in a later term. */
 const already = (status: string) =>
-  `Already set to ${status} for Spring 2027. That doesn't change.`;
+  `Already set to ${status} for Spring 2027, which this doesn't change.`;
 
 /** What happens to requirements and dues, and who keeps a position. */
 const after = (term: string, keeps = "") =>
@@ -421,6 +421,10 @@ const after = (term: string, keeps = "") =>
 
 const HINT =
   "Each person moves to the next status in the graduation order for this term. Earlier terms don't change.";
+
+/** The toast saying this. */
+const toastSaying = (page: Page, message: string) =>
+  page.getByRole("listitem").filter({ hasText: message });
 
 /** Where each text first appears in the dialog, to check what comes first. */
 async function placesOf(dialog: Locator, texts: string[]) {
@@ -559,6 +563,12 @@ test("Confirm Graduate… shows a box for each move and why anyone stays, then m
   await click(dialog.getByRole("button", { name: "Graduate 3 members" }));
 
   await expect(page.getByText("Graduated 3 members.")).toBeVisible();
+  // It goes away by itself, so it has nothing to close it with.
+  await expect(
+    toastSaying(page, "Graduated 3 members.").getByRole("button", {
+      name: "Dismiss",
+    }),
+  ).toHaveCount(0);
   await expect(page.getByText("6 selected")).toHaveCount(0);
   for (const [person, from, to] of [
     [first!, brother, grad],
@@ -603,6 +613,8 @@ test("Confirm Graduate… leaves alone anyone whose status or next step changed 
   await holdOrder(testInfo);
   await setOrder({ accountTypeIds: [pledge.id, brother.id, grad.id] });
   await signIn(context, officer.email);
+  // So the test can move time past when a passing toast would have gone.
+  await page.clock.install();
   await openTable(page, t);
   const dialog = await openGraduate(page, [...pledges, active, last]);
   // A type with no plural name keeps its name for several people.
@@ -623,12 +635,15 @@ test("Confirm Graduate… leaves alone anyone whose status or next step changed 
     ]),
   );
   await click(dialog.getByRole("button", { name: "Graduate 3 members" }));
-  await expect(
-    page.getByText(
-      "Graduated 2 members. 1 member had already changed, so they stay as they are.",
-    ),
-  ).toBeVisible();
+  const one =
+    "Graduated 2 members. 1 person's status had already changed, so HQ left it alone.";
+  await expect(page.getByText(one)).toBeVisible();
   await shot(page, testInfo, "graduate-one-already-changed");
+  // It's still there later, until the officer closes it.
+  await page.clock.runFor(30_000);
+  await expect(page.getByText(one)).toBeVisible();
+  await click(toastSaying(page, one).getByRole("button", { name: "Dismiss" }));
+  await expect(page.getByText(one)).toHaveCount(0);
   // One step, not two, for the one the other officer had moved.
   expect(await statusNow(pledges[0]!.id, THIS_TERM)).toBe(brother.id);
   expect(await statusNow(pledges[1]!.id, THIS_TERM)).toBe(brother.id);
@@ -657,7 +672,7 @@ test("Confirm Graduate… leaves alone anyone whose status or next step changed 
   await click(again.getByRole("button", { name: "Graduate 4 members" }));
   await expect(
     page.getByText(
-      "Graduated 2 members. The graduation order has changed, so 2 members stay as they are.",
+      "Graduated 2 members. The graduation order has changed, so HQ left 2 people's statuses alone.",
     ),
   ).toBeVisible();
   for (const who of pledges) {
@@ -670,7 +685,9 @@ test("Confirm Graduate… leaves alone anyone whose status or next step changed 
   await setOrder({ accountTypeIds: [pledge.id, grad.id] });
   await click(again.getByRole("button", { name: "Graduate 2 members" }));
   await expect(
-    page.getByText("Nobody was graduated. The graduation order has changed."),
+    page.getByText(
+      "Nobody graduated. The graduation order has changed. Select them again to see who moves where.",
+    ),
   ).toBeVisible();
   await stillPledges();
 
@@ -685,10 +702,28 @@ test("Confirm Graduate… leaves alone anyone whose status or next step changed 
   await click(again.getByRole("button", { name: "Graduate 2 members" }));
   await expect(
     page.getByText(
-      "Nobody was graduated. Their statuses or the graduation order had changed.",
+      "Nobody graduated. Their statuses or the graduation order had changed. Select them again to see who moves where.",
     ),
   ).toBeVisible();
   expect(await statusNow(joined[0]!.id, THIS_TERM)).toBe(brother.id);
+  expect(await statusNow(joined[1]!.id, THIS_TERM)).toBe(pledge.id);
+
+  // One moves, one is left for their status and one for the order.
+  const mover = await make(`G${t}`, brother.id);
+  const taken = await make(`H${t}`, pledge.id);
+  again = await reopen([mover, taken, joined[1]!]);
+  await withSwitchesOn(() =>
+    graduateAs(other.id, [{ id: taken.id, from: pledge.id, to: brother.id }]),
+  );
+  await setOrder({ accountTypeIds: [brother.id, grad.id] });
+  await click(again.getByRole("button", { name: "Graduate 3 members" }));
+  await expect(
+    page.getByText(
+      "Graduated 1 member. 1 person's status had already changed, so HQ left it alone. The graduation order has changed, so HQ left 1 person's status alone.",
+    ),
+  ).toBeVisible();
+  expect(await statusNow(mover.id, THIS_TERM)).toBe(grad.id);
+  expect(await statusNow(taken.id, THIS_TERM)).toBe(brother.id);
   expect(await statusNow(joined[1]!.id, THIS_TERM)).toBe(pledge.id);
 });
 
@@ -735,8 +770,10 @@ test("Confirm a graduation that didn't save says so and stays open, and saving a
     ]),
   );
   await click(save);
+  const nobody = "Nobody graduated. Their statuses had already changed.";
+  await expect(page.getByText(nobody)).toBeVisible();
   await expect(
-    page.getByText("Nobody was graduated. Their statuses had already changed."),
+    toastSaying(page, nobody).getByRole("button", { name: "Dismiss" }),
   ).toBeVisible();
   await shot(page, testInfo, "graduate-nobody");
   expect(await statusNow(newest.id, THIS_TERM)).toBe(brother.id);
@@ -784,14 +821,27 @@ test("Confirm Graduate… can't be saved when nobody selected can move", async (
   const t = tag();
   const [pledge, , grad] = await threeTypes(t);
   const officer = await officerWith("change-a-members-status");
-  const last = [await make(`A${t}`, grad.id), await make(`B${t}`, grad.id)];
+  const last = [];
+  for (const letter of "ABCDEFG") {
+    last.push(await make(`${letter}${t}`, grad.id));
+  }
   await holdOrder(testInfo);
   await setOrder({ accountTypeIds: [pledge.id, grad.id] });
   await signIn(context, officer.email);
   await openTable(page, t);
   const dialog = await openGraduate(page, last);
 
-  await expect(headings(dialog)).toHaveText(["2 people don't change"]);
+  await expect(headings(dialog)).toHaveText(["7 people don't change"]);
+  // Five by name, then the rest in place when asked.
+  const stay = box(dialog, "7 people don't change");
+  const shown = stay
+    .getByText(new RegExp(`^Pat [A-G]${t}$`))
+    .filter({ visible: true });
+  await expect(shown).toHaveText(
+    last.slice(0, 5).map((m) => `Pat ${m.lastName}`),
+  );
+  await click(stay.getByRole("button", { name: "Show 2 more" }));
+  await expect(shown).toHaveText(last.map((m) => `Pat ${m.lastName}`));
   await expect(dialog.getByText(/requirements and dues/)).toHaveCount(0);
   await expect(
     dialog.getByRole("button", { name: "Graduate 0 members" }),
