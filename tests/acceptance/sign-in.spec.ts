@@ -15,11 +15,7 @@ import {
   sharedFiles,
   verifications,
 } from "../../server/db/schema.ts";
-import {
-  escapeRegExp,
-  makeMember as makeAdder,
-  seedFile,
-} from "./shared-files-helpers";
+import { makeMember as makeAdder, seedFile } from "./shared-files-helpers";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 
 // The sign-in screen at `/`, sign out, forgot and change password.
@@ -459,15 +455,13 @@ test("Confirm changing the password with the right current password signs the me
 }, testInfo) => {
   const m = await makeMember();
   await context.addCookies(await freshSession(m.email));
-  // Home loads a picture for a recently shared file, and that request caches the
-  // session in a cookie again. A file with a picture is seeded so this happens
-  // on every run, dated ahead so it stays among the newest ones Home lists.
+  // A file's picture is one of the requests that caches the session in a cookie
+  // again. The other device asks for this one's below.
   const tag = randomUUID().slice(0, 8);
   const file = await seedFile({
     name: `Agenda ${tag}`,
     addedBy: (await makeAdder({ lastName: `Adder${tag}` })).id,
     kind: "doc",
-    addedAt: new Date(Date.now() + 60 * 60_000),
   });
   const other: BrowserContext = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
@@ -476,18 +470,18 @@ test("Confirm changing the password with the right current password signs the me
   try {
     await other.addCookies(await freshSession(m.email));
     const otherPage = await other.newPage();
-    const picture = otherPage.waitForResponse(
-      (r) =>
-        r.url().includes("/api/shared-files/picture") &&
-        r.url().includes(file.id),
-    );
     await otherPage.goto("/");
     await expectHome(otherPage);
-    // The picture loads only once its row is near the screen.
-    await otherPage
-      .getByRole("link", { name: new RegExp(escapeRegExp(file.name)) })
-      .scrollIntoViewIfNeeded();
-    expect((await picture).status()).toBe(200);
+    // Asked for directly, so it doesn't matter which files Home lists or when
+    // their rows load. This request shares the browser's cookies, both ways.
+    const picture = await other.request.get(
+      `/api/shared-files/picture?id=${file.id}&size=thumbnail`,
+    );
+    expect(picture.status(), "the file's picture").toBe(200);
+    expect(
+      (await other.cookies()).map((c) => c.name),
+      "the other device holds a cached session",
+    ).toContainEqual(expect.stringContaining("session_data"));
 
     await page.goto("/settings/account");
     await click(page.getByRole("link", { name: /^Password/ }));
