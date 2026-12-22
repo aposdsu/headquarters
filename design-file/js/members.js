@@ -940,6 +940,9 @@
     // What a member owes follows their account type: alumni owe nothing, so their profile has no Progress box.
     // Your own profile matches your home page; members whose figures show elsewhere have their own; other Actives the sample.
     var owed = (D.progressBy || {})[id] ? D.progressBy[id] : own ? D.progress : mm.type === 'Alum' ? [] : D.progressActive || D.progressOther.slice(0, 3);
+    // An officer also sees the hours that are waiting to be counted. Other members don't.
+    var wait = officer && !own && (D.waiting || {})[id];
+    if (wait) owed = owed.map(function (p) { return p.name !== 'Service' || p.status === 'met' ? p : Object.assign({}, p, { signed: Math.round(wait / parseFloat(p.done.split(' of ')[1]) * 100), waitTxt: wait + 'h' }); });
     var prog = owed.length && !plain && !st.removed ? U.box({ title: 'Progress', body: owed.map(function (p) { return U.progRow(!p.adjusted ? p : Object.assign({}, p, { adjTip: st.adjTip, adjAct: st.adjAct || 'rs:profile:adjTip:' + !st.adjTip })); }).join('') }) : '';
     var tl = timelineBox(ctx, { officer: officer, loading: st.tlLoading, noteGone: st.noteGone, type: mm.type, id: mm.id });
     var flash = st.removed ? U.flash('info', 'Removed from the chapter Mar 15 by Diego Flores.', null, { extra: '<div style="margin-top:8px">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:profile:overlay:restore' }) + '</div>' })
