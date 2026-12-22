@@ -1,7 +1,7 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -40,6 +40,13 @@ export function WebsiteFields({
   onImage: (fileId: string, url: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  // A field that was just emptied stays empty until it's left; then its
+  // default is back.
+  const [emptied, setEmptied] = useState<"slug" | "metaDescription">();
+  const type = (field: "slug" | "metaDescription", text: string) => {
+    setEmptied(text ? undefined : field);
+    onChange({ [field]: text || null });
+  };
   const crop = useImageCrop({
     postId,
     inputId: INPUT,
@@ -48,7 +55,10 @@ export function WebsiteFields({
       onChange({ sharingImageFileId: fileId });
     },
   });
-  const description = fields.metaDescription ?? metaDescriptionOf(fields);
+  const description =
+    emptied === "metaDescription"
+      ? ""
+      : (fields.metaDescription ?? metaDescriptionOf(fields));
   const own = fields.sharingImageFileId;
   const shown = own ?? fields.coverFileId;
   const [name, detail] = own
@@ -77,8 +87,13 @@ export function WebsiteFields({
               </span>
               <input
                 {...props}
-                value={fields.slug ?? slugFrom(fields.title)}
-                onChange={(e) => onChange({ slug: e.target.value || null })}
+                value={
+                  emptied === "slug"
+                    ? ""
+                    : (fields.slug ?? slugFrom(fields.title))
+                }
+                onChange={(e) => type("slug", e.target.value)}
+                onBlur={() => setEmptied(undefined)}
                 maxLength={SLUG_MAX}
                 autoCapitalize="none"
                 spellCheck={false}
@@ -102,9 +117,8 @@ export function WebsiteFields({
               {...props}
               rows={2}
               value={description}
-              onChange={(e) =>
-                onChange({ metaDescription: e.target.value || null })
-              }
+              onChange={(e) => type("metaDescription", e.target.value)}
+              onBlur={() => setEmptied(undefined)}
               maxLength={META_DESCRIPTION_MAX}
               className={cn(fieldClass(errors.metaDescription), "h-auto! py-2")}
             />

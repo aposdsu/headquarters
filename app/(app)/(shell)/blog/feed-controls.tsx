@@ -33,6 +33,12 @@ import { monthName } from "./when";
 // The feed's Filter, Sort and the chips of the filters that are on. Each one
 // only asks the feed to change its filters.
 
+/** Escape in an open list closes the list, not the panel it's in. */
+const closeListFirst = (e: Event) => {
+  const el = e.target as HTMLElement;
+  if (el.getAttribute("aria-expanded") === "true") e.preventDefault();
+};
+
 type Change = Partial<FeedFilters>;
 type Props = {
   filters: FeedFilters;
@@ -188,6 +194,7 @@ export function FilterButton({ total, ...props }: Props & { total: number }) {
         </Button>
         <DialogContent
           title="Filter posts"
+          onEscapeKeyDown={closeListFirst}
           footer={
             <div className="flex items-center gap-2">
               <Button
@@ -219,6 +226,7 @@ export function FilterButton({ total, ...props }: Props & { total: number }) {
       </PopoverTrigger>
       <PopoverContent
         aria-label="Filter posts"
+        onEscapeKeyDown={closeListFirst}
         className="w-[360px] max-w-[calc(100vw-32px)]"
       >
         <PanelFields {...props} />
