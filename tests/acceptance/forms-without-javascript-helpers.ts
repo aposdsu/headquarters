@@ -4,23 +4,20 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { expect } from "../support/test";
 
-// Each form's own words go here, as the whole sentence in place of ANY.
-const ANY = /JavaScript\. Turn it on in your browser/;
-export const NOTES: Record<
-  | "signIn"
-  | "systemSignIn"
-  | "forgotPassword"
-  | "resetPassword"
-  | "invitation"
-  | "twoStepSetup",
-  string | RegExp
-> = {
-  signIn: ANY,
-  systemSignIn: ANY,
-  forgotPassword: ANY,
-  resetPassword: ANY,
-  invitation: ANY,
-  twoStepSetup: ANY,
+// Each form's own words, as the whole sentence.
+const SIGN_IN =
+  "Signing in needs JavaScript. Turn it on in your browser to continue.";
+export const NOTES = {
+  signIn: SIGN_IN,
+  systemSignIn: SIGN_IN,
+  forgotPassword:
+    "Resetting your password needs JavaScript. Turn it on in your browser to get a link by email.",
+  resetPassword:
+    "Setting a new password needs JavaScript. Turn it on in your browser to choose one.",
+  invitation:
+    "Creating your account needs JavaScript. Turn it on in your browser to set a password.",
+  twoStepSetup:
+    "Setting up two-step sign-in needs JavaScript. Turn it on in your browser to continue.",
 };
 
 /** A browser with JavaScript off, at this screen size. */
@@ -41,7 +38,7 @@ export async function withoutJavaScript(
 export async function expectNoteAboveForm(
   page: Page,
   button: Locator,
-  text: string | RegExp,
+  text: string,
 ) {
   await expect(button).toBeVisible();
   // Found by tag: text locators skip everything inside <noscript>.
