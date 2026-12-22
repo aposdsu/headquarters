@@ -17,6 +17,7 @@ export async function loadEditor(db: Database, access: Access) {
       getUploadSettings(db),
     ]);
   return {
+    memberId: access.memberId,
     publisher: isPublisher(access),
     timeZone,
     categories,

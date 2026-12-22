@@ -118,7 +118,12 @@ function Editor({ data, post }: Props) {
   const [fields, setFields] = useState(post?.fields ?? EMPTY);
   const [images, setImages] = useState(post?.images ?? {});
   const [coverName, setCoverName] = useState<string>();
-  const autosave = useAutosave(id, fields, post?.savedAt ?? null);
+  const autosave = useAutosave(
+    data.memberId,
+    id,
+    fields,
+    post?.savedAt ?? null,
+  );
   const exists = autosave.state.savedAt !== null;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const problems = useRef<HTMLDivElement>(null);
