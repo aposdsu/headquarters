@@ -98,14 +98,12 @@ it("offers no emailed codes for a day after an officer changed the email, to som
     .update(accounts)
     .set({ twoFactorEnabled: true })
     .where(eq(accounts.id, id));
-  await t.db
-    .insert(twoFactors)
-    .values({
-      id: "bo",
-      userId: id,
-      secret: "made-up",
-      backupCodes: "made-up",
-    });
+  await t.db.insert(twoFactors).values({
+    id: "bo",
+    userId: id,
+    secret: "made-up",
+    backupCodes: "made-up",
+  });
   await saveTwoStepSettings(t.db, {
     everyone: "required",
     admins: "required",
