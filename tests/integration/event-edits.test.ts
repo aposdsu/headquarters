@@ -1,22 +1,28 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   asSent,
   asShown,
+  samePart,
   type EventValues,
 } from "@/app/(app)/(shell)/events/event-form.tsx";
 import { loadFormData } from "@/app/(app)/(shell)/events/form-data.ts";
 import { deleteCalendar } from "@/server/actions/calendars.ts";
 import { createEvent, updateEvent } from "@/server/actions/events.ts";
-import { createRequirement } from "@/server/actions/requirements.ts";
+import {
+  createRequirement,
+  deleteRequirement,
+} from "@/server/actions/requirements.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  accountTypes,
   admins,
   calendars,
   chapterSettings,
   featureSwitches,
   groups,
   members,
+  positions,
   terms,
 } from "@/server/db/schema.ts";
 import { opensUp } from "@/server/event-edits.ts";
@@ -344,6 +350,83 @@ describe("the event form's own values", () => {
     });
   });
 
+  describe("of an event limited to something else deleted since", () => {
+    const none = { accountTypeIds: [], groupIds: [], positionIds: [] };
+    const deletedAt = () => new Date(time);
+
+    it.each(["position", "account type"])(
+      "save a new title and then a new choice with a %s deleted",
+      async (kind) => {
+        const w = await world();
+        const live = w.only.groupIds[0]!;
+        const [position] = await t.db
+          .insert(positions)
+          .values({ name: "Old chair", groupId: live })
+          .returning();
+        const [type] = await t.db
+          .insert(accountTypes)
+          .values({ name: "Old type", pluralName: "Old types" })
+          .returning();
+        const limit =
+          kind === "position"
+            ? { ...none, positionIds: [position!.id] }
+            : { ...none, accountTypeIds: [type!.id] };
+        const first = await (await w.open(w.priya))({ whoCanSee: limit });
+        expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+        if (kind === "position") {
+          await t.db.update(positions).set({ deletedAt: deletedAt() });
+        } else {
+          await t.db
+            .update(accountTypes)
+            .set({ deletedAt: deletedAt() })
+            .where(eq(accountTypes.id, type!.id));
+        }
+
+        const renamed = await (await w.open(w.ben))({ title: "Renamed" });
+        expect(renamed, JSON.stringify(renamed)).toMatchObject({ ok: true });
+        expect(await w.read()).toMatchObject({
+          title: "Renamed",
+          whoCanSee: limit,
+        });
+        const chosen = await (await w.open(w.ben))({ whoCanSee: w.only });
+        expect(chosen, JSON.stringify(chosen)).toMatchObject({ ok: true });
+        expect((await w.read()).whoCanSee).toEqual(w.only);
+      },
+    );
+
+    it("save a new title and then a new choice with who can sign up deleted", async () => {
+      const w = await world();
+      const [old] = await t.db
+        .insert(groups)
+        .values({ name: "Old committee" })
+        .returning();
+      const limit = { ...none, groupIds: [old!.id] };
+      const first = await (await w.open(w.priya))({ whoCanSignUp: limit });
+      expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+      await t.db
+        .update(groups)
+        .set({ deletedAt: deletedAt() })
+        .where(eq(groups.id, old!.id));
+
+      const renamed = await (await w.open(w.ben))({ title: "Renamed" });
+      expect(renamed, JSON.stringify(renamed)).toMatchObject({ ok: true });
+      expect(await w.read()).toMatchObject({
+        title: "Renamed",
+        whoCanSignUp: limit,
+      });
+      // Changing who can see it leaves nobody able to sign up, not everybody.
+      const seen = await (await w.open(w.ben))({ whoCanSee: w.only });
+      expect(seen, JSON.stringify(seen)).toMatchObject({ ok: true });
+      expect(await w.read()).toMatchObject({
+        whoCanSee: w.only,
+        whoCanSignUp: limit,
+      });
+      const chosen = await (await w.open(w.ben))({ whoCanSignUp: w.only });
+      expect(chosen, JSON.stringify(chosen)).toMatchObject({ ok: true });
+      expect((await w.read()).whoCanSignUp).toEqual(w.only);
+    });
+  });
+
   it("are refused where shorter times rule out check-in someone else changed", async () => {
     const w = await world();
     const stale = await w.open(w.ben);
@@ -383,6 +466,56 @@ describe("the event form's own values", () => {
         "changed.title": ["Priya Raman changed the title to Harbor cleanup."],
       },
     });
+  });
+});
+
+describe("once a requirement was deleted", () => {
+  it("nobody is named for the credit, which isn't logged under the event", async () => {
+    const w = await world();
+    const stale = await w.open(w.ben);
+    const renamed = await (await w.open(w.priya))({ title: "Harbor cleanup" });
+    expect(renamed, JSON.stringify(renamed)).toMatchObject({ ok: true });
+    later();
+    const gone = await deleteRequirement(
+      t.db,
+      { memberId: w.ben.id },
+      { id: w.meetings },
+    );
+    expect(gone, JSON.stringify(gone)).toMatchObject({ ok: true });
+    expect(
+      await stale({
+        attendCredit: [{ requirementId: w.service, credit: "3h" }],
+        title: "Park cleanup",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "changed.attendCredit": [
+          "Someone else changed the credit for attending to Service 1h 30m.",
+        ],
+        "changed.title": ["Priya Raman changed the title to Harbor cleanup."],
+      },
+    });
+  });
+});
+
+describe("what the form takes for a change", () => {
+  it("isn't an image link signed again", async () => {
+    const w = await world();
+    const { initial } = await loadFormData(
+      t.db,
+      await loadAccess(t.db, w.ben.id),
+      await w.read(),
+    );
+    const image = (link: string, caption: string) => ({
+      ...initial,
+      description: `<p>Meet here</p><img data-file-id="0b5f3c1e-6a0f-4a52-9d58-3f1f4c1f8a11" src="${link}" data-caption="${caption}">`,
+    });
+    const shown = image("https://files.example/a?signature=1", "The dock");
+    const again = image("https://files.example/a?signature=2", "The dock");
+    const other = image("https://files.example/a?signature=2", "The gate");
+    expect(samePart(shown, again, "description")).toBe(true);
+    expect(samePart(shown, other, "description")).toBe(false);
   });
 });
 

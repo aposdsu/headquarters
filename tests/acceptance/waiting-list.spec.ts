@@ -1051,7 +1051,7 @@ async function openRoomPopover(browser: Browser, signedUp: boolean) {
   await clickUntil(entry, () => expect(popover).toBeVisible());
   const button = (label: string) =>
     popover.getByRole("button", { name: label, exact: true });
-  return { ...me, ev, popover, button };
+  return { ...me, ev, entry, popover, button };
 }
 
 test("Confirm from the keyboard, Accept spot in the popover leaves focus on Cancel sign-up, in the popover", async ({
@@ -1193,6 +1193,34 @@ test("Confirm from the keyboard, a refused Cancel sign-up that leaves no button 
       s.popover.getByRole("link", { name: s.ev.title, exact: true }),
       "Tab",
     );
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm from the keyboard, closing the popover with Escape or its Close button puts focus on the event on the calendar, where Enter opens it again", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openRoomPopover(browser, false);
+  try {
+    const { page, popover, entry } = s;
+    const reopen = async () => {
+      await expect(popover).toHaveCount(0);
+      await expect(entry).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(popover).toBeVisible();
+      await expect(popover.locator(":focus")).toHaveCount(1);
+    };
+
+    await expect(popover.locator(":focus")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await reopen();
+
+    await pressEnter(
+      popover.getByRole("button", { name: "Close", exact: true }),
+    );
+    await reopen();
   } finally {
     await s.context.close();
   }

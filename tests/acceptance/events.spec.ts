@@ -3390,3 +3390,55 @@ test("Confirm shortening an event after someone set a check-in close that only f
     await s.close();
   }
 });
+
+// ---- a group made after the form opened ------------------------------------------
+
+for (const keep of ["Keep mine", "Use theirs"] as const) {
+  test(`Confirm limiting an event that someone limited to a group made since the form opened names that group, and ${keep} saves without a second refusal`, async ({
+    browser,
+  }, testInfo) => {
+    const t = tag();
+    const db = getDb();
+    const group = async (name: string) =>
+      (await db.insert(groups).values({ name }).returning())[0]!;
+    const older = await group(`Older ${t}`);
+    const s = await twoEditors(browser);
+    try {
+      // Made after both forms opened, so only a fresh one offers it.
+      const newer = await group(`Newer ${t}`);
+      await s.a.reload();
+      await choose(audienceSelect(s.a, "Who can see it"), "Only some people");
+      await pickAudience(s.a, 0, newer.name);
+      await s.saved(s.a);
+
+      await choose(audienceSelect(s.b, "Who can see it"), "Only some people");
+      await pickAudience(s.b, 0, older.name);
+      await s.titleField(s.b).fill(`Renamed ${s.t}`);
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        `${s.firstName} changed who can see it`,
+      );
+      await expect(alert).toContainText(newer.name);
+      await click(s.b.getByRole("button", { name: keep }));
+
+      const chosen = keep === "Keep mine" ? older : newer;
+      const dropped = keep === "Keep mine" ? newer : older;
+      await expect(
+        s.b.getByRole("button", { name: `Remove ${chosen.name}` }),
+      ).toBeVisible();
+      await expect(
+        s.b.getByRole("button", { name: `Remove ${dropped.name}` }),
+      ).toHaveCount(0);
+      await shot(s.b, testInfo, "group-made-since");
+
+      await s.saved(s.b);
+      const event = (await getEvent(db, s.id))!;
+      expect(event.title).toBe(`Renamed ${s.t}`);
+      expect(event.whoCanSee).toMatchObject({ groupIds: [chosen.id] });
+    } finally {
+      await s.close();
+    }
+  });
+}
