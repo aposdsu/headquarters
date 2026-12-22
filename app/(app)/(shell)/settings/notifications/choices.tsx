@@ -126,7 +126,7 @@ export function NotificationChoices({
                 <tr
                   key={row.id}
                   id={`notification-${row.id}`}
-                  className="*:border-b *:border-border-muted @max-[20.375rem]:flex @max-[20.375rem]:flex-wrap @max-[20.375rem]:gap-x-4 @max-[20.375rem]:gap-y-2 @max-[20.375rem]:border-b @max-[20.375rem]:border-border-muted @max-[20.375rem]:px-4 @max-[20.375rem]:py-3 @max-[20.375rem]:*:border-b-0 [tbody:last-child>&:last-child]:border-b-0 [tbody:last-child>&:last-child>*]:border-b-0"
+                  className="*:border-b *:border-border-muted @max-[20.375rem]:flex @max-[20.375rem]:flex-wrap @max-[20.375rem]:gap-x-[16px] @max-[20.375rem]:gap-y-2 @max-[20.375rem]:border-b @max-[20.375rem]:border-border-muted @max-[20.375rem]:px-4 @max-[20.375rem]:py-3 @max-[20.375rem]:*:border-b-0 [tbody:last-child>&:last-child]:border-b-0 [tbody:last-child>&:last-child>*]:border-b-0"
                 >
                   <th
                     scope="row"
@@ -144,7 +144,7 @@ export function NotificationChoices({
                       key={channel}
                       className={cn(CHANNEL_COLUMN, "@max-[20.375rem]:w-auto")}
                     >
-                      <label className="flex items-center justify-center gap-2">
+                      <label className="flex items-center justify-center gap-[8px]">
                         {channel === "push" && "emailOnly" in row ? (
                           <span
                             aria-label="Not available"
