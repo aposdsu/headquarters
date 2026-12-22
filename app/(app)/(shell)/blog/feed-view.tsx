@@ -78,7 +78,21 @@ export function FeedView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the address's search changes
   }, [q]);
-  useEffect(() => () => window.clearTimeout(waiting.current), []);
+  // Changing the address calls off a page that's still opening, so following a
+  // link right after typing calls off the search instead.
+  useEffect(() => {
+    const follow = (e: MouseEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if ((e.target as Element).closest("a[href]")) {
+        window.clearTimeout(waiting.current);
+      }
+    };
+    document.addEventListener("click", follow, true);
+    return () => {
+      document.removeEventListener("click", follow, true);
+      window.clearTimeout(waiting.current);
+    };
+  }, []);
 
   const empty = q ? (
     <EmptyBox icon={Search} title={`No posts match "${q}".`}>
