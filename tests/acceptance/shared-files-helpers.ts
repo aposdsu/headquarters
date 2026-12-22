@@ -9,8 +9,7 @@
 // - Add file is on the page "Manage shared files" (/files/manage); the Shared files
 //   page (/files) has no buttons that change anything;
 // - the Add file dialog is a dialog named "Add file". Its Upload | Link switch is a
-//   radio group, so a side is a radio named "Link"; until uploading exists the dialog
-//   may show only the Link side, with no switch;
+//   radio group, so a side is a radio named "Upload" or "Link"; it opens on Upload;
 // - the link field is the textbox named "Link", the title field the textbox named
 //   "Name in HQ", and the dialog's buttons "Add file", "Cancel" and, for a Drive file
 //   anyone can't open yet, "Turn on link sharing" in place of "Add file";
@@ -266,8 +265,7 @@ export async function openAddLink(page: Page, path = "/files/manage") {
   await click(page.getByRole("button", { name: "Add file", exact: true }));
   const dialog = page.getByRole("dialog", { name: "Add file" });
   await expect(dialog).toBeVisible();
-  const side = dialog.getByRole("radio", { name: "Link" });
-  if ((await side.count()) > 0) await click(side);
+  await click(dialog.getByRole("radio", { name: "Link", exact: true }));
   await expect(dialog.getByRole("textbox", { name: "Link" })).toBeVisible();
   return dialog;
 }
@@ -386,6 +384,12 @@ export type Seeded = {
   /** The file's id in the fake Drive. */
   driveId: string | null;
 };
+
+/**
+ * An `addedAt` for a test that reads the list without searching it: dated ahead,
+ * so the file stays on the first page however many others are added meanwhile.
+ */
+export const aheadOfTheRest = () => new Date(Date.now() + 86_400_000);
 
 export async function seedFile(f: SeedFile): Promise<Seeded> {
   const kind = f.kind ?? "doc";
@@ -556,6 +560,19 @@ export async function notificationCount(memberId: string) {
   const { rows } = await getDb().$client.query(
     "select count(*)::int as n from notifications where member_id = $1",
     [memberId],
+  );
+  return (rows[0] as { n: number }).n;
+}
+
+/**
+ * How many notifications, to anyone, name or link to something carrying `mark`.
+ * For "nobody is told" in a spec that runs beside others: every file anyone adds
+ * notifies every member, so a member's own count rises on its own.
+ */
+export async function notificationsNaming(mark: string) {
+  const { rows } = await getDb().$client.query(
+    "select count(*)::int as n from notifications where strpos(lower(parts::text || coalesce(href, '')), lower($1)) > 0",
+    [mark],
   );
   return (rows[0] as { n: number }).n;
 }
