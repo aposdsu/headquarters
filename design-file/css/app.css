@@ -382,6 +382,11 @@
 .app-ui .flash > .i, .app-ui .flash .f-txt > .i { margin-top: calc((var(--lh-body) - 16px) / 2); color: var(--link); }
 .app-ui .flash .f-main { flex: 1; min-width: 0; }
 .app-ui .flash.has-act { padding-left: 40px; }
+/* Two people editing: a row for each part both changed; its buttons go under the text when it would have less than 240px */
+.app-ui .evf-clash { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.app-ui .evf-clash li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-ui .evf-clash li > span:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.app-ui .evf-clash-b { flex: none; display: flex; gap: 8px; }
 .app-ui .flash.has-act .f-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .app-ui .flash .f-txt { position: relative; flex: 1 1 240px; min-width: 0; }
 .app-ui .flash .f-txt > .i { position: absolute; left: -24px; top: 0; }

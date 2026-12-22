@@ -517,6 +517,16 @@
     if (st.audErr && someSign) probs.push(['#', 'Who can sign up: PNMs can’t see this event.']);
     var errN = probs.length;
     var errFlash = st.errors && errN > 1 ? U.flash('danger', 'Fix ' + errN + ' problems before saving.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
+    // Two people editing (DESIGN.md › Components › Forms). st.clash: two | own | latest | chosen
+    if (st.clash) {
+      var CL = { two: [['Location', '#', 'Priya Raman changed it to Mariner’s Point.'], ['Description', '#', 'Priya Raman changed it.']], one: [['Description', '#', 'Priya Raman changed it.']], own: [['Attendance limit', '#', 'You changed it to 20 in another window.']] }[st.clash] || [], own = st.clash === 'own';
+      var clB = function (t, p, act) { return U.btn(t, { size: d ? 'sm' : 'md', aria: t + ' for ' + p, act: act }); };
+      var clRest = function (i) { return i || CL.length < 2 ? 'chosen' : 'one'; };
+      errFlash = (st.clash === 'chosen' ? U.flash('info', 'Nothing is saved yet. Save when you’re ready.')
+        : U.flash('danger', '<b>This changed while you had it open, so nothing was saved.</b>', st.clash === 'latest' ? 'What you typed is still here. These now show the latest: <a href="#" class="ul">Date and time</a>, <a href="#" class="ul">Check-in</a>' : 'What you typed is still here. Choose which to keep.',
+          { extra: st.clash === 'latest' ? '<div style="margin-top:8px"><a href="#ev-checkin" class="ul">Check-in closes: keep check-in open for at least 30 minutes.</a></div>' : '<ul class="evf-clash">' + CL.map(function (c, i) { return '<li><span><a href="' + c[1] + '" class="ul">' + c[0] + '</a>: ' + esc(c[2]) + '</span><span class="evf-clash-b">' + clB(own ? 'Use that' : 'Use theirs', c[0], 'ev:set:clash:' + clRest(i)) + clB(own ? 'Keep this' : 'Keep mine', c[0], 'ev:set:clash:' + clRest(i)) + '</span></li>'; }).join('') + '</ul>' })) + '<div style="height:16px"></div>';
+    }
+    if (st.clash === 'one') main = main.split('De Anza Cove, 3000 N Mission Bay Dr, San Diego').join('Mariner’s Point, San Diego'); // theirs, just used
     var sugFlash = sug && !edit ? U.flash('info', 'An officer approves new events before they go on the calendar.', 'Until then, only you and the officers who approve events can see it.') + '<div style="height:16px"></div>' : '';
     var form = errFlash + sugFlash + top + (d ? '<div class="evf-cols"><div class="evf-main">' + tabs + main + danger + '</div><aside class="evf-side" aria-label="Who, where it shows, people and sign-ups">' + side + '</aside></div>'
       : tabs + main + '<div class="evf-side">' + side + '</div>' + danger);
@@ -544,7 +554,7 @@
     } else if (st.overlay === 'cancel' || st.overlay === 'delete') {
       overlay = eventOverlay(ctx, { overlay: st.overlay, repeat: f.rep !== 'none' }, findEvent('e1'), 'none', []).replace('ev:cancelled', 'ev:fcancelled');
     }
-    return { nav: 'events', back: back, body: head + '<div class="evf">' + form + '</div>', overlay: overlay, toast: st.toast, actionBar: bar };
+    return { nav: 'events', back: back, body: head + '<div class="evf">' + form + '</div>', overlay: overlay, toast: st.toast === 'theirs' ? U.toast('Location now has Priya Raman’s change.', 'ok', 'Undo') : st.toast, actionBar: bar };
   };
   // Find a time, from Free time (Free time and the create-event form › On the create-event form).
   S.eventHeat = function (ctx, st) { return S.eventForm(ctx, mix({ tab: 'find' }, st)); };
