@@ -29,6 +29,14 @@ export type HeldFile = FileAnswer & {
   deleted?: boolean;
 };
 
+/** Focuses the first control on screen in a question made of several. */
+export function focusControl(question: HTMLElement | null) {
+  const controls = question?.querySelectorAll<HTMLElement>("button, input");
+  [...(controls ?? [])]
+    .find((c) => c.getClientRects().length > 0)
+    ?.focus({ preventScroll: true });
+}
+
 export function FileQuestion({
   q,
   taskId,
@@ -50,6 +58,7 @@ export function FileQuestion({
   onBusy: (busy: boolean) => void;
 }) {
   const id = `q-${q.id}`;
+  const question = useRef<HTMLDivElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -64,6 +73,15 @@ export function FileQuestion({
     },
     [],
   );
+
+  // Choosing, removing and finishing an upload each replace the button that had
+  // the focus, so the one now in its place takes it.
+  const used = useRef(false);
+  useEffect(() => {
+    if (used.current && document.activeElement === document.body) {
+      focusControl(question.current);
+    }
+  }, [row?.state, value?.fileId]);
 
   const discard = (fileId?: string) => {
     if (fileId && fileId !== sent) {
@@ -81,6 +99,7 @@ export function FileQuestion({
 
   async function upload(file?: File) {
     if (!file) return;
+    used.current = true;
     if (current.current) stop();
     const key = crypto.randomUUID();
     const mine: { key: string; abort?: () => void } = { key };
@@ -164,7 +183,13 @@ export function FileQuestion({
   const pick = () => chooser.current?.click();
 
   return (
-    <div>
+    <div
+      ref={question}
+      id={id}
+      role="group"
+      aria-labelledby={`${id}-label`}
+      aria-describedby={describedBy}
+    >
       <p id={`${id}-label`} className="font-semibold">
         {q.label}
         {!q.required && (
@@ -177,14 +202,12 @@ export function FileQuestion({
         One image or PDF up to 10 MB. Only you and the people who approve this
         task can see it.
       </p>
+      {/* The buttons open these, so nobody meets either one twice. */}
       <input
         ref={chooser}
-        id={id}
         type="file"
         accept={ACCEPT}
-        aria-labelledby={`${id}-label`}
-        aria-describedby={describedBy}
-        className="sr-only"
+        className="hidden"
         onChange={chosen}
       />
       <input
@@ -192,18 +215,25 @@ export function FileQuestion({
         type="file"
         accept="image/*"
         capture="environment"
-        // The "Take a photo" button opens it, so nobody meets it twice.
         className="hidden"
         onChange={chosen}
       />
       {!row && !value && (
         <div className="mt-2">
           <div className="flex gap-2 md:hidden">
-            <Button className="flex-1" onClick={() => camera.current?.click()}>
+            <Button
+              className="flex-1"
+              aria-describedby={describedBy}
+              onClick={() => camera.current?.click()}
+            >
               <Camera aria-hidden />
               Take a photo
             </Button>
-            <Button className="flex-1" onClick={pick}>
+            <Button
+              className="flex-1"
+              aria-describedby={describedBy}
+              onClick={pick}
+            >
               <UploadIcon aria-hidden />
               Choose file
             </Button>
@@ -233,7 +263,12 @@ export function FileQuestion({
               ) : (
                 <>
                   Drag a file here or{" "}
-                  <button type="button" onClick={pick} className="text-link">
+                  <button
+                    type="button"
+                    aria-describedby={describedBy}
+                    onClick={pick}
+                    className="text-link"
+                  >
                     choose a file
                   </button>
                 </>
@@ -245,59 +280,66 @@ export function FileQuestion({
       {(row || value) && (
         <div className="mt-2">
           <FileRows>
-            {row ? (
+            {row && (
               <UploadRow
                 row={row}
-                onRemove={stop}
+                onRemove={() => {
+                  used.current = true;
+                  stop();
+                }}
                 onRetry={() => void upload(row.retry)}
               />
-            ) : (
-              value && (
-                <FileRow
-                  kind={
-                    value.contentType?.startsWith("image/")
-                      ? "image"
-                      : "document"
-                  }
-                  name={value.name}
-                  thumbnail={
-                    !value.deleted && value.contentType?.startsWith("image/")
-                      ? `/tasks/${taskId}/files/${value.fileId}`
+            )}
+            {/* A replacement that failed leaves the file before it in place. */}
+            {value && (!row || row.state === "failed") && (
+              <FileRow
+                kind={
+                  value.contentType?.startsWith("image/") ? "image" : "document"
+                }
+                name={value.name}
+                thumbnail={
+                  !value.deleted && value.contentType?.startsWith("image/")
+                    ? `/tasks/${taskId}/files/${value.fileId}`
+                    : null
+                }
+                // Placeholder copy, not yet worded by the designer.
+                detail={
+                  value.deleted
+                    ? "Deleted"
+                    : value.contentType && value.size
+                      ? uploadDetail(value.contentType, value.size)
                       : null
-                  }
-                  // Placeholder copy, not yet worded by the designer.
-                  detail={
-                    value.deleted
-                      ? "Deleted"
-                      : value.contentType && value.size
-                        ? uploadDetail(value.contentType, value.size)
-                        : null
-                  }
-                  href={
-                    value.deleted
-                      ? undefined
-                      : `/tasks/${taskId}/files/${value.fileId}`
-                  }
-                  actions={
-                    <>
-                      <Button size="small" onClick={pick}>
-                        Replace
-                      </Button>
-                      <Button
-                        variant="invisible"
-                        size="icon"
-                        aria-label={`Remove ${value.name}`}
-                        onClick={() => {
-                          discard(value.fileId);
-                          onChange(null);
-                        }}
-                      >
-                        <Trash2 aria-hidden className="text-fg-muted" />
-                      </Button>
-                    </>
-                  }
-                />
-              )
+                }
+                href={
+                  value.deleted
+                    ? undefined
+                    : `/tasks/${taskId}/files/${value.fileId}`
+                }
+                actions={
+                  <>
+                    <Button
+                      size="small"
+                      aria-label={`Replace ${value.name}`}
+                      aria-describedby={describedBy}
+                      onClick={pick}
+                    >
+                      Replace
+                    </Button>
+                    <Button
+                      variant="invisible"
+                      size="icon"
+                      aria-label={`Remove ${value.name}`}
+                      onClick={() => {
+                        used.current = true;
+                        discard(value.fileId);
+                        onChange(null);
+                      }}
+                    >
+                      <Trash2 aria-hidden className="text-fg-muted" />
+                    </Button>
+                  </>
+                }
+              />
             )}
           </FileRows>
         </div>
