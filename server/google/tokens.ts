@@ -8,7 +8,11 @@ import { googleConnections } from "../db/schema.ts";
 // environment. Never logged: errors here name
 // the account, never the token.
 
-export type GoogleAccount = "sending" | "calendar";
+export const GOOGLE_ACCOUNT_IDS = ["sending", "calendar", "files"] as const;
+export type GoogleAccount = (typeof GOOGLE_ACCOUNT_IDS)[number];
+
+export const isGoogleAccount = (value: unknown): value is GoogleAccount =>
+  (GOOGLE_ACCOUNT_IDS as readonly unknown[]).includes(value);
 
 type Env = Record<string, string | undefined>;
 

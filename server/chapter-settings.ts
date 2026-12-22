@@ -34,6 +34,10 @@ export type ChapterSettings = {
   sendingEmail: string | null;
   /** HQ's Google account that owns the calendars and sends invitations. */
   calendarEmail: string | null;
+  /** HQ's Google account that uploads shared files to the chapter's Drive. */
+  filesEmail: string | null;
+  /** The Drive folder uploaded shared files go in, which the system admin chose. */
+  sharedFileUploadFolderId: string | null;
   /** The name app email is sent from, or null for the app's name. */
   senderName: string | null;
   /** An event's organiser and chairs may change, cancel and delete it without edit access to its calendar. */
@@ -66,6 +70,8 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   workspaceDomain: null,
   sendingEmail: null,
   calendarEmail: null,
+  filesEmail: null,
+  sharedFileUploadFolderId: null,
   senderName: null,
   chairsCanEditEvents: false,
   cancelAfterStart: false,
@@ -88,6 +94,8 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   workspaceDomain: "Google Workspace domain",
   sendingEmail: "sending account",
   calendarEmail: "calendar account",
+  filesEmail: "files account",
+  sharedFileUploadFolderId: "shared file upload folder",
   senderName: "sender name",
   chairsCanEditEvents: "chairs editing their events",
   cancelAfterStart: "cancelling events after they start",
@@ -108,6 +116,7 @@ function isTimeZone(value: string): boolean {
 }
 
 const email = z.email().max(254);
+const driveId = z.string().regex(/^[\w-]{10,200}$/);
 
 /**
  * What a chapter can save for each setting. Null puts a setting back to its
@@ -135,6 +144,8 @@ export const chapterSettingsSchema = z.object({
     .nullable(),
   sendingEmail: email.nullable(),
   calendarEmail: email.nullable(),
+  filesEmail: email.nullable(),
+  sharedFileUploadFolderId: driveId.nullable(),
   senderName: z.string().trim().min(1).max(80).nullable(),
   chairsCanEditEvents: z.boolean(),
   cancelAfterStart: z.boolean(),
