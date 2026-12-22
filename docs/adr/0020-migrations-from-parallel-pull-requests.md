@@ -24,7 +24,7 @@ Production and the development database keep every change they've already run; n
 
 New migrations are named `YYYYMMDDHHMMSS_name.sql`, the UTC moment `pnpm db:generate` ran (drizzle-kit's own `timestamp` prefix), with their snapshot at `drizzle/meta/YYYYMMDDHHMMSS_snapshot.json`. Two branches can only clash if they generate in the same second; the check fails that, and regenerating one fixes it.
 
-The numbered migrations keep their names. `drizzle/meta/_journal.json` lists only them and never changes again, so parallel pull requests never edit the same file in `drizzle/`.
+The numbered migrations keep their names. `drizzle/meta/_journal.json` lists only them, ends at `0068` and never changes again (the check holds that last name), so parallel pull requests never edit the same file in `drizzle/`.
 
 ### Applying: "not yet run", not "dated after the last one"
 

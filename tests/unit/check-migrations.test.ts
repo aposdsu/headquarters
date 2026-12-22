@@ -32,6 +32,26 @@ describe("migrationProblems", () => {
     );
   });
 
+  it("passes numbered migrations main doesn't have yet, up to the last one", () => {
+    expect(migrationProblems(copyOfDrizzle(), main.slice(0, -2))).toEqual([]);
+  });
+
+  it("fails a journal that goes past the last numbered migration, or stops short of it", () => {
+    for (const entries of [
+      [...main, { ...main[0], idx: main.length, tag: "0999_extra" }],
+      main.slice(0, -1),
+    ]) {
+      const dir = copyOfDrizzle();
+      writeFileSync(
+        join(dir, "meta/_journal.json"),
+        JSON.stringify({ ...journalFile, entries }),
+      );
+      expect(migrationProblems(dir, main.slice(0, -2)).join("\n")).toContain(
+        "_journal.json",
+      );
+    }
+  });
+
   it("fails a new numbered migration", () => {
     const dir = copyOfDrizzle();
     writeFileSync(join(dir, "0999_extra.sql"), "select 1;\n");

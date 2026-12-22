@@ -31,6 +31,8 @@ import {
 } from "./migrations.ts";
 
 const JOURNAL = "drizzle/meta/_journal.json";
+// The last numbered migration. Every one after it is named after its moment.
+const LAST_NUMBERED = "0068_chapter_blog";
 
 export function migrationProblems(
   folder: string,
@@ -38,11 +40,13 @@ export function migrationProblems(
 ): string[] {
   const problems: string[] = [];
   const journal = readJournal(folder);
-  const same = (a: JournalEntry[]) =>
-    a.map(({ idx, tag, when }) => `${idx} ${tag} ${when}`).join("\n");
-  if (same(journal) !== same(main))
+  const line = ({ idx, tag, when }: JournalEntry) => `${idx} ${tag} ${when}`;
+  if (
+    main.some((e, i) => !journal[i] || line(e) !== line(journal[i])) ||
+    journal.at(-1)?.tag !== LAST_NUMBERED
+  )
     problems.push(
-      `${JOURNAL} differs from main's. It never changes: restore it from main, and make new migrations with \`pnpm db:generate\`, not drizzle-kit directly.`,
+      `${JOURNAL} differs from main's, or doesn't end at ${LAST_NUMBERED}. It never changes: restore it from main, and make new migrations with \`pnpm db:generate\`, not drizzle-kit directly.`,
     );
 
   const listed = new Set(journal.map((e) => `${e.tag}.sql`));
