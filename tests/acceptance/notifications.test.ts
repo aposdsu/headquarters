@@ -661,6 +661,7 @@ const SETTINGS: Record<
       ["event-to-close", true, false, ["event-to-close"]],
       ["form-to-approve", true, false, ["form-to-approve"]],
       ["event-suggested", true, false, ["event-suggested"]],
+      ["paid-more-than-owed", true, true, ["paid-more-than-owed"]],
     ] as [string, boolean, boolean, string[]][]
   ).map(([id, push, email, kinds]) => [id, { push, email, kinds }]),
 );
@@ -700,6 +701,19 @@ async function emailQueuedFor(w: World, memberId: string, kind: string) {
 }
 
 describe("Choosing push and email for each kind", () => {
+  it("Confirm the last row, under For officers, is a member paying more than they owe, shown with the dues feature to people with Manage dues and fees", async () => {
+    const { SETTING_KINDS } = await load("@root/server/notifications/kinds.ts");
+    expect(SETTING_KINDS.at(-1)).toMatchObject({
+      id: "paid-more-than-owed",
+      group: "officers",
+      label: "A member has paid more than they owe",
+      push: true,
+      email: true,
+      feature: "dues",
+      permission: "manage-dues-and-fees",
+    });
+  });
+
   it("Confirm a member who has chosen nothing has every kind's starting push and email", async () => {
     const w = await world();
     const mine = await choices(w, w.ana.memberId);
