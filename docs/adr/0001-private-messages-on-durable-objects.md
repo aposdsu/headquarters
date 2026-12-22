@@ -108,13 +108,13 @@ There's no Cloudflare limit on a group's size. What matters is the daily allowan
 - **Everyone else is told once** that there's something new (`tell`). The `Conversation` keeps a mark for each person, the message's number and the time, and doesn't tell them again until they've opened the group, or 3 hours have passed. Leaving the group clears the mark, so the next message tells them again. Being told is what can start a push, so a large group also sends far fewer of those.
 - **Nobody misses the last message.**
   - A `pass` that fails, or finds no visible tab, becomes a `tell` for that person straight away.
-  - Leaving, a closed connection included, tells the `Conversation` how far they read. If there's something newer, it tells them then.
-  - A phone that loses signal may not close its connection. So after a `pass` the `Inbox` sets its alarm for 2 minutes later, one for however many messages come in between. If the tab hasn't sent its `ping` since the message, the `Inbox` closes that connection and leaves the group for it, as above.
-- **Late or repeated calls do no harm.** `tell` carries the message's number, and the `Inbox` ignores one the member has already read past. The mark is saved before the call. The answer changes the mark only if it's still the same one, so an old answer can't silence a newer message. A restore clears every mark, because it brings old ones back.
+  - Leaving, a closed connection included, tells the `Conversation` how far they read. If there's something newer, it tells them then. If that call fails, the `Inbox` tries it again from its alarm.
+  - A phone that loses signal may not close its connection. So after a `pass` the `Inbox` sets its alarm for 2 minutes later, one for however many messages come in between. If the tab's last `ping` (or its connecting, if it hasn't sent one) is more than 2 minutes old, the `Inbox` closes that connection and leaves the group for it, as above. If it's newer than that but older than the last message, the alarm is set again. A tab that keeps pinging is never closed.
+- **Late or repeated calls do no harm.** `tell` carries the message's number, and the `Inbox` ignores one the member has already read past. The mark is saved before the call. The answer changes the mark only if it's still the same one, so an old answer can't silence a newer message. If a `tell` is ignored and a newer message has come since, the `Conversation` tells them again with the newest one. A restore clears every mark, because it brings old ones back.
 - **Someone they blocked** doesn't cause a "New messages". `tell` carries who wrote since the member last read, and the `Inbox` ignores it if they blocked all of them. Then the mark is cleared, so the next person's message tells them.
-- **A `tell` that fails** is tried again from the alarm, like any delivery.
+- **A `tell` that fails** is tried again from the alarm, like any delivery, with the newest message's number and everyone who has written by then.
 - **The list never shows a large group's words,** only "New messages" or its size. So an edit or a deletion of the last message has no lists to correct. A new name reaches people with the group on screen at once, and others when they're next told or open it.
-- **No Seen and no typing.** The browser doesn't report either, and the `Conversation` drops them. How far a member has read is kept in their own `Inbox`, at most once a minute while they're in the group, and goes to the `Conversation` only with the call that says they left.
+- **No Seen and no typing.** The browser doesn't report either, and the `Conversation` drops them. How far a member has read is kept in their connection, saved in their own `Inbox` at most once a minute while they're in the group, and goes to the `Conversation` only with the call that says they left.
 - **Crossing 20,** either way, takes effect with the state HQ sends. The `Conversation` tells every `Inbox` once. Going above, the list entry drops the last message's words. Going back to 20 or fewer, each entry gets its unread count, worked out from how far that person had read when they last left, and the last message's words only if they were in the group when it was written. Seen starts from the same numbers.
 
 20 is fixed in the code. It's where the cost changes, not a choice for the chapter.
@@ -218,7 +218,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 | HQ's calls and the daily check | 600 | 400 |
 | Deleting messages after 12 months | few | 4,800 |
 | The group of 150 | 5,900 | 10,300 |
-| **Total** | **about 25,000 (25%)** | **about 47,000 (47%)** |
+| **Total** | **about 25,000 (25%)** | **about 46,000 (46%)** |
 
 - **Rows for one message,** about 12: 4 in the `Conversation` (the message, its two indexes, the revision), 3 in each of 2.5 inboxes (the conversation's row, its index, the revision), and 1 for the sender's count.
 
