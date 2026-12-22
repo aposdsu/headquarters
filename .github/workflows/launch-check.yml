@@ -43,6 +43,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # It reads package.json's packageManager and looks for pnpm to cache,
+          # which this job never installs: the script needs only Node.
+          package-manager-cache: false
       - id: list
         env:
           SWITCHES_OFF: ${{ inputs.off }}
