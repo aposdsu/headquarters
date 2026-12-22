@@ -223,6 +223,7 @@
   "app/(app)/.": ["onboarding", "shell-navigation", "two-step-sign-in"],
   "app/(app)/_shell": ["bug-reports", "search", "shell-navigation"],
   "app/(app)/system": [
+    "error-check",
     "feature-switches-page",
     "stored-files",
     "system-admin-login",
@@ -235,6 +236,7 @@
   "app/about": ["about-privacy", "help-page", "installable-app"],
   "app/announcements": ["announcements"],
   "app/api/auth": ["google-sign-in", "sign-in"],
+  "app/api/error-check": ["error-check"],
   "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
   "app/api/jobs": [],
