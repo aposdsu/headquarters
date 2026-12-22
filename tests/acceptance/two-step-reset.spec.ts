@@ -1,10 +1,9 @@
 import type { Page } from "@playwright/test";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { accounts, grants, members, outbox } from "../../server/db/schema.ts";
+import { accounts, members, outbox } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { grantOnly } from "./invitations-helpers";
 import { grantRoster, tag } from "./roster-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
@@ -27,6 +26,7 @@ import {
   signInElsewhere,
   turnOnTwoStep,
   twoStepState,
+  whileChangingPermissions,
 } from "./two-step-reset-helpers";
 import { makeAdminMember } from "./two-step-sign-in-helpers";
 
@@ -56,12 +56,6 @@ const officerEmailWait = new RegExp(
 const ownEmailWait = new RegExp(
   `Your email can't change until ${UNTIL}, a day after your two-step sign-in was reset\\. The wait stops someone who got into your account from changing both at once\\.`,
 );
-
-/** Lets a member change permissions without making them an admin. */
-const letChangePermissions = (memberId: string) =>
-  grantOnly(memberId, "change-permissions");
-const takeGrantsAway = (memberId: string) =>
-  getDb().delete(grants).where(eq(grants.memberId, memberId));
 
 const emailsMentioning = async (address: string) =>
   (
@@ -286,16 +280,13 @@ test("Confirm both are disabled too for someone who can change permissions witho
   const officer = await makeResetter();
   await grantRoster(officer.id);
   const target = await makeTarget();
-  await letChangePermissions(target.id);
-  try {
+  await whileChangingPermissions([target.id], async () => {
     await signIn(context, officer.email);
     await page.goto(`/members/${target.id}`);
     await expectBothDisabled(page);
     await shot(page, testInfo, "reset-two-step-permissions-profile");
     await expectNoEmailLinkOnEdit(page, target.id);
-  } finally {
-    await takeGrantsAway(target.id);
-  }
+  });
 });
 
 test("Confirm the system admin resets two-step sign-in for someone who can change permissions without being an admin, listed under Others once they've set it up", async ({
@@ -304,11 +295,9 @@ test("Confirm the system admin resets two-step sign-in for someone who can chang
 }, testInfo) => {
   const target = await makeTarget();
   const notSetUp = await makeTarget({ setUp: false });
-  await letChangePermissions(target.id);
-  await letChangePermissions(notSetUp.id);
-  try {
-    await signInElsewhere(browser, target.email);
-    await asSystemAdmin(page, async () => {
+  await signInElsewhere(browser, target.email);
+  await asSystemAdmin(page, async () => {
+    await whileChangingPermissions([target.id, notSetUp.id], async () => {
       const main = page.getByRole("main");
       const ITEM = "Reset two-step sign-in…";
       // The innermost element holding both the name and the button.
@@ -354,10 +343,7 @@ test("Confirm the system admin resets two-step sign-in for someone who can chang
       });
       expect(await resetEmailCount(target)).toBe(1);
     });
-  } finally {
-    await takeGrantsAway(target.id);
-    await takeGrantsAway(notSetUp.id);
-  }
+  });
 });
 
 test("Confirm an officer can't change a member's sign-in email within 24 hours of their two-step sign-in being reset", async ({

@@ -2,11 +2,13 @@
 // makes its own officer and member and looks only at them.
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import pg from "pg";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   accounts,
+  grants,
   members,
   outbox,
   sessions,
@@ -19,6 +21,35 @@ import { makeMember, tag } from "./roster-helpers";
 import { click } from "./shell-helpers";
 
 export const RESET_PERMISSION = "force-a-password-reset";
+
+// The one the admin role's specs hold while they expect to know who can change
+// permissions.
+const ADMINS_LOCK = 40_000_078;
+
+/**
+ * Lets these members change permissions, without making them admins, while
+ * `body` runs. A test that also takes the system admin login does so first.
+ */
+export async function whileChangingPermissions(
+  memberIds: string[],
+  body: () => Promise<void>,
+) {
+  // A connection of its own: the app's pool only has two.
+  const lock = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await lock.connect();
+  try {
+    await lock.query("select pg_advisory_lock($1)", [ADMINS_LOCK]);
+    try {
+      for (const id of memberIds) await grantOnly(id, "change-permissions");
+      await body();
+    } finally {
+      await getDb().delete(grants).where(inArray(grants.memberId, memberIds));
+    }
+  } finally {
+    // Closing the connection lets the lock go.
+    await lock.end();
+  }
+}
 
 /**
  * Marks an account as having an authenticator app set up. The key and codes are
