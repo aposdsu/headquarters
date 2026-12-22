@@ -68,6 +68,11 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
+          // Enter has chosen by now. Left alone, the same key press would also
+          // press the first button of a dialog the choice opened, closing it.
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.preventDefault();
+          }}
           className="z-50 max-h-[var(--radix-select-content-available-height)] w-[var(--radix-select-trigger-width)] min-w-[200px] overflow-hidden rounded-md border border-border-default bg-canvas text-base leading-6 shadow-overlay lg:text-sm lg:leading-5"
         >
           <SelectPrimitive.Viewport className="p-1">
