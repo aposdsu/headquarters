@@ -88,20 +88,24 @@ export default async function CheckInPage({
     >
       <NeedsJavaScript />
       {noTypedCode && (
-        <div className="mb-6 flex flex-col items-start gap-2">
-          <Flash variant="attention" className="self-stretch">
-            Nobody can scan this over a call. Turn on the typed code in Edit
-            event, or check people in by hand.
-          </Flash>
-          {event && canEditEvent(access, event) && (
-            <Link
-              href={`/events/${id}/edit`}
-              className={buttonClass("default", "small")}
-            >
-              Edit event
-            </Link>
-          )}
-        </div>
+        <Flash
+          variant="attention"
+          className="mb-6"
+          action={
+            event &&
+            canEditEvent(access, event) && (
+              <Link
+                href={`/events/${id}/edit`}
+                className={buttonClass("default", "small")}
+              >
+                Edit event
+              </Link>
+            )
+          }
+        >
+          Nobody can scan this over a call. Turn on the typed code in Edit
+          event, or check people in by hand.
+        </Flash>
       )}
       <CheckInScreen
         eventId={id}

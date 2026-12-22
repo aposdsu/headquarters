@@ -56,6 +56,7 @@ import {
 import { ReportBugProvider, useReportBug } from "./report-bug";
 import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
+import { useFocusInSight } from "./use-focus-in-sight";
 
 // The signed-in app shell: an app bar and a
 // bottom tab bar on phones, the app bar and a left rail on tablets, and the
@@ -69,6 +70,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(shell.collapsed);
+  useFocusInSight();
   const toggle = () => {
     const next = !collapsed;
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
@@ -83,6 +85,7 @@ export function AppShell({
               {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
               <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+              <TabTitle />
               <SkipLink />
               <FocusTitleOnNavigate />
               <AppBar />
@@ -95,7 +98,7 @@ export function AppShell({
               <main
                 data-collapsed={collapsed || undefined}
                 className={cn(
-                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
                   collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
                 )}
               >
@@ -117,6 +120,19 @@ export function AppShell({
 /** Search, for members: the system admin has no chapter records to search. */
 function MaybeSearch({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? <SearchProvider>{children}</SearchProvider> : children;
+}
+
+/**
+ * The browser tab's title. It's here because the shell stays while pages
+ * change: Next.js sends a page's own metadata with its content, so a title set
+ * there is missing for as long as the page's skeleton shows.
+ */
+function TabTitle() {
+  const { appName } = useShell();
+  // Help is the one page here that names itself. Its address on the server
+  // can be the one the proxy rewrites to, /help/in-app.
+  const help = /^(\/system)?\/help(\/|$)/.test(usePathname());
+  return <title>{help ? `Help · ${appName}` : appName}</title>;
 }
 
 /** First on every page; moves focus to the page's title so keyboard and screen reader users skip the menus. */
@@ -247,6 +263,7 @@ function IconButton({
       {href ? (
         <Link
           href={href}
+          aria-haspopup={onClick && "dialog"}
           onClick={
             onClick &&
             ((e) => {
@@ -600,7 +617,10 @@ function AppBar() {
   const [drawerOpen, setDrawerOpen] = useOpenOnThisPage();
   const openSearch = useOpenSearch();
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static">
+    <header
+      data-app-bar
+      className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static"
+    >
       {parent ? (
         <Link
           href={back?.href ?? parent.href}
@@ -637,6 +657,7 @@ function AppBar() {
               e.preventDefault();
               openSearch();
             }}
+            aria-haspopup="dialog"
             aria-label="Search"
             className="hidden size-11 items-center justify-center md:flex"
           >
@@ -783,6 +804,7 @@ function MenuDrawer({
           ) : (
             <Link
               href="/search"
+              aria-haspopup="dialog"
               onClick={(e) => {
                 e.preventDefault();
                 toSearch.current = true;

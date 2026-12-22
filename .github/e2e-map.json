@@ -74,6 +74,7 @@
   "app/(app)/(shell)/members": [
     "delete-account",
     "family-tree",
+    "flash",
     "graduation",
     "groups-and-positions",
     "invitations",
@@ -177,7 +178,9 @@
     "terms"
   ],
   "app/(app)/(shell)/settings/account": [
+    "flash",
     "google-sign-in",
+    "push-notifications",
     "sign-in",
     "sign-in-email-change",
     "signed-out-forms",
@@ -216,11 +219,13 @@
   "app/(app)/(shell)/settings/chapter/terms": ["terms"],
   "app/(app)/(shell)/settings/google-calendar": [
     "calendar-connection",
+    "flash",
     "free-time",
     "google-sign-in",
     "member-calendar-copies"
   ],
   "app/(app)/(shell)/settings/notifications": [
+    "flash",
     "notifications",
     "notifications-settings",
     "notifications-unsubscribe",
@@ -249,11 +254,13 @@
   "app/(app)/.": ["onboarding", "shell-navigation", "two-step-sign-in"],
   "app/(app)/_shell": [
     "bug-reports",
+    "push-notifications",
     "search",
     "shell-navigation",
     "sign-out-drafts"
   ],
   "app/(app)/system": [
+    "error-check",
     "feature-switches-page",
     "loading-screens",
     "shared-files-upload",
@@ -269,8 +276,10 @@
   "app/announcements": ["announcements"],
   "app/api/auth": ["google-sign-in", "sign-in"],
   "app/api/blog": ["blog"],
+  "app/api/error-check": ["error-check"],
   "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
+  "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
   "app/api/notifications": ["notifications-live"],
@@ -303,6 +312,6 @@
     "uploads",
     "waits-for-switch"
   ],
-  "app/two-step": ["sign-out-drafts", "two-step-sign-in"],
+  "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"]
 }

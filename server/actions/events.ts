@@ -3,6 +3,7 @@ import {
   and,
   asc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -90,6 +91,7 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
+import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
   queueEventChanged,
@@ -722,6 +724,15 @@ async function requireSuggesting(
   if (!canSeeCalendar(access, { audience })) throw new Forbidden();
 }
 
+/** Refuses to suggest an event that's over: nobody could approve it. */
+function requireStillToCome(endsAt: Date) {
+  if (endsAt > now()) return;
+  throw new InvalidInput(
+    "ends",
+    "Choose a later date or time. An officer can't approve an event that's already over.",
+  );
+}
+
 export const createEvent = withCheckedLinks(
   defineAction({
     name: "events.create",
@@ -811,6 +822,7 @@ export const createEvent = withCheckedLinks(
           }),
         };
       });
+      if (suggesting) requireStillToCome(rows[0]!.endsAt);
       const chairCredits = await checkChairCredits(
         tx,
         input.chairCredits,
@@ -823,10 +835,16 @@ export const createEvent = withCheckedLinks(
       if (parts.chairIds.length) await writeChairs(tx, ids, parts.chairIds);
       if (chairCredits?.length) await writeChairCredits(tx, ids, chairCredits);
       if (suggesting) {
-        await tellEditors(tx, rows[0]!, goesOn, actor.memberId);
+        await tellEditors(
+          tx,
+          { ...rows[0]!, repeats: seriesId !== null },
+          goesOn,
+          actor.memberId,
+        );
       } else {
         for (const eventId of ids) await queueEventSync(tx, eventId);
         await timeEventReminders(tx, ids);
+        await timeGuestAnswerReads(tx, ids);
         await scheduleAttendanceNotices(tx, ids);
       }
       await attachEventFiles(tx, actor, id, input.files, null);
@@ -1020,6 +1038,7 @@ export const updateEvent = withCheckedLinks(
       const theirs = event.suggestion?.byId === actor.memberId;
       // Its suggester changing a declined one submits it again.
       const resubmits = theirs && event.suggestion?.state === "declined";
+      if (theirs) requireStillToCome(submitted.endsAt);
       if (theirs && !canEditCalendar(access, movesTo)) {
         await requireSuggesting(tx, access, movesTo);
       } else if (movesTo !== event.calendarId && !theirs) {
@@ -1228,6 +1247,7 @@ export const updateEvent = withCheckedLinks(
         ]);
       }
       await attachEventFiles(tx, actor, input.id, input.files, null);
+      // The dates of a repeating one that have passed stay declined.
       let submittedAgain: { id: string; startsAt: Date }[] = [];
       if (resubmits) {
         submittedAgain = await tx
@@ -1244,9 +1264,13 @@ export const updateEvent = withCheckedLinks(
                 ? eq(events.seriesId, event.seriesId)
                 : eq(events.id, event.id),
               eq(events.suggestionState, "declined"),
+              gt(events.endsAt, now()),
             ),
           )
           .returning({ id: events.id, startsAt: events.startsAt });
+        submittedAgain.sort(
+          (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+        );
       }
       const saved = {
         id: input.id,
@@ -1261,7 +1285,7 @@ export const updateEvent = withCheckedLinks(
           const startsAt = submitted.startsAt;
           await tellEditors(
             tx,
-            { ...saved, startsAt },
+            { ...saved, startsAt, repeats: event.seriesId !== null },
             movesTo,
             actor.memberId,
           );
@@ -1272,7 +1296,7 @@ export const updateEvent = withCheckedLinks(
             told.add(date.calendarId);
             await tellEditors(
               tx,
-              { ...date, title: input.title },
+              { ...date, title: input.title, repeats: true },
               date.calendarId,
               actor.memberId,
             );
@@ -1296,6 +1320,12 @@ export const updateEvent = withCheckedLinks(
           ? others.map((o) => o.id)
           : []),
       ]);
+      if (changed.signUpsLock) {
+        await timeGuestAnswerReads(tx, [
+          input.id,
+          ...(anyChange ? others.map((o) => o.id) : []),
+        ]);
+      }
       return saved;
     },
     audit: (_input, event) => ({
@@ -1365,6 +1395,7 @@ export const volunteerToChair = defineAction({
       volunteered: true,
     });
     await scheduleAttendanceNotices(tx, [event.id]);
+    await queueMemberCopy(tx, event.id, actor.memberId);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>
@@ -1703,6 +1734,8 @@ export const cancelEvent = defineAction({
         kind: EVENT_CANCELLED_KIND,
         payload: { eventIds: ids },
       });
+      // Google's copies go too, the chapter's and members' own.
+      for (const id of ids) await queueEventSync(tx, id);
     }
     return {
       id: event.id,

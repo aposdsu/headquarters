@@ -351,7 +351,7 @@ test("Confirm the Members page's Filter offers only PNM class, Position and Fami
   await w.person("Ann");
   await signIn(context, viewer.email);
   await page.goto("/members");
-  await openTab(page, new RegExp(`^Active ${w.t}\\s*2$`));
+  await openTab(page, new RegExp(`^Tree ${w.t}\\s*2$`));
 
   const panel = await openFilter(page);
   await expect(panel.getByRole("combobox")).toHaveCount(3);
@@ -404,7 +404,7 @@ test("Confirm filtering the Members page by PNM class, Position and Family narro
 
   await signIn(context, viewer.email);
   await page.goto("/members");
-  await openTab(page, new RegExp(`^Active ${w.t}\\s*4$`));
+  await openTab(page, new RegExp(`^Tree ${w.t}\\s*4$`));
   const listed = async () =>
     (
       await Promise.all(

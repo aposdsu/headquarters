@@ -29,9 +29,9 @@ import { ManageTabs, type ManageTab } from "./manage-tabs";
 import { TermSelect } from "./term-select";
 
 // Manage requirements, behind `requirements`: the requirements list and, for
-// people with "Create tasks" while tasks are on, the tasks they set; people
-// with "Approve form answers" get the tasks done by a form. Someone with only
-// one of the two lists gets it with no tabs.
+// people with "Create tasks" while tasks are on, the tasks they set and the
+// term's dues task; people with "Approve form answers" get the tasks done by a
+// form. Someone with only one of the two lists gets it with no tabs.
 export const instant = false;
 
 type Props = { searchParams: Promise<{ term?: string; tab?: string }> };
@@ -53,8 +53,9 @@ export default async function RequirementsPage({ searchParams }: Props) {
   const term =
     terms.find((t) => t.id === asked) ?? terms.find((t) => t.isCurrent);
   const editable = Boolean(term?.isCurrent);
-  // Tasks are there for people with "Create tasks" while tasks are on, and
-  // the ones done by a form for people with "Approve form answers".
+  // The tasks they set and the dues task are there for people with "Create
+  // tasks" while tasks are on, and the ones done by a form for people with
+  // "Approve form answers".
   const managed = term
     ? await viewManagedTasks(db, actor, { termId: term.id })
     : null;

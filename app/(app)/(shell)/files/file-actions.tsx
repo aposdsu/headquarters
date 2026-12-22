@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FolderInput,
   Pencil,
+  Star,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -40,6 +41,7 @@ export type ManagedFile = {
   kind: FileKind;
   /** The folder it's in; null at the top level. */
   parentId: string | null;
+  starredForEveryone: boolean;
   /** What the file called itself: its name in Drive. */
   title: string;
   fromDrive: boolean;
@@ -56,6 +58,7 @@ export type ManagedFolder = {
   id: string;
   name: string;
   parentId: string | null;
+  starredForEveryone: boolean;
   /** Everything removing it takes. */
   files: number;
   folders: number;
@@ -68,6 +71,7 @@ export const managedFolder = (folder: SharedFolderRow): ManagedFolder => ({
   id: folder.id,
   name: folder.name,
   parentId: folder.parentId,
+  starredForEveryone: folder.starredForEveryone !== null,
   files: folder.allFiles,
   folders: folder.allFolders,
 });
@@ -78,6 +82,7 @@ export const managed = (file: SharedFileRow): ManagedFile => ({
   name: file.name,
   kind: file.kind,
   parentId: file.folderId,
+  starredForEveryone: file.starredForEveryone !== null,
   title: file.title,
   fromDrive: file.driveFileId !== null,
   uploaded: file.uploaded,
@@ -86,7 +91,10 @@ export const managed = (file: SharedFileRow): ManagedFile => ({
 });
 
 export type FileAction =
-  | { kind: "move" | "rename" | "remove"; item: ManagedItem }
+  | {
+      kind: "move" | "rename" | "remove" | "star-for-everyone";
+      item: ManagedItem;
+    }
   | { kind: "new-version"; item: ManagedFile };
 
 /** The "…" button and its menu: 32px on desktop, 40px elsewhere. */
@@ -143,6 +151,14 @@ export function FileMenu({
         <DropdownMenuItem onSelect={() => onChoose({ kind: "rename", item })}>
           <Pencil aria-hidden />
           Rename…
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => onChoose({ kind: "star-for-everyone", item })}
+        >
+          <Star aria-hidden />
+          {item.starredForEveryone
+            ? "Unstar for everyone"
+            : "Star for everyone"}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

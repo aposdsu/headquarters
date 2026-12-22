@@ -126,12 +126,24 @@ it("keeps the two logins apart, sets up two-step sign-in, then always asks for i
   expect(backupCodes).toHaveLength(10);
   const key = new URL(totpURI).searchParams.get("secret")!;
 
+  // A session due to be renewed is renewed by a wrong code's request too, once
+  // its cached copy is out of date. That isn't setup, so nobody is signed out.
+  await t.db
+    .update(sessions)
+    .set({ expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) });
   const wrong = await post(
     "/two-factor/verify-totp",
     { code: "000000" },
-    { cookie: setupCookie },
+    {
+      cookie: setupCookie
+        .split("; ")
+        .filter((c) => !c.includes("session_data"))
+        .join("; "),
+    },
   );
   expect(wrong.status).toBe(401);
+  expect(cookiesFrom(wrong)).toContain("session_token");
+  expect(await visit(other)).toBe("setup");
   const verified = await post(
     "/two-factor/verify-totp",
     { code: totp(key) },

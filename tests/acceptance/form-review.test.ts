@@ -23,7 +23,8 @@
 //         Member, Status, and a column per question. Formulas are neutralised as server/csv.ts does.
 //     markTaskDone / markTaskNotDone answer "forbidden" for a task done by a form.
 //     viewManagedTasks also works with "approve-form-answers" alone (the term's form tasks, whoever
-//         made them); with "create-tasks" too it gives their own tasks plus every form task.
+//         made them); with "create-tasks" too it gives their own tasks, the term's dues task while
+//         dues are on, and every form task.
 //   server/tasks.ts
 //     listSubmissions(db, access, taskId) -> [{ memberId, name, state, submittedAt, decidedBy, decidedAt,
 //         answers }] | null (null without "approve-form-answers")
@@ -428,7 +429,8 @@ describe("Seeing a task's submissions", () => {
     };
     expect(await titles(w.other)).toEqual(["Risk waiver"]);
 
-    // With "Create tasks" too: their own tasks, and every form task.
+    // With "Create tasks" too: their own tasks, the term's dues task while dues
+    // are on, and every form task.
     const both = await w.grantedOnly(
       "Bo",
       "Both",
@@ -443,7 +445,8 @@ describe("Seeing a task's submissions", () => {
     });
     expect(own.ok).toBe(true);
     expect(await titles(both)).toEqual(["Risk waiver", "Sign up for dinner"]);
-    // "Create tasks" alone still gets only the tasks they set.
+    // "Create tasks" alone gets the tasks they set and, while dues are on, the
+    // term's dues task, but no one else's form tasks.
     expect(await titles(w.maker)).toEqual(["Bring a photo", "Risk waiver"]);
     expect(
       await w.actions.viewManagedTasks(w.db, w.who(w.ana), {

@@ -158,6 +158,11 @@ window.U = (function () {
   var FLASH_ICON = { info: 'info', attention: 'circle-alert', danger: 'circle-alert', success: 'check' };
   function flash(v, main, second, o) {
     o = o || {};
+    // A button (o.extra holding one) sits on the right while the text keeps 240px, and under it otherwise: the flash's width decides, not the screen's.
+    var act = /^<div style="margin-top:8px">(<button[\s\S]*<\/button>)<\/div>$/.exec(o.extra || '');
+    if (act) return '<div class="flash has-act ' + v + (o.cls ? ' ' + o.cls : '') + '" role="' + (v === 'danger' ? 'alert' : 'status') + '"><div class="f-main"><div class="f-txt">' + I(o.icon || FLASH_ICON[v], 16) +
+      '<div>' + main + '</div>' + (second ? '<div class="f-2nd">' + second + '</div>' : '') + '</div><div class="f-act">' + act[1] + '</div></div>' +
+      (o.dismiss ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'md', act: o.dismissAct }) : '') + '</div>';
     return '<div class="flash ' + v + (o.cls ? ' ' + o.cls : '') + '" role="' + (v === 'danger' ? 'alert' : 'status') + '">' + I(o.icon || FLASH_ICON[v], 16) +
       '<div class="f-main"><div>' + main + '</div>' + (second ? '<div class="f-2nd">' + second + '</div>' : '') + (o.extra || '') + '</div>' +
       (o.dismiss ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'md', act: o.dismissAct }) : '') + '</div>';

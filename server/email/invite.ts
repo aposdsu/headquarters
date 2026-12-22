@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { invitations, members, outbox } from "../db/schema.ts";
 import {
@@ -10,7 +11,7 @@ import {
   INVITE_EMAIL_KIND,
   invitationLink,
 } from "../invitations.ts";
-import type { Handler } from "../jobs/outbox.ts";
+import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
@@ -49,7 +50,8 @@ type Send = typeof sendEmails;
 
 /**
  * Emails one invitation's current link. Nothing is sent when a newer link, an
- * acceptance or a missing address makes this one pointless.
+ * acceptance, a removal or a missing address makes this one pointless. One
+ * whose time hasn't come waits in the outbox.
  */
 async function emailInvitation(
   db: Database,
@@ -59,16 +61,22 @@ async function emailInvitation(
 ) {
   const current = await findInvitationByToken(db, token);
   if (current?.id !== invitationId) return;
+  if (current.sentAt > now()) {
+    throw new Waiting(
+      `Invitations wait until ${current.sentAt.toISOString()}.`,
+    );
+  }
   const [row] = await db
     .select({
       ...memberNameColumns,
       address: members.email,
       invitedBy: invitations.invitedByMemberId,
+      removedAt: members.removedAt,
     })
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
     .where(eq(invitations.id, invitationId));
-  if (!row?.address) return;
+  if (!row?.address || row.removedAt) return;
   const settings = await getChapterSettings(db);
   const app = appName(settings);
   await send({

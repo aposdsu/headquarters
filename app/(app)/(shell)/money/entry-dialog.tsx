@@ -12,6 +12,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { money, moneyText, readMoney } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
+import { useOnOpen } from "@/lib/use-on-open";
 import { within15s } from "@/lib/utils";
 import { addEntry, deleteEntry, editEntry } from "./actions";
 import { Confirm, DateInput, FAILED, refusals, WIDE } from "./dialogs";
@@ -87,9 +88,10 @@ export function EntryDialog({
         budget.cents
       : 0;
 
+  useOnOpen(open, () => setF(start()));
+
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
     setDeleting(false);
   }
