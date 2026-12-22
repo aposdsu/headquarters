@@ -1013,6 +1013,17 @@ export async function menuClosed(opener: Locator) {
   await expect(opener).toBeFocused();
 }
 
+/**
+ * Searches the list ("" clears the search) and waits for it to apply. It waits a
+ * moment after typing, so until the address says so the list is still the old one.
+ */
+export async function searchFor(page: Page, text: string) {
+  await searchBox(page).fill(text);
+  await expect(page).toHaveURL(
+    (url) => (url.searchParams.get("q") ?? "") === text,
+  );
+}
+
 /** The toasts showing now. */
 export const toasts = (page: Page) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");

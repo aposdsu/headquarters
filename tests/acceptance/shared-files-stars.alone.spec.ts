@@ -18,7 +18,7 @@ import {
   notificationCount,
   otherBrowser,
   ownStars,
-  searchBox,
+  searchFor,
   seedFile,
   seedFolder,
   seedStar,
@@ -133,7 +133,7 @@ test("Confirm a member without 'manage shared files' sees something starred for 
   }
   // Searched, the list is short enough for the tooltip to be open and the page
   // unscrolled when it's checked.
-  await searchBox(page).fill(t);
+  await searchFor(page, t);
   await expect(boxEntry(mainBox(page), t)).toHaveCount(1);
   await toTop(page);
   await focusForTooltip(
@@ -142,7 +142,7 @@ test("Confirm a member without 'manage shared files' sees something starred for 
   await expect(page.getByRole("tooltip")).toContainText(who);
   await shot(page, testInfo, "plain-star");
   await checkAccessibility(page);
-  await searchBox(page).fill("");
+  await searchFor(page, "");
   await expect(boxEntry(mainBox(page), folder.name)).toHaveCount(1);
 
   await showView(page, "icons");

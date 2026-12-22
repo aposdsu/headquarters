@@ -21,7 +21,7 @@ import {
   menuClosed,
   otherBrowser,
   ownStars,
-  searchBox,
+  searchFor,
   seedFile,
   seedFolder,
   seedStar,
@@ -92,19 +92,20 @@ test("Confirm a member's star on a file and on a folder turns on at once with no
   await page.reload();
   await expect(fileStar).toHaveAttribute("aria-pressed", "true");
   await expect(folderStar).toHaveAttribute("aria-pressed", "true");
+  // A star alone is the member's own.
+  const inStarred = boxEntry(starredBox(page), file.name);
+  await expect(inStarred).toBeVisible();
+  await expect(inStarred.getByText("For everyone")).toHaveCount(0);
   // Searched, the list is short enough for the tooltip to be open and the page
   // unscrolled when it's checked.
-  await searchBox(page).fill(t);
+  await searchFor(page, t);
   await expect(boxEntry(mainBox(page), t)).toHaveCount(1);
   await toTop(page);
   await focusForTooltip(fileStar);
   await expect(page.getByRole("tooltip")).toContainText("Starred by you");
-  await expect(
-    boxEntry(starredBox(page), file.name).getByText("For everyone"),
-  ).toHaveCount(0);
   await shot(page, testInfo, "starred-by-me");
   await checkAccessibility(page);
-  await searchBox(page).fill("");
+  await searchFor(page, "");
   await expect(folderStar).toBeVisible();
 
   // From the keyboard, off and on again, focus stays on the star that was pressed.
@@ -173,7 +174,7 @@ test("Confirm for someone with 'manage shared files' the star opens a menu with 
   const items = page.getByRole("menuitem");
   // Searched, so the page needn't scroll to reach the star, and the open menu is
   // checked with nothing under the top bar.
-  await searchBox(page).fill(t);
+  await searchFor(page, t);
   await expect(boxEntry(mainBox(page), t)).toHaveCount(1);
   await click(star);
   await expect(items).toHaveText(["Star for you", "Star for everyone"]);
