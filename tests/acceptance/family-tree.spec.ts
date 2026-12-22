@@ -505,7 +505,8 @@ test("Confirm removing a big from the chapter keeps their line and family whole,
   const grandbig = await w.person("Gwen");
   const big = await w.person("Priya");
   const little = await w.person("Alex");
-  const outsider = await w.person("Nora");
+  // Their first name is the removed big's last name, so one search finds both.
+  const outsider = await w.person(grandbig.last);
   await lineIn(grandbig, family);
   await bigOf(grandbig, big);
   await bigOf(big, little);
@@ -547,8 +548,9 @@ test("Confirm removing a big from the chapter keeps their line and family whole,
 
   // Find a member offers others in the family, never them.
   const find = page.getByRole("combobox", { name: "Find a member" });
+  // By full name: the outsider's name contains the removed big's last name.
   const match = (person: Person) =>
-    page.getByRole("option", { name: new RegExp(person.last) });
+    page.getByRole("option", { name: new RegExp(person.name) });
   await find.fill(big.last);
   await expect(match(big)).toBeVisible();
   await find.fill(grandbig.last);
@@ -585,12 +587,13 @@ test("Confirm removing a big from the chapter keeps their line and family whole,
       })
       .last();
     await click(search);
-    // A search that matches everyone in this test: once someone else is
-    // offered, the results are in. On a phone the sheet's own search may not
-    // be up when the first text is typed, so typing and looking repeat
-    // together.
+    // The removed big's last name is also how the outsider's name starts, so
+    // this search would offer both: once the outsider is offered, the results
+    // are in and the big has been left out of them. On a phone the sheet's
+    // own search may not be up when the first text is typed, so typing and
+    // looking repeat together.
     await expect(async () => {
-      await search.fill(w.t);
+      await search.fill(grandbig.last);
       await expect(match(outsider)).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 15_000 });
     await expect(match(grandbig)).toHaveCount(0);
