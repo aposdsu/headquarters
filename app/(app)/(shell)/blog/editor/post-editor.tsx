@@ -134,6 +134,14 @@ function Editor({ data, post }: Props) {
   });
   // The text area keeps its own copy, so a restored version opens a new one.
   const [bodyVersion, setBodyVersion] = useState(0);
+  const { takeBack } = autosave;
+  useEffect(() => {
+    const words = takeBack();
+    if (!words) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the tab's storage can't be read while the page renders on the server
+    setFields(words);
+    setBodyVersion((n) => n + 1);
+  }, [takeBack]);
   const planned =
     !live && post?.publishAt && post.publishAt > data.nowIso
       ? chapterWhen(post.publishAt, timeZone)

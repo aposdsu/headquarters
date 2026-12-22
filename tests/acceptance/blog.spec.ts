@@ -6,7 +6,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { members } from "../../server/db/schema.ts";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
@@ -981,6 +981,169 @@ test.describe("leaving the editor while its last save is still on the way", () =
     await expectSaved(page);
     await page.goto("/blog?tab=drafts");
     await expect(MAIN(page).getByRole("link", { name: after })).toBeVisible();
+  });
+
+  /** The next save the server takes that carries these words. */
+  const takenSave = (page: Page, words: string) =>
+    page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/blog/draft") &&
+        r.ok() &&
+        (r.request().postData() ?? "").includes(words),
+      { timeout: 25_000 },
+    );
+
+  /** What the server has, read in a browser that holds nothing of its own. */
+  async function expectServerHas(
+    browser: Browser,
+    email: string,
+    id: string,
+    title: string,
+    words: string,
+  ) {
+    const other = await openAs(browser, email, `/blog/${id}/edit`);
+    try {
+      await expect(titleField(other.page)).toHaveValue(title);
+      await expect(postField(other.page)).toHaveText(words);
+    } finally {
+      await other.context.close();
+    }
+  }
+
+  test("Confirm reloading just after changing a draft's title keeps the new title, and typing on saves it with the new words", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const before = `Reloaded ${tag()}`;
+    const after = `${before} again`;
+    const words = "We painted the fence.";
+    const id = await seedPost(writer, before, "draft");
+    await signIn(context, writer.email);
+    await page.goto(`/blog/${id}/edit`);
+    await clickReady(titleField(page));
+
+    // Every save is held until the editor is back, so the page is read first.
+    let held = 0;
+    let letThrough = () => {};
+    const released = new Promise<void>((resolve) => (letThrough = resolve));
+    await page.route("**/api/blog/draft", async (route) => {
+      held += 1;
+      await released;
+      // The page that sent it may be gone, and the request with it.
+      await route.continue().catch(() => {});
+    });
+    await titleField(page).fill(after);
+    await page.reload();
+    await expect(titleField(page)).toHaveValue(after);
+    expect(held, "the save sent on leaving is being held").toBeGreaterThan(0);
+    await shot(page, testInfo, "title-after-reload");
+    letThrough();
+
+    const taken = takenSave(page, words);
+    await clickReady(postField(page));
+    await postField(page).fill(words);
+    await taken;
+    await expectSaved(page);
+    await expect(titleField(page)).toHaveValue(after);
+    await expectServerHas(browser, writer.email, id, after, words);
+  });
+
+  test("Confirm words whose save failed on leaving are there when the draft is opened again from Your drafts, and are saved once saving works", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const before = `Kept words ${tag()}`;
+    const after = `${before} again`;
+    const words = "We walked the dogs.";
+    const id = await seedPost(writer, before, "draft");
+    await signIn(context, writer.email);
+    await page.goto(`/blog/${id}/edit`);
+    await clickReady(postField(page));
+
+    let failing = true;
+    let refused = 0;
+    await page.route("**/api/blog/draft", async (route) => {
+      if (!failing) return route.continue();
+      await route.fulfill({ status: 503, body: "" });
+      refused += 1;
+    });
+    await titleField(page).fill(after);
+    await postField(page).fill(words);
+    await throughBlogLink(page);
+    await expect.poll(() => refused).toBeGreaterThan(0);
+
+    await click(tab(page, /Your drafts/));
+    // The server never got the new title, so the row still has the old one.
+    await click(titleLink(page, before));
+    await expect(titleField(page)).toHaveValue(after);
+    await expect(postField(page)).toHaveText(words);
+    await shot(page, testInfo, "words-still-there");
+
+    const taken = takenSave(page, words);
+    failing = false;
+    await taken;
+    await expectServerHas(browser, writer.email, id, after, words);
+  });
+
+  test("Confirm a newer save from somewhere else wins over words whose save failed here", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const t = tag();
+    const id = await seedPost(writer, `Shared ${t}`, "draft");
+    await signIn(context, writer.email);
+    await page.goto(`/blog/${id}/edit`);
+    await clickReady(titleField(page));
+    // A seeded draft already reads as saved, so wait for the server to take it.
+    const savedHere = takenSave(page, `Saved here ${t}`);
+    await titleField(page).fill(`Saved here ${t}`);
+    await savedHere;
+    await expectSaved(page);
+
+    let failing = true;
+    let refused = 0;
+    await page.route("**/api/blog/draft", async (route) => {
+      if (!failing) return route.continue();
+      await route.fulfill({ status: 503, body: "" });
+      refused += 1;
+    });
+    await titleField(page).fill(`Never saved ${t}`);
+    await throughBlogLink(page);
+    await expect.poll(() => refused).toBeGreaterThan(0);
+
+    const newer = `Saved elsewhere ${t}`;
+    const other = await openAs(browser, writer.email, `/blog/${id}/edit`);
+    try {
+      await clickReady(titleField(other.page));
+      const savedThere = takenSave(other.page, newer);
+      await titleField(other.page).fill(newer);
+      await savedThere;
+    } finally {
+      await other.context.close();
+    }
+
+    failing = false;
+    // Loaded afresh in the same tab, so only what the tab kept could differ.
+    await page.goto(`/blog/${id}/edit`);
+    await clickReady(titleField(page));
+    await expect(titleField(page)).toHaveValue(newer);
+    // Longer than the pause, so anything about to write over it would have.
+    await page.waitForTimeout(3_000);
+    await expect(titleField(page)).toHaveValue(newer);
+    await shot(page, testInfo, "newer-save-wins");
+    await expectServerHas(
+      browser,
+      writer.email,
+      id,
+      newer,
+      "We picked up litter at Mission Bay.",
+    );
   });
 });
 

@@ -3,6 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BlogFields } from "@/lib/blog";
+import {
+  forgetLeftWords,
+  keepLeftWords,
+  leftWordsLanded,
+  takeLeftWords,
+} from "./left-words";
 
 /** How long after the last change a draft saves by itself. */
 const PAUSE = 2_000;
@@ -39,6 +45,8 @@ export function useAutosave(
   const untouched = useRef(JSON.stringify(start));
   const timer = useRef<number>(undefined);
   const flight = useRef<Promise<unknown>>(Promise.resolve());
+  /** The last save the server confirmed; null while one may have landed unseen. */
+  const confirmed = useRef(startSavedAt);
 
   const saveNow = useCallback(
     async (always = false): Promise<boolean> => {
@@ -52,6 +60,7 @@ export function useAutosave(
       // A new post isn't made until something is written in it.
       if (!always && !kept.current && fields === untouched.current) return true;
       setState((s) => ({ ...s, now: "saving" }));
+      confirmed.current = null;
       const request = fetch("/api/blog/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -69,6 +78,8 @@ export function useAutosave(
           return false;
         }
         kept.current = fields;
+        confirmed.current = result.data.savedAt;
+        leftWordsLanded(id, fields, result.data.savedAt);
         setState({ savedAt: result.data.savedAt, now: "idle" });
         return true;
       } catch {
@@ -102,6 +113,8 @@ export function useAutosave(
         .then((r) => (r.ok ? (r.json() as Promise<Result>) : null))
         .catch(() => null);
       if (result?.ok) {
+        confirmed.current = result.data.savedAt;
+        leftWordsLanded(id, fields, result.data.savedAt);
         setState({ savedAt: result.data.savedAt, now: "idle" });
       } else {
         // Unless something else was saved meanwhile.
@@ -115,6 +128,12 @@ export function useAutosave(
       const before = kept.current;
       if (fields === (before ?? untouched.current)) return;
       kept.current = fields;
+      keepLeftWords(id, {
+        fields: latest.current,
+        after: confirmed.current,
+        landed: null,
+      });
+      confirmed.current = null;
       const sent = send(fields, before);
       flight.current = sent;
       return sent;
@@ -135,18 +154,34 @@ export function useAutosave(
     };
   }, [id, router]);
 
-  return {
-    state,
-    /** Something changed: it saves once the member pauses. */
-    changed: (fields: BlogFields) => {
+  /** Something changed: it saves once the member pauses. */
+  const changed = useCallback(
+    (fields: BlogFields) => {
+      forgetLeftWords(id);
       latest.current = fields;
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void saveNow(), PAUSE);
     },
+    [id, saveNow],
+  );
+
+  return {
+    state,
+    changed,
     saveNow,
+    /** The words left behind here that the post doesn't have; they save again. */
+    takeBack: useCallback(() => {
+      const words = startSavedAt && takeLeftWords(id, startSavedAt);
+      if (!words) return null;
+      if (JSON.stringify(words) === JSON.stringify(latest.current)) return null;
+      confirmed.current = null;
+      changed(words);
+      return words;
+    }, [id, startSavedAt, changed]),
     /** The server has these fields already, or no longer wants them. */
     settled: (fields: BlogFields, savedAt?: string) => {
       window.clearTimeout(timer.current);
+      forgetLeftWords(id);
       latest.current = fields;
       kept.current = JSON.stringify(fields);
       if (savedAt) setState({ savedAt, now: "idle" });
