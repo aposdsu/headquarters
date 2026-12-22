@@ -2190,6 +2190,22 @@ test.describe("reloading a new post whose last words were sent twice", () => {
 const visibleLinks = (page: Page, title: string) =>
   MAIN(page).getByRole("link", { name: title }).filter({ visible: true });
 
+/**
+ * Your drafts lists all the writer's posts: a published one shows its views and
+ * no Draft label.
+ */
+async function expectOwnRows(page: Page, published: string[], draft: string) {
+  const row = visibleLinks(page, draft);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Draft");
+  for (const title of published) {
+    const own = visibleLinks(page, title);
+    await expect(own).toHaveCount(1);
+    await expect(own).toContainText(/\d+ views?/);
+    await expect(own).not.toContainText("Draft");
+  }
+}
+
 /** The stored posts whose title holds this text. */
 const postsTitled = (text: string) =>
   getDb()
@@ -2273,8 +2289,7 @@ test.describe("after a new post is finished somewhere else", () => {
     expect(posts.map((post) => post.title).sort()).toEqual([changed, second]);
     expect(posts.find((post) => post.title === changed)).toEqual(published[0]);
     await page.goto("/blog?tab=drafts");
-    await expect(visibleLinks(page, second)).toHaveCount(1);
-    await expect(visibleLinks(page, first)).toHaveCount(0);
+    await expectOwnRows(page, [changed], second);
     await openFeed(page, t);
     await expect(visibleLinks(page, changed)).toHaveCount(1);
     await expect(visibleLinks(page, second)).toHaveCount(0);
@@ -2374,8 +2389,10 @@ test.describe("after a new post is finished somewhere else", () => {
         expect(posts.find((post) => post.title === title)).toEqual(before[0]);
       }
       await page.goto("/blog?tab=drafts");
-      await expect(visibleLinks(page, fresh)).toHaveCount(1);
-      await expect(visibleLinks(page, title)).toHaveCount(0);
+      await expectOwnRows(page, end === "publishing" ? [title] : [], fresh);
+      if (end === "deleting") {
+        await expect(visibleLinks(page, title)).toHaveCount(0);
+      }
       if (end === "publishing") {
         await openFeed(page, t);
         await expect(visibleLinks(page, title)).toHaveCount(1);
