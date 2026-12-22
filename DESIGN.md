@@ -665,7 +665,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - **Tablets** keep More in the rail, opening this same list (without Search, which is in the tablet's app bar) as the 320px sheet from the left (see Tablet).
 - **Sticky action bar:** a detail page's primary action sits in a bar fixed straight above the tab bar (see Components).
 - **Page content:** scrolls between the app bar and the tab bar, with 16px side padding.
-- **Short windows and large text** (Kingsley, 2026-12-09): bars and rows set a minimum height, never a fixed one, so they grow with the phone's text size and with zoom. When the window is shorter than 500px (a phone turned sideways, a browser zoomed to 200%), the app bar and the sticky action bar scroll with the page; the tab bar stays.
+- **Short windows and large text** (Kingsley, 2026-12-09): bars and rows set a minimum height, never a fixed one, so they grow with the phone's text size and with zoom. When the window is shorter than 500px (a phone turned sideways, a browser zoomed to 200%), the app bar and the sticky action bar scroll with the page; the tab bar stays. What each part does when the text is enlarged is in Layout › Larger text.
 - **Form pages hide the tab bar** on phones (Kingsley, 2026-12-09): New event, Edit profile and the settings forms show their sticky save bar alone. Save and Cancel are the way out, and leaving with changes asks "Leave without saving?" (Page patterns › 4. Form page).
 - **The More list (tablet):** items are menu items (see Menu and popover), 44px tall, with a 16px `fg-muted` icon 8px from the name.
   - Group headings ("Chapter", "Officer", "Admin", "Links"), here and in the desktop sidebar: small type, 600, `fg-muted`, 16px above and 4px below, inset 8px so they line up with the items' icons. The top group has no heading. In the tablet's More, "Chapter" is the first heading, since the top group is all in the rail. A 1px `border-muted` divider (8px around it) comes before group 6.
@@ -744,6 +744,27 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - Settings, above the form: "Settings need JavaScript. Turn it on in your browser to make changes."
   - The Search results page, under the search field: "Choosing what to search, sorting and filtering need JavaScript. Turn it on in your browser to use them." The field itself still searches without JavaScript; the type choices, Sort and Filter don't respond.
   - The two member import pages, Import a spreadsheet (`/members/import`) and Update members from HQ's list (`/members/update`), above the step indicator: "Importing needs JavaScript. Turn it on in your browser to add or update members from a spreadsheet."
+
+### Larger text
+
+Designed 2026-12-22. Text can be enlarged to 200% (in the browser's own settings, or on the page alone) with nothing cut off, covered or out of reach. At normal text size nothing here changes anything: every figure below is the one its own section gives, and it grows from there.
+
+- **Boxes grow with the words in them.** A width or height that holds text grows with that text, and so does its line height, so lines never touch. Page padding and the gaps between controls don't have to grow, and give way first when room is short. A control never goes under a 44px tap area on phones and tablets.
+- **Sidebar:** its width grows with the text, from 280px, but never past 28% of the window.
+  - **Top row:** when the logo, the name and the four buttons don't fit on one line, the buttons go to a second line under the logo and name, in the same order, and the row gets taller. There they share the line's width equally, 4px apart, so all four always fit (at 200% in a 1024px window, about 62px each). On one line, the buttons still never move.
+  - **Item names** wrap between words, onto as many lines as they need, with the icon level with the first line. A word longer than the line breaks. This holds at any text size, so a chapter link's long name wraps too instead of being cut short. The account button's name stays on one line; its menu shows it in full.
+  - **A short window:** when the pinned top and bottom would leave the list less than three items' height, the whole sidebar scrolls as one, with nothing pinned.
+- **App bar, phones:** the logo stays centred while there's room. Otherwise it moves left just enough to stay 8px clear of the bell. If that isn't enough, the bar's side padding and gaps shrink, then the logo.
+- **Page header, desktop:** the title is never cut short or pushed out. When it, the tabs, the search and the actions don't fit on one row, the search and actions go to a second line, 8px under the first and on the left, wrapping there if they must.
+- **Events toolbar, tablet and desktop:** when it doesn't fit on one row, the segmented control and Filter go to a second line, 8px under the first and on the left, pinned with it. The toolbar never runs under the side column.
+- **Events header row, phones:** first Previous, Next and the filter button narrow to 44px. If the period still doesn't fit beside them in full, it takes its own line above the controls, wrapping if it must. The controls stay on one row under it.
+- **Calendar time grid:**
+  - **Day headers:** when a column can't hold "Sun 14" on one line, the day goes above the number and the row gets taller. When "Wed" doesn't fit either, every day is its first letter, as in the phone's week strip. All seven days always change together. Today's circle is never wider than its column. The accessible name stays the full date.
+  - **Hour labels** never wrap. The gutter is as wide as its longest label ("12 PM") plus its space to the grid, and never under its normal 52px (36px on phones). It doesn't simply double, since the days need that width more.
+  - **Hours and blocks:** an hour's height grows with the text in its blocks, from 48px, and so does every height and width that decides what a block shows (its 20px minimum, 40px for a second line, 28px for any words). The view still opens 12px above 7:00 AM.
+- **The 296px side column** (Summary column, detail pages): its width grows with the text, but never past 29% of the window.
+  - **On Events,** each of its boxes is at least tall enough for its header, two rows and its last row. When both don't fit the screen's height, the column scrolls.
+- **Buttons:** a button wider than the box it's in takes the box's width, wraps its label between words, centred, and gets taller. A label is never cut.
 
 ### Page patterns
 
