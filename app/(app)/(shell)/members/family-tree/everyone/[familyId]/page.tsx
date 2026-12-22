@@ -5,7 +5,7 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { TYPE } from "@/components/ui/type";
 import {
-  byClassThenName,
+  byPlace,
   familyName,
   indexTree,
   lineName,
@@ -75,7 +75,7 @@ export default async function EveryonePage({
           const sorted = [...people].sort(
             (a, b) =>
               (b.classStart ?? "").localeCompare(a.classStart ?? "") ||
-              byClassThenName(a, b),
+              byPlace(a, b),
           );
           const classes = Map.groupBy(sorted, (p) =>
             p.pnmClass ? `${p.pnmClass} PNM class` : "No PNM class",

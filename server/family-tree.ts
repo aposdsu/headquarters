@@ -4,6 +4,7 @@ import {
   indexTree,
   lineName,
   type TreeData,
+  type TreePerson,
 } from "../lib/family-tree.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -14,6 +15,7 @@ import {
   terms,
 } from "./db/schema.ts";
 import {
+  FORMER_MEMBER,
   loadMemberNames,
   memberNameColumns,
   toMemberName,
@@ -27,8 +29,9 @@ import type { ProfileViewer } from "./profile-fields.ts";
 
 /**
  * The whole tree for this viewer: everyone as the roster shows them to them,
- * those who left the chapter but are still linked (by name only), the links, the families and each line's family. A chapter is a few hundred
- * members, so the browser gets all of it and works out each view itself.
+ * those who left the chapter but are still linked, the links, the families and
+ * each line's family. A chapter is a few hundred members, so the browser gets
+ * all of it and works out each view itself.
  */
 export async function loadTree(
   db: Database,
@@ -53,7 +56,9 @@ export async function loadTree(
     db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
   ]);
   const starts = new Map(termRows.map((t) => [t.name, t.startsOn]));
-  const [classOf, profile] = gone.length
+  const startOf = (pnmClass: string | null) =>
+    pnmClass ? classStart(pnmClass, starts) : null;
+  const [classOf, mayOpen] = gone.length
     ? await Promise.all([
         loadDetails(
           db,
@@ -63,46 +68,91 @@ export async function loadTree(
         loadAccess(db, viewer.memberId).then((a) => mayOpenRemoved(db, a)),
       ])
     : [];
+  const here: Unplaced[] = roster.members.map((m) => ({
+    id: m.id,
+    name: m.name,
+    firstName: m.firstName,
+    initials: m.initials,
+    pronouns: m.pronouns,
+    photoUrl: m.photoUrl,
+    status: m.status?.name ?? null,
+    pnmClass: m.pnmClass,
+    classStart: startOf(m.pnmClass),
+  }));
+  const left: Unplaced[] = gone.map((m) => ({
+    id: m.id,
+    name: m.name,
+    firstName: m.firstName,
+    initials: m.initials,
+    pronouns: null,
+    photoUrl: null,
+    status: null,
+    pnmClass: null,
+    classStart: startOf(classOf!(m.id).pnmClass),
+    gone: { deleted: m.deleted, profile: mayOpen! && !m.deleted },
+  }));
+  // Ordered here by who everyone is, so the browser needs neither the name nor
+  // the class of someone whose account was deleted to keep them in place.
+  const people = [...here, ...left].sort(byClassThenName).map((p, order) => ({
+    ...p,
+    ...(p.gone?.deleted ? { ...formerMember(p.id), classStart: null } : {}),
+    order,
+  }));
   return {
-    people: [
-      ...roster.members.map((m) => ({
-        id: m.id,
-        name: m.name,
-        firstName: m.firstName,
-        initials: m.initials,
-        pronouns: m.pronouns,
-        photoUrl: m.photoUrl,
-        status: m.status?.name ?? null,
-        pnmClass: m.pnmClass,
-        classStart: m.pnmClass ? classStart(m.pnmClass, starts) : null,
-      })),
-      ...gone.map((m) => {
-        // Only keeps them where they were among the others; it isn't shown.
-        const pnmClass = classOf!(m.id).pnmClass;
-        return {
-          id: m.id,
-          name: m.name,
-          firstName: m.firstName,
-          initials: m.initials,
-          pronouns: null,
-          photoUrl: null,
-          status: null,
-          pnmClass: null,
-          classStart: pnmClass ? classStart(pnmClass, starts) : null,
-          gone: { profile: profile! },
-        };
-      }),
-    ],
+    people,
     links,
     families: named,
     lineFamilies: Object.fromEntries(lines.map((l) => [l.rootId, l.familyId])),
   };
 }
 
+type Unplaced = Omit<TreePerson, "order">;
+
+/** Oldest PNM class first, then by first name. */
+function byClassThenName(a: Unplaced, b: Unplaced): number {
+  return (
+    (a.classStart ?? "9999").localeCompare(b.classStart ?? "9999") ||
+    a.firstName.localeCompare(b.firstName) ||
+    a.name.localeCompare(b.name) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/** Someone whose account was deleted, whose name the tree doesn't keep. */
+const formerMember = (id: string) => ({
+  id,
+  name: FORMER_MEMBER,
+  firstName: FORMER_MEMBER,
+  initials: "",
+});
+
+/** The names of these members as the tree says them: none for a deleted account. */
+export async function loadTreeNames(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<
+  Map<string, Pick<MemberName, "id" | "name" | "firstName" | "initials">>
+> {
+  const names = await loadMemberNames(db, memberIds);
+  if (names.size === 0) return names;
+  const deleted = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(
+      and(inArray(members.id, [...names.keys()]), isNotNull(members.deletedAt)),
+    );
+  return new Map([
+    ...names,
+    ...deleted.map(({ id }) => [id, formerMember(id)] as const),
+  ]);
+}
+
 /** Members no longer in the chapter who are still someone's big or little. */
-async function linkedButGone(db: Database): Promise<MemberName[]> {
+async function linkedButGone(
+  db: Database,
+): Promise<(MemberName & { deleted: boolean })[]> {
   const rows = await db
-    .select(memberNameColumns)
+    .select({ ...memberNameColumns, deletedAt: members.deletedAt })
     .from(members)
     .where(
       and(
@@ -119,7 +169,10 @@ async function linkedButGone(db: Database): Promise<MemberName[]> {
         ),
       ),
     );
-  return rows.map(toMemberName);
+  return rows.map((r) => ({
+    ...toMemberName(r),
+    deleted: r.deletedAt !== null,
+  }));
 }
 
 /** A profile's family row: "Phoenix family · Ben Carter's line" and the bigs. */
@@ -142,14 +195,16 @@ export async function profileFamily(
     db.select().from(lineFamilies),
   ]);
   const ids = [memberId, ...links.flatMap((l) => [l.bigId, l.littleId])];
-  const names = await loadMemberNames(db, ids);
+  const names = await loadTreeNames(db, ids);
   const index = indexTree({
     people: [...names.values()].map((m) => ({
       ...m,
+      pronouns: null,
       photoUrl: null,
       status: null,
       pnmClass: null,
       classStart: null,
+      order: 0,
     })),
     links,
     families: named,
@@ -204,6 +259,7 @@ export async function loadMemberFamilies(
       status: null,
       pnmClass: null,
       classStart: null,
+      order: 0,
     })),
     links,
     families: named,

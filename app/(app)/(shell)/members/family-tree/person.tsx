@@ -3,7 +3,7 @@
 import { Network, Pencil, User, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { MemberAvatar } from "@/components/ui/avatar";
+import { FormerMemberAvatar, MemberAvatar } from "@/components/ui/avatar";
 import { Button, buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import {
@@ -13,6 +13,7 @@ import {
   NOT_IN_CHAPTER,
   plural,
   type TreeIndex,
+  type TreePerson,
 } from "@/lib/family-tree";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,21 @@ export const box =
   "overflow-hidden rounded-md border border-border-default bg-canvas";
 const factRow =
   "flex min-h-11 items-center gap-3 border-border-muted px-4 py-2 not-first:border-t [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-muted";
+
+/** Their photo or initials, or a person icon for a deleted account. */
+export function TreeAvatar({
+  person: p,
+  size,
+}: {
+  person: TreePerson;
+  size: 24 | 32 | 40;
+}) {
+  return p.gone?.deleted ? (
+    <FormerMemberAvatar size={size} />
+  ) : (
+    <MemberAvatar initials={p.initials} size={size} photoUrl={p.photoUrl} />
+  );
+}
 
 export function PersonCard({
   index,
@@ -37,7 +53,7 @@ export function PersonCard({
   return (
     <section aria-label={p.name} className={cn(box, "p-3")}>
       <div className="flex items-center gap-3">
-        <MemberAvatar initials={p.initials} size={40} photoUrl={p.photoUrl} />
+        <TreeAvatar person={p} size={40} />
         <div className="min-w-0">
           <p
             className={cn(
