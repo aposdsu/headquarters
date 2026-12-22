@@ -155,19 +155,25 @@ function applyPayments(charges: Charge[], payments: Payment[]): Charge[] {
     .map((c) => ({ ...c, paidCents: paid.get(chargeKey(c)) ?? 0 }));
 }
 
+/** An account type as if it built on another type, or on nothing. */
+export type Rebased = { id: string; buildsOnId: string | null };
+
 /**
  * Each term's usual dues by account type: the amount set on the type, else on
  * the nearest type it builds on. A term with no amounts isn't listed.
+ * `rebased` works them out as if that change were saved.
  */
 export async function loadUsualDues(
   db: Database,
+  rebased?: Rebased,
 ): Promise<Map<string, Map<string, TargetRow>>> {
-  const [types, amounts] = await Promise.all([
+  const [saved, amounts] = await Promise.all([
     db
       .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
       .from(accountTypes),
     db.select().from(duesAmounts),
   ]);
+  const types = saved.map((t) => (t.id === rebased?.id ? rebased : t));
   const own = new Map<string, Map<string, number>>();
   for (const a of amounts) {
     let term = own.get(a.termId);
@@ -189,8 +195,15 @@ export async function loadUsualDues(
 export async function loadAccounts(
   db: Database,
   memberIds?: readonly string[],
-  /** Money officers' reads only: include each dues change's note. */
-  { notes = false }: { notes?: boolean } = {},
+  {
+    notes = false,
+    rebased,
+  }: {
+    /** Money officers' reads only: include each dues change's note. */
+    notes?: boolean;
+    /** Work the dues out as if this change were saved. */
+    rebased?: Rebased;
+  } = {},
 ): Promise<Map<string, Account>> {
   if (memberIds && !memberIds.length) return new Map();
   const forMembers = memberIds
@@ -199,7 +212,7 @@ export async function loadAccounts(
 
   const [settings, usual, dues, feeRows, payments, late] = await Promise.all([
     getChapterSettings(db),
-    loadUsualDues(db),
+    loadUsualDues(db, rebased),
     db
       .select({
         memberId: memberAccountTypes.memberId,

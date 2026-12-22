@@ -3,10 +3,12 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import { deleteRefusal, memberCounts } from "../account-types.ts";
+import { buildsOnChange } from "../builds-on-change.ts";
 import type { Database } from "../db/index.ts";
 import { accountTypes, featureSwitchAudience, grants } from "../db/schema.ts";
 import { followBuildsOn } from "../dues-tasks.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import { loadAccess } from "../permissions/check.ts";
+import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Chapter settings › Account types: the kinds of member the chapter has,
 // in the order the roster's tabs use, and which type builds on which (a
@@ -36,24 +38,24 @@ const fields = {
 
 type Row = typeof accountTypes.$inferSelect;
 
-/**
- * Every account type that isn't deleted, in order, locked until the
- * transaction ends. "no key", so work that holds members' rows can still add
- * rows that point at a type instead of deadlocking with this. Deleting one
- * asks for "update", which waits for those rows, so a type can't go while
- * someone is being given it.
- */
-async function lockTypes(
-  tx: Database,
-  strength: "update" | "no key update" = "no key update",
-): Promise<Row[]> {
-  return tx
+/** Every account type that isn't deleted, in order. */
+const liveTypes = (db: Database) =>
+  db
     .select()
     .from(accountTypes)
     .where(isNull(accountTypes.deletedAt))
-    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
-    .for(strength);
-}
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
+
+/**
+ * The same, locked until the transaction ends. "no key", so work that holds
+ * members' rows can still add rows that point at a type instead of
+ * deadlocking with this. Deleting one asks for "update", which waits for
+ * those rows, so a type can't go while someone is being given it.
+ */
+const lockTypes = (
+  tx: Database,
+  strength: "update" | "no key update" = "no key update",
+): Promise<Row[]> => liveTypes(tx).for(strength);
 
 /** Refuses a name another account type has, or a "builds on" that makes a loop. */
 function checkFields(
@@ -146,6 +148,26 @@ export const createAccountType = defineAction({
     return shown(created);
   },
   audit: (_input, type) => audit("Added an account type", type),
+});
+
+/**
+ * What saving this change to a type's "Builds on" would change for its
+ * members, for the form to ask first. Refuses what saving would.
+ */
+export const readBuildsOnChange = defineRead({
+  input: z.object({ id: z.uuid(), ...fields }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ db, actor, input }) => {
+    const types = await liveTypes(db);
+    const self = types.find((t) => t.id === input.id);
+    if (!self) throw new NotFound("That account type");
+    checkFields(types, input, self);
+    return buildsOnChange(db, await loadAccess(db, actor.memberId), {
+      id: input.id,
+      buildsOnId: input.buildsOnId ?? null,
+    });
+  },
 });
 
 export const editAccountType = defineAction({
