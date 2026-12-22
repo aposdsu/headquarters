@@ -1,7 +1,14 @@
 import { eq } from "drizzle-orm";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { credits, events } from "../../server/db/schema.ts";
+import {
+  credits,
+  eventCheckIns,
+  events,
+  members,
+  requirements,
+  storedFiles,
+} from "../../server/db/schema.ts";
 import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -13,6 +20,7 @@ import {
   tag,
 } from "./closing-helpers";
 import { makeMember, THIS_TERM } from "./roster-helpers";
+import { seedFile } from "./stored-files-helpers";
 
 // Closing and reopening an event, screens: the event page's "Close event", the Close
 // event page (/events/{id}/close) and "Reopen event...". The rules (once-only credit,
@@ -288,5 +296,115 @@ test("Confirm on a small desktop window with the sidebar collapsed, people are l
   for (const p of [ev.approve, ev.reject, ev.excuse]) {
     const row = MAIN(page).getByRole("row").filter({ hasText: p.name });
     await expectWhole(page, row.getByRole("button", { name: "More actions" }));
+  }
+});
+
+/** The list's width from which desktop shows the table instead of rows. */
+const TABLE_FROM = 880;
+
+/**
+ * Gives an ended event what widens the table most: someone who checked in with a
+ * photo and has a long name, a surname of one very long word, and long
+ * requirement names. Returns their names and how to take the photo away again,
+ * since every stored file is listed on one page.
+ */
+async function widenList(ev: Awaited<ReturnType<typeof endedEvent>>) {
+  const db = getDb();
+  const rename = async (id: string, firstName: string, lastName: string) => {
+    await db
+      .update(members)
+      .set({ firstName, lastName })
+      .where(eq(members.id, id));
+    return `${firstName} ${lastName}`;
+  };
+  const names = [
+    await rename(ev.approve.id, "Maria", `Montgomery-Featherstonehaugh${ev.t}`),
+    await rename(
+      ev.reject.id,
+      "Reject",
+      `Wolfeschlegelsteinhausenbergerdorff${ev.t}`,
+    ),
+    ev.excuse.name,
+  ];
+  for (const [requirement, name] of [
+    [ev.service, "Community service and environmental stewardship"],
+    [ev.fellowship, "Brotherhood fellowship and leadership development"],
+  ] as const) {
+    await db
+      .update(requirements)
+      .set({ name: `${name} ${ev.t}` })
+      .where(eq(requirements.id, requirement.id));
+  }
+  // The row is enough: the thumbnail keeps its size with no picture behind it.
+  const photo = await seedFile(ev.t, "check-in-photo", {
+    object: false,
+    belongsToId: ev.id,
+  });
+  await db
+    .update(eventCheckIns)
+    .set({ method: "photo", photoFileId: photo.id })
+    .where(eq(eventCheckIns.eventId, ev.id));
+  const restore = async () => {
+    await db
+      .update(eventCheckIns)
+      .set({ method: "hand", photoFileId: null })
+      .where(eq(eventCheckIns.eventId, ev.id));
+    await db.delete(storedFiles).where(eq(storedFiles.id, photo.id));
+  };
+  return { names, restore };
+}
+
+test("Confirm at the narrowest window that shows the table, a long name and a check-in photo leave every button on screen", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "A desktop width.");
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const { names, restore } = await widenList(ev);
+  try {
+    const page = await sessionFor(browser, organiser.email);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/events/${ev.id}/close`);
+    await expect(
+      page.getByRole("button", { name: "Collapse sidebar" }),
+    ).toBeVisible();
+    // The width inside the box's border, which is what the page goes by.
+    const listWidth = () =>
+      attendanceBox(page).evaluate((el) => el.clientWidth);
+    // What the sidebar and the margins take from the window.
+    const beside = 1280 - (await listWidth());
+    const narrowest = TABLE_FROM + beside;
+
+    await page.setViewportSize({ width: narrowest, height: 900 });
+    await expect.poll(listWidth).toBe(TABLE_FROM);
+    await expect(MAIN(page).getByRole("table")).toBeVisible();
+    await expect(MAIN(page).getByRole("listitem")).toHaveCount(0);
+    await expect(
+      MAIN(page).getByRole("button", { name: /View .* photo/ }),
+    ).toBeVisible();
+    await shot(page, testInfo, "closing-list-narrowest-table");
+    expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+    for (const name of names) {
+      const row = MAIN(page).getByRole("row").filter({ hasText: name });
+      await expectWhole(
+        page,
+        row.getByRole("button", { name: "More actions" }),
+      );
+    }
+
+    await page.setViewportSize({ width: narrowest - 1, height: 900 });
+    await expect.poll(listWidth).toBe(TABLE_FROM - 1);
+    await expect(MAIN(page).getByRole("table")).toHaveCount(0);
+    await shot(page, testInfo, "closing-list-just-under-table");
+    expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+    for (const name of names) {
+      const row = MAIN(page).getByRole("listitem").filter({ hasText: name });
+      await expectWhole(
+        page,
+        row.getByRole("button", { name: "More actions" }),
+      );
+    }
+  } finally {
+    await restore();
   }
 });

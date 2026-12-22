@@ -323,25 +323,6 @@ googleTest(
       await stillLoading.evaluate((el) => el.getAnimations()[0]!.finish());
       await expect(stillLoading).toBeVisible();
       await expect(row, "the line showed before the list").toBeHidden();
-      if (!isPhone(page)) {
-        // A small desktop window with the sidebar open, then a tablet: both are
-        // too narrow for the table.
-        for (const width of [1024, 768]) {
-          await page.setViewportSize({ width, height: 800 });
-          await expect(
-            main.locator("li").filter({ visible: true }),
-          ).toHaveCount(3);
-          await expect(
-            main.locator("table").filter({ visible: true }),
-          ).toHaveCount(0);
-          await shot(page, testInfo, `closing-loading-${width}`);
-        }
-        await expect(
-          main.getByText(ev.approve.name),
-          "all of that was before the list",
-        ).toHaveCount(0);
-        await page.setViewportSize({ width: 1280, height: 800 });
-      }
 
       await expect(row).toBeVisible({ timeout: 15_000 });
       expect(
@@ -354,6 +335,47 @@ googleTest(
         page.getByRole("button", { name: "Close event" }).first(),
       ).toBeVisible();
       await shot(page, testInfo, "closing-loaded");
+    } finally {
+      await googleAnswersAgain(ev.id);
+    }
+  },
+);
+
+// Its own test, since each try at Google lasts only a few seconds.
+googleTest(
+  "Confirm the closing loading screen shows rows, not the table, on a small desktop window and a tablet",
+  async ({ context, page }, testInfo) => {
+    googleTest.skip(isPhone(page), "Widths past a phone's.");
+    const { organiser, ev } = await endedEventWithSlowGoogle();
+    try {
+      await signIn(context, organiser.email);
+      // A small desktop window with the sidebar open.
+      await page.setViewportSize({ width: 1024, height: 800 });
+      await page.goto("/help");
+      // Not page.goto, which waits until the wait is over.
+      await page.evaluate(
+        (path) => window.location.assign(path),
+        `/events/${ev.id}/close`,
+      );
+      await expect(busy(page).first()).toBeVisible();
+
+      const main = page.getByRole("main");
+      const name = main.getByText(ev.approve.name);
+      for (const width of [1024, 768]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(main.locator("li").filter({ visible: true })).toHaveCount(
+          3,
+        );
+        await expect(
+          main.locator("table").filter({ visible: true }),
+        ).toHaveCount(0);
+        await shot(page, testInfo, `closing-loading-${width}`);
+      }
+      await expect(name, "all of that was before the list").toHaveCount(0);
+      // The whole page, so it isn't checked while it's still arriving.
+      await expect(name.filter({ visible: true }).first()).toBeVisible({
+        timeout: 15_000,
+      });
     } finally {
       await googleAnswersAgain(ev.id);
     }
