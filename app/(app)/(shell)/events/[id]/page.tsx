@@ -518,7 +518,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
 
         <aside
           aria-label="Event details"
-          className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+          className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
         >
           {event.cancelled && (
             <Flash variant="info">
