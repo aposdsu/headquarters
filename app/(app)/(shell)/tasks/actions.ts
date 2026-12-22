@@ -3,13 +3,14 @@
 import { refresh } from "next/cache";
 import type { Action } from "@/server/actions/define";
 import { sortOwnProgress } from "@/server/actions/progress";
-import { confirmUpload, deleteFile } from "@/server/actions/files";
+import { confirmUpload } from "@/server/actions/files";
 import {
   approveSubmission,
   countAudience,
   createTask,
   deleteTask,
   describeAudienceChange,
+  discardTaskUpload,
   downloadSubmissions as downloadSubmissionsAction,
   downloadWhosDone as downloadWhosDoneAction,
   markTaskDone,
@@ -86,12 +87,9 @@ export async function finishUpload(fileId: string) {
   return confirmUpload(getDb(), await getRequestActor(), { fileId });
 }
 
-/** Deletes an upload that never joined the answers. */
+/** Deletes an upload that never joined the answers sent. */
 export async function discardUpload(fileId: string) {
-  return deleteFile(getDb(), await getRequestActor(), {
-    fileId,
-    reason: "Not sent with the answers",
-  });
+  return discardTaskUpload(getDb(), await getRequestActor(), { fileId });
 }
 
 export async function describeChange(input: unknown) {

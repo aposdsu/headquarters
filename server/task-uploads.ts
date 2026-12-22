@@ -6,6 +6,7 @@ import {
   isNull,
   like,
   notInArray,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { recordAudit } from "./audit-record.ts";
@@ -179,7 +180,8 @@ export async function sweepTaskUploads(
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
     .where(
-      inArray(tasks.id, [
+      // As text, so one odd id can't fail the query for every other file.
+      inArray(sql`${tasks.id}::text`, [
         ...new Set(files.map((f) => taskIdOf(f.belongsToId))),
       ]),
     );
