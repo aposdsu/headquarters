@@ -100,11 +100,13 @@ function unquote(body: string, encoding: string): string {
   const e = encoding.toLowerCase();
   if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
   if (e === "quoted-printable") {
-    return body
+    // Each =XX is one byte of UTF-8, so a character can span several.
+    const bytes = body
       .replace(/=\r?\n/g, "")
       .replace(/=([0-9A-F]{2})/gi, (_, h) =>
         String.fromCharCode(parseInt(h, 16)),
       );
+    return Buffer.from(bytes, "latin1").toString("utf8");
   }
   return body;
 }
