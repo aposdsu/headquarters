@@ -157,6 +157,7 @@
     "terms"
   ],
   "app/(app)/(shell)/settings/account": [
+    "flash",
     "google-sign-in",
     "sign-in",
     "sign-in-email-change",
@@ -199,6 +200,7 @@
     "member-calendar-copies"
   ],
   "app/(app)/(shell)/settings/notifications": [
+    "flash",
     "notifications",
     "notifications-settings",
     "notifications-unsubscribe"
