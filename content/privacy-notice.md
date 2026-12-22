@@ -184,7 +184,8 @@ HQ may also share information if the law requires it.
 
 ## How long HQ keeps your information
 
-- Your profile and chapter record stay in HQ after you become an alum, as part of the chapter's history, until you ask for your account to be deleted.
+- Your profile stays in HQ after you become an alum, until you ask for your account to be deleted.
+- Your chapter record stays as part of the chapter's history. [When your account is deleted](#when-your-account-is-deleted) says which parts are kept after that.
 - Files uploaded for tasks, check-in photos, saved calendar busy times and recordings are deleted at the times given above.
 - Nightly backups are deleted after 30 days, so anything deleted from HQ is gone from every backup within 30 days.
 
@@ -194,9 +195,37 @@ HQ may also share information if the law requires it.
 - Turn off recordings, and email or push notifications, in your settings.
 - Disconnect Sign in with Google or your Google Calendar at any time.
 - Ask what HQ holds about you, or for a copy of it.
-- Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to or ran, the credit you earned, the positions you held, your dues, payments and store orders, what you did as an officer (such as posting announcements or approving forms), the list of removed members that officers see, and the record of changes. Notifications other members already have can still say your name until they're 12 months old. Emails and push notifications already sent can't be taken back.
+- Ask for your account to be deleted. An officer with permission deletes it. [When your account is deleted](#when-your-account-is-deleted) says what's removed and what stays.
 
 Email [contact address] for anything on this list you can't do yourself. The chapter replies within 30 days.
+
+### When your account is deleted
+
+HQ removes:
+
+- your contact and profile details, your photo and your APOonline ID
+- your password and your connections to Google
+- your answers to task forms, and the files you sent with them
+- notes officers wrote about you
+- your notifications and settings
+- your carpool details
+- your email address in HQ's records of the emails it sent
+
+You also come off the sign-up and waiting lists of upcoming events, and out of any position you hold this term or later.
+
+HQ keeps these as part of the chapter's history, with your name:
+
+- **Taking part:** past events you signed up for or went to, events you ran, the credit you earned, your account type for each term, and the positions you held in past terms. Your bigs and littles stay linked in the family tree, which shows you as "Former member".
+- **Money:** your dues, fees, payments and store orders.
+- **What you did or shared for the chapter:** files and photos you added to events, shared files, events you suggested, tasks you finished, and your work as an officer, such as posting announcements or approving forms.
+- **Records officers see:** the list of removed members, and the record of changes.
+
+Some copies last longer:
+
+- Notifications other members already have can still say your name until they're 12 months old.
+- Emails already sent stay with the people who got them, and in the chapter account that HQ sends email from.
+- Push notifications already sent can't be taken back.
+- Nightly backups are deleted after 30 days.
 
 ## Changes to this notice
 
