@@ -95,7 +95,7 @@ The chapter's calendars are public Google calendars, so anyone can see an event'
 
 If you install HQ on your phone and allow notifications, your phone gives HQ an address it can send that device notifications through. HQ uses it only for your notifications. Each notification passes through your phone maker's or browser maker's push service (Apple, Google or Mozilla), encrypted so they can't read it.
 
-Every notification shows in HQ. On your notification settings page, you choose which ones also come by push or email, including event cancellations and anything about money. Emails about your account, such as a password reset, and emails officers send to groups of members always come. One push always comes too: an announcement with an Urgent banner goes to every device where you've turned push on. You can also stop all notifications in your phone's settings. When you turn push notifications off, HQ deletes that device's address.
+Every notification shows in HQ, except the Sunday email of the week's events, which only comes by email. On your notification settings page, you choose which ones come by push or email, including event cancellations and anything about money, and you can turn the Sunday email off. Emails about your account, such as a password reset, and emails officers send to groups of members always come. So do HQ's own alerts to the people who look after it, such as an overdue backup, unless the system admin turns them off. One push always comes too: an announcement with an Urgent banner goes to every device where you've turned push on. You can also stop all notifications in your phone's settings. When you turn push notifications off, HQ deletes that device's address.
 
 ## Your Google Calendar, if you connect it
 
