@@ -771,14 +771,13 @@ test("Confirm tabbing through the column headings on Manage members on a phone k
   expect(across.nameShows, "tabbing back to Name shows Name").toBe(true);
 });
 
-test("Confirm tabbing across the progress report and who owes dues on a phone keeps the focused control wholly in sight, clear of the name column", async ({
+test("Confirm tabbing across the progress report on a phone keeps the focused control wholly in sight, clear of the name column", async ({
   context,
   page,
 }, testInfo) => {
   onlyIn("phone");
   test.slow();
   await page.setViewportSize(PHONE);
-  const main = page.getByRole("main");
 
   const scene = await progressScene();
   const viewer = await officer(`Keys${scene.t}`, "view-reports");
@@ -787,25 +786,70 @@ test("Confirm tabbing across the progress report and who owes dues on a phone ke
   await expect(rowOf(page, scene.behind)).toHaveCount(1);
   const progress = await acrossTable(page, "Member progress");
 
+  await shot(page, testInfo, "name-column-in-progress");
+  expect(progress.headings.length, "headings reached").toBeGreaterThan(2);
+  expect(progress.failures, progress.failures.join("\n")).toEqual([]);
+});
+
+/**
+ * How much of a heading button shows at the table's right edge before anything
+ * has scrolled, and how much of it is past that edge.
+ */
+const atRightEdge = (heading: Locator) =>
+  heading.evaluate((el) => {
+    const box = el.closest("table")!.parentElement!;
+    box.scrollLeft = 0;
+    const end =
+      box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+    const at = el.getBoundingClientRect();
+    return { width: at.width, showing: end - at.left, cut: at.right - end };
+  });
+
+test("Confirm tabbing across who owes dues on a phone keeps the focused control wholly in sight, clear of the name column", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  test.slow();
+  await page.setViewportSize(PHONE);
+  const main = page.getByRole("main");
+
   const mark = tag();
   const type = await makeAccountType(`Keys dues ${mark}`);
   const treasurer = await makeTreasurer(`Keys${mark}`);
   for (let i = 0; i < 3; i++)
-    await makeMember({ lastName: `Owes${i}${mark}`, typeId: type.id });
+    await makeMember({
+      firstName: "Katherine",
+      lastName: `Owes${i}${mark}`,
+      typeId: type.id,
+    });
   await arrangeDues(treasurer, type.id, "85.00");
-  await context.clearCookies();
   await signIn(context, treasurer.email);
   await page.goto("/money");
   await searchField(page).fill(mark);
   // The three members who owe, and no one else.
   await expect(main.getByRole("table").getByRole("link")).toHaveCount(3);
+
+  // The browser scrolls to a heading that barely shows, and leaves one that
+  // shows a fair part of itself where it is, cut off. Names and fonts decide
+  // where Next due falls, so the window is made as wide as leaves it that way.
+  const nextDue = main
+    .getByRole("columnheader", { name: "Next due" })
+    .getByRole("button");
+  const before = await atRightEdge(nextDue);
+  await page.setViewportSize({
+    width: PHONE.width + Math.round((32 + before.width) / 2 - before.showing),
+    height: PHONE.height,
+  });
+  await settle(page);
+  const fitted = await atRightEdge(nextDue);
+  expect(fitted.showing, "enough of Next due shows").toBeGreaterThan(32);
+  expect(fitted.cut, "Next due starts cut off").toBeGreaterThan(1);
   const owes = await acrossTable(page, "Who owes dues");
 
-  await shot(page, testInfo, "name-column-in-reports");
-  for (const table of [progress, owes])
-    expect(table.headings.length, "headings reached").toBeGreaterThan(2);
-  const failures = [...progress.failures, ...owes.failures];
-  expect(failures, failures.join("\n")).toEqual([]);
+  await shot(page, testInfo, "name-column-in-dues");
+  expect(owes.headings.length, "headings reached").toBeGreaterThan(2);
+  expect(owes.failures, owes.failures.join("\n")).toEqual([]);
 });
 
 /** `count` closed events in March 2011, a month no other test dates events in. */
