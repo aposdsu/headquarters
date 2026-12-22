@@ -196,8 +196,8 @@ export function WhoOwes({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1 md:max-w-[320px]">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative min-w-32 flex-1 md:max-w-[320px]">
           <Search
             aria-hidden
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"

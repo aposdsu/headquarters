@@ -189,7 +189,7 @@ export function ProgressTable({
         · {met} met
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-48 flex-1">
+        <label className="relative block min-w-[min(12rem,100%)] flex-1">
           <span className="sr-only">Search members</span>
           <Search
             aria-hidden
@@ -203,7 +203,7 @@ export function ProgressTable({
             className={cn(fieldClass(), "pl-9")}
           />
         </label>
-        <div className="flex gap-2 max-md:hidden">{selects}</div>
+        <div className="flex flex-wrap gap-2 max-md:hidden">{selects}</div>
         <div className="md:hidden">
           <TablePanel
             wide={false}

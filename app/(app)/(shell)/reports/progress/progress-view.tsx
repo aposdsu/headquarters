@@ -307,7 +307,7 @@ export function ProgressView({
     >
       {tabs}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-48 flex-1 md:max-w-[320px]">
+        <label className="relative block min-w-[min(12rem,100%)] flex-1 md:max-w-[320px]">
           <span className="sr-only">Search members</span>
           <Search
             aria-hidden
@@ -321,7 +321,7 @@ export function ProgressView({
             className={cn(fieldClass(), "pl-9")}
           />
         </label>
-        <div className="flex gap-2 max-md:hidden">
+        <div className="flex flex-wrap gap-2 max-md:hidden">
           <Select
             aria-label="Show"
             value={show}

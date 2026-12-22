@@ -77,7 +77,7 @@ export function AccountSide({
         {email && (
           <div className="flex justify-between gap-2 py-1">
             <dt className="text-fg-muted">Email</dt>
-            <dd className="min-w-0 truncate" title={email}>
+            <dd className="min-w-0 text-right wrap-anywhere">
               <a href={`mailto:${email}`} className="text-link">
                 {email}
               </a>

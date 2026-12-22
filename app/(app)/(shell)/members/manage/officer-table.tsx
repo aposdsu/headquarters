@@ -548,7 +548,7 @@ export function OfficerTableView({
       />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-48 flex-1">
+        <label className="relative block min-w-[min(12rem,100%)] flex-1">
           <span className="sr-only">Search members</span>
           <Search
             aria-hidden

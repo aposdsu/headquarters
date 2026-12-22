@@ -121,18 +121,16 @@ export function PageFrame({
       ) : (
         <header
           className={cn(
-            // On desktop, actions that don't fit beside the title go under it.
-            "flex min-h-12 items-center gap-2 border-b border-border-default py-2 lg:mt-1 lg:flex-wrap",
-            sub && "flex-wrap",
-            phoneActionsRow && "max-md:flex-wrap",
+            // Actions that don't fit beside the title go under it.
+            "flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default py-2 lg:mt-1",
           )}
         >
-          <div className="contents lg:flex lg:max-w-full lg:min-w-0 lg:grow lg:items-center lg:gap-2">
+          <div className="flex max-w-full min-w-0 grow items-center gap-2 max-lg:flex-wrap">
             {back}
             <h1
               id="page-title"
               tabIndex={-1}
-              className="truncate text-xl leading-7 font-semibold lg:min-w-0 lg:text-2xl lg:leading-8 lg:wrap-anywhere lg:whitespace-normal"
+              className="min-w-0 text-xl leading-7 font-semibold wrap-anywhere lg:text-2xl lg:leading-8"
             >
               {title}
             </h1>
@@ -151,7 +149,7 @@ export function PageFrame({
           {actions && (
             <div
               className={cn(
-                "ml-auto flex shrink-0 items-center gap-2 lg:ml-0 lg:max-w-full lg:flex-wrap",
+                "flex max-w-full shrink-0 flex-wrap items-center gap-2",
                 phoneActionsRow &&
                   "max-md:basis-full max-md:pb-1 max-md:[&>*]:flex-1",
               )}

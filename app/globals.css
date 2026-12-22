@@ -9,6 +9,23 @@
   }
 }
 
+/* Tablets, while the main column keeps 15rem beside a 256px side column, or
+   beside the store item's 296px photo. SideColumnRoom sets the attributes. */
+@custom-variant tablet-side {
+  @media (width >= 48rem) and (width < 64rem) {
+    :where(html:not([data-no-side-column])) & {
+      @slot;
+    }
+  }
+}
+@custom-variant tablet-photo {
+  @media (width >= 48rem) and (width < 64rem) {
+    :where(html:not([data-no-side-photo])) & {
+      @slot;
+    }
+  }
+}
+
 /* Color tokens: light here, dark below, so HQ follows the device. The shadcn
    variables, then HQ's own tokens. Only the tokens a built screen uses so far;
    add the rest as screens need them. */

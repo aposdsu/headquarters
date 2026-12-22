@@ -214,22 +214,25 @@ export function FamilyTreeScreen({
   );
 
   const toolbar = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {picker}
-      <div className="min-w-0 flex-1 lg:max-w-80">{search}</div>
-      {tablet && segmented}
-      {view === "tree" && !empty && (
-        <Button
-          ref={expandButton}
-          size={tablet ? "control" : "icon"}
-          aria-label="Expand"
-          onClick={() => setExpanded(true)}
-          className="ml-auto"
-        >
-          <Maximize aria-hidden />
-          {tablet && "Expand"}
-        </Button>
-      )}
+      {/* The family button grows only once it has a line to itself. */}
+      <div className="flex grow-9999 basis-0 items-center gap-2">
+        <div className="min-w-32 flex-1 lg:max-w-80">{search}</div>
+        {tablet && segmented}
+        {view === "tree" && !empty && (
+          <Button
+            ref={expandButton}
+            size={tablet ? "control" : "icon"}
+            aria-label="Expand"
+            onClick={() => setExpanded(true)}
+            className="ml-auto"
+          >
+            <Maximize aria-hidden />
+            {tablet && "Expand"}
+          </Button>
+        )}
+      </div>
     </div>
   );
 
@@ -370,7 +373,7 @@ export function FamilyTreeScreen({
       })),
     ];
     return (
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_var(--side-column)]">
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:gap-x-6 tablet-side:grid tablet-side:grid-cols-[minmax(0,1fr)_256px] tablet-side:gap-x-6">
         <div className="flex min-w-0 flex-col gap-3">
           <Path steps={steps} go={go} shorten={!tablet} />
           <MemberRows
@@ -574,11 +577,13 @@ function FamilyPicker({
   const button = (props: object) => (
     <Button
       aria-label={`Family: ${value}`}
-      className="max-w-[200px] px-3 lg:max-w-[280px]"
+      className="h-auto max-w-full px-3 max-lg:min-h-9 max-lg:grow max-lg:py-1 max-lg:whitespace-normal md:h-auto md:max-lg:min-h-10 lg:max-w-70"
       {...props}
     >
       <span className="font-normal text-fg-muted">Family:</span>
-      <span className="truncate font-semibold">{value}</span>
+      <span className="min-w-0 font-semibold max-lg:wrap-anywhere lg:truncate">
+        {value}
+      </span>
       <ChevronDown aria-hidden />
     </Button>
   );

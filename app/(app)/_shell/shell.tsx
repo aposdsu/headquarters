@@ -56,6 +56,7 @@ import {
 } from "./nav";
 import { ReportBugProvider, useReportBug } from "./report-bug";
 import { SearchProvider, useOpenSearch } from "./search";
+import { SideColumnRoom } from "./side-column-room";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 // The signed-in app shell: an app bar and a
@@ -86,6 +87,7 @@ export function AppShell({
               <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
               <SkipLink />
               <FocusTitleOnNavigate />
+              <SideColumnRoom />
               <AppBar />
               <Rail />
               {collapsed ? (
