@@ -10,7 +10,7 @@ import {
   runsEvent,
   type EventDetail,
 } from "./events.ts";
-import { forcedSwitches, isOn, switchState } from "./features/check.ts";
+import { forcedSwitch, isOn, switchState } from "./features/check.ts";
 import {
   checkLinkedFile,
   whyNotOpening,
@@ -104,13 +104,15 @@ export async function whoHearsOfMinutes(
       .from(members)
       .where(isNull(members.removedAt))
   ).map((m) => m.id);
-  const states = await Promise.all(
-    MINUTES_FEATURES.map((feature) => switchState(db, feature)),
+  const forEveryone = await Promise.all(
+    MINUTES_FEATURES.map(
+      async (feature) =>
+        forcedSwitch(feature) ??
+        (await switchState(db, feature)) === "everyone",
+    ),
   );
-  const everyoneHasIt =
-    forcedSwitches() ?? states.every((state) => state === "everyone");
   if (
-    everyoneHasIt &&
+    forEveryone.every(Boolean) &&
     event.whoCanSee === "everyone" &&
     event.calendarWhoCanSee === "everyone"
   ) {

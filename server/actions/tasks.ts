@@ -51,12 +51,15 @@ import {
   closesOn,
   getTask,
   isTaskFor,
+  listSubmissions,
   loadAudience,
   loadForm,
   listManagedTasks,
   listOwnTasks,
   taskToday,
   whosDone,
+  type Submission,
+  type Task,
   type TaskAudience,
 } from "../tasks.ts";
 import {
@@ -271,6 +274,44 @@ export const updateTask = defineAction({
       });
     if (!task) throw new NotFound("That task");
     await saveAudience(tx, task.id, input.audience);
+    // A form task is done by approval alone: earlier ticks don't count, and
+    // members approved when it was a form before are done, even if they
+    // unticked it since.
+    if (task.how === "form" && before.how !== "form") {
+      const approved = await tx
+        .select({
+          memberId: taskSubmissions.memberId,
+          decidedAt: taskSubmissions.decidedAt,
+        })
+        .from(taskSubmissions)
+        .where(
+          and(
+            eq(taskSubmissions.taskId, task.id),
+            eq(taskSubmissions.state, "approved"),
+          ),
+        );
+      await tx.delete(taskCompletions).where(
+        and(
+          eq(taskCompletions.taskId, task.id),
+          notInArray(
+            taskCompletions.memberId,
+            approved.map((a) => a.memberId),
+          ),
+        ),
+      );
+      if (approved.length) {
+        await tx
+          .insert(taskCompletions)
+          .values(
+            approved.map((a) => ({
+              taskId: task.id,
+              memberId: a.memberId,
+              doneAt: a.decidedAt ?? undefined,
+            })),
+          )
+          .onConflictDoNothing();
+      }
+    }
     // Only the members the change adds are told; the rest were told before.
     await notifyTaskAdded(
       tx,
@@ -327,8 +368,9 @@ async function forTicking(tx: Database, taskId: string, memberId: string) {
     .innerJoin(terms, eq(terms.id, tasks.termId))
     .where(and(eq(tasks.id, taskId), ne(tasks.how, "transition")));
   if (!task) throw new NotFound("That task");
-  // A dues task ticks itself off; nobody ticks or unticks it.
-  if (task.how === "dues") throw new Forbidden();
+  // A dues task ticks itself off, and a form task is done once its answers
+  // are approved; nobody ticks or unticks either.
+  if (task.how === "dues" || task.how === "form") throw new Forbidden();
   if (!(await isTaskFor(tx, task.id, memberId))) throw new Forbidden();
   if ((await taskToday(tx)) > closesOn(task.dueOn, task.endsOn)) {
     throw new Closed("That task");
@@ -405,23 +447,60 @@ const WHOS_DONE_COLUMNS = [
   "Member status",
 ] as const;
 
+const downloadInput = z.object({
+  taskId: z.uuid(),
+  filter: z
+    .object({
+      tab: z.enum(WHO_TABS).default("all"),
+      search: z.string().max(200).optional(),
+    })
+    .default({ tab: "all" }),
+});
+
 /**
- * Who's done as a CSV file: what the table shows for a tab and a search,
- * named after the task, the tab and today. Downloading also needs "Create
- * tasks", like the table, and every download is in the audit log (without
- * what the file holds).
+ * What Who's done shows for a tab and a search as a CSV file, named after the
+ * task, the tab and today, with any more columns a caller adds per member.
+ */
+async function whosDoneFile(
+  tx: Database,
+  task: Task,
+  { tab, search }: z.output<typeof downloadInput>["filter"],
+  more?: { columns: string[]; cells: (memberId: string) => string[] },
+) {
+  const [rows, { timeZone }] = await Promise.all([
+    whosDone(tx, task),
+    getChapterSettings(tx),
+  ]);
+  const slug = task.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return {
+    fileName: `${slug || "task"}-${tab}-${chapterToday(timeZone)}.csv`,
+    csv: toCsv([
+      [...WHOS_DONE_COLUMNS, ...(more?.columns ?? [])],
+      ...rows
+        .filter(
+          (r) => inTab(tab, r.state) && matchesSearch(r.member.name, search),
+        )
+        .map((r) => [
+          r.member.name,
+          STATE_WORD[r.state],
+          r.doneAt ? formatChapterTime(r.doneAt, timeZone, "yyyy-MM-dd") : "",
+          r.status ?? "",
+          ...(more?.cells(r.member.id) ?? []),
+        ]),
+    ]),
+  };
+}
+
+/**
+ * Who's done as a CSV file. Downloading also needs "Create tasks", like the
+ * table, and every download is in the audit log (without what the file holds).
  */
 export const downloadWhosDone = defineAction({
   name: "tasks.download",
-  input: z.object({
-    taskId: z.uuid(),
-    filter: z
-      .object({
-        tab: z.enum(WHO_TABS).default("all"),
-        search: z.string().max(200).optional(),
-      })
-      .default({ tab: "all" }),
-  }),
+  input: downloadInput,
   permission: "download-csvs",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
@@ -431,31 +510,7 @@ export const downloadWhosDone = defineAction({
     const task = await getTask(tx, input.taskId);
     // A hand-over has no Who's done; its own page shows who ticked it.
     if (!task || task.how === "transition") throw new NotFound("That task");
-    const { tab, search } = input.filter;
-    const [rows, { timeZone }] = await Promise.all([
-      whosDone(tx, task),
-      getChapterSettings(tx),
-    ]);
-    const slug = task.title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    return {
-      fileName: `${slug || "task"}-${tab}-${chapterToday(timeZone)}.csv`,
-      csv: toCsv([
-        WHOS_DONE_COLUMNS,
-        ...rows
-          .filter(
-            (r) => inTab(tab, r.state) && matchesSearch(r.member.name, search),
-          )
-          .map((r) => [
-            r.member.name,
-            STATE_WORD[r.state],
-            r.doneAt ? formatChapterTime(r.doneAt, timeZone, "yyyy-MM-dd") : "",
-            r.status ?? "",
-          ]),
-      ]),
-    };
+    return whosDoneFile(tx, task, input.filter);
   },
   audit: (input, r) => ({
     summary: "Downloaded who's done for a task",
@@ -490,13 +545,26 @@ export const viewOwnTasks = defineRead({
   },
 });
 
-/** The tasks the signed-in officer set in a term, for Manage requirements. */
+/**
+ * A term's tasks for Manage requirements: the ones the signed-in officer set,
+ * and for someone who approves form answers, every task done by a form.
+ */
 export const viewManagedTasks = defineRead({
   input: z.object({ termId: z.uuid() }),
-  permission: "create-tasks",
+  permission: "any-member",
   feature: FEATURE,
-  run: async ({ db, actor, input }) =>
-    listManagedTasks(db, actor.memberId, input.termId),
+  run: async ({ db, actor, input }) => {
+    const access = await loadAccess(db, actor.memberId);
+    const sets = can(access, "create-tasks");
+    const forms =
+      can(access, "approve-form-answers") &&
+      (await isOn(db, "form-builder", access));
+    if (!sets && !forms) throw new Forbidden();
+    return listManagedTasks(db, input.termId, {
+      setBy: sets ? actor.memberId : null,
+      forms,
+    });
+  },
 });
 
 /**
@@ -907,14 +975,16 @@ export const submitForm = defineAction({
         category: "tasks",
         kind: "form-to-approve",
         icon: "clipboard-list",
-        // Placeholder copy, not yet worded by the designer.
         text: [
           { text: sender?.name ?? "A member", bold: true },
-          { text: " sent answers to " },
+          { text: " sent " },
           { text: task.title, bold: true },
-          { text: "." },
+          { text: " for your approval." },
         ],
-        href: `/tasks/${task.id}/members`,
+        href: `/tasks/${task.id}/members/${actor.memberId}`,
+        email: {
+          subject: `${task.title} from ${sender?.name ?? "a member"} is waiting for you`,
+        },
       });
     }
     return { id: task.id, title: task.title };
@@ -924,5 +994,243 @@ export const submitForm = defineAction({
     recordType: "task",
     recordId: task.id,
     recordName: task.title,
+  }),
+});
+
+// Reviewing: anyone with "Approve form answers" approves what a member sent or
+// sends it back with a note, whoever the task's named approver is.
+
+const submissionInput = z.object({ taskId: z.uuid(), memberId: z.uuid() });
+
+const decisionInput = submissionInput.extend({
+  // When the answers on the reviewer's screen were sent.
+  submittedAt: z.iso.datetime().optional(),
+});
+
+/** One submission, locked so two people deciding at once take turns. */
+async function lockSubmission(
+  tx: Database,
+  { taskId, memberId }: z.output<typeof submissionInput>,
+) {
+  const [found] = await tx
+    .select({
+      taskId: tasks.id,
+      memberId: taskSubmissions.memberId,
+      title: tasks.title,
+      termEndsOn: terms.endsOn,
+      state: taskSubmissions.state,
+      submittedAt: taskSubmissions.submittedAt,
+    })
+    .from(taskSubmissions)
+    .innerJoin(tasks, eq(tasks.id, taskSubmissions.taskId))
+    .innerJoin(terms, eq(terms.id, tasks.termId))
+    .where(
+      and(
+        eq(taskSubmissions.taskId, taskId),
+        eq(taskSubmissions.memberId, memberId),
+      ),
+    )
+    .for("update", { of: taskSubmissions });
+  if (!found) throw new NotFound("Those answers");
+  const names = await loadMemberNames(tx, [memberId]);
+  return { ...found, memberName: names.get(memberId)?.name ?? "a member" };
+}
+
+/**
+ * Records a decision on answers still waiting for one. Answers sent again
+ * since the reviewer opened them are refused, so nobody decides on answers
+ * they haven't seen.
+ */
+async function decide(
+  tx: Database,
+  actorId: string,
+  input: z.output<typeof decisionInput>,
+  decision: { state: "approved" | "sent-back"; note: string | null },
+) {
+  const found = await lockSubmission(tx, input);
+  const seen = input.submittedAt && new Date(input.submittedAt).getTime();
+  if (
+    found.state !== "submitted" ||
+    (seen && seen !== found.submittedAt.getTime())
+  ) {
+    throw new Closed("Those answers");
+  }
+  const at = now();
+  await tx
+    .update(taskSubmissions)
+    .set({ ...decision, decidedByMemberId: actorId, decidedAt: at })
+    .where(
+      and(
+        eq(taskSubmissions.taskId, found.taskId),
+        eq(taskSubmissions.memberId, found.memberId),
+      ),
+    );
+  return { ...found, decidedAt: at };
+}
+
+export const approveSubmission = defineAction({
+  name: "tasks.approve-submission",
+  input: decisionInput,
+  permission: "approve-form-answers",
+  feature: "form-builder",
+  run: async ({ tx, actor, input }) => {
+    const sent = await decide(tx, actor.memberId, input, {
+      state: "approved",
+      note: null,
+    });
+    await tx
+      .insert(taskCompletions)
+      .values({ taskId: sent.taskId, memberId: sent.memberId })
+      .onConflictDoNothing();
+    if (sent.memberId !== actor.memberId) {
+      await sendNotification(tx, {
+        key: `form-approved:${sent.taskId}:${sent.memberId}:${sent.decidedAt.getTime()}`,
+        memberId: sent.memberId,
+        category: "tasks",
+        kind: "form-approved",
+        icon: "circle-check",
+        text: [
+          { text: "Your " },
+          { text: sent.title, bold: true },
+          { text: " was approved." },
+        ],
+        href: `/tasks/${sent.taskId}`,
+        email: { subject: `${sent.title} approved` },
+      });
+    }
+    return sent;
+  },
+  audit: (_input, sent) => ({
+    summary: "Approved answers to a form",
+    recordType: "task",
+    recordId: sent.taskId,
+    recordName: `${sent.title} for ${sent.memberName}`,
+  }),
+});
+
+export const sendBackSubmission = defineAction({
+  name: "tasks.send-back-submission",
+  input: decisionInput.extend({
+    note: z
+      .string()
+      .trim()
+      // Placeholder copy, not yet worded by the designer.
+      .min(1, "Say what needs to change.")
+      .max(500, TOO_LONG),
+  }),
+  permission: "approve-form-answers",
+  feature: "form-builder",
+  run: async ({ tx, actor, input }) => {
+    const sent = await decide(tx, actor.memberId, input, {
+      state: "sent-back",
+      note: input.note,
+    });
+    if (sent.memberId !== actor.memberId) {
+      const names = await loadMemberNames(tx, [actor.memberId]);
+      await sendNotification(tx, {
+        key: `form-sent-back:${sent.taskId}:${sent.memberId}:${sent.decidedAt.getTime()}`,
+        memberId: sent.memberId,
+        category: "tasks",
+        kind: "form-sent-back",
+        icon: "circle-alert",
+        text: [
+          { text: names.get(actor.memberId)?.name ?? "An officer", bold: true },
+          { text: " sent back your " },
+          { text: sent.title, bold: true },
+          { text: `: "${input.note}"` },
+        ],
+        href: `/tasks/${sent.taskId}`,
+        email: { subject: `${sent.title} sent back` },
+      });
+    }
+    return sent;
+  },
+  audit: (_input, sent) => ({
+    summary: "Sent back answers to a form",
+    recordType: "task",
+    recordId: sent.taskId,
+    recordName: `${sent.title} for ${sent.memberName}`,
+  }),
+});
+
+/** Takes an approval back, until the term ends: the task is no longer done. */
+export const reopenSubmission = defineAction({
+  name: "tasks.reopen-submission",
+  input: submissionInput,
+  permission: "approve-form-answers",
+  feature: "form-builder",
+  run: async ({ tx, input }) => {
+    const sent = await lockSubmission(tx, input);
+    if (sent.state !== "approved" || (await taskToday(tx)) > sent.termEndsOn) {
+      throw new Closed("Those answers");
+    }
+    await tx
+      .update(taskSubmissions)
+      .set({ state: "submitted", decidedByMemberId: null, decidedAt: null })
+      .where(
+        and(
+          eq(taskSubmissions.taskId, sent.taskId),
+          eq(taskSubmissions.memberId, sent.memberId),
+        ),
+      );
+    await tx
+      .delete(taskCompletions)
+      .where(
+        and(
+          eq(taskCompletions.taskId, sent.taskId),
+          eq(taskCompletions.memberId, sent.memberId),
+        ),
+      );
+    return sent;
+  },
+  audit: (_input, sent) => ({
+    summary: "Reopened approved answers to a form",
+    recordType: "task",
+    recordId: sent.taskId,
+    recordName: `${sent.title} for ${sent.memberName}`,
+  }),
+});
+
+/**
+ * Who's done for a form task as a CSV file, with a column of answers per
+ * question. The task's named approver needs no "Download CSVs" for it.
+ */
+export const downloadSubmissions = defineAction({
+  name: "tasks.download-submissions",
+  input: downloadInput,
+  // Depends on the task's approver; checked in `run`.
+  permission: "any-member",
+  feature: "form-builder",
+  run: async ({ tx, actor, input }) => {
+    const access = await loadAccess(tx, actor.memberId);
+    if (!can(access, "approve-form-answers")) throw new Forbidden();
+    const task = await getTask(tx, input.taskId);
+    if (task?.how !== "form") throw new NotFound("That form");
+    if (
+      !can(access, "download-csvs") &&
+      task.approverMemberId !== actor.memberId
+    ) {
+      throw new Forbidden();
+    }
+    const [{ questions }, submissions] = await Promise.all([
+      loadForm(tx, task.id),
+      listSubmissions(tx, access, task.id),
+    ]);
+    const sent = new Map<string, Submission>(
+      submissions?.map((s) => [s.memberId, s]),
+    );
+    return whosDoneFile(tx, task, input.filter, {
+      columns: questions.map((q) => q.label),
+      cells: (memberId) =>
+        questions.map((q) =>
+          [sent.get(memberId)?.answers[q.id] ?? []].flat().join(", "),
+        ),
+    });
+  },
+  audit: (input, r) => ({
+    summary: "Downloaded the answers to a form",
+    recordType: "task",
+    recordId: input.taskId,
+    recordName: r.fileName,
   }),
 });

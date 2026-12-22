@@ -157,7 +157,7 @@
       "name": "form-builder",
       "label": "Form builder",
       "covers": "Tasks done by a form: building its questions, members filling it in, and sending answers",
-      "paths": ["/tasks/*/form", "/tasks/*/answer"]
+      "paths": ["/tasks/*/form", "/tasks/*/answer", "/tasks/*/members/*"]
     },
     {
       "name": "events",
@@ -379,10 +379,10 @@
           "href": "/requirements",
           "icon": "clipboard-list",
           "anyOf": ["set-requirements", "add-credit-by-hand"],
-          "orWith": {
-            "anyOf": ["create-tasks"],
-            "feature": "tasks"
-          },
+          "orWith": [
+            { "anyOf": ["create-tasks"], "feature": "tasks" },
+            { "anyOf": ["approve-form-answers"], "feature": "form-builder" }
+          ],
           "feature": "requirements"
         },
         {

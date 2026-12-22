@@ -13,7 +13,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import type { Access } from "../permissions/check.ts";
-import { FEATURES, type Feature } from "./list.ts";
+import { FEATURES, isFeature, type Feature } from "./list.ts";
 
 type State = "off" | "some" | "everyone";
 
@@ -76,11 +76,14 @@ export function defaultState(): State {
   return process.env.VERCEL_ENV === "production" ? "off" : "everyone";
 }
 
+const ON_EXCEPT = "on except";
+
 /**
- * The test-only override, APP_SWITCHES: true when every switch is on, false
- * when every one is off, null when unset. Never in production (startup.ts).
+ * The test-only override, APP_SWITCHES: "on", "off", or "on except a,b" for
+ * every switch on but the ones named. Null when unset. Never in production
+ * (startup.ts).
  */
-export function forcedSwitches(): boolean | null {
+function forced(): { on: boolean; except: ReadonlySet<string> } | null {
   const setting = process.env.APP_SWITCHES;
   if (!setting) return null;
   if (process.env.VERCEL_ENV === "production") {
@@ -88,10 +91,45 @@ export function forcedSwitches(): boolean | null {
       "APP_SWITCHES is test-only and can't be used in production.",
     );
   }
-  if (setting !== "on" && setting !== "off") {
-    throw new Error(`APP_SWITCHES must be "on" or "off", not "${setting}".`);
+  if (setting === "on" || setting === "off") {
+    return { on: setting === "on", except: new Set() };
   }
-  return setting === "on";
+  if (setting !== ON_EXCEPT && !setting.startsWith(`${ON_EXCEPT} `)) {
+    throw new Error(
+      `APP_SWITCHES must be "on", "off" or "${ON_EXCEPT} <switch>,<switch>", not "${setting}".`,
+    );
+  }
+  const names = setting
+    .slice(ON_EXCEPT.length)
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (names.length === 0) {
+    throw new Error(
+      `APP_SWITCHES says "${ON_EXCEPT}" but names no switch. Name at least one, or use "on".`,
+    );
+  }
+  const unknown = names.filter((name) => !isFeature(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `APP_SWITCHES names switches that don't exist: ${unknown.join(", ")}.`,
+    );
+  }
+  return { on: true, except: new Set(names) };
+}
+
+/** Whether the test-only override turns this feature on or off, or null when unset. */
+export function forcedSwitch(feature: Feature): boolean | null {
+  const override = forced();
+  return override && override.on && !override.except.has(feature);
+}
+
+/**
+ * Whether the test-only override is set, and turns switches on or off. It
+ * leaves out the switches "on except" names, so ask forcedSwitch about a feature.
+ */
+export function forcedSwitches(): boolean | null {
+  return forced()?.on ?? null;
 }
 
 /** A feature's state from the (cached) switch list, or its default with no row. */
@@ -112,7 +150,7 @@ export async function isOn(
   feature: Feature,
   access: Access | null,
 ): Promise<boolean> {
-  const force = forcedSwitches();
+  const force = forcedSwitch(feature);
   if (force !== null) return force;
   const s = (await loadSwitches(db)).get(feature);
   const state = s?.state ?? defaultState();
@@ -135,7 +173,7 @@ export async function isOnForAnyone(
   db: Database,
   feature: Feature,
 ): Promise<boolean> {
-  return forcedSwitches() ?? (await switchState(db, feature)) !== "off";
+  return forcedSwitch(feature) ?? (await switchState(db, feature)) !== "off";
 }
 
 /**

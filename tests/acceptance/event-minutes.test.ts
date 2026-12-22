@@ -1120,6 +1120,27 @@ describe("The minutes feature switch", () => {
   });
 });
 
+describe("Minutes with switches forced on except the named ones", () => {
+  it("Confirm nobody hears of the minutes of an event everyone can see while minutes or events is left out, and everyone does while every switch is on", async () => {
+    const w = await world();
+    const eventId = await w.meeting();
+    const { getEvent } = await load("server/events.ts");
+    const { whoHearsOfMinutes } = await load("server/event-minutes.ts");
+    const event = await getEvent(w.db, eventId);
+    const everyone = ((await w.db.select().from(w.s.members)) as any[])
+      .map((m) => m.id as string)
+      .sort();
+    expect(everyone).toContain(w.plain.id);
+
+    for (const left of ["minutes", "events"]) {
+      process.env.APP_SWITCHES = `on except ${left}`;
+      expect(await whoHearsOfMinutes(w.db, event), left).toEqual([]);
+    }
+    process.env.APP_SWITCHES = "on";
+    expect((await whoHearsOfMinutes(w.db, event)).sort()).toEqual(everyone);
+  });
+});
+
 // ---- the events switch ------------------------------------------------------
 
 /** Turns the events switch to "some", on for these members only. */
