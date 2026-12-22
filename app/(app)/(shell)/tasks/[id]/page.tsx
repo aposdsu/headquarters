@@ -7,6 +7,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { listMoneyTerms } from "@/server/dues";
 import { isOn } from "@/server/features/check";
@@ -125,6 +126,12 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   const open =
     byForm && forMe && formOn && !closed && own?.state !== "approved";
   const answerLink = `/tasks/${task.id}/answer`;
+  // Answers sent earlier can still be approved after the task closes, which
+  // isn't what stopped a member sending changes.
+  const approvedFirst =
+    own?.state === "approved" &&
+    own.decidedAt !== null &&
+    formatChapterTime(own.decidedAt, timeZone, "yyyy-MM-dd") <= task.closesOn;
   // What this member typed on this device and can't send any more.
   const typed = {
     taskId: task.id,
@@ -271,7 +278,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         }
         main={
           <>
-            {own?.state === "approved" ? (
+            {approvedFirst ? (
               <ApprovedFirst {...typed} />
             ) : (
               form &&

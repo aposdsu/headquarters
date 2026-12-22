@@ -159,6 +159,8 @@ function Form({
     left.current = () => {
       setStillHere(keptAt());
       setSending(false);
+      // Leaving stops an upload.
+      setUploading([]);
     };
   });
   useLayoutEffect(() => () => left.current(), []);
@@ -287,11 +289,11 @@ function Form({
       // The task closed, or the answers were approved, while this was open. The
       // task's page says which, and still has what was typed.
       if (result.error === "closed") {
+        // What's kept has anything typed since "Send answers", too.
+        const kept = readUnsent(key, sentAt) ?? { values, at, sentAt };
         writeUnsent(key, {
-          values,
-          at,
-          sentAt,
-          refused: differs(questions, values, initial),
+          ...kept,
+          refused: differs(questions, kept.values, initial),
         });
         router.push(`/tasks/${taskId}`);
         return;
@@ -325,13 +327,17 @@ function Form({
         {shown.map((q) => {
           const value = values[q.id];
           const before = initial[q.id];
+          const file = isFileAnswer(value) ? value : null;
+          const sent = isFileAnswer(before) ? before : null;
           return q.kind === "file" ? (
             <FileQuestion
               key={q.id}
               q={q}
               taskId={taskId}
-              value={isFileAnswer(value) ? value : null}
-              sent={isFileAnswer(before) ? before.fileId : null}
+              // HQ says whether a file already sent is still there; what's kept
+              // on this device can be older than that.
+              value={file && file.fileId === sent?.fileId ? sent : file}
+              sent={sent?.fileId ?? null}
               settings={uploadSettings}
               error={errors[q.id]}
               onChange={(file) => set(q.id, file ?? "")}

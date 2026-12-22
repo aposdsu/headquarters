@@ -8,6 +8,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import {
+  isEmptyAnswer,
   isFileAnswer,
   type Answers,
   type FormQuestion,
@@ -43,7 +44,10 @@ export function ClosedFirst({
 }) {
   const unsent = useUnsent(unsentKey(memberId, taskId), sentAt);
   if (!unsent || !differs(questions, unsent.values, sent)) return null;
-  const { values } = unsent;
+  // The form holds an empty answer to every question, asked or not.
+  const values = Object.fromEntries(
+    Object.entries(unsent.values).filter(([, a]) => !isEmptyAnswer(a)),
+  );
   const listed = listedQuestions(sections, questions, values);
 
   async function copy() {

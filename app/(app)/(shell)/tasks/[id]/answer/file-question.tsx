@@ -81,8 +81,10 @@ export function FileQuestion({
 
   useEffect(
     () => () => {
-      current.current?.abort?.();
+      if (!current.current) return;
+      current.current.abort?.();
       current.current = null;
+      setRow(null);
     },
     [],
   );

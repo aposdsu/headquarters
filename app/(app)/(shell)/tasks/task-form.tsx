@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   MemberPicker,
@@ -94,6 +94,14 @@ export function TaskForm({
     ticks: number;
   } | null>(null);
   const [asking, setAsking] = useState<"audience" | "ticks" | null>(null);
+  // The second question's button takes the first one's place, so it rests for a
+  // moment: a double tap never answers a question nobody has read.
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => setResting(false), 500);
+    return () => clearTimeout(timer);
+  }, [resting]);
   // The form's idempotency key, so a double submit makes one task.
   const [key] = useState(() => crypto.randomUUID());
 
@@ -211,11 +219,16 @@ export function TaskForm({
         // A task done by a form goes on to build it; any other to the task,
         // where officers reach Who's done and Edit task.
         const id = task?.id ?? key;
-        router.push(
-          values.how === "form" && initial.how !== "form"
-            ? `/tasks/${id}/form`
-            : `/tasks/${id}`,
-        );
+        // The page is kept for when the officer comes back, ready to save again.
+        startTransition(() => {
+          setSaving(false);
+          setAsking(null);
+          router.push(
+            values.how === "form" && initial.how !== "form"
+              ? `/tasks/${id}/form`
+              : `/tasks/${id}`,
+          );
+        });
         return;
       }
       if (result.error === "invalid-input") {
@@ -392,9 +405,11 @@ export function TaskForm({
                 <Button
                   variant="primary"
                   busy={saving}
-                  onClick={() =>
-                    change.ticks ? setAsking("ticks") : void save()
-                  }
+                  onClick={() => {
+                    if (!change.ticks) return void save();
+                    setAsking("ticks");
+                    setResting(true);
+                  }}
                 >
                   Save changes
                 </Button>
@@ -450,6 +465,7 @@ export function TaskForm({
                 <Button
                   variant="danger"
                   busy={saving}
+                  disabled={resting}
                   onClick={() => void save()}
                 >
                   Make it a form

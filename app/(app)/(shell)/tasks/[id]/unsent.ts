@@ -31,7 +31,8 @@ const CHANGED = "unsent-answers";
 export const unsentKey = (memberId: string, taskId: string) =>
   draftKey("task-form-draft", memberId, taskId);
 
-function parse(raw: string | null, sentAt: number | null): Unsent | null {
+/** What was kept, for the answers sent at `sentAt` or, left out, for any. */
+function parse(raw: string | null, sentAt?: number | null): Unsent | null {
   try {
     const d = JSON.parse(raw ?? "null");
     // Answers sent since, from another device say, replace what's kept.
@@ -39,7 +40,7 @@ function parse(raw: string | null, sentAt: number | null): Unsent | null {
       typeof d.values === "object" &&
       d.values &&
       typeof d.savedAt === "number" &&
-      d.sentAt === sentAt
+      (sentAt === undefined || d.sentAt === sentAt)
       ? d
       : null;
   } catch {
@@ -94,7 +95,12 @@ export function useUnsent(key: string, sentAt: number | null): Unsent | null {
     () => stored(key),
     () => null,
   );
-  return parse(raw, sentAt);
+  const own = parse(raw, sentAt);
+  if (own || !raw) return own;
+  // Refused after answers were sent from another device: these are still words
+  // the member tried to send and couldn't.
+  const other = parse(raw);
+  return other?.refused ? other : null;
 }
 
 const plain = (answer: Answer | undefined) =>

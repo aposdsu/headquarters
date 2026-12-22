@@ -774,11 +774,12 @@ const formInput = z.object({
 });
 
 /** The task whose form this is, refusing one that isn't done by a form. */
-async function formTask(db: Database, id: string) {
-  const [task] = await db
+async function formTask(db: Database, id: string, lock = false) {
+  const found = db
     .select({ id: tasks.id, title: tasks.title, how: tasks.how })
     .from(tasks)
     .where(eq(tasks.id, id));
+  const [task] = await (lock ? found.for("no key update") : found);
   if (task?.how !== "form") throw new NotFound("That form");
   return task;
 }
@@ -855,7 +856,9 @@ export const saveForm = defineAction({
   permission: "create-tasks",
   feature: "form-builder",
   run: async ({ tx, actor, input }) => {
-    const task = await formTask(tx, input.taskId);
+    // Waits for answers being sent, and makes new ones wait, so none is stored
+    // against the form as it was.
+    const task = await formTask(tx, input.taskId, true);
 
     checkSectionsNamed(input);
 
@@ -890,8 +893,8 @@ export const saveForm = defineAction({
       .from(taskQuestions)
       .where(eq(taskQuestions.taskId, task.id));
     // Answers go with a question that's removed or reshaped, and so do the files
-    // that answered it. Locked, so answers sent meanwhile aren't written over
-    // with older ones.
+    // that answered it. Locked, so an approval meanwhile doesn't delete the same
+    // files.
     const losing = new Set(
       questionsLosingAnswers(saved, input.questions).map((q) => q.id),
     );
@@ -910,8 +913,7 @@ export const saveForm = defineAction({
         )
       : [];
     if (submissions.length && !input.removesAnswers) {
-      // The editor asks before it saves, so members see this only from an old
-      // page. Placeholder copy, not yet worded by the designer.
+      // The editor asks when it's refused this way, so nobody reads the message.
       throw new InvalidInput(
         "removesAnswers",
         "Members have answered a question this removes or changes.",
@@ -1007,6 +1009,7 @@ export const saveForm = defineAction({
 
 /** The form task a member is filling in, refusing one it isn't for or that has closed. */
 async function forAnswering(tx: Database, taskId: string, memberId: string) {
+  // Shared, so members send at once while a change to the form waits its turn.
   const [task] = await tx
     .select({
       id: tasks.id,
@@ -1018,7 +1021,8 @@ async function forAnswering(tx: Database, taskId: string, memberId: string) {
     })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
-    .where(eq(tasks.id, taskId));
+    .where(eq(tasks.id, taskId))
+    .for("share", { of: tasks });
   if (task?.how !== "form") throw new NotFound("That form");
   if (!(await isTaskFor(tx, task.id, memberId))) throw new Forbidden();
   if ((await taskToday(tx)) > closesOn(task.dueOn, task.endsOn)) {
