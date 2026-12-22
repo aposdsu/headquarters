@@ -820,3 +820,112 @@ test("Confirm a profile has a Positions box for a position held only next term, 
   await shot(page, testInfo, "no-positions-box");
   await made.remove();
 });
+
+test("Confirm removing a holder says what they lose this term, or that nothing changes this term for next term's, and cancelling keeps them", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const [now, next] = [
+    await makeMember({ lastName: `Hn${t}` }),
+    await makeMember({ lastName: `Hx${t}` }),
+  ];
+  const position = `Steward ${t}`;
+  const url = await groupWith(page, `Holders ${t}`, [position]);
+  const id = await positionId(position);
+  await getDb().$client.query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3), ($1, $4, $5)",
+    [id, now.id, THIS_TERM, next.id, seedTerms.spring2027.id],
+  );
+  await openPosition(page, url, position);
+
+  const asks = async (lastName: string, description: string) => {
+    const name = `Pat ${lastName}`;
+    await click(page.getByRole("button", { name: `Remove ${name}` }));
+    const confirm = dialog(page);
+    await expect(
+      confirm.getByText(`Remove ${name} from ${position}?`),
+    ).toBeVisible();
+    await expect(confirm.getByText(description)).toBeVisible();
+    await shot(page, testInfo, `remove-holder-${lastName.slice(0, 2)}`);
+    await click(confirm.getByRole("button", { name: "Cancel" }));
+    await expect(confirm).toBeHidden();
+  };
+  await asks(
+    now.lastName,
+    `They lose what ${position} gives them now, and their profile no longer shows they held it in Fall 2026.`,
+  );
+  await asks(
+    next.lastName,
+    `They won't hold ${position} in Spring 2027. Nothing changes this term.`,
+  );
+  const { rows } = await getDb().$client.query(
+    "select member_id from position_holders where position_id = $1",
+    [id],
+  );
+  expect(rows).toHaveLength(2);
+  await deleteGroup(page, url);
+});
+
+test("Confirm Assign positions asks before an unsaved choice is left behind by changing the term or cancelling, and changes term at once with nothing changed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const person = await makeMember({ lastName: `Uu${t}` });
+  const position = `Scribe ${t}`;
+  const url = await groupWith(page, `Unsaved ${t}`, [position]);
+  const id = await positionId(position);
+
+  await page.goto("/groups/assign");
+  const term = page.getByRole("combobox", { name: "Term", exact: true });
+  const chooseTerm = async (name: string) => {
+    await click(term);
+    await click(page.getByRole("option", { name, exact: true }));
+  };
+  const chosen = main(page).getByRole("button", {
+    name: `Remove Pat ${person.lastName}`,
+  });
+  const leave = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: "Leave without saving?" });
+  const keepEditing = async () => {
+    await expect(leave).toContainText("Your changes won't be saved.");
+    await expect(leave.getByRole("button", { name: "Leave" })).toBeVisible();
+    await click(leave.getByRole("button", { name: "Keep editing" }));
+    await expect(leave).toBeHidden();
+    await expect(term).toContainText("Fall 2026");
+    await expect(chosen).toBeVisible();
+  };
+
+  // Nothing changed: the other term opens straight away.
+  await chooseTerm("Spring 2027");
+  await expect(page).toHaveURL(new RegExp(`term=${seedTerms.spring2027.id}`));
+  await expect(leave).toHaveCount(0);
+  await chooseTerm("Fall 2026");
+  await expect(page).toHaveURL(new RegExp(`term=${THIS_TERM}`));
+
+  await pick(page, position, person.lastName);
+  await chooseTerm("Spring 2027");
+  await shot(page, testInfo, "leave-without-saving");
+  await keepEditing();
+  await expect(page).toHaveURL(new RegExp(`term=${THIS_TERM}`));
+
+  await click(page.getByRole("button", { name: "Cancel", exact: true }));
+  await keepEditing();
+
+  await chooseTerm("Spring 2027");
+  await click(leave.getByRole("button", { name: "Leave" }));
+  await expect(page).toHaveURL(new RegExp(`term=${seedTerms.spring2027.id}`));
+  await expect(term).toContainText("Spring 2027");
+  await expect(chosen).toHaveCount(0);
+  const { rows } = await getDb().$client.query(
+    "select 1 from position_holders where position_id = $1",
+    [id],
+  );
+  expect(rows).toEqual([]);
+  await deleteGroup(page, url);
+});

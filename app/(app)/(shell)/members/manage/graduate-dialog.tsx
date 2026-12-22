@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -37,6 +38,7 @@ export function GraduateDialog({
 }) {
   const [termId, setTermId] = useState(graduation.terms[0]!.id);
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const rows = graduationRows(members, graduation, termId);
   const changing = rows.filter((r) => r.changes);
   const { target } = graduation;
@@ -47,11 +49,18 @@ export function GraduateDialog({
   async function save() {
     if (saving) return;
     setSaving(true);
+    setRefused(null);
     try {
       const result = await within15s(
         graduate({ memberIds: changing.map((r) => r.id), termId }),
       );
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) {
+        const why = refusalOf(result);
+        if (!why) throw new Error(result.error);
+        setRefused(why);
+        setSaving(false);
+        return;
+      }
       toast.success(`Graduated ${count(result.data.graduated.length)}.`);
       onDone();
     } catch {
@@ -142,6 +151,7 @@ export function GraduateDialog({
               ))}
             </ul>
           </section>
+          <RefusalFlash>{refused}</RefusalFlash>
         </div>
       </DialogContent>
     </Dialog>
