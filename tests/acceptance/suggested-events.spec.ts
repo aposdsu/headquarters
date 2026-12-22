@@ -62,28 +62,33 @@ async function requirement(t: string) {
   return { id: r.data.id as string, name: `Suggested ${t}` };
 }
 
-/** A suggestion made through the action, three days from now. */
+/**
+ * The chapter's date three days from now. Events made to be listed go at set
+ * daytime hours on it: one timed from the present moment crosses midnight when
+ * the suite runs late in the evening, and List then draws it on both days.
+ * Read once, so an event and the month opened for it always agree.
+ */
+let ahead: Promise<string> | undefined;
+const dayAhead = () =>
+  (ahead ??= getChapterSettings(getDb()).then(({ timeZone }) =>
+    formatChapterTime(new Date(Date.now() + 3 * DAY), timeZone, "yyyy-MM-dd"),
+  ));
+
+/** A suggestion made through the action, noon to 2 PM three days from now. */
 async function suggestion(
   memberId: string,
   title: string,
   t: string,
   repeat?: { every: number; unit: "week"; ends: { after: number } },
 ) {
-  const db = getDb();
-  const { timeZone } = await getChapterSettings(db);
-  const wall = (ms: number) =>
-    formatChapterTime(
-      new Date(Date.now() + ms),
-      timeZone,
-      "yyyy-MM-dd'T'HH:mm",
-    );
+  const day = await dayAhead();
   const made = await createEvent(
-    db,
+    getDb(),
     { memberId },
     {
       title,
-      starts: wall(3 * DAY),
-      ends: wall(3 * DAY + 60 * 60_000),
+      starts: `${day}T12:00`,
+      ends: `${day}T14:00`,
       repeat,
       attendCredit: [
         { requirementId: (await requirement(t)).id, credit: "1h" },
@@ -107,16 +112,8 @@ const passed = (id: string, daysAgo = 3) =>
     })
     .where(eq(events.id, id));
 
-/** Events' List on the month of the suggestions made here, three days from now. */
-async function listUrl() {
-  const { timeZone } = await getChapterSettings(getDb());
-  const day = formatChapterTime(
-    new Date(Date.now() + 3 * DAY),
-    timeZone,
-    "yyyy-MM-dd",
-  );
-  return `/events?view=list&date=${day}`;
-}
+/** Events' List on the month of the suggestions made here. */
+const listUrl = async () => `/events?view=list&date=${await dayAhead()}`;
 
 const stateOf = async (id: string) =>
   (
@@ -528,15 +525,9 @@ test("Confirm on a phone-width screen a long place in the events list wraps unde
   const { member } = await people(t);
   const title = `Food bank ${t}`;
   const place = `The community food bank warehouse behind the north parking structure, 3000 North Mission Bay Drive, San Diego ${t}`;
-  const db = getDb();
-  const { timeZone } = await getChapterSettings(db);
-  const day = formatChapterTime(
-    new Date(Date.now() + 3 * DAY),
-    timeZone,
-    "yyyy-MM-dd",
-  );
+  const day = await dayAhead();
   const made = await createEvent(
-    db,
+    getDb(),
     { memberId: await execMemberId() },
     {
       title,
