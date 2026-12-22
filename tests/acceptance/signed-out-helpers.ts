@@ -24,6 +24,9 @@ export const SIGNED_OUT_TEXT =
 export const DOWNLOAD_REFUSED_TEXT =
   "Your session ended, so the file didn't download. Sign in again and HQ brings you back here to download it.";
 
+export const COPY_REFUSED_TEXT =
+  "Your session ended, so nothing was copied. Sign in again and HQ brings you back here to try again.";
+
 export const tag = () => randomUUID().replace(/-/g, "").slice(0, 8);
 
 /** Sign-in attempts are limited per client address, so each test has its own. */

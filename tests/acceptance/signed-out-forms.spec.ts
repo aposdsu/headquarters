@@ -9,6 +9,7 @@ import { execMemberId } from "./events-helpers";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   COOKIE_GONE,
+  COPY_REFUSED_TEXT,
   DOWNLOAD_REFUSED_TEXT,
   ENDED_ON_SERVER,
   ENDINGS,
@@ -36,7 +37,7 @@ import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 // A file a button makes that is refused for the same reason opens the same
 // window in other words, since nothing typed is waiting to be saved. Checked on
 // Who owes what (the shared Download CSV button) and on the ledger, which has a
-// button of its own.
+// button of its own. A refused copy button has words of its own too.
 //
 // Each test makes its own member, so parallel tests share nothing.
 needsDatabase();
@@ -546,7 +547,7 @@ test("Confirm a refused ledger download says the file didn't download, and gives
   expect(downloads).toHaveLength(0);
 });
 
-test("Confirm after a refused download and Not now, a refused Copy emails says nothing was saved", async ({
+test("Confirm after a refused download and Not now, a refused Copy emails says nothing was copied", async ({
   context,
   page,
 }) => {
@@ -564,5 +565,5 @@ test("Confirm after a refused download and Not now, a refused Copy emails says n
   await expect(dialog).toBeHidden();
 
   await click(copy);
-  await expectSignedOut(page);
+  await expectSignedOut(page, COPY_REFUSED_TEXT);
 });
