@@ -88,7 +88,7 @@ erDiagram
 
 **`system_grants`**: what the system admin gives an admin beyond the admin role (seeing System, changing feature switches). Primary key (`member_id`, `permission`). Not on the Permissions page.
 
-**`invitations`**: one invitation per invited member, made with the member record. Key: `member_id` (unique), `token_hash` (SHA-256, never the token), `sent_at`, `expires_at`, `accepted_at`, `invited_by_member_id`. Sending again replaces the link. Owner: `server/actions/invitations.ts`.
+**`invitations`**: one invitation per invited member, made with the member record. Key: `member_id` (unique), `token_hash` (SHA-256, never the token), `sent_at`, `expires_at`, `accepted_at`, `invited_by_member_id`. In production, an import before January 1, 2027 sets `sent_at` to that day, and the email waits in the outbox until then. Sending again replaces the link. Owner: `server/actions/invitations.ts`.
 
 **`profile_fields`**: the fields a profile shows, in order. Built-in fields have a `key` and can't be renamed, moved or deleted. Key: `name`, `kind` (short-text, paragraph, date, choice), `options`, `visibility` (everyone, some, officers, private), `audience` (jsonb, see [Audiences](shared-pieces.md#a-audiences-who-something-is-for)), `who_decides` (chapter, member), `who_edits` (member-and-officers, only-officers, nobody), `ask_during_onboarding`, `sort_order`. Delete: hard, cascading answers.
 

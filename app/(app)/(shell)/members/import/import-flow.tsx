@@ -25,6 +25,7 @@ import {
   readExportRow,
 } from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
+import { invitationsGoOut } from "../invitations-go-out";
 import { preview, runImport } from "./actions";
 import {
   accountTypeValues,
@@ -134,6 +135,7 @@ export function ImportFlow({
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState(0);
   const [updated, setUpdated] = useState(0);
+  const [invitationsOn, setInvitationsOn] = useState<string | null>(null);
   // One id for this import, so a double submit or a retry imports once.
   const [importId] = useState(() => crypto.randomUUID());
 
@@ -277,9 +279,10 @@ export function ImportFlow({
       if (!result.ok) throw new Error(result.error);
       // Nothing new: an earlier try that timed out had already imported
       // everyone who could be.
-      const { imported: made, updated } = result.data;
+      const { imported: made, updated, invitationsOn } = result.data;
       setImported(made === 0 ? checked.ready : made);
       setUpdated(updated ?? 0);
+      setInvitationsOn(invitationsOn);
       // Nothing of the file stays once it's imported.
       setSheet(null);
       go(4);
@@ -658,9 +661,7 @@ export function ImportFlow({
                 ? `${people(updated)} updated`
                 : `${people(imported)} imported`}
             </p>
-            <p className="text-fg-muted">
-              Invitations go out over the next few minutes.
-            </p>
+            <p className="text-fg-muted">{invitationsGoOut(invitationsOn)}</p>
             <Link
               href="/members/invitations"
               className={cn(buttonClass("default"), "mt-2")}

@@ -20,6 +20,7 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
+import { invitationsGoOut } from "../invitations-go-out";
 import { readFile } from "../import/read-csv";
 import { check, downloadList, runUpdate } from "./actions";
 import { byRow, Changes, Skipped } from "./changes";
@@ -38,7 +39,12 @@ const NO_ID =
 
 type Sent = { columns: string[]; rows: string[][] };
 type Checked = Omit<Plan, "writes">;
-type Done = { updated: number; invitations: number; links: number };
+type Done = {
+  updated: number;
+  invitations: number;
+  links: number;
+  invitationsOn: string | null;
+};
 
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
@@ -148,7 +154,12 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
       setDone(
         result.data.updated > 0
           ? result.data
-          : { updated: members.length, invitations, links: linked.length },
+          : {
+              updated: members.length,
+              invitations,
+              links: linked.length,
+              invitationsOn: result.data.invitationsOn,
+            },
       );
       setConfirming(false);
       // Nothing of the file stays once it's used.
@@ -325,7 +336,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
             {(done.invitations > 0 || done.links > 0) && (
               <p className="text-fg-muted">
                 {done.invitations > 0 &&
-                  "Invitations go out over the next few minutes. "}
+                  `${invitationsGoOut(done.invitationsOn)} `}
                 {linked.length === 1 &&
                   `${linked[0]!.name}'s sign-in email changes once ${linked[0]!.name.split(" ")[0]} opens the link.`}
                 {linked.length > 1 &&
