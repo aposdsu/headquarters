@@ -74,6 +74,8 @@
     ['lp', '5h', 50, '10h', '4h 23m', 'pace'], ['jl', '4h 30m', 56, '8h', '3h 30m', 'pace', true], ['ak', '9h 30m', 63, '15h', '6h 34m', 'pace'],
     ['mc', '12h', 80, '15h', '6h 34m', 'pace'], ['pr', '15h', 100, '15h', null, 'met'], ['df', '15h', 100, '15h', null, 'met'], ['hp', '16h 30m', 100, '15h', null, 'met']
   ];
+  // Hours from events that have ended and aren't closed yet, so nobody chases these members for them.
+  var WAITING = { nw: '3h', en: '3h', sg: '3h', gl: '3h', lp: '3h', ak: '3h', jl: '3h' };
   // Chapter meetings (75% of 12) for the percentage view.
   var PCT = [['kt', '0 of 12', '75% (9)', 'Needs 9, only 8 left', 'cant', 0], ['nw', '2 of 12', '75% (9)', 'Needs 7 of the 8 left', 'behind', 22], ['ak', '2 of 12', '75% (9)', 'Needs 7 of the 8 left', 'behind', 22], ['jl', '3 of 12', '75% (9)', 'Needs 6 of the 8 left', 'behind', 33], ['pr', '4 of 12', '75% (9)', 'Needs 5 of the 8 left', 'behind', 44]]; // more than half of the 8 left is 5 or more, so everyone is Behind
   // The same before any counted meeting is done: 12 planned (75% needs 9 of the 12 left, more than half, so Behind), or none this term (On pace).
@@ -317,7 +319,7 @@
         cells = { mem: memCell(m), type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + (d && !t ? miniBar(r[5], bad, 96) : '') + '<span>' + r[1] + '</span></span></td>', tgt: '<td class="r">' + r[2] + '</td>', need: '<td class="r' + (bad ? ' danger-text strong' : '') + '">' + (r[3] || dash()) + '</td>', stat: '<td>' + statusLbl(r[4]) + '</td>' };
       } else {
         bad = r[5] === 'behind';
-        cells = { mem: memCell(m), type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + (d ? miniBar(Math.min(r[2], 100), bad, t ? 64 : 96) : '') + '<span>' + r[1] + '</span></span></td>',
+        cells = { mem: memCell(m), type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span style="display:inline-block;text-align:right"><span class="rq-pc">' + (d ? miniBar(Math.min(r[2], 100), bad, t ? 64 : 96) : '') + '<span>' + r[1] + '</span></span>' + (WAITING[r[0]] && !st.name && !rs ? '<div class="t-small muted">' + WAITING[r[0]] + ' waiting</div>' : '') + '</span></td>',
           tgt: '<td class="r">' + r[3] + (r[6] ? '<div class="t-small muted">Adjusted</div>' : '') + '</td>', need: '<td class="r">' + (r[4] || dash()) + '</td>', stat: '<td>' + statusLbl(r[5]) + '</td>' };
       }
       var order = d && !t ? ['mem', 'type', 'prog', 'tgt', 'need', 'stat'] : t ? ['mem', 'prog', 'tgt', 'need', 'stat'] : ['mem', 'prog', 'stat', 'tgt', 'need', 'type'];
@@ -461,7 +463,7 @@
   S.reqMember = function (ctx, st) {
     st = st || {};
     var m = D.member('jl'), ov = !st.noOverride;
-    var prog = ov ? { name: 'Service', status: 'pace', pct: 56, all: '61h', done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace' } : { name: 'Service', status: 'behind', pct: 30, all: '61h', done: '4h 30m of 15h', need: 'Needs 2h 4m to be on pace', aria: '30%, behind' };
+    var prog = ov ? { name: 'Service', status: 'pace', pct: 56, all: '61h', done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace', signed: 37, waitTxt: '3h' } : { name: 'Service', status: 'behind', pct: 30, all: '61h', done: '4h 30m of 15h', need: 'Needs 2h 4m to be on pace', aria: '30%, behind', signed: 20, waitTxt: '3h' };
     if (st.zero) { m = D.member('dn'); ov = false; prog = merged(D.progressZero.credit, { year: '7h', done: '7h done' }); }
     var title = head(ctx, U.name(m), '<a href="#" data-go="req">Service</a> · Spring 2027');
     var progBox = U.box({ title: 'Progress', body: U.progRow(prog) });
