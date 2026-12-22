@@ -895,7 +895,7 @@ const NOT_AN_IMAGE = {
 const PNG_PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-test("Confirm a PDF or a video picked as a post's image is refused at once, with no box for its description, nothing uploaded and the text and cursor as they were, while a PNG opens the box", async ({
+test("Confirm a PDF, a video or a broken image picked as a post's image is refused at once, with no box for its description, nothing uploaded and the text and cursor as they were, while a PNG opens the box", async ({
   context,
   page,
 }, testInfo) => {
@@ -928,6 +928,12 @@ test("Confirm a PDF or a video picked as a post's image is refused at once, with
 
   await pick("clip.mp4", "video/mp4", Buffer.from("Not a picture."));
   await expect(page.getByText(NOT_AN_IMAGE.video).first()).toBeVisible();
+  await expect(box).toHaveCount(0);
+
+  // Named and typed as a picture, but the browser can't open it. An error
+  // toast stays until it's dismissed, so this is a second one in the PDF's words.
+  await pick("broken.jpg", "image/jpeg", Buffer.from("Not a picture."));
+  await expect(page.getByText(NOT_AN_IMAGE.other)).toHaveCount(2);
   await expect(box).toHaveCount(0);
 
   await page.keyboard.type("new ");
