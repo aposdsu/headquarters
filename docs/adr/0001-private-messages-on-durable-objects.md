@@ -38,7 +38,7 @@ Cloudflare's free plan, checked 2026-12-21:
 - **One Durable Object per conversation** (`Conversation`): who's in it, its name, its messages, reactions, how far each person has read, and who has it on screen. One object handles one request at a time, so messages have one order.
 - **One Durable Object per member** (`Inbox`): their list of conversations with the last message and unread count of each, what they muted, their push devices, and their open connections.
 - **One connection per tab,** from the browser to that member's own `Inbox`, using the WebSocket Hibernation API. Everything the member does in Messages goes over it, and the `Inbox` calls the `Conversation`. The browser never talks to a `Conversation`. (The first version of this record said both; this is the one to build.)
-- The Worker keeps member ids and each member's display name (for push text). It has no email addresses, phone numbers or roles.
+- The Worker keeps member ids and each member's display name (for push text). It has no email addresses, phone numbers or roles. The browser gets everyone's names, photos and positions from HQ once per tab (`GET /api/messages/people`, kept for an hour), so a list of conversations never queries the database.
 
 ```mermaid
 flowchart LR
@@ -50,6 +50,35 @@ flowchart LR
   H[HQ actions and jobs] -- signed calls --> C
   H -- signed calls --> IA
 ```
+
+### What's in the first version
+
+What each part costs is its share of the free daily allowance on a busy day, from the table under "Staying inside the free plan".
+
+| In the first version | Cost |
+|---|---|
+| One to one, groups of up to 20, a list with unread counts, block, mute, report | About 5%, mostly delivering messages |
+| Seen | About 4%, together with opening conversations |
+| "Typing…" | About 5%, the first thing to drop if usage runs high |
+| Reactions, editing for 5 minutes, deleting | About 1% |
+| The small window on computers | About 1%, for the extra connections |
+| Push, and an optional email each morning | Under 1%, and at most one email a day for each member who turned it on |
+
+| Later, if members ask | Why not now |
+|---|---|
+| Replying to one message | More to design and test. Nothing in this plan stops it |
+| Photos and files | Need storage in R2, checks on what's uploaded, and a way to report a picture |
+| Link previews | Loading one tells the site that a member shared it |
+| Searching inside messages | Reads every conversation's messages, which uses the daily allowance |
+| Archiving, and marking as unread | Small, and the list is short at 150 members |
+
+| Left out | Why |
+|---|---|
+| Calls and voice notes | A different kind of service |
+| Forwarding | Makes a private message easy to spread |
+| Showing who's online | Members didn't ask to be watched. "Typing…" is the only sign |
+| Channels | Not part of private messages |
+| Accepting requests from strangers, as LinkedIn has | Everyone is in the same chapter. Blocking covers the rest |
 
 ### Sending, order and retries
 
@@ -72,7 +101,7 @@ Every change to a conversation (a message, an edit, a deletion, a reaction, a pe
 - The browser asks HQ for a token (`POST /api/messages/token`) each time it connects. HQ checks the session, the `messages` switch and that the member isn't removed, in one query.
 - The token is signed with HMAC-SHA256, lasts 60 seconds, and carries the member's id, display name, whether they may send, and whether they show Seen. It's checked with Web Crypto, so there's no token package.
 - It travels in the `Sec-WebSocket-Protocol` header, never in the address, so it stays out of logs. The Worker also refuses any `Origin` that isn't HQ's.
-- **Ending access:** removing or deleting a member, signing out everywhere, and changing or resetting a password each queue an outbox job that tells the Worker to close that member's connections. Without a valid session HQ gives no new token. Signing out on one device closes that device's connection in the browser.
+- **Ending access:** removing or deleting a member, signing out everywhere, changing or resetting a password, and turning the switch off for someone each queue an outbox job that tells the Worker to close that member's connections. Without a valid session HQ gives no new token. Signing out on one device closes that device's connection in the browser.
 - **Calls between HQ and the Worker** are signed with a second secret over the method, path, time and a hash of the body, and refused after 5 minutes. Both secrets can hold two values, the current and the next, so either can be changed without stopping messages.
 
 ### Who may message whom

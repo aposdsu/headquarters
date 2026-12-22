@@ -176,6 +176,21 @@ _Avoid_: Favorite, pin
 Private messages between two or more **Members**. Only the people in it can read it.
 _Avoid_: Chat, thread, DM
 
+**Group conversation**:
+A **Conversation** of up to 20 people that a **Member** starts. On screen it's "the group". It has nothing to do with a **Group**, which holds positions.
+_Avoid_: Channel, room
+
+**Block**:
+A **Member** stopping another from messaging them or adding them to a **Group conversation**. The one blocked isn't told.
+
+**Message report**:
+A message someone in the **Conversation** reported, with up to 10 messages before it. Only the executive board and admins open one.
+_Avoid_: Flag, complaint
+
+**Turn off sending**:
+The executive board or an admin stopping a **Member** from writing messages. They can still read them.
+_Avoid_: Ban, mute (muting is a member silencing a conversation for themself)
+
 ## Money
 
 **Dues**:

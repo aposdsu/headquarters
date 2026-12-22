@@ -1,0 +1,49 @@
+# HQ's data model: Messages
+
+Part of [HQ's data model](../data-model.md).
+
+## 9. Messages
+
+Private messages between members, switch `messages`. **Not built yet:** planned on 2026-12-21, epic #600. The reasons are in [decision record 0001](../adr/0001-private-messages-on-durable-objects.md).
+
+Messages themselves are never in this database. They're in Cloudflare, one small database per conversation. HQ keeps who is in each conversation, who blocked whom, and reports, so reading and writing messages never wakes it.
+
+```mermaid
+erDiagram
+    members ||--o{ conversation_members : "is in"
+    conversations ||--o{ conversation_members : has
+    members ||--o{ message_blocks : "blocks"
+    members ||--o{ message_reports : "is reported in"
+    conversations |o--o{ message_reports : "came from"
+    members ||--o| message_sending_off : ""
+    message_reports |o--o| message_sending_off : "led to"
+```
+
+### Tables
+
+**`conversations`** (#605): one per one-to-one or group. Owner: `server/actions/messages.ts`. Key: `kind` (direct, group), `name` (group only, optional, 60 characters at most), `pair_key` (unique: both member ids in order, so two people have one one-to-one), `started_by_member_id`, `version` (goes up with every change to its people or name; the Worker ignores older ones), `emptied_at`. Delete: hard, by the daily check, once it has been empty for 12 months.
+
+**`conversation_members`** (#605): who is or was in one. Primary key (`conversation_id`, `member_id`), `joined_at`, `added_by_member_id`, `left_at`. The person who can remove people from a group is `started_by_member_id` while they're in it, then whoever has the earliest `joined_at`. Delete: cascades with the conversation. A row stays after someone leaves, because deleting their account has to find it.
+
+**`message_blocks`** (#610): who blocked whom. Primary key (`blocker_member_id`, `blocked_member_id`). Delete: hard, on unblocking; cascades with either member.
+
+**`message_reports`** (#612): a reported message with a copy of it and up to 10 before it (`messages`, jsonb: number, sender, text, earlier wording, time, whether it was deleted). Key: `reporter_member_id`, `reported_member_id`, `reason`, `note`, `closed_at`, `closed_by_member_id`, `closing_note`. Read only by the executive board and admins, never by the member it's about. Delete: hard, by the daily sweep, 12 months after it was made. It's the one place HQ holds message text.
+
+**`message_sending_off`** (#612): members who can't write messages for now. Primary key `member_id`, `turned_off_at`, `turned_off_by_member_id`, `report_id`. Delete: hard, on turning sending back on.
+
+### Kept in other tables
+
+- **Preference** `messages` (`member_preferences`): `{ showSeen, showBar }`.
+- **Notification choices:** kinds `message` (push on, email off) and `message-reported`.
+- **Chapter settings:** `alert:messages`, `usage:messages`.
+
+### Actions
+
+All in feature `messages`.
+
+- **messages** (`messages.ts`): `messages.start-conversation`, `messages.add-people`, `messages.remove-person`, `messages.leave`, `messages.rename`, `messages.block`, `messages.unblock`, `messages.report` · any-member. **They write no audit entry,** because it would show officers who talks to whom.
+- **message reports** (`message-reports.ts`): `message-reports.open`, `.close`, `.reopen`, `.turn-off-sending`, `.turn-on-sending` · the executive board and admins, checked in `run`. Each writes an audit entry, without message text.
+
+### In the Worker
+
+`Conversation` and `Inbox` objects each have their own SQLite tables, described with the ticket that adds them: #604, #607, #609, #610, #613 and #615.

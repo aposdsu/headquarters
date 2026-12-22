@@ -1,0 +1,11 @@
+# HQ's data model: Data and API: #606 The Messages page: read and write one to one (switch `messages`)
+
+Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
+
+#### #606 The Messages page: read and write one to one (switch `messages`)
+
+- **Tables read:** none for messages themselves. `GET /api/messages/people` once per tab for names.
+- **Server functions:** `messages.start-conversation` (built).
+- **Routes:** `/messages`, `/messages/{conversation}`.
+- **Kept in the browser:** drafts and unsent messages in `sessionStorage`, per member.
+- **Files and areas:** `app/(app)/(shell)/messages/`, `lib/messages/client.ts`, `server/menu-entries/messages.ts`, the shell's app bar, the member profile's header.
