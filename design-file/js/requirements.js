@@ -286,7 +286,7 @@
   function progressTab(ctx, st) {
     var pct = st.kind === 'pct', d = isD(ctx), t = ctx.size === 'tablet';
     var search = '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + (!isP(ctx) ? U.input({ value: st.filtered ? 'Behind' : 'Everyone', select: true, style: 'flex:none;width:160px', aria: 'Pace' }) + U.input({ value: 'All statuses', select: true, style: 'flex:none;width:160px', aria: 'Status' })
-      : '<button type="button" class="btn" data-act="rs:req:filtered:' + (!st.filtered) + '">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(1) : '') + '</button>') + '</div>' +
+      : '<button type="button" class="btn" data-act="rs:req:filtered:' + (!st.filtered) + '">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(1) : '') + '</button>') + (st.sumHidden && !isP(ctx) ? U.btn('Download CSV', { size: d ? 'md' : 'lg', icon: 'download', act: 'toast:Downloaded service-spring-2027.csv.' }) : '') + '</div>' +
       (st.filtered && isP(ctx) ? '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Pace, Behind" data-act="rs:req:filtered:false">Pace <b>Behind</b>' + I('x', 16) + '</button><a href="#" data-act="rs:req:filtered:false">Clear filters</a></div>' : '');
     // st.adjusted without 'jl': Jordan isn't adjusted yet, so owes Active's 15h and is behind
     var jlOff = st.adjusted && st.adjusted.indexOf('jl') < 0;

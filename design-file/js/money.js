@@ -241,7 +241,8 @@
     var total = sum(2) + sum(3) + sum(4);
     var tcell = function (v) { return '<td class="r strong">' + (v ? money(v) : DASH) + '</td>'; };
     var showSel = U.input({ value: { owe: 'Owe (' + (st.nobody ? 0 : rows.length) + ')', paid: 'Paid up (' + (mc ? mc.paid : 76) + ')', all: 'Everyone (' + (mc ? mc.all : 84) + ')' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
-    var aside = (ctx.size !== 'phone' && rows.length && !st.nobody ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + rows.length + ' emails.' }) : '') + '<span class="t-small muted">Show</span>' + showSel;
+    // While the totals are hidden, Download CSV is here: the table it exports is still on the page.
+    var aside = (ctx.size !== 'phone' && st.sumHidden ? U.btn('Download CSV', { size: 'sm', icon: 'download', act: 'toast:Downloaded who-owes-spring-2027.csv.' }) : '') + (ctx.size !== 'phone' && rows.length && !st.nobody ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + rows.length + ' emails.' }) : '') + '<span class="t-small muted">Show</span>' + showSel;
     var heads = '<th class="r">Owes</th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th>';
     var table;
     if (st.failed) table = U.flash('danger', 'Couldn’t load who owes what.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:money:failed:' }) + '</div>' });
