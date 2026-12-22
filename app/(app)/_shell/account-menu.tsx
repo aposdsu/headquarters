@@ -2,8 +2,6 @@
 
 import { ChevronsUpDown, KeyRound, LogOut, Settings, User } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,40 +9,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
-import { dropKept } from "@/lib/kept-forms";
 import { cn } from "@/lib/utils";
 import { useShell } from "./nav";
+import { signOut } from "./sign-out";
 
-/** Ends the session with Better Auth, then opens the sign-in screen. */
-export function useSignOut(onFail?: () => void) {
-  const router = useRouter();
-  const { systemAdmin } = useShell();
-  return async () => {
-    const ended = await fetch("/api/auth/sign-out", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{}",
-      // A request that hangs counts as failed.
-      signal: AbortSignal.timeout(15_000),
-    }).then(
-      (res) => res.ok,
-      () => false,
-    );
-    if (!ended) {
-      // The session is still live, so stay on the page and say so.
-      onFail?.();
-      toast.error("Couldn't sign out. Check your connection and try again.", {
-        id: "sign-out",
-      });
-      return;
-    }
-    // The next sign-in is a new visit, so the news window may open again.
-    sessionStorage.removeItem(POPUPS_SHOWN_KEY);
-    dropKept(sessionStorage);
-    router.replace(systemAdmin ? "/system/sign-in" : "/");
-    router.refresh();
-  };
+/** Where signing out leads: members and the system admin sign in apart. */
+export function useSignInPage() {
+  return useShell().systemAdmin ? "/system/sign-in" : "/";
 }
 
 /** The member's initials on the avatar background, until members have photos. */
@@ -74,7 +45,7 @@ export function AccountMenu({
   variant: "avatar" | "sidebar" | "strip";
 }) {
   const { member, profileOn, permissionsHref, systemAdmin } = useShell();
-  const signOut = useSignOut();
+  const to = useSignInPage();
   return (
     // Not modal: a modal menu hides the rest of the page from screen readers
     // with aria-hidden while its links stay focusable.
@@ -148,7 +119,7 @@ export function AccountMenu({
             <DropdownMenuSeparator />
           </>
         )}
-        <DropdownMenuItem onSelect={signOut}>
+        <DropdownMenuItem onSelect={() => void signOut({ to })}>
           <LogOut aria-hidden />
           Sign out
         </DropdownMenuItem>
