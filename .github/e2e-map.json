@@ -18,9 +18,10 @@
     "announcements",
     "announcements-banners",
     "announcements-popups",
-    "announcements-popups-onboarding"
+    "announcements-popups-onboarding",
+    "file-picker-focus"
   ],
-  "app/(app)/(shell)/blog": ["blog"],
+  "app/(app)/(shell)/blog": ["blog", "file-picker-focus"],
   "app/(app)/(shell)/calendar": ["events-calendar"],
   "app/(app)/(shell)/closing-queue": [
     "closing",
@@ -37,6 +38,7 @@
     "event-files",
     "events",
     "events-calendar",
+    "file-picker-focus",
     "find-a-time",
     "guests",
     "home-blocks",
@@ -236,7 +238,7 @@
     "posthog"
   ],
   "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
-  "app/(app)/(shell)/store": ["store"],
+  "app/(app)/(shell)/store": ["file-picker-focus", "store"],
   "app/(app)/(shell)/tasks": [
     "form-sections",
     "hq-tasks",
@@ -302,6 +304,7 @@
     "accounts-and-sessions",
     "component-screenshots",
     "feature-switches",
+    "file-picker-focus",
     "system-settings",
     "testing-label",
     "tooltips",
