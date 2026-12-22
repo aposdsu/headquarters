@@ -1347,7 +1347,7 @@ async function productionWorld(at: Date) {
   /** Each email Gmail took, with whether its link opens for that person now. */
   const received = async () =>
     Promise.all(
-      w.mails().map(async (m) => ({
+      w.mails().map(async (m: ReturnType<typeof parse>) => ({
         to: m.to,
         until: /This link works until (.+?)\. If/.exec(m.text)?.[1],
         link: (await w.lib.readInvitationLink(w.db, m.token!)).state,
@@ -1395,7 +1395,9 @@ describe("Holding the import's invitations until launch", () => {
       expect(rowsNow).toHaveLength(2);
       for (const b of rowsNow) {
         expect(b).toMatchObject({ doneAt: null, attempts: 0 });
-        expect(b.payload).toEqual(queued.find((q) => q.id === b.id).payload);
+        expect(b.payload).toEqual(
+          queued.find((q: { id: string }) => q.id === b.id).payload,
+        );
         for (const i of b.payload.invitations) expect(i.token).toBeTruthy();
       }
     }
