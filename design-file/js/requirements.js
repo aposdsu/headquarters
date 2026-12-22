@@ -383,7 +383,7 @@
   function addCreditModal(ctx, st, route, fixed) {
     var cap = st.overlay === 'addcap' || (route === 'req-member' && st.overlay === 'addcap');
     var m = D.member(cap ? 'en' : 'jl');
-    var memberF = st.refused || st.noteErr ? chosenJordan() : fixed || st.overlay === 'addcap'
+    var memberF = st.refused || st.noteErr ? (st.refused === 'self' ? chosenJordan('ak') : chosenJordan()) : fixed || st.overlay === 'addcap'
       ? '<div class="field"><div class="f-label">Member</div><div class="rq-fixed">' + U.av(m, 24) + '<span class="strong">' + esc(U.name(m)) + '</span></div></div>'
       : U.field({ label: 'Member', input: U.input({ icon: 'search', ph: 'Search members', state: 'focus' }) });
     var body = memberF + '<div class="field"><div class="f-label">Requirement</div>' + U.reqLbl('Service') + '</div>' +
@@ -395,14 +395,14 @@
       var rows = [['ak', 'You can’t add credit for yourself.', true], ['jl', 'Active · Fall 2024'], ['en', 'Active · Spring 2024'], ['lp', 'Potential New Member · Spring 2027']].map(function (x) { var mm = D.member(x[0]); return '<div class="pick-row' + (x[2] ? ' rq-dis' : '') + '" role="option"' + (x[2] ? ' aria-disabled="true"' : '') + '>' + U.av(mm, isD(ctx) ? 24 : 32) + (isD(ctx) ? '<div style="min-width:0"><span class="nm">' + esc(U.name(mm)) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span></div>' : '<div style="min-width:0"><div class="nm">' + esc(U.name(mm)) + '</div><div class="t-small muted">' + esc(x[1]) + '</div></div>') + '</div>'; }).join('');
       body = memberF + '<div class="rq-pickres" role="listbox"><div class="pick-h">Members</div>' + rows + '</div>';
     }
-    if (st.refused) body = U.flash('danger', 'Hand entry is off for Service now.') + '<div style="height:16px"></div>' + body;
+    if (st.refused) body = U.flash('danger', st.refused === 'self' ? 'You can’t add credit for yourself.' : 'Hand entry is off for Service now.') + '<div style="height:16px"></div>' + body;
     var toastTxt = cap ? 'Added 3h for Ethan Nguyen. Only 1h counts, because of the 5h cap.' : 'Added 2h for Jordan Lee.';
     var save = function (size) { return U.btn('Add credit', { v: 'primary', size: size, act: 'rst:' + route + ':overlay:|' + toastTxt }); };
     var cancel = function (size) { return U.btn('Cancel', { size: size, act: 'rs:' + route + ':overlay:' }); };
     var foot = !isD(ctx) ? save('lg') + cancel('lg') : cancel('md') + save('md');
     return SCR.modal(ctx, { title: 'Add credit', body: body, foot: foot, stack: true, cls: 'wide' });
   }
-  function chosenJordan() { return '<div class="field"><div class="f-label">Member</div><div class="inp pick-one">' + U.av(D.member('jl'), 24) + '<span class="v"><span class="vt">Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Jordan Lee', size: 'md', cls: 'clear' }) + '</div></div>'; }
+  function chosenJordan(id) { var m = D.member(id || 'jl'); return '<div class="field"><div class="f-label">Member</div><div class="inp pick-one">' + U.av(m, 24) + '<span class="v"><span class="vt">' + esc(U.name(m)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear ' + U.name(m), size: 'md', cls: 'clear' }) + '</div></div>'; }
   function overrideModal(ctx, st, route, fresh) {
     // Opened from a member who isn't adjusted yet (req-member with noOverride): the amounts start empty and there's nothing to remove.
     // st.filled: Adjust a member with Jordan, 8h and the reason already entered

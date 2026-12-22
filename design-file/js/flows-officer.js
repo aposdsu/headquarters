@@ -82,7 +82,7 @@
           st('req', { tab: 'credit', addedCap: true, toast: T('Added 3h for Ethan Nguyen. Only 1h counts, because of the 5h cap.') }, 'Added, over the cap', '215 credits. Ethan’s row is first and says how much counts.', null, null, D)] },
         { label: 'Adding credit for yourself', steps: [
           st('req', { overlay: 'add', picker: true }, 'Your own row is disabled', '“You can’t add credit for yourself.”', 'If it reaches the server anyway', null, D),
-          st('req', { tab: 'credit', toast: T('Couldn’t add credit. You can’t add credit for yourself.', 'error') }, 'Refused', 'The error toast says why.', null, null, D)] },
+          st('req', { overlay: 'add', refused: 'self' }, 'Refused', 'The dialog stays open with everything typed, and says why at the top.', null, null, D)] },
         { label: 'No part or note', steps: [st('req', { overlay: 'add', noteErr: true }, 'Choose a part, add a note', 'Both are required.', null, null, D)] },
         { label: 'From a member’s page', steps: [st('req-member', { overlay: 'add' }, 'The member is fixed', 'Add credit for this member only.', null, null, D)] }
       ] },

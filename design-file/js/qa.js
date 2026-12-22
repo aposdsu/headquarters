@@ -223,7 +223,7 @@ window.QA = (function () {
     ['edge', 'A sheet with the keyboard up', 'Rename file on a phone: the sheet sits above the keyboard with Save pinned over it; the 60-character name fills the field.', 'files', { rs: { files: { overlay: 'rename', rnName: 'Spring_2027_service_hours_master_spreadsheet_FINAL_v12_copy2', rnDrive: 'Spring_2027_service_hours_master_spreadsheet_FINAL_v12_copy2.xlsx' } } }, 'phone']
   ]);
   add('Forms and dialogs', [
-    ['edge', 'Event form: every error at once', 'No title, the end before the start, a series that ends too soon (“Pick an end date after the first one.”), check-in under 30 minutes and an audience clash, all shown together.', 'event-form', null, 'desktop'],
+    ['edge', 'Event form: every error at once', 'No title, the end before the start, a series that ends too soon (“Choose an end date after the event’s date.”), check-in under 30 minutes and an audience clash, all shown together.', 'event-form', null, 'desktop'],
     ['edge', 'Event form on a phone', 'The same errors in one column; Find a time says nobody has connected Google Calendar.', 'event-form', null, 'phone']
   ]);
 
