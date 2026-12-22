@@ -191,7 +191,7 @@ window.U = (function () {
     o = o || {};
     return '<div class="segs' + (o.icons ? ' icons' : '') + '" role="radiogroup"' + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + (o.style ? ' style="' + o.style + '"' : '') + '>' + opts.map(function (op, i) {
       var on = i === sel;
-      return '<button type="button" role="radio" aria-checked="' + on + '" class="seg' + (on ? ' sel' + (op[2] ? ' ' + op[2] : '') : '') + '"' + (o.act ? ' data-act="' + o.act + ':' + i + '"' : '') + (o.icons ? ' aria-label="' + esc(op[0]) + '"' : '') + '>' + (op[1] && (on || o.icons || o.alwaysIcon) ? I(op[1], 16) : '') + (o.icons ? '' : '<span class="lt">' + esc(op[0]) + '</span>') + '</button>';
+      return '<button type="button" role="radio" aria-checked="' + on + '" class="seg' + (on ? ' sel' + (op[2] ? ' ' + op[2] : '') : '') + '"' + (op[3] ? ' disabled' : '') + (o.act ? ' data-act="' + o.act + ':' + i + '"' : '') + (o.icons ? ' aria-label="' + esc(op[0]) + '"' : '') + '>' + (op[1] && (on || o.icons || o.alwaysIcon) ? I(op[1], 16) : '') + (o.icons ? '' : '<span class="lt">' + esc(op[0]) + '</span>') + '</button>';
     }).join('') + '</div>';
   }
   function steps(cur, total) {

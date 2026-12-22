@@ -167,6 +167,7 @@ export function TaskForm({
               termId: values.termId,
               audience: audienceOf(values.chosen),
             }),
+            { read: true },
           );
           if (!r.ok) throw new Error(r.error);
           if (r.data.gain.length || r.data.lose.length) {

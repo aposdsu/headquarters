@@ -10,6 +10,7 @@ import {
 } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
@@ -50,6 +51,12 @@ export function DatePicker({
   );
   const [focused, setFocused] = useState<string | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLButtonElement>(null);
+  useKeptControl(field, {
+    label: what,
+    get: () => value,
+    set: (kept) => onChange(String(kept)),
+  });
 
   // Opening shows the chosen day's month, with that day (or today) focusable.
   const show = (next: boolean) => {
@@ -81,6 +88,7 @@ export function DatePicker({
   return (
     <Popover open={open} onOpenChange={show}>
       <PopoverTrigger
+        ref={field}
         aria-label={chosen ? `${what}, ${format(chosen, "EEE, MMM d")}` : what}
         className={cn(
           "flex h-10 w-full items-center rounded-md border border-border-field bg-canvas px-3 text-left lg:h-8",
