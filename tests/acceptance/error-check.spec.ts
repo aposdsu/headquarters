@@ -7,7 +7,7 @@ import { signIn } from "../support/auth";
 import { baseURL } from "../support/ports";
 import { expect } from "../support/test";
 import { makeMember } from "./roster-helpers";
-import { click, openMenu, shot } from "./shell-helpers";
+import { click, isPhone, openMenu, shot } from "./shell-helpers";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
 // The Error check page at /system/error-check: the system admin throws an error
@@ -24,9 +24,11 @@ import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 //   The last three ask the server. While one waits, its button is busy
 //   (aria-busy) and all three are disabled. "Thrown." shows only when the error
 //   really happened: the action fails on the server, the route answers 500, the
-//   background one 202. Any other answer, a refusal, a lost connection or 15
-//   seconds without an answer shows an alert starting "Couldn't cause the
-//   error" instead, and the page raises no uncaught error of its own.
+//   background one 202. Any other answer, a lost connection or 15 seconds
+//   without an answer shows an alert starting "Couldn't cause the error"
+//   instead, and the page raises no uncaught error of its own. A refused form
+//   action never says "Thrown." either: its answer renders the page again, and
+//   a login without two-step done is sent back to sign in.
 //   Without JavaScript a line starting "These buttons need JavaScript." shows.
 //   /system/error-check/page throws while rendering, after checking access, and
 //   shows an error flash with a link "Back to Error check".
@@ -104,10 +106,22 @@ test("Confirm the system admin opens Error check, with five ways to throw, in th
 }, testInfo) => {
   await onErrorCheck(page, async () => {
     for (const name of BUTTONS) await expect(button(page, name)).toBeVisible();
-    const menu = await openMenu(page);
-    await expect(
-      menu.getByRole("link", { name: "Admins", exact: true }),
-    ).toBeVisible();
+    // The system admin's shell: its menu, or on a phone, where a page below a
+    // top-level one has a way back in the menu button's place, that link here
+    // and the menu on System below.
+    const expectAdminMenu = async () => {
+      const menu = await openMenu(page);
+      await expect(
+        menu.getByRole("link", { name: "Admins", exact: true }),
+      ).toBeVisible();
+    };
+    if (isPhone(page))
+      await expect(
+        page
+          .getByRole("banner")
+          .getByRole("link", { name: "System", exact: true }),
+      ).toBeVisible();
+    else await expectAdminMenu();
     await shot(page, testInfo, "error-check-page");
     for (const path of [
       "/system",
@@ -123,6 +137,7 @@ test("Confirm the system admin opens Error check, with five ways to throw, in th
         page.locator(`a[href^="${PATH}"]`),
         `${path} has no link to Error check`,
       ).toHaveCount(0);
+      if (isPhone(page) && path === "/system") await expectAdminMenu();
     }
   });
 });
@@ -547,15 +562,29 @@ for (const { name, kind, path, wrong } of SERVER_BUTTONS) {
   });
 }
 
-test("Confirm a form action the server refuses says it couldn't cause the error and takes the earlier Thrown away", async ({
+test("Confirm a form action the server refuses sends the login back to sign in, and never says Thrown, the earlier one gone too", async ({
   page,
 }, testInfo) => {
   await onErrorCheck(page, async () => {
     const errors = uncaught(page);
-    const handles = await serverButtons(page);
     await click(button(page, "Throw in a form action"));
     await thrown(page, "form action");
-    await expectIdle(handles);
+    await expect(button(page, "Throw in a form action")).toBeEnabled();
+
+    // Notes any status saying Thrown that appears from here on, however
+    // briefly, since the page is about to be left.
+    const said: string[] = [];
+    await page.exposeFunction("noteThrown", (text: string) => said.push(text));
+    await page.evaluate(() => {
+      const { noteThrown } = window as unknown as {
+        noteThrown: (text: string) => void;
+      };
+      new MutationObserver((changes) => {
+        for (const node of changes.flatMap((c) => [...c.addedNodes]))
+          if (node.textContent?.includes("Thrown."))
+            noteThrown(node.textContent);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
 
     // The page is still open, but the system admin is now back in setup, so
     // the action does nothing.
@@ -564,8 +593,13 @@ test("Confirm a form action the server refuses says it couldn't cause the error 
       const answered = page.waitForResponse((r) => actionPost(r.request()));
       await click(button(page, "Throw in a form action"));
       expect((await answered).status()).toBeLessThan(500);
-      await expectCouldNot(page, handles, "refused");
+      await expect(page).toHaveURL(/\/system\/sign-in(\?|$)/);
+      await expect(
+        page.getByRole("heading", { name: /^Sign in to / }),
+      ).toBeVisible();
+      await expect(thrownStatus(page)).toHaveCount(0);
       await shot(page, testInfo, "error-check-refused");
+      expect(said).toEqual([]);
       expect(errors).toEqual([]);
     } finally {
       await setTwoStepDone(true);
