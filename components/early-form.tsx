@@ -29,6 +29,15 @@ export function EarlyForm(props: Props) {
     });
   }, []);
 
+  // React resets a form once its action has run, which would show a dropdown as
+  // not chosen while the form's state still has the choice.
+  useLayoutEffect(() => {
+    const element = form.current!;
+    const keep = (event: Event) => event.preventDefault();
+    element.addEventListener("reset", keep);
+    return () => element.removeEventListener("reset", keep);
+  }, []);
+
   // React holds a press only for a form with an action, and runs the action
   // once the page is ready. Every other press goes to `onSubmit`, which
   // prevents the action.
@@ -56,9 +65,12 @@ function isTyped(field: Element): field is Typed {
   );
 }
 
-/** Tells React of a value it hasn't seen change, by setting it once more. */
+/**
+ * Tells React of a value it hasn't seen change. It only hears of one that
+ * differs from the last it saw, so the field holds another first.
+ */
 function announce(field: Typed, value: string) {
-  field.value = "";
+  field.value = value ? "" : " ";
   Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(field) as object,
     "value",
