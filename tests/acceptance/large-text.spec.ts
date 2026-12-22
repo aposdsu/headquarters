@@ -2,7 +2,7 @@ import { devices, type Locator, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createStoreItem } from "../../server/actions/store.ts";
 import { getDb } from "../../server/db/index.ts";
-import { accountTypes } from "../../server/db/schema.ts";
+import { accountTypes, calendars } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -1404,6 +1404,12 @@ test("Confirm a phone's forms can be scrolled until their last field and its err
     signIn: true,
   });
   await grantOnly(suggester.id, "suggest-events");
+  // With no calendar at all, everyone's new event waits for approval, the
+  // exec's too. With one, the exec, who edits every calendar, creates events
+  // and the suggester still only asks.
+  await getDb()
+    .insert(calendars)
+    .values({ name: `Bar ${tag()}`, color: "blue" });
 
   const check = async (on: Page, form: BarForm, size: string) => {
     const what = `${size}, ${form.path}, "${form.submit}"`;
