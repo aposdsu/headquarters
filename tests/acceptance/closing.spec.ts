@@ -264,7 +264,13 @@ test("Confirm on a small desktop window with the sidebar open, people are listed
   }
   for (const row of rows) {
     await click(row.getByRole("button", { name: "More actions" }));
-    await click(page.getByRole("menuitem", { name: "Change credit…" }));
+    // The menu opened just before can still be in the page, closed and unseen,
+    // so take the item from the open one.
+    await click(
+      page
+        .locator('[role="menu"][data-state="open"]')
+        .getByRole("menuitem", { name: "Change credit…" }),
+    );
     const sheet = page.getByRole("dialog", { name: "Change credit" });
     await expect(sheet).toBeVisible();
     await page.keyboard.press("Escape");
