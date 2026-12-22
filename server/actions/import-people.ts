@@ -395,12 +395,12 @@ export const importPeople = defineAction({
     const rows = sent.map((r) => ({ id: r.id, ...readRow(r) }));
     const results = await checkRows(tx, rows, input.kinds);
     // HQ may have changed since the preview: an earlier import finished late,
-    // or another officer added someone. The officer looks again before anyone
-    // is added twice or left out unnoticed.
+    // or another officer added someone or freed an email address. The officer
+    // looks again before anyone is added or left out unnoticed.
     const shared = await sameNames(tx, rows, results);
     const changed = sent.some((r, i) =>
       importable(results[i])
-        ? shared[i] === "in-hq" && !r.nameInHq
+        ? r.wouldImport === false || (shared[i] === "in-hq" && !r.nameInHq)
         : results[i] !== "existing" && r.wouldImport,
     );
     if (changed) {

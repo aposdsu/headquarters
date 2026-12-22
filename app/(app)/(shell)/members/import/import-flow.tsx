@@ -4,7 +4,7 @@ import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { buttonClass } from "@/components/ui/button";
@@ -138,6 +138,37 @@ const refusedFor = (
 
 const STILL_SAVING = "An import is still saving. Try again in a minute.";
 
+const LOOK_THROUGH: Record<"check" | "ready" | "wont" | "none", string> = {
+  check: "Look through To check, then import again.",
+  ready: "Look through Ready, then import again.",
+  wont: "Look through Won't import, then import again.",
+  none: "Everyone in this file is already in HQ or can't be imported.",
+};
+
+/** Where the officer should look, now that the preview reads differently. */
+function whatChanged(
+  before: Previewed,
+  after: Previewed,
+): keyof typeof LOOK_THROUGH {
+  if (after.ready + after.existing === 0) return "none";
+  const some = (
+    test: (now: Previewed["rows"][number], was: typeof now) => boolean,
+  ) => after.rows.some((now, i) => test(now, before.rows[i]));
+  // First, since these people would be added after the officer was told they
+  // wouldn't be.
+  if (some((now, was) => !wont(now.result) && wont(was.result) && !now.toCheck))
+    return "ready";
+  if (
+    some(
+      (now, was) =>
+        now.toCheck && (!was.toCheck || (now.nameInHq && !was.nameInHq)),
+    )
+  )
+    return "check";
+  if (some((now, was) => wont(now.result) && !wont(was.result))) return "wont";
+  return "ready";
+}
+
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export function ImportFlow({
@@ -170,20 +201,40 @@ export function ImportFlow({
     setChecked((c) => c && { ...c, invitationsFrom }),
   );
   const [done, setDone] = useState<Done | null>(null);
-  // HQ's members changed after the preview, so nothing was imported.
-  const [changed, setChanged] = useState(false);
+  // Set when HQ's members changed after the preview, so nothing was imported.
+  const [changed, setChanged] = useState<keyof typeof LOOK_THROUGH | null>(
+    null,
+  );
+  // The button they pressed is at the end of the list, the flash at the top.
+  useEffect(() => {
+    if (!changed) return;
+    const flash = document.getElementById("import-changed");
+    flash?.scrollIntoView({ block: "center" });
+    flash?.focus({ preventScroll: true });
+  }, [changed]);
   const [step, go] = useSteps(
     "/members/import",
     (n) => (n === 4 ? !!done : !!sheet && (n === 2 || (n === 3 && !!checked))),
-    () => setChanged(false),
+    () => {
+      setChanged(null);
+      dropPreview();
+    },
   );
   // Counts the files chosen, so an answer about an earlier one is recognised.
   const chosenFile = useRef(0);
+  // Counts the previews asked for, so a late answer is dropped once the
+  // officer has moved on.
+  const askedPreview = useRef(0);
+
+  function dropPreview() {
+    askedPreview.current++;
+    setChecking(false);
+  }
 
   async function choose(chosen: File) {
     // An answer still on its way is about the file before this one.
     chosenFile.current++;
-    setChecking(false);
+    dropPreview();
     setImporting(false);
     setFileError(undefined);
     const read = await readFile(chosen);
@@ -209,6 +260,7 @@ export function ImportFlow({
   }
 
   function remove() {
+    dropPreview();
     setFile(null);
     setSheet(null);
     setFileError(undefined);
@@ -224,6 +276,7 @@ export function ImportFlow({
     );
     setMappingError(undefined);
     setChecked(null);
+    dropPreview();
   }
 
   async function toPreview() {
@@ -236,11 +289,11 @@ export function ImportFlow({
       );
       return;
     }
-    const asked = chosenFile.current;
+    const asked = ++askedPreview.current;
     setChecking(true);
     try {
       const fresh = await loadPreview(sheet);
-      if (chosenFile.current !== asked) return;
+      if (askedPreview.current !== asked) return;
       if (!fresh) {
         toast.error(STILL_SAVING);
         return;
@@ -249,11 +302,11 @@ export function ImportFlow({
       setTab("all");
       go(3);
     } catch {
-      if (chosenFile.current === asked) {
+      if (askedPreview.current === asked) {
         toast.error("Couldn't check the file. Try again.");
       }
     } finally {
-      if (chosenFile.current === asked) setChecking(false);
+      if (askedPreview.current === asked) setChecking(false);
     }
   }
 
@@ -290,7 +343,7 @@ export function ImportFlow({
     if (!isExport && !accountTypeId) return;
     const asked = chosenFile.current;
     const name = file?.name;
-    setChanged(false);
+    setChanged(null);
     setImporting(true);
     try {
       const rows = mappedRows(sheet, mapping, isExport).map((r, i) => ({
@@ -312,7 +365,7 @@ export function ImportFlow({
         return;
       }
       if (!another && refusedFor(result, "changed")) {
-        await showChanged(sheet, asked);
+        await showChanged(sheet, checked, asked);
         return;
       }
       if (!result.ok) throw new Error(result.error);
@@ -332,7 +385,7 @@ export function ImportFlow({
       // Going back to change a match had cleared it, and Done names the day.
       setChecked((c) => c ?? checked);
       // Nothing of the file stays once it's imported.
-      setChecking(false);
+      dropPreview();
       setImporting(false);
       setFile(null);
       setSheet(null);
@@ -349,7 +402,7 @@ export function ImportFlow({
   }
 
   /** Loads the preview again and says why nothing was imported. */
-  async function showChanged(from: Sheet, asked: number) {
+  async function showChanged(from: Sheet, before: Previewed, asked: number) {
     const fresh = await loadPreview(from);
     if (chosenFile.current !== asked) throw new Error("Another file.");
     if (!fresh) {
@@ -358,14 +411,10 @@ export function ImportFlow({
     }
     // They went back to an earlier step meanwhile, where the flash isn't.
     if (window.location.hash !== "#step-3") throw new Error("Not imported.");
+    const look = whatChanged(before, fresh);
     setChecked(fresh);
-    setChanged(true);
-    setTab(fresh.rows.some((r) => r.toCheck) ? "check" : "wont");
-    requestAnimationFrame(() => {
-      const flash = document.getElementById("import-changed");
-      flash?.scrollIntoView({ block: "center" });
-      flash?.focus({ preventScroll: true });
-    });
+    setChanged(look);
+    setTab(look === "none" ? "wont" : look);
   }
 
   const rows = useMemo(
@@ -533,6 +582,7 @@ export function ImportFlow({
                         onChange={(v) => {
                           setKinds((m) => ({ ...m, [k]: v }));
                           setChecked(null);
+                          dropPreview();
                         }}
                         options={[
                           ...(k === NEVER_IMPORTED
@@ -568,11 +618,7 @@ export function ImportFlow({
                   <strong>Nothing was imported.</strong> HQ&apos;s members
                   changed after you opened this preview.
                   <br />
-                  {toCheck > 0
-                    ? "Look through To check, then import again."
-                    : checked.ready + checked.existing > 0
-                      ? "Look through Won't import, then import again."
-                      : "Everyone in this file is already in HQ or can't be imported."}
+                  {LOOK_THROUGH[changed]}
                 </Flash>
               </div>
             ) : (
