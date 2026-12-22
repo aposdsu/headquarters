@@ -6,6 +6,7 @@ import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { getDb } from "../../server/db/index.ts";
 import { eventGuests } from "../../server/db/schema.ts";
+import { makeMember as makeCalendarMember } from "./calendar-helpers";
 import { officer } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
 import { option, searchIn } from "./member-filters-helpers";
@@ -19,6 +20,11 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import {
+  memberIdOf,
+  removeSubscribed,
+  seedSubscribed,
+} from "./subscribed-calendar-helpers";
 
 // The shared button and dialog, checked on real screens: what a disabled button
 // looks like under the pointer, and where keyboard focus goes when a dialog or
@@ -261,8 +267,9 @@ async function makeEventWithGuest() {
     kind: "hours",
   });
   if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const title = `Focus guests ${t}`;
   const made = await createEvent(db, actor, {
-    title: `Focus guests ${t}`,
+    title,
     starts: "2030-03-02T14:00",
     ends: "2030-03-02T16:00",
     attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
@@ -273,7 +280,7 @@ async function makeEventWithGuest() {
   await db
     .insert(eventGuests)
     .values({ eventId: made.data.id as string, email: null, name: guest });
-  return { url: `/events/${made.data.id}`, guest };
+  return { url: `/events/${made.data.id}`, title, guest };
 }
 
 test("Confirm a dialog opened from a row's menu puts focus back on the menu button, and on the page title once confirming has removed the row", async ({
@@ -405,6 +412,99 @@ test("Confirm closing a dialog opened from inside a sheet that stays open puts f
     await expect(opener, `after closing with ${way}`).toBeFocused();
   }
   await shot(page, testInfo, "focus-back-inside-the-sheet");
+});
+
+test("Confirm a choice made with Enter outside any sheet leaves its dialog open, and closing it puts focus back on the select", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones keep this select in a sheet.");
+  await signIn(context, SEEDED.admin);
+  await page.goto("/reports/new");
+  // With the columns changed, choosing another kind of report asks first.
+  await click(page.getByRole("button", { name: /^Columns/ }));
+  await click(
+    page.getByRole("dialog").getByRole("checkbox", {
+      name: "Email",
+      exact: true,
+    }),
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const opener = page.getByRole("combobox", { name: "Report on" });
+  const confirm = dialogNamed(page, "Start over with Credit?");
+
+  for (const way of ["Escape", "Cancel"]) {
+    await openWithKeyboard(opener, page.getByRole("listbox"));
+    // The same key press must not also press the dialog's first button.
+    await page
+      .getByRole("option", { name: "Credit", exact: true })
+      .press("Enter");
+    await expect(confirm).toBeVisible();
+    if (way === "Escape") await page.keyboard.press("Escape");
+    else await confirm.getByRole("button", { name: way }).press("Enter");
+    await expect(confirm).toBeHidden();
+    await expect(opener, `after closing with ${way}`).toBeFocused();
+  }
+  await shot(page, testInfo, "focus-back-on-report-on");
+});
+
+test("Confirm closing the phone's picker sheet, with Escape or by choosing, puts focus back on the button that opened it", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones show the picker as a sheet.");
+  const here = await makeEventWithGuest();
+  const other = await makeEventWithGuest();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${here.url}/edit`);
+  const opener = page.getByRole("button", { name: "Add an event" });
+  const sheet = dialogNamed(page, "Search events");
+  const field = sheet.getByRole("combobox", { name: "Search events" });
+
+  await openWithKeyboard(opener, sheet);
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(opener, "after Escape").toBeFocused();
+
+  await openWithKeyboard(opener, sheet);
+  await field.fill(other.title);
+  await click(sheet.getByRole("option", { name: new RegExp(other.title) }));
+  await expect(sheet).toBeHidden();
+  await expect(opener, "after choosing").toBeFocused();
+  await shot(page, testInfo, "focus-back-on-add-an-event");
+});
+
+test("Confirm closing a subscribed calendar event's sheet puts focus back on the event's row", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones show the event as a sheet.");
+  // Seeded straight into the database, so nothing is read from Google.
+  const member = await makeCalendarMember();
+  const calendar = await seedSubscribed(await memberIdOf(member.email));
+  try {
+    await signIn(context, member.email);
+    await page.goto("/events?view=list");
+    const opener = page.getByRole("button", {
+      name: new RegExp(
+        `^${calendar.name}, subscribed calendar:.*${calendar.title}`,
+      ),
+    });
+    const sheet = dialogNamed(page, calendar.title);
+
+    for (const way of ["Escape", "Close"]) {
+      await openWithKeyboard(opener, sheet);
+      if (way === "Escape") await page.keyboard.press("Escape");
+      else await sheet.getByRole("button", { name: way }).press("Enter");
+      await expect(sheet).toBeHidden();
+      await expect(opener, `after closing with ${way}`).toBeFocused();
+    }
+    await shot(page, testInfo, "focus-back-on-subscribed-event");
+  } finally {
+    await removeSubscribed(calendar.id);
+  }
 });
 
 test("Confirm closing Search with Escape puts focus back on the button that had it, whether Search was opened with that button or with the slash key", async ({
