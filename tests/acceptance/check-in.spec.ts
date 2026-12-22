@@ -324,6 +324,76 @@ test("Confirm the organiser sees a QR code that changes within half a minute, a 
   }
 });
 
+test("Confirm on a narrow phone the QR code shrinks to stay square inside its card, and nothing scrolls sideways", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  try {
+    const { page } = org;
+    const code = page.getByRole("img", { name: "QR code" });
+    await expect(code).toBeVisible();
+
+    for (const width of [320, 360, 390]) {
+      await test.step(`${width}px`, async () => {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(async () => {
+          // The card is the nearest bordered box around the code.
+          const m = await code.evaluate((el) => {
+            let card = el.parentElement!;
+            while (parseFloat(getComputedStyle(card).borderTopWidth) === 0)
+              card = card.parentElement!;
+            const style = getComputedStyle(card);
+            const outer = card.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return {
+              width: box.width,
+              height: box.height,
+              left: box.left,
+              right: box.right,
+              insideLeft:
+                outer.left +
+                parseFloat(style.borderLeftWidth) +
+                parseFloat(style.paddingLeft),
+              insideRight:
+                outer.right -
+                parseFloat(style.borderRightWidth) -
+                parseFloat(style.paddingRight),
+              cardLeft: outer.left,
+              cardRight: outer.right,
+              page: document.documentElement.scrollWidth,
+            };
+          });
+          expect(m.page, "nothing scrolls sideways").toBeLessThanOrEqual(width);
+          // As far from the right edge of the screen as from the left.
+          expect(
+            width - m.cardRight,
+            "the card keeps the page's right margin",
+          ).toBeGreaterThanOrEqual(m.cardLeft - 1);
+          expect(
+            Math.abs(m.width - m.height),
+            `the code is square: ${m.width} by ${m.height}`,
+          ).toBeLessThanOrEqual(1);
+          expect(m.left, "inside the card's padding").toBeGreaterThanOrEqual(
+            m.insideLeft - 1,
+          );
+          expect(m.right, "inside the card's padding").toBeLessThanOrEqual(
+            m.insideRight + 1,
+          );
+          // Where there's room it keeps its full size.
+          if (width === 390)
+            expect(Math.abs(m.width - 288), "288px wide").toBeLessThanOrEqual(
+              1,
+            );
+        }).toPass({ timeout: 5_000 });
+        await shot(page, testInfo, `check-in-code-${width}`);
+      });
+    }
+  } finally {
+    await org.context.close();
+  }
+});
+
 test("Confirm a member who is not the organiser or a chair has no Open check-in button and the check-in screen refuses them", async ({
   browser,
 }) => {
