@@ -150,9 +150,10 @@ async function readersInGoogle(
 /**
  * Who the calendar is shared with by email: what Google says, with requests
  * still on their way counted as done, unless a newer one about the same person
- * replaces them. HQ keeps trying a share Google refused, so that person stays on the list, where sharing can be stopped. Someone
- * Google wouldn't stop sharing with is still shared with. While Google can't
- * be read, HQ's own requests say who it was last shared with.
+ * replaces them. HQ keeps trying a share Google refused, so that person stays
+ * on the list, where sharing can be stopped. Someone Google wouldn't stop
+ * sharing with is still shared with. While Google can't be read, HQ's own
+ * requests say who it was last shared with.
  */
 async function sharedWith(
   db: Database,
