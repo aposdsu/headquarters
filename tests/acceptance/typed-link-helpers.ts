@@ -68,7 +68,8 @@ async function type(field: Locator, text: string) {
       times.actedAt ??= performance.now();
     };
     addEventListener("keydown", note, { capture: true, once: true });
-    addEventListener("mousedown", note, { capture: true, once: true });
+    // A menu that opens on the press itself stops the mousedown after it.
+    addEventListener("pointerdown", note, { capture: true, once: true });
     times.typedAt = performance.now();
     set.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));

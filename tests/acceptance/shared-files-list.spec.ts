@@ -907,6 +907,63 @@ test.describe("following a link right after typing in Search files", () => {
         await shot(page, testInfo, "followed-after-typing");
       });
 
+  for (const opens of [
+    "the search window",
+    "the menu drawer",
+    "the account menu",
+  ] as const)
+    test(`Confirm opening ${opens} right after typing in Search files still searches for the words`, async ({
+      context,
+      page,
+    }, testInfo) => {
+      test.skip(
+        opens === "the search window" && isPhone(page),
+        "A phone's way to Search is inside the menu drawer.",
+      );
+      test.skip(
+        opens === "the menu drawer" && !isPhone(page),
+        "Only a phone has the menu button.",
+      );
+      const { t } = await onList(context, page, () => "/files");
+      const control = (
+        opens === "the search window"
+          ? page.getByRole("link", { name: "Search", exact: true })
+          : page.getByRole("button", {
+              name:
+                opens === "the menu drawer"
+                  ? "Open menu"
+                  : new RegExp(`Reader${t}$`),
+            })
+      ).filter({ visible: true });
+      const opened =
+        opens === "the account menu"
+          ? page.getByRole("menu")
+          : page.getByRole("dialog");
+      await expect(control).toBeVisible();
+      await ready(page, searchBox(page));
+
+      // These have an address of their own for when JavaScript is off; with it
+      // on, they open over the page and the member stays.
+      if (opens === "the account menu") {
+        // It opens on the press of a real pointer, which a script's click isn't.
+        const box = (await control.boundingBox())!;
+        await typeThen(page, searchBox(page), `Alpha ${t}`, () =>
+          page.mouse.click(box.x + box.width / 2, box.y + box.height / 2),
+        );
+      } else {
+        await typeAndClick(searchBox(page), `Alpha ${t}`, control);
+      }
+
+      await expect(opened).toBeVisible();
+      await expect(page).toHaveURL(
+        (url) => url.searchParams.get("q") === `Alpha ${t}`,
+      );
+      await shot(page, testInfo, "searched-behind");
+      await page.keyboard.press("Escape");
+      await expect(opened).toHaveCount(0);
+      await expect(searchBox(page)).toHaveValue(`Alpha ${t}`);
+    });
+
   test("Confirm a file opened right after typing in Search files shows its preview and keeps what was typed", async ({
     context,
     page,
