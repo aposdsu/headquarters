@@ -26,7 +26,7 @@
     "file-picker-focus",
     "shell-keyboard-focus"
   ],
-  "app/(app)/(shell)/blog": ["blog", "file-picker-focus"],
+  "app/(app)/(shell)/blog": ["blog", "file-picker-focus", "focus-rings"],
   "app/(app)/(shell)/calendar": ["ended-session-links", "events-calendar"],
   "app/(app)/(shell)/closing-queue": [
     "closing",
@@ -50,6 +50,7 @@
     "events-calendar",
     "file-picker-focus",
     "find-a-time",
+    "focus-rings",
     "guests",
     "home-blocks",
     "hq-tasks",
@@ -292,6 +293,7 @@
     "bug-reports",
     "buttons-and-dialogs",
     "ended-session-links",
+    "focus-rings",
     "push-notifications",
     "search",
     "shell-keyboard-focus",
@@ -353,6 +355,7 @@
     "component-screenshots",
     "feature-switches",
     "file-picker-focus",
+    "focus-rings",
     "system-settings",
     "testing-label",
     "tooltips",
