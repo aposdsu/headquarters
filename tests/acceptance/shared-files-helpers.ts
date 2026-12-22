@@ -59,7 +59,7 @@ import {
 import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { LINK_PORT, googleURL, r2URL } from "../support/ports";
-import { expect } from "../support/test";
+import { checkAccessibility, expect } from "../support/test";
 import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { click, control, isPhone } from "./shell-helpers";
@@ -974,18 +974,43 @@ export const starButton = (scope: Page | Locator, name: string) =>
 
 /**
  * Focuses something to open its tooltip. A tooltip closes when the page scrolls,
- * and a focus that scrolls the page does that to its own, so it is scrolled into
- * view first, and the scroll's event let pass.
+ * so anything not already clear of the window's edges is scrolled into view
+ * first, and the scroll's event let pass.
  */
 export async function focusForTooltip(target: Locator) {
   await target.evaluate(
     (el) =>
       new Promise<void>((settled) => {
-        el.scrollIntoView({ block: "center", behavior: "instant" });
+        const { top, bottom } = el.getBoundingClientRect();
+        if (top < 80 || bottom > window.innerHeight - 80)
+          el.scrollIntoView({ block: "center", behavior: "instant" });
         requestAnimationFrame(() => requestAnimationFrame(() => settled()));
       }),
   );
   await target.focus();
+}
+
+/**
+ * Back to the top of the page: a control the test's own scrolling left under the
+ * fixed top bar fails axe's target size without being a tap problem. Before a
+ * reload too, which comes back where the page was and is checked at once.
+ */
+export const toTop = (page: Page) =>
+  page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+
+/** `checkAccessibility` from the top of the page. Scrolling closes a tooltip. */
+export async function checkAtTop(page: Page) {
+  await toTop(page);
+  await checkAccessibility(page);
+}
+
+/**
+ * Waits for a menu to be done with: it gives focus back to the button that opened
+ * it as it closes, which scrolls that button into view.
+ */
+export async function menuClosed(opener: Locator) {
+  await expect(opener.page().getByRole("menuitem")).toHaveCount(0);
+  await expect(opener).toBeFocused();
 }
 
 /** The toasts showing now. */

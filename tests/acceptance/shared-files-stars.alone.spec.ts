@@ -7,15 +7,18 @@ import { click, needsDatabase, shot } from "./shell-helpers";
 import {
   MAIN,
   boxEntry,
+  checkAtTop,
   clearStarsForEveryone,
   entries,
   focusForTooltip,
   mainBox,
   makeMember,
   makeOfficer,
+  menuClosed,
   notificationCount,
   otherBrowser,
   ownStars,
+  searchBox,
   seedFile,
   seedFolder,
   seedStar,
@@ -25,6 +28,7 @@ import {
   starredBox,
   starredForEveryoneBy,
   tag,
+  toTop,
   toasts,
 } from "./shared-files-helpers";
 
@@ -62,7 +66,8 @@ test("Confirm Star for everyone shows every member the star and a For everyone l
     ).toBeVisible();
   }
   await shot(page, testInfo, "starred-for-everyone");
-  await checkAccessibility(page);
+  await menuClosed(star);
+  await checkAtTop(page);
   expect(await ownStars(officer.id)).toEqual([]);
   expect(await notificationCount(reader.id)).toBe(before);
 
@@ -93,6 +98,7 @@ test("Confirm Star for everyone shows every member the star and a For everyone l
     boxEntry(mainBox(page), file.name).getByText("For everyone"),
   ).toHaveCount(0);
   expect(await notificationCount(reader.id)).toBe(before);
+  await menuClosed(star);
 });
 
 test("Confirm a member without 'manage shared files' sees something starred for everyone with a plain star naming who starred it, not a button", async ({
@@ -125,12 +131,19 @@ test("Confirm a member without 'manage shared files' sees something starred for 
       await expect(row.getByRole("button", { name: /star/i })).toHaveCount(0);
     }
   }
+  // Searched, the list is short enough for the tooltip to be open and the page
+  // unscrolled when it's checked.
+  await searchBox(page).fill(t);
+  await expect(boxEntry(mainBox(page), t)).toHaveCount(1);
+  await toTop(page);
   await focusForTooltip(
     boxEntry(mainBox(page), file.name).getByRole("img", { name: who }),
   );
   await expect(page.getByRole("tooltip")).toContainText(who);
   await shot(page, testInfo, "plain-star");
   await checkAccessibility(page);
+  await searchBox(page).fill("");
+  await expect(boxEntry(mainBox(page), folder.name)).toHaveCount(1);
 
   await showView(page, "icons");
   const tile = boxEntry(mainBox(page), file.name, "icons");
@@ -148,7 +161,7 @@ test("Confirm a member without 'manage shared files' sees something starred for 
     await expect(starButton(folderTile, folder.name)).toHaveCount(0);
   }
   await shot(page, testInfo, "plain-star-tiles");
-  await checkAccessibility(page);
+  await checkAtTop(page);
 });
 
 test("Confirm the Starred box opens Shared files with what's starred for everyone first and then the member's own, each with the folder it's in, and there's no box with nothing starred", async ({
@@ -192,6 +205,7 @@ test("Confirm the Starred box opens Shared files with what's starred for everyon
   await seedStar(reader.id, { fileId: yearbook.id });
   // Starred both ways: listed once, with what's for everyone.
   await seedStar(reader.id, { fileId: zebra.id });
+  await toTop(page);
   await page.reload();
 
   const box = starredBox(page);
@@ -215,11 +229,11 @@ test("Confirm the Starred box opens Shared files with what's starred for everyon
   // What's starred still shows where it lives.
   await expect(boxEntry(mainBox(page), zebra.name)).toHaveCount(1);
   await shot(page, testInfo, "starred-box");
-  await checkAccessibility(page);
+  await checkAtTop(page);
 
   await showView(page, "icons");
   await expect(boxEntry(starredBox(page), t, "icons")).toHaveCount(5);
-  await checkAccessibility(page);
+  await checkAtTop(page);
 
   // Only at the top level.
   await page.goto(`/files/${rush.slug}`);
@@ -273,7 +287,7 @@ test("Confirm in Large icons the Starred box shows everything starred for everyo
     ).toBeVisible();
   }
   await shot(page, testInfo, "starred-tiles-order");
-  await checkAccessibility(page);
+  await checkAtTop(page);
 });
 
 test("Confirm Manage shared files has no Starred box or personal stars, keeps the For everyone label, and stars and unstars for everyone from the More menu", async ({
@@ -297,13 +311,13 @@ test("Confirm Manage shared files has no Starred box or personal stars, keeps th
   );
 
   const fromMenu = async (name: string, item: string) => {
-    await click(
-      entries(page, name).getByRole("button", {
-        name: `More for ${name}`,
-        exact: true,
-      }),
-    );
+    const more = entries(page, name).getByRole("button", {
+      name: `More for ${name}`,
+      exact: true,
+    });
+    await click(more);
     await click(page.getByRole("menuitem", { name: item, exact: true }));
+    await menuClosed(more);
   };
   const label = (name: string) =>
     entries(page, name).getByText("For everyone", { exact: true });
@@ -317,7 +331,7 @@ test("Confirm Manage shared files has no Starred box or personal stars, keeps th
   await expect(starredBox(page)).toHaveCount(0);
   await expect(entries(page, t)).toHaveCount(2);
   await shot(page, testInfo, "manage-starred");
-  await checkAccessibility(page);
+  await checkAtTop(page);
 
   // A folder's tile has "…" in the star button's place, so the filled star and
   // the label are what mark it, at phone width too.
@@ -332,7 +346,7 @@ test("Confirm Manage shared files has no Starred box or personal stars, keeps th
     }),
   ).toBeVisible();
   await shot(page, testInfo, "manage-starred-tiles");
-  await checkAccessibility(page);
+  await checkAtTop(page);
   await showView(page, "list");
 
   await fromMenu(file.name, "Unstar for everyone");

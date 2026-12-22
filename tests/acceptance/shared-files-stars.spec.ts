@@ -13,12 +13,15 @@ import { click, needsDatabase, shot } from "./shell-helpers";
 import {
   aheadOfTheRest,
   boxEntry,
+  checkAtTop,
   focusForTooltip,
   mainBox,
   makeMember,
   makeOfficer,
+  menuClosed,
   otherBrowser,
   ownStars,
+  searchBox,
   seedFile,
   seedFolder,
   seedStar,
@@ -27,6 +30,7 @@ import {
   starredBox,
   starredForEveryoneBy,
   tag,
+  toTop,
   toasts,
 } from "./shared-files-helpers";
 
@@ -84,9 +88,15 @@ test("Confirm a member's star on a file and on a folder turns on at once with no
     .toEqual([file.id, folder.id].sort());
   await expect(toasts(page)).toHaveCount(0);
 
+  await toTop(page);
   await page.reload();
   await expect(fileStar).toHaveAttribute("aria-pressed", "true");
   await expect(folderStar).toHaveAttribute("aria-pressed", "true");
+  // Searched, the list is short enough for the tooltip to be open and the page
+  // unscrolled when it's checked.
+  await searchBox(page).fill(t);
+  await expect(boxEntry(mainBox(page), t)).toHaveCount(1);
+  await toTop(page);
   await focusForTooltip(fileStar);
   await expect(page.getByRole("tooltip")).toContainText("Starred by you");
   await expect(
@@ -94,6 +104,8 @@ test("Confirm a member's star on a file and on a folder turns on at once with no
   ).toHaveCount(0);
   await shot(page, testInfo, "starred-by-me");
   await checkAccessibility(page);
+  await searchBox(page).fill("");
+  await expect(folderStar).toBeVisible();
 
   // From the keyboard, off and on again, focus stays on the star that was pressed.
   // Keys go to the page: pressing through the locator would focus it again first.
@@ -125,6 +137,7 @@ test("Confirm a member's star on a file and on a folder turns on at once with no
   await expect(fileStar).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => ownStars(reader.id)).toEqual([folder.id]);
   await expect(toasts(page)).toHaveCount(0);
+  await toTop(page);
   await page.reload();
   await expect(fileStar).toHaveAttribute("aria-pressed", "false");
 
@@ -140,7 +153,7 @@ test("Confirm a member's star on a file and on a folder turns on at once with no
     .poll(() => ownStars(reader.id))
     .toEqual([file.id, folder.id].sort());
   await shot(page, testInfo, "starred-tiles");
-  await checkAccessibility(page);
+  await checkAtTop(page);
 });
 
 test("Confirm for someone with 'manage shared files' the star opens a menu with Star for you and Star for everyone, and Star for you stars it for them alone", async ({
@@ -158,6 +171,10 @@ test("Confirm for someone with 'manage shared files' the star opens a menu with 
   await page.goto("/files");
   const star = starButton(boxEntry(mainBox(page), file.name), file.name);
   const items = page.getByRole("menuitem");
+  // Searched, so the page needn't scroll to reach the star, and the open menu is
+  // checked with nothing under the top bar.
+  await searchBox(page).fill(t);
+  await expect(boxEntry(mainBox(page), t)).toHaveCount(1);
   await click(star);
   await expect(items).toHaveText(["Star for you", "Star for everyone"]);
   await shot(page, testInfo, "star-menu");
@@ -179,6 +196,7 @@ test("Confirm for someone with 'manage shared files' the star opens a menu with 
   );
   await expect.poll(() => ownStars(officer.id)).toEqual([]);
   await expect(star).toHaveAttribute("aria-pressed", "false");
+  await menuClosed(star);
 });
 
 test("Confirm closing the preview of a file that is in both the Starred box and the main list puts focus back on the link it was opened from", async ({
