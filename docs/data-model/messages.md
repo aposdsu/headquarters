@@ -37,7 +37,7 @@ erDiagram
 
 - **Preference** `messages` (`member_preferences`): `{ showSeen, showBar }`.
 - **Notification choices:** kinds `message` (push on, email off) and `message-reported`.
-- **Chapter settings:** `alert:messages`, `usage:messages`.
+- **Chapter settings:** `alert:messages`, `usage:messages`, and `messages:group-limit` (the most people in a group; no row means everyone in the chapter).
 
 ### Actions
 
@@ -46,6 +46,8 @@ All in feature `messages`.
 - **messages** (`messages.ts`): `messages.start-conversation`, `messages.add-people`, `messages.remove-person`, `messages.leave`, `messages.rename`, `messages.block`, `messages.unblock`, `messages.report` · any-member. **They write no audit entry,** because it would show officers who talks to whom.
 - **message reports** (`message-reports.ts`): `message-reports.open`, `.close`, `.reopen`, `.turn-off-sending`, `.turn-on-sending` · the executive board and admins, checked in `run`. Each writes an audit entry, without message text. Opening, closing and reopening name nobody and link to nothing, and the audit log and its download leave them out for the member the report is about. Turning sending off or on names the member, who is told.
 
+- **message settings** (`message-settings.ts`): `message-settings.save` · the system admin only. It writes an audit entry.
+
 ### In the Worker
 
-`Conversation` and `Inbox` objects each have their own SQLite tables, described with the ticket that adds them: #604, #607, #609, #610, #613 and #615.
+`Conversation` and `Inbox` objects each have their own SQLite tables, described with the ticket that adds them: #604, #607, #609, #610, #613, #615 and #628.

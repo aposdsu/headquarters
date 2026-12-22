@@ -177,7 +177,7 @@ Private messages between two or more **Members**. Only the people in it can read
 _Avoid_: Chat, thread, DM
 
 **Group conversation**:
-A **Conversation** of up to 20 people that a **Member** starts. On screen it's "the group". It has nothing to do with a **Group**, which holds positions.
+A **Conversation** that a **Member** starts with two or more others, up to the whole chapter unless the system admin sets a lower limit. On screen it's "the group". It has nothing to do with a **Group**, which holds positions.
 _Avoid_: Channel, room
 
 **Block**:
