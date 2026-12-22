@@ -152,6 +152,34 @@ export async function typesInOrder(
 }
 
 /**
+ * Which of these are still in HQ. A deleted account type, group or position
+ * and a removed member keep their rows wherever they were chosen, and reach
+ * nobody.
+ */
+export async function stillInHq(
+  db: Database,
+  rows: { [K in keyof AudienceRow]?: AudienceRow[K] }[],
+): Promise<Set<string>> {
+  const ids = (k: keyof AudienceRow) => rows.flatMap((r) => r[k] ?? []);
+  const live = new Set<string>();
+  // One after another: inside a transaction they share one connection.
+  for (const [table, gone, chosenIds] of [
+    [accountTypes, accountTypes.deletedAt, ids("accountTypeId")],
+    [groups, groups.deletedAt, ids("groupId")],
+    [positions, positions.deletedAt, ids("positionId")],
+    [members, members.removedAt, ids("memberId")],
+  ] as const) {
+    if (!chosenIds.length) continue;
+    const found = await db
+      .select({ id: table.id })
+      .from(table)
+      .where(and(inArray(table.id, chosenIds), isNull(gone)));
+    for (const { id } of found) live.add(id);
+  }
+  return live;
+}
+
+/**
  * Who each account type, group and position reaches in a term, as reach keys,
  * with each live position's group and the type each type builds on, for
  * counting and checking audiences on a form. Removed members are left out.

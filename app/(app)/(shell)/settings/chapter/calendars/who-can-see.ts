@@ -1,12 +1,16 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import type { AudienceRow } from "@/server/audience";
+import { stillInHq, type AudienceRow } from "@/server/audience";
 import type { CalendarAudience } from "@/server/calendars";
 import type { Database } from "@/server/db";
 import { accountTypes, groups, positions } from "@/server/db/schema";
 import { loadMemberNames } from "@/server/members/name";
 
 // Who can see a calendar, in words: "Everyone in the chapter", "Executive
-// board", or the names of what its audience chooses.
+// board", or the names of what its audience chooses. Anything deleted since is
+// left out, and with nothing left it's for some people with nobody chosen.
+
+// Placeholder copy, not yet worded by the designer.
+export const NOBODY_CHOSEN = "Nobody chosen";
 
 /** "Potential New Members, PNM Educator", "and 2 more" after three names. */
 function names(list: string[]) {
@@ -14,6 +18,9 @@ function names(list: string[]) {
     ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more`
     : list.join(", ");
 }
+
+const idOf = (r: AudienceRow) =>
+  (r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId)!;
 
 /** The names of everything the calendars' audience rows choose, by id. */
 async function audienceNames(db: Database, rows: AudienceRow[]) {
@@ -58,9 +65,11 @@ export async function audienceWords(
   db: Database,
   calendars: { audience: CalendarAudience }[],
 ): Promise<(c: { audience: CalendarAudience }) => string> {
-  const rows = calendars.flatMap((c) =>
+  const chosen = calendars.flatMap((c) =>
     c.audience === "everyone" ? [] : c.audience,
   );
+  const live = await stillInHq(db, chosen);
+  const rows = chosen.filter((r) => live.has(idOf(r)));
   const named = await audienceNames(db, rows);
   const [board] = await db
     .select({ id: groups.id })
@@ -70,12 +79,7 @@ export async function audienceWords(
     if (c.audience === "everyone") return "Everyone in the chapter";
     if (c.audience.length === 1 && c.audience[0]!.groupId === board?.id)
       return "Executive board";
-    return names(
-      c.audience.flatMap((r) => {
-        const id = r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId;
-        const name = id && named.get(id);
-        return name ? [name] : [];
-      }),
-    );
+    const left = c.audience.flatMap((r) => named.get(idOf(r)) ?? []);
+    return left.length ? names(left) : NOBODY_CHOSEN;
   };
 }

@@ -112,7 +112,7 @@ export default async function SubscribedCalendarPage({
           id,
           name: row.name,
           color: row.color as RequirementColor,
-          audience: choiceOf(calendar.audience, data.boardId),
+          audience: await choiceOf(db, calendar.audience, data.boardId),
         }}
         data={data}
         others={[]}

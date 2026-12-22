@@ -85,6 +85,7 @@ describe("Fits your free time without the member's Google Calendar", () => {
       entries: [],
       lists: { signedUp: [], fits: null },
       fitsFirst: null,
+      askFirstHint: null,
       calendars: [],
       google,
       googleCalendars: [],

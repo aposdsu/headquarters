@@ -219,6 +219,7 @@ async function EventsBody({ searchParams }: Props) {
             ? viewEntries(data.lists.fits, timeZone)
             : null,
       }}
+      askFirstHint={data.askFirstHint}
       calendars={data.calendars.map((c) => ({
         id: c.id,
         name: c.name,

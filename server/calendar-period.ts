@@ -130,6 +130,7 @@ export type ViewEntry = {
   spotsTaken: number;
   attendanceLimit: number | null;
   action: ChapterEntry["action"];
+  waitingCount: number;
   window: ChapterEntry["window"];
   /** A subscribed event's description (sanitised HTML) and Google page. */
   description: string | null;
@@ -202,6 +203,7 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       spotsTaken: chapter?.spotsTaken ?? 0,
       attendanceLimit: chapter?.attendanceLimit ?? null,
       action: chapter?.action ?? null,
+      waitingCount: chapter?.waitingCount ?? 0,
       window: chapter?.window ?? "locked",
       description: theirs?.description ?? null,
       link: theirs?.link ?? null,
