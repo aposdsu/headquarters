@@ -1830,13 +1830,12 @@ test("Confirm a requirement's events list only what the member can still sign up
       row(full.title).getByText("Full", { exact: true }),
     ).toBeVisible();
     for (const gone of [signedUp, cancelled, secret]) {
-      await expect(page.getByRole("main").getByText(gone.title)).toHaveCount(0);
+      // Only the calendar: desktop's column beside it lists their sign-ups.
+      await expect(main(page).getByText(gone.title)).toHaveCount(0);
     }
     for (const role of ["button", "link"] as const) {
       await expect(
-        page
-          .getByRole("main")
-          .getByRole(role, { name: /^(Today|Previous|Next)$/ }),
+        main(page).getByRole(role, { name: /^(Today|Previous|Next)$/ }),
       ).toHaveCount(0);
     }
     await expect(page.getByRole("radiogroup", { name: "View" })).toHaveCount(0);
@@ -1857,7 +1856,7 @@ test("Confirm a requirement's events list only what the member can still sign up
   }
 });
 
-test("Confirm a requirement with nothing to sign up for says so, mentions credit added by hand only where an officer can add it, and offers Show all events", async ({
+test("Confirm a requirement with nothing to sign up for says so, mentions credit added by hand only where an officer can add it, and Show all events opens Events as they left it", async ({
   browser,
 }, testInfo) => {
   const made = async (values: {
@@ -1887,7 +1886,12 @@ test("Confirm a requirement with nothing to sign up for says so, mentions credit
   );
   const { context, page } = await signedInPage(browser, member.email);
   try {
-    const inMain = page.getByRole("main");
+    await page.goto("/events");
+    await chooseShow(page, "Your sign-ups");
+    await expect(page).toHaveURL(/show=signed-up/);
+    // The calendar only: desktop's column has its own "Show all events".
+    const inMain = main(page);
+    const showAll = inMain.getByRole("button", { name: "Show all events" });
     for (const [r, hand] of [
       [capped, "outside the chapter, up to 5h this term."],
       [uncapped, "outside the chapter."],
@@ -1911,15 +1915,14 @@ test("Confirm a requirement with nothing to sign up for says so, mentions credit
       } else {
         await expect(line).toHaveCount(0);
       }
-      await expect(
-        inMain.getByRole("button", { name: "Show all events" }),
-      ).toBeVisible();
+      await expect(showAll).toBeVisible();
     }
     await shot(page, testInfo, "no-events-for-requirement");
-    await clickUntil(
-      inMain.getByRole("button", { name: "Show all events" }),
-      () => expect(page).not.toHaveURL(/credit=/),
-    );
+    await clickUntil(showAll, () => expect(page).not.toHaveURL(/credit=/));
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    // Nothing was saved over their choice: a plain visit still has it.
+    await page.goto("/events");
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
   } finally {
     await closeContext(context);
   }
