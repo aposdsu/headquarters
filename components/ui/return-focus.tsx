@@ -16,14 +16,27 @@ const DIALOG = "[role=dialog]";
 /** What opened each dialog, for one opened from inside it as it closed. */
 const openedFrom = new WeakMap<Element, HTMLElement[]>();
 
-// A menu or a list of choices can be gone before the dialog its choice opens is
-// there, so what had focus is followed as it moves.
-let last: { target: Element; opener: Element | null } | null = null;
+// Often nothing has focus by the time a dialog opens: its button turned busy, a
+// menu closed, or Safari, which doesn't focus a button that's clicked. So the
+// control last used is followed as it changes.
+let lastUsed: Element | null = null;
+const remember = (target: Element) => {
+  lastUsed = button(target);
+};
 if (typeof document !== "undefined") {
   document.addEventListener(
     "focusin",
     ({ target }) => {
-      if (target instanceof Element) last = { target, opener: button(target) };
+      if (target instanceof Element) remember(target);
+    },
+    true,
+  );
+  document.addEventListener(
+    "click",
+    ({ target }) => {
+      const clicked =
+        target instanceof Element && target.closest("a, button, [role=button]");
+      if (clicked) remember(clicked);
     },
     true,
   );
@@ -48,7 +61,7 @@ function openersNow(): HTMLElement[] {
   const active = document.activeElement;
   let at: Element | null = null;
   if (active && active !== document.body) at = button(active);
-  else if (last && !last.target.isConnected) at = last.opener;
+  else at = lastUsed;
   while (at instanceof HTMLElement) {
     openers.push(at);
     const id: string | undefined = at.closest(DIALOG)?.id;
@@ -122,14 +135,12 @@ export function useReturnFocus(own?: (event: Event) => void) {
     onCloseAutoFocus: (event: Event) => {
       own?.(event);
       if (event.defaultPrevented) return;
+      // Nothing to go back to: a dialog's own trigger still gets focus.
+      if (openers.current.length === 0) return;
       event.preventDefault();
       // Another dialog opened as this one closed, or focus was moved on purpose.
       if (!nothingFocused()) return;
-      if (focusFirstOf(openers.current)) return;
-      // Nothing was focused before a dialog that opened by itself.
-      if (openers.current.length > 0 || document.querySelector(DIALOG)) {
-        focusPage();
-      }
+      if (!focusFirstOf(openers.current)) focusPage();
     },
   };
 }
