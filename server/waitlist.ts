@@ -1,6 +1,8 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
+import { durationInWords } from "../lib/duration.ts";
 import {
+  clockWords,
   isWakingWindow,
   nextWaking,
   wakingDeadline,
@@ -88,6 +90,14 @@ export async function getWaitlistSettings(
         : WAITLIST_SETTING_DEFAULTS.holdHours,
     waking: isWakingWindow(waking) ? waking : WAITLIST_SETTING_DEFAULTS.waking,
   };
+}
+
+/** What choosing "Ask me first" means, while the chapter lets members choose. */
+export function askFirstHint(settings: WaitlistSettings): string | null {
+  if (!settings.askFirst) return null;
+  const { start, end } = settings.waking;
+  const hours = durationInWords(Math.round(settings.holdHours * 60));
+  return `HQ holds the spot for you for ${hours}, counting only ${clockWords(start)} to ${clockWords(end)}. In the last 3 hours before sign-ups close, you're moved in at once.`;
 }
 
 /**

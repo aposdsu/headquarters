@@ -189,7 +189,25 @@ export const leaveWaitlist = defineAction({
       actor.memberId,
       "event-page",
     );
-    return { id: event.id, title: event.title, left: was !== "none" };
+    // Whoever is waiting can leave even once they can't see the event, but
+    // learns no more about it.
+    const sees = canSeeEvent(await loadAccess(tx, actor.memberId), event);
+    if (was === "none") {
+      if (!sees) throw new NotFound("That event");
+      // Moved in since their page loaded, so there was no place to leave.
+      if (event.signedUpIds.includes(actor.memberId)) {
+        // Placeholder copy, not yet worded by the designer.
+        throw new InvalidInput(
+          "",
+          "You already have a spot. Cancel your sign-up if you can't come.",
+        );
+      }
+    }
+    return {
+      id: event.id,
+      title: sees ? event.title : null,
+      left: was !== "none",
+    };
   },
   audit: (_input, r) =>
     r.left
@@ -197,7 +215,7 @@ export const leaveWaitlist = defineAction({
           summary: "Left an event's waiting list",
           recordType: "event",
           recordId: r.id,
-          recordName: r.title,
+          recordName: r.title ?? "An event",
         }
       : null,
 });
