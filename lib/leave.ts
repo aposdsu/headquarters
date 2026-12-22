@@ -2,13 +2,20 @@ import { POPUPS_SHOWN_KEY } from "./announcements";
 import { dropDrafts } from "./drafts";
 import { dropKept } from "./kept-forms";
 
+let leaving = false;
+
+// Browsers run these listeners in the order they were added, capturing or not,
+// so this one is added as the page loads, ahead of any form's.
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", (event) => {
+    if (leaving) event.stopImmediatePropagation();
+    leaving = false;
+  });
+}
+
 /** Opens another page without a form's "unsaved changes" question first. */
 export function leaveFor(go: () => void) {
-  window.addEventListener(
-    "beforeunload",
-    (event) => event.stopImmediatePropagation(),
-    { capture: true, once: true },
-  );
+  leaving = true;
   go();
 }
 
