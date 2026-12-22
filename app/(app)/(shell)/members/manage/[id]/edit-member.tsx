@@ -52,7 +52,7 @@ export function EditMember({
       const result = await within15s(
         saveRows([toRow(member.id, changed, columns)]),
       );
-      if (!result) throw new Error("refused");
+      if (!result || "error" in result) throw new Error("refused");
       const [failed] = result.failed;
       if (failed) return setFailure(failed);
       for (const address of result.invited) {

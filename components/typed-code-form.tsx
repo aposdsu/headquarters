@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { typeCode } from "@/app/check-in/[code]/actions";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
+import { isSignedOut } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 
 // The code from an organiser's screen, typed by a member who can't scan it,
@@ -52,10 +53,8 @@ export function TypedCodeForm({
       answer = null;
     }
     setBusy(false);
-    if (answer && !answer.ok && answer.error === "not-signed-in") {
-      // Signed out while the page was open: sign in and come back.
-      return location.assign("/?next=%2Fcheck-in");
-    }
+    // The "You're signed out" dialog says so; the code stays typed.
+    if (isSignedOut(answer)) return;
     if (!answer?.ok) {
       // Placeholder copy, not yet worded by the designer.
       return refuse("Couldn't check you in. Try again.");

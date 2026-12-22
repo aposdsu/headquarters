@@ -7,6 +7,7 @@ import {
   saveOfficerTableView,
 } from "@/server/actions/officer-table";
 import { graduateMembers } from "@/server/actions/graduation";
+import { isSignedOut } from "@/lib/signed-out";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -14,7 +15,9 @@ import { getRequestActor } from "@/server/request";
 // signed in (the actions hold every rule).
 
 export async function saveRows(rows: unknown) {
-  const result = await saveMemberRows(getDb(), await getRequestActor(), rows);
+  const actor = await getRequestActor();
+  if (!actor) return { ok: false, error: "not-signed-in" } as const;
+  const result = await saveMemberRows(getDb(), actor, rows);
   // Even a refused row can mean the table is out of date.
   if (result) refresh();
   return result;
@@ -30,7 +33,8 @@ export async function saveFilter(input: unknown) {
 
 export async function graduate(input: unknown) {
   const result = await graduateMembers(getDb(), await getRequestActor(), input);
-  // Even a refusal can mean the table is out of date.
-  refresh();
+  // Even a refusal can mean the table is out of date. Signed out, a refresh
+  // would leave the page.
+  if (!isSignedOut(result)) refresh();
   return result;
 }

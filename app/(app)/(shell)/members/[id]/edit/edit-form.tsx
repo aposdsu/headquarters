@@ -2,8 +2,9 @@
 
 import { Check, ChevronDown, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -557,10 +558,20 @@ function WhoSelect({
     "officers",
     "only-me",
   ];
+  const button = useRef<HTMLButtonElement>(null);
+  useKeptControl(button, {
+    label: `Who can see ${field.name}`,
+    get: () => value,
+    set: (kept) => {
+      const option = options.find((c) => c === kept);
+      if (option) onChange(option);
+    },
+  });
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={button}
           variant="default"
           // The current choice ends the name too, so it holds the visible text.
           aria-label={`Who can see ${owner} ${field.name.toLowerCase()}: ${choiceLabel(value, field, onlyLabel)}`}
