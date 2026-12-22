@@ -1,6 +1,11 @@
 "use client";
 
-import { useInsertionEffect, useRef, type RefObject } from "react";
+import {
+  useInsertionEffect,
+  useLayoutEffect,
+  useRef,
+  type RefObject,
+} from "react";
 
 // Radix returns focus to a dialog's trigger. HQ opens most dialogs from state
 // instead, so there is no trigger to go back to. This notes what had focus as
@@ -8,7 +13,7 @@ import { useInsertionEffect, useRef, type RefObject } from "react";
 
 const DIALOG = "[role=dialog]";
 
-/** What opened each dialog that has closed, for one opened from inside it. */
+/** What opened each dialog, for one opened from inside it as it closed. */
 const openedFrom = new WeakMap<Element, HTMLElement[]>();
 
 // A menu or a list of choices can be gone before the dialog its choice opens is
@@ -61,13 +66,13 @@ function focusOn(element: HTMLElement | null | undefined): boolean {
 
 function focusFirstOf(openers: HTMLElement[]): boolean {
   return openers.some((opener) => {
-    if (opener.isConnected) {
+    const dialog = opener.closest<HTMLElement>(DIALOG);
+    if (opener.isConnected && dialog?.dataset.state !== "closed") {
       if (!focusOn(opener)) return false;
       moveOnIfRemoved(opener, openers);
       return true;
     }
-    const closed = opener.closest(DIALOG);
-    const before = closed && openedFrom.get(closed);
+    const before = dialog && openedFrom.get(dialog);
     return !!before && focusFirstOf(before);
   });
 }
@@ -115,9 +120,6 @@ export function useReturnFocus(own?: (event: Event) => void) {
   return {
     noteOpener: <NoteOpener openersRef={openers} />,
     onCloseAutoFocus: (event: Event) => {
-      if (event.target instanceof Element) {
-        openedFrom.set(event.target, openers.current);
-      }
       own?.(event);
       if (event.defaultPrevented) return;
       event.preventDefault();
@@ -137,5 +139,10 @@ function NoteOpener({ openersRef }: { openersRef: RefObject<HTMLElement[]> }) {
   useInsertionEffect(() => {
     openersRef.current = openersNow();
   }, [openersRef]);
-  return null;
+  const here = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const dialog = here.current?.closest(DIALOG);
+    if (dialog) openedFrom.set(dialog, openersRef.current);
+  }, [openersRef]);
+  return <span ref={here} hidden />;
 }
