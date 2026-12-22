@@ -543,7 +543,8 @@ function Strip({ onExpand }: { onExpand: () => void }) {
   return (
     <nav
       aria-label="Menu"
-      className="fixed inset-y-0 left-0 z-30 hidden w-14 flex-col items-center border-r border-border-default bg-canvas px-2 lg:flex"
+      // 8px each side of a 40px item, the border included.
+      className="fixed inset-y-0 left-0 z-30 hidden w-14 flex-col items-center border-r border-border-default bg-canvas pr-[7px] pl-2 lg:flex"
     >
       <div className="flex h-14 shrink-0 items-center">
         <HomeLink logo="size-8" />
@@ -587,7 +588,7 @@ function Strip({ onExpand }: { onExpand: () => void }) {
       </div>
       <ScrollingList
         className="w-full"
-        bottomClassName="-mx-2 flex flex-col items-center self-stretch"
+        bottomClassName="-mr-[7px] -ml-2 flex flex-col items-center self-stretch"
         bottom={<SidebarBottom iconsOnly />}
       >
         <NavGroups groups={menu} size="sidebar" iconsOnly />
@@ -826,7 +827,7 @@ function MenuDrawer({
 }
 
 const railItem =
-  "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[13px] leading-5 font-medium text-fg-muted hover:bg-control-hover";
+  "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[13px] leading-5 font-medium text-fg-muted hover:bg-control-hover focus-visible:-outline-offset-2";
 
 /** Tablets: the 96px rail with the top group and More. */
 function Rail() {
@@ -926,7 +927,9 @@ function TabBar() {
             aria-label={item.label}
             aria-current={isCurrent ? "page" : undefined}
             className={cn(
-              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-fg-muted min-[480px]:min-h-14",
+              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-fg-muted min-[480px]:min-h-14",
+              // Far enough in to stay clear of the current one's line.
+              "focus-visible:-outline-offset-6",
               isCurrent &&
                 "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
             )}
