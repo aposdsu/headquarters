@@ -132,10 +132,11 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
 
   /**
    * Saves people's decisions, showing them at once and going back to what was
-   * last saved if it fails. With `onlyUndecided`, a decision someone else has
-   * made since the page loaded stays, and shows here: "kept".
+   * last saved if it fails. With `keepNewer`, for a change that isn't a new
+   * decision, one someone else has made since the page showed these stays, and
+   * shows here: "kept".
    */
-  async function save(changed: Row[], onlyUndecided = false) {
+  async function save(changed: Row[], keepNewer = false) {
     // A tick or a credit change before any decision approves them, on the
     // page as on the server.
     const saved = changed.map((r) => ({
@@ -148,8 +149,8 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       result = await within15s(
         decide({
           eventId: data.eventId,
-          onlyUndecided,
-          decisions: saved.map((r) => ({
+          decisions: saved.map((r, i) => ({
+            ...(keepNewer && { seen: changed[i]!.decision }),
             memberId: r.memberId,
             decision: r.decision,
             amounts: r.amounts,
@@ -161,11 +162,21 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       // A dropped or slow request: trying again is safe.
     }
     if (result?.ok) {
-      const kept = new Map(result.data.kept.map((k) => [k.memberId, k]));
+      const kept = new Map(
+        result.data.kept.map((k) => [k.memberId, k.standing]),
+      );
       setRows(
         book.settle(
           saved,
-          saved.map((r) => ({ ...r, ...kept.get(r.memberId) })),
+          saved.map((r) => {
+            const standing = kept.get(r.memberId);
+            if (standing === undefined) return r;
+            const none = { decision: null, amounts: null };
+            return {
+              ...r,
+              ...(standing ?? { ...none, drove: r.offeredToDrive }),
+            };
+          }),
         ),
       );
       return kept.size ? "kept" : "saved";
@@ -355,11 +366,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           driving={driving}
           data={data}
           onDecide={(row, decision) => void save([{ ...row, decision }])}
-          // Either approves someone undecided, so not over another officer's
-          // decision this page doesn't show yet.
-          onDrove={(row, drove) =>
-            void save([{ ...row, drove }], !row.decision)
-          }
+          onDrove={(row, drove) => void save([{ ...row, drove }], true)}
           onChangeCredit={setChanging}
           onApproveEveryone={approveEveryone}
         />
@@ -392,10 +399,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           requirements={data.requirements}
           onClose={() => setChanging(null)}
           onSave={async (amounts) => {
-            const outcome = await save(
-              [{ ...changing, amounts }],
-              !changing.decision,
-            );
+            const outcome = await save([{ ...changing, amounts }], true);
             if (outcome === "failed") return;
             setChanging(null);
             if (outcome === "saved") toast.success("Credit changed.");
