@@ -18,6 +18,7 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   MAIN,
   addButton,
+  aheadOfTheRest,
   chooseFilter,
   clearFilters,
   driveFile,
@@ -276,7 +277,11 @@ test("Confirm New folder makes a folder at the top level or inside another, show
 }, testInfo) => {
   const t = tag();
   const officer = await officerIn(context, t);
-  await seedFile({ name: `Loose ${t}`, addedBy: officer.id });
+  await seedFile({
+    name: `Loose ${t}`,
+    addedBy: officer.id,
+    addedAt: aheadOfTheRest(),
+  });
   const outer = `Rush week ${t}`;
   const inner = `Flyers ${t}`;
   const newFolder = page.getByRole("button", {
@@ -357,7 +362,11 @@ test("Confirm Move to… moves a file and a folder into another folder or back t
     parentId: rush.id,
   });
   const books = await seedFolder({ ...made, name: `Books ${t}` });
-  const doc = await seedFile({ name: `Agenda ${t}`, addedBy: officer.id });
+  const doc = await seedFile({
+    name: `Agenda ${t}`,
+    addedBy: officer.id,
+    addedAt: aheadOfTheRest(),
+  });
 
   await page.goto("/files/manage");
   await fromMenu(page, doc.name, `Move to${ELLIPSIS}`);
@@ -419,7 +428,11 @@ test("Confirm on desktop a file or folder dragged by its handle onto a folder or
   const made = { createdBy: officer.id };
   const rush = await seedFolder({ ...made, name: `Rush week ${t}` });
   const books = await seedFolder({ ...made, name: `Books ${t}` });
-  const doc = await seedFile({ name: `Agenda ${t}`, addedBy: officer.id });
+  const doc = await seedFile({
+    name: `Agenda ${t}`,
+    addedBy: officer.id,
+    addedAt: aheadOfTheRest(),
+  });
   await page.goto("/files/manage");
   await expect(entries(page, doc.name)).toHaveCount(1);
   if (isPhone(page)) {
@@ -514,8 +527,17 @@ test("Confirm Rename… and Move to… start afresh each time they open, with no
     name: `Books ${t}`,
     createdBy: officer.id,
   });
-  const agenda = await seedFile({ name: `Agenda ${t}`, addedBy: officer.id });
-  const poster = await seedFile({ name: `Poster ${t}`, addedBy: officer.id });
+  const addedAt = aheadOfTheRest();
+  const agenda = await seedFile({
+    name: `Agenda ${t}`,
+    addedBy: officer.id,
+    addedAt,
+  });
+  const poster = await seedFile({
+    name: `Poster ${t}`,
+    addedBy: officer.id,
+    addedAt,
+  });
   await page.goto("/files/manage");
 
   // A rename that was refused and given up, then another file's.

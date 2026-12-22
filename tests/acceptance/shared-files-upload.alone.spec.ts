@@ -27,6 +27,7 @@ import {
   otherBrowser,
   pickerLog,
   rowFor,
+  searchBox,
   seedFile,
   seedFolder,
   setPicker,
@@ -612,6 +613,8 @@ test("Confirm Upload a new version… on an uploaded file replaces its content, 
   const before = (await rowNamed(name))!;
 
   await page.goto("/files/manage");
+  // Dated long ago, so it is found by searching, not on the first page.
+  await searchBox(page).fill(t);
   const more = (of: string) =>
     entries(page, of).getByRole("button", {
       name: `More for ${of}`,
@@ -688,6 +691,8 @@ test("Confirm Cancel after a new version has finished uploading, but before Upda
   const row = await rowNamed(name);
 
   await page.goto("/files/manage");
+  // Dated long ago, so it is found by searching, not on the first page.
+  await searchBox(page).fill(t);
   await click(
     entries(page, name).getByRole("button", {
       name: `More for ${name}`,
@@ -728,6 +733,8 @@ test("Confirm removing an uploaded file says it stays in HQ shared files in the 
   const name = `Spring formal flyer ${t}`;
   const file = await seedUploaded({ name, addedBy: officer.id, folder });
   await page.goto("/files/manage");
+  // Dated long ago, so it is found by searching, not on the first page.
+  await searchBox(page).fill(t);
   await click(
     entries(page, name).getByRole("button", {
       name: `More for ${name}`,
