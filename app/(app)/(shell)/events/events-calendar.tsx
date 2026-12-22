@@ -33,6 +33,7 @@ import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { stepsFrom } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
+import { ordinal } from "@/lib/leaderboard";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved } from "@/lib/utils";
@@ -207,7 +208,10 @@ function daysOf(entry: ViewEntry): string[] {
 }
 
 /** The order a day's entries show in: signed up first, then the chapter's, then the member's own. */
-const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : e.signedUp ? 0 : 1);
+const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : hasSpot(e) ? 0 : 1);
+
+/** Signed up, or a spot held for them: both are drawn as theirs. */
+const hasSpot = (e: ViewEntry) => e.signedUp || e.waiting?.kind === "held";
 
 /** Words only screen readers get, around an entry's visible text. */
 const Spoken = ({ children }: { children: ReactNode }) => (
@@ -231,6 +235,8 @@ const STRUCK = "text-fg-muted line-through";
 function spokenAfter(e: ViewEntry) {
   const words = [
     e.signedUp ? ", signed up" : "",
+    e.waiting?.kind === "held" ? ", spot held for you" : "",
+    e.waiting?.kind === "waiting" ? ", on the waiting list" : "",
     e.suggestion === "waiting" ? ", waiting for approval" : "",
     e.suggestion === "declined" ? ", declined" : "",
     e.clash ? ". Clashes with your calendar" : "",
@@ -1166,6 +1172,10 @@ function SuggestionLabel({ entry }: { entry: ViewEntry }) {
 
 const CancelledLabel = () => <Label tone="danger">Cancelled</Label>;
 
+const WaitingLabel = ({ held }: { held: boolean }) => (
+  <Label tone="attention">{held ? "Spot held" : "Waiting list"}</Label>
+);
+
 function Labels({ entry }: { entry: ViewEntry }) {
   const attendance = entry.attendance && ATTENDANCE[entry.attendance];
   const labels = [
@@ -1182,6 +1192,9 @@ function Labels({ entry }: { entry: ViewEntry }) {
           Signed up
         </Label>
       )
+    ),
+    entry.waiting && (
+      <WaitingLabel key="l" held={entry.waiting.kind === "held"} />
     ),
     entry.clash && (
       <Label key="x" tone="attention">
@@ -1569,7 +1582,7 @@ function MonthView({
                                   borderColor: `var(--cal-${e.color})`,
                                   backgroundColor: e.suggestion
                                     ? "var(--color-canvas)"
-                                    : e.signedUp
+                                    : hasSpot(e)
                                       ? `var(--cal-${e.color}-muted)`
                                       : `color-mix(in srgb, var(--cal-${e.color}) 12%, transparent)`,
                                 }
@@ -1635,7 +1648,7 @@ function MonthLine({
       <span
         className={cn(
           "truncate",
-          entry.signedUp && "font-semibold",
+          hasSpot(entry) && "font-semibold",
           entry.cancelled && STRUCK,
         )}
       >
@@ -1659,7 +1672,7 @@ function MonthLine({
         entry.suggestion && "border border-dashed bg-canvas",
       )}
       style={
-        entry.signedUp
+        hasSpot(entry)
           ? { backgroundColor: `var(--cal-${entry.color}-muted)` }
           : entry.suggestion
             ? { borderColor: `var(--cal-${entry.color})` }
@@ -1982,7 +1995,7 @@ function Block({
     entry.kind !== "google"
       ? {
           borderColor: `var(--cal-${entry.color})`,
-          backgroundColor: entry.signedUp
+          backgroundColor: hasSpot(entry)
             ? `var(--cal-${entry.color}-muted)`
             : "var(--color-canvas)",
         }
@@ -2212,6 +2225,11 @@ function SummaryBox({
                           <CancelledLabel />
                         </span>
                       )}
+                      {e.waiting && (
+                        <span className="mt-1 flex">
+                          <WaitingLabel held={e.waiting.kind === "held"} />
+                        </span>
+                      )}
                     </span>
                   </Link>
                 </li>
@@ -2373,12 +2391,16 @@ function EventPopover({
       ? "Cancelled."
       : entry.signedUp
         ? "You're signed up."
-        : entry.window === "locked"
-          ? "Sign-ups are locked."
-          : entry.attendanceLimit !== null
-            ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
-            : // Placeholder copy, not yet worded by the designer.
-              `${entry.spotsTaken} signed up.`;
+        : entry.waiting?.kind === "held"
+          ? `A spot is held for you until ${entry.waiting.until}.`
+          : entry.waiting
+            ? `You're ${ordinal(entry.waiting.place)} on the waiting list.`
+            : entry.window === "locked"
+              ? "Sign-ups are locked."
+              : entry.attendanceLimit !== null
+                ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+                : // Placeholder copy, not yet worded by the designer.
+                  `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />

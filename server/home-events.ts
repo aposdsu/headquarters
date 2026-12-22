@@ -1,5 +1,9 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { loadUpcomingEvents, type UpcomingEvent } from "./calendar-view.ts";
+import {
+  loadUpcomingEvents,
+  type OwnEvent,
+  type UpcomingEvent,
+} from "./calendar-view.ts";
 import type { Database } from "./db/index.ts";
 import { eventCredits } from "./db/schema.ts";
 import { requirementsById } from "./events.ts";
@@ -15,11 +19,16 @@ export const HOME_EVENTS_SHOWN = 5;
 export type HomeEvent = UpcomingEvent & {
   /** What attending gives, such as "Service 3h"; null when it gives nothing. */
   credit: string | null;
+  /** Where the member stands, on an event of their own. */
+  standing?: OwnEvent["standing"];
 };
 
 export type HomeEventList = { rows: HomeEvent[]; more: boolean };
 
-/** The events the member is signed up for, and the ones they can sign up for. */
+/**
+ * The events the member is signed up or waiting for, and the ones they can
+ * sign up for.
+ */
 export async function homeEvents(
   db: Database,
   access: Access,
