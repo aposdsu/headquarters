@@ -365,7 +365,7 @@ export function PostEditor({
                         e.preventDefault();
                         document.getElementById(place.id)?.focus();
                       }}
-                      className="text-link underline max-lg:inline-block max-lg:py-3"
+                      className="inline-block py-0.5 text-link underline max-lg:py-3"
                     >
                       {place.label}: {errors[key]}
                     </a>
