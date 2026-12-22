@@ -13,7 +13,7 @@
       "Edit(/.claude/settings.json)",
       "Edit(/.gitlab-ci.yml)",
       "Edit(/.circleci/**)",
-      "Bash(gh pr review *)",
+      "Bash(gh pr merge *--admin*)", "Bash(gh pr review *)",
       "Bash(gh secret *)",
       "Bash(gh repo edit *)",
       "Bash(gh api -X DELETE *)",
