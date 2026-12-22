@@ -21,7 +21,7 @@ import {
   storeOrders,
   terms,
 } from "@/server/db/schema.ts";
-import { loadOwesTable } from "@/server/dues.ts";
+import { loadDuesAndFees, loadOwesTable } from "@/server/dues.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { getPreference } from "@/server/preferences.ts";
@@ -184,7 +184,7 @@ it("counts everything owed in this term's view, with totals that add up to it", 
     laterCents: 4000,
     storeCents: 3500,
     inAllCents: 25_500,
-    due: [{ name: "Dues", on: "2027-03-19" }],
+    due: [{ key: `dues:${term.spring}`, name: "Dues", on: "2027-03-19" }],
     overdue: { members: 1, cents: 9500 },
   });
 });
@@ -264,8 +264,8 @@ it("lists the term's one-off fees under Due dates, and a late fee as overdue the
   });
   const { rows, totals } = await view(term.spring);
   expect(totals.due).toEqual([
-    { name: "Dues", on: "2027-03-19" },
-    { name: "Formal ticket", on: "2027-03-26" },
+    { key: `dues:${term.spring}`, name: "Dues", on: "2027-03-19" },
+    { key: `fee:${ticket.id}`, name: "Formal ticket", on: "2027-03-26" },
   ]);
   expect(totals.overdue).toEqual({ members: 2, cents: 10_500 });
   expect(rows.find((r) => r.memberId === id.hana)!.overdue).toBe(true);
@@ -306,4 +306,70 @@ it("remembers whether a member hid the totals, for them alone", async () => {
   expect(saved.ok).toBe(true);
   expect(await read(maya.memberId)).toBe("hidden");
   expect(await read(id.noah)).toBe("shown");
+});
+
+it("totals a term's dues and fees for the Dues and fees tab, adding up to what Who owes what billed", async () => {
+  const [ticket] = await t.db
+    .insert(fees)
+    .values({
+      id: crypto.randomUUID(),
+      termId: term.fall,
+      name: "Formal ticket",
+      dueOn: "2026-11-06",
+    })
+    .returning();
+  await t.db
+    .insert(memberFees)
+    .values({ feeId: ticket.id, memberId: id.sia, cents: 4000 });
+  const { totals } = await loadDuesAndFees(t.db, term.fall);
+  expect(totals).toEqual({
+    duesCents: 17_000,
+    // The ticket and Noah's late fee.
+    feesCents: 5000,
+    paidInFull: { members: 1, of: 2 },
+    due: [
+      { key: `dues:${term.fall}`, name: "Dues", on: "2026-10-16" },
+      { key: `fee:${ticket.id}`, name: "Formal ticket", on: "2026-11-06" },
+    ],
+  });
+  const { totals: owes } = await view(term.fall);
+  expect(owes.billedCents).toBe(totals.duesCents + totals.feesCents);
+});
+
+it("has no paid in full count before a term's dues are set", async () => {
+  await t.db.delete(duesAmounts);
+  await t.db.delete(duesTerms);
+  const { totals } = await loadDuesAndFees(t.db, term.spring);
+  expect(totals).toEqual({
+    duesCents: 0,
+    feesCents: 0,
+    paidInFull: null,
+    due: [],
+  });
+});
+
+it("remembers each tab's totals choice on its own", async () => {
+  const saved = await savePreference(t.db, maya, {
+    name: "dues-and-fees-totals",
+    value: "hidden",
+  });
+  expect(saved.ok).toBe(true);
+  expect(await getPreference(t.db, maya, "dues-and-fees-totals")).toBe(
+    "hidden",
+  );
+  expect(await getPreference(t.db, maya, "who-owes-totals")).toBe("shown");
+});
+
+it("says Yes under Changed dues only for a change in the file's own term", async () => {
+  await t.db.insert(memberDues).values({
+    memberId: id.noah,
+    termId: term.fall,
+    cents: 4500,
+    note: "Hardship",
+    changedAt: new Date("2026-10-01T20:00:00Z"),
+  });
+  const noah = async (termId: string) =>
+    (await file(termId)).find((l) => l.startsWith("Noah"));
+  expect(await noah(term.spring)).toMatch(/,$/);
+  expect(await noah(term.fall)).toMatch(/,Yes$/);
 });

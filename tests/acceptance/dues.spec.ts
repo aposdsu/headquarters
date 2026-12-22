@@ -1998,40 +1998,85 @@ test("Confirm Who owes what has totals, due dates and overdue boxes beside the l
   }
 });
 
-test("Confirm Hide totals hides the boxes on tablets and desktop, is remembered after a reload, and isn't offered on phones", async ({
+/** The Totals column of the Money tab on screen. */
+const totalsColumn = (page: Page) =>
+  main(page).getByRole("complementary", { name: "Totals", exact: true });
+const hideTotals = (page: Page) =>
+  page.getByRole("button", { name: "Hide totals", exact: true });
+const showTotals = (page: Page) =>
+  page.getByRole("button", { name: "Show totals", exact: true });
+
+/** Clicks Hide or Show totals and waits for the choice to reach the server. */
+async function chooseTotals(page: Page, button: ReturnType<typeof hideTotals>) {
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+    click(button),
+  ]);
+}
+
+test("Confirm Hide totals hides the boxes on tablets and desktop, is remembered after a reload and keeps Download CSV in reach, and isn't offered on phones", async ({
   context,
   page,
 }, testInfo) => {
   const t = tag();
-  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const treasurer = await makeDownloadingTreasurer(t);
   const member = await makeMember({ lastName: `Hide${t}` });
-  await addFeeFor(treasurer, [member.id], `Formal ${t}`, "15.00");
-  const totals = main(page).getByRole("complementary", {
-    name: "Totals",
-    exact: true,
-  });
-  const hide = page.getByRole("button", { name: "Hide totals", exact: true });
-  const show = page.getByRole("button", { name: "Show totals", exact: true });
-  /** Clicks and waits for the choice to reach the server. */
-  const choose = async (button: typeof hide) => {
-    await Promise.all([
-      page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
-      click(button),
-    ]);
+  const other = await makeMember({ lastName: `Other${t}` });
+  await addFeeFor(treasurer, [member.id, other.id], `Formal ${t}`, "15.00");
+  const totals = totalsColumn(page);
+  const hide = hideTotals(page);
+  const show = showTotals(page);
+  const table = main(page).getByRole("table");
+  /** The one Download CSV button is at the bottom of the term's box. */
+  const expectDownloadInTotals = async () => {
+    await expect(
+      totals
+        .getByRole("region", { name: seedTerms.fall2026.name, exact: true })
+        .getByRole("button", { name: "Download CSV", exact: true }),
+    ).toBeVisible();
+    await expect(downloadButton(page)).toHaveCount(1);
+  };
+  /** The one Download CSV button is in the table box's header. */
+  const expectDownloadInHeader = async () => {
+    const inTableBox = main(page)
+      .locator("section")
+      .filter({ has: page.getByRole("table") })
+      .last()
+      .getByRole("button", { name: "Download CSV", exact: true });
+    await expect(inTableBox).toBeVisible();
+    await expect(downloadButton(page)).toHaveCount(1);
+    const button = (await inTableBox.boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(
+      (await table.boundingBox())!.y,
+    );
   };
 
   await signIn(context, treasurer.email);
   await page.goto("/money");
   await expect(totals).toBeVisible();
-  if (isPhone(page)) {
+  await expectDownloadInTotals();
+  const phone = isPhone(page);
+  const own = page.viewportSize()!;
+  if (phone) {
     await expect(hide).toHaveCount(0);
     await page.setViewportSize({ width: 768, height: 1024 });
   }
 
-  await choose(hide);
+  await chooseTotals(page, hide);
   await expect(totals).toBeHidden();
   await expect(show).toBeVisible();
+  await expectDownloadInHeader();
+  await searchBox(page).fill(member.lastName);
+  await expect(table.getByRole("link")).toHaveCount(1);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadButton(page)),
+  ]);
+  const f = await readCsv(download);
+  expect(f.rows).toHaveLength(1);
+  expect(f.row(member.lastName)).toMatchObject({ Owes: "15.00" });
   await shot(page, testInfo, "totals hidden");
+
   // Kept for the member, not only in this browser.
   await context.clearCookies();
   await page.evaluate(() => localStorage.clear());
@@ -2040,9 +2085,203 @@ test("Confirm Hide totals hides the boxes on tablets and desktop, is remembered 
   await expect(show).toBeVisible();
   await expect(totals).toBeHidden();
 
-  await choose(show);
+  // A phone has no button to bring them back, so it shows the boxes anyway.
+  const wider = page.viewportSize()!;
+  await page.setViewportSize(phone ? own : { width: 390, height: 844 });
+  await page.reload();
+  await expect(totals).toBeVisible();
+  await expect(hide).toHaveCount(0);
+  await expect(show).toHaveCount(0);
+  await expectDownloadInTotals();
+
+  await page.setViewportSize(wider);
+  await chooseTotals(page, show);
   await expect(totals).toBeVisible();
   await expect(hide).toBeVisible();
+  await expectDownloadInTotals();
+});
+
+test("Confirm Dues and fees has its own totals of what was billed and who has paid in full, with the due dates, beside the boxes on desktop and above them on tablets and phones", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Billed type ${t}`);
+  const treasurer = await makeDownloadingTreasurer(t);
+  const settled = await makeMember({
+    lastName: `Settled${t}`,
+    typeId: type.id,
+  });
+  const owes = await makeMember({ lastName: `Owes${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await payFor(treasurer, settled.id, "85.00");
+  const feeName = `Billed formal ${t}`;
+  await addFeeFor(treasurer, [owes.id], feeName, "15.00");
+  await arrangeLateFee(owes.id);
+
+  await signIn(context, treasurer.email);
+  const totals = totalsColumn(page);
+  const region = (name: string) =>
+    totals.getByRole("region", { name, exact: true });
+  const term = region(seedTerms.fall2026.name);
+  const dates = region("Due dates");
+  const billedOnWhoOwes = async () => {
+    await page.goto("/money");
+    await expect(term).toContainText("Billed");
+    return figure(term, "Billed");
+  };
+  // Other tests charge and uncharge members between one page load and the
+  // next, so the tab's figures must fall between two readings of Who owes what.
+  await expect(async () => {
+    const before = await billedOnWhoOwes();
+    await page.goto("/money?tab=dues-and-fees");
+    await expect(term).toContainText("Fees billed");
+    const here =
+      (await figure(term, "Dues billed")) + (await figure(term, "Fees billed"));
+    const after = await billedOnWhoOwes();
+    expect(here).toBeGreaterThanOrEqual(before);
+    expect(here).toBeLessThanOrEqual(after);
+  }).toPass({ timeout: 45_000 });
+
+  await page.goto("/money?tab=dues-and-fees");
+  await expect(term).toContainText(/Paid in full\s*[\d,]+ of [\d,]+/);
+  const [, paid, of] = /Paid in full\s*([\d,]+) of ([\d,]+)/
+    .exec((await term.textContent())!)!
+    .map((n) => Number(n.replaceAll(",", "")));
+  // At least this test's one member who has paid, and its one who hasn't.
+  expect(paid).toBeGreaterThanOrEqual(1);
+  expect(of! - paid!).toBeGreaterThanOrEqual(1);
+  expect(await figure(term, "Fees billed")).toBeGreaterThanOrEqual(2500);
+
+  await expect(dates.getByText("Dues", { exact: true })).toBeVisible();
+  await expect(dates).toContainText(
+    new RegExp(`${feeName}\\s*${dayDate("2099-04-01")}`),
+  );
+  await expect(
+    totals.getByRole("button", { name: "Download CSV" }),
+  ).toHaveCount(0);
+  await expect(region("Overdue")).toHaveCount(0);
+
+  const duesBox = boxHeaded(page, `${seedTerms.fall2026.name} dues`);
+  const place = async (part: typeof term) => (await part.boundingBox())!;
+  const expectPlace = async () => {
+    const width = page.viewportSize()!.width;
+    await expect
+      .poll(async () => {
+        const aside = await place(totals);
+        const first = await place(term);
+        const second = await place(dates);
+        const boxes = await place(duesBox);
+        if (width >= 1024) {
+          return (
+            aside.x >= boxes.x + boxes.width &&
+            first.y + first.height <= second.y
+          );
+        }
+        const above = aside.y + aside.height <= boxes.y;
+        return width >= 768
+          ? above &&
+              first.x + first.width <= second.x &&
+              Math.abs(first.y - second.y) < 2
+          : above && first.y + first.height <= second.y;
+      })
+      .toBe(true);
+  };
+  await expectPlace();
+  await shot(page, testInfo, "dues and fees totals");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expectPlace();
+});
+
+test("Confirm Hide totals on Dues and fees and on Who owes what are separate choices", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Apart${t}` });
+  await addFeeFor(treasurer, [member.id], `Formal ${t}`, "15.00");
+  const totals = totalsColumn(page);
+  const open = async (tab: "who-owes" | "dues-and-fees", shown: boolean) => {
+    await page.goto(tab === "who-owes" ? "/money" : `/money?tab=${tab}`);
+    await expect(shown ? hideTotals(page) : showTotals(page)).toBeVisible();
+    await expect(totals).toBeVisible({ visible: shown });
+  };
+
+  await signIn(context, treasurer.email);
+  // Phones have no Hide button.
+  if (isPhone(page)) {
+    await page.setViewportSize({ width: 768, height: 1024 });
+  }
+
+  await open("dues-and-fees", true);
+  await chooseTotals(page, hideTotals(page));
+  await expect(totals).toBeHidden();
+  await open("who-owes", true);
+
+  await chooseTotals(page, hideTotals(page));
+  await expect(totals).toBeHidden();
+  await open("dues-and-fees", false);
+  await chooseTotals(page, showTotals(page));
+  await expect(totals).toBeVisible();
+  await open("who-owes", false);
+});
+
+test("Confirm a wide Who owes what table scrolls sideways inside its box with the member's name kept in sight", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Pinned type with a longer name ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Alexandria",
+    lastName: `Pinned${t}`,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await arrangeLateFee(member.id);
+  await signIn(context, treasurer.email);
+
+  const table = main(page).getByRole("table");
+  const name = table.getByRole("link", { name: new RegExp(member.lastName) });
+  const owesHeading = table.getByRole("columnheader", { name: "Owes" });
+  const x = async (part: typeof name) => (await part.boundingBox())!.x;
+  /** Scrolls the table's box to its right edge; false when the table fits. */
+  const scrollToEnd = () =>
+    table.evaluate((el) => {
+      let box = el.parentElement!;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowX)) {
+        box = box.parentElement!;
+      }
+      box.scrollLeft = box.scrollWidth;
+      return box.scrollLeft > 0;
+    });
+  const check = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/money");
+    await searchBox(page).fill(t);
+    await expect(table.getByRole("link")).toHaveCount(1);
+    const nameAt = await x(name);
+    const owesAt = await x(owesHeading);
+    const scrolled = await scrollToEnd();
+    if (scrolled) {
+      // The other columns moved and the name didn't.
+      expect(await x(owesHeading)).toBeLessThan(owesAt);
+      expect(Math.abs((await x(name)) - nameAt)).toBeLessThan(2);
+      await expect(name).toBeInViewport();
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    return scrolled;
+  };
+
+  await check(1280, 800);
+  await expect(totalsColumn(page)).toBeVisible();
+  await shot(page, testInfo, "name stays in sight beside the totals");
+  // A phone is too narrow for the table, so there it has to scroll.
+  expect(await check(390, 844)).toBe(true);
 });
 
 test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now", async ({
