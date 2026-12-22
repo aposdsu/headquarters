@@ -279,6 +279,12 @@ async function listedEvent() {
   return { title, path: `/events?view=list&date=${month}-01` };
 }
 
+/**
+ * The Events page at a date in a month no other test puts events in, so what it
+ * draws, and what the accessibility check reads, doesn't depend on what else ran.
+ */
+const onEmptyDate = (query = "") => `/events?${query}date=${ownMonth()}-01`;
+
 /** Expects one "needs JavaScript" note with this text, under the page's title. */
 async function expectNoteUnderTitle(page: Page, title: string, text: string) {
   await expect(notes(page), "one note").toHaveCount(1);
@@ -350,7 +356,7 @@ test("Confirm with JavaScript Events shows its calendar or list and no note", as
   const event = await listedEvent();
   await signIn(context, SEEDED.exec);
 
-  await page.goto("/events");
+  await page.goto(onEmptyDate());
   await expect(calendar(page)).toBeVisible();
   await expect(busy(page)).toHaveCount(0);
   await noNote(page);
@@ -392,13 +398,11 @@ test("Confirm with JavaScript the two-step sign-in step shows no note", async ({
 });
 
 for (const view of ["day", "week", "month"]) {
-  const path = `/events?view=${view}`;
-
   test(`Confirm without JavaScript the events ${view} view still shows, under a note that links to the list`, async ({
     browser,
   }, testInfo) => {
     const { context, page } = await withoutJavaScript(browser, SEEDED.exec);
-    await page.goto(path);
+    await page.goto(onEmptyDate(`view=${view}&`));
 
     await expectNoteUnderTitle(page, "Events", VIEW_NOTE);
     await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
@@ -426,7 +430,7 @@ for (const view of ["day", "week", "month"]) {
     page,
   }, testInfo) => {
     await signIn(context, SEEDED.exec);
-    await page.goto(path);
+    await page.goto(onEmptyDate(`view=${view}&`));
 
     await expect(calendar(page)).toBeVisible();
     await expect(busy(page)).toHaveCount(0);
