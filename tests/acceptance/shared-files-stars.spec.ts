@@ -11,6 +11,7 @@ import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import {
+  aheadOfTheRest,
   boxEntry,
   focusForTooltip,
   mainBox,
@@ -44,6 +45,7 @@ test("Confirm a member's star on a file and on a folder turns on at once with no
   const file = await seedFile({
     name: `Rush week schedule ${t}`,
     addedBy: adder.id,
+    addedAt: aheadOfTheRest(),
   });
   const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
   const other = await makeMember({ lastName: `Other${t}`, signIn: true });
@@ -148,7 +150,11 @@ test("Confirm for someone with 'manage shared files' the star opens a menu with 
   const t = tag();
   const officer = await makeOfficer(`Officer${t}`);
   await signIn(context, officer.email);
-  const file = await seedFile({ name: `Handbook ${t}`, addedBy: officer.id });
+  const file = await seedFile({
+    name: `Handbook ${t}`,
+    addedBy: officer.id,
+    addedAt: aheadOfTheRest(),
+  });
   await page.goto("/files");
   const star = starButton(boxEntry(mainBox(page), file.name), file.name);
   const items = page.getByRole("menuitem");
@@ -181,7 +187,11 @@ test("Confirm closing the preview of a file that is in both the Starred box and 
 }) => {
   const t = tag();
   const adder = await makeMember({ lastName: `Adder${t}` });
-  const file = await seedFile({ name: `Handbook ${t}`, addedBy: adder.id });
+  const file = await seedFile({
+    name: `Handbook ${t}`,
+    addedBy: adder.id,
+    addedAt: aheadOfTheRest(),
+  });
   const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
   await seedStar(reader.id, { fileId: file.id });
   await signIn(context, reader.email);

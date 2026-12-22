@@ -172,7 +172,8 @@ test("Confirm the Starred box opens Shared files with what's starred for everyon
     seedFile({
       name: `${word} ${t}`,
       addedBy: officer.id,
-      addedAt: new Date(Date.UTC(2026, 0, day, 20)),
+      // Just now, so what other tests left behind doesn't push it off page one.
+      addedAt: new Date(Date.now() - (10 - day) * 100),
       ...(folderId ? { folderId } : {}),
     });
   const budget = await seeded("Budget", 1, rush.id);
