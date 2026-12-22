@@ -335,7 +335,7 @@ test("Confirm signing out during onboarding removes the drafts already in the br
 }, testInfo) => {
   const invited = await invitePerson();
   await acceptInvitation(page, invited.link);
-  const typed = await plantDrafts(page);
+  const typed = await plantDrafts(page, invited.memberId);
 
   await click(buttonOrLink(page, "Sign out"));
   await expect(heading(page, /^Sign in to /)).toBeVisible();
