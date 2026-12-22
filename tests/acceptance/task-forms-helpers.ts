@@ -29,7 +29,14 @@ export { tag };
 export type Person = Awaited<ReturnType<typeof makeMember>>;
 
 export type Question = {
-  kind: "short" | "paragraph" | "choice" | "checkboxes" | "dropdown" | "date";
+  kind:
+    | "short"
+    | "paragraph"
+    | "choice"
+    | "checkboxes"
+    | "dropdown"
+    | "date"
+    | "file";
   label: string;
   required?: boolean;
   options?: { label: string }[];

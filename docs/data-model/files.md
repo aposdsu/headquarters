@@ -15,7 +15,7 @@ erDiagram
 
 ### Tables
 
-**`stored_files`**: one row per object in R2, written when its upload link is made and confirmed when the upload finishes. Key: `key` (unique), `bucket`, `kind` (from `STORED_FILE_KINDS`: profile-photo, announcement-image, description-image, event-file, check-in-photo, task-upload, store-photo, logo), `size`, `content_type`, `uploaded_by`, `confirmed_at`, `belongs_to_type`/`belongs_to_id` (what it's for, no foreign key), `deleted_at`/`deleted_by`/`delete_reason` (all or none). Delete: soft; the object is deleted from R2, the row stays. Owner: `server/actions/files.ts`.
+**`stored_files`**: one row per object in R2, written when its upload link is made and confirmed when the upload finishes. Key: `key` (unique), `bucket`, `kind` (from `STORED_FILE_KINDS`: profile-photo, announcement-image, description-image, event-file, check-in-photo, task-upload, store-photo, logo, blog-image, blog-public), `size`, `content_type`, `uploaded_by`, `confirmed_at`, `belongs_to_type`/`belongs_to_id` (what it's for, no foreign key), `deleted_at`/`deleted_by`/`delete_reason` (all or none). Delete: soft; the object is deleted from R2, the row stays. Owner: `server/actions/files.ts`.
 
 **`unrecorded_files`**: keys the daily check found in R2 with no `stored_files` row, for the System page.
 

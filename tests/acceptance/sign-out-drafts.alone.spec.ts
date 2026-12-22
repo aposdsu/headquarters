@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { members } from "../../server/db/schema.ts";
 import { expect, test } from "../support/test";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -42,7 +45,11 @@ test("Confirm signing out from required two-step setup removes the drafts alread
           baseURL!,
         );
         await m.goto("/");
-        const typed = await plantDrafts(m);
+        const [row] = await getDb()
+          .select({ id: members.id })
+          .from(members)
+          .where(eq(members.email, admin.email));
+        const typed = await plantDrafts(m, row!.id);
         await submitPassword(m, admin.email);
         await expect(setupHeading(m)).toBeVisible();
         // Signing in left them alone, so only signing out can remove them.

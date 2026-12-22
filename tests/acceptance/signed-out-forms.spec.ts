@@ -27,6 +27,12 @@ import {
   type Member,
 } from "./signed-out-helpers";
 import { driveFile, enterLink, openAddLink } from "./shared-files-helpers";
+import {
+  makeFormTask,
+  makeOfficer,
+  readSubmissions,
+} from "./task-forms-helpers";
+import { onePagePdf } from "./test-files";
 import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 
 // A member whose session ends while a form is open: the save opens "You're
@@ -34,7 +40,9 @@ import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
 // Change password (passwords), the Add file dialog (fields that only show once a
-// link has been checked), and the typed-code page at /check-in.
+// link has been checked), and the typed-code page at /check-in. A task's form
+// with a file question covers an upload, which doesn't save the form, and a
+// chosen file, which comes back with what was typed.
 //
 // A file a button makes that is refused for the same reason opens the same
 // window in other words, since nothing typed is waiting to be saved. Checked on
@@ -428,6 +436,103 @@ for (const ending of ENDINGS) {
     await expect(signedOutDialog(page)).toHaveCount(0);
   });
 }
+
+test("Confirm a task's form keeps a typed answer through a file upload and a reload, and signing in again brings back both the answer and the file to send, even after removing it and reloading", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember();
+  // No sections: a form with sections keeps its own draft in the browser.
+  const task = await makeFormTask({
+    officer: await makeOfficer(),
+    members: [member],
+    questions: [
+      { kind: "short", label: "Full name", required: true },
+      { kind: "file", label: "Transcript" },
+    ],
+  });
+  // A reload with unsent answers may ask first.
+  page.on("dialog", (dialog) => void dialog.accept());
+  const name = page.getByLabel("Full name");
+  const typed = `Alex ${tag()}`;
+  const uploaded = page.getByRole("button", { name: "Remove transcript.pdf" });
+  const chooseFile = async () => {
+    const chooser = page.waitForEvent("filechooser");
+    await click(
+      page
+        .getByRole("button", { name: /^choose (a )?files?$/i })
+        .filter({ visible: true }),
+    );
+    await (
+      await chooser
+    ).setFiles({
+      name: "transcript.pdf",
+      mimeType: "application/pdf",
+      buffer: onePagePdf("Transcript"),
+    });
+    await expect(uploaded).toBeVisible();
+  };
+  try {
+    await startSession(context, member);
+    await page.goto(`/tasks/${task.id}/answer`);
+    await name.fill(typed);
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+
+    // Until something else happens, a reload brings the answer back.
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+
+    await chooseFile();
+    await expect(name).toHaveValue(typed);
+    await shot(page, testInfo, "restored form after an upload");
+
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+
+    // Signed out with a file chosen: it comes back too, so it isn't left off.
+    await chooseFile();
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
+    await shot(page, testInfo, "answer and file restored");
+    expect(await readSubmissions(task.id)).toEqual([]);
+
+    // Removed but not sent: a reload brings the file back, so HQ must still
+    // have it, or sending is refused.
+    await click(uploaded);
+    await expect(uploaded).toHaveCount(0);
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
+
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    const [fullName, transcript] = task.questions;
+    await expect
+      .poll(async () => (await readSubmissions(task.id))[0]?.answers)
+      .toMatchObject({
+        [fullName!.id]: typed,
+        [transcript!.id]: { name: "transcript.pdf" },
+      });
+  } finally {
+    // Upload records show on a page every test shares.
+    await getDb().$client.query(
+      "delete from stored_files where belongs_to_type = 'task-submission' and belongs_to_id like $1",
+      [`${task.id}:%`],
+    );
+  }
+});
 
 // ---- a form that asks before it's left ----------------------------------------
 

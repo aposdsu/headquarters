@@ -1,6 +1,7 @@
 import type { Browser, Page, TestInfo } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { checkAccessibility, test, expect } from "../support/test";
 import { pick } from "./feature-switches-page-helpers";
 import { makeMember } from "./roster-helpers";
 import {
@@ -16,7 +17,19 @@ import {
   setSubmissionState,
   type Question,
 } from "./task-forms-helpers";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import {
+  END,
+  FIRST_LINE,
+  closePreview,
+  footerButton,
+  left,
+  openFormPreview,
+  previewDialog,
+  serverActions,
+  top,
+} from "./task-forms-preview-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { onePagePdf } from "./test-files";
 
 // Forms on tasks, screens: "A form" in the task form's "How it's done", the form
 // editor (/tasks/{id}/form), the member's form (/tasks/{id}/answer) and the task
@@ -54,7 +67,20 @@ import { click, control, needsDatabase, shot } from "./shell-helpers";
 // - after sending, the task page says "Waiting for approval", shows a "Your
 //   answers" box and the default button "Edit answers"; once approved it says
 //   "Approved" and shows the answers with no way to edit; once closed it says
-//   "Closed" with "This task closed on Fri, May 15, so the answers can't change.".
+//   "Closed" with "This task closed on Fri, May 15, so the answers can't change.";
+// - the editor's header line has a "Preview" link which opens the member's view of
+//   the questions as they are in the editor, saved or not: a sheet from the bottom
+//   on phones, a 640px dialog on desktop, titled "Preview". It starts "This is
+//   what members see. Nothing you enter here is saved or sent.", then the task's
+//   title (or the step indicator and section title) and the member's questions;
+// - its footer has the member's green button and "Close" on section 1, "Back"
+//   after it. "Send answers" sends nothing: the body then says only "That's the
+//   end of the form. Nothing was sent.", with "Start again" and "Close";
+// - a file question's buttons are disabled, with "Uploading is off in the
+//   preview.". What isn't filled in reads "Untitled question", "Untitled
+//   section", "Option 3" (by its place), "No options yet." or "No questions yet.";
+// - Close, the x, Escape, the backdrop and Back all close it without asking,
+//   putting the focus back on "Preview".
 
 needsDatabase();
 
@@ -272,7 +298,13 @@ test("Confirm a member opens the task, fills in the form, is stopped and told wh
   );
 
   await click(page.getByRole("radio", { name: "M", exact: true }));
-  await page.getByLabel("Notes").fill("Allergic to cats.");
+  // A Paragraph box shows every line typed into it, without scrolling.
+  const notes = page.getByLabel("Notes");
+  await notes.fill("Allergic to cats.\nAnd to dogs.");
+  expect(await notes.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(
+    true,
+  );
+  await notes.fill("Allergic to cats.");
   await click(page.getByRole("button", { name: "Send answers" }));
 
   await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
@@ -554,4 +586,367 @@ test("Confirm a member the task isn't for can't open its form to fill in", async
   await expect(page.getByRole("button", { name: "Send answers" })).toHaveCount(
     0,
   );
+});
+
+// ---- previewing from the editor --------------------------------------------------
+
+const questionField = (page: Page) =>
+  page.getByRole("textbox", { name: "Question", exact: true });
+
+/** Opens a closed question's box in the editor. */
+async function openQuestion(page: Page, row: RegExp, label: string) {
+  await click(control(page, row).first());
+  await expect(questionField(page)).toHaveValue(label);
+}
+
+/** A task with a saved form, and its officer signed in. */
+async function editorTask(
+  context: Parameters<typeof signIn>[0],
+  questions: Question[] = FORM_QUESTIONS,
+) {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions,
+    title: `Transcript ${a.t}`,
+  });
+  await signIn(context, officer.email);
+  return task;
+}
+
+test("Confirm Preview in the form editor's header opens the form as a member sees it, in a sheet on phones and a 640px dialog on desktop, and Close or the x closes it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const task = await editorTask(context, [
+    { kind: "short", label: "Full name", required: true },
+    { kind: "paragraph", label: "Notes" },
+    {
+      kind: "choice",
+      label: "Shirt size",
+      options: [{ label: "S" }, { label: "M" }],
+    },
+    {
+      kind: "checkboxes",
+      label: "Days free",
+      options: [{ label: "Monday" }, { label: "Friday" }],
+    },
+    {
+      kind: "dropdown",
+      label: "Pledge class",
+      options: [{ label: "Alpha" }, { label: "Beta" }],
+    },
+    { kind: "date", label: "Graduation date" },
+  ]);
+  await page.goto(`/tasks/${task.id}/form`);
+
+  // The link is in the header, under the title and above the questions.
+  const link = control(page, /^Preview$/);
+  await expect(link).toBeVisible();
+  const y = async (target: ReturnType<typeof control>) =>
+    (await target.boundingBox())!.y;
+  expect(await y(link)).toBeGreaterThan(
+    await y(page.getByRole("heading", { level: 1 })),
+  );
+  expect(await y(link)).toBeLessThan(
+    await y(page.getByRole("button", { name: "Add question" })),
+  );
+  await expect(
+    page.getByText("Members fill this in from the task."),
+  ).toBeVisible();
+
+  const dialog = await openFormPreview(page);
+  await expect(
+    dialog.getByRole("textbox", { name: "Full name" }),
+  ).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: /^Notes/ })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "M" })).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "Friday" })).toBeVisible();
+  await expect(
+    dialog.getByRole("combobox", { name: /^Pledge class/ }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel(/^Graduation date/)).toBeVisible();
+  await expect(dialog).toHaveAccessibleName("Preview");
+  await expect(dialog.getByText(FIRST_LINE, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(task.title, { exact: true })).toBeVisible();
+  const send = dialog.getByRole("button", {
+    name: "Send answers",
+    exact: true,
+  });
+  const close = footerButton(dialog, "Close");
+  await expect(send).toBeVisible();
+  await expect(close).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  // The green button is last in the row, or on top where they're stacked.
+  if (isPhone(page)) {
+    expect(await top(send)).toBeLessThan(await top(close));
+  } else {
+    expect(await left(send)).toBeGreaterThan(await left(close));
+  }
+  // The member's view has none of the editor's controls.
+  await expect(
+    dialog.getByRole("button", { name: "Add question" }),
+  ).toHaveCount(0);
+
+  const view = page.viewportSize()!;
+  if (isPhone(page)) {
+    // A sheet: the full width, up from the bottom, at most 90% of the screen.
+    await expect
+      .poll(async () => {
+        const box = (await dialog.boundingBox())!;
+        return [
+          Math.round(box.x),
+          Math.round(box.width),
+          Math.round(box.y + box.height),
+          box.height <= view.height * 0.9 + 1,
+        ];
+      })
+      .toEqual([0, view.width, view.height, true]);
+  } else {
+    await expect
+      .poll(async () => Math.round((await dialog.boundingBox())!.width))
+      .toBe(640);
+  }
+  await checkAccessibility(page);
+  await shot(page, testInfo, "form-preview");
+
+  await closePreview(page, "Close");
+  await openFormPreview(page);
+  await closePreview(page, "x");
+  await expect(page.getByRole("button", { name: "Save form" })).toBeVisible();
+});
+
+test("Confirm the preview shows the editor's unsaved changes and saves nothing, and closing it with Escape leaves them in the editor", async ({
+  context,
+  page,
+}, testInfo) => {
+  const task = await editorTask(context);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+
+  await openQuestion(page, /1\. Full name/, "Full name");
+  await questionField(page).fill("Legal name");
+  await page
+    .getByRole("textbox", { name: /^Help text/ })
+    .fill("As on your transcript.");
+  await openQuestion(page, /2\. Notes/, "Notes");
+  await click(page.getByRole("button", { name: "More", exact: true }));
+  await click(page.getByRole("menuitem", { name: "Delete" }));
+  // Deleting opens the question that took its place.
+  await expect(questionField(page)).toHaveValue("Shirt size");
+  await click(page.getByRole("button", { name: "Add option" }));
+  await page
+    .getByRole("textbox", { name: /^Option \d+$/ })
+    .last()
+    .fill("XL");
+  await click(page.getByRole("button", { name: "Add question" }));
+  await expect(questionField(page)).toHaveValue("");
+  await questionField(page).fill("Graduation year");
+
+  const dialog = await openFormPreview(page);
+  await expect(
+    dialog.getByRole("textbox", { name: "Legal name" }),
+  ).toBeVisible();
+  await expect(dialog.getByText("As on your transcript.")).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "XL" })).toBeVisible();
+  await expect(
+    dialog.getByRole("textbox", { name: /^Graduation year/ }),
+  ).toBeVisible();
+  await expect(dialog.getByText("Full name")).toHaveCount(0);
+  await expect(dialog.getByText("Notes")).toHaveCount(0);
+  await shot(page, testInfo, "form-preview-unsaved");
+  await closePreview(page, "Escape");
+
+  expect(calls).toEqual([]);
+  expect(await readQuestions(task.id)).toEqual(task.questions);
+  // As it was left: the new question still open, the others edited.
+  await expect(questionField(page)).toHaveValue("Graduation year");
+  await expect(control(page, /1\. Legal name/)).toBeVisible();
+  await expect(control(page, /2\. Shirt size/)).toBeVisible();
+  await expect(control(page, /\d\. Notes/)).toHaveCount(0);
+
+  await click(page.getByRole("button", { name: "Save form" }));
+  await expect
+    .poll(async () => (await readQuestions(task.id)).map((q) => q.label))
+    .toEqual(["Legal name", "Shirt size", "Graduation year"]);
+  // Saving is the one call made, so the preview before it made none.
+  expect(calls).toHaveLength(1);
+});
+
+test("Confirm a file question shows disabled in the preview, uploads nothing, and doesn't stop the officer reaching the end", async ({
+  context,
+  page,
+}, testInfo) => {
+  const task = await editorTask(context, [
+    { kind: "file", label: "Transcript", required: true },
+  ]);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+  const dialog = await openFormPreview(page);
+  await expect(dialog.getByText("Transcript", { exact: true })).toBeVisible();
+
+  await expect(
+    dialog.getByText("Uploading is off in the preview.", { exact: true }),
+  ).toBeVisible();
+  const buttons = isPhone(page)
+    ? ["Take a photo", "Choose file"]
+    : ["choose a file"];
+  for (const name of buttons) {
+    await expect(
+      dialog.getByRole("button", { name, exact: true }),
+    ).toBeDisabled();
+  }
+  if (!isPhone(page)) {
+    // Nor does dropping a file on the drop area.
+    const data = await page.evaluateHandle(() => {
+      const transfer = new DataTransfer();
+      transfer.items.add(
+        new File(["%PDF-1.4"], "dropped.pdf", { type: "application/pdf" }),
+      );
+      return transfer;
+    });
+    await dialog
+      .getByText(/Drag a file here/)
+      .dispatchEvent("drop", { dataTransfer: data });
+  }
+
+  // The file pickers are hidden behind the buttons, so they're reached directly:
+  // whatever one still accepts a file must not send it anywhere.
+  for (const picker of await dialog
+    .locator('input[type="file"]:not([disabled])')
+    .all()) {
+    await picker.setInputFiles({
+      name: "transcript.pdf",
+      mimeType: "application/pdf",
+      buffer: onePagePdf(),
+    });
+  }
+  await shot(page, testInfo, "form-preview-file-question");
+  // Required, but there's nothing they could upload, so it counts as answered.
+  await click(
+    dialog.getByRole("button", { name: "Send answers", exact: true }),
+  );
+  await expect(dialog.getByText(END, { exact: true })).toBeVisible();
+  await closePreview(page, "Escape");
+
+  // Saving comes after any upload the preview could have started.
+  await click(page.getByRole("button", { name: "Save form" }));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  expect(calls).toHaveLength(1);
+  const { rows } = await getDb().$client.query(
+    "select id from stored_files where belongs_to_type = 'task-submission' and belongs_to_id like $1",
+    [`${task.id}:%`],
+  );
+  expect(rows).toEqual([]);
+});
+
+test("Confirm Back closes the preview and stays on the editor with its unsaved changes, and after closing it with the x or Escape one Back leaves the editor", async ({
+  context,
+  page,
+}) => {
+  const task = await editorTask(context);
+  const taskPage = new RegExp(`/tasks/${task.id}$`);
+  const editor = new RegExp(`/tasks/${task.id}/form$`);
+  await page.goto(`/tasks/${task.id}`);
+  await page.goto(`/tasks/${task.id}/form`);
+  await openQuestion(page, /1\. Full name/, "Full name");
+  await questionField(page).fill("Legal name");
+
+  await openFormPreview(page);
+  await closePreview(page, "Back");
+  await expect(page).toHaveURL(editor);
+  await expect(questionField(page)).toHaveValue("Legal name");
+
+  await openFormPreview(page);
+  await closePreview(page, "x");
+  await expect(questionField(page)).toHaveValue("Legal name");
+  await page.goBack();
+  await expect(page).toHaveURL(taskPage);
+
+  await page.goto(`/tasks/${task.id}/form`);
+  await openFormPreview(page);
+  await closePreview(page, "Escape");
+  await expect(page).toHaveURL(editor);
+  await page.goBack();
+  await expect(page).toHaveURL(taskPage);
+  await expect(previewDialog(page)).toHaveCount(0);
+});
+
+test("Confirm closing a preview with answers typed in it never asks to discard them, puts focus back on Preview, and the next preview starts empty", async ({
+  context,
+  page,
+}) => {
+  const task = await editorTask(context);
+  await page.goto(`/tasks/${task.id}/form`);
+  for (const how of ["Close", "x", "Escape", "backdrop", "Back"] as const) {
+    await test.step(how, async () => {
+      const dialog = await openFormPreview(page);
+      const name = dialog.getByRole("textbox", { name: "Full name" });
+      await expect(name).toHaveValue("");
+      await name.fill("Alex Kim");
+      await closePreview(page, how);
+      await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/form$`));
+    });
+  }
+});
+
+test("Confirm the preview names what isn't filled in yet, and a choice question with no options doesn't stop the officer reaching the end", async ({
+  context,
+  page,
+}, testInfo) => {
+  const task = await editorTask(context, [
+    { kind: "short", label: "Full name" },
+  ]);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+  const type = page.getByRole("combobox", { name: "Type", exact: true });
+  const addQuestion = async () => {
+    await click(page.getByRole("button", { name: "Add question" }));
+    await expect(questionField(page)).toHaveValue("");
+  };
+
+  await addQuestion(); // left without a title
+  await addQuestion();
+  await questionField(page).fill("Shirt size");
+  await type.selectOption({ label: "Multiple choice" });
+  await click(page.getByRole("button", { name: "Add option" }));
+  await page.getByRole("textbox", { name: "Option 1" }).fill("Small");
+  await click(page.getByRole("button", { name: "Add option" }));
+  await addQuestion();
+  await questionField(page).fill("Days free");
+  await type.selectOption({ label: "Checkboxes" });
+  await click(page.getByRole("switch", { name: "Required" }));
+
+  const dialog = await openFormPreview(page);
+  await expect(dialog.getByText("Untitled question")).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Small" })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Option 2" })).toBeVisible();
+  await expect(
+    dialog.getByText("No options yet.", { exact: true }),
+  ).toBeVisible();
+  await shot(page, testInfo, "form-preview-unfinished");
+  await click(
+    dialog.getByRole("button", { name: "Send answers", exact: true }),
+  );
+  await expect(dialog.getByText(END, { exact: true })).toBeVisible();
+  await closePreview(page, "Escape");
+  expect(calls).toEqual([]);
+});
+
+test("Confirm the preview of a form with no questions says so and offers only Close", async ({
+  context,
+  page,
+}) => {
+  const task = await editorTask(context, []);
+  await page.goto(`/tasks/${task.id}/form`);
+  const dialog = await openFormPreview(page);
+  await expect(
+    dialog.getByText("No questions yet.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Send answers" }),
+  ).toHaveCount(0);
+  await closePreview(page, "Close");
 });

@@ -3,12 +3,14 @@
 import { refresh } from "next/cache";
 import type { Action } from "@/server/actions/define";
 import { sortOwnProgress } from "@/server/actions/progress";
+import { confirmUpload } from "@/server/actions/files";
 import {
   approveSubmission,
   countAudience,
   createTask,
   deleteTask,
   describeAudienceChange,
+  discardTaskUpload,
   downloadSubmissions as downloadSubmissionsAction,
   downloadWhosDone as downloadWhosDoneAction,
   markTaskDone,
@@ -16,6 +18,7 @@ import {
   reopenSubmission,
   saveForm,
   sendBackSubmission,
+  startTaskUpload,
   submitForm,
   updateTask,
 } from "@/server/actions/tasks";
@@ -72,6 +75,21 @@ export async function saveTaskForm(input: unknown) {
 
 export async function sendAnswers(input: unknown) {
   return submitForm(getDb(), await getRequestActor(), input);
+}
+
+/** A link to upload a file for one of a form's questions. */
+export async function startUpload(input: unknown) {
+  return startTaskUpload(getDb(), await getRequestActor(), input);
+}
+
+/** Marks a file's upload as finished. */
+export async function finishUpload(fileId: string) {
+  return confirmUpload(getDb(), await getRequestActor(), { fileId });
+}
+
+/** Deletes an upload that never joined the answers sent. */
+export async function discardUpload(fileId: string) {
+  return discardTaskUpload(getDb(), await getRequestActor(), { fileId });
 }
 
 export async function describeChange(input: unknown) {

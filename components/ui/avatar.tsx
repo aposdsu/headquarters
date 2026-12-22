@@ -1,3 +1,4 @@
+import { User } from "lucide-react";
 import type { ComponentType } from "react";
 import { AvatarPhoto } from "./avatar-photo";
 import { cn } from "@/lib/utils";
@@ -10,6 +11,7 @@ const SIZE = {
   24: "size-6 text-xs",
   32: "size-8 text-[13px]",
   40: "size-10 text-sm",
+  64: "size-16 text-xl",
   96: "size-24 text-[32px]",
   128: "size-32 text-[40px]",
 } as const;
@@ -39,6 +41,24 @@ export function MemberAvatar({
       {initials}
       {photoUrl && <AvatarPhoto url={photoUrl} />}
       <span className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_var(--logo-outline)]" />
+    </span>
+  );
+}
+
+/**
+ * Someone whose account was deleted: a person icon and no initials. The words
+ * "Former member" beside it say who.
+ */
+export function FormerMemberAvatar({ size }: { size: 24 | 32 | 40 }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full bg-avatar-bg text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)]",
+        SIZE[size],
+      )}
+    >
+      <User className={size === 24 ? "size-3" : "size-4"} />
     </span>
   );
 }
