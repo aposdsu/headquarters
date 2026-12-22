@@ -1104,25 +1104,35 @@ test("Confirm a Close event page opened before the event's credits changed saves
   await page.goto(`/events/${ev.id}/close`);
   await listLoaded(page);
 
-  // Saved after the page opened, with Service taken off.
   const [event] = await db.select().from(events).where(eq(events.id, ev.id));
   const { timeZone } = await getChapterSettings(db);
   const wall = (at: Date) =>
     formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
-  const changed = await updateEvent(
-    db,
-    { memberId: organiser.id },
-    {
-      id: ev.id,
-      title: ev.title,
-      starts: wall(event!.startsAt),
-      ends: wall(event!.endsAt),
-      organiserId: organiser.id,
-      attendCredit: [{ requirementId: ev.fellowship.id, credit: "2h" }],
-      driverCredit: [{ requirementId: ev.fellowship.id, credit: "1h" }],
-    },
-  );
-  expect(changed.ok, JSON.stringify(changed)).toBe(true);
+  /** Saves the event with these attending credits, under the open page. */
+  const recredit = async (
+    attend: [requirement: { id: string }, credit: string][],
+  ) => {
+    const changed = await updateEvent(
+      db,
+      { memberId: organiser.id },
+      {
+        id: ev.id,
+        title: ev.title,
+        starts: wall(event!.startsAt),
+        ends: wall(event!.endsAt),
+        organiserId: organiser.id,
+        attendCredit: attend.map(([r, credit]) => ({
+          requirementId: r.id,
+          credit,
+        })),
+        driverCredit: [{ requirementId: ev.fellowship.id, credit: "1h" }],
+      },
+    );
+    expect(changed.ok, JSON.stringify(changed)).toBe(true);
+  };
+
+  // Saved after the page opened, with Service taken off.
+  await recredit([[ev.fellowship, "2h"]]);
 
   const row = () => personRow(page, ev.approve.name).first();
   const approved = () => row().getByRole("radio", { name: "Approved" });
@@ -1146,9 +1156,9 @@ test("Confirm a Close event page opened before the event's credits changed saves
       "This has changed since you opened it. Reload the page to see it.",
     );
   /** The refusal shows; then wait for it to go, so the next one is new. */
-  const refused = async () => {
+  const refused = async (stored: Record<string, string> = {}) => {
     await expect(reload.first()).toBeVisible();
-    expect(await savedDecisions(ev.id)).toEqual({});
+    expect(await savedDecisions(ev.id)).toEqual(stored);
     await page.mouse.move(0, 0);
     await expect(reload).toHaveCount(0, { timeout: 15_000 });
   };
@@ -1177,4 +1187,35 @@ test("Confirm a Close event page opened before the event's credits changed saves
   await expect
     .poll(() => savedDecisions(ev.id))
     .toEqual({ [ev.approve.id]: "approved" });
+
+  const stored = { [ev.approve.id]: "approved" };
+  const other = personRow(page, ev.reject.name).first();
+  const reject = other.getByRole("radio", { name: "Rejected" });
+
+  // A requirement added at the end, the ones the page shows unmoved.
+  await recredit([
+    [ev.fellowship, "2h"],
+    [ev.service, "1h"],
+  ]);
+  await click(reject);
+  await refused(stored);
+  await expect(reject).not.toBeChecked();
+
+  // Only an amount changed.
+  await page.reload();
+  await listLoaded(page);
+  await recredit([
+    [ev.fellowship, "3h"],
+    [ev.service, "1h"],
+  ]);
+  await click(reject);
+  await refused(stored);
+  await expect(reject).not.toBeChecked();
+
+  await page.reload();
+  await listLoaded(page);
+  await click(reject);
+  await expect
+    .poll(() => savedDecisions(ev.id))
+    .toEqual({ ...stored, [ev.reject.id]: "rejected" });
 });

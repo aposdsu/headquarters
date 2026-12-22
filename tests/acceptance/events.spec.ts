@@ -3052,7 +3052,10 @@ const PLACE_FIELD = "Add a place, address or call link";
 const CHANGED = "This has changed since you opened it.";
 
 /** Two officers, both on Edit event for the same new event. */
-async function twoEditors(browser: Browser) {
+async function twoEditors(
+  browser: Browser,
+  over: Record<string, unknown> = {},
+) {
   const t = tag();
   const db = getDb();
   const first = await officer(`First${t}`, "edit-all-calendars");
@@ -3071,6 +3074,7 @@ async function twoEditors(browser: Browser) {
           credit: "1h",
         },
       ],
+      ...over,
     },
   );
   if (!made.ok) throw new Error(JSON.stringify(made));
@@ -3247,4 +3251,142 @@ test("Confirm the event form refuses the same requirement on two rows of one lis
   await click(create);
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
   expect(await saved()).toBe(1);
+});
+
+// ---- an audience holding deleted groups ------------------------------------------
+
+/** An event limited to two new groups, this many of them deleted since. */
+async function limitedEvent(deleted: 1 | 2) {
+  const t = tag();
+  const db = getDb();
+  const made = await db
+    .insert(groups)
+    .values([{ name: `Kept ${t}` }, { name: `Gone ${t}` }])
+    .returning();
+  const [live] = await db
+    .insert(groups)
+    .values({ name: `Added ${t}` })
+    .returning();
+  const id = await makeAudienceEvent({
+    title: `Deleted choices ${t}`,
+    whoCanSee: { groupIds: made.map((g) => g.id) },
+  });
+  for (const g of made.slice(2 - deleted)) {
+    await db
+      .update(groups)
+      .set({ deletedAt: new Date() })
+      .where(eq(groups.id, g.id));
+  }
+  const stored = async () =>
+    (await db.select().from(events).where(eq(events.id, id)))[0]!;
+  return { t, id, kept: made[0]!, live: live!, stored };
+}
+
+/** Save changes, then the event's page: nothing held the save back. */
+async function saveEdit(page: Page, id: string) {
+  await click(
+    page
+      .getByRole("button", { name: "Save changes" })
+      .filter({ visible: true })
+      .first(),
+  );
+  await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+}
+
+test("Confirm adding a group to an event limited to two, one of them since deleted, saves it for the two live groups", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const s = await limitedEvent(1);
+  await openEdit(page, s.id);
+  await pickAudience(page, 0, s.live.name);
+  await saveEdit(page, s.id);
+  const see = (await s.stored()).whoCanSee!;
+  expect([...see.groupIds!].sort()).toEqual([s.kept.id, s.live.id].sort());
+  await shot(page, testInfo, "added-beside-a-deleted-group");
+});
+
+test("Confirm an event whose chosen groups were all deleted can be renamed without choosing anybody, stays limited, and saves a live choice", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const s = await limitedEvent(2);
+  const before = (await s.stored()).whoCanSee;
+  await openEdit(page, s.id);
+  await page.getByLabel("Title").filter({ visible: true }).fill(`New ${s.t}`);
+  await saveEdit(page, s.id);
+  const renamed = await s.stored();
+  expect(renamed.title).toBe(`New ${s.t}`);
+  expect(renamed.whoCanSee).toEqual(before);
+
+  await openEdit(page, s.id);
+  await pickAudience(page, 0, s.live.name);
+  await saveEdit(page, s.id);
+  expect((await s.stored()).whoCanSee).toMatchObject({
+    groupIds: [s.live.id],
+  });
+  await shot(page, testInfo, "all-choices-deleted");
+});
+
+// ---- check-in that no longer fits ------------------------------------------------
+
+test("Confirm shortening an event after someone set a check-in close that only fits a long one is refused, shows their choice with its error, and saves once a time fits", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser, { ends: "2030-03-02T17:00" });
+  try {
+    const closes = (page: Page) =>
+      page.getByRole("combobox", { name: "Check-in closes" });
+    const endTime = s.b.getByLabel("End time").filter({ visible: true });
+    const stored = async () => {
+      const [e] = await getDb()
+        .select()
+        .from(events)
+        .where(eq(events.id, s.id));
+      return {
+        title: e!.title,
+        minutes: (e!.endsAt.getTime() - e!.startsAt.getTime()) / 60_000,
+        closes: e!.checkInCloses,
+      };
+    };
+
+    await choose(closes(s.a), /^1 hour before the end/);
+    await s.saved(s.a);
+
+    await endTime.fill("3:00 PM");
+    await endTime.press("Enter");
+    await s.titleField(s.b).fill(`Short ${s.t}`);
+    await s.save(s.b);
+
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toContainText(
+      "The form now shows the latest check-in.",
+    );
+    await expect(closes(s.b)).toContainText("1 hour before the end");
+    await expect(closes(s.b)).toHaveAttribute("aria-invalid", "true");
+    await expect(
+      s.b.getByText(/Choose a (time|later time)/).first(),
+    ).toBeVisible();
+    await expect(s.titleField(s.b)).toHaveValue(`Short ${s.t}`);
+    await expect(endTime).toHaveValue("3:00 PM");
+    await expect(s.b).toHaveURL(/\/edit$/);
+    expect(await stored()).toEqual({
+      title: `Shared ${s.t}`,
+      minutes: 180,
+      closes: "1h-before-end",
+    });
+    await shot(s.b, testInfo, "check-in-no-longer-fits");
+
+    await choose(closes(s.b), /^At the end/);
+    await s.saved(s.b);
+    expect(await stored()).toEqual({
+      title: `Short ${s.t}`,
+      minutes: 60,
+      closes: "at-end",
+    });
+  } finally {
+    await s.close();
+  }
 });

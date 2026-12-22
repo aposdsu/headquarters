@@ -3388,7 +3388,7 @@ describe("Saving an event from a form that's out of date", () => {
     const actives = await w.accountType("Active", 1);
     const [meetings] = await w.db
       .insert(w.s.calendars)
-      .values({ name: "Meetings", color: "blue" })
+      .values({ name: `Meetings ${randomUUID()}`, color: "blue" })
       .returning();
     const id = await w.make();
     const moving = w.openForm(w.ben, id);
@@ -3495,7 +3495,7 @@ describe("Saving an event from a form that's out of date", () => {
     const actives = await w.accountType("Active", 1);
     const [meetings] = await w.db
       .insert(w.s.calendars)
-      .values({ name: "Meetings", color: "blue" })
+      .values({ name: `Meetings ${randomUUID()}`, color: "blue" })
       .returning();
     for (const theirs of [
       { whoCanSee: w.types(actives) },
@@ -3572,5 +3572,41 @@ describe("A requirement listed twice in one credit list", () => {
     expect(event.attendCredit.map((c: { amount: number }) => c.amount)).toEqual(
       [120, 60],
     );
+  });
+});
+
+describe("A calendar deleted while an event's form is open", () => {
+  it("Confirm the refusal says Someone else, even when one named person has edited the event since", async () => {
+    const w = await editors();
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "month-calendar", state: "everyone" });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const calendars = await load("@root/server/actions/calendars.ts");
+    const calendar = async (name: string) =>
+      (
+        await w.db
+          .insert(w.s.calendars)
+          .values({ name, color: "blue" })
+          .returning()
+      )[0]!.id as string;
+    const meetings = await calendar(`Meetings ${randomUUID()}`);
+    const socials = await calendar(`Socials ${randomUUID()}`);
+    const shown = w.fields({ calendarId: meetings });
+    const id = await w.make({ calendarId: meetings });
+    const stale = w.openForm(w.ben, id, shown);
+    await w.saved(w.openForm(w.priya, id, shown)({ title: "Harbor cleanup" }));
+    w.later();
+    const manager = await w.grantedOnly("manage-calendars");
+    const gone = await calendars.deleteCalendar(
+      w.db,
+      { memberId: manager.id },
+      { id: meetings },
+    );
+    expect(gone.ok, JSON.stringify(gone)).toBe(true);
+
+    const r = await stale({ calendarId: socials });
+    expect(r.ok, JSON.stringify(r)).toBe(false);
+    expect(r.fieldErrors["changed.audience"]?.[0]).toMatch(/^Someone else /);
   });
 });

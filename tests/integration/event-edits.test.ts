@@ -1,10 +1,12 @@
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   asSent,
+  asShown,
   type EventValues,
 } from "@/app/(app)/(shell)/events/event-form.tsx";
 import { loadFormData } from "@/app/(app)/(shell)/events/form-data.ts";
+import { deleteCalendar } from "@/server/actions/calendars.ts";
 import { createEvent, updateEvent } from "@/server/actions/events.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
@@ -130,7 +132,7 @@ async function world() {
       await loadAccess(t.db, who.id),
       await getEvent(t.db, id),
     );
-    const shown = data.initial;
+    const shown = asShown(data.initial, data.audienceChoices);
     const loaded = { ...asSent(shown, data), at: data.reminderClock.now };
     return (changes: Partial<EventValues>) => {
       later();
@@ -142,7 +144,29 @@ async function world() {
     };
   };
   const read = async () => (await getEvent(t.db, id))!;
-  return { id, priya, ben, service, meetings, calendar, only, open, read };
+  /** Limits the event to these groups, then deletes some of them. */
+  const limit = async (groupIds: string[], gone: string[]) => {
+    const audience = { accountTypeIds: [], groupIds, positionIds: [] };
+    const r = await (await open(priya))({ whoCanSee: audience });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    await t.db
+      .update(groups)
+      .set({ deletedAt: new Date(time) })
+      .where(inArray(groups.id, gone));
+    return audience;
+  };
+  return {
+    id,
+    priya,
+    ben,
+    service,
+    meetings,
+    calendar,
+    only,
+    open,
+    read,
+    limit,
+  };
 }
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -249,20 +273,115 @@ describe("the event form's own values", () => {
     },
   );
 
-  it("leave a limit to a group deleted since as it is, never open to everyone", async () => {
-    const w = await world();
-    expect((await (await w.open(w.priya))({ whoCanSee: w.only })).ok).toBe(
-      true,
+  describe("of an event limited to a group deleted since", () => {
+    const groupsOf = (...groupIds: string[]) => ({
+      accountTypeIds: [],
+      groupIds,
+      positionIds: [],
+    });
+    async function limited(all: boolean) {
+      const w = await world();
+      const [old, other] = await t.db
+        .insert(groups)
+        .values([{ name: "Old committee" }, { name: "Fundraising" }])
+        .returning();
+      const live = w.only.groupIds[0]!;
+      const audience = await w.limit(all ? [old!.id] : [old!.id, live], [
+        old!.id,
+      ]);
+      return { ...w, live, other: other!.id, audience };
+    }
+    const cases: [string, boolean][] = [
+      ["one of its groups", false],
+      ["every one", true],
+    ];
+
+    it.each(cases)(
+      "leave the limit as it is with %s deleted, and save the rest",
+      async (_, all) => {
+        const w = await limited(all);
+        const r = await (await w.open(w.ben))({ title: "Harbor cleanup" });
+        expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+        expect(await w.read()).toMatchObject({
+          title: "Harbor cleanup",
+          whoCanSee: w.audience,
+        });
+      },
     );
-    await t.db
-      .update(groups)
-      .set({ deletedAt: new Date(time) })
-      .where(eq(groups.id, w.only.groupIds[0]!));
-    const r = await (await w.open(w.ben))({ title: "Harbor cleanup" });
-    expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
-    expect(await w.read()).toMatchObject({
-      title: "Harbor cleanup",
-      whoCanSee: w.only,
+
+    it.each(cases)(
+      "save a new calendar, then a new choice, with %s deleted",
+      async (_, all) => {
+        const w = await limited(all);
+        const moved = await (await w.open(w.ben))({ calendar: w.calendar.id });
+        expect(moved, JSON.stringify(moved)).toMatchObject({ ok: true });
+        expect(await w.read()).toMatchObject({
+          pickedCalendarId: w.calendar.id,
+          whoCanSee: w.audience,
+        });
+        const chosen = groupsOf(w.live, w.other);
+        const r = await (await w.open(w.ben))({ whoCanSee: chosen });
+        expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+        expect((await w.read()).whoCanSee).toEqual(chosen);
+      },
+    );
+
+    it("are still refused over a change someone else really made", async () => {
+      const w = await limited(false);
+      const stale = await w.open(w.ben);
+      const first = await (
+        await w.open(w.priya)
+      )({ whoCanSee: groupsOf(w.other) });
+      expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+      expect(
+        await stale({ whoCanSee: groupsOf(w.live, w.other) }),
+      ).toMatchObject({
+        ok: false,
+        fieldErrors: {
+          "changed.audience": [expect.stringContaining("Priya Raman changed")],
+        },
+      });
+    });
+  });
+
+  it("are refused where shorter times rule out check-in someone else changed", async () => {
+    const w = await world();
+    const stale = await w.open(w.ben);
+    const first = await (
+      await w.open(w.priya)
+    )({ checkInCloses: "1h-before-end" });
+    expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+    const before = await w.read();
+    const r = await stale({ end: at("2027-03-02", 15), title: "Short one" });
+    expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(Object.keys((r as { fieldErrors: object }).fieldErrors)).toEqual([
+      "checkInCloses",
+    ]);
+    expect(await w.read()).toEqual(before);
+  });
+
+  it("name nobody once a calendar was deleted, which isn't logged under the event", async () => {
+    const w = await world();
+    const there = await (await w.open(w.priya))({ calendar: w.calendar.id });
+    expect(there, JSON.stringify(there)).toMatchObject({ ok: true });
+    const stale = await w.open(w.ben);
+    const renamed = await (await w.open(w.priya))({ title: "Harbor cleanup" });
+    expect(renamed, JSON.stringify(renamed)).toMatchObject({ ok: true });
+    later();
+    const gone = await deleteCalendar(
+      t.db,
+      { memberId: w.ben.id },
+      { id: w.calendar.id },
+    );
+    expect(gone, JSON.stringify(gone)).toMatchObject({ ok: true });
+    expect(
+      await stale({ whoCanSee: w.only, title: "Park cleanup" }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "changed.audience": [expect.stringMatching(/^Someone else changed/)],
+        "changed.title": ["Priya Raman changed the title to Harbor cleanup."],
+      },
     });
   });
 });

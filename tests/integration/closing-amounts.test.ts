@@ -193,19 +193,46 @@ it("refuses an amount from a page that shows another requirement in that place",
       requirements: { "attending:1": w.ids.Fellowship },
     }),
   ).toMatchObject(refused);
-  // Any other save too: its answer's amounts would show under the old names.
-  expect(
-    await saveDecisions(t.db, w.as, {
-      eventId: w.dates[0]!.id,
-      requirements: {
-        "attending:0": w.ids.Service,
-        "attending:1": w.ids.Fellowship,
-        "attending:2": w.ids.Leadership,
-      },
-      decisions: [{ memberId: w.ana.id, decision: "excused" }],
-    }),
-  ).toMatchObject(refused);
   expect((await t.db.select().from(eventAttendanceDecisions))[0]).toEqual(
     before,
   );
+});
+
+it("refuses any save from a page that shows other credits", async () => {
+  const w = await world();
+  const shown = (...credits: [Name, number][]) =>
+    credits.map(([name, amount], i) => ({
+      key: `attending:${i}`,
+      requirementId: w.ids[name],
+      amount,
+    }));
+  const save = (credits: object[]) =>
+    saveDecisions(t.db, w.as, {
+      eventId: w.dates[0]!.id,
+      credits,
+      decisions: [{ memberId: w.ana.id, decision: "excused" }],
+    });
+  const service: [Name, number] = ["Service", 60];
+  const fellowship: [Name, number] = ["Fellowship", 60];
+  const leadership: [Name, number] = ["Leadership", 60];
+  const stale: [string, object[]][] = [
+    ["one added since", shown(service, fellowship)],
+    [
+      "one taken off since",
+      shown(service, fellowship, leadership, ["Scholarship", 60]),
+    ],
+    ["two in another order", shown(fellowship, service, leadership)],
+    ["another amount", shown(service, fellowship, ["Leadership", 30])],
+  ];
+  for (const [what, credits] of stale) {
+    expect(await save(credits), what).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": [
+          "This has changed since you opened it. Reload the page to see it.",
+        ],
+      },
+    });
+  }
+  expect((await save(shown(service, fellowship, leadership))).ok).toBe(true);
 });
