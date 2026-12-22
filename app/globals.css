@@ -265,6 +265,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --animate-pulse: pulse 1.5s ease-in-out infinite;
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -525,6 +526,15 @@ body {
    the page's text, so the visible words stay as they are. */
 .spoken-pause::before {
   content: "" / ", ";
+}
+
+/* Hidden until the animation ends, so `animate-[appear_10s_step-end]` shows
+   an element after 10 seconds. A loading screen can't use a timer, since its
+   scripts don't run until the page has arrived. */
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
 }
 
 /* Without JavaScript, a page that streams would stay on its loading screen:
