@@ -16,10 +16,16 @@ const UNFILLED = [
   'body:has(template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]))',
 ];
 
+// Content still on its way looks the same as content that will never come, so
+// the note waits longer than the slowest normal load before it shows.
+const WAIT_SECONDS = 8;
+
 // A redirect still arrives without JavaScript, so there's nothing to say.
 const CSS = `${UNFILLED.map(
   (when) => `${when}:not(:has(#__next-page-redirect)) [data-never-arrived]`,
-).join(",")}{display:block}`;
+).join(
+  ",",
+)}{display:block;animation:never-arrived 0s ${WAIT_SECONDS}s both}@keyframes never-arrived{from{visibility:hidden;position:absolute}}`;
 
 export function NeverArrived({ atHome = false }: { atHome?: boolean }) {
   return (

@@ -42,7 +42,7 @@ export default async function ShellLayout({
   const path = (await headers()).get(PATH_HEADER);
   return (
     <AppShell shell={shell}>
-      <NeverArrived atHome={path === "/"} />
+      <NeverArrived atHome={path?.split("?")[0] === "/"} />
       {children}
       {actor && <SignedOut owner={actor.memberId} />}
     </AppShell>
