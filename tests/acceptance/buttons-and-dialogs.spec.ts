@@ -79,7 +79,8 @@ async function holdSaves(page: Page) {
 async function openAddEditors(page: Page) {
   const calendar = await makeCalendar();
   const lastName = `Editor${tag()}`;
-  await makeMember({ lastName });
+  // The picker lists only members who have an account.
+  await makeMember({ lastName, signIn: true });
   await page.goto(calendar.url);
   await click(page.getByRole("button", { name: "Add editors", exact: true }));
   const dialog = dialogNamed(page, "Add editors");
@@ -143,7 +144,7 @@ for (const scheme of ["light", "dark"] as const) {
     expect(hovered).toEqual(resting);
   });
 
-  test(`Confirm a disabled default or invisible button keeps its background and text colour under the pointer in ${scheme} mode`, async ({
+  test(`Confirm a disabled default button keeps its background and text colour under the pointer in ${scheme} mode`, async ({
     context,
     page,
   }) => {
@@ -151,7 +152,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await signIn(context, SEEDED.admin);
 
-    // Default: "Cancel" is disabled while the editors are being saved.
+    // "Cancel" is disabled while the editors are being saved.
     const { dialog, add, choose } = await openAddEditors(page);
     const cancel = dialog.getByRole("button", { name: "Cancel" });
     const enabled = await restingAndHovered(page, cancel);
@@ -166,8 +167,17 @@ for (const scheme of ["light", "dark"] as const) {
       .toEqual(disabled.resting);
     release();
     await expect(dialog).toBeHidden();
+  });
 
-    // Invisible: the first chosen report column can't move up.
+  test(`Confirm a disabled invisible button keeps its background and text colour under the pointer in ${scheme} mode`, async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), NO_HOVER);
+    await page.emulateMedia({ colorScheme: scheme });
+    await signIn(context, SEEDED.admin);
+
+    // The first chosen report column can't move up.
     await page.goto("/reports/new");
     await click(page.getByRole("button", { name: /^Columns/ }));
     const up = page
@@ -376,6 +386,8 @@ test("Confirm closing a dialog opened from inside a sheet that stays open puts f
 
   for (const way of ["Escape", "Cancel"]) {
     await openWithKeyboard(opener, page.getByRole("listbox"));
+    // A choice made with Enter must leave the dialog open: the same key press
+    // must not also press the dialog's first button.
     await page
       .getByRole("option", { name: "Credit", exact: true })
       .press("Enter");
