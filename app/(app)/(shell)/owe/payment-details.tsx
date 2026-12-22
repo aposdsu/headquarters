@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CodeToCopy } from "@/components/codes";
 import { TYPE } from "@/components/ui/type";
-import { dueLabel } from "@/lib/due-label";
+import { dueDay, dueLabel, dueNow } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
@@ -91,12 +91,18 @@ export function HowToPay({
   );
 }
 
-/** When each of these charges is due, in the order To pay lists them. */
+/**
+ * When each of these charges is due, in the order To pay lists them. A late fee
+ * is named with the term of its dues, since two terms' can be owed at once.
+ */
 export function DueDates({
   charges,
   today,
 }: {
-  charges: Pick<Charge, "kind" | "id" | "name" | "dueOn">[];
+  charges: Pick<
+    Charge,
+    "kind" | "id" | "name" | "dueOn" | "addedOn" | "forDues"
+  >[];
   today: string;
 }) {
   return (
@@ -107,14 +113,18 @@ export function DueDates({
             key={`${c.kind}-${c.id}`}
             className="flex justify-between gap-2 py-1"
           >
-            <dt className="min-w-0 break-words text-fg-muted">{c.name}</dt>
+            <dt className="min-w-0 break-words text-fg-muted">
+              {c.forDues
+                ? `${c.name}, ${c.forDues.replace(/ dues$/, "")}`
+                : c.name}
+            </dt>
             <dd className="shrink-0 tabular-nums">
-              {dueLabel(c.dueOn, today) === "Overdue" ? (
-                <span className="font-semibold text-danger-fg">Overdue</span>
-              ) : c.dueOn ? (
-                dayDate(c.dueOn)
-              ) : (
+              {dueNow(c, today) ? (
                 "Now"
+              ) : dueLabel(dueDay(c), today) === "Overdue" ? (
+                <span className="font-semibold text-danger-fg">Overdue</span>
+              ) : (
+                dayDate(dueDay(c))
               )}
             </dd>
           </div>

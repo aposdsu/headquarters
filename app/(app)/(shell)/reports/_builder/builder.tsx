@@ -529,10 +529,10 @@ export function Builder({
         </p>
       )}
       {canDownload && screenOnly > 0 && (
-        // Placeholder copy, not yet worded by the designer.
         <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
-          {screenOnly === 1 ? "1 column is" : `${screenOnly} columns are`} left
-          out of the CSV because a file can be forwarded.
+          {columns.length > screenOnly
+            ? "Dues change note isn't in the CSV, because a file can be forwarded."
+            : "There's no CSV for this report. The dues change note stays on screen, because a file can be forwarded."}
         </p>
       )}
 

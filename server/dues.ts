@@ -27,6 +27,7 @@ import {
 import { can, type Access } from "./permissions/check.ts";
 import { TREASURER_ROW } from "./setup.ts";
 import { unpaidOrderTotals } from "./store.ts";
+import { dueDay } from "../lib/due-label.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 import { dayDate } from "../lib/term-dates.ts";
 
@@ -130,12 +131,9 @@ export function chargeOf(row: {
   return null;
 }
 
-/** When a charge counts as due: the day it's due, else the day it was added. */
-const dueDate = (c: Pick<Charge, "dueOn" | "addedOn">) => c.dueOn ?? c.addedOn;
-
 function byDue(a: Charge, b: Charge): number {
   return (
-    dueDate(a).localeCompare(dueDate(b)) ||
+    dueDay(a).localeCompare(dueDay(b)) ||
     (a.kind === b.kind ? 0 : a.kind === "dues" ? -1 : 1) ||
     a.addedOn.localeCompare(b.addedOn) ||
     a.name.localeCompare(b.name)
@@ -524,7 +522,7 @@ export const payableCharges = (a: Account): PayableCharge[] =>
 /** The earliest due date among what's still owed, or null. */
 export function nextDue(a: Account): string | null {
   const first = unpaid(a)[0];
-  return first ? dueDate(first) : null;
+  return first ? dueDay(first) : null;
 }
 
 /** "spring-2027": a term's name in an address. */

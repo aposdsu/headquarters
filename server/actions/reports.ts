@@ -481,7 +481,7 @@ export const downloadCustomReport = defineAction({
     if (columns.length === 0) {
       throw new InvalidInput(
         "columns",
-        "Choose at least one column that can be in a file.",
+        "Nothing in this report can go in a CSV. Add another column.",
       );
     }
     const { timeZone } = await getChapterSettings(tx);

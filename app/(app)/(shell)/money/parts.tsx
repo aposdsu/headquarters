@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
-import { dueLabel } from "@/lib/due-label";
+import { dueDay, dueLabel, dueNow } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
@@ -185,13 +185,14 @@ export function DueLabel({
   );
 }
 
-/** "$85.00 · $45.00 paid · Due Fri, Mar 19", or "Added Mon, Mar 8" for a fee due now. */
-export function chargeMeta(c: Charge): string {
+/**
+ * "$85.00 · $45.00 paid · Due Fri, Mar 19". A fee with no due date says "Due
+ * now" the day it's added, then that it was due that day.
+ */
+export function chargeMeta(c: Charge, today: string): string {
   // A late fee says which dues weren't paid, and by when.
   if (c.detail) return c.detail;
-  const when = c.dueOn
-    ? `Due ${dayDate(c.dueOn)}`
-    : `Added ${dayDate(c.addedOn)}`;
+  const when = dueNow(c, today) ? "Due now" : `Due ${dayDate(dueDay(c))}`;
   return c.paidCents
     ? `${money(c.amountCents)} · ${money(c.paidCents)} paid · ${when}`
     : when;
@@ -236,8 +237,8 @@ export function ToPayBox({
             <MoneyRow
               key={`${c.kind}-${c.id}`}
               title={c.name}
-              label={<DueLabel dueOn={c.dueOn} today={today} />}
-              meta={chargeMeta(c)}
+              label={<DueLabel dueOn={dueDay(c)} today={today} />}
+              meta={chargeMeta(c, today)}
               amount={money(c.amountCents - c.paidCents)}
               menu={c.kind === "fee" ? menu?.(c) : undefined}
             />
