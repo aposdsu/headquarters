@@ -18,6 +18,7 @@ import {
   members,
   positionHolders,
   positions,
+  pushSubscriptions,
   sessions,
   terms,
 } from "../db/schema.ts";
@@ -76,7 +77,8 @@ export async function removalImpact(
 /**
  * Takes a member out of the chapter inside the caller's transaction: they
  * leave their positions in terms that haven't ended, every session of theirs
- * ends, and they're marked removed, so they can't sign in again.
+ * ends, and they're marked removed, so they can't sign in again. Push stops
+ * too: signed out, they couldn't turn it off themselves.
  */
 export async function removeFromChapter(
   tx: Database,
@@ -103,6 +105,9 @@ export async function removeFromChapter(
     .update(members)
     .set({ removedAt: now(), removedByMemberId: byMemberId })
     .where(eq(members.id, member.id));
+  await tx
+    .delete(pushSubscriptions)
+    .where(eq(pushSubscriptions.memberId, member.id));
   if (member.accountId) {
     await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
   }

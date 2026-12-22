@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import type { WhoTab } from "@/lib/whos-done";
-import { downloadWhosDone } from "../../actions";
+import { downloadSubmissions, downloadWhosDone } from "../../actions";
 
 // The table's tab and search live above the page's header, so "Download CSV"
 // up there gets what the table shows below.
@@ -31,13 +31,21 @@ export function useWhosDoneFilter() {
   return filter;
 }
 
-export function DownloadWhosDone({ taskId }: { taskId: string }) {
+export function DownloadWhosDone({
+  taskId,
+  withAnswers,
+}: {
+  taskId: string;
+  /** A column per question of the task's form, too. */
+  withAnswers: boolean;
+}) {
+  const download = withAnswers ? downloadSubmissions : downloadWhosDone;
   const [{ tab, search }] = useWhosDoneFilter();
   return (
     <DownloadCsvButton
       label="Download CSV"
       className="md:h-10 lg:h-10"
-      download={() => downloadWhosDone({ taskId, filter: { tab, search } })}
+      download={() => download({ taskId, filter: { tab, search } })}
     />
   );
 }

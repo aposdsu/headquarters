@@ -218,6 +218,7 @@ describe("Background work is the same as before", () => {
       "member-event-copy",
       "notification-email",
       "password-reset-email",
+      "push",
       "shared-file-thumbnail",
       "spot-opened",
       "stored-file-delete",
@@ -235,7 +236,7 @@ describe("Background work is the same as before", () => {
 
   it("Confirm the daily sweep still runs the same number of tasks", async () => {
     const { dailyTasks } = await load("@root/server/jobs/handlers.ts");
-    expect(dailyTasks).toHaveLength(14);
+    expect(dailyTasks).toHaveLength(15);
     for (const task of dailyTasks) expect(typeof task).toBe("function");
   });
 

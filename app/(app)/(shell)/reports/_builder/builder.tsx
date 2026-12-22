@@ -40,6 +40,7 @@ import {
 import {
   chartChoice,
   chartColumns,
+  periodLabel,
   type ChartChoice,
 } from "@/lib/report-chart";
 import { shortDate } from "@/lib/term-dates";
@@ -301,11 +302,13 @@ export function Builder({
       ]}
     />
   );
-  // The second line is placeholder copy, not yet worded by the designer.
+  const dateColumn = data.columns.find((c) => c.type === "date");
   const noChart = !hasNumber
     ? "Add a number column, like Hours, to see a chart."
     : plottable.dates.length === 0
-      ? "Add a date column to see a line chart."
+      ? dateColumn
+        ? `Add the ${dateColumn.label} column to see a line chart.`
+        : `${SUBJECT_LABELS[subject]} reports have no dates, so there's no line chart.`
       : null;
 
   /** Saves the definition under a name; a saved report stays where it is. */
@@ -691,12 +694,19 @@ function ChartSelects({
     : dates.flatMap((c) =>
         (["week", "month"] as const).map((by) => ({
           value: `${c.key}:${by}`,
-          label: `${c.label}, by ${by}`,
+          label: periodLabel(c, by),
         })),
       );
   const showsLabel = bar ? "Bars show" : "The line shows";
+  // "Week (Next due)" is too long for half a phone's width.
+  const stacked = !bar && dates.some((c) => c.key !== "date");
   return (
-    <div className="flex flex-wrap gap-2 px-4 pt-3">
+    <div
+      className={cn(
+        "flex gap-2 px-4 pt-3",
+        stacked ? "flex-col md:flex-row" : "flex-wrap",
+      )}
+    >
       <label className="flex min-w-0 flex-1 flex-col gap-1 md:flex-none">
         <span className="font-semibold">{showsLabel}</span>
         <Select
