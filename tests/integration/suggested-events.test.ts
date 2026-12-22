@@ -17,6 +17,7 @@ import {
   eventsAtSameTime,
   listSuggestions,
   nextWaitingDate,
+  waitsForOthers,
 } from "@/server/suggestions.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { createTestDb } from "../support/db.ts";
@@ -371,4 +372,44 @@ it("leads each officer from a passed date to the next one they can approve, and 
 
   ok(await approveSuggestion(w.db, w.officer, { eventId: second!.id }));
   expect(await next(w.officer)).toBeNull();
+});
+
+it("knows when a repeating suggestion has dates only other officers can decide", async () => {
+  const w = await world();
+  const { id: social } = ok(
+    await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
+  );
+  const id = await w.suggestWeekly();
+  await editsOnlySocial(w);
+  ok(
+    await updateEvent(w.db, w.suggester, {
+      ...w.input,
+      attendCredit: [{ requirementId: social, credit: "2h" }],
+      id,
+    }),
+  );
+  const others = async (who: { memberId: string }) =>
+    waitsForOthers(
+      w.db,
+      await loadAccess(w.db, who.memberId),
+      (await getEvent(w.db, id))!,
+    );
+  expect(await others(w.officer)).toBe(false);
+  expect(await others(w.setter)).toBe(true);
+});
+
+it("tells nobody about a decision once whoever suggested the event has left", async () => {
+  const w = await world();
+  const id = ok(await createEvent(w.db, w.suggester, w.input)).id;
+  await w.db
+    .update(s.members)
+    .set({ removedAt: new Date() })
+    .where(eq(s.members.id, w.suggester.memberId));
+  ok(await declineSuggestion(w.db, w.officer, { eventId: id }));
+  expect(
+    await w.db
+      .select()
+      .from(s.notifications)
+      .where(eq(s.notifications.memberId, w.suggester.memberId)),
+  ).toEqual([]);
 });

@@ -135,6 +135,43 @@ export async function nextWaitingDate(
   );
 }
 
+/**
+ * Whether a repeating suggestion has waiting dates on calendars this member
+ * can't edit, which stay waiting whatever they decide.
+ */
+export async function waitsForOthers(
+  db: Database,
+  access: Access,
+  event: Pick<EventDetail, "seriesId">,
+): Promise<boolean> {
+  if (!event.seriesId) return false;
+  const waiting = await eventsWithCalendar(db).where(
+    and(
+      eq(events.seriesId, event.seriesId),
+      eq(events.suggestionState, "waiting"),
+    ),
+  );
+  return waiting.some((d) => !canEditCalendar(access, d.calendarId));
+}
+
+/**
+ * Who hears what was decided on a suggestion: whoever suggested it, unless
+ * they're the one deciding or have left the chapter. A deleted account counts
+ * as having left.
+ */
+export async function suggesterToTell(
+  db: Database,
+  suggestedById: string | null,
+  decidingId: string,
+): Promise<string | null> {
+  if (!suggestedById || suggestedById === decidingId) return null;
+  const [member] = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, suggestedById), isNull(members.removedAt)));
+  return member?.id ?? null;
+}
+
 /** A suggested event waiting for approval, for the closing queue. */
 export type EventSuggestion = {
   id: string;

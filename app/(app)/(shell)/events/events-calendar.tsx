@@ -420,8 +420,9 @@ export function EventsCalendar(props: Props) {
           <IconNav label="Next" onClick={() => go(steps.next)}>
             <ChevronRight aria-hidden />
           </IconNav>
-          <h2 className={cn(SECTION_TITLE, "truncate")}>{period.title}</h2>
-          <span className="flex-1" />
+          <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
+            {period.title}
+          </h2>
           {months && (
             <ViewSwitch views={views} view={shownView} onChange={pick} />
           )}
@@ -619,7 +620,7 @@ function ViewSwitch({
           onClick={() => onChange(v)}
           onKeyDown={(e) => move(e, i)}
           className={cn(
-            "h-full rounded-[5px] px-3 text-sm leading-5 font-medium",
+            "h-full rounded-[5px] px-2 text-sm leading-5 font-medium lg:px-3",
             v === view
               ? "border border-border-default bg-canvas"
               : "text-fg-muted hover:text-fg-default",
@@ -1338,7 +1339,7 @@ function ListRow({
       <span className="mt-1.5 flex">
         <Dot entry={entry} />
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 break-words">
         <span
           className={cn(
             ITEM_TITLE,
@@ -1843,6 +1844,12 @@ function TimeGrid({
   );
 }
 
+/**
+ * A block narrower than 28px shows no words, though screen readers still read
+ * them. Its padding and borders take 14 of those.
+ */
+const NO_ROOM = "@max-[14px]:sr-only";
+
 function Block({
   entry,
   day,
@@ -1868,6 +1875,7 @@ function Block({
       <span
         className={cn(
           "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
+          NO_ROOM,
           entry.kind !== "google" && !entry.suggestion && "font-semibold",
         )}
       >
@@ -1882,7 +1890,12 @@ function Block({
         </span>
       </span>
       {tall && detail && (
-        <span className="flex items-center gap-0.5 truncate text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]">
+        <span
+          className={cn(
+            "flex items-center gap-0.5 truncate text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]",
+            NO_ROOM,
+          )}
+        >
           {entry.inGoogleCalendar && (
             <CalendarCheck aria-hidden className="size-3 shrink-0" />
           )}
@@ -1893,7 +1906,7 @@ function Block({
     </>
   );
   const box = cn(
-    "absolute flex flex-col overflow-hidden rounded-md border border-l-[3px] py-0.5 pr-1 pl-1.5 text-left",
+    "@container absolute flex flex-col overflow-hidden rounded-md border border-l-[3px] py-0.5 pr-1 pl-1.5 text-left",
     entry.kind === "google"
       ? "border-border-field bg-canvas-subtle text-fg-muted"
       : "hover:bg-control-hover",

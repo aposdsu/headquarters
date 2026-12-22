@@ -12,7 +12,7 @@ import { loadMemberNames } from "../members/name.ts";
 import type { TextPart } from "../notifications/model.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { canEditCalendar, loadAccess } from "../permissions/check.ts";
-import { SUBJECT_MAX } from "../suggestions.ts";
+import { SUBJECT_MAX, suggesterToTell } from "../suggestions.ts";
 import {
   defineAction,
   Forbidden,
@@ -124,7 +124,7 @@ async function decide(
   return ids;
 }
 
-/** Tells whoever suggested the event, unless they decided it themselves. */
+/** Tells whoever suggested the event, if there is anyone to tell. */
 async function tellSuggester(
   tx: Database,
   actor: Actor,
@@ -136,8 +136,12 @@ async function tellSuggester(
     subject: string;
   },
 ) {
-  const memberId = event.suggestion?.byId;
-  if (!memberId || memberId === actor.memberId) return;
+  const memberId = await suggesterToTell(
+    tx,
+    event.suggestion?.byId ?? null,
+    actor.memberId,
+  );
+  if (!memberId) return;
   const by =
     (await loadMemberNames(tx, [actor.memberId])).get(actor.memberId)?.name ??
     "";
@@ -175,7 +179,10 @@ const audited = (summary: string) =>
       : null;
   };
 
-/** Puts a suggested event on its calendar, like any event from then on. */
+/**
+ * Puts a suggested event on its calendar, like any event from then on.
+ * `dates` is how many went on.
+ */
 export const approveSuggestion = defineAction({
   name: "events.approve-suggestion",
   input: z.object({ eventId: z.uuid() }),
@@ -187,7 +194,7 @@ export const approveSuggestion = defineAction({
     const { event } = deciding;
     const done = { id: event.id, title: event.title };
     // Approved already, or never a suggestion.
-    if (!event.suggestion) return { ...done, decided: false };
+    if (!event.suggestion) return { ...done, decided: false, dates: 0 };
     if (event.suggestion.state === "declined") {
       throw new InvalidInput("", "This event was declined.");
     }
@@ -207,7 +214,7 @@ export const approveSuggestion = defineAction({
       after: ". It's on the calendar.",
       subject: "approved",
     });
-    return { ...done, decided: true };
+    return { ...done, decided: true, dates: ids.length };
   },
   audit: audited("Approved a suggested event"),
 });

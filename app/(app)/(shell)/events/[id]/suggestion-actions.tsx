@@ -17,9 +17,17 @@ import { Status } from "./status-line";
 // event's page, it's the action box on desktop and the sticky bar on phones
 // and tablets.
 
-type Result =
-  | { ok: true }
+type Result<T> =
+  | { ok: true; data: T }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+
+/** What declining takes in, before the rest of the dialog's text. */
+const DECLINES = {
+  one: "",
+  all: "This declines every date still waiting. ",
+  editable:
+    "This declines every date still waiting on calendars you can edit. ",
+};
 
 export function SuggestionActions({
   id,
@@ -35,27 +43,29 @@ export function SuggestionActions({
   under: string;
   /**
    * For an officer who can decide: whether its date has passed, so it can only
-   * be declined, and who hears of it, unless whoever suggested it is gone.
-   * Null for everyone else, who gets "Edit event".
+   * be declined; who hears of it, if anyone; and whether declining takes in
+   * just this date, all the waiting ones, or those the officer can edit. Null
+   * for everyone else, who gets "Edit event".
    */
   decide: {
     passed: boolean;
     tells: { name: string; firstName: string } | null;
+    dates: "one" | "all" | "editable";
   } | null;
 }) {
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
 
-  async function run(
+  async function run<T>(
     which: "approve" | "decline",
-    action: () => Promise<Result>,
-    done: string,
+    action: () => Promise<Result<T>>,
+    done: (data: T) => string,
     fallback: string,
   ) {
     if (busy) return;
     setBusy(which);
-    let result: Result | null = null;
+    let result: Result<T> | null = null;
     try {
       result = await within15s(action());
     } catch {
@@ -64,7 +74,7 @@ export function SuggestionActions({
     setBusy(null);
     if (result?.ok) {
       setDeclining(false);
-      toast.success(done);
+      toast.success(done(result.data));
       return;
     }
     toast.error(
@@ -116,7 +126,10 @@ export function SuggestionActions({
                     run(
                       "approve",
                       () => approveSuggested({ eventId: id }),
-                      "Approved. It's on the calendar.",
+                      ({ dates }) =>
+                        dates > 1
+                          ? `Approved. ${dates} dates are on the calendar.`
+                          : "Approved. It's on the calendar.",
                       "Couldn't approve the event. Check your connection and try again.",
                     )
                   }
@@ -154,11 +167,11 @@ export function SuggestionActions({
         <Dialog open={declining} onOpenChange={setDeclining}>
           <DialogContent
             title={`Decline ${title}?`}
-            description={
+            description={`${DECLINES[decide.dates]}${
               decide.tells
                 ? `${decide.tells.name} gets a notification. The event stays off the calendar, and ${decide.tells.firstName} can change it and submit it again.`
                 : "The event stays off the calendar."
-            }
+            }`}
             footer={
               <>
                 <DialogClose asChild>
@@ -175,9 +188,10 @@ export function SuggestionActions({
                           eventId: id,
                           ...(reason.trim() && { reason }),
                         }),
-                      decide.tells
-                        ? `Declined. ${decide.tells.name} was told.`
-                        : "Declined.",
+                      () =>
+                        decide.tells
+                          ? `Declined. ${decide.tells.name} was told.`
+                          : "Declined.",
                       "Couldn't decline the event. Check your connection and try again.",
                     )
                   }

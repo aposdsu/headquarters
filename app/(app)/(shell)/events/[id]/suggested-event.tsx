@@ -19,7 +19,11 @@ import {
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames } from "@/server/members/name";
 import { canEditCalendar, type Access } from "@/server/permissions/check";
-import { eventsAtSameTime } from "@/server/suggestions";
+import {
+  eventsAtSameTime,
+  suggesterToTell,
+  waitsForOthers,
+} from "@/server/suggestions";
 import { Page } from "../../../_shell/page-frame";
 import { MoreActions } from "../event-lifecycle";
 import { NeedsJavaScript } from "../needs-javascript";
@@ -63,6 +67,8 @@ export async function SuggestedEvent({
     series,
     calendar,
     sameTime,
+    toTell,
+    othersWait,
   ] = await Promise.all([
     getChapterSettings(db),
     loadMemberNames(db, [
@@ -83,6 +89,8 @@ export async function SuggestedEvent({
     event.seriesId ? seriesSummary(db, event.seriesId) : null,
     event.calendarId ? getCalendar(db, event.calendarId) : null,
     deciding ? eventsAtSameTime(db, access, event) : [],
+    deciding ? suggesterToTell(db, suggestion.byId, access.memberId) : null,
+    deciding && waitsForOthers(db, access, event),
   ]);
   const day = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d");
   const nameOf = (id: string | null) => (id ? names.get(id) : undefined);
@@ -189,7 +197,12 @@ export async function SuggestedEvent({
               deciding
                 ? {
                     passed,
-                    tells: suggester && !mine ? suggester : null,
+                    tells: nameOf(toTell) ?? null,
+                    dates: !event.seriesId
+                      ? "one"
+                      : othersWait
+                        ? "editable"
+                        : "all",
                   }
                 : null
             }
