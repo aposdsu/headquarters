@@ -198,7 +198,7 @@ export function AboutForm({ member }: { member: Member }) {
       {text("middleName", "Middle name", "additional-name", true)}
       {text("lastName", "Last name", "family-name")}
       {text("preferredFirstName", "Preferred first name", "nickname", true)}
-      <Field id="pronouns" label="Pronouns" optional error={errors.pronouns}>
+      <Field id="pronounChoice" label="Pronouns" optional>
         {(props) => (
           <select
             {...props}
@@ -209,7 +209,7 @@ export function AboutForm({ member }: { member: Member }) {
               if (PRONOUNS.includes(pronouns)) setPronouns("");
               clear("pronouns");
             }}
-            className={fieldClass(errors.pronouns)}
+            className={fieldClass()}
           >
             <option value="">Choose your pronouns</option>
             {PRONOUNS.map((p) => (
@@ -222,15 +222,18 @@ export function AboutForm({ member }: { member: Member }) {
         )}
       </Field>
       {choice === OTHER_PRONOUNS && (
-        <Field id="ownPronouns" label="Your pronouns">
+        <Field id="pronouns" label="Your pronouns" error={errors.pronouns}>
           {(props) => (
             <input
               {...props}
               value={pronouns}
-              onChange={(e) => setPronouns(e.target.value)}
+              onChange={(e) => {
+                setPronouns(e.target.value);
+                clear("pronouns");
+              }}
               placeholder="For example, ze/zir"
               autoComplete="off"
-              className={fieldClass()}
+              className={fieldClass(errors.pronouns)}
             />
           )}
         </Field>
