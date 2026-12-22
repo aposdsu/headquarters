@@ -18,6 +18,7 @@ import {
   storedFiles,
   systemGrants,
 } from "../db/schema.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import { sendAgain } from "../invitations.ts";
 import {
@@ -114,6 +115,7 @@ export async function insertMember(
     termId: term.id,
     accountTypeId: type.id,
   });
+  await followAccountTypes(tx, [input.id]);
   return member;
 }
 

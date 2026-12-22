@@ -5,6 +5,7 @@ import { now } from "../clock.ts";
 import { deleteRefusal, memberCounts } from "../account-types.ts";
 import type { Database } from "../db/index.ts";
 import { accountTypes, featureSwitchAudience, grants } from "../db/schema.ts";
+import { followBuildsOn } from "../dues-tasks.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // Chapter settings › Account types: the kinds of member the chapter has,
@@ -35,14 +36,23 @@ const fields = {
 
 type Row = typeof accountTypes.$inferSelect;
 
-/** Every account type that isn't deleted, in order, locked until the transaction ends. */
-async function lockTypes(tx: Database): Promise<Row[]> {
+/**
+ * Every account type that isn't deleted, in order, locked until the
+ * transaction ends. "no key", so work that holds members' rows can still add
+ * rows that point at a type instead of deadlocking with this. Deleting one
+ * asks for "update", which waits for those rows, so a type can't go while
+ * someone is being given it.
+ */
+async function lockTypes(
+  tx: Database,
+  strength: "update" | "no key update" = "no key update",
+): Promise<Row[]> {
   return tx
     .select()
     .from(accountTypes)
     .where(isNull(accountTypes.deletedAt))
     .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
-    .for("update");
+    .for(strength);
 }
 
 /** Refuses a name another account type has, or a "builds on" that makes a loop. */
@@ -149,16 +159,17 @@ export const editAccountType = defineAction({
     const self = types.find((t) => t.id === input.id);
     if (!self) throw new NotFound("That account type");
     checkFields(types, input, self);
-    const [saved] = await tx
-      .update(accountTypes)
-      .set({
-        name: input.name,
-        pluralName: input.pluralName,
-        buildsOnId: input.buildsOnId ?? null,
-      })
-      .where(eq(accountTypes.id, input.id))
-      .returning();
-    return shown(saved);
+    const buildsOnId = input.buildsOnId ?? null;
+    const save = async () => {
+      const [saved] = await tx
+        .update(accountTypes)
+        .set({ name: input.name, pluralName: input.pluralName, buildsOnId })
+        .where(eq(accountTypes.id, input.id))
+        .returning();
+      return shown(saved);
+    };
+    // Dues are inherited, so what the type builds on decides what members owe.
+    return buildsOnId === self.buildsOnId ? save() : followBuildsOn(tx, save);
   },
   audit: (_input, type) => audit("Changed an account type", type),
 });
@@ -208,7 +219,7 @@ export const deleteAccountType = defineAction({
   feature: FEATURE,
   lastAdminCheck: true,
   run: async ({ tx, input }) => {
-    const types = await lockTypes(tx);
+    const types = await lockTypes(tx, "update");
     const type = types.find((t) => t.id === input.id);
     if (!type) throw new NotFound("That account type");
 
