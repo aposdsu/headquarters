@@ -3,6 +3,7 @@
 import { Camera, CircleAlert, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { uploadDetail } from "@/lib/file-detail";
@@ -104,6 +105,10 @@ export function PhotoForm({
   if (result) return <ScanResult result={result} eventId={eventId} />;
   return (
     <AuthScreen heading="Check in with a photo">
+      <NeedsJavaScriptNote>
+        Sending a photo needs JavaScript. Turn it on in your browser to check in
+        with one.
+      </NeedsJavaScriptNote>
       <p className="mt-4 text-center">
         Take a photo that shows you&apos;re there, like the place or the group.
         The organiser reviews it, and it&apos;s deleted when the event closes.
