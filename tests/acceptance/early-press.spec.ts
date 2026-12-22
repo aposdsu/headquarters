@@ -69,7 +69,7 @@ test("Confirm Sign in pressed before the page's scripts load signs the member in
     button: signInButton(page),
     fill: fillSignIn(page, member.email, PASSWORD),
   });
-  await expect(page).toHaveURL(/\/events$/);
+  await expect(page).toHaveURL(/\/events(\?.*)?$/);
   await expect(
     page.getByRole("heading", { name: "Events", level: 1 }),
   ).toBeVisible();

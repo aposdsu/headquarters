@@ -187,10 +187,12 @@ export async function choose(field: Locator, option: string | RegExp) {
   }
 }
 
+// The app keeps recently left pages hidden in the document. Finding by label,
+// placeholder or text reaches into them too, so these keep to what's on screen.
 export const whoFor = (page: Page) =>
-  page.getByLabel("Who it's for", { exact: true });
+  page.getByLabel("Who it's for", { exact: true }).filter({ visible: true });
 export const priority = (page: Page) =>
-  page.getByLabel("Priority", { exact: true });
+  page.getByLabel("Priority", { exact: true }).filter({ visible: true });
 
 /** The green button that posts: "Post". */
 export const postButton = (page: Page) =>
@@ -198,11 +200,13 @@ export const postButton = (page: Page) =>
 
 /** The toast or flash with this text. */
 export const said = (page: Page, text: string | RegExp) =>
-  page.getByText(text).first();
+  page.getByText(text).filter({ visible: true }).first();
 
 /** Picks a person, group, position or account type in the audience picker. */
 export async function pickAudience(page: Page, name: string | RegExp) {
-  const field = page.getByPlaceholder("Search people, groups and positions");
+  const field = page
+    .getByPlaceholder("Search people, groups and positions")
+    .filter({ visible: true });
   await click(field);
   await page.keyboard.type(typeof name === "string" ? name : name.source);
   await click(page.getByRole("option", { name }).first());

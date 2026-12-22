@@ -62,10 +62,11 @@ export function Approval({
       return;
     } else {
       toast.success(
-        result.data.state === "changed"
-          ? // Placeholder copy, not yet worded by the designer.
-            `Published. ${name} was notified.`
-          : `Published. ${name} and members were notified.`,
+        // Members are told about a post once, however often it's published.
+        result.data.state === "published" && result.data.told
+          ? `Published. ${name} and members were notified.`
+          : // Placeholder copy, not yet worded by the designer.
+            `Published. ${name} was notified.`,
       );
     }
     setApproving(false);

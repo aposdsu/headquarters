@@ -38,8 +38,8 @@ export default async function TermsPage() {
     <div className="flex flex-col gap-4">
       {rows.length > 0 && !rows.some((t) => t.isCurrent) && (
         <Flash variant="attention">
-          No term is current. Open the term you&apos;re in and make it current,
-          so home pages and requirements know which term it is.
+          No term is current, so requirements are empty. Open the term
+          you&apos;re in and make it current.
         </Flash>
       )}
       <section

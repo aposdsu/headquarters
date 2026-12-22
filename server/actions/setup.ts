@@ -19,12 +19,12 @@ import {
   PRESIDENT_ROW,
   setupFinished,
   setupProgress,
+  startingTerm,
   STARTING_ROLES,
   TREASURER_ROW,
   type Named,
 } from "../setup.ts";
 import { budgetAccessChanges } from "../budgets.ts";
-import { termForToday } from "../terms.ts";
 import {
   defineAction,
   defineRead,
@@ -210,9 +210,9 @@ async function saveChairRole(tx: Database): Promise<Named | null> {
 }
 
 /**
- * Creates the starting permissions for this term. The finished marker goes in
- * first, so only the call that inserts it does anything: a second call, or one
- * at the same moment, changes nothing.
+ * Creates the starting permissions for the term officers are in, or the next
+ * to start. The finished marker goes in first, so only the call that inserts
+ * it does anything: a second call, or one at the same moment, changes nothing.
  */
 export const finishSetup = defineAction({
   name: "setup.finish",
@@ -228,16 +228,18 @@ export const finishSetup = defineAction({
     if (!first) return { finished: false };
 
     const { steps } = await setupProgress(tx);
-    const term = await termForToday(tx);
+    const term = await startingTerm(tx);
     const { board, treasurer } = await leaders(tx);
     // Refusing undoes the marker too.
-    if (
-      steps.some((s) => !s.optional && !s.done) ||
-      !term ||
-      !board ||
-      !treasurer
-    ) {
+    if (steps.some((s) => !s.optional && !s.done) || !board || !treasurer) {
       throw new InvalidInput("", "Finish the required steps first.");
+    }
+    if (!term) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "",
+        "Every term is over. Add the term you're in, or the next one, first.",
+      );
     }
     for (const role of STARTING_ROLES) {
       const { id: roleId } = await newRole(tx, role.name);
