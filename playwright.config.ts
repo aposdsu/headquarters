@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { generateVAPIDKeys } from "web-push";
 import {
   GITHUB_APP_ID,
   GITHUB_APP_PRIVATE_KEY,
@@ -54,6 +55,7 @@ const E2E_ENV = {
 };
 // The app servers' only: commands a spec runs (the project-setup spec runs Vitest)
 // must not see these, or their switch and Google tests change.
+const vapid = generateVAPIDKeys();
 const SERVER_ENV = {
   // Test-only: every feature switch on, so the suite tests unfinished features.
   APP_SWITCHES: "on",
@@ -86,6 +88,9 @@ const SERVER_ENV = {
   GOOGLE_API_KEY: "e2e-api-key",
   // 32 bytes in base64, made up for tests: encrypts HQ's own refresh tokens.
   GOOGLE_TOKEN_ENCRYPTION_KEY: "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",
+  // A pair made for this run, so Notification settings offers push.
+  VAPID_PUBLIC_KEY: vapid.publicKey,
+  VAPID_PRIVATE_KEY: vapid.privateKey,
 };
 // Set here so the web server and the test workers both inherit them.
 Object.assign(process.env, E2E_ENV);

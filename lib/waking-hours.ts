@@ -52,6 +52,19 @@ function onDay(on: Date, clock: string, timeZone: string, plusDays = 0): Date {
   );
 }
 
+/** `at` when it's inside waking hours, else when they next start. */
+export function nextWaking(
+  at: Date,
+  waking: WakingHours,
+  timeZone: string,
+): Date {
+  const opens = onDay(at, waking.start, timeZone);
+  if (at < opens) return opens;
+  return at < onDay(at, waking.end, timeZone)
+    ? at
+    : onDay(at, waking.start, timeZone, 1);
+}
+
 /**
  * When a hold of `hours` that starts at `from` ends, counting only the time
  * inside the waking window: 3 hours from 9 pm with 8 am to 10 pm is 10 am
@@ -67,14 +80,8 @@ export function wakingDeadline(
   let at = from;
   // A window a day, so a hold of any length ends within a few loops.
   for (;;) {
-    const opens = onDay(at, waking.start, timeZone);
-    const closes = onDay(at, waking.end, timeZone);
-    if (at < opens) at = opens;
-    if (at >= closes) {
-      at = onDay(at, waking.start, timeZone, 1);
-      continue;
-    }
-    const room = closes.getTime() - at.getTime();
+    at = nextWaking(at, waking, timeZone);
+    const room = onDay(at, waking.end, timeZone).getTime() - at.getTime();
     if (left <= room) return new Date(at.getTime() + left);
     left -= room;
     at = onDay(at, waking.start, timeZone, 1);

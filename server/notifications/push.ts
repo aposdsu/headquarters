@@ -1,0 +1,116 @@
+import { eq } from "drizzle-orm";
+import { sendNotification as sendWebPushMessage } from "web-push";
+import { z } from "zod";
+import { appName, getChapterSettings } from "../chapter-settings.ts";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { notifications, pushSubscriptions } from "../db/schema.ts";
+import { isOn } from "../features/check.ts";
+import type { Handler } from "../jobs/outbox.ts";
+import { loadAccess } from "../permissions/check.ts";
+import { plainText, type TextPart } from "./model.ts";
+import { wants } from "./preferences.ts";
+
+// The push for a notification, queued by sendNotification as a "push" outbox
+// row, sent to every device the member turned push on for.
+
+const Payload = z.object({ notificationId: z.uuid() });
+
+// Push services refuse a message over 4 KB, and phones show far less.
+const BODY_MAX = 500;
+
+export type SendPush = (
+  subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
+  payload: string,
+  options: { urgency: "high" | "normal" },
+) => Promise<unknown>;
+
+const sendWebPush: SendPush = async (subscription, payload, { urgency }) => {
+  const publicKey = process.env.VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  const contact = process.env.CHAPTER_CONTACT_EMAIL;
+  if (!publicKey || !privateKey || !contact) {
+    throw new Error(
+      "Push needs VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and CHAPTER_CONTACT_EMAIL. Make the two keys with `pnpm exec web-push generate-vapid-keys`.",
+    );
+  }
+  await sendWebPushMessage(subscription, payload, {
+    vapidDetails: { subject: `mailto:${contact}`, publicKey, privateKey },
+    urgency,
+    // A phone that's off for longer than a day finds it in HQ instead.
+    TTL: 24 * 60 * 60,
+    timeout: 10_000,
+  });
+};
+
+/** The handler for "push" rows; tests pass their own `send`. */
+export function createPushHandler(send: SendPush = sendWebPush): Handler {
+  return async ({ payload, step, db }) => {
+    const { notificationId } = Payload.parse(payload);
+    const [row] = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.id, notificationId));
+    // Deleted or answered in HQ since.
+    if (!row || row.actionDone) return;
+    // A spot offer that ended loses its buttons.
+    if (row.kind === "spot-opened" && row.actions.length === 0) return;
+    const urgent = row.bannerTone === "urgent";
+    if (!urgent && !(await wants(db, row.memberId, row.kind, "push"))) return;
+    if (!(await pushIsOn(db, row.memberId))) return;
+
+    const devices = await db
+      .select()
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.memberId, row.memberId));
+    if (devices.length === 0) return;
+    const text = plainText(row.parts as TextPart[]);
+    const message = JSON.stringify({
+      title: appName(await getChapterSettings(db)),
+      body: text.length > BODY_MAX ? `${text.slice(0, BODY_MAX - 1)}…` : text,
+      url: `/notifications/open/${notificationId}`,
+      tag: notificationId,
+    });
+
+    const failures: unknown[] = [];
+    for (const { id, endpoint, p256dh, auth } of devices) {
+      const device = eq(pushSubscriptions.id, id);
+      try {
+        await step(`push:${id}`, async () => {
+          try {
+            await send({ endpoint, keys: { p256dh, auth } }, message, {
+              urgency: urgent ? "high" : "normal",
+            });
+          } catch (error) {
+            if (!expired(error)) throw error;
+            await db.delete(pushSubscriptions).where(device);
+            return;
+          }
+          await db
+            .update(pushSubscriptions)
+            .set({ lastUsedAt: now() })
+            .where(device);
+        });
+      } catch (error) {
+        // The member's other devices still get theirs; the retry skips them.
+        failures.push(error);
+      }
+    }
+    if (failures.length > 0) throw failures[0];
+  };
+}
+
+/** A tap opens the notification through its own link, so both switches count. */
+async function pushIsOn(db: Database, memberId: string): Promise<boolean> {
+  const access = await loadAccess(db, memberId);
+  return (
+    (await isOn(db, "notifications", access)) &&
+    (await isOn(db, "push-notifications", access))
+  );
+}
+
+/** The push service says the device's subscription is gone for good. */
+function expired(error: unknown): boolean {
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  return status === 404 || status === 410;
+}

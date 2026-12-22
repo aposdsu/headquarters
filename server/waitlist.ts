@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import {
   isWakingWindow,
+  nextWaking,
   wakingDeadline,
   type WakingHours,
 } from "../lib/waking-hours.ts";
@@ -292,6 +293,7 @@ async function hold(
   entry: WaitlistEntry,
   at: Date,
   holdUntil: Date,
+  waking: WakingHours,
   timeZone: string,
 ) {
   await tx
@@ -330,6 +332,8 @@ async function hold(
     href: `/events/${event.id}`,
     actions: ["accept-spot", "decline-spot"],
     email: { subject: `A spot opened for you at ${event.title}` },
+    // The hold counts only waking hours, so nobody's phone wakes them for it.
+    pushFrom: nextWaking(at, waking, timeZone),
   });
 }
 
@@ -412,7 +416,15 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
         ).getTime(),
         slotFor("reminder", closes).getTime(),
       );
-      await hold(tx, event, entry, at, new Date(ends), timeZone);
+      await hold(
+        tx,
+        event,
+        entry,
+        at,
+        new Date(ends),
+        settings.waking,
+        timeZone,
+      );
     } else {
       await moveIn(tx, event, entry, timeZone);
     }

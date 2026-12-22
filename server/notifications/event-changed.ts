@@ -6,7 +6,12 @@ import type { Database } from "../db/index.ts";
 import { events, eventSignUps, members } from "../db/schema.ts";
 import { sendEmails } from "../email/send.ts";
 import { isOn } from "../features/check.ts";
-import { queueSideEffect, type Handler } from "../jobs/outbox.ts";
+import {
+  deliverSoon,
+  queuedWorkIn,
+  queueSideEffect,
+  type Handler,
+} from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { notificationEmail } from "./email.ts";
@@ -173,9 +178,10 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
       )
       .orderBy(asc(members.id));
 
+    let queued = false;
     for (const memberId of new Set(signedUp.map((s) => s.id))) {
       const rows = signedUp.filter((s) => s.id === memberId);
-      const made = [];
+      const made: (ReturnType<typeof notice> & { id: string })[] = [];
       for (const date of dates) {
         if (!rows.some((r) => r.eventId === date.id)) continue;
         const told = notice(
@@ -184,16 +190,19 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
           changes.find((c) => c.eventId === date.id)!,
           settings.timeZone,
         );
-        const { id } = await sendNotification(db, {
-          key: `event-moved:${date.id}:${at}:${memberId}`,
-          memberId,
-          category: "events",
-          kind: "event-moved",
-          icon: told.icon,
-          text: told.text,
-          href: `/events/${date.id}`,
+        await db.transaction(async (tx) => {
+          const { id } = await sendNotification(tx, {
+            key: `event-moved:${date.id}:${at}:${memberId}`,
+            memberId,
+            category: "events",
+            kind: "event-moved",
+            icon: told.icon,
+            text: told.text,
+            href: `/events/${date.id}`,
+          });
+          made.push({ id, ...told });
+          queued ||= queuedWorkIn(tx);
         });
-        made.push({ id, ...told });
       }
       const address = rows[0]!.address;
       if (!address || !(await wants(db, memberId, "event-moved", "email"))) {
@@ -223,5 +232,7 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
         ],
       });
     }
+    // The pushes are rows of their own, for a delivery after this one.
+    if (queued) await deliverSoon();
   };
 }

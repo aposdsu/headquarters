@@ -8,6 +8,7 @@ Part of [HQ's data model](../data-model.md).
 erDiagram
     members ||--o{ notifications : receives
     members ||--o{ notification_choices : ""
+    members ||--o{ push_subscriptions : ""
     members ||--o| notification_seen : ""
     members ||--o{ announcements : "posted"
     stored_files ||--o| announcements : "image"
@@ -18,6 +19,8 @@ erDiagram
 **`notifications`**: one row per notification per member, made by `sendNotification`. Key: `key` (unique: sending twice makes one), `member_id`, `category` (events, attendance, tasks, money, announcements, blog, members, system), `kind`, `icon`, `parts` (the sentence), `href`, `actions` and `action_done` (must be one of `actions`), announcement styling (`priority`, `banner_tone`, `popup`, `exec_board`), `read_at`. Delete: the daily sweep deletes rows older than 12 months.
 
 **`notification_choices`**: a member's push and email choices, only the ones they changed. Primary key (`member_id`, `kind`, `channel`), `channel` push or email.
+
+**`push_subscriptions`**: a phone or computer a member turned push on for: `member_id` (cascade), `endpoint` (unique; the browser maker's push service, and only those are accepted), `p256dh` and `auth` (the browser's encryption keys), `last_used_at`. Turning push on again on a shared device moves the row to that member. Delete: by the member, or when the push service answers that it's gone.
 
 **`notification_seen`**: when a member last looked at the notifications page; the bell counts what came after.
 
@@ -31,5 +34,6 @@ erDiagram
 
 - **notifications** (`notifications.ts`, feature `notifications`): `notifications.read`, `notifications.act`, `notifications.open` · any-member (their own).
 - **settings** (`notification-settings.ts`): `notification-settings.choose` · any-member.
+- **push** (`push.ts`, feature `push-notifications`): `push.subscribe`, `push.unsubscribe` · any-member (their own devices).
 - **bugs** (`bugs.ts`, feature `bug-reports`): `bugs.report` · any-member.
 - **announcements** (`announcements.ts`, feature `announcements`, permission post-announcements): `announcements.post`, `announcements.update`, `announcements.post-now`, `announcements.delete`.
