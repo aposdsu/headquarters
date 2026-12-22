@@ -19,6 +19,7 @@ import {
   makeBoardOfficer,
   makeField,
   profileBody,
+  uncovered,
 } from "./profile-fields-helpers";
 
 // Profile fields, screens: the settings list and form, how fields show on
@@ -394,15 +395,6 @@ test("Confirm nobody can edit Registered on APOonline or Last signed in to APOon
   }
 });
 
-/** True when the middle of the element is on screen with nothing drawn over it. */
-const uncovered = (target: Locator) =>
-  target.evaluate((el) => {
-    const { x, y, width, height } = el.getBoundingClientRect();
-    return el.contains(
-      document.elementFromPoint(x + width / 2, y + height / 2),
-    );
-  });
-
 test("Confirm a member who saves a too-long answer from a field hidden behind the Save changes bar on Edit profile is brought to the field and its message, with what they typed kept", async ({
   context,
   page,
@@ -434,7 +426,7 @@ test("Confirm a member who saves a too-long answer from a field hidden behind th
   await shot(page, testInfo, "edit-profile-too-long");
 });
 
-test("Confirm half a birthday or a too-long preferred first name, saved from the bottom of Edit profile, brings the member to that box and its message", async ({
+test("Confirm half a birthday, or a preferred first name or own pronouns that are too long, saved from the bottom of Edit profile, brings the member to that box and its message", async ({
   context,
   page,
 }) => {
@@ -471,4 +463,11 @@ test("Confirm half a birthday or a too-long preferred first name, saved from the
     "Keep the preferred first name to 50 characters or fewer.",
   );
   await expect(preferred).toHaveValue(typed);
+
+  await preferred.fill("");
+  await page.getByLabel(/^Pronouns/).selectOption({ label: "Something else" });
+  const own = page.getByLabel(/^Your pronouns/);
+  await own.fill("a".repeat(41));
+  await refusedFromBelow(own, "Keep your pronouns to 40 characters or fewer.");
+  await expect(own).toHaveValue("a".repeat(41));
 });
