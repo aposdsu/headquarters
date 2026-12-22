@@ -16,6 +16,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { draftKey } from "@/lib/drafts";
 import {
   andList,
   emailHtml,
@@ -119,7 +120,7 @@ function Form({
   memberId: string;
 }) {
   const router = useRouter();
-  const key = `group-email-draft:${memberId}`;
+  const key = draftKey("group-email-draft", memberId);
   const [saved] = useState(() => readDraft(key));
   const [draft, setDraft] = useState<Draft>(() => saved ?? blank());
   const [resumed, setResumed] = useState(saved !== null);

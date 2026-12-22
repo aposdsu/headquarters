@@ -1,12 +1,7 @@
 // The latest words a tab keeps for each post, while their saves are answered.
 import { beforeEach, expect, it, vi } from "vitest";
 import type { BlogFields } from "../../lib/blog.ts";
-import {
-  forgetWords,
-  keepWords,
-  readWords,
-  wordsLanded,
-} from "../../lib/blog-words.ts";
+import { dropDrafts } from "../../lib/drafts.ts";
 
 const words = (title: string, saveId: string, saves: string[] = []) => ({
   fields: { title } as BlogFields,
@@ -27,12 +22,30 @@ const land = (
   });
 const title = () => readWords("me", "post")?.fields.title;
 
-beforeEach(() => {
+// Signing out is remembered until the page closes, so each test opens afresh.
+let keepNewPost: typeof import("../../lib/blog-words.ts").keepNewPost;
+let keepWords: typeof import("../../lib/blog-words.ts").keepWords;
+let readWords: typeof import("../../lib/blog-words.ts").readWords;
+let takeNewPost: typeof import("../../lib/blog-words.ts").takeNewPost;
+let wordsLanded: typeof import("../../lib/blog-words.ts").wordsLanded;
+let forgetTyped: typeof import("../../lib/leave.ts").forgetTyped;
+beforeEach(async () => {
+  vi.resetModules();
+  ({ keepNewPost, keepWords, readWords, takeNewPost, wordsLanded } =
+    await import("../../lib/blog-words.ts"));
+  ({ forgetTyped } = await import("../../lib/leave.ts"));
   const hidden = (value: unknown) => ({ value });
   type Store = Record<string, string>;
-  vi.stubGlobal(
-    "sessionStorage",
+  const store = () =>
     Object.defineProperties({} as Store, {
+      length: {
+        get(this: Store) {
+          return Object.keys(this).length;
+        },
+      },
+      key: hidden(function (this: Store, i: number) {
+        return Object.keys(this)[i] ?? null;
+      }),
       getItem: hidden(function (this: Store, k: string) {
         return this[k] ?? null;
       }),
@@ -42,8 +55,9 @@ beforeEach(() => {
       removeItem: hidden(function (this: Store, k: string) {
         delete this[k];
       }),
-    }),
-  );
+    });
+  vi.stubGlobal("localStorage", store());
+  vi.stubGlobal("sessionStorage", store());
 });
 
 it("words left unsaved stay when an earlier save is answered late", () => {
@@ -68,19 +82,36 @@ it("an older answer never replaces a newer one", () => {
   expect(title()).toBe("newer");
 });
 
-it("another member or post has its own, and signing out clears them all", () => {
-  sessionStorage.setItem("other", "kept");
+it("another member or post has its own", () => {
   leave("mine", "a");
   expect(readWords("you", "post")).toBeNull();
   expect(readWords("me", "another")).toBeNull();
-  forgetWords();
+});
+
+it("someone else signing in clears a member's words, and signing out clears them all for good", () => {
+  sessionStorage.setItem("other", "kept");
+  leave("mine", "a");
+  keepNewPost("me", "post");
+  dropDrafts(sessionStorage, "me");
+  expect(title()).toBe("mine");
+  dropDrafts(sessionStorage, "you");
   expect(title()).toBeUndefined();
+  expect(takeNewPost("me")).toBeNull();
+
+  leave("mine", "a");
+  keepNewPost("me", "post");
+  forgetTyped();
+  // The editor saves once more as its page closes.
+  leave("mine", "b");
+  land("mine", "b", "2027-02-12T17:00:05.000Z");
+  keepNewPost("me", "post");
+  expect(title()).toBeUndefined();
+  expect(takeNewPost("me")).toBeNull();
   expect(sessionStorage.getItem("other")).toBe("kept");
 });
 
 it("a browser without storage is fine", () => {
   vi.stubGlobal("sessionStorage", undefined);
   leave("mine", "a");
-  forgetWords();
   expect(title()).toBeUndefined();
 });

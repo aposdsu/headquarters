@@ -1,4 +1,6 @@
 import type { BlogFields } from "./blog";
+import { draftKey } from "./drafts";
+import { hasSignedOut } from "./leave";
 
 /** What an editor's words were based on, for the server to compare. */
 export type Base = {
@@ -24,8 +26,8 @@ export type Words = {
   refused?: boolean;
 };
 
-const PREFIX = "blog-words:";
-const key = (member: string, post: string) => `${PREFIX}${member}:${post}`;
+const key = (member: string, post: string) =>
+  draftKey("blog-words", member, post);
 
 export function readWords(member: string, post: string): Words | null {
   try {
@@ -38,6 +40,7 @@ export function readWords(member: string, post: string): Words | null {
 }
 
 export function keepWords(member: string, post: string, words: Words) {
+  if (hasSignedOut()) return;
   const k = key(member, post);
   try {
     // First, so older words don't stay when there's no room for these.
@@ -67,13 +70,14 @@ export function wordsLanded(
   keepWords(member, post, words);
 }
 
-const newPost = (member: string) => key(member, "new");
+const newPost = (member: string) => draftKey("blog-new-post", member);
 
 /**
  * The new post being written when the member turned out to be signed out.
  * Signing in opens the page afresh, and the next new post takes this one up.
  */
 export function keepNewPost(member: string, post: string) {
+  if (hasSignedOut()) return;
   try {
     sessionStorage.setItem(newPost(member), post);
   } catch {
@@ -96,13 +100,4 @@ export function takeNewPost(member: string): string | null {
   } catch {
     return null;
   }
-}
-
-/** Leaves nothing for the next person to sign in here. */
-export function forgetWords() {
-  try {
-    for (const k of Object.keys(sessionStorage)) {
-      if (k.startsWith(PREFIX)) sessionStorage.removeItem(k);
-    }
-  } catch {}
 }

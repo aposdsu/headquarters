@@ -6,29 +6,47 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { listSuggestions } from "@/server/suggestions";
+import { timeAgo } from "@/lib/time-ago";
 import { Page } from "../../_shell/page-frame";
 import { ClosingQueue } from "./queue";
 
 const DAY = 24 * 60 * 60_000;
 
 // The closing queue: ended events waiting to be closed, the oldest first,
-// and closed events waiting for a second approval.
+// closed events waiting for a second approval, and suggested events waiting
+// to go on the calendar.
 export const instant = false;
 export default async function ClosingQueuePage() {
   await requireFeature("events");
   const access = await getRequestAccess();
   if (!access) return null;
   const db = getDb();
-  const [{ toClose, toApprove }, { timeZone }] = await Promise.all([
-    listEventsToClose(db, access),
-    getChapterSettings(db),
-  ]);
+  const [{ toClose, toApprove }, suggestions, { timeZone }] = await Promise.all(
+    [
+      listEventsToClose(db, access),
+      listSuggestions(db, access),
+      getChapterSettings(db),
+    ],
+  );
   const day = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d");
   const today = now().getTime();
   return (
     <Page title="Closing queue" width="list">
       <ClosingQueue
         tabs={can(access, "close-events")}
+        suggestions={suggestions.map((e) => ({
+          id: e.id,
+          title: e.title,
+          line: [
+            day(e.startsAt),
+            !e.allDay && formatChapterTime(e.startsAt, timeZone, "h:mm a"),
+            `Suggested by ${e.suggestedBy} ${timeAgo(e.suggestedAt, now())}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          credit: e.credit,
+        }))}
         toClose={toClose.map((e) => {
           const waited = today - e.endsAt.getTime();
           return {

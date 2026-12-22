@@ -27,7 +27,8 @@ export default async function CarpoolsPage({
   if (!/^[0-9a-f-]{36}$/i.test(id) || !access) notFound();
   const db = getDb();
   const event = await getEvent(db, id);
-  if (!event || !canSeeEvent(access, event)) notFound();
+  // Nobody can sign up for a suggested event, so it has no carpools.
+  if (!event || event.suggestion || !canSeeEvent(access, event)) notFound();
 
   const viewer = access.memberId;
   const [cars, dropper, { timeZone }] = await Promise.all([
