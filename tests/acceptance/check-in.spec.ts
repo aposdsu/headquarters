@@ -73,10 +73,12 @@ const tag = () => randomUUID().slice(0, 6);
 const MAIN = (page: Page) => page.getByRole("main");
 const MIN = 60_000;
 
-// A spot for the organiser's phone, a member 50 m away and one 3 km away.
+// A spot for the organiser's phone, a member 50 m away, one 270 m away and one
+// 3 km away (about 1.9 miles).
 const HERE = { latitude: 37.3382, longitude: -121.8863 };
 const NEAR = { latitude: 37.3386, longitude: -121.8863 };
 const FAR = { latitude: 37.3652, longitude: -121.8863 };
+const JUST_TOO_FAR = { latitude: 37.34063, longitude: -121.8863 };
 
 async function execId() {
   const [row] = await getDb()
@@ -470,6 +472,70 @@ test("Confirm a member near the organiser's phone who scans the current code and
   }
 });
 
+test("Confirm when the check-in request can't reach HQ the scan page says so instead of that the code expired, and Try again checks the member in without another scan", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  const m = await memberIn(browser, NEAR, `Offline${ev.t}`, ev);
+  const checkIns = async () =>
+    (
+      await getDb()
+        .select()
+        .from(eventCheckIns)
+        .where(eq(eventCheckIns.eventId, ev.id))
+    ).length;
+  try {
+    await m.page.goto(await currentPath(org.page));
+    let offline = true;
+    let dropped = 0;
+    await m.page.route("**/check-in/**", (route) => {
+      const request = route.request();
+      const action =
+        request.method() === "POST" && "next-action" in request.headers();
+      if (!offline || !action) return route.continue();
+      dropped += 1;
+      return route.abort();
+    });
+    const share = m.page.getByRole("button", { name: "Share my location" });
+    await expect(share).toBeVisible();
+    // Gone if the page is loaded again, which would be another scan.
+    await m.page.evaluate(() => {
+      document.documentElement.dataset.sameScan = "yes";
+    });
+    await click(share);
+
+    await expect(
+      m.page.getByRole("heading", { name: "Couldn't check you in" }),
+    ).toBeVisible();
+    expect(dropped, "the request was dropped").toBeGreaterThan(0);
+    await expect(
+      m.page.getByText(
+        "Check your connection and try again. If it keeps failing, ask the organiser to check you in.",
+      ),
+    ).toBeVisible();
+    await expect(m.page.getByText("This code has expired")).toHaveCount(0);
+    const again = m.page.getByRole("button", { name: "Try again" });
+    await expect(again).toBeVisible();
+    await shot(m.page, testInfo, "scan-no-connection");
+    expect(await checkIns()).toBe(0);
+
+    offline = false;
+    await click(again);
+    await expect(
+      m.page.getByRole("heading", { name: "You're checked in" }),
+    ).toBeVisible();
+    await expect(m.page.locator("html")).toHaveAttribute(
+      "data-same-scan",
+      "yes",
+    );
+    expect(await checkIns()).toBe(1);
+  } finally {
+    await m.context.close();
+    await org.context.close();
+  }
+});
+
 test("Confirm a member who has already checked in and scans again is told so and is on the list once", async ({
   browser,
 }) => {
@@ -505,11 +571,16 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
   const ev = await OPEN();
   const org = await organiserScreen(browser, ev);
   const m = await memberIn(browser, FAR, `Far${ev.t}`, ev);
+  const nearer = await memberIn(browser, JUST_TOO_FAR, `Block${ev.t}`, ev);
   try {
     await m.page.goto(await currentPath(org.page));
     await click(m.page.getByRole("button", { name: "Share my location" }));
     await expect(
       m.page.getByRole("heading", { name: "You seem to be too far away" }),
+    ).toBeVisible();
+    // Over 1,000 feet the distance is in miles.
+    await expect(
+      m.page.getByText(/HQ placed you 1\.9 miles from Mission Bay\./),
     ).toBeVisible();
     await expect(
       control(m.page, "Send a photo instead").or(
@@ -522,7 +593,18 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
         .getByRole("listitem")
         .filter({ hasText: `Far${ev.t}` }),
     ).toHaveCount(0);
+
+    // Up to 1,000 feet it is in feet, to the nearest 50. The server first rounds
+    // the distance to the nearest 100 m, so that trying again and again can't
+    // pin down where the organiser is: 270 m (about 890 feet) arrives as 300 m,
+    // which reads 1,000 feet, not 900.
+    await nearer.page.goto(await currentPath(org.page));
+    await click(nearer.page.getByRole("button", { name: "Share my location" }));
+    await expect(
+      nearer.page.getByText(/HQ placed you 1,000 feet from Mission Bay\./),
+    ).toBeVisible();
   } finally {
+    await nearer.context.close();
     await m.context.close();
     await org.context.close();
   }
@@ -653,7 +735,11 @@ test("Confirm scanning a code for an event whose check-in has closed says when i
     // The check-in page for any code of those events answers with the window.
     for (const [ev, heading, line] of [
       [closed, "Check-in has closed", /^It closed at \d/],
-      [later, "Check-in hasn't opened", /^It opens at \d/],
+      [
+        later,
+        "Check-in hasn't opened",
+        /^It opens at \d{1,2}:\d{2} [AP]M\. Scan the code again then\.$/,
+      ],
     ] as const) {
       const org = await browser.newContext({
         geolocation: HERE,

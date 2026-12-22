@@ -4,15 +4,18 @@ import { getDb } from "../../server/db/index.ts";
 import {
   credits,
   eventAttendance,
+  eventAttendanceDecisions,
+  eventChairs,
   eventCheckIns,
   events,
+  eventSignUps,
   members,
   requirements,
   storedFiles,
 } from "../../server/db/schema.ts";
 import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
 import { submitAttendance } from "../../server/actions/events.ts";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
   eventCredit,
@@ -472,5 +475,164 @@ test("Confirm at the narrowest window that shows the table, a long name, a check
     expect(saidBox.x + saidBox.width).toBeLessThanOrEqual(decisionBox.x);
   } finally {
     await restore();
+  }
+});
+
+test("Confirm Approve everyone who checked in approves only the checked-in people with no decision, keeps every Rejected and Excused one, and goes away once none is left", async ({
+  browser,
+}, testInfo) => {
+  const organiser = await officer(`Org${tag()}`);
+  const second = await officer(`Second${tag()}`, "close-events");
+  const ev = await endedEvent(organiser.id);
+  const db = getDb();
+  // The one person checked in already has no decision. Two more of the three
+  // check in too, then a fourth who checks in and a fifth who never does.
+  const signedUp = async (first: string) => {
+    const m = await makeMember({
+      firstName: first,
+      lastName: `Closing${ev.t}`,
+      signIn: false,
+    });
+    await db.insert(eventSignUps).values({ eventId: ev.id, memberId: m.id });
+    return { ...m, name: `${first} Closing${ev.t}` };
+  };
+  const late = await signedUp("Elsewhere");
+  const absent = await signedUp("Absent");
+  await db.insert(eventCheckIns).values(
+    [ev.reject, ev.excuse, late].map((p) => ({
+      eventId: ev.id,
+      memberId: p.id,
+      method: "hand" as const,
+    })),
+  );
+  const decisions = async () =>
+    Object.fromEntries(
+      (
+        await db
+          .select()
+          .from(eventAttendanceDecisions)
+          .where(eq(eventAttendanceDecisions.eventId, ev.id))
+      ).map((d) => [d.memberId, d.decision]),
+    );
+
+  const page = await sessionFor(browser, organiser.email);
+  await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
+  const choice = (who: { name: string }, name: string) =>
+    personRow(page, who.name).first().getByRole("radio", { name });
+  await click(choice(ev.reject, "Rejected"));
+  await click(choice(ev.excuse, "Excused"));
+  await expect.poll(decisions).toEqual({
+    [ev.reject.id]: "rejected",
+    [ev.excuse.id]: "excused",
+  });
+  // A second officer decides after this page loaded, so it doesn't know.
+  const saved = await saveDecisions(
+    db,
+    { memberId: second.id },
+    {
+      eventId: ev.id,
+      decisions: [{ memberId: late.id, decision: "rejected", drove: false }],
+    },
+  );
+  expect(saved.ok, JSON.stringify(saved)).toBe(true);
+
+  const approveAll = MAIN(page).getByRole("button", {
+    name: "Approve everyone who checked in",
+  });
+  await click(approveAll);
+  await expect
+    .poll(async () => (await decisions())[ev.approve.id])
+    .toBe("approved");
+  // No decision for the person who didn't check in.
+  expect(await decisions()).toEqual({
+    [ev.approve.id]: "approved",
+    [ev.reject.id]: "rejected",
+    [ev.excuse.id]: "excused",
+    [late.id]: "rejected",
+  });
+  await expect(choice(ev.approve, "Approved")).toBeChecked();
+  await expect(choice(ev.reject, "Rejected")).toBeChecked();
+  await expect(choice(ev.excuse, "Excused")).toBeChecked();
+  await expect(choice(late, "Rejected")).toBeChecked();
+  await expect(choice(late, "Approved")).not.toBeChecked();
+  for (const name of ["Approved", "Rejected", "Excused"]) {
+    await expect(choice(absent, name)).not.toBeChecked();
+  }
+  await expect(approveAll).toHaveCount(0);
+  await shot(page, testInfo, "approve-everyone-who-checked-in");
+});
+
+test("Confirm on an ended open event a chair on its list who didn't check in can send attendance beside Close event, and a chair who checked in or isn't on the list sees only Close event", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const db = getDb();
+  const chair = async (lastName: string, on: { list?: true; in?: true }) => {
+    const m = await makeMember({
+      lastName: `${lastName}${ev.t}`,
+      signIn: true,
+    });
+    const row = { eventId: ev.id, memberId: m.id };
+    await db.insert(eventChairs).values(row);
+    if (on.list) await db.insert(eventSignUps).values(row);
+    if (on.in) {
+      await db.insert(eventCheckIns).values({ ...row, method: "hand" });
+    }
+    return m;
+  };
+  const absent = await chair("Absentchair", { list: true });
+  const present = await chair("Presentchair", { list: true, in: true });
+  const unlisted = await chair("Unlistedchair", {});
+
+  const page = await sessionFor(browser, absent.email);
+  await page.goto(`/events/${ev.id}`);
+  const closeEventButton = control(page, "Close event").filter({
+    visible: true,
+  });
+  const send = control(page, "Submit attendance").filter({ visible: true });
+  await expect(closeEventButton).toHaveCount(1);
+  await expect(send).toHaveCount(1);
+  await shot(page, testInfo, "chair-close-and-submit");
+  if (isPhone(page)) {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: size.height });
+    await expect(closeEventButton).toBeInViewport({ ratio: 1 });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+    await shot(page, testInfo, "chair-close-and-submit-320");
+    await page.setViewportSize(size);
+  }
+
+  await click(send);
+  const sheet = page.getByRole("dialog", { name: "Submit attendance" });
+  await click(sheet.getByRole("radio", { name: "Summary" }));
+  await sheet
+    .getByRole("textbox", { name: "What you did" })
+    .fill("Set up the tables");
+  await click(sheet.getByRole("button", { name: "Submit attendance" }));
+  await expect(
+    page.getByText("Attendance sent.").filter({ visible: true }),
+  ).toBeVisible();
+  await expect(sheet).toBeHidden();
+  const sent = await db
+    .select()
+    .from(eventAttendance)
+    .where(eq(eventAttendance.eventId, ev.id));
+  expect(sent.map((a) => [a.memberId, a.summary])).toEqual([
+    [absent.id, "Set up the tables"],
+  ]);
+  await expect(control(page, "Submit attendance")).toHaveCount(0);
+  await expect(closeEventButton).toHaveCount(1);
+
+  for (const other of [present, unlisted]) {
+    const theirs = await sessionFor(browser, other.email);
+    await theirs.goto(`/events/${ev.id}`);
+    await expect(
+      control(theirs, "Close event").filter({ visible: true }),
+    ).toHaveCount(1);
+    await expect(control(theirs, "Submit attendance")).toHaveCount(0);
   }
 });

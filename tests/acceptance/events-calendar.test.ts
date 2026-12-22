@@ -258,6 +258,7 @@ async function world() {
     (await loadCalendarView(db, who.id, { ...FEBRUARY, ...over }, deps)) as {
       entries: any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
       calendars: any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+      lists: { signedUp: { title: string }[] };
       google: string;
       counts: { signedUp: number; fits: number | null };
     };
@@ -467,6 +468,44 @@ describe("Hiding a calendar", () => {
       { calendarId: service.id, hidden: false },
     );
     expect(w.titles(await w.look(m))).toEqual(["Beach cleanup", "Game night"]);
+  });
+
+  it("Confirm an upcoming event the member is signed up for stays in Your sign-ups after they hide its calendar, though it leaves All events and nothing else on it fits", async () => {
+    const w = await world();
+    const mine = await w.create({ title: "Mine, hidden" });
+    await w.create({
+      title: "Open, hidden",
+      starts: "2027-02-13T14:00",
+      ends: "2027-02-13T16:00",
+    });
+    await w.create({
+      title: "Open, shown",
+      starts: "2027-02-14T14:00",
+      ends: "2027-02-14T16:00",
+      attendCredit: [{ requirementId: w.fellowship, credit: "1h" }],
+    });
+    const m = await w.member();
+    const actor = { memberId: m.id };
+    const signedUp = await w.events.signUpForEvent(w.db, actor, { id: mine });
+    expect(signedUp.ok, JSON.stringify(signedUp)).toBe(true);
+    await w.connect(m);
+    const service = await w.calendarOf(w.service);
+    const hide = await w.view.setCalendarHidden(w.db, actor, {
+      calendarId: service.id,
+      hidden: true,
+    });
+    expect(hide.ok, JSON.stringify(hide)).toBe(true);
+
+    const all = await w.look(m);
+    expect(w.titles(all)).toEqual(["Open, shown"]);
+    expect(all.lists.signedUp.map((e) => e.title)).toEqual(["Mine, hidden"]);
+    expect(all.counts.signedUp).toBe(1);
+    expect(w.titles(await w.look(m, { show: "signed-up" }))).toEqual([
+      "Mine, hidden",
+    ]);
+    const fits = await w.look(m, { show: "fits" });
+    expect(w.titles(fits)).toEqual(["Open, shown"]);
+    expect(fits.counts.fits).toBe(1);
   });
 
   it("Confirm hiding a calendar sends nothing to Google and a calendar that doesn't exist is not found", async () => {
