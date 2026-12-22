@@ -207,8 +207,8 @@ export function AddFileDialog({
       },
     ]);
     if (!["image/png", "image/jpeg", "application/pdf"].includes(file.type)) {
-      const problem =
-        refusal(file.type, file.size, rules.settings) ?? wrongKind();
+      // Its size doesn't matter: a smaller one would be refused too.
+      const problem = refusal(file.type, 0, rules.settings) ?? wrongKind();
       return patch(key, { state: "failed", problem });
     }
     const prepared = await prepareUpload(file, rules.level, rules.settings);
