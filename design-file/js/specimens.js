@@ -303,7 +303,52 @@ window.SPEC = (function () {
   };
 
   C.empty = function (ctx) {
-    var copy = [['My tasks', 'No tasks right now.', ''], ['My upcoming events', 'You’re not signed up for anything.', 'Browse events'], ['Events you can sign up for', 'No events open for sign-up.', ''], ['Members search', 'No members match “{search}”.', 'Clear search'], ['Filters with no results', 'Nothing matches these filters.', 'Clear filters'], ['Notifications', 'No notifications.', ''], ['Shared files', 'No shared files yet.', 'none (adding is on Manage shared files)'], ['Manage shared files', 'No shared files yet.', 'none (the header’s Add file)'], ['Closing queue', 'No events waiting to be closed.', ''], ['Audit log', 'Nothing has been recorded yet.', ''], ['Announcements', 'No announcements.', 'none (posting is on Manage announcements)'], ['Manage announcements', 'No announcements yet.', 'none (the header’s New announcement)'], ['What I owe', 'You don’t owe anything.', ''], ['Picker search', 'No one matches “{search}”.', ''], ['Fits your free time, not connected', 'Connect Google Calendar to see events that fit your free time.', 'Connect Google Calendar'], ['Fits your free time, nothing fits', 'No open events fit your free time right now.', ''], ['Event files', 'No files yet.', 'none (the upload field is right there)'], ['Closing list', 'Nobody signed up or checked in.', ''], ['Reports, Missing fields', 'No one is missing required fields.', ''], ['Roster check, Email bounces tab', 'No emails are bouncing.', '']];
+    // The table in DESIGN.md › Empty state › Copy, row for row.
+    var copy = [
+      ['My tasks', 'No tasks right now.', ''],
+      ['My upcoming events', 'You’re not signed up for anything.', 'Browse events'],
+      ['Events you can sign up for', 'No events open for sign-up.', ''],
+      ['Members search', 'No members match “{search}”.', 'Clear search'],
+      ['Filters with no results', 'Nothing matches these filters.', 'Clear filters'],
+      ['Notifications', 'No notifications yet. HQ tells you here when an event, task or payment needs you.', ''],
+      ['Notifications, filtered', 'No notifications match these filters.', 'Clear filters'],
+      ['Shared files', 'No shared files yet. Files your officers share show up here.', 'None: adding is on Manage shared files'],
+      ['Manage shared files', 'No shared files yet. Add the files the chapter needs, like schedules and handbooks.', 'None: the header’s Add file'],
+      ['Shared files search', 'No files match “{search}”.', 'Clear search'],
+      ['Group email', 'No group emails yet. Emails you send to members show up here.', 'None: the page’s own New email'],
+      ['Closing queue', 'No events waiting to be closed.', ''],
+      ['Audit log', 'Nothing has been recorded yet.', ''],
+      ['Announcements', 'No announcements.', 'None: posting is on Manage announcements'],
+      ['Manage announcements', 'No announcements yet.', 'None: the header’s New announcement'],
+      ['Blog (built in milestone 4)', 'No posts yet. Recaps, spotlights and stories from the chapter show up here.', 'Write a post'],
+      ['Blog search', 'No posts match “{search}”.', 'Clear search'],
+      ['Blog, Your drafts', 'No drafts.', ''],
+      ['Blog, Waiting for approval', 'Nothing is waiting for approval.', ''],
+      ['Announcements, Scheduled', 'Nothing scheduled.', ''],
+      ['Announcements search', 'No announcements match “{search}”.', 'Clear search'],
+      ['A post’s comments', 'No comments yet. Be the first.', ''],
+      ['What I owe', 'You don’t owe anything.', ''],
+      ['Carpools', 'No one’s driving yet.', 'Offer to drive (signed-up members)'],
+      ['Calendar list', 'No events in March.', 'Show all calendars (when some are hidden)'],
+      ['Events, Show Your sign-ups', 'You’re not signed up for anything in March.', 'Show all events'],
+      ['Events, Show Fits your free time', 'Nothing fits your free time in March.', 'Show all events'],
+      ['Your sign-ups box', 'You’re not signed up for anything coming up.', ''],
+      ['Calendar, calendars hidden', 'No events in the calendars you’re showing.', 'Show all calendars'],
+      ['Calendar month, week or day', 'No events in March. (this week, on Thu, Mar 18)', ''],
+      ['Google Calendar settings', 'Google Calendar isn’t connected', 'Connect Google Calendar'],
+      ['Picker search', 'No one matches “{search}”.', ''],
+      ['Fits your free time, not connected', 'Connect Google Calendar to see events that fit your free time.', 'Connect Google Calendar'],
+      ['Fits your free time, nothing fits', 'No open events fit your free time right now.', ''],
+      ['Event files', 'No files yet.', 'None: the upload field is right there'],
+      ['Closing list', 'Nobody signed up or checked in.', ''],
+      ['Reports, Overview, no requirements', 'No requirements yet', 'Set requirements (with that permission)'],
+      ['Reports, Who’s behind', 'No one is behind.', ''],
+      ['Reports, Member progress, no requirements', 'No requirements yet', ''],
+      ['Reports, Missing fields', 'Every profile has the fields your chapter asks for.', ''],
+      ['Reports, Email bounces', 'No emails are bouncing.', ''],
+      ['Reports, Attendance across events, no closed events this term', 'No closed events this term', ''],
+      ['Officer table, Email bounces filter', 'No emails are bouncing.', 'Clear filters']
+    ];
     var tbl = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Where</th><th>Text</th><th>Action</th></tr></thead><tbody>' + copy.map(function (c) { return '<tr><td class="strong">' + esc(c[0]) + '</td><td>' + esc(c[1]) + '</td><td class="muted">' + esc(c[2] || 'none') + '</td></tr>'; }).join('') + '</tbody></table></div>';
     return grid([cell('Inside a box: one muted row', U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks right now.') }), 380),
       cell('A whole page with nothing yet', U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter show up here.', btn: U.btn('Write a post', { size: isD(ctx) ? 'md' : 'lg', go: 'blog-editor' }) }) }), 420),
