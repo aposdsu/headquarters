@@ -2,6 +2,7 @@
 
 import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
+import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -314,6 +315,7 @@ export function ImportFlow({
   return (
     <Page title={TITLE[step - 1]} width="list" titleInContent>
       <div className={cn("max-w-[640px]", step === 3 && "max-w-none")}>
+        <ImportNeedsJavaScript />
         <div className="max-w-[640px]">{stepNote}</div>
         <h1
           id="page-title"

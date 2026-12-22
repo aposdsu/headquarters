@@ -42,7 +42,12 @@ export default async function EditEventPage({
         id: event.id,
         title: event.title,
         cancelled: event.cancelled !== null,
-        cancellable: cancelAfterStart || now() < event.starts,
+        cancellable:
+          !event.suggestion && (cancelAfterStart || now() < event.starts),
+        suggestion: event.suggestion && {
+          state: event.suggestion.state,
+          mine: event.suggestion.byId === access.memberId,
+        },
       }}
       files={[...files, ...photos]}
     />
