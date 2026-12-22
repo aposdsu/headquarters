@@ -297,6 +297,33 @@ googleTest(
       ).toBeHidden();
       await shot(page, testInfo, "closing-loading");
 
+      // Ten seconds is too long to wait here, so the line's own animation is
+      // checked for its length and then finished.
+      const stillLoading = page.getByText("Still loading…");
+      const endsAfter = () =>
+        stillLoading.evaluate(
+          (el) => el.getAnimations()[0]?.effect?.getComputedTiming().endTime,
+        );
+      expect(await endsAfter(), "it appears after 10 seconds").toBe(10_000);
+      // Less motion: the bars hold still, and the line keeps its wait.
+      const pulsing = () =>
+        main.evaluate(
+          (el) =>
+            el
+              .getAnimations({ subtree: true })
+              .filter(
+                (a) => a.effect?.getComputedTiming().iterations === Infinity,
+              ).length,
+        );
+      expect(await pulsing(), "the bars pulse").toBeGreaterThan(0);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      expect(await pulsing(), "the bars hold still").toBe(0);
+      expect(await endsAfter(), "it still waits 10 seconds").toBe(10_000);
+      await expect(stillLoading).toBeHidden();
+      await stillLoading.evaluate((el) => el.getAnimations()[0]!.finish());
+      await expect(stillLoading).toBeVisible();
+      await expect(row, "the line showed before the list").toBeHidden();
+
       await expect(row).toBeVisible({ timeout: 15_000 });
       expect(
         Date.now() - started,
