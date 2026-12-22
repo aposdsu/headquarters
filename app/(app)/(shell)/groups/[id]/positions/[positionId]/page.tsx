@@ -208,7 +208,7 @@ export default async function PositionPage({ params }: Props) {
                 holders={people(nextIds)}
                 members={members}
                 removed={
-                  handedOver
+                  handedOver && running
                     ? `They lose what ${position.name} gives them now, and won't hold it in ${next.name}.`
                     : `They won't hold ${position.name} in ${next.name}. Nothing changes this term.`
                 }

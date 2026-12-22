@@ -1,12 +1,15 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { removeMember, restoreMember } from "@/server/actions/members.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  accountTypes,
   auditLog,
   featureSwitches,
   grants,
   groups,
   invitations,
+  memberAccountTypes,
   members,
   positionHolders,
   positions,
@@ -217,4 +220,80 @@ it("stops a removed member's unaccepted invitation link working, and leaves them
   expect((await listInvitations(t.db)).map((i) => i.memberId)).toEqual([
     invited.id,
   ]);
+});
+
+it("asks for another status when theirs was deleted while they were gone, and gives it in every term that hasn't ended", async () => {
+  const db = t.db;
+  const [gone, active] = await db
+    .insert(accountTypes)
+    .values([{ name: "Associate" }, { name: "Active" }])
+    .returning();
+  await db.insert(memberAccountTypes).values(
+    [ids.past, ids.spring, ids.fall].map((termId) => ({
+      memberId: ids.jordan,
+      termId,
+      accountTypeId: gone.id,
+    })),
+  );
+  const actor = { memberId: ids.officer };
+  await removeMember(db, actor, { memberId: ids.jordan });
+  await db
+    .update(accountTypes)
+    .set({ deletedAt: new Date("2027-02-09T20:00:00Z") })
+    .where(eq(accountTypes.id, gone.id));
+
+  const refusal = {
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: {
+      accountTypeId: [
+        "Their status, Associate, was deleted. Choose another one.",
+      ],
+    },
+  };
+  const restore = (accountTypeId?: string) =>
+    restoreMember(db, actor, { memberId: ids.jordan, accountTypeId });
+  expect(await restore()).toEqual(refusal);
+  expect(await restore(gone.id)).toEqual(refusal);
+  const [still] = await db
+    .select()
+    .from(members)
+    .where(eq(members.id, ids.jordan));
+  expect(still.removedAt).not.toBeNull();
+
+  const r = await restore(active.id);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  const types = new Map(
+    (
+      await db
+        .select()
+        .from(memberAccountTypes)
+        .where(eq(memberAccountTypes.memberId, ids.jordan))
+    ).map((row) => [row.termId, row.accountTypeId]),
+  );
+  expect(types.get(ids.past)).toBe(gone.id);
+  expect(types.get(ids.spring)).toBe(active.id);
+  expect(types.get(ids.fall)).toBe(active.id);
+});
+
+it("restores someone whose status is still there without asking, and keeps it", async () => {
+  const db = t.db;
+  const [active, other] = await db
+    .insert(accountTypes)
+    .values([{ name: "Active" }, { name: "Associate" }])
+    .returning();
+  await db.insert(memberAccountTypes).values({
+    memberId: ids.jordan,
+    termId: ids.spring,
+    accountTypeId: active.id,
+  });
+  const actor = { memberId: ids.officer };
+  await removeMember(db, actor, { memberId: ids.jordan });
+  const r = await restoreMember(db, actor, {
+    memberId: ids.jordan,
+    accountTypeId: other.id,
+  });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  const [row] = await db.select().from(memberAccountTypes);
+  expect(row.accountTypeId).toBe(active.id);
 });

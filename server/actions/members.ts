@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth } from "../auth.ts";
 import { forgetAuthor } from "../blog/remove.ts";
@@ -18,6 +18,7 @@ import {
   signInMethods,
   storedFiles,
   systemGrants,
+  terms,
 } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
@@ -50,6 +51,7 @@ import {
 } from "../email-change.ts";
 import { forgetGoogleCalendar } from "./google-calendar.ts";
 import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
+import { recordStatuses } from "./officer-table.ts";
 
 // Members' records. Adding a member by hand needs
 // "Manage the roster"; a member edits their own profile without it.
@@ -484,12 +486,69 @@ export const removeMember = defineAction({
 });
 
 /**
+ * A status can be deleted once only removed members have it, so someone coming
+ * back can have none left: they get the one chosen in every term that hasn't
+ * ended. Refuses, asking for one, when theirs is gone and none was chosen.
+ */
+async function replaceDeletedStatus(
+  tx: Database,
+  memberId: string,
+  accountTypeId: string | undefined,
+) {
+  const gone = await tx
+    .select({ termId: terms.id, name: accountTypes.name })
+    .from(memberAccountTypes)
+    .innerJoin(
+      accountTypes,
+      eq(accountTypes.id, memberAccountTypes.accountTypeId),
+    )
+    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+    .where(
+      and(
+        eq(memberAccountTypes.memberId, memberId),
+        inArray(memberAccountTypes.termId, await unendedTermIds(tx)),
+        isNotNull(accountTypes.deletedAt),
+      ),
+    )
+    .orderBy(asc(terms.startsOn));
+  if (!gone.length) return;
+  // Held until this commits, so it can't be deleted meanwhile.
+  const [chosen] = accountTypeId
+    ? await tx
+        .select({ id: accountTypes.id })
+        .from(accountTypes)
+        .where(
+          and(
+            eq(accountTypes.id, accountTypeId),
+            isNull(accountTypes.deletedAt),
+          ),
+        )
+        .for("share")
+    : [];
+  if (!chosen) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "accountTypeId",
+      `Their status, ${gone[0].name}, was deleted. Choose another one.`,
+    );
+  }
+  for (const { termId } of gone) {
+    await recordStatuses(tx, termId, [{ memberId, accountTypeId: chosen.id }]);
+  }
+  await followAccountTypes(tx, [memberId]);
+}
+
+/**
  * Restores a removed member: they can sign in again. The positions removing
  * them ended stay ended.
  */
 export const restoreMember = defineAction({
   name: "members.restore",
-  input: z.object({ memberId: z.uuid() }),
+  input: z.object({
+    memberId: z.uuid(),
+    /** Their status from now on, when the one they had was deleted. */
+    accountTypeId: z.uuid().optional(),
+  }),
   permission: "remove-members",
   feature: "remove-members",
   run: async ({ tx, input }) => {
@@ -509,6 +568,7 @@ export const restoreMember = defineAction({
         .update(members)
         .set({ removedAt: null, removedByMemberId: null })
         .where(eq(members.id, member.id));
+      await replaceDeletedStatus(tx, member.id, input.accountTypeId);
     }
     return {
       id: member.id,

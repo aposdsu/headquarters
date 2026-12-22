@@ -25,8 +25,8 @@ import { takenOff } from "./taken-off";
 export function AssignForm({
   term,
   started,
-  running,
-  handedOver,
+  elsewhere,
+  unlisted,
   terms,
   groups,
   members,
@@ -34,10 +34,10 @@ export function AssignForm({
   term: { id: string; name: string };
   /** The term has begun, so holding a position in it is on someone's record. */
   started: boolean;
-  /** Today is in the term, so its positions give their holders something now. */
-  running: boolean;
-  /** Next term's holders of each position whose hand-over is finished. */
-  handedOver: Record<string, string[]>;
+  /** Who has each position today, for those this term's holders don't decide. */
+  elsewhere: Record<string, string[]>;
+  /** Holders the picker doesn't offer: no HQ account, or gone from the chapter. */
+  unlisted: PickableMember[];
   terms: { id: string; name: string }[];
   groups: GroupRow[];
   members: PickableMember[];
@@ -79,14 +79,15 @@ export function AssignForm({
   /** Goes there, asking first when it would drop unsaved choices. */
   const go = (href: string) => (unsaved ? setLeaving(href) : router.push(href));
 
-  const off = started ? takenOff(groups, saved, holders, handedOver) : [];
-  // In a past term, between terms, or after a finished hand-over, there's
-  // nothing to lose now.
-  const losing = running ? off.filter((o) => !o.handedOver) : [];
+  // A term that hasn't begun is nobody's record yet, so it asks only about
+  // someone a finished hand-over has already given the position to.
+  const off = takenOff(groups, saved, holders, elsewhere).filter(
+    (o) => started || o.losesNow,
+  );
+  const losing = off.filter((o) => o.losesNow);
   const everyoneLoses = losing.length === off.length;
   const nameOf = (id: string) =>
-    members.find((m) => m.id === id)?.name ??
-    "Someone who has left the chapter";
+    [...members, ...unlisted].find((m) => m.id === id)?.name;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -173,7 +174,12 @@ export function AssignForm({
               >
                 <p className={cn(TYPE.itemTitle, "mb-2")}>{p.name}</p>
                 <MemberPicker
-                  members={members}
+                  // Whoever holds it shows, though they can't be picked for
+                  // another position.
+                  members={[
+                    ...members,
+                    ...unlisted.filter((m) => saved[p.id]?.includes(m.id)),
+                  ]}
                   chosen={holders[p.id] ?? []}
                   onChange={(ids) => setHolders((h) => ({ ...h, [p.id]: ids }))}
                   label={`Holders for ${p.name}`}
@@ -201,7 +207,8 @@ export function AssignForm({
           title="Save positions?"
           description={
             everyoneLoses
-              ? `They lose what the position gives them now, and their profile no longer shows they held it in ${term.name}.`
+              ? // Placeholder copy for next term, not yet worded by the designer.
+                `They lose what the position gives them now, and ${started ? "their profile no longer shows they held it" : "won't hold it"} in ${term.name}.`
               : `Their profile no longer shows they held it in ${term.name}.${losing.length ? "" : " What they can do now doesn't change."}`
           }
           footer={
@@ -231,7 +238,7 @@ export function AssignForm({
                       Loses what {o.position} gives them now
                     </span>
                   )}
-                  {running && o.stopsBeingOfficer && (
+                  {o.stopsBeingOfficer && (
                     <span className={cn("block text-fg-muted", TYPE.small)}>
                       Stops being an officer
                     </span>

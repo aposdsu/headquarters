@@ -57,26 +57,50 @@ it("says it once for someone taken off two", () => {
   ]);
 });
 
+const rows = (
+  chosen: Partial<typeof saved>,
+  elsewhere: Record<string, string[]>,
+) =>
+  takenOff(groups, saved, { ...saved, ...chosen }, elsewhere).map((o) => [
+    o.memberId,
+    o.position,
+    o.stopsBeingOfficer,
+    o.losesNow,
+  ]);
+
 it("goes by who has the position since a finished hand-over: this term's holder has already lost it", () => {
-  const rows = (
-    chosen: Partial<typeof saved>,
-    handedOver: Record<string, string[]>,
-  ) =>
-    takenOff(groups, saved, { ...saved, ...chosen }, handedOver).map((o) => [
-      o.memberId,
-      o.position,
-      o.stopsBeingOfficer,
-      o.handedOver,
-    ]);
   // Maya stopped being an officer when it was handed to Grace.
   expect(rows({ treasurer: ["diego"] }, { treasurer: ["grace"] })).toEqual([
-    ["maya", "Treasurer", false, true],
+    ["maya", "Treasurer", false, false],
   ]);
   // Diego leaves the board, but he's next term's Treasurer and has it now.
   expect(
     rows({ president: [], treasurer: ["maya"] }, { treasurer: ["diego"] }),
   ).toEqual([
+    ["diego", "President", false, true],
+    ["diego", "Treasurer", false, false],
+  ]);
+});
+
+it("for next term, says who loses a position already handed to them", () => {
+  // Treasurer has been handed over; this term's holders have the rest.
+  const now = { president: ["grace"], chair: [] };
+  expect(rows({ president: [], treasurer: ["diego"] }, now)).toEqual([
     ["diego", "President", false, false],
-    ["diego", "Treasurer", false, true],
+    ["maya", "Treasurer", true, true],
+  ]);
+  // Still an officer through what she holds this term.
+  expect(
+    rows({ treasurer: ["diego"] }, { president: ["maya"], chair: [] }),
+  ).toEqual([["maya", "Treasurer", false, true]]);
+});
+
+it("in a break or for a past term, nobody loses anything", () => {
+  const nobody = { president: [], treasurer: [], chair: [] };
+  expect(rows({ president: [], treasurer: [], chair: [] }, nobody)).toEqual([
+    ["diego", "President", false, false],
+    ["maya", "Treasurer", false, false],
+    ["diego", "Treasurer", false, false],
+    ["grace", "Service Chair", false, false],
   ]);
 });

@@ -241,17 +241,12 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
       groups.find((g) => g.isExecutiveBoard),
       treasurer?.id,
     );
-    const startingFor = (to: "board" | "treasurer") =>
-      STARTING_ROLES.filter((r) => r.to === to).flatMap((r) => r.permissions);
     gaps = await setupGaps(db, {
       terms,
       today,
       groups,
       treasurerId: treasurer?.id,
-      starting: {
-        board: startingFor("board"),
-        treasurer: startingFor("treasurer"),
-      },
+      starting: startingPermissions(),
     });
     const finishedOn = formatChapterTime(
       new Date(finishedAt),
@@ -391,6 +386,13 @@ function inWords(permissions: readonly Permission[]): string {
       return i === 0 ? label : label[0].toLowerCase() + label.slice(1);
     })
     .join(", ");
+}
+
+/** What finishing gives the executive board and the Treasurer. */
+function startingPermissions() {
+  const to = (who: "board" | "treasurer") =>
+    STARTING_ROLES.filter((r) => r.to === who).flatMap((r) => r.permissions);
+  return { board: to("board"), treasurer: to("treasurer") };
 }
 
 export type StartingGrant = { name: string; kind: string; what: string };

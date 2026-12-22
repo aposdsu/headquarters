@@ -10,7 +10,7 @@ import {
   rolePermissions,
 } from "./db/schema.ts";
 import type { GroupRow } from "./groups.ts";
-import { loadTermAccess } from "./permissions/check.ts";
+import { loadTermAccess, type Access } from "./permissions/check.ts";
 import { PERMISSIONS, type Permission } from "./permissions/list.ts";
 
 // What the executive board and the Treasurer can't do in a term, once setup is
@@ -24,12 +24,16 @@ export type Who = "board" | "treasurer";
 export type Gap = {
   id: string;
   name: string;
+  /** It's running, about to start or marked current, so it can't wait. */
+  soon: boolean;
   /** Whose positions nobody holds that term. */
   nobody: Who[];
   missing: {
     who: Who;
-    /** They have no permissions at all, not only none of these. */
+    /** They can do nothing beyond what every member can. */
     all: boolean;
+    /** Some of them are admins, who can do everything whatever they're given. */
+    admins: boolean;
     /** The ones they lack, as the Permissions page writes them. */
     permissions: string[];
   }[];
@@ -46,20 +50,29 @@ type TermRow = {
 /** How long before a term starts it's worth looking at. */
 const DAYS_AHEAD = 30;
 
+/** Running, marked current, or starting within DAYS_AHEAD. */
+const isSoon = (term: TermRow, today: string) =>
+  term.isCurrent || term.startsOn <= addDays(today, DAYS_AHEAD);
+
 /** The term today is in, and the ones coming up that are worth a look, soonest first. */
 function termsToCheck(terms: TermRow[], today: string): TermRow[] {
   const running = terms.find((t) => includesDay(t, today));
   const ahead = terms
     .filter((t) => t.startsOn > today)
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
-  const soon = addDays(today, DAYS_AHEAD);
   return [
     ...(running ? [running] : []),
     ...ahead.filter(
-      (t, i) => t.isCurrent || (i === 0 && (!running || t.startsOn <= soon)),
+      (t, i) => t.isCurrent || (i === 0 && (!running || isSoon(t, today))),
     ),
   ];
 }
+
+/** They can do something that isn't only given to everyone with their account type. */
+const beyondMembers = (access: Access) =>
+  [...access.permissions.values()].some((sources) =>
+    sources.some((source) => source.kind !== "account-type"),
+  );
 
 export async function setupGaps(
   db: Database,
@@ -183,18 +196,33 @@ export async function setupGaps(
       const lacking = wanted.filter((p) => lacks(p.name));
       const none = lacking.length === wanted.length;
       // The Treasurer has the board's role too when their position is on it.
-      const nothing = PERMISSIONS.every((p) => lacks(p.name));
+      const nothing =
+        none &&
+        (holders.length
+          ? !officers.some(beyondMembers)
+          : !theirs.some((p) =>
+              PERMISSIONS.some((q) => positionCan(term.id, p, q.name)),
+            ));
       // Once a term is running, leaving some out can be the chapter's choice.
       if (none || (lacking.length && term.startsOn > today)) {
         missing.push({
           who,
           all: nothing,
+          admins: officers.length > 0 && officers.length < holders.length,
           permissions: lacking.map((p) => p.label),
         });
       }
     }
     return nobody.length || missing.length
-      ? [{ id: term.id, name: term.name, nobody, missing }]
+      ? [
+          {
+            id: term.id,
+            name: term.name,
+            soon: isSoon(term, today),
+            nobody,
+            missing,
+          },
+        ]
       : [];
   });
 }

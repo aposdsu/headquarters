@@ -65,7 +65,7 @@ export default async function SetupPage() {
           <span className="block">{gapLines(gap).join(" ")}</span>
           {gap.nobody.length > 0 && (
             <>
-              Fill them in{" "}
+              Name someone in{" "}
               <Link
                 href={`/groups/assign?term=${gap.id}`}
                 className="text-link underline"

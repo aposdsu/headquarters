@@ -356,6 +356,7 @@ describe("finishing setup", () => {
   const allOf = (who: keyof typeof starting) => ({
     who,
     all: true,
+    admins: false,
     permissions: PERMISSIONS.filter((p) => starting[who].includes(p.name)).map(
       (p) => p.label,
     ),
@@ -425,6 +426,7 @@ describe("finishing setup", () => {
       {
         id: expect.any(String),
         name: "Summer 2027",
+        soon: true,
         nobody: ["board", "treasurer"],
         missing: [allOf("board"), allOf("treasurer")],
       },
@@ -466,7 +468,12 @@ describe("finishing setup", () => {
 
   it("names whoever has none of their starting permissions next term, one by one, whatever else is given", async () => {
     await finishedForFall();
-    const spring = { id: ids.spring, name: "Spring 2027", nobody: [] };
+    const spring = {
+      id: ids.spring,
+      name: "Spring 2027",
+      soon: true,
+      nobody: [],
+    };
     expect(await setupProgress(t.db)).toMatchObject({
       startsLater: null,
       gaps: [{ ...spring, missing: [allOf("board"), allOf("treasurer")] }],
@@ -480,6 +487,38 @@ describe("finishing setup", () => {
     ]);
     await give("treasurer", { termId: ids.spring, positionId: ids.position });
     expect(await gaps()).toEqual([]);
+  });
+
+  it("says they have no roles when all they can do is what other members can", async () => {
+    const db = t.db;
+    await finishedForFall();
+    const [type] = await db.select().from(accountTypes);
+    await db.insert(memberAccountTypes).values({
+      memberId: ids.officer,
+      termId: ids.spring,
+      accountTypeId: type.id,
+    });
+    const [suggest] = await db
+      .insert(roles)
+      .values({ name: "Suggests events" })
+      .returning();
+    await db
+      .insert(rolePermissions)
+      .values({ roleId: suggest.id, permission: "suggest-events" });
+    const all = async () => (await gaps())[0].missing.map((m) => m.all);
+    await db.insert(grants).values({
+      roleId: suggest.id,
+      termId: ids.spring,
+      accountTypeId: type.id,
+    });
+    expect(await all()).toEqual([true, true]);
+    // Given to the position, it's something other members can't do.
+    await db.insert(grants).values({
+      roleId: suggest.id,
+      termId: ids.spring,
+      positionId: ids.position,
+    });
+    expect(await all()).toEqual([false, false]);
   });
 
   it("counts a permission however it reaches them: by name, by account type or by an override", async () => {
@@ -527,7 +566,12 @@ describe("finishing setup", () => {
     });
     const missing = async () => (await gaps()).flatMap((g) => g.missing);
     expect(await missing()).toEqual([
-      { who: "treasurer", all: false, permissions: ["Manage dues and fees"] },
+      {
+        who: "treasurer",
+        all: false,
+        admins: false,
+        permissions: ["Manage dues and fees"],
+      },
     ]);
 
     pinClock(new Date("2027-02-10T20:00:00Z"));
@@ -537,6 +581,24 @@ describe("finishing setup", () => {
       ["board", true],
       ["treasurer", true],
     ]);
+  });
+
+  it("in a long break lists the next term, but only as soon once it's 30 days off or marked current", async () => {
+    await finishedForFall();
+    await t.db
+      .update(terms)
+      .set({ startsOn: "2027-02-01", isCurrent: false })
+      .where(eq(terms.id, ids.spring));
+    const soon = async () => (await gaps()).map((g) => [g.name, g.soon]);
+    expect(await soon()).toEqual([["Spring 2027", false]]);
+    pinClock(new Date("2027-01-02T20:00:00Z"));
+    expect(await soon()).toEqual([["Spring 2027", true]]);
+    pinClock(new Date("2026-12-23T20:00:00Z"));
+    await t.db
+      .update(terms)
+      .set({ isCurrent: true })
+      .where(eq(terms.id, ids.spring));
+    expect(await soon()).toEqual([["Spring 2027", true]]);
   });
 
   it("looks at the next term from 30 days before it starts, or once it's marked current", async () => {
@@ -573,8 +635,15 @@ describe("finishing setup", () => {
         termId: ids.spring,
       });
     // Diego is an admin, so he can do everything; Maya still can't.
+    expect((await gaps())[0].missing.map((m) => m.admins)).toEqual([
+      false,
+      false,
+    ]);
     await hold(ids.admin);
-    expect((await gaps())[0].missing).toHaveLength(2);
+    expect((await gaps())[0].missing.map((m) => m.admins)).toEqual([
+      true,
+      true,
+    ]);
 
     await db
       .update(members)

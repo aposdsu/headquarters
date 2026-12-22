@@ -82,42 +82,63 @@ export const startsLine = (
 /** How many missing permissions are named before the rest are counted. */
 const NAMED = 3;
 
-/**
- * What a term's officers are missing, a sentence each. All but the one about
- * having no roles is placeholder copy, not yet worded by the designer.
- */
-export function gapLines({ name, nobody, missing }: Gap): string[] {
-  const held = {
-    board: "a position on the executive board",
-    treasurer: "Treasurer",
+const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+
+/** "Nobody holds Treasurer in Spring 2027 yet.", or null when somebody does. */
+function nobodyLine({ name, nobody }: Gap): string | null {
+  const is = {
+    board: "is on the executive board",
+    treasurer: "holds Treasurer",
   };
+  return nobody.length
+    ? `Nobody ${nobody.map((who) => is[who]).join(" or ")} in ${name} yet.`
+    : null;
+}
+
+/** What they can't do that term, a sentence each. */
+function missingLines({ name, missing }: Gap): string[] {
   const called = { board: "the executive board", treasurer: "the Treasurer" };
-  const none = missing.filter((m) => m.all).map((m) => called[m.who]);
-  const lines: string[] = [];
-  if (nobody.length) {
-    const what = nobody.map((who) => held[who]).join(" or ");
-    lines.push(`Nobody holds ${what} in ${name} yet.`);
-  }
-  if (none.length) {
-    const who = none.join(" and ");
-    lines.push(
-      `${who[0]!.toUpperCase()}${who.slice(1)} ${none.length > 1 ? "have" : "has"} no roles for ${name}, so they can't do what officers do in it.`,
-    );
-  }
-  for (const { who, all, permissions } of missing) {
-    if (all) continue;
-    const does = permissions.map((p) => p[0]!.toLowerCase() + p.slice(1));
-    const what =
-      does.length > NAMED
-        ? `${does.slice(0, NAMED).join(", ")} and ${does.length - NAMED} more`
-        : new Intl.ListFormat("en", { type: "disjunction" }).format(does);
-    lines.push(
-      who === "board"
-        ? `Nobody on the executive board can ${what} in ${name}.`
-        : `The Treasurer can't ${what} in ${name}.`,
-    );
-  }
-  return lines;
+  // An admin among them can do everything, so the words leave admins out.
+  const say = (admins: boolean, sentence: string) =>
+    admins ? `Apart from admins, ${sentence}` : capital(sentence);
+  const none = missing.filter((m) => m.all);
+  const lines = missing
+    .filter((m) => !m.all)
+    .map(({ who, admins, permissions }) => {
+      const does = permissions.map((p) => p[0]!.toLowerCase() + p.slice(1));
+      const more = does.length - NAMED;
+      if (more > 0) {
+        does.splice(
+          NAMED,
+          more,
+          `do ${more} other thing${more === 1 ? "" : "s"}`,
+        );
+      }
+      const what = [does.slice(0, -1).join(", "), does.at(-1)]
+        .filter(Boolean)
+        .join(" or ");
+      return say(
+        admins,
+        who === "board"
+          ? `nobody on the executive board can ${what} in ${name}.`
+          : `the Treasurer can't ${what} in ${name}.`,
+      );
+    });
+  if (!none.length) return lines;
+  const who = none.map((m) => called[m.who]).join(" and ");
+  return [
+    say(
+      none.some((m) => m.admins),
+      `${who} ${none.length > 1 ? "have" : "has"} no roles for ${name}, so they can't do what officers do in it.`,
+    ),
+    ...lines,
+  ];
+}
+
+/** What a term's officers are missing, a sentence each. */
+export function gapLines(gap: Gap): string[] {
+  const nobody = nobodyLine(gap);
+  return [...(nobody ? [nobody] : []), ...missingLines(gap)];
 }
 
 export const FINISH_HINT =

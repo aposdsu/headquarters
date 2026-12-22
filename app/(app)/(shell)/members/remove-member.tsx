@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
@@ -201,12 +202,35 @@ export function RestoreButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Set once HQ has said the status they had is gone.
+  const [asking, setAsking] = useState<{
+    error: string;
+    statuses: { id: string; name: string }[];
+  } | null>(null);
+  const [status, setStatus] = useState("");
+
+  function toggle(next: boolean) {
+    setAsking(null);
+    setStatus("");
+    setOpen(next);
+  }
 
   async function confirm() {
     if (busy) return;
     setBusy(true);
     try {
-      const result = await within15s(restore({ memberId }));
+      const result = await within15s(
+        restore({ memberId, ...(status && { accountTypeId: status }) }),
+      );
+      if ("statuses" in result) {
+        setAsking({
+          error: result.fieldErrors.accountTypeId[0],
+          statuses: result.statuses,
+        });
+        setStatus("");
+        setBusy(false);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       toast.success(`Restored. ${name} can sign in again.`);
       setOpen(false);
@@ -220,11 +244,11 @@ export function RestoreButton({
 
   return (
     <>
-      <Button size="small" className={className} onClick={() => setOpen(true)}>
+      <Button size="small" className={className} onClick={() => toggle(true)}>
         <Undo2 aria-hidden />
         Restore…
       </Button>
-      <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+      <Dialog open={open} onOpenChange={(next) => !busy && toggle(next)}>
         <DialogContent
           title={`Restore ${name}?`}
           description="They can sign in again. Their old positions, sign-ups and tasks don't come back."
@@ -240,7 +264,27 @@ export function RestoreButton({
               </Button>
             </>
           }
-        />
+        >
+          {asking && (
+            <Field id="restore-status" label="Status" error={asking.error}>
+              {(props) => (
+                <select
+                  {...props}
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className={fieldClass(asking.error)}
+                >
+                  <option value="">Choose a status</option>
+                  {asking.statuses.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
+        </DialogContent>
       </Dialog>
     </>
   );

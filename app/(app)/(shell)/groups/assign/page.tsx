@@ -3,11 +3,12 @@ import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { listGroups, pickerMembers } from "@/server/groups";
+import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
-import { listTerms, termForToday, termIncludingToday } from "@/server/terms";
-import { handedOverTo } from "@/server/transitions";
+import { listTerms, termForToday } from "@/server/terms";
+import { heldElsewhere } from "@/server/transitions";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { AssignForm } from "./assign-form";
@@ -29,19 +30,35 @@ export default async function AssignPage({ searchParams }: Props) {
   }
   const db = getDb();
   const day = chapterToday((await getChapterSettings(db)).timeZone);
-  const [{ term: asked }, terms, today, running] = await Promise.all([
+  const [{ term: asked }, terms, today] = await Promise.all([
     searchParams,
     listTerms(db),
     termForToday(db),
-    termIncludingToday(db),
   ]);
   const term =
     terms.find((t) => t.id === asked) ?? terms.find((t) => t.id === today?.id);
-  const [groups, members, handedOver] = await Promise.all([
+  const [groups, members] = await Promise.all([
     term ? listGroups(db, term.id) : [],
     profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
-    term ? handedOverTo(db, term.id) : {},
   ]);
+  const positions = groups.flatMap((g) => g.positions);
+  const [elsewhere, holders] = await Promise.all([
+    term
+      ? heldElsewhere(
+          db,
+          term.id,
+          positions.map((p) => p.id),
+        )
+      : {},
+    loadMemberNames(
+      db,
+      positions.flatMap((p) => p.holderIds),
+    ),
+  ]);
+  const offered = new Set(members.map((m) => m.id));
+  const unlisted = [...holders.values()]
+    .filter((m) => !offered.has(m.id))
+    .map((m) => ({ ...m, detail: "" }));
   return (
     <Page title="Assign positions" width="form">
       {term ? (
@@ -50,8 +67,8 @@ export default async function AssignPage({ searchParams }: Props) {
           key={term.id}
           term={{ id: term.id, name: term.name }}
           started={term.startsOn <= day}
-          running={term.id === running?.id}
-          handedOver={handedOver}
+          elsewhere={elsewhere}
+          unlisted={unlisted}
           terms={terms.map((t) => ({ id: t.id, name: t.name }))}
           groups={groups.filter((g) => g.positions.length > 0)}
           members={members}
