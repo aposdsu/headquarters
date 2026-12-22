@@ -85,6 +85,59 @@ export type SentAttendance = {
   left: string | null;
 };
 
+/**
+ * Where a suggested event stands until an editor of its calendar approves it:
+ * waiting for one, or declined. Approving makes it an ordinary event.
+ */
+export type Suggestion = {
+  state: "waiting" | "declined";
+  byId: string | null;
+  /** Who declined it, when and why; all null while it waits. */
+  decidedById: string | null;
+  decidedAt: Date | null;
+  reason: string | null;
+};
+
+/** The suggestion in an event's row, or null for an ordinary event. */
+export function suggestionOf(
+  row: Pick<
+    typeof events.$inferSelect,
+    | "suggestionState"
+    | "suggestedByMemberId"
+    | "suggestionDecidedByMemberId"
+    | "suggestionDecidedAt"
+    | "suggestionDeclineReason"
+  >,
+): Suggestion | null {
+  if (!row.suggestionState) return null;
+  return {
+    state: row.suggestionState as Suggestion["state"],
+    byId: row.suggestedByMemberId,
+    decidedById: row.suggestionDecidedByMemberId,
+    decidedAt: row.suggestionDecidedAt,
+    reason: row.suggestionDeclineReason,
+  };
+}
+
+/** What `suggestionOf` reads, for a query that picks its columns. */
+export const suggestionColumns = {
+  suggestionState: events.suggestionState,
+  suggestedByMemberId: events.suggestedByMemberId,
+  suggestionDecidedByMemberId: events.suggestionDecidedByMemberId,
+  suggestionDecidedAt: events.suggestionDecidedAt,
+  suggestionDeclineReason: events.suggestionDeclineReason,
+};
+
+/**
+ * Put in the `where` of anything that lists, counts or acts on events: a
+ * suggested one isn't on the calendar until it's approved.
+ */
+export const notSuggested = isNull(events.suggestionState);
+
+// Placeholder copy, not yet worded by the designer.
+/** Refuses what only an event on the calendar can have: sign-ups, guests, closing. */
+export const NOT_ON_CALENDAR = "This event isn't on the calendar yet.";
+
 export type EventDetail = {
   id: string;
   title: string;
@@ -102,6 +155,8 @@ export type EventDetail = {
     byId: string | null;
     message: string | null;
   } | null;
+  /** Set while it's only suggested; see Suggestion. */
+  suggestion: Suggestion | null;
   whoCanSee: "everyone" | EventAudience;
   whoCanSignUp: "everyone-who-can-see" | EventAudience;
   organiserId: string | null;
@@ -276,6 +331,7 @@ export async function getEvent(
           message: event.cancelMessage,
         }
       : null,
+    suggestion: suggestionOf(event),
     whoCanSee: event.whoCanSee ?? "everyone",
     whoCanSignUp: event.whoCanSignUp ?? "everyone-who-can-see",
     organiserId: event.organiserMemberId,
@@ -346,12 +402,15 @@ export async function upcomingWithChairCredit(db: Database) {
     })
     .from(events)
     .innerJoin(eventChairCredits, eq(eventChairCredits.eventId, events.id))
-    .where(and(gt(events.startsAt, now()), isNull(events.cancelledAt)))
+    .where(and(gt(events.startsAt, now()), countsTowardProgress))
     .orderBy(asc(events.startsAt), asc(events.id));
 }
 
-/** Put in the `where` of anything that adds up events: a cancelled one never counts. */
-export const countsTowardProgress = isNull(events.cancelledAt);
+/** Put in the `where` of anything that adds up events: a cancelled or suggested one never counts. */
+export const countsTowardProgress = and(
+  isNull(events.cancelledAt),
+  notSuggested,
+);
 
 /** How many events a series has and when its last one starts. */
 export async function seriesSummary(
@@ -365,28 +424,36 @@ export async function seriesSummary(
   return { events: row!.events, lastStarts: row!.lastStarts! };
 }
 
-/** Whether they're the event's organiser or one of its chairs, who run check-in, add guests and close it. */
+/**
+ * Whether they're the event's organiser or one of its chairs, who run
+ * check-in, add guests and close it. Nobody runs one that's only suggested.
+ */
 export function runsEvent(
   access: Access,
-  event: Pick<EventDetail, "organiserId" | "chairIds">,
+  event: Pick<EventDetail, "organiserId" | "chairIds"> & MaybeSuggested,
 ): boolean {
   return (
-    event.organiserId === access.memberId ||
-    event.chairIds.includes(access.memberId)
+    !event.suggestion &&
+    (event.organiserId === access.memberId ||
+      event.chairIds.includes(access.memberId))
   );
 }
+
+type MaybeSuggested = { suggestion: Pick<Suggestion, "byId"> | null };
 
 /**
  * Whether they may change, cancel and delete the event: its calendar's
  * editors and whoever has Edit all calendars, and its organiser and chairs
- * while the chapter lets them.
+ * while the chapter lets them. A suggested one, also whoever suggested it.
  */
 export function canEditEvent(
   access: Access,
-  event: Pick<EventDetail, "calendarId" | "organiserId" | "chairIds">,
+  event: Pick<EventDetail, "calendarId" | "organiserId" | "chairIds"> &
+    MaybeSuggested,
 ): boolean {
   return (
     canEditCalendar(access, event.calendarId) ||
+    event.suggestion?.byId === access.memberId ||
     (access.chairsCanEdit && runsEvent(access, event))
   );
 }
@@ -442,7 +509,8 @@ export function isFull(
  * its own Who can see it includes them, so an event can only narrow its
  * calendar's audience. Someone signed up keeps seeing it when its calendar
  * stops being for them. Those who run it, and anyone who can edit it,
- * always can.
+ * always can. A suggested one is only for whoever suggested it and those who
+ * can edit its calendar.
  */
 export function canSeeEvent(
   access: Access,
@@ -454,8 +522,10 @@ export function canSeeEvent(
     | "organiserId"
     | "chairIds"
     | "signedUpIds"
-  >,
+  > &
+    MaybeSuggested,
 ): boolean {
+  if (event.suggestion) return canEditEvent(access, event);
   return (
     runsEvent(access, event) ||
     canEditEvent(access, event) ||
@@ -465,7 +535,10 @@ export function canSeeEvent(
   );
 }
 
-/** Whether the member may sign up, ignoring when sign-ups open and lock. */
+/**
+ * Whether the member may sign up, ignoring when sign-ups open and lock.
+ * Nobody signs up for a suggested event.
+ */
 export function mayJoinEvent(
   access: Access,
   event: Pick<
@@ -477,9 +550,10 @@ export function mayJoinEvent(
     | "organiserId"
     | "chairIds"
     | "signedUpIds"
-  >,
+  > &
+    MaybeSuggested,
 ): boolean {
-  if (!canSeeEvent(access, event)) return false;
+  if (event.suggestion || !canSeeEvent(access, event)) return false;
   if (event.whoCanSignUp === "everyone-who-can-see") return true;
   // The organiser and chairs run it, so they can always join it.
   return runsEvent(access, event) || reachesMember(access, event.whoCanSignUp);

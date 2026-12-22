@@ -24,6 +24,7 @@ import {
   events,
   storedFiles,
 } from "../db/schema.ts";
+import { NOT_ON_CALENDAR } from "../events.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   amountOf,
@@ -95,6 +96,9 @@ async function forClosing(tx: Database, actor: Actor, eventId: string) {
   // Placeholder copy, not yet worded by the designer.
   if (locked.event.cancelledAt) {
     throw new InvalidInput("", "This event was cancelled.");
+  }
+  if (locked.event.suggestionState) {
+    throw new InvalidInput("", NOT_ON_CALENDAR);
   }
   return locked;
 }

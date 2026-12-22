@@ -7,7 +7,12 @@ import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { events, members } from "../db/schema.ts";
-import { getEvent, mayJoinEvent, signUpWindow } from "../events.ts";
+import {
+  countsTowardProgress,
+  getEvent,
+  mayJoinEvent,
+  signUpWindow,
+} from "../events.ts";
 import type { EventDetail } from "../events.ts";
 import { isOn } from "../features/check.ts";
 import type { GoogleDeps } from "../google/client.ts";
@@ -73,7 +78,7 @@ export function weeklyEventsHandlers({
           gte(events.startsAt, sendAt),
           lt(events.startsAt, until),
           isNull(events.closedAt),
-          isNull(events.cancelledAt),
+          countsTowardProgress,
         ),
       )
       .orderBy(asc(events.startsAt));

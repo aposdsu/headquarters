@@ -1,3 +1,4 @@
 # Task forms
 
 - Task forms: the tests (`acceptance/task-forms*`) make their own officer, members and task per test (`task-forms-helpers.ts`) and arrange forms with `saveForm` and answers with `submitForm`, never through the editor except the one test about building a form. A question's options are `{ label }`, and answers are by question id (a choice or dropdown answer is the option's label, a checkboxes answer an array of labels). Approval comes later, so "approved" is set straight on the submission, and a closed task is one in the seeded Spring 2026 term, because the browser's clock can't move.
+- Sections and branching (`acceptance/form-sections*`): tests choose section ids and always set each `nextSectionId` (null submits the form), and they check a branch by what `getTaskForm` returns or what the member gets, never by reading the stored options, so how a branch is stored can change.

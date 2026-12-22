@@ -120,9 +120,11 @@ export default defineConfig({
   // No retries on a pull request: a test that only passes on a second try is
   // broken, and it shows there. The merge queue retries once, so a flaky test
   // doesn't send every queued pull request behind it back to the start; the
-  // run's summary still lists it as flaky.
+  // job's summary still lists it as flaky (tests/support/ci-reporter.ts).
   retries: process.env.GITHUB_EVENT_NAME === "merge_group" ? 1 : 0,
-  reporter: ci ? [["list"], ["github"]] : "list",
+  reporter: ci
+    ? [["list"], ["github"], ["./tests/support/ci-reporter.ts"]]
+    : "list",
   use: {
     baseURL,
     trace: "retain-on-failure",
