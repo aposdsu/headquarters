@@ -358,7 +358,7 @@ export function BannerSection({
       />
       <Preview>
         <AnnouncementBannerStrip
-          className="mx-0"
+          className="mx-0 md:mx-0 lg:mx-0"
           tone={state.tone}
           poster={poster}
           execBoard={execBoard}

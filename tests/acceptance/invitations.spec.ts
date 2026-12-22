@@ -9,8 +9,9 @@ import {
   needsDatabase,
   openMenu,
   shot,
+  isPhone,
 } from "./shell-helpers";
-import { bodyText, makeOfficer } from "./roster-helpers";
+import { bodyText, makeOfficer, main } from "./roster-helpers";
 import {
   INVITATIONS,
   chooseType,
@@ -32,6 +33,7 @@ import {
   tag,
   typeOf,
 } from "./invitations-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 
 // Inviting one person and the invitation list, screens: the invite dialog, the
 // toasts, the list with each invitation's state and sent date, "Fix email" on
@@ -463,4 +465,27 @@ test("Confirm an officer who can manage the roster but not invite is refused the
   const officer = await makeOfficer(`Roster${t}`);
   await signIn(context, officer.email);
   await expectRefused(page, INVITATIONS);
+});
+
+test("Confirm the Invitations table scrolls inside its box, never the whole page, on a narrow desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  const type = await makeAccountType(`Invited ${t}`);
+  await seedInvitation(officer, {
+    firstName: "Anastasia-Gabrielle",
+    lastName: `Featherstonehaughvanderbiltworthington ${t}`,
+    email:
+      `anastasia.gabrielle.Featherstonehaughvanderbiltworthington.${t}@example.test`.toLowerCase(),
+    typeId: type.id,
+  });
+  await signIn(context, officer.email);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto(INVITATIONS);
+  await expect(main(page).getByRole("table")).toContainText(t);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "invitations-table");
 });

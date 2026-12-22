@@ -31,7 +31,7 @@ let keepWords: typeof import("../../lib/blog-words.ts").keepWords;
 let readWords: typeof import("../../lib/blog-words.ts").readWords;
 let takeNewPost: typeof import("../../lib/blog-words.ts").takeNewPost;
 let wordsLanded: typeof import("../../lib/blog-words.ts").wordsLanded;
-let forgetTyped: typeof import("../../lib/leave.ts").forgetTyped;
+let forgetMember: typeof import("../../lib/leave.ts").forgetMember;
 beforeEach(async () => {
   vi.resetModules();
   ({
@@ -44,7 +44,7 @@ beforeEach(async () => {
     takeNewPost,
     wordsLanded,
   } = await import("../../lib/blog-words.ts"));
-  ({ forgetTyped } = await import("../../lib/leave.ts"));
+  ({ forgetMember } = await import("../../lib/leave.ts"));
   const hidden = (value: unknown) => ({ value });
   type Store = Record<string, string>;
   const store = () =>
@@ -99,7 +99,7 @@ it("another member or post has its own", () => {
   expect(readWords("me", "another")).toBeNull();
 });
 
-it("someone else signing in clears a member's words, and signing out clears them all for good", () => {
+it("someone else signing in clears a member's words, and signing out clears them all for good", async () => {
   sessionStorage.setItem("other", "kept");
   leave("mine", "a");
   keepNewPost("me", "post");
@@ -111,7 +111,7 @@ it("someone else signing in clears a member's words, and signing out clears them
 
   leave("mine", "a");
   keepNewPost("me", "post");
-  forgetTyped();
+  await forgetMember();
   // The editor saves once more as its page closes.
   leave("mine", "b");
   land("mine", "b", "2027-02-12T17:00:05.000Z");
