@@ -145,7 +145,12 @@
       "name": "form-builder",
       "label": "Form builder",
       "covers": "Tasks done by a form: building its questions, members filling it in, and sending answers",
-      "paths": ["/tasks/*/form", "/tasks/*/answer", "/tasks/*/members/*"]
+      "paths": [
+        "/tasks/*/form",
+        "/tasks/*/answer",
+        "/tasks/*/members/*",
+        "/tasks/*/files/*"
+      ]
     },
     {
       "name": "events",
