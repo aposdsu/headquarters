@@ -98,6 +98,10 @@ const completions = async (taskId: string) =>
       .where(eq(taskCompletions.taskId, taskId))
   ).map((c) => c.memberId);
 
+/** The member's row in the task's table; their name is also in the line under the title. */
+const memberRow = (page: Page, lastName: string) =>
+  main(page).getByRole("row", { name: new RegExp(lastName) });
+
 async function asPerson(
   browser: Browser,
   testInfo: TestInfo,
@@ -122,9 +126,7 @@ test("Confirm someone who only approves form answers goes from the menu to a tas
   await click(menu.getByRole("link", { name: "Manage requirements" }));
   await click(main(page).getByRole("link", { name: new RegExp(s.task.title) }));
   await expect(page).toHaveURL(new RegExp(`/tasks/${s.task.id}/members$`));
-  const row = main(page).getByRole("row", {
-    name: new RegExp(s.a.member.lastName),
-  });
+  const row = memberRow(page, s.a.member.lastName);
   await expect(row).toContainText("Waiting for approval");
   await shot(page, testInfo, "submissions table");
   await click(
@@ -288,9 +290,7 @@ test("Confirm the task's named approver downloads the submissions without 'Downl
     `/tasks/${s.task.id}/members`,
   );
   try {
-    await expect(
-      main(second.page).getByText(s.a.member.lastName),
-    ).toBeVisible();
+    await expect(memberRow(second.page, s.a.member.lastName)).toBeVisible();
     await expect(
       second.page.getByRole("button", { name: "Download CSV", exact: true }),
     ).toHaveCount(0);
@@ -308,7 +308,7 @@ test("Confirm someone without 'Approve form answers' sees the table with no way 
   const maker = await makeWith(`Maker${s.a.t}`, "create-tasks");
   await signIn(context, maker.email);
   await page.goto(`/tasks/${s.task.id}/members`);
-  await expect(main(page).getByText(s.a.member.lastName)).toBeVisible();
+  await expect(memberRow(page, s.a.member.lastName)).toBeVisible();
   await expect(
     main(page).getByRole("link", { name: new RegExp(s.a.member.lastName) }),
   ).toHaveCount(0);

@@ -289,6 +289,12 @@ export const updateTask = defineAction({
       });
     if (!task) throw new NotFound("That task");
     await saveAudience(tx, task.id, input.audience);
+    // A form task is done by approval alone, so earlier ticks don't count.
+    if (task.how === "form" && before.how !== "form") {
+      await tx
+        .delete(taskCompletions)
+        .where(eq(taskCompletions.taskId, task.id));
+    }
     // Only the members the change adds are told; the rest were told before.
     await notifyTaskAdded(
       tx,
@@ -1134,7 +1140,8 @@ async function lockSubmission(
     )
     .for("update", { of: taskSubmissions });
   if (!found) throw new NotFound("Those answers");
-  return found;
+  const names = await loadMemberNames(tx, [memberId]);
+  return { ...found, memberName: names.get(memberId)?.name ?? "a member" };
 }
 
 /**
@@ -1208,13 +1215,13 @@ export const approveSubmission = defineAction({
         email: { subject: `${sent.title} approved` },
       });
     }
-    return { id: sent.taskId, title: sent.title, filesDeleted };
+    return { ...sent, filesDeleted };
   },
-  audit: (_input, task) => ({
+  audit: (_input, sent) => ({
     summary: "Approved answers to a form",
     recordType: "task",
-    recordId: task.id,
-    recordName: task.title,
+    recordId: sent.taskId,
+    recordName: `${sent.title} for ${sent.memberName}`,
   }),
 });
 
@@ -1253,13 +1260,13 @@ export const sendBackSubmission = defineAction({
         email: { subject: `${sent.title} sent back` },
       });
     }
-    return { id: sent.taskId, title: sent.title };
+    return sent;
   },
-  audit: (_input, task) => ({
+  audit: (_input, sent) => ({
     summary: "Sent back answers to a form",
     recordType: "task",
-    recordId: task.id,
-    recordName: task.title,
+    recordId: sent.taskId,
+    recordName: `${sent.title} for ${sent.memberName}`,
   }),
 });
 
@@ -1291,13 +1298,13 @@ export const reopenSubmission = defineAction({
           eq(taskCompletions.memberId, sent.memberId),
         ),
       );
-    return { id: sent.taskId, title: sent.title };
+    return sent;
   },
-  audit: (_input, task) => ({
+  audit: (_input, sent) => ({
     summary: "Reopened approved answers to a form",
     recordType: "task",
-    recordId: task.id,
-    recordName: task.title,
+    recordId: sent.taskId,
+    recordName: `${sent.title} for ${sent.memberName}`,
   }),
 });
 

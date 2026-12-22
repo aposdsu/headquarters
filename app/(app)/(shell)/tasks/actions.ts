@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import type { Action } from "@/server/actions/define";
 import { sortOwnProgress } from "@/server/actions/progress";
 import { confirmUpload, deleteFile } from "@/server/actions/files";
 import {

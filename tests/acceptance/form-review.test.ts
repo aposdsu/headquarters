@@ -642,6 +642,99 @@ describe("Approving a submission", () => {
   });
 });
 
+// ---- the record --------------------------------------------------------------
+
+describe("What is kept of a decision", () => {
+  it("Confirm the audit log entries for approving, sending back and reopening say whose answers they were", async () => {
+    const { w, task } = await waiting();
+    await w.send(task, w.ben, "Ben Brown");
+    const entries = async () =>
+      (await w.db.select().from(w.s.auditLog)) as {
+        id: string;
+        recordName: string;
+      }[];
+    /** The names on the entries one action adds. */
+    const added = async (act: () => Promise<{ ok: boolean }>) => {
+      const before = new Set((await entries()).map((e) => e.id));
+      const r = await act();
+      expect(r.ok, messages(r)).toBe(true);
+      return (await entries())
+        .filter((e) => !before.has(e.id))
+        .map((e) => e.recordName);
+    };
+    expect(await added(() => w.approve(task, w.ana))).toEqual([
+      "Risk waiver for Ana Adams",
+    ]);
+    expect(await added(() => w.sendBack(task, w.ben))).toEqual([
+      "Risk waiver for Ben Brown",
+    ]);
+    expect(await added(() => w.reopen(task, w.ana))).toEqual([
+      "Risk waiver for Ana Adams",
+    ]);
+  });
+});
+
+// ---- changing how a task is done ----------------------------------------------
+
+describe("Changing how a task is done", () => {
+  it("Confirm a ticked task changed to a form task has nobody done until approved, and saving a form task again keeps who was approved", async () => {
+    const w = await world();
+    const fields = {
+      title: "Risk waiver",
+      termId: w.term.id,
+      dueOn: "2027-03-19",
+      audience: { memberIds: [w.ana.id, w.ben.id] },
+    };
+    const made = await w.actions.createTask(w.db, w.who(w.maker), fields);
+    expect(made.ok, messages(made)).toBe(true);
+    const task = { taskId: made.data.id as string };
+    for (const m of [w.ana, w.ben]) {
+      const r = await w.actions.markTaskDone(w.db, w.who(m), {
+        id: task.taskId,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+    }
+    expect(await w.completions(task)).toHaveLength(2);
+
+    const save = async (over: Record<string, unknown> = {}) => {
+      const r = await w.actions.updateTask(w.db, w.who(w.maker), {
+        ...fields,
+        id: task.taskId,
+        how: "form",
+        approverMemberId: w.approver.id,
+        ...over,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+    };
+    await save();
+    expect(await w.completions(task)).toEqual([]);
+    expect(await w.states(task)).toEqual([
+      ["Ana Adams", "not-yet-due"],
+      ["Ben Brown", "not-yet-due"],
+    ]);
+
+    const saved = await w.actions.saveForm(w.db, w.who(w.maker), {
+      taskId: task.taskId,
+      sections: [],
+      questions: [{ kind: "short", label: "Full name" }],
+    });
+    expect(saved.ok, messages(saved)).toBe(true);
+    const form = await w.tasks.getTaskForm(
+      w.db,
+      await w.access(w.maker),
+      task.taskId,
+    );
+    const sent = await w.actions.submitForm(w.db, w.who(w.ana), {
+      taskId: task.taskId,
+      answers: { [form.questions[0].id]: "Ana Adams" },
+    });
+    expect(sent.ok, messages(sent)).toBe(true);
+    expect((await w.approve(task, w.ana)).ok).toBe(true);
+    await save({ title: "Risk waiver, new title" });
+    expect(await w.completions(task)).toEqual([w.ana.id]);
+  });
+});
+
 // ---- telling people ----------------------------------------------------------
 
 describe("Telling the approver and the member", () => {

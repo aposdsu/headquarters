@@ -66,7 +66,10 @@ export default async function SubmissionPage({
         head={
           <>
             <p className={cn("text-fg-muted", TYPE.small)}>
-              <Link href={`/tasks/${task.id}/members`} className="text-link">
+              <Link
+                href={`/tasks/${task.id}/members`}
+                className="text-link underline"
+              >
                 {task.title}
               </Link>{" "}
               · Sent{" "}
