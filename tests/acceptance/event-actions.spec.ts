@@ -1,8 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { createEvent } from "../../server/actions/events.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
+import { getDb } from "../../server/db/index.ts";
+import { events } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makeMeeting } from "./event-minutes-helpers";
-import { makeAudienceEvent } from "./events-helpers";
+import { officer } from "./closing-helpers";
+import { execMemberId, makeAudienceEvent } from "./events-helpers";
 import { isPhone, needsDatabase, shot } from "./shell-helpers";
 import { makeOfficer, tag } from "./shared-files-helpers";
 
@@ -179,5 +185,82 @@ test("Confirm someone who only manages shared files sees Share and Link minutes 
     await expectRow([share, link]);
     await expectNoSidewaysScroll(page, width);
     await shot(page, testInfo, `event-actions-manager-${width}`);
+  }
+});
+
+/**
+ * An event waiting for approval, three days out, that one person both
+ * suggested and may approve, so its page draws both buttons. It's suggested by
+ * someone who may only suggest, then handed to the approver: an approver's own
+ * new event goes straight on the calendar.
+ */
+async function suggestedByAnApprover() {
+  const t = tag();
+  const suggester = await officer(`Suggest${t}`, "suggest-events");
+  const approver = await officer(`Approve${t}`, "edit-all-calendars");
+  const db = getDb();
+  const requirement = await createRequirement(
+    db,
+    { memberId: await execMemberId() },
+    { name: `Suggested ${t}`, kind: "hours" },
+  );
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const starts = new Date(Date.now() + 3 * 24 * 60 * 60_000)
+    .toISOString()
+    .slice(0, 10);
+  const made = await createEvent(
+    db,
+    { memberId: suggester.id },
+    {
+      title: `Film night ${t}`,
+      starts: `${starts}T18:00`,
+      ends: `${starts}T19:00`,
+      attendCredit: [
+        { requirementId: requirement.data.id as string, credit: "1h" },
+      ],
+    },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const eventId = made.data.id as string;
+  await db
+    .update(events)
+    .set({ suggestedByMemberId: approver.id })
+    .where(eq(events.id, eventId));
+  return { eventId, approver };
+}
+
+test("Confirm a suggested event's Edit and More actions share one line on phones, showing only Edit and an icon, and stay one to a line on desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { eventId, approver } = await suggestedByAnApprover();
+  await signIn(context, approver.email);
+
+  const edit = facts(page).getByRole("link", {
+    name: "Edit event",
+    exact: true,
+  });
+  const more = facts(page).getByRole("button", {
+    name: "More actions",
+    exact: true,
+  });
+
+  if (!isPhone(page)) {
+    await page.goto(`/events/${eventId}`);
+    await expectColumn(page, [edit, more]);
+    expect((await drawn(edit)).words).toBe("Edit event");
+    expect((await drawn(more)).words).toBe("More actions");
+    await shot(page, testInfo, "event-actions-suggested");
+    return;
+  }
+
+  for (const width of PHONES) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/events/${eventId}`);
+    await expectRow([edit, more]);
+    expect((await drawn(edit)).words).toBe("Edit");
+    expect((await drawn(more)).words).toBe("");
+    await expectNoSidewaysScroll(page, width);
+    await shot(page, testInfo, `event-actions-suggested-${width}`);
   }
 });
