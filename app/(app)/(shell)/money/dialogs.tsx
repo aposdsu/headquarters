@@ -644,7 +644,7 @@ export function FeeDialog({
                 id="fee-due"
                 label="Due date"
                 optional
-                hint="Without one, it's due now."
+                hint="Without one, it's due now, and shows as overdue from tomorrow."
                 error={errors.dueOn}
               >
                 {(props) => (

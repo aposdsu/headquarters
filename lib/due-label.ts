@@ -10,3 +10,11 @@ export function dueLabel(
     86_400_000;
   return days <= 7 ? "Due soon" : null;
 }
+
+type Due = { dueOn: string | null; addedOn: string };
+
+/** The day a charge is due: a fee with no due date is due the day it's added. */
+export const dueDay = (c: Due) => c.dueOn ?? c.addedOn;
+
+/** Whether it's a fee with no due date, on the day it's added. */
+export const dueNow = (c: Due, today: string) => !c.dueOn && c.addedOn >= today;

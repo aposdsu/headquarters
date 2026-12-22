@@ -393,3 +393,67 @@ it("treats changing dues to the account type's own amount as putting them back, 
   });
   expect((await getAccount(t.db, jordan)).owedCents).toBe(9000);
 });
+
+it("says who was charged in the term: dues, a fee or a late fee, $0.00 dues included, and not someone with no dues", async () => {
+  const [free, alumni] = await t.db
+    .insert(accountTypes)
+    .values([
+      { name: "Free", pluralName: "Free" },
+      { name: "Alum", pluralName: "Alumni" },
+    ])
+    .returning();
+  const people = await t.db
+    .insert(members)
+    .values(
+      ["Zero", "Fee", "Never", "Moved"].map((lastName) => ({
+        firstName: "Sam",
+        lastName,
+      })),
+    )
+    .returning();
+  const [zero, withFee, never, moved] = people.map((p) => p.id);
+  await t.db.insert(memberAccountTypes).values([
+    { memberId: zero, termId, accountTypeId: free.id },
+    { memberId: withFee, termId, accountTypeId: alumni.id },
+    { memberId: never, termId, accountTypeId: alumni.id },
+    { memberId: moved, termId, accountTypeId: typeId },
+  ]);
+  const saved = await setDues(t.db, actor, {
+    termId,
+    dueOn: "2027-03-19",
+    amounts: [
+      { accountTypeId: typeId, amount: "85.00" },
+      { accountTypeId: free.id, amount: "0.00" },
+    ],
+  });
+  expect(saved.ok).toBe(true);
+  await addFee(t.db, actor, {
+    name: "Retreat",
+    amount: "20.00",
+    memberIds: [withFee],
+  });
+  // Paid this term's dues, then moved to a type that has none.
+  await recordPayment(t.db, actor, {
+    memberId: moved,
+    charge: { kind: "dues", termId },
+    amount: "85.00",
+    paidOn: "2027-02-10",
+  });
+  await t.db
+    .update(memberAccountTypes)
+    .set({ accountTypeId: alumni.id })
+    .where(eq(memberAccountTypes.memberId, moved));
+
+  const charged = new Map(
+    (await loadOwesTable(t.db, termId)).map((r) => [r.memberId, r.charged]),
+  );
+  expect([jordan, zero, withFee, moved].map((id) => charged.get(id))).toEqual([
+    true,
+    true,
+    true,
+    true,
+  ]);
+  // Never charged, but still a row: Add fee and Record payment list everyone.
+  expect(charged.get(never)).toBe(false);
+  expect(charged.get(actor.memberId)).toBe(false);
+});

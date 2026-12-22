@@ -490,7 +490,7 @@ export function EventsCalendar(props: Props) {
                 e.preventDefault();
                 showAll();
               }}
-              className="text-link"
+              className="text-link underline"
             >
               Show all
             </a>
@@ -570,7 +570,7 @@ export function EventsCalendar(props: Props) {
             google === "not-connected" && (
               <p className={cn(SMALL, "pt-2 text-fg-muted")}>
                 Connect Google Calendar to see events that fit your free time.{" "}
-                <Link href={SETTINGS} className="text-link">
+                <Link href={SETTINGS} className="text-link underline">
                   Connect Google Calendar
                 </Link>
               </p>
