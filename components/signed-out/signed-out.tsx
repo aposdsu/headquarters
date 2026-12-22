@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
+import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
 import { onSaveAnswers } from "@/lib/signed-out";
 import {
   changedForms,
@@ -38,6 +39,11 @@ export function SignedOut({
   useRestoredForms(owner);
 
   useEffect(
+    () => onSignOutElsewhere(() => window.location.replace(signIn)),
+    [signIn],
+  );
+
+  useEffect(
     () =>
       onSaveAnswers({
         saved: forgetSent,
@@ -59,13 +65,10 @@ export function SignedOut({
   const goToSignIn = () => {
     const page = here();
     keepForms(sessionStorage, page, owner, changedForms());
-    // A form with unsaved changes asks before it's left; these are kept.
-    window.addEventListener(
-      "beforeunload",
-      (event) => event.stopImmediatePropagation(),
-      { capture: true, once: true },
+    // Nothing is lost by leaving: what was typed is kept.
+    leaveFor(() =>
+      window.location.assign(`${signIn}?next=${encodeURIComponent(page)}`),
     );
-    window.location.assign(`${signIn}?next=${encodeURIComponent(page)}`);
   };
 
   return (
