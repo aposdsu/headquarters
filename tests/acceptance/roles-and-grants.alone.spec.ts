@@ -4,13 +4,7 @@ import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
-import {
-  click,
-  isPhone,
-  needsDatabase,
-  requireLocalDatabase,
-  shot,
-} from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // What each screen shows when HQ refuses a change that would leave nobody who
 // can change permissions. Which actions refuse is tested server side.
@@ -56,7 +50,6 @@ async function insert(sql: string, values: unknown[]) {
 }
 
 test.beforeEach(async ({}, testInfo) => {
-  requireLocalDatabase();
   testInfo.setTimeout(180_000);
   lock = await getDb().$client.connect();
   await lock.query("select pg_advisory_lock($1)", [ADMINS_LOCK]);
