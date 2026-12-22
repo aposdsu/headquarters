@@ -41,7 +41,6 @@ function threwInAction(): Promise<boolean> {
 
 type Kind = "browser" | "form action" | "route handler" | "background failure";
 
-// Placeholder copy, not yet worded by the designer.
 export function ErrorButtons() {
   const router = useRouter();
   const [sending, setSending] = useState<Kind>();
@@ -63,36 +62,48 @@ export function ErrorButtons() {
     setSending(undefined);
   }
 
+  const waiting = sending !== undefined;
   const state = (kind: Kind) => ({
     busy: sending === kind,
-    disabled: sending !== undefined,
+    disabled: waiting,
   });
+  const label = (kind: Kind, words: string) =>
+    sending === kind ? "Causing…" : words;
 
   return (
     <div className="flex flex-col items-start gap-4">
       <p>
-        Each button causes one error on purpose. Nothing in HQ changes. On the
-        live site, each one shows in PostHog within a few minutes.
+        Each button causes one error on purpose, to check that PostHog receives
+        it. Nothing in HQ changes. Errors reach PostHog only from the live site,
+        within a few minutes.
       </p>
       <noscript>
-        <p>These buttons need JavaScript. Turn it on and reload the page.</p>
+        <p className="rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+          Causing an error needs JavaScript. Turn it on in your browser to check
+          that errors reach PostHog.
+        </p>
       </noscript>
       {result && (
         <Flash variant={result.thrown ? "info" : "danger"} className="w-full">
           {result.thrown
-            ? `Thrown. Look for "Error check: ${result.kind}" in PostHog.`
-            : "Couldn't cause the error, or HQ didn't answer. Check that you're still signed in, then try again."}
+            ? `Error caused. In PostHog, look for “Error check: ${result.kind}”.`
+            : "Couldn't cause the error. Check your connection and that you're still signed in, then try again."}
         </Flash>
       )}
-      <Button onClick={throwInBrowser}>Throw in the browser</Button>
-      <Button onClick={() => router.push("/system/error-check/page")}>
-        Throw in a page
+      <Button disabled={waiting} onClick={throwInBrowser}>
+        Cause a browser error
+      </Button>
+      <Button
+        disabled={waiting}
+        onClick={() => router.push("/system/error-check/page")}
+      >
+        Cause a page error
       </Button>
       <Button
         {...state("form action")}
         onClick={() => throwOnServer("form action", threwInAction)}
       >
-        Throw in a form action
+        {label("form action", "Cause a form action error")}
       </Button>
       <Button
         {...state("route handler")}
@@ -100,7 +111,7 @@ export function ErrorButtons() {
           throwOnServer("route handler", () => threwByRoute("route", 500))
         }
       >
-        Throw in a route handler
+        {label("route handler", "Cause a route handler error")}
       </Button>
       <Button
         {...state("background failure")}
@@ -110,7 +121,7 @@ export function ErrorButtons() {
           )
         }
       >
-        Throw in the background
+        {label("background failure", "Cause a background error")}
       </Button>
     </div>
   );

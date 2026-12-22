@@ -5,7 +5,6 @@ import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { Page } from "../../../_shell/page-frame";
 
-// Placeholder copy, not yet worded by the designer.
 export default function PageThrew() {
   return (
     <Page title="Error check" width="reading">
@@ -17,7 +16,7 @@ export default function PageThrew() {
           </Link>
         }
       >
-        {'Thrown. Look for "Error check: page" in PostHog.'}
+        This page failed on purpose. In PostHog, look for “Error check: page”.
       </Flash>
     </Page>
   );

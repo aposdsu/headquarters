@@ -2727,6 +2727,20 @@ Designed 2026-12-08 (Kingsley: "we still need to log each file in R2, because we
 - Don't delete files in Cloudflare's dashboard: HQ's records would point at nothing. Delete them here.
 - Don't offer to delete a profile photo in use or the logo from this page.
 
+### Error check (system admin)
+
+Designed 2026-12-22. A page that causes one error of each kind on purpose, to check that PostHog receives them all from the live site.
+
+- **Where it is:** `/system/error-check`, reached by its address only. Nothing in HQ links to it, and only the system admin can open it. The way back: "System".
+- **Header:** "Error check".
+- **The text under it:** "Each button causes one error on purpose, to check that PostHog receives it. Nothing in HQ changes. Errors reach PostHog only from the live site, within a few minutes."
+- **Without JavaScript,** the note for a page whose controls need it, above the buttons: "Causing an error needs JavaScript. Turn it on in your browser to check that errors reach PostHog."
+- **The buttons:** default buttons in a column, 16px apart, each as wide as its words: "Cause a browser error", "Cause a page error", "Cause a form action error", "Cause a route handler error", "Cause a background error". While one waits for the server it reads "Causing…" and the others are disabled.
+- **The result,** a flash between the text and the buttons, replaced by the next one:
+  - caused, info: "Error caused. In PostHog, look for “Error check: browser”." (the error's own name: "browser", "form action", "route handler" or "background failure");
+  - not caused, or no answer in 15 seconds, danger: "Couldn't cause the error. Check your connection and that you're still signed in, then try again."
+- **The page that fails** (from "Cause a page error"): title "Error check", then a danger flash, "This page failed on purpose. In PostHog, look for “Error check: page”.", with a default "Back to Error check".
+
 ### System admin: Admins and Settings
 
 Designed 2026-12-04: two more of the system admin login's pages (The shell › The system admin login; its third is Feature switches). Both are in the app shell with the system admin's four items; the account menu holds only "Sign out".
