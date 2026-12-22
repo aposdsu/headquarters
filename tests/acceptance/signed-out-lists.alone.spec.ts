@@ -144,8 +144,13 @@ test("Confirm a type added to the graduation order, saved, then removed is still
   await expect.poll(() => listed(page)).toEqual(without);
   await click(page.getByRole("button", { name: "Add an account type" }));
   await click(page.getByRole("menuitem", { name: grad.name }));
+  // The saved order builds the section again, a moment after "Saved.", which
+  // would undo anything changed before then. The marked button goes with it.
+  await save.evaluate((el) => el.setAttribute("data-before-save", ""));
   await click(save);
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-before-save]")).toHaveCount(0);
+  await expect(save).toBeVisible();
   await expect.poll(savedOrder).toEqual({
     accountTypeIds: [pledge.id, brother.id, grad.id],
     graduatingTypeId: grad.id,

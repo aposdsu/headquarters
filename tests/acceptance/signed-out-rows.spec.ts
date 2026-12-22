@@ -417,7 +417,10 @@ test("Confirm guests listed in Add guests are still listed after signing in, and
     dialog.getByRole("button", { name: "Add 2 guests" }),
   );
   await openAddGuests(page);
-  await expect(list.getByRole("listitem")).toHaveText(guests);
+  // Each row also shows the guest's initials, so a name is only part of it.
+  await expect(list.getByRole("listitem")).toHaveText(
+    guests.map((name) => new RegExp(name)),
+  );
 
   await click(dialog.getByRole("button", { name: "Add 2 guests" }));
   await expect(page.getByText("Added 2 guests.")).toBeVisible();

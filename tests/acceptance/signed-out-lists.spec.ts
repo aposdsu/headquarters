@@ -69,6 +69,10 @@ async function addLinked(page: Page, title: string) {
   );
   const done = page.getByRole("button", { name: "Done" });
   if (isPhone(page) && (await done.isVisible())) await click(done);
+  // It can't be opened again while it's still closing.
+  await expect(
+    page.getByRole("combobox", { name: "Search events" }),
+  ).toHaveCount(0);
 }
 
 test("Confirm a linked event removed and two added are still so after signing in, and saving links exactly those", async ({
