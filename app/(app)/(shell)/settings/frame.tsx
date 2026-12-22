@@ -149,7 +149,7 @@ export function SettingsFrame({
                           href={g.href}
                           aria-current={isCurrent ? "page" : undefined}
                           className={cn(
-                            "flex min-h-11 items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover lg:min-h-8 lg:text-sm",
+                            "flex min-h-11 items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover focus-visible:-outline-offset-2 lg:min-h-8 lg:text-sm",
                             isCurrent && "bg-control-hover font-semibold",
                           )}
                         >
