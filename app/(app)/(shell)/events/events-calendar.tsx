@@ -115,6 +115,12 @@ type Props = {
   counts: { signedUp: number; fits: number | null };
 };
 
+/** Connected, but Google failed or its access ended: nothing can be checked. */
+const cantRead = (google: Props["google"]) =>
+  google === "failed" || google === "access-ended";
+const CANT_TELL =
+  "HQ can't tell what fits until it can read your Google Calendar.";
+
 const whyLine = (requirement: string) =>
   `You're behind on ${requirement}, so ${requirement} events come first.`;
 
@@ -496,7 +502,8 @@ export function EventsCalendar(props: Props) {
                   : null
               }
               why={fitsFirst && whyLine(fitsFirst)}
-              invite={show === "fits" && google !== "ok"}
+              invite={show === "fits" && google === "not-connected"}
+              cantTell={show === "fits" && cantRead(google)}
             />
           ) : view === "month" ? (
             <MonthView
@@ -533,7 +540,13 @@ export function EventsCalendar(props: Props) {
           {view !== "list" &&
             chapterCount === 0 &&
             show === "fits" &&
-            google !== "ok" && (
+            cantRead(google) && (
+              <p className={cn(SMALL, "pt-2 text-fg-muted")}>{CANT_TELL}</p>
+            )}
+          {view !== "list" &&
+            chapterCount === 0 &&
+            show === "fits" &&
+            google === "not-connected" && (
               <p className={cn(SMALL, "pt-2 text-fg-muted")}>
                 Connect Google Calendar to see events that fit your free time.{" "}
                 <Link href={SETTINGS} className="text-link">
@@ -550,6 +563,7 @@ export function EventsCalendar(props: Props) {
           why={fitsFirst && whyLine(fitsFirst)}
           show={shownShow}
           reading={reading}
+          cantTell={cantRead(google)}
           onShow={choose}
         />
       )}
@@ -1206,6 +1220,7 @@ function ListView({
   fitsOrder,
   why,
   invite,
+  cantTell,
   onOpen,
 }: {
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1223,6 +1238,8 @@ function ListView({
   why: string | null;
   /** Not connected: the empty state invites them to connect. */
   invite: boolean;
+  /** Their Google Calendar can't be read: the flash above says what to do. */
+  cantTell: boolean;
 }) {
   const [earlier, setEarlier] = useState(false);
   const current = date.slice(0, 7) === today.slice(0, 7);
@@ -1263,13 +1280,15 @@ function ListView({
           <h3 className={SECTION_TITLE}>
             {invite
               ? "Connect Google Calendar to see events that fit your free time."
-              : show === "signed-up"
-                ? `You're not signed up for anything in ${month}.`
-                : show === "fits"
-                  ? `Nothing fits your free time in ${month}.`
-                  : hiddenCount > 0
-                    ? "No events in the calendars you're showing."
-                    : `No events in ${month}.`}
+              : cantTell
+                ? CANT_TELL
+                : show === "signed-up"
+                  ? `You're not signed up for anything in ${month}.`
+                  : show === "fits"
+                    ? `Nothing fits your free time in ${month}.`
+                    : hiddenCount > 0
+                      ? "No events in the calendars you're showing."
+                      : `No events in ${month}.`}
           </h3>
           {invite ? (
             <Link
@@ -1278,7 +1297,7 @@ function ListView({
             >
               Connect Google Calendar
             </Link>
-          ) : show !== "all" ? (
+          ) : cantTell ? null : show !== "all" ? (
             <Button className="mt-2" onClick={onShowAllEvents}>
               Show all events
             </Button>
@@ -2064,6 +2083,7 @@ function SummaryColumn({
   why,
   show,
   reading,
+  cantTell,
   onShow,
 }: {
   lists: Props["lists"];
@@ -2071,6 +2091,7 @@ function SummaryColumn({
   why: string | null;
   show: Show;
   reading: boolean;
+  cantTell: boolean;
   onShow: (show: Show) => void;
 }) {
   return (
@@ -2090,9 +2111,11 @@ function SummaryColumn({
         <SummaryBox
           title="Fits your free time"
           count={counts.fits}
-          rows={lists.fits}
+          rows={cantTell ? [] : lists.fits}
           why={why}
-          empty="Nothing coming up fits your free time."
+          empty={
+            cantTell ? CANT_TELL : "Nothing coming up fits your free time."
+          }
           chosen={show === "fits"}
           onShow={() => onShow(show === "fits" ? "all" : "fits")}
         />
