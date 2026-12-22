@@ -188,10 +188,21 @@ systemTest(
       "Google connection",
       "Backups",
       "Usage elsewhere",
-    ])
-      await expect(
-        page.getByRole("heading", { level: 2, name, exact: true }),
-      ).toBeVisible();
+    ]) {
+      const card = page.locator("section").filter({
+        has: page.getByRole("heading", { level: 2, name, exact: true }),
+      });
+      await expect(card).toBeVisible();
+      // A card's heading can show while what it reports sits further down the
+      // page, so look for text in the card below its header. innerText leaves
+      // out anything hidden.
+      const belowHeader = await card.evaluate((el: HTMLElement) =>
+        el.innerText
+          .replace(el.querySelector("header")?.innerText ?? "", "")
+          .trim(),
+      );
+      expect(belowHeader, `the ${name} card has its content`).not.toBe("");
+    }
     await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await shot(page, testInfo, "without javascript System");
