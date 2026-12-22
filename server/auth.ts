@@ -124,8 +124,9 @@ export function authOptions(db: Database) {
     // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
     disabledPaths: ["/update-user", "/change-email", "/unlink-account"],
     session: {
-      // Pages trust the signed cookie for 5 minutes before asking the
-      // database again, so browsing doesn't keep Neon awake.
+      // The session is read from the signed cookie for 5 minutes, so reading
+      // it needs no query. Finding the member also looks the session's row up,
+      // so an ended session is refused at once.
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     rateLimit: {

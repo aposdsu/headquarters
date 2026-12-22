@@ -1,3 +1,4 @@
+import { APIError } from "better-auth/api";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -23,10 +24,14 @@ export default async function SetupPage() {
   if (!session || !(await mustSetUpTwoStep(db, session.user))) redirect("/");
   const rule = await twoStepRule(db, session.user.id);
   if (!rule) redirect("/");
-  const { totpURI, backupCodes } = await auth.api.twoStepSetup({
-    headers: requestHeaders,
-    body: {},
-  });
+  const { totpURI, backupCodes } = await auth.api
+    .twoStepSetup({ headers: requestHeaders, body: {} })
+    .catch((error: unknown) => {
+      // The session can have been ended, or setup finished on another device,
+      // since the cookie was last checked.
+      if (!(error instanceof APIError)) throw error;
+      redirect(error.status === "UNAUTHORIZED" ? "/session-ended" : "/");
+    });
   return (
     <RequiredSetup
       app={rule.app}

@@ -456,7 +456,9 @@ test("Confirm changing the password with the right current password signs the me
   const m = await makeMember();
   await context.addCookies(await freshSession(m.email));
   // A file's picture is one of the requests that caches the session in a cookie
-  // again. The other device asks for this one's below.
+  // again. The other device asks for this one's below, so it holds a cached
+  // copy of its session when the password changes and must be refused all the
+  // same.
   const tag = randomUUID().slice(0, 8);
   const file = await seedFile({
     name: `Agenda ${tag}`,
@@ -519,9 +521,11 @@ test("Confirm changing the password with the right current password signs the me
     // This session stays; the other one is gone.
     await page.reload();
     await expect(page).toHaveURL(/\/settings\/account$/);
-    // A page is allowed to trust the session cached in this cookie for 5
-    // minutes. Without it, the database decides whether the session still exists.
-    await other.clearCookies({ name: /session_data/ });
+    // The other device's next file request is refused, and so is its next page.
+    const refused = await other.request.get(
+      `/api/shared-files/picture?id=${file.id}`,
+    );
+    expect(refused.status()).toBe(401);
     await otherPage.goto("/");
     await expectSignInScreen(otherPage);
     expect(

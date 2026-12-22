@@ -17,27 +17,25 @@ export async function getSignedInAccount(
   return { id, email, name };
 }
 
-/** The signed-in account and whether it has two-step sign-in set up, or null. */
+/**
+ * The signed-in account, its session and whether it has two-step sign-in set
+ * up, or null. The session may have been ended since the cookie was last
+ * checked, so whoever grants access must also look its row up.
+ */
 export async function getSignedInTwoStep(
   headers: Headers,
   auth: Pick<ReturnType<typeof getAuth>, "api"> = getAuth(),
-  /** Asks the database even when the cookie was checked in the last 5 minutes. */
-  live = false,
-): Promise<{ id: string; twoFactorEnabled: boolean } | null> {
-  const session = await auth.api.getSession({
-    headers,
-    query: { disableCookieCache: live },
-  });
+): Promise<{
+  id: string;
+  sessionId: string;
+  twoFactorEnabled: boolean;
+} | null> {
+  const session = await auth.api.getSession({ headers });
   if (!session) return null;
   const { id, twoFactorEnabled } = session.user;
-  return { id, twoFactorEnabled: Boolean(twoFactorEnabled) };
+  return {
+    id,
+    sessionId: session.session.id,
+    twoFactorEnabled: Boolean(twoFactorEnabled),
+  };
 }
-
-/**
- * The same, always from the database: for something that outlasts the session,
- * which a device signed out in the last 5 minutes mustn't still be able to do.
- */
-export const getLiveSession = (
-  headers: Headers,
-  auth?: Pick<ReturnType<typeof getAuth>, "api">,
-) => getSignedInTwoStep(headers, auth, true);
