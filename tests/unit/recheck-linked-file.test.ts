@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Database } from "../../server/db/index.ts";
 import type { ReadResult } from "../../server/links/reader.ts";
 
-// What the daily check makes of answers that leave a file's state unclear.
+// What the daily check makes of answers that leave a file's state unclear, and
+// a file in the trash being refused when it's added.
 
 const readUrl = vi.hoisted(() => vi.fn<() => Promise<ReadResult>>());
 vi.mock("../../server/links/reader.ts", async (original) => ({
   ...(await original<object>()),
   readUrl,
 }));
-const { recheckLinkedFile } = await import("../../server/links/check.ts");
+const { checkLinkedFile, recheckLinkedFile } =
+  await import("../../server/links/check.ts");
 
 const google = vi.fn<typeof fetch>();
 beforeEach(() => {
@@ -55,4 +58,23 @@ it("leaves a link as it was when the safe reader won't open it", async () => {
     }),
   ).toEqual({ opens: "unknown", why: "no-answer" });
   expect(google).not.toHaveBeenCalled();
+});
+
+it("refuses to add a file that's in the trash, though its page still opens", async () => {
+  google.mockImplementation(async () =>
+    Response.json({
+      id: DOC.driveFileId,
+      name: "Rush week schedule",
+      mimeType: "application/vnd.google-apps.document",
+      trashed: true,
+    }),
+  );
+  readUrl.mockResolvedValue(page(200));
+  // Answered before anything is read from the database.
+  const db = {} as Database;
+  expect(await checkLinkedFile(db, DOC.url)).toEqual({
+    opens: "no",
+    why: "not-found",
+    file: null,
+  });
 });
