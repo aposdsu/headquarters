@@ -1476,7 +1476,12 @@ function MonthView({
   const weeks: string[][] = [];
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
   const grid = useRef<HTMLDivElement>(null);
-  // How many lines a phone's day has room for under its number.
+  // A day under 4rem wide has no room for a time and a title, so it's drawn as
+  // on a phone.
+  const [narrow, setNarrow] = useState(false);
+  const small = phone || narrow;
+  const least = phone ? PHONE_WEEK : 6;
+  // How many lines a small day has room for under its number.
   const [lines, setLines] = useState(3);
   const [scrolls, setScrolls] = useState(false);
   useLayoutEffect(() => {
@@ -1484,20 +1489,23 @@ function MonthView({
     if (!el) return;
     const measure = () => {
       setScrolls(el.scrollHeight > el.clientHeight + 1);
-      if (!phone) return;
       const rem = parseFloat(
         getComputedStyle(document.documentElement).fontSize,
       );
-      const week = Math.max(el.clientHeight / weeks.length, PHONE_WEEK * rem);
+      // With its scrollbar, or the days could switch back and forth as it
+      // comes and goes.
+      setNarrow(el.offsetWidth / 7 < 4 * rem);
+      if (!small) return;
+      const week = Math.max(el.clientHeight / weeks.length, least * rem);
       // Less the week's line, the day's padding and its number. Each line is
       // 0.875rem and the 1px above it.
-      const room = week - 1 - (0.25 + 1.375) * rem;
+      const room = week - 1 - (0.25 + (phone ? 1.375 : 1.5)) * rem;
       setLines(Math.max(1, Math.floor(room / (0.875 * rem + 1))));
     };
     const resized = new ResizeObserver(measure);
     resized.observe(el);
     return () => resized.disconnect();
-  }, [phone, weeks.length, entries]);
+  }, [phone, small, least, weeks.length, entries]);
   // A month opens at its first week, or far enough down to show today's.
   const shownWeek = today.startsWith(month)
     ? Math.floor(days.indexOf(today) / 7)
@@ -1514,7 +1522,7 @@ function MonthView({
     const { top, bottom } = week.getBoundingClientRect();
     // A week taller than the box starts at its top, where its dates are.
     el.scrollTop = Math.max(0, Math.min(bottom - box.bottom, top - box.top));
-  }, [month, shownWeek, phone]);
+  }, [month, shownWeek, small]);
   return (
     <div
       role="grid"
@@ -1526,9 +1534,13 @@ function MonthView({
           <div
             key={d}
             role="columnheader"
-            className="flex h-6 items-center justify-center text-xs leading-4.5 font-semibold text-fg-muted md:h-9"
+            className="@container flex h-6 items-center justify-center text-xs leading-4.5 font-semibold text-fg-muted md:h-9"
           >
-            {d}
+            {/* The first letter when the day has under 2px on each side. */}
+            <span className="@max-[calc(1.55rem+4px)]:sr-only">{d}</span>
+            <span aria-hidden className="hidden @max-[calc(1.55rem+4px)]:block">
+              {d[0]}
+            </span>
           </div>
         ))}
       </div>
@@ -1539,15 +1551,16 @@ function MonthView({
         // Focusable while it scrolls, so it scrolls with the keyboard.
         tabIndex={scrolls ? 0 : undefined}
         className="grid min-h-0 flex-1 overflow-y-auto md:auto-rows-[minmax(min-content,1fr)]"
-        style={
-          phone ? { gridAutoRows: `minmax(${PHONE_WEEK}rem, 1fr)` } : undefined
-        }
+        style={small ? { gridAutoRows: `minmax(${least}rem, 1fr)` } : undefined}
       >
         {weeks.map((week) => (
           <div
             key={week[0]}
             role="row"
-            className="grid grid-cols-7 border-t border-border-muted max-md:grid-rows-[minmax(0,1fr)] md:min-h-24"
+            className={cn(
+              "grid grid-cols-7 border-t border-border-muted max-md:grid-rows-[minmax(0,1fr)] md:min-h-24",
+              small && "grid-rows-[minmax(0,1fr)]",
+            )}
           >
             {week.map((d) => {
               const list = onDayOf.get(d) ?? [];
@@ -1568,7 +1581,7 @@ function MonthView({
                 </span>
               );
               const name = `${dayLabel(d)}, ${list.length} ${list.length === 1 ? "event" : "events"}`;
-              return phone ? (
+              return small ? (
                 <div
                   key={d}
                   role="gridcell"
