@@ -98,7 +98,7 @@
       { id: 't-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · Closes Fri, May 14', st: 'overdue' },
       { id: 't-emerg', how: 'form', title: 'Emergency contact form', meta: 'Sent back Sun, Mar 14 · Was due Fri, Mar 12', st: 'sentback', go: 'task-form' },
       { id: 't-dues', how: 'auto', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', st: 'due' },
-      { id: 't-att', how: 'app', title: 'Submit attendance for Blood drive volunteers', meta: 'Added by HQ · Ticks off when you submit attendance', st: 'none', go: 'event:p1' },
+      { id: 't-att', how: 'app', title: 'Submit attendance for Food drive at Vons', meta: 'Added by HQ · Ticks off when you submit attendance', st: 'none', go: 'event:p4' },
       { id: 't-close', how: 'app', title: 'Close Blood drive volunteers', meta: 'Added by HQ · Ticks off when it’s closed', st: 'none', go: 'close:p1' },
       { id: 't-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2', st: 'none' },
       { id: 't-tr', how: 'form', title: 'Spring transcript', meta: 'Due Fri, May 14', st: 'none', go: 'task-form' },

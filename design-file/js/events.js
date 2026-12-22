@@ -749,8 +749,7 @@
           top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Submitted Mon, Mar 15', { box: U.btn('Edit event', { size: 'lg', full: true, act: 'ev:sugedit:waiting' }) });
         }
         break;
-      // Someone on the list who hasn't sent attendance does it here too: Home sends them for both tasks.
-      case 'to-close': top = bar = U.btn('Close event', o2({ v: 'primary', go: 'close:' + (past ? e.id : 'p1') })) + (e.mine ? U.btn('Submit attendance', d ? o2({ act: 'ev:ov:attend' }) : { size: sz, act: 'ev:ov:attend' }) : ''); break;
+      case 'to-close': top = bar = U.btn('Close event', o2({ v: 'primary', go: 'close:' + (past ? e.id : 'p1') })); break;
       // Closed: the bar holds the page's status; Reopen goes where Delete goes (Sticky action bar › Not for something destructive).
       case 'closed': bar = U.lbl('done', 'Closed') + '<span class="note">' + esc(closedLine(e)) + '</span>';
         top = '<div class="ev-closed">' + U.lbl('done', 'Closed') + '<div class="t-small muted">' + esc(closedLine(e)) + '</div></div>'; break;

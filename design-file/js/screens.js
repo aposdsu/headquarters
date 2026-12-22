@@ -709,7 +709,6 @@ window.SCR = (function () {
     var listBlock = '<div style="margin-top:24px">' + list + '</div>';
     var officerOwned = (my === 'to-close' || my === 'closed') && !RESULT;
     // Whoever closes it may have been there too: their own attendance is a second button, since Home sends them here for both.
-    var alsoSent = my === 'to-close' && e.mine;
     // Who closed it and when (events.js keeps the placeholder dates), and Reopen event… where Delete goes.
     var closedLine = my === 'closed' ? (window.EVENTS ? window.EVENTS.closedLine(e) : 'Closed by ' + U.name(org)) : '';
     var reopen = my === 'closed' && !RESULT ? U.btn('Reopen event…', { v: 'danger-outline', size: isD(ctx) ? 'md' : 'lg', act: 'reopen' }) : '';
@@ -725,7 +724,7 @@ window.SCR = (function () {
       case 'waiting': bar = myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' in line') + '<span class="grow"></span>' + U.btn('Leave waiting list', { size: sz, act: 'leave-wait' }); break;
       case 'held': bar = U.btn('Accept spot', { v: 'primary', size: sz, cls: 'grow', act: 'accept-spot' }) + U.btn('Decline', { size: sz, act: 'decline-spot' }); break;
       case 'loading': bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', loading: true, loadingText: 'Signing up…' }) + U.btn('Add a note', { size: sz, disabled: true }); break;
-      case 'to-close': bar = U.btn('Close event', { v: 'primary', size: sz, cls: 'grow', go: 'close:' + e.id }) + (alsoSent ? U.btn('Submit attendance', { size: sz, act: 'ev:ov:attend' }) : ''); break;
+      case 'to-close': bar = U.btn('Close event', { v: 'primary', size: sz, cls: 'grow', go: 'close:' + e.id }); break;
       // Closed: the bar holds the status; Reopen goes where Delete goes (Sticky action bar › Not for something destructive).
       case 'closed': if (RESULT) { bar = '<div class="ev-result">' + U.lbl(RESULT[0], RESULT[1]) + '<span class="t-small muted">' + esc(RESULT[2]) + '</span></div>'; break; }
         bar = U.lbl('done', 'Closed') + '<span class="note">' + esc(closedLine) + '</span>'; break;
@@ -772,7 +771,7 @@ window.SCR = (function () {
         fullnowait: myStatus('users', 'muted', 'This event is full', UNDER.fullnowait, { box: '' }),
         waiting: myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' on the waiting list', how, { box: U.btn('Leave waiting list', o2({ act: 'leave-wait' })) }),
         held: myStatus('clock', 'attention', 'A spot is held for you', 'Accept it by ' + e.heldUntil + ', or it goes to the next person on the waiting list.', { box: U.btn('Accept spot', o2({ v: 'primary', act: 'accept-spot' })) + U.btn('Decline', o2({ act: 'decline-spot' })) }),
-        'to-close': U.btn('Close event', o2({ v: 'primary', go: 'close:' + e.id })) + (alsoSent ? U.btn('Submit attendance', o2({ act: 'ev:ov:attend' })) : ''),
+        'to-close': U.btn('Close event', o2({ v: 'primary', go: 'close:' + e.id })),
         closed: RESULT ? '<div class="ev-closed">' + U.lbl(RESULT[0], RESULT[1]) + '<div class="t-small muted">' + esc(RESULT[2]) + '</div></div>' : '<div class="ev-closed">' + U.lbl('done', 'Closed') + '<div class="t-small muted">' + esc(closedLine) + '</div></div>',
         checkin: myStatus('circle-check', 'success', 'You’re signed up', null, { box: U.btn('Check in', o2({ v: 'primary', icon: 'qr-code', act: 'ci-sheet' })) }),
         checkedin: myStatus('circle-check', 'success', 'You’re checked in', e.ciAt || '9:02 AM', { box: '' }),
@@ -1349,7 +1348,14 @@ window.SCR = (function () {
   S.close = function (ctx, st) {
     st = st || {};
     var e = findEvent(st.id || 'p1') || (window.TD ? TD.typical('past').filter(function (x) { return x.id === (st.id || 'p1'); })[0] : null); // New chapter has no past events: the sample one
-    var rows = D.attendance.map(function (a, i) { var d = st.decisions ? st.decisions[i] : a.d; return { a: a, d: d, m: D.member(a.id) }; });
+    var rows = D.attendance.map(function (a, i) { var d = st.decisions ? st.decisions[i] : a.d; return { a: a, d: d, m: D.member(a.id), i: i }; });
+    // Whoever closes it records their own attendance here, so their row comes first, with "You" and the question.
+    rows = rows.filter(function (r) { return r.a.id === D.me; }).concat(rows.filter(function (r) { return r.a.id !== D.me; }));
+    var you = function (r) { return r.a.id === D.me ? ' ' + U.lbl('accent', 'You') : ''; };
+    // The row menu sits under its own "…", so it's right whatever rows come before it.
+    var more = function (r, o) { o.v = 'icon'; o.icon = 'ellipsis'; o.aria = 'More for ' + U.name(r.m); o.act = 'close-menu';
+      return st.overlay === 'menu' && r.a.id === (ctx.size === 'phone' ? 'gl' : 'mb') ? '<span style="position:relative;display:inline-block">' + U.btn('', o) + '<div class="popover menu open-in" style="position:absolute;top:calc(100% + 4px);right:0;text-align:left;font-weight:400" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="credit">' + I('pencil', 16) + 'Change credit…</a><a href="#" class="menu-item" role="menuitem" data-go="profile:mb">' + I('user', 16) + 'View profile</a></div></span>' : U.btn('', o); };
+    var what = function (r) { return esc(r.a.what) + (r.a.id === D.me && !r.d && /didn/.test(r.a.what) ? '. Were you there?' : ''); };
     // Extra credit (decided 2026-12-06): with st.extra, the event gives its chair and its drivers 1h on top, named under their names.
     var XC = st.extra ? { nw: 'Chair · +1h', mb: 'Drove · +1h', gl: 'Drove · +1h' } : {};
     var xc = function (r) { return XC[r.a.id] ? '<span class="xc-line">' + XC[r.a.id] + '</span>' : ''; };
@@ -1366,19 +1372,19 @@ window.SCR = (function () {
     var box;
     if (isD(ctx)) {
       box = U.box({ head: '<h2 class="t-section">Attendance</h2>' + U.counter(rows.length) + (wait ? '' : '<span class="t-small muted">' + undecided + ' to decide</span>'), aside: approveAll,
-        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>What happened</th><th>Credit</th><th>Decision</th><th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th></tr></thead><tbody>' + rows.map(function (r, i) {
-          return '<tr><td><span class="who">' + U.av(r.m, 24) + (XC[r.a.id] ? '<span class="xc-who"><span class="strong nw">' + esc(U.name(r.m)) + '</span>' + xc(r) + '</span>' : '<span class="strong nw">' + esc(U.name(r.m)) + '</span>') + '</span></td><td class="t-small muted">' + (r.a.photo ? '<span class="cl-what">' + photoB(r) + esc(r.a.what) + '</span>' : esc(r.a.what)) + '</td><td class="nw">' + (r.a.changed ? '<span style="color:var(--attention-fg)">' + esc(r.a.changed) + '</span>' : esc(e.credit.join(', '))) + '</td><td>' + dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px' }) + '</td><td>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(r.m), size: 'md', act: 'close-menu' }) + '</td></tr>';
+        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>What happened</th><th>Credit</th><th>Decision</th><th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th></tr></thead><tbody>' + rows.map(function (r) { var i = r.i;
+          return '<tr><td><span class="who">' + U.av(r.m, 24) + (XC[r.a.id] ? '<span class="xc-who"><span class="strong nw">' + esc(U.name(r.m)) + '</span>' + xc(r) + '</span>' : '<span class="strong nw">' + esc(U.name(r.m)) + you(r) + '</span>') + '</span></td><td class="t-small muted">' + (r.a.photo ? '<span class="cl-what">' + photoB(r) + esc(r.a.what) + '</span>' : what(r)) + '</td><td class="nw">' + (r.a.changed ? '<span style="color:var(--attention-fg)">' + esc(r.a.changed) + '</span>' : esc(e.credit.join(', '))) + '</td><td>' + dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px' }) + '</td><td>' + more(r, { size: 'md' }) + '</td></tr>';
         }).join('') + '</tbody></table></div>' });
     } else if (ctx.size === 'tablet') {
       // Tablet: one row per person, the 300px decision control (40px) on the right, then "…"; Approve everyone in the box header.
       box = U.box({ head: '<h2 class="t-section">Attendance</h2>' + U.counter(rows.length) + (wait ? '' : '<span class="t-small muted">' + undecided + ' to decide</span>'), aside: approveAll.replace(' full', ''),
-        body: rows.map(function (r, i) {
-          return '<div class="row cl-trow">' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + '</div>' + xc(r) + '<div class="row-meta">' + esc(r.a.what) + '</div>' + (r.a.changed ? '<div class="t-small" style="color:var(--attention-fg)">Credit changed: ' + esc(r.a.changed) + '</div>' : '') + '</div>' + photoB(r) +
-            dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px;flex:none' }) + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(r.m), act: 'close-menu', size: 'lg' }) + '</div>';
+        body: rows.map(function (r) { var i = r.i;
+          return '<div class="row cl-trow">' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + you(r) + '</div>' + xc(r) + '<div class="row-meta">' + what(r) + '</div>' + (r.a.changed ? '<div class="t-small" style="color:var(--attention-fg)">Credit changed: ' + esc(r.a.changed) + '</div>' : '') + '</div>' + photoB(r) +
+            dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px;flex:none' }) + more(r, { size: 'lg' }) + '</div>';
         }).join('') });
     } else {
-      box = U.box({ title: 'Attendance', counter: rows.length, aside: wait ? '' : undecided + ' to decide', body: (approveAll ? '<div class="row">' + approveAll + '</div>' : '') + rows.map(function (r, i) {
-        return '<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:flex-start">' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + '</div>' + xc(r) + '<div class="row-meta">' + esc(r.a.what) + '</div>' + (r.a.changed ? '<div class="t-small" style="color:var(--attention-fg)">Credit changed: ' + esc(r.a.changed) + '</div>' : '') + '</div>' + photoB(r) + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(r.m), act: 'close-menu' }) + '</div>' +
+      box = U.box({ title: 'Attendance', counter: rows.length, aside: wait ? '' : undecided + ' to decide', body: (approveAll ? '<div class="row">' + approveAll + '</div>' : '') + rows.map(function (r) { var i = r.i;
+        return '<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:flex-start">' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + you(r) + '</div>' + xc(r) + '<div class="row-meta">' + what(r) + '</div>' + (r.a.changed ? '<div class="t-small" style="color:var(--attention-fg)">Credit changed: ' + esc(r.a.changed) + '</div>' : '') + '</div>' + photoB(r) + more(r, {}) + '</div>' +
           '<div style="margin-top:8px">' + dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m) }) + '</div></div>';
       }).join('') });
     }
@@ -1392,9 +1398,7 @@ window.SCR = (function () {
     } else if (st.overlay === 'credit') {
       overlay = modal(ctx, { title: 'Change credit', body: '<p class="t-small muted" style="margin-bottom:16px">For Marcus Brown at ' + esc(e.title) + '.</p>' + U.field({ label: 'Service', inp: { value: '2', suffix: 'hours' } }) + U.field({ label: 'Fellowship', inp: { value: '1', suffix: 'events' } }),
         foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save credit', { v: 'primary', act: 'close-overlay' }) : U.btn('Save credit', { v: 'primary', size: 'lg', act: 'close-overlay' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
-    } else if (st.overlay === 'menu') {
-      overlay = '<div class="popover menu open-in" style="top:' + ({ desktop: 344, tablet: 433, phone: 425 })[ctx.size] + 'px;right:' + ({ desktop: 49, tablet: 41, phone: 33 })[ctx.size] + 'px" role="menu"><a href="#" class="menu-item" data-act="credit">' + I('pencil', 16) + 'Change credit…</a><a href="#" class="menu-item" data-go="profile:mb">' + I('user', 16) + 'View profile</a></div>';
-    }
+    } else if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>'; // the menu is in its row
     // Desktop: the table takes the page's width (its 300px decision control doesn't fit beside a right column); Close event sits right of the title.
     var headD = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1><div class="ph-sub"><b class="cl-ev">' + esc(e.title) + '</b> · ' + esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) + '</div></div><div class="ph-act">' + U.btn('Close event', { v: 'primary', size: 'lg', act: 'confirm-close' }) + '<span class="t-small muted">' + undecided + ' people have no decision yet.</span></div></div>';
     var body = isD(ctx) ? headD + box : head + box;

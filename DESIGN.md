@@ -1441,6 +1441,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - **The Attendance box:** the header "Attendance" with a counter, and "3 to decide" as its aside.
   - **First row:** a full-width default button with a check icon, "Approve everyone who checked in". It approves only people who checked in and have no decision yet: a Rejected or Excused that someone chose stays. With nobody left for it to approve, the button isn't there. On tablets it's a 40px default button in the box header, at its natural width; on desktop a small one there.
   - **One row per person (phone):** the avatar (32px), the name, and a small muted line saying what happened ("Checked in 9:02 AM", "Signed up, didn't check in", "Sent attendance: "Came at 10""). 8px below, the decision as a full-width segmented control: Approved, Rejected, Excused. A "…" icon button on the right opens "Change credit…" (a sheet with a number field per requirement) and "View profile". A changed amount adds a small line in `attention-fg`: "Credit changed: Service 2h".
+  - **Your own row comes first,** at every size, with an accent "You" label after the name: someone closing an event they went to records their own attendance here, and nowhere else asks them for it. While they didn't check in and have no decision, what happened ends with the question: "Signed up, didn't check in. Were you there?" It counts in "3 to decide" like anyone's. Someone who isn't on the list has no row.
   - **Tablet:** one row per person, about 64px tall: the avatar, the name and what happened on the left (wrapping, with the "Credit changed" line under them), then on the right the decision as a segmented control 300px wide and 40px tall, then the "…" icon button. The desktop table doesn't fit 624px, and a phone's full-width control would stretch to 576px. A desktop window that leaves the list less than 880px (1024px wide with the sidebar open) gets these rows too, at desktop sizes. The loading screen switches at the same 880px, so it always matches the list that follows. From 880px it's the table, where a word too long for its column breaks instead of widening the table, so the "…" button is never cut off.
   - **Desktop:** a table: Member, What happened, Credit, Decision (a 32px segmented control, 300px wide), and "…".
 - **Closing:** a green "Close event" in the sticky bar (phone and tablet) or, on desktop, at the right of the page header, with "3 people have no decision yet." in small `fg-muted` under it. The table takes the page's full width, because the 300px decision control doesn't fit beside a right column. It opens the confirmation pattern with the counts, "18 approved, 2 rejected, 1 excused", and how many have no decision yet.
@@ -1742,7 +1743,7 @@ Designed 2026-12-04. Members check in by scanning a QR code on the organiser's p
   | Check-in closed | `clock`, `fg-muted` | Check-in has closed | It closed at 3:30 PM. Ask the organiser to check you in. | default "Back to the event" |
 
   - "This code has expired" is only for a code that really is old. A member with no signal who reads it scans again and again and never learns why.
-  - **Distances** are in feet up to 1,000 feet, to the nearest 50 ("850 feet"), then in miles to one decimal ("1.5 miles"), as people in San Diego give them. HQ still stores meters.
+  - **Distances** are in feet up to 1,000 feet, to the nearest 50, then in miles to one decimal ("1.5 miles"), as people in San Diego give them. HQ still works in meters, and rounds to the nearest 100 first, so nobody can work out where the organiser is by trying again from another spot: the only distances in feet are 350, 650 and 1,000.
 - **Typing the code** (when the event offers it): a "Code" field, mono, 6 characters, `autocapitalize="characters"`, and a green "Check in". Wrong or old: under the field, "That code has expired. Type the one on the organiser's screen now."
 - **The typed-code page** (`/check-in`, the address the organiser's check-in screen gives with the typed code): for members on a call, or anyone who can't scan. It doesn't know the event until the code is typed. Nothing in the menu links to it.
   - **Layout:** the check-in page's (the sign-in page's layout: no app shell, the 340px centred column, the 48px logo mark and a 24/32 heading). A member who isn't signed in signs in first, then lands back here, as on `/check-in/{code}`.
@@ -3099,7 +3100,7 @@ The progress row (Components) already holds every state. For a percentage target
 - **Home's My tasks box:** open tasks only, at most 5, overdue first, with "See all" as the box's aside, linking to Requirements.
 
 **Tasks HQ adds**: ordinary task rows with the `zap` lead, in To do and then Done.
-- **Titles:** "Submit attendance for Beach cleanup at Mission Bay", "Close Blood drive volunteers".
+- **Titles:** "Submit attendance for Food drive at Vons", "Close Blood drive volunteers". Someone who can close an event gets only its Close task, never both.
 - **Metadata:** "Added by HQ · Ticks off when you submit attendance" (or "when it's closed").
 - **The Close task** (Kingsley, 2026-12-17) goes to the event's organiser and chairs, or to everyone who can close the event, as Chapter settings › Events says. Its line is the same either way, since it's done for everyone once someone closes the event: "Added by HQ · Ticks off when it's closed". While closing needs a second approval: "Added by HQ · Ticks off when it's closed. Someone else then approves it." There's no approve task: the Closing queue and the notification reach the approvers.
 - **The row opens the thing itself**, not a task page: the event page with attendance, or the Close event page. They can't be ticked by hand.
@@ -3341,7 +3342,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
 - **The primary action** (sticky bar on phone and tablet, the right column's full-width button on desktop), in this order:
   - before the event: the organiser's own sign-up, as any member's ("Sign up", "Signed up" and so on);
   - from when check-in opens until the event ends: "Open check-in" (see Check-in). After check-in closes, that page still lets organisers check someone in by hand;
-  - **once the event has ended and until it's closed: a green "Close event"**, opening the Close event page. This settles where Close event sits. It shows only to people who can close the event, never before the event ends. When the person closing it was on the list and hasn't checked in or sent attendance, a default "Submit attendance" sits beside it (under it on desktop): Home gives them that task too, and this is where it's done;
+  - **once the event has ended and until it's closed: a green "Close event"**, opening the Close event page. This settles where Close event sits. It shows only to people who can close the event, never before the event ends. People who can close the event record their own attendance there too, so they never get "Submit attendance" here or as a task;
   - after closing: no button. The bar holds the done "Closed" label with who closed it and when, and "Reopen event…" sits where Delete goes, as in Closing an event.
 - **Facts box additions:**
   - **Repeating:** a row with the `repeat` icon, "Repeats every Thursday", with "Until Thu, May 6 · 8 events" under it. Members see it too.
@@ -3405,7 +3406,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
     - the organiser and chairs see every note;
     - members signed up also see the notes marked "Everyone on the list". Members who aren't signed up see no notes.
 - **Submitting attendance**:
-  - **When:** from the moment the event ends until it's closed, for members on the list who didn't check in. The primary action is a green "Submit attendance" (sticky bar, or the right column's full-width button).
+  - **When:** from the moment the event ends until it's closed, for members on the list who didn't check in and can't close the event (those who can use their own row on the Close event page). The primary action is a green "Submit attendance" (sticky bar, or the right column's full-width button).
   - **The sheet** (phone) or 480px dialog, "Submit attendance":
     - "Whoever closes the event reads this and decides. You get your credit once they approve it." in small `fg-muted`.
     - A segmented control, "Summary" and "Times".
