@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { test, expect as baseExpect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -7,6 +7,7 @@ import {
   eventAttendanceDecisions,
   events,
   eventSignUps,
+  hiddenChapterCalendars,
   members,
   requirements,
 } from "../../server/db/schema.ts";
@@ -1402,22 +1403,146 @@ test("Confirm on a phone-width screen a place written as one long word wraps ins
   }
 });
 
-test("Confirm at tablet width the toolbar shows a long month's name in full", async ({
+/**
+ * A member with a Show chosen and a calendar hidden, so the toolbar's button
+ * reads "Filter 2", which leaves the period's title the least room.
+ */
+async function withTwoFilters(browser: Browser, lastName: string) {
+  const calendar = await makeCalendar();
+  const made = await asNewMember(browser, lastName);
+  await getDb()
+    .insert(hiddenChapterCalendars)
+    .values({ memberId: made.member.id, calendarId: calendar.id });
+  return made;
+}
+const filtered = (view: string, date: string) =>
+  `/events?view=${view}&date=${date}&show=signed-up`;
+
+/** How far the title runs past its box; nothing when it's shown in full. */
+const cutOff = (page: Page) =>
+  period(page).evaluate((el) => el.scrollWidth - el.clientWidth);
+
+/** Where the toolbar's controls sit, and the calendar's right edge. */
+async function toolbar(page: Page) {
+  const calendar = main(page);
+  const box = async (at: Locator) => (await at.boundingBox())!;
+  return {
+    edge: (await box(calendar)).x + (await box(calendar)).width,
+    today: await box(calendar.getByRole("button", { name: "Today" })),
+    previous: await box(calendar.getByRole("button", { name: "Previous" })),
+    next: await box(calendar.getByRole("button", { name: "Next" })),
+    title: await box(period(page)),
+    views: await box(calendar.getByRole("radiogroup", { name: "View" })),
+    filter: await box(page.getByRole("button", { name: "Filter 2" })),
+  };
+}
+
+test("Confirm at tablet width the toolbar fits one row with the month or the week's dates in full, the week's year left to screen readers", async ({
   browser,
 }, testInfo) => {
-  const { context, page } = await asNewMember(browser, "LongMonth");
+  const { context, page } = await withTwoFilters(browser, "LongMonth");
+  const titles = [
+    { view: "month", date: "2026-09-01", title: "September 2026" },
+    { view: "list", date: "2026-09-01", title: "September 2026" },
+    { view: "week", date: "2026-09-13", title: "Sep 13 – 19, 2026" },
+    { view: "week", date: "2026-09-27", title: "Sep 27 – Oct 3, 2026" },
+  ];
+  // The width the year takes on screen.
+  const yearWidth = () =>
+    period(page).evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeValue?.includes("2026")) {
+          return node.parentElement!.getBoundingClientRect().width;
+        }
+      }
+      return null;
+    });
   try {
-    await page.setViewportSize({ width: 768, height: 1024 });
+    for (const { view, date, title } of titles) {
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await page.goto(filtered(view, date));
+      await expect(
+        page.getByRole("button", { name: "Filter 2" }),
+      ).toBeVisible();
+      // A screen reader hears the year even where it isn't drawn.
+      await expect(period(page)).toHaveText(title);
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(() => cutOff(page)).toBeLessThanOrEqual(0);
+      if (view === "week") {
+        await expect.poll(yearWidth).toBeLessThanOrEqual(1);
+      } else {
+        expect(await yearWidth()).toBeGreaterThan(1);
+      }
+      const row = await toolbar(page);
+      const middle = row.today.y + row.today.height / 2;
+      for (const item of [
+        row.previous,
+        row.next,
+        row.title,
+        row.views,
+        row.filter,
+      ]) {
+        expect(Math.abs(item.y + item.height / 2 - middle)).toBeLessThan(4);
+      }
+      expect(row.filter.x + row.filter.width).toBeLessThanOrEqual(row.edge + 1);
+      await shot(page, testInfo, `title-${view}-${date}`);
+
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect(period(page)).toHaveText(title);
+      await expect.poll(yearWidth).toBeGreaterThan(1);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm on a small desktop with the sidebar and sign-ups column showing, the toolbar keeps the month in full and nothing overlaps", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await withTwoFilters(browser, "SmallDesk");
+  try {
+    await page.setViewportSize({ width: 1024, height: 768 });
     for (const view of ["month", "list"]) {
-      await open(page, view, "2026-09-01");
+      await page.goto(filtered(view, "2026-09-01"));
+      await expect(
+        page.getByRole("button", { name: "Collapse sidebar" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      ).toBeVisible();
       await expect(period(page)).toHaveText("September 2026");
       await page.evaluate(() => document.fonts.ready);
-      await expect
-        .poll(() =>
-          period(page).evaluate((el) => el.scrollWidth - el.clientWidth),
-        )
-        .toBeLessThanOrEqual(0);
-      await shot(page, testInfo, `long-month-${view}`);
+      await expect.poll(() => cutOff(page)).toBeLessThanOrEqual(0);
+
+      const { edge, ...items } = await toolbar(page);
+      const boxes = Object.entries(items);
+      for (const [name, a] of boxes) {
+        expect(a.x + a.width, `${name} stays inside`).toBeLessThanOrEqual(
+          edge + 1,
+        );
+        for (const [other, b] of boxes) {
+          if (name >= other) continue;
+          const overlap =
+            a.x < b.x + b.width - 1 &&
+            b.x < a.x + a.width - 1 &&
+            a.y < b.y + b.height - 1 &&
+            b.y < a.y + a.height - 1;
+          expect(overlap, `${name} overlaps ${other}`).toBe(false);
+        }
+      }
+      // Too wide for one row, the view switch and Filter drop together.
+      const { today, views, filter } = items;
+      if (views.y >= today.y + today.height) {
+        expect(views.y - (today.y + today.height)).toBeCloseTo(8, 0);
+        expect(Math.abs(views.x - today.x)).toBeLessThan(2);
+        expect(
+          Math.abs(filter.y + filter.height / 2 - (views.y + views.height / 2)),
+        ).toBeLessThan(4);
+      } else {
+        expect(filter.y).toBeLessThan(today.y + today.height);
+      }
+      await shot(page, testInfo, `small-desktop-${view}`);
     }
   } finally {
     await closeContext(context);
