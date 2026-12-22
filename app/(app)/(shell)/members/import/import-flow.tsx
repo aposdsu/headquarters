@@ -61,6 +61,8 @@ type Result =
   | "not-imported"
   | "existing";
 type Previewed = {
+  /** One id for this import, so a double submit or a retry imports once. */
+  importId: string;
   /** Each row's result, and what of an APOonline row HQ can't keep. */
   rows: { result: Result; warnings: string[] }[];
   ready: number;
@@ -69,6 +71,11 @@ type Previewed = {
   existing: number;
   wontImport: number;
   invitationsFrom: HeldUntil;
+};
+type Done = {
+  imported: number;
+  updated: number;
+  invitationsOn: string | null;
 };
 type Tab = "all" | "ready" | "wont";
 
@@ -132,7 +139,6 @@ export function ImportFlow({
   canChangeZone: boolean;
 }) {
   const router = useRouter();
-  const [step, go] = useSteps("/members/import");
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<(Sheet & { ids: string[] }) | null>(null);
@@ -148,11 +154,10 @@ export function ImportFlow({
   useInvitationsFrom(checked?.invitationsFrom != null, (invitationsFrom) =>
     setChecked((c) => c && { ...c, invitationsFrom }),
   );
-  const [imported, setImported] = useState(0);
-  const [updated, setUpdated] = useState(0);
-  const [invitationsOn, setInvitationsOn] = useState<string | null>(null);
-  // One id for this import, so a double submit or a retry imports once.
-  const [importId] = useState(() => crypto.randomUUID());
+  const [done, setDone] = useState<Done | null>(null);
+  const [step, go] = useSteps("/members/import", (n) =>
+    n === 4 ? !!done : !!sheet && (n === 2 || (n === 3 && !!checked)),
+  );
 
   async function choose(chosen: File) {
     setFileError(undefined);
@@ -175,6 +180,7 @@ export function ImportFlow({
     setMapping(guessMapping(read.sheet, exported));
     setKinds({});
     setChecked(null);
+    setDone(null);
   }
 
   function remove() {
@@ -218,6 +224,7 @@ export function ImportFlow({
       // A plain file has no members already in HQ and nothing to warn of.
       const { rows, ...counts } = result.data;
       setChecked({
+        importId: crypto.randomUUID(),
         existing: 0,
         ...counts,
         rows: rows.map((r) => ({ warnings: [], ...r })),
@@ -259,7 +266,7 @@ export function ImportFlow({
       }));
       const result = await within15s(
         runImport({
-          id: importId,
+          id: checked.importId,
           rows,
           ...(isExport ? kindsInput() : { accountTypeId }),
         }),
@@ -267,11 +274,14 @@ export function ImportFlow({
       if (!result.ok) throw new Error(result.error);
       // Nothing new: an earlier try that timed out had already imported
       // everyone who could be.
-      const { imported: made, updated, invitationsOn } = result.data;
-      setImported(made === 0 ? checked.ready : made);
-      setUpdated(updated ?? 0);
-      setInvitationsOn(invitationsOn);
+      const { imported, updated, invitationsOn } = result.data;
+      setDone({
+        imported: imported === 0 ? checked.ready : imported,
+        updated: updated ?? 0,
+        invitationsOn,
+      });
       // Nothing of the file stays once it's imported.
+      setFile(null);
       setSheet(null);
       go(4);
     } catch {
@@ -648,17 +658,17 @@ export function ImportFlow({
           </div>
         )}
 
-        {step === 4 && (
+        {step === 4 && done && (
           <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
             <Users aria-hidden className="size-6 text-fg-muted" />
             <p className={TYPE.sectionTitle}>
-              {imported === 0 && updated > 0
-                ? `${people(updated)} updated`
-                : `${people(imported)} imported`}
+              {done.imported === 0 && done.updated > 0
+                ? `${people(done.updated)} updated`
+                : `${people(done.imported)} imported`}
             </p>
             <p className="text-fg-muted">
               {invitationsWentOut(
-                invitationsOn ? (checked?.invitationsFrom ?? null) : null,
+                done.invitationsOn ? (checked?.invitationsFrom ?? null) : null,
               )}
             </p>
             <Link
