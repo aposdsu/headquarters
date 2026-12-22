@@ -628,25 +628,23 @@ test("Confirm ticking Drove or changing credit for someone another officer has s
     await expect(sheet).toBeHidden();
   };
 
-  // Another officer rejects two people after this page loaded.
-  const saved = await saveDecisions(
-    db,
-    { memberId: second.id },
-    {
-      eventId: ev.id,
-      decisions: [
-        { memberId: ev.approve.id, decision: "rejected", drove: true },
-        { memberId: ev.excuse.id, decision: "rejected", drove: false },
-      ],
-    },
-  );
-  expect(saved.ok, JSON.stringify(saved)).toBe(true);
+  /** Another officer rejects them; the open page doesn't know yet. */
+  const reject = async (who: { id: string }, droveThem: boolean) => {
+    const saved = await saveDecisions(
+      db,
+      { memberId: second.id },
+      {
+        eventId: ev.id,
+        decisions: [
+          { memberId: who.id, decision: "rejected", drove: droveThem },
+        ],
+      },
+    );
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+  };
 
   const toasts = page.getByRole("region", { name: /^Notifications/ });
-  await click(drove(ev.approve));
-  await expect(choice(ev.approve, "Rejected")).toBeChecked();
-  // A refused tick says nothing more: the row shows the decision.
-  await expect(toasts.getByRole("listitem")).toHaveCount(0);
+  await reject(ev.excuse, false);
   await changeCredit(ev.excuse);
   await expect(
     toasts.getByText(
@@ -655,6 +653,15 @@ test("Confirm ticking Drove or changing credit for someone another officer has s
   ).toBeVisible();
   await expect(toasts.getByText("Credit changed.")).toHaveCount(0);
   await expect(choice(ev.excuse, "Rejected")).toBeChecked();
+
+  // Loaded afresh, so no earlier message is left, then out of date again.
+  await page.reload();
+  await listLoaded(page);
+  await reject(ev.approve, true);
+  await click(drove(ev.approve));
+  await expect(choice(ev.approve, "Rejected")).toBeChecked();
+  // A refused tick says nothing more: the row shows the decision.
+  await expect(toasts.getByRole("listitem")).toHaveCount(0);
   expect(await savedDecisions(ev.id)).toEqual({
     [ev.approve.id]: "rejected",
     [ev.excuse.id]: "rejected",
@@ -778,7 +785,7 @@ test("Confirm ticking Drove or changing credit on a row shown Approved leaves an
     amount: 60,
   });
   await db.insert(eventCars).values(
-    [ev.approve, ev.reject].map((p) => ({
+    [ev.approve, ev.reject, credited].map((p) => ({
       eventId: ev.id,
       driverId: p.id,
       seats: 3,
@@ -798,7 +805,7 @@ test("Confirm ticking Drove or changing credit on a row shown Approved leaves an
         decisions: people.map((p) => ({
           memberId: p.id,
           decision,
-          drove: p.id === ev.approve.id || p.id === ev.reject.id,
+          drove: p.id !== ev.excuse.id,
         })),
       },
     );
@@ -844,10 +851,6 @@ test("Confirm ticking Drove or changing credit on a row shown Approved leaves an
   await decide(second, "rejected", [ev.approve]);
   await decide(second, "excused", [ev.excuse]);
   const toasts = page.getByRole("region", { name: /^Notifications/ });
-  await click(drove(ev.approve));
-  await expect(choice(ev.approve, "Rejected")).toBeChecked();
-  // A refused tick says nothing more: the row shows the decision.
-  await expect(toasts.getByRole("listitem")).toHaveCount(0);
   await changeCredit(ev.excuse);
   await expect(
     toasts.getByText(
@@ -856,25 +859,41 @@ test("Confirm ticking Drove or changing credit on a row shown Approved leaves an
   ).toBeVisible();
   await expect(toasts.getByText("Credit changed.")).toHaveCount(0);
   await expect(choice(ev.excuse, "Excused")).toBeChecked();
+  // The refused change also brings the other officer's Rejected onto the page.
+  await expect(choice(ev.approve, "Rejected")).toBeChecked();
+
+  // Loaded afresh, so no earlier message is left, then out of date again.
+  await page.reload();
+  await listLoaded(page);
+  await expect(choice(ev.reject, "Approved")).toBeChecked();
+  await decide(second, "rejected", [ev.reject]);
+  await click(drove(ev.reject));
+  await expect(choice(ev.reject, "Rejected")).toBeChecked();
+  // A refused tick says nothing more: the row shows the decision.
+  await expect(toasts.getByRole("listitem")).toHaveCount(0);
   expect((await savedFor(ev.approve)).decision).toBe("rejected");
   expect((await savedFor(ev.excuse)).decision).toBe("excused");
+  expect(await savedFor(ev.reject)).toMatchObject({
+    decision: "rejected",
+    drove: true,
+  });
   await shot(page, testInfo, "approved-rows-since-rejected");
 
-  // Nobody has changed these two, so the tick and the credit are saved.
-  await click(drove(ev.reject));
-  await expect.poll(async () => (await savedFor(ev.reject)).drove).toBe(false);
+  // Nobody has changed this one, so the tick and the credit are saved.
+  await click(drove(credited));
+  await expect.poll(async () => (await savedFor(credited)).drove).toBe(false);
   await changeCredit(credited);
   await expect
     .poll(async () => Object.values((await savedFor(credited)).amounts ?? {}))
     .toContain(120);
-  expect((await savedFor(ev.reject)).decision).toBe("approved");
   expect((await savedFor(credited)).decision).toBe("approved");
 
   // Choosing a decision replaces whatever is saved, seen on this page or not.
+  // Each choice differs from what the row shows before and after it catches up.
   await decide(second, "excused", [ev.approve, ev.reject]);
   await decide(second, "rejected", [credited]);
   await click(choice(ev.approve, "Approved"));
-  await click(choice(ev.reject, "Rejected"));
+  await click(choice(ev.reject, "Approved"));
   await click(choice(credited, "Excused"));
   await expect
     .poll(async () => [
@@ -882,7 +901,7 @@ test("Confirm ticking Drove or changing credit on a row shown Approved leaves an
       (await savedFor(ev.reject)).decision,
       (await savedFor(credited)).decision,
     ])
-    .toEqual(["approved", "rejected", "excused"]);
+    .toEqual(["approved", "approved", "excused"]);
 });
 
 /**
