@@ -19,8 +19,8 @@ export const HOME_EVENTS_SHOWN = 5;
 export type HomeEvent = UpcomingEvent & {
   /** What attending gives, such as "Service 3h"; null when it gives nothing. */
   credit: string | null;
-  /** Where the member stands, on an event of their own. */
-  standing?: OwnEvent["standing"];
+  /** Where the member stands; null on an event they could sign up for. */
+  standing: OwnEvent["standing"] | null;
 };
 
 export type HomeEventList = { rows: HomeEvent[]; more: boolean };
@@ -43,10 +43,12 @@ export async function homeEvents(
     ...open.slice(0, HOME_EVENTS_SHOWN),
   ];
   const credits = await creditLabels(db, shown);
-  const list = (events: UpcomingEvent[]): HomeEventList => ({
-    rows: events
-      .slice(0, HOME_EVENTS_SHOWN)
-      .map((e) => ({ ...e, credit: credits.get(e.id) ?? null })),
+  const list = (events: (UpcomingEvent | OwnEvent)[]): HomeEventList => ({
+    rows: events.slice(0, HOME_EVENTS_SHOWN).map((e) => ({
+      ...e,
+      credit: credits.get(e.id) ?? null,
+      standing: "standing" in e ? e.standing : null,
+    })),
     more: events.length > HOME_EVENTS_SHOWN,
   });
   return { signedUp: list(signedUp), open: list(open) };
