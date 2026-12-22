@@ -63,6 +63,7 @@
   "app/(app)/(shell)/members": [
     "delete-account",
     "family-tree",
+    "flash",
     "graduation",
     "groups-and-positions",
     "invitations",
@@ -195,6 +196,7 @@
   "app/(app)/(shell)/settings/chapter/terms": ["terms"],
   "app/(app)/(shell)/settings/google-calendar": [
     "calendar-connection",
+    "flash",
     "free-time",
     "google-sign-in",
     "member-calendar-copies"
