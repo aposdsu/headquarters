@@ -1,8 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
-import { calendarEditors } from "../../server/db/schema.ts";
-import { signIn } from "../support/auth";
+import {
+  calendarEditors,
+  grants,
+  members,
+  rolePermissions,
+  roles,
+  sessions,
+} from "../../server/db/schema.ts";
+import { sessionCookies, signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { ADDING_SCOPE, SCOPES, connect, makeMember } from "./calendar-helpers";
 import {
@@ -13,7 +22,15 @@ import {
   seedRequirementCalendar,
 } from "./calendar-sharing-helpers";
 import { clickReady, openFilter } from "./events-calendar-helpers";
-import { SEEDED, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { THIS_TERM } from "./roster-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
 import { memberIdOf } from "./subscribed-calendar-helpers";
 
 // Sharing on screen: the Share sheet of a calendar and of an event. What
@@ -33,6 +50,11 @@ const calendarSheet = (page: Page, name: string) =>
 /** Events, Filter, then the calendar's share button. */
 async function openCalendarSheet(page: Page, name: string) {
   await page.goto("/events?view=list");
+  return openCalendarSheetHere(page, name);
+}
+
+/** The same from the Events page already open, without loading it again. */
+async function openCalendarSheetHere(page: Page, name: string) {
   const filter = await openFilter(page);
   await clickReady(
     filter.getByRole("button", { name: `Share ${name} calendar` }),
@@ -332,5 +354,115 @@ test("Confirm an event on a private calendar has no public link, even for an adm
     await shot(page, testInfo, "private-event");
   } finally {
     await removeCalendar(calendar.id);
+  }
+});
+
+const PASSWORD = "a-long-made-up-password-for-tests";
+
+/** A member who signs in with PASSWORD and has Share calendars this term. */
+async function makeSharerWithPassword() {
+  const db = getDb();
+  const tag = randomUUID().slice(0, 8);
+  const email = `sharer-${tag}@example.test`;
+  const { id: accountId } = await createAccount(db, {
+    email,
+    password: PASSWORD,
+    name: `Sasha ${tag}`,
+  });
+  const [member] = await db
+    .insert(members)
+    .values({ firstName: "Sasha", lastName: tag, email, accountId })
+    .returning({ id: members.id });
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Sharer ${tag}` })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "share-calendars" });
+  await db.insert(grants).values({
+    roleId: role!.id,
+    termId: THIS_TERM,
+    memberId: member!.id,
+  });
+  return { email, accountId, roleId: role!.id };
+}
+
+test("Confirm addresses on a calendar's share sheet are still there after the session ends and the member signs in again, and Share then shares with both", async ({
+  context,
+  page,
+}, testInfo) => {
+  // Sign-in attempts are limited per client address, so this one has its own.
+  await context.setExtraHTTPHeaders({
+    "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
+  });
+  const calendar = await seedCalendar();
+  const member = await makeSharerWithPassword();
+  const tag = randomUUID().slice(0, 8);
+  const [sam, ria] = [`sam-${tag}@example.com`, `ria-${tag}@example.com`];
+  try {
+    // The 5-minute cached session cookie is left out, so ending the session
+    // on the server takes effect at once.
+    const cookies = await sessionCookies(getDb(), member.email);
+    await context.addCookies(
+      cookies.filter((c) => !/session_data/.test(c.name)),
+    );
+    let sheet = await openCalendarSheet(page, calendar.name);
+    let field = sheet.getByRole("textbox");
+    await field.fill(sam);
+    await field.press("Enter");
+    await expect(sheet.getByText(sam)).toBeVisible();
+    await field.fill(ria);
+
+    await context.clearCookies({ name: /session_data/ });
+    await getDb().delete(sessions).where(eq(sessions.userId, member.accountId));
+    await clickReady(
+      sheet.getByRole("button", { name: "Share with 2 people" }),
+    );
+
+    const signedOut = page
+      .getByRole("dialog", { name: "You're signed out" })
+      .or(page.getByRole("alertdialog", { name: "You're signed out" }));
+    await expect(signedOut).toBeVisible();
+    await expect(
+      page.getByText("Google didn't share the calendar. Try again."),
+    ).toHaveCount(0);
+    expect(await queuedFor("calendar-share", sam)).toBe(0);
+    expect(await queuedFor("calendar-share", ria)).toBe(0);
+    await shot(page, testInfo, "share-signed-out");
+
+    await click(control(signedOut, "Sign in"));
+    const password = page.getByLabel("Password", { exact: true });
+    await expect(password).toBeVisible();
+    await page.getByLabel("Email").fill(member.email);
+    await password.fill(PASSWORD);
+    await click(page.getByRole("button", { name: "Sign in", exact: true }));
+    await expect(page).toHaveURL((url) => url.pathname === "/events");
+
+    // Opened from where signing in landed: loading the page again could drop
+    // what was kept.
+    sheet = await openCalendarSheetHere(page, calendar.name);
+    field = sheet.getByRole("textbox");
+    await expect(sheet.getByText(sam)).toBeVisible();
+    // The second address may come back on the list or still in the field.
+    await expect
+      .poll(
+        async () =>
+          (await sheet.getByText(ria).isVisible()) ||
+          (await field.inputValue()) === ria,
+        { message: `${ria} is still on the sheet` },
+      )
+      .toBe(true);
+    const share = sheet.getByRole("button", { name: "Share with 2 people" });
+    await expect(share).toBeEnabled();
+    await shot(page, testInfo, "share-addresses-restored");
+
+    await clickReady(share);
+    await expect(page.getByText("Shared with 2 people.")).toBeVisible();
+    expect(await queuedFor("calendar-share", sam)).toBe(1);
+    expect(await queuedFor("calendar-share", ria)).toBe(1);
+  } finally {
+    await removeCalendar(calendar.id);
+    await getDb().delete(roles).where(eq(roles.id, member.roleId));
   }
 });
