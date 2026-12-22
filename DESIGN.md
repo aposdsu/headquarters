@@ -2703,6 +2703,20 @@ Designed 2026-12-08 (Kingsley: "we still need to log each file in R2, because we
 - Don't delete files in Cloudflare's dashboard: HQ's records would point at nothing. Delete them here.
 - Don't offer to delete a profile photo in use or the logo from this page.
 
+### Error check (system admin)
+
+Designed 2026-12-22. A page that causes one error of each kind on purpose, to check that PostHog receives them all from the live site.
+
+- **Where it is:** `/system/error-check`, reached by its address only. Nothing in HQ links to it, and only the system admin can open it. The way back: "System".
+- **Header:** "Error check".
+- **The text under it:** "Each button causes one error on purpose, to check that PostHog receives it. Nothing in HQ changes. Errors reach PostHog only from the live site, within a few minutes."
+- **Without JavaScript,** the note for a page whose controls need it, above the buttons: "Causing an error needs JavaScript. Turn it on in your browser to check that errors reach PostHog."
+- **The buttons:** default buttons in a column, 16px apart, each as wide as its words: "Cause a browser error", "Cause a page error", "Cause a form action error", "Cause a route handler error", "Cause a background error". While one waits for the server it reads "Causing…" and the others are disabled.
+- **The result,** a flash between the text and the buttons, replaced by the next one:
+  - caused, info: "Error caused. In PostHog, look for “Error check: browser”." (the error's own name: "browser", "form action", "route handler" or "background failure");
+  - not caused, or no answer in 15 seconds, danger: "Couldn't cause the error. Check your connection and that you're still signed in, then try again."
+- **The page that fails** (from "Cause a page error"): title "Error check", then a danger flash, "This page failed on purpose. In PostHog, look for “Error check: page”.", with a default "Back to Error check".
+
 ### System admin: Admins and Settings
 
 Designed 2026-12-04: two more of the system admin login's pages (The shell › The system admin login; its third is Feature switches). Both are in the app shell with the system admin's four items; the account menu holds only "Sign out".
@@ -3949,6 +3963,11 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **What every blog has** (Kingsley, 2026-12-08: "the standard basic features of a general blog"). These add to the pages above.
 - **Search on the Blog** counts and shows only what the member may read: drafts, submitted, scheduled and unpublished posts are left out unless they're the member's own (or the member has Publish blog posts and they're waiting), so nothing hints they exist. Global Search leaves posts out unless "Blog posts" is turned on (Components › Search).
 - **Revision history:** every autosave is a version. "History" (an invisible button with `history`, after the save line on tablet and desktop; in the editor's "…" on phones) opens a dialog (sheet on phones), "Version history": one row per version, newest first, "Today, 9:12 AM · Alex Kim" in item title type with "Current" (accent label) on the newest, and a small default "Restore" on the others. Restore swaps the editor's fields for that version (the current one becomes a version too, so nothing is lost) and says "Restored the version from 9:12 AM." with Undo. Versions are kept for 90 days after the post is published.
+  - **Changed somewhere else:** when the post was saved from another device, or by a publisher, while it's open here, HQ never saves over that newer copy. The editor switches to it, and what the member wrote is kept as a version. An attention flash above the form, where the problems list goes, says "This post was changed somewhere else, so you're seeing the newer copy. What you wrote is in Version history." with a small default "Version history" button that opens the dialog.
+    - When it stopped something the member asked for, a second line says so: "It hasn't been published.", "It hasn't been submitted.", "It hasn't been scheduled." or "The older version hasn't been restored." On a post that's already published or scheduled: "Your changes haven't been published.", "Your changes haven't been submitted." or "The time hasn't been changed."
+    - In Version history the copy in the editor comes first, with "Current", and what the member wrote is the row under it.
+    - The page scrolls to the flash and focus moves to it, so nobody keeps typing into a copy they haven't read. It stays while they type and after they open Version history from it, so closing the dialog returns focus to its button. It goes when they close it with its x, restore a version (focus then goes to "Title") or leave the page.
+    - Reopening a post whose last save was refused as they left shows the same flash.
 - **Scheduled publishing:** the editor's green button is a split button like the announcement form's: "Publish" ("Submit for approval" without the permission) and a chevron with "Publish now" and "Schedule…". Schedule… asks for a date and a quarter-hours time (Components › Time picker › Quarter-hours only; "Posts at the time you pick."). The post shows in Your drafts with a default "Scheduled" label and "Publishes Fri, Mar 19, 9:00 AM", and the editor's save line says so. A non-publisher's scheduled post publishes then only if it's approved by that time; otherwise it waits and publishes when approved.
 - **Featured post:** publishers pin one post to the top of the feed ("Feature at the top" in the post's "…"; "Stop featuring" to undo; featuring another replaces it). It shows first on the Feed tab only with no search or filters and Newest order: an accent "Featured" label (with `pin`) first in its label line, and its cover on top at the card's full width at every size (16:9 on phones; 280px tall, cropped, on tablet and desktop). Toast: "Featured at the top of the Blog."
 - **Categories and tags:** besides one or two categories, a post has free tags: the "Tags" field in the editor (optional, after Categories), a text field where Enter or a comma turns the words into a chip (the Filter chip's shape, with its x), up to 8 tags of up to 24 characters each, lower case, suggesting tags already used as the member types. On the post page they're a line of default labels after the post ("#beach", "#mission-bay"), each a link that filters the Blog by it (a "Tag **beach**" chip).
@@ -4572,6 +4591,7 @@ Five kinds (the fourth, a suggested event, and the fifth, an event from a subscr
 | danger | `#FF818266` | `#F8514966` | circle-alert | Errors and failures |
 | success | `#4AC26B66` | `#2EA04366` | check | Rare. Prefer a toast |
 
+- **A flash with a button** (2026-12-22): the button sits right of the text, centred on it, 8px away, while the text keeps at least 160px. When it can't, the button drops under the text, 8px below it and level with the text's left edge, and the text takes the full width. So on a 390px phone "Try again" stays beside a message, and "Back to Error check" goes under it. The icon is always level with the first line.
 - **A flash that can be dismissed** has an x icon button on the right.
 - **Admin-wide warnings** (Google disconnected, empty positions) are banners now (see Banner), under the page header, until fixed.
 
