@@ -1047,20 +1047,26 @@ test("Confirm clicking a text field cut off at either edge of the members table 
   for (let i = 0; i < 2; i++) await makeMember({ lastName: `Edit${i}${mark}` });
   await signIn(context, roster.email);
   await openTable(page, mark);
-  // Columns past Email and Phone, so they can be scrolled under the names.
+  // Columns past Email and Phone, so both can be scrolled under the names.
   const panel = await openPanel(page, "Columns");
   for (const name of ["Pronouns", "Birthday"])
     await panel.getByRole("checkbox", { name, exact: true }).check();
   await closePanel(page);
   await click(page.getByRole("button", { name: "Edit table" }));
 
-  for (const [i, side] of (["right", "left"] as const).entries()) {
+  // At this width Phone can be cut off at the right edge and Email, which starts
+  // further left, at the names.
+  const cases = [
+    { side: "right", clicked: "Phone", next: "Pronouns" },
+    { side: "left", clicked: "Email", next: "Phone" },
+  ] as const;
+  for (const [i, { side, clicked, next }] of cases.entries()) {
     const fieldFor = (column: string) =>
       page.getByRole("textbox", {
         name: new RegExp(`^${column} for .*Edit${i}${mark}$`),
       });
-    const email = fieldFor("Email");
-    const at = await cutFieldAt(email, side);
+    const field = fieldFor(clicked);
+    const at = await cutFieldAt(field, side);
     expect(at.cut, `the field is cut off on the ${side}`).toBeGreaterThan(1);
     expect(at.showing, "enough shows to press").toBeGreaterThan(32);
 
@@ -1068,17 +1074,17 @@ test("Confirm clicking a text field cut off at either edge of the members table 
     await page.mouse.down();
     await page.mouse.move(at.x + 1, at.y);
     await page.mouse.up();
-    await expect(email).toBeFocused();
+    await expect(field).toBeFocused();
     await settle(page);
     expect(
-      await email.evaluate(
+      await field.evaluate(
         (el) => el.closest("table")!.parentElement!.scrollLeft,
       ),
       `a click on the ${side} leaves the table where it was`,
     ).toBe(at.scrollLeft);
 
     await page.keyboard.press("Tab");
-    await expect(fieldFor("Phone")).toBeFocused();
+    await expect(fieldFor(next)).toBeFocused();
     await settle(page);
     expect(await cutOff(page), `after a click on the ${side}`).toBeNull();
   }
