@@ -1600,6 +1600,10 @@ export const submitAttendance = defineAction({
         "This event was closed, so attendance can't be sent. Ask the organiser.",
       );
     }
+    // Held, so nothing they send outlasts their account being deleted.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
+    }
     if (!event.signedUpIds.includes(actor.memberId)) throw new Forbidden();
     if (now() < event.ends) {
       // Placeholder copy, not yet worded by the designer.

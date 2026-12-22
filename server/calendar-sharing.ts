@@ -1,9 +1,25 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  notExists,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { getCalendar, type CalendarAudience } from "./calendars.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import type { Database } from "./db/index.ts";
-import { calendars, googleEventCopies, outbox } from "./db/schema.ts";
+import {
+  calendarAudiences,
+  calendars,
+  googleConnections,
+  googleEventCopies,
+  outbox,
+} from "./db/schema.ts";
 import { canEditEvent, getEvent, type EventDetail } from "./events.ts";
 import { googleEventId } from "./google/calendar-sync.ts";
 import { googleRequest, type GoogleDeps } from "./google/client.ts";
@@ -93,6 +109,88 @@ export async function queueCalendarShare(
     kind,
     payload: { calendarId, email, number },
   });
+}
+
+/**
+ * Stops Google sharing the chapter's calendars with someone who has left, at
+ * any of their addresses: every calendar HQ shared with them, and every one
+ * only some people see, in case it was shared in Google itself. Google answers
+ * a stop for someone it wasn't shared with as already done.
+ */
+export async function stopSharingWith(
+  tx: Database,
+  addresses: string[],
+): Promise<void> {
+  // HQ's own calendar account isn't anybody's to take away.
+  const [own] = await tx
+    .select({ email: googleConnections.email })
+    .from(googleConnections)
+    .where(eq(googleConnections.account, "calendar"));
+  const theirs = addresses.filter((a) => a !== own?.email.toLowerCase());
+  if (!theirs.length) return;
+  const found = await tx
+    .select({ id: calendars.id })
+    .from(calendars)
+    .where(
+      and(
+        isNotNull(calendars.googleCalendarId),
+        isNull(calendars.subscribedGoogleId),
+      ),
+    )
+    .orderBy(calendars.id)
+    // Requests about a calendar are numbered one at a time.
+    .for("no key update");
+  const forSome = new Set(
+    (
+      await tx
+        .selectDistinct({ id: calendarAudiences.calendarId })
+        .from(calendarAudiences)
+    ).map((c) => c.id),
+  );
+  for (const { id } of found) {
+    const requests = await shareRequests(tx, id);
+    for (const email of theirs) {
+      const last = requests.findLast((r) => r.email === email);
+      if (last ? last.kind === CALENDAR_SHARE_KIND : forSome.has(id)) {
+        await queueCalendarShare(tx, CALENDAR_UNSHARE_KIND, id, email);
+      }
+    }
+  }
+}
+
+/**
+ * Deletes HQ's requests about people Google has stopped sharing a calendar
+ * with, so their addresses aren't kept. A request still waiting about the same
+ * person keeps the others, which stop it from undoing them.
+ */
+export async function forgetStoppedShares(db: Database): Promise<void> {
+  const about = [CALENDAR_SHARE_KIND, CALENDAR_UNSHARE_KIND];
+  const other = alias(outbox, "other");
+  const samePerson = and(
+    inArray(other.kind, about),
+    sql`${other.payload}->>'calendarId' = ${outbox.payload}->>'calendarId'`,
+    sql`${other.payload}->>'email' = ${outbox.payload}->>'email'`,
+  );
+  const others = db.select({ id: other.id }).from(other);
+  await db.delete(outbox).where(
+    and(
+      inArray(outbox.kind, about),
+      notExists(others.where(and(samePerson, isNull(other.doneAt)))),
+      // This one is a stop, or came before one.
+      exists(
+        db
+          .select({ id: other.id })
+          .from(other)
+          .where(
+            and(
+              samePerson,
+              eq(other.kind, CALENDAR_UNSHARE_KIND),
+              sql`(${other.payload}->>'number')::int >= (${outbox.payload}->>'number')::int`,
+            ),
+          ),
+      ),
+    ),
+  );
 }
 
 const AclPage = z.object({

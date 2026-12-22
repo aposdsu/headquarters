@@ -51,7 +51,7 @@ it("deletes who old emails went to, keeping the count of a group email's copies"
   expect(left[1]!.address).toBe("group-email:recent@example.test");
 });
 
-it("deletes the finished work that sent old emails, and nothing waiting or of another kind", async () => {
+it("deletes the work that sent old emails, gives up what never went, and leaves other kinds", async () => {
   const work = (key: string, kind: string, doneAt: Date | null) => ({
     key,
     kind,
@@ -67,6 +67,10 @@ it("deletes the finished work that sent old emails, and nothing waiting or of an
       work("group-old", "group-email", OLD),
       work("group-recent", "group-email", RECENT),
       work("waiting", "notification-email", null),
+      work("weekly", "weekly-events", null),
+      work("weekly-done", "weekly-events", OLD),
+      { ...work("new", "notification-email", null), createdAt: RECENT },
+      work("stop", "calendar-unshare", null),
       work("event", "google-event", OLD),
       work("share", "calendar-share", OLD),
     ]);
@@ -75,8 +79,30 @@ it("deletes the finished work that sent old emails, and nothing waiting or of an
   expect(left.map((o) => o.key).sort()).toEqual([
     "event",
     "group-recent",
+    "new",
     "recent",
     "share",
-    "waiting",
+    "stop",
+    "weekly-done",
   ]);
+});
+
+it("leaves the records alone while an old email is being sent", async () => {
+  await t.db.insert(emailSends).values({
+    jobKey: "sending",
+    address: "a@example.test",
+    kind: "k",
+    createdAt: OLD,
+    sentAt: OLD,
+  });
+  await t.db.insert(outbox).values({
+    key: "sending",
+    kind: "group-email",
+    payload: {},
+    createdAt: OLD,
+    claimedUntil: new Date("2028-03-01T14:05:00Z"),
+  });
+  await deleteOldEmailRecords(t.db);
+  expect(await t.db.$count(emailSends)).toBe(1);
+  expect(await t.db.$count(outbox)).toBe(1);
 });

@@ -27,6 +27,7 @@ import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { toCsv } from "../csv.ts";
 import { isOn } from "../features/check.ts";
 import { currentTerm } from "../requirements.ts";
+import { holdMembership } from "../members/lock.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -1067,6 +1068,10 @@ export const submitForm = defineAction({
   permission: "any-member",
   feature: "form-builder",
   run: async ({ tx, actor, input }) => {
+    // Held first, so nothing they send outlasts their account being deleted.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
+    }
     const task = await forAnswering(tx, input.taskId, actor.memberId);
     const owner = { taskId: task.id, memberId: actor.memberId };
     // Sends from two tabs take turns, so neither keeps a file the other deletes.
@@ -1218,6 +1223,9 @@ async function lockSubmission(
   tx: Database,
   { taskId, memberId }: z.output<typeof submissionInput>,
 ) {
+  // The member before their answers, as deleting an account locks them, so
+  // the two never wait on each other.
+  await holdMembership(tx, [memberId]);
   const [found] = await tx
     .select({
       taskId: tasks.id,

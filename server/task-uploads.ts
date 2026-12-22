@@ -53,7 +53,7 @@ export const UPLOAD_DELETED = {
 async function deleteWhere(
   tx: Database,
   where: SQL | undefined,
-  by: string,
+  by: string | null,
   reason: string,
 ): Promise<number> {
   const files = await tx
@@ -117,7 +117,7 @@ export async function deleteTaskUploads(
 export async function deleteUploadsBy(
   tx: Database,
   memberId: string,
-  by: string,
+  by: string | null,
 ): Promise<void> {
   await deleteWhere(
     tx,

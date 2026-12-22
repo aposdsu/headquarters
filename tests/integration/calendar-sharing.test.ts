@@ -6,7 +6,11 @@ import {
   shareCalendar,
   unshareCalendar,
 } from "@/server/actions/calendars.ts";
-import { calendarSharing } from "@/server/calendar-sharing.ts";
+import { removeMember } from "@/server/actions/members.ts";
+import {
+  calendarSharing,
+  forgetStoppedShares,
+} from "@/server/calendar-sharing.ts";
 import {
   admins,
   auditLog,
@@ -256,4 +260,68 @@ it("a private calendar's share screen is only for those who see it and can share
     ok: true,
     data: { public: true, people: null },
   });
+});
+
+it("removing a member stops every share with their address, and HQ then forgets the address", async () => {
+  const [sam] = await t.db
+    .insert(members)
+    .values({ firstName: "Sam", lastName: "Ortiz", email: "Sam@example.com" })
+    .returning();
+  // Shared through HQ, on a calendar everyone sees.
+  await share();
+  await share("friend@example.com");
+  await deliver();
+  // Shared in Google itself, on one only some people see.
+  const [board] = await t.db
+    .insert(calendars)
+    .values({
+      name: "Board",
+      color: "red",
+      googleCalendarId: "board@group.calendar.google.com",
+    })
+    .returning();
+  await t.db
+    .insert(calendarAudiences)
+    .values({ calendarId: board!.id, memberId: actor.memberId });
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "remove-members", state: "everyone" });
+  clearSwitchCache();
+
+  const removed = await removeMember(t.db, actor, { memberId: sam!.id });
+  expect(removed.ok, JSON.stringify(removed)).toBe(true);
+  const stops = async () =>
+    (await t.db.select().from(outbox))
+      .filter((o) => o.kind === "calendar-unshare")
+      .map((o) => o.payload as { calendarId: string; email: string });
+  expect(
+    (await stops()).map((p) => `${p.calendarId} ${p.email}`).sort(),
+  ).toEqual([`${board!.id} ${EMAIL}`, `${calendarId} ${EMAIL}`].sort());
+
+  // Not while Google still has to be asked.
+  await forgetStoppedShares(t.db);
+  expect(await stops()).toHaveLength(2);
+  await deliver();
+  expect([...shared]).toEqual(["friend@example.com"]);
+  await forgetStoppedShares(t.db);
+  const left = await t.db.select().from(outbox);
+  expect(left.map((o) => (o.payload as { email: string }).email)).toEqual([
+    "friend@example.com",
+  ]);
+});
+
+it("never takes away the calendars' own account, whoever has its address", async () => {
+  const [sam] = await t.db
+    .insert(members)
+    .values({ firstName: "Sam", lastName: "Ortiz", email: "calendar@hq.test" })
+    .returning();
+  await t.db
+    .insert(calendarAudiences)
+    .values({ calendarId, memberId: actor.memberId });
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "remove-members", state: "everyone" });
+  clearSwitchCache();
+  await removeMember(t.db, actor, { memberId: sam!.id });
+  expect(await t.db.$count(outbox)).toBe(0);
 });

@@ -39,7 +39,7 @@ erDiagram
 ### Actions
 
 - **calendars** (`calendars.ts`, feature `google-calendars`): `calendars.create`, `calendars.delete` · manage-calendars.
-- **sharing calendars** (`calendars.ts`, feature `calendar-sharing`): `calendars.share`, `calendars.unshare` · share-calendars.
+- **sharing calendars** (`calendars.ts`, feature `calendar-sharing`): `calendars.share`, `calendars.unshare` · share-calendars. Removing a member, or deleting their account, queues `calendar-unshare` for every calendar HQ shared with one of their addresses and every one only some people see. The daily sweep deletes both kinds of request about someone once Google has stopped.
 - **members' Google calendars** (`google-calendar.ts`): `google-calendar.show`, `google-calendar.disconnect` · any-member (feature `calendar-reading`); `google-calendar.set-adding`, `google-calendar.add-signed-up`, `google-calendar.add-event` · any-member (feature `calendar-adding`).
 - **HQ's Google accounts** (`google-connection.ts`): `google-connection.connect` · manage-hqs-google-connection.
 - Landing (#119, `calendar-view.ts`, feature `month-calendar`): `calendar.save-view`, `calendar.set-hidden` · any-member; `calendar.set-color` · in run (set-requirements for a requirement's calendar, manage-calendars otherwise).

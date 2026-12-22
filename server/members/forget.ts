@@ -14,6 +14,7 @@ import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   CALENDAR_SHARE_KIND,
   CALENDAR_UNSHARE_KIND,
+  stopSharingWith,
 } from "../calendar-sharing.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -59,11 +60,11 @@ import {
   taskSubmissions,
   verifications,
 } from "../db/schema.ts";
-import { pendingEmailOf } from "../email-change.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
 import { dropFromAlerts } from "../meter-alerts.ts";
 import { deleteUploadsBy } from "../task-uploads.ts";
-import { deletedApoonlineId } from "./apoonline-id.ts";
+import { addressesOf } from "./addresses.ts";
+import { deletedApoonlineId, isDeletedApoonlineId } from "./apoonline-id.ts";
 import { memberName, type NameParts } from "./name.ts";
 
 // What deleting an account takes out of the rest of HQ, inside the caller's
@@ -81,10 +82,12 @@ type Leaving = NameParts & {
 export async function forgetMember(
   tx: Database,
   member: Leaving,
-  by: string,
+  by: string | null,
 ): Promise<void> {
   // First, while what says which addresses are theirs is still there.
-  await forgetEmail(tx, member);
+  const addresses = await addressesOf(tx, member);
+  await stopSharingWith(tx, addresses);
+  await forgetEmail(tx, member, addresses);
   await forgetFormAnswers(tx, member.id, by);
   await forgetWords(tx, member.id);
   await forgetPicks(tx, member.id);
@@ -95,7 +98,11 @@ export async function forgetMember(
  * Answers to forms and the files sent with them. For approved ones the row
  * stays, empty, to say that it was approved and by whom; the rest go.
  */
-async function forgetFormAnswers(tx: Database, memberId: string, by: string) {
+async function forgetFormAnswers(
+  tx: Database,
+  memberId: string,
+  by: string | null,
+) {
   await deleteUploadsBy(tx, memberId, by);
   const theirs = eq(taskSubmissions.memberId, memberId);
   await tx
@@ -246,7 +253,9 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     .set({
       progressSort: null,
       importedPnmClass: null,
-      apoonlineId: member.apoonlineId && deletedApoonlineId(member.apoonlineId),
+      ...(member.apoonlineId && !isDeletedApoonlineId(member.apoonlineId)
+        ? { apoonlineId: deletedApoonlineId(member.apoonlineId) }
+        : {}),
     })
     .where(eq(members.id, member.id));
 }
@@ -255,8 +264,7 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
  * Their address in the records of email, and work queued to reach them, which
  * has nobody to go to now. What was sent still counts, under no address.
  */
-async function forgetEmail(tx: Database, member: Leaving) {
-  const addresses = await addressesOf(tx, member);
+async function forgetEmail(tx: Database, member: Leaving, addresses: string[]) {
   if (addresses.length) {
     const theirs = inArray(emailSends.address, addresses);
     await tx.delete(emailSends).where(and(theirs, isNull(emailSends.sentAt)));
@@ -321,7 +329,7 @@ async function forgetInOutbox(tx: Database, addresses: string[]) {
     sql`, `,
   )}]`;
   // Asking Google to share a calendar with them, or that it was done. Asking
-  // it to stop still goes out.
+  // it to stop still goes out, and the daily sweep deletes it once it has.
   await tx
     .delete(outbox)
     .where(
@@ -357,68 +365,4 @@ async function forgetInOutbox(tx: Database, addresses: string[]) {
     .where(
       sql`exists (select 1 from unnest(${list}) a where position(a in lower(${outbox.lastError})) > 0)`,
     );
-}
-
-/**
- * Every address HQ has known them by, in lower case: their own, their
- * account's, the Google calendar they connected, and the ones a change of
- * email was from or to. One somebody else uses now is that person's.
- */
-async function addressesOf(tx: Database, member: Leaving): Promise<string[]> {
-  const found = new Set<string>();
-  const add = (address: string | null | undefined) => {
-    if (address?.includes("@")) found.add(address.trim().toLowerCase());
-  };
-  const [own] = await tx
-    .select({ email: members.email })
-    .from(members)
-    .where(eq(members.id, member.id));
-  add(own?.email);
-  add(await pendingEmailOf(tx, member.id));
-  if (member.accountId) {
-    for (const { email } of await tx
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.id, member.accountId))) {
-      add(email);
-    }
-    for (const { id } of await tx
-      .select({ id: signInMethods.accountId })
-      .from(signInMethods)
-      .where(eq(signInMethods.userId, member.accountId))) {
-      add(id);
-    }
-  }
-  for (const { payload } of await tx
-    .select({ payload: outbox.payload })
-    .from(outbox)
-    .where(sql`${outbox.payload}->>'memberId' = ${member.id}`)) {
-    const { email, oldEmail, newEmail } = payload as Record<string, unknown>;
-    for (const a of [email, oldEmail, newEmail]) {
-      if (typeof a === "string") add(a);
-    }
-  }
-  if (!found.size) return [];
-  const list = [...found];
-  const others = [
-    ...(await tx
-      .select({ address: sql<string>`lower(${members.email})` })
-      .from(members)
-      .where(
-        and(
-          ne(members.id, member.id),
-          inArray(sql`lower(${members.email})`, list),
-        ),
-      )),
-    ...(await tx
-      .select({ address: sql<string>`lower(${accounts.email})` })
-      .from(accounts)
-      .where(
-        and(
-          member.accountId ? ne(accounts.id, member.accountId) : undefined,
-          inArray(sql`lower(${accounts.email})`, list),
-        ),
-      )),
-  ].map((o) => o.address);
-  return list.filter((a) => !others.includes(a));
 }

@@ -32,7 +32,11 @@ import {
   terms,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
-import { loadMemberNames, type MemberName } from "./members/name.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  type MemberName,
+} from "./members/name.ts";
 import type { WhoState } from "../lib/whos-done.ts";
 import { can, type Access } from "./permissions/check.ts";
 import {
@@ -725,7 +729,7 @@ async function readSubmissions(
   return rows
     .map((r) => ({
       memberId: r.memberId,
-      name: names.get(r.memberId)?.name ?? "",
+      name: r.deletedAt ? FORMER_MEMBER : (names.get(r.memberId)?.name ?? ""),
       state: r.state as OwnSubmission["state"],
       answers: r.answers as Answers,
       submittedAt: r.submittedAt,

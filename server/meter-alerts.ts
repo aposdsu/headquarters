@@ -66,17 +66,20 @@ export async function storeAlert(db: Database, meter: Meter, alert: Alert) {
 }
 
 /**
- * Takes a member off every alert that chose them. One that was for them alone
- * goes to the system admin, since an alert that's on always reaches someone.
+ * Takes a member off every alert that chose them. One left with nobody goes to
+ * the system admin, since an alert that's on always reaches someone.
  */
 export async function dropFromAlerts(tx: Database, memberId: string) {
   for (const [meter, alert] of Object.entries(await getAlertSettings(tx))) {
     if (!alert.memberIds.includes(memberId)) continue;
     const memberIds = alert.memberIds.filter((id) => id !== memberId);
+    const left = { ...alert, memberIds };
+    // An advisor ticked with no address saved, or a member with no email,
+    // gets nothing either.
+    const reaches = (await alertAddresses(tx, left)).length > 0;
     await storeAlert(tx, meter as Meter, {
-      ...alert,
-      memberIds,
-      me: alert.me || (!alert.advisor && memberIds.length === 0),
+      ...left,
+      me: alert.me || !reaches,
     });
   }
 }

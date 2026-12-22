@@ -2,12 +2,19 @@ import { and, eq, is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { approveSubmission, reopenSubmission } from "@/server/actions/tasks.ts";
+import { previewPeopleImport } from "@/server/actions/import-people.ts";
 import { deleteAccount } from "@/server/actions/members.ts";
+import { addTimelineNote } from "@/server/actions/timeline.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import * as schema from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import {
+  countDeleted,
+  finishDeletions,
+} from "@/server/members/finish-deletions.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { DELETE_OBJECT_KIND } from "@/server/storage/files.ts";
+import { suggesterNames } from "@/server/suggestions.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -907,11 +914,119 @@ describe("deleting an account", () => {
       name: "alert:jobs",
       value: JSON.stringify(alert({ memberIds: [jordan, sam] })),
     });
+    await add(s.chapterSettings, {
+      name: "alert:storage",
+      value: JSON.stringify(alert({ advisor: true })),
+    });
+    await t.db
+      .update(s.members)
+      .set({ email: "sam@example.test" })
+      .where(eq(s.members.id, sam));
     await remove();
     const { getAlertSettings } = await import("@/server/meter-alerts.ts");
     const settings = await getAlertSettings(t.db);
     expect(settings.emails).toMatchObject({ me: true, memberIds: [] });
     expect(settings.jobs).toMatchObject({ me: false, memberIds: [sam] });
+    // The advisor is ticked, but no address is saved for them.
+    expect(settings.storage).toMatchObject({ me: true, advisor: true });
+  });
+
+  it("clears an address that was changed outside HQ's own steps, found through an email to them alone", async () => {
+    const notice = await add(s.notifications, {
+      key: "n",
+      memberId: jordan,
+      category: "events",
+      kind: "event-reminder",
+      icon: "calendar",
+      parts: [{ text: "Tomorrow" }],
+    });
+    for (const jobKey of [
+      `notification-email:${notice.id}`,
+      "group-email:some",
+    ]) {
+      await add(s.emailSends, {
+        jobKey,
+        address: OLD_ADDRESS,
+        kind: "k",
+        sentAt: AT,
+      });
+    }
+    await remove();
+    const sends = await t.db.select().from(s.emailSends);
+    expect(sends.map((e) => e.address)).toEqual(
+      sends.map((e) => `deleted:${e.id}`),
+    );
+  });
+
+  it("refuses a note about them, and names them Former member as who suggested an event", async () => {
+    await add(s.featureSwitches, {
+      name: "member-timeline",
+      state: "everyone",
+    });
+    clearSwitchCache();
+    await remove();
+    const note = await addTimelineNote(
+      t.db,
+      { memberId: maya },
+      { memberId: jordan, date: "2027-02-01", note: "Late" },
+    );
+    expect(note).toMatchObject({ ok: false, error: "not-found" });
+    const suggester = await suggesterNames(t.db, [jordan, sam]);
+    expect([suggester(jordan), suggester(sam)]).toEqual([
+      "A former member",
+      "Sam Ortiz",
+    ]);
+  });
+
+  it("asks an officer to check an import's row with the name of a deleted account", async () => {
+    await add(s.featureSwitches, { name: "invitations", state: "everyone" });
+    clearSwitchCache();
+    await remove();
+    const preview = await previewPeopleImport(
+      t.db,
+      { memberId: maya },
+      { rows: [{ name: "Jordan Quillfeather", email: "" }] },
+    );
+    expect(preview).toMatchObject({
+      ok: true,
+      data: {
+        rows: [
+          {
+            toCheck: true,
+            nameInHq: true,
+            warnings: [
+              "Same name as someone whose account was deleted. Check they aren't the same person.",
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("finishes the clean-up for an account that was already deleted, and running it again changes nothing", async () => {
+    await fillEverything();
+    // Deleted, with only its own row emptied.
+    await t.db
+      .update(s.members)
+      .set({
+        deletedAt: AT,
+        removedAt: AT,
+        deletedByMemberId: maya,
+        email: null,
+        accountId: null,
+      })
+      .where(eq(s.members.id, jordan));
+    expect(await countDeleted(t.db)).toBe(1);
+    expect(await finishDeletions(t.db)).toBe(1);
+    const own = async () =>
+      (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!;
+    const { apoonlineId } = await own();
+    expect(apoonlineId).toMatch(/^deleted:[0-9a-f]{64}$/);
+    for (const table of [s.memberNotes, s.blogLikes, s.notifications]) {
+      expect(await t.db.$count(table, eq(table.memberId, jordan))).toBe(0);
+    }
+    expect(await finishDeletions(t.db)).toBe(1);
+    expect((await own()).apoonlineId).toBe(apoonlineId);
   });
 
   it("leaves alone an address someone else has, and an alert still to go to the chapter's advisor", async () => {

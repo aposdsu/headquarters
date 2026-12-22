@@ -30,7 +30,7 @@ import { queueRebuild } from "./rebuild.ts";
 export async function removePost(
   tx: Database,
   post: BlogPost,
-  by: string,
+  by: string | null,
 ): Promise<void> {
   await timePost(tx, post.id, null);
   await tx
@@ -75,7 +75,7 @@ export async function removePost(
 export async function forgetAuthor(
   tx: Database,
   memberId: string,
-  by: string,
+  by: string | null,
 ): Promise<void> {
   const theirs = eq(blogPosts.authorMemberId, memberId);
   const unpublished = await tx
