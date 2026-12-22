@@ -133,7 +133,7 @@ export function EditProfileForm({
       ? "preferredFirstName"
       : first?.key === "birthday"
         ? "birthdayMonth"
-        : first?.key === "pronouns"
+        : first?.key === "pronouns" && pronounChoice === OTHER
           ? "pronouns"
           : `field-${first?.id}`;
     const field = document.getElementById(id);
@@ -245,8 +245,12 @@ export function EditProfileForm({
               ? "Only officers can change this."
               : undefined)
         }
-        // Only pronouns the member types can be refused, so that box shows it.
-        error={f.key === "pronouns" ? undefined : errors[f.id]}
+        // Pronouns the member types have their own box, which shows it.
+        error={
+          f.key === "pronouns" && pronounChoice === OTHER
+            ? undefined
+            : errors[f.id]
+        }
       >
         {(props) => (
           <div className="flex flex-col gap-2 md:flex-row md:items-center">
@@ -330,7 +334,9 @@ export function EditProfileForm({
               value={pronounChoice}
               disabled={disabled}
               onChange={(e) => setPronounChoice(e.target.value)}
-              className={fieldClass()}
+              className={fieldClass(
+                pronounChoice === OTHER ? undefined : errors[pronounsField!.id],
+              )}
             >
               <option value="">Choose your pronouns</option>
               {PRONOUNS.map((p) => (
