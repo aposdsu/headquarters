@@ -5,7 +5,6 @@ import type { Database } from "../db/index.ts";
 import {
   accounts,
   groups,
-  memberAccountTypes,
   members,
   officerTableViews,
   positionHolders,
@@ -22,11 +21,14 @@ import {
   type ProfileViewer,
   type Visibility,
 } from "../profile-fields.ts";
-import { getGraduationOrder } from "../graduation.ts";
+import {
+  getGraduationOrder,
+  loadHolderIds,
+  loadOpenStatuses,
+} from "../graduation.ts";
 import { classStart } from "./pnm-class.ts";
-import { loadRoster, type Status } from "./roster.ts";
+import { loadRoster, type Roster } from "./roster.ts";
 import { listSavedFilters } from "./saved-filters.ts";
-import { termsFrom } from "../terms.ts";
 import {
   STARTING_COLUMNS,
   type Column,
@@ -342,37 +344,45 @@ export async function loadOfficerTable(
     filters: filtersOn ? saved : [],
     termName: roster.term?.name ?? null,
     graduation:
-      graduationOn && changesStatus
-        ? await loadGraduation(db, roster, order.graduatingTypeId)
+      graduationOn && changesStatus && roster.term
+        ? await loadGraduation(db, roster, {
+            termId: roster.term.id,
+            order: order.accountTypeIds,
+            positionsOn,
+            canSetOrder: can(access, "change-chapter-settings"),
+          })
         : null,
   };
 }
 
-/** The terms members can be graduated for, and what's recorded in them. */
+/** What the Graduate dialog shows for the current term and the later ones. */
 async function loadGraduation(
   db: Database,
-  roster: { term: { id: string } | null; statuses: Status[] },
-  targetId: string | null,
-): Promise<Graduation | null> {
-  const target = roster.statuses.find((s) => s.id === targetId);
-  if (!target || !roster.term) return null;
-  const open = await termsFrom(db, roster.term.id);
-  const rows = await db
-    .select()
-    .from(memberAccountTypes)
-    .where(
-      inArray(
-        memberAccountTypes.termId,
-        open.map((t) => t.id),
-      ),
-    );
-  const statuses: Graduation["statuses"] = {};
-  for (const r of rows) {
-    (statuses[r.termId] ??= {})[r.memberId] = r.accountTypeId;
+  roster: Roster,
+  options: {
+    termId: string;
+    order: string[];
+    positionsOn: boolean;
+    canSetOrder: boolean;
+  },
+): Promise<Graduation> {
+  const open = await loadOpenStatuses(db, options.termId);
+  const names = new Map(roster.members.map((m) => [m.id, m.firstName]));
+  const holders: Graduation["holders"] = {};
+  if (options.positionsOn) {
+    for (const { termId, memberId } of await loadHolderIds(
+      db,
+      open.terms.map((t) => t.id),
+    )) {
+      const name = names.get(memberId);
+      if (name) (holders[termId] ??= {})[memberId] = name;
+    }
   }
   return {
-    target: { id: target.id, name: target.name },
-    terms: open,
-    statuses,
+    ...open,
+    order: options.order,
+    types: roster.statuses,
+    holders,
+    canSetOrder: options.canSetOrder,
   };
 }

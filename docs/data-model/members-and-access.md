@@ -60,7 +60,7 @@ erDiagram
 
 **`terms`**: a named period with start and end dates. Owner: `server/actions/terms.ts`. Key: `name` (unique), `starts_on`, `ends_on` (inclusive), `is_current` (at most one). Terms never overlap (exclusion constraint `terms_no_overlap`, hand-written in `drizzle/0002_permissions.sql`), so at most one includes any day. Delete: hard delete, refused while anything per-term uses it (foreign keys without cascade).
 
-**`account_types`**: the chapter's account types (Potential New Member, Active, Associate, Alumni). Owner: `server/actions/account-types.ts`. Key: `name` (unique among live), `plural_name`, `sort_order`, `builds_on_id` (self), `graduation_place`, `graduates_to`. Delete: soft (`deleted_at`); deleting removes its grants and feature-switch audience rows.
+**`account_types`**: the chapter's account types (Potential New Member, Active, Associate, Alumni). Owner: `server/actions/account-types.ts`. Key: `name` (unique among live), `plural_name`, `sort_order`, `builds_on_id` (self), `graduation_place`, `graduates_to` (no longer used; to be dropped). Delete: soft (`deleted_at`); deleting removes its grants and feature-switch audience rows.
 
 **`member_account_types`**: a member's account type in a term. Primary key (`member_id`, `term_id`). This is the member's **Status** for that term. Delete: cascades with the member; replaced by `members.set-status` and graduation.
 
