@@ -1,9 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { Shell } from "@/app/(app)/_shell/load.ts";
 import { ShellProvider } from "@/app/(app)/_shell/nav.tsx";
 import { WithTotalsShapes } from "@/app/(app)/(shell)/money/loading-shape.tsx";
+import { lastSeen } from "@/app/(app)/(shell)/money/totals.tsx";
 
 let address = "/money";
 vi.mock("next/navigation", () => ({
@@ -13,17 +14,14 @@ vi.mock("next/navigation", () => ({
 // The totals' button saves through a server action, which nothing here calls.
 vi.mock("@/app/(app)/(shell)/money/actions.ts", () => ({}));
 
-type Choices = Shell["moneyTotals"];
-const SHOWN: Choices = { "who-owes": "shown", "dues-and-fees": "shown" };
+beforeEach(() => lastSeen.clear());
 
-function shapesAt(path: string, moneyTotals: Choices = SHOWN) {
+function shapesAt(path: string, seesDues = true) {
   address = path;
   return renderToStaticMarkup(
     createElement(
       ShellProvider,
-      { shell: { moneyTotals } as Shell } as Parameters<
-        typeof ShellProvider
-      >[0],
+      { shell: { seesDues } as Shell } as Parameters<typeof ShellProvider>[0],
       createElement(WithTotalsShapes, null, "the table"),
     ),
   );
@@ -50,11 +48,11 @@ it.each([
 });
 
 it("holds no place for totals for someone whose Money has only the ledger and budgets", () => {
-  expect(shapesAt("/money", undefined)).toBe("the table");
+  expect(shapesAt("/money", false)).toBe("the table");
 });
 
 it("gives the table the whole width for someone who hid that tab's totals", () => {
-  const choices: Choices = { "who-owes": "hidden", "dues-and-fees": "shown" };
-  expect(shapesAt("/money", choices)).not.toContain(BESIDE);
-  expect(shapesAt("/money?tab=dues-and-fees", choices)).toContain(BESIDE);
+  lastSeen.set("who-owes", "hidden");
+  expect(shapesAt("/money")).not.toContain(BESIDE);
+  expect(shapesAt("/money?tab=dues-and-fees")).toContain(BESIDE);
 });

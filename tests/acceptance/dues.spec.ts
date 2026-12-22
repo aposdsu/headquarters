@@ -2368,6 +2368,25 @@ test("Confirm clicking anywhere on a member's row in Who owes what opens their a
     await expect(page).toHaveURL(new RegExp(`/money/members/${able.id}$`));
   }
 
+  // A middle click on an amount opens the account in a new tab, and the list
+  // stays where it was. A phone has no middle button.
+  if (!isPhone(page)) {
+    await open();
+    const amount = row.getByRole("cell").nth(1);
+    await amount.scrollIntoViewIfNeeded();
+    const at = (await amount.boundingBox())!;
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      page.mouse.click(at.x + at.width / 2, at.y + at.height / 2, {
+        button: "middle",
+      }),
+    ]);
+    await expect(tab).toHaveURL(new RegExp(`/money/members/${able.id}$`));
+    await expect(page).toHaveURL(/\/money$/);
+    await expect(searchBox(page)).toHaveValue(t);
+    await tab.close();
+  }
+
   // Largest balance first to start with.
   await open();
   const links = table.getByRole("link");

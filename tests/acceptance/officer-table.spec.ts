@@ -627,11 +627,15 @@ test("Confirm when the only changed row can't be saved, the table says so and ke
   await field.fill("not-an-email");
   await click(saveButton(page));
 
-  // Nothing else was saved, so it doesn't say that everything else was.
-  await expect(
-    page.getByText("1 row wasn't saved. Your other changes are still here."),
-  ).toBeVisible();
-  await expect(page.getByText(/Everything else was/)).toHaveCount(0);
+  // One sentence in place of both: there was nothing else to save.
+  await expect(page.getByText("Nothing was saved.")).toBeVisible();
+  for (const other of [
+    /1 row wasn't saved/,
+    /Everything else was/,
+    /Your other changes are still here/,
+  ]) {
+    await expect(page.getByText(other)).toHaveCount(0);
+  }
   await expect(
     page.getByText(/enter an email address, like name@example\.com/i).first(),
   ).toBeVisible();
