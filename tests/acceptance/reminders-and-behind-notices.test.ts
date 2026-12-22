@@ -1596,6 +1596,54 @@ describe("Telling members they are behind", { timeout: 120_000 }, () => {
     expect(emailsOf(told)).toHaveLength(2);
   });
 
+  it("Confirm the weekly summary and the \"You're behind\" email both open the member's own Requirements page", async () => {
+    const w = await world();
+    const { ana, ben } = await w.behindCast();
+
+    // 14 days before the term ends, so both kinds of notice go.
+    await w.sweepDay("2027-04-30");
+    for (const kind of ["behind-week", "behind-email"] as const) {
+      const made = await w.behindNotices(kind);
+      expect(made.map((x) => x.memberId).sort(), kind).toEqual(
+        [ana.id, ben.id].sort(),
+      );
+      expect(
+        made.map((x) => x.href),
+        kind,
+      ).toEqual(["/tasks", "/tasks"]);
+    }
+  });
+
+  it("Confirm a member whose hours waiting to be counted bring them to what's needed by now gets neither notice", async () => {
+    const w = await world();
+    const service = await w.requirement("Service", "hours", 20 * H);
+    // About 17h 30m is needed 14 days before the end. Both have 16h counted.
+    const ana = await w.member({ type: w.actives });
+    const ben = await w.member({ type: w.actives });
+    await w.credit(service, ana, 16 * H);
+    await w.credit(service, ben, 16 * H);
+    // Ana signed up for a 2h event that has since ended and isn't closed.
+    const eventId = await w.makeEvent({
+      attendCredit: [{ requirementId: service.id, credit: "2h" }],
+    });
+    await w.signUp(eventId, ana);
+
+    await w.sweepDay("2027-04-30");
+    expect((await w.noticesOf("falling-behind")).map(keyOf).sort()).toEqual(
+      [w.behindEmail(ben), w.behindWeek(ben, "2027-04-25")].sort(),
+    );
+    expect(w.sent().map((m) => m.to)).not.toContain(ana.email);
+    // Her own row still goes by what's counted.
+    const { memberProgress } = await load("@root/server/progress.ts");
+    const rows = await memberProgress(w.db, {
+      memberId: ana.id,
+      termId: w.term.id,
+    });
+    expect(rows.find((r: Rec) => r.requirementId === service.id)).toMatchObject(
+      { term: 16 * H, waiting: 2 * H, status: "behind" },
+    );
+  });
+
   it("Confirm the chapter's number of days is saved, applies from then on, and the email goes that many days before the term ends", async () => {
     const w = await world();
     const { ana, ben } = await w.behindCast();

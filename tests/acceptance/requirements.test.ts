@@ -387,6 +387,29 @@ describe("Editing and deleting", () => {
     ]);
   });
 
+  it("Confirm blocking credit added by hand keeps the cap, even though the form sends none while the box is ticked", async () => {
+    const w = await world();
+    const made = await w.create({ name: "Service", kind: "hours", cap: "5h" });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const save = async (blockHandCredit: boolean, cap: string | null) => {
+      const r = await w.actions.updateRequirement(w.db, w.actor, {
+        id: made.data.id,
+        name: "Service",
+        kind: "hours",
+        blockHandCredit,
+        cap,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return (await w.all())[0];
+    };
+    expect(await save(true, null)).toEqual(
+      expect.objectContaining({ blockHandCredit: true, cap: 300 }),
+    );
+    expect(await save(false, "5h")).toEqual(
+      expect.objectContaining({ blockHandCredit: false, cap: 300 }),
+    );
+  });
+
   it("Confirm a requirement nobody has credit for says so before it is deleted, then deleting removes it", async () => {
     const w = await world();
     await w.switchState("everyone");
