@@ -1,8 +1,9 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { sharesToStop } from "../calendar-sharing.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
-import { positionHolders, positions, terms } from "../db/schema.ts";
+import { members, positionHolders, positions, terms } from "../db/schema.ts";
 import { getAccount, storeOrdersOwed } from "../dues.ts";
 import { canSeeEvent, getEvent, upcomingPlaces } from "../events.ts";
 import { isOn } from "../features/check.ts";
@@ -10,6 +11,7 @@ import { can, type Access } from "../permissions/check.ts";
 import { currentTerm } from "../requirements.ts";
 import { listOwnTasks } from "../tasks.ts";
 import { transitionsOn } from "../transitions.ts";
+import { addressesToStopSharing } from "./addresses.ts";
 import { unendedTermIds } from "./removal.ts";
 
 export type RemovalImpact = {
@@ -30,6 +32,8 @@ export type RemovalImpact = {
    * "hidden" for an officer who may not see money, whether or not they owe.
    */
   owedCents: number | "hidden" | null;
+  /** Google stops sharing the chapter's calendars with an address of theirs. */
+  losesCalendars: boolean;
 };
 
 /** What removing a member changes, as the officer asking may know it. */
@@ -38,13 +42,33 @@ export async function removalImpact(
   access: Access,
   memberId: string,
 ): Promise<RemovalImpact> {
-  const [held, upcoming, open, owedCents] = await Promise.all([
+  const [held, upcoming, open, owedCents, losesCalendars] = await Promise.all([
     positionsLeft(db, memberId),
     eventsLeft(db, access, memberId),
     openTasks(db, access, memberId),
     stillOwed(db, access, memberId),
+    calendarsLost(db, memberId),
   ]);
-  return { positions: held, events: upcoming, tasks: open, owedCents };
+  return {
+    positions: held,
+    events: upcoming,
+    tasks: open,
+    owedCents,
+    losesCalendars,
+  };
+}
+
+async function calendarsLost(db: Database, memberId: string) {
+  const [member] = await db
+    .select({ id: members.id, accountId: members.accountId })
+    .from(members)
+    .where(eq(members.id, memberId));
+  if (!member) return false;
+  const stops = await sharesToStop(
+    db,
+    await addressesToStopSharing(db, member),
+  );
+  return stops.length > 0;
 }
 
 /** The positions they hold in terms that haven't ended. */

@@ -1,12 +1,15 @@
-import { and, eq, inArray, like, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
+import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import {
   accounts,
   emailSends,
+  googleConnections,
   invitations,
   members,
   notifications,
   outbox,
+  positions,
   signInMethods,
 } from "../db/schema.ts";
 import {
@@ -14,8 +17,10 @@ import {
   CONFIRM_KIND,
   NOTICE_KIND,
   pendingEmailOf,
+  pendingEmailsBut,
 } from "../email-change.ts";
 import { INVITE_EMAIL_KIND } from "../invitations.ts";
+import { ownerAddresses } from "../meter-alerts.ts";
 
 /**
  * Every address HQ has known them by, in lower case: their own, their
@@ -102,4 +107,63 @@ export async function addressesOf(
       )),
   ].map((o) => o.address);
   return list.filter((a) => !others.includes(a));
+}
+
+/**
+ * Addresses that HQ, the chapter or a current member still uses, in lower
+ * case: positions' accounts, the chapter's own addresses, the advisor's, the
+ * system admin's, and everything the other members sign in with, connected or
+ * are changing to. Someone who left may have used one too.
+ */
+async function addressesStillNeeded(
+  tx: Database,
+  leaving: { id: string; accountId: string | null },
+): Promise<Set<string>> {
+  const settings = await getChapterSettings(tx);
+  const owners = await ownerAddresses(tx);
+  const staying = await tx
+    .select({
+      email: members.email,
+      accountEmail: accounts.email,
+      connected: signInMethods.accountId,
+    })
+    .from(members)
+    .leftJoin(accounts, eq(accounts.id, members.accountId))
+    .leftJoin(signInMethods, eq(signInMethods.userId, accounts.id))
+    .where(and(ne(members.id, leaving.id), isNull(members.removedAt)));
+  const found = [
+    settings.contactEmail,
+    settings.sendingEmail,
+    settings.calendarEmail,
+    settings.filesEmail,
+    ...owners.me,
+    ...owners.advisor,
+    ...staying.flatMap((s) => [s.email, s.accountEmail, s.connected]),
+    ...(await pendingEmailsBut(tx, leaving.id)),
+    ...(
+      await tx
+        .select({ email: googleConnections.email })
+        .from(googleConnections)
+    ).map((c) => c.email),
+    ...(await tx.select({ email: positions.accountEmail }).from(positions)).map(
+      (p) => p.email,
+    ),
+  ];
+  return new Set(
+    found.flatMap((a) => (a?.includes("@") ? a.trim().toLowerCase() : [])),
+  );
+}
+
+/**
+ * The addresses of someone leaving that Google may still share the chapter's
+ * calendars with, and that nobody else needs.
+ */
+export async function addressesToStopSharing(
+  tx: Database,
+  leaving: { id: string; accountId: string | null },
+): Promise<string[]> {
+  const theirs = await addressesOf(tx, leaving);
+  if (!theirs.length) return [];
+  const needed = await addressesStillNeeded(tx, leaving);
+  return theirs.filter((a) => !needed.has(a));
 }

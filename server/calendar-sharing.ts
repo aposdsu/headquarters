@@ -16,7 +16,6 @@ import type { Database } from "./db/index.ts";
 import {
   calendarAudiences,
   calendars,
-  googleConnections,
   googleEventCopies,
   outbox,
 } from "./db/schema.ts";
@@ -112,23 +111,17 @@ export async function queueCalendarShare(
 }
 
 /**
- * Stops Google sharing the chapter's calendars with someone who has left, at
- * any of their addresses: every calendar HQ shared with them, and every one
- * only some people see, in case it was shared in Google itself. Google answers
- * a stop for someone it wasn't shared with as already done.
+ * What there is to stop when these addresses leave: every calendar HQ shared
+ * with one of them, and every one only some people see, in case it was shared
+ * in Google itself. Google answers a stop for someone it wasn't shared with as
+ * already done.
  */
-export async function stopSharingWith(
-  tx: Database,
+export async function sharesToStop(
+  db: Database,
   addresses: string[],
-): Promise<void> {
-  // HQ's own calendar account isn't anybody's to take away.
-  const [own] = await tx
-    .select({ email: googleConnections.email })
-    .from(googleConnections)
-    .where(eq(googleConnections.account, "calendar"));
-  const theirs = addresses.filter((a) => a !== own?.email.toLowerCase());
-  if (!theirs.length) return;
-  const found = await tx
+): Promise<{ calendarId: string; email: string }[]> {
+  if (!addresses.length) return [];
+  const inGoogle = await db
     .select({ id: calendars.id })
     .from(calendars)
     .where(
@@ -137,24 +130,41 @@ export async function stopSharingWith(
         isNull(calendars.subscribedGoogleId),
       ),
     )
-    .orderBy(calendars.id)
-    // Requests about a calendar are numbered one at a time.
-    .for("no key update");
+    .orderBy(calendars.id);
   const forSome = new Set(
     (
-      await tx
+      await db
         .selectDistinct({ id: calendarAudiences.calendarId })
         .from(calendarAudiences)
     ).map((c) => c.id),
   );
-  for (const { id } of found) {
-    const requests = await shareRequests(tx, id);
-    for (const email of theirs) {
+  const found: { calendarId: string; email: string }[] = [];
+  for (const { id } of inGoogle) {
+    const requests = await shareRequests(db, id);
+    for (const email of addresses) {
       const last = requests.findLast((r) => r.email === email);
       if (last ? last.kind === CALENDAR_SHARE_KIND : forSome.has(id)) {
-        await queueCalendarShare(tx, CALENDAR_UNSHARE_KIND, id, email);
+        found.push({ calendarId: id, email });
       }
     }
+  }
+  return found;
+}
+
+/** Stops Google sharing the chapter's calendars with someone who has left, at these addresses. */
+export async function stopSharingWith(
+  tx: Database,
+  addresses: string[],
+): Promise<void> {
+  if (!addresses.length) return;
+  // Held first, since requests about a calendar are numbered one at a time.
+  await tx
+    .select({ id: calendars.id })
+    .from(calendars)
+    .orderBy(calendars.id)
+    .for("no key update");
+  for (const { calendarId, email } of await sharesToStop(tx, addresses)) {
+    await queueCalendarShare(tx, CALENDAR_UNSHARE_KIND, calendarId, email);
   }
 }
 

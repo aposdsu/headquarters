@@ -3,6 +3,8 @@
 //   pnpm finish-deletions              says how many accounts it would go through
 //   pnpm finish-deletions --go-ahead   does it, one account at a time
 // Without --go-ahead it only reads, and only a database on this computer.
+// BETTER_AUTH_SECRET has to be the one the app uses with that database: the
+// mark it leaves of an APOonline ID can't be made again with another.
 
 import { parseArgs } from "node:util";
 
@@ -17,25 +19,37 @@ if (!address) {
   );
   process.exit(1);
 }
-const { hostname } = new URL(address);
-if (!goAhead && !["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+const hosted = !["localhost", "127.0.0.1", "[::1]"].includes(
+  new URL(address).hostname,
+);
+if (!goAhead && hosted) {
   console.error(
     "That database isn't on this computer. Add --go-ahead to clean it up. Nothing was read or changed.",
   );
   process.exit(1);
 }
+if (goAhead && !process.env.BETTER_AUTH_SECRET) {
+  console.error(
+    "Set BETTER_AUTH_SECRET to the one the app uses with this database first. Nothing was changed.",
+  );
+  process.exit(1);
+}
 
 const { getDb } = await import("../server/db/index.ts");
-const { countDeleted, finishDeletions } =
+const { countDeleted, finishDeletions, FinishDeletionsError } =
   await import("../server/members/finish-deletions.ts");
 
 const db = getDb();
 try {
   console.log(
     goAhead
-      ? `Went through ${await finishDeletions(db)} deleted accounts.`
+      ? `Went through ${await finishDeletions(db, { hosted })} deleted accounts.`
       : `${await countDeleted(db)} deleted accounts to go through. Nothing was changed. Add --go-ahead to clean them up.`,
   );
+} catch (error) {
+  if (!(error instanceof FinishDeletionsError)) throw error;
+  console.error(`${error.message} Nothing was changed.`);
+  process.exitCode = 1;
 } finally {
   await db.$client.end();
 }

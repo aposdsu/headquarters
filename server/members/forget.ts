@@ -65,7 +65,7 @@ import {
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
 import { dropFromAlerts } from "../meter-alerts.ts";
 import { deleteUploadsBy } from "../task-uploads.ts";
-import { addressesOf } from "./addresses.ts";
+import { addressesOf, addressesToStopSharing } from "./addresses.ts";
 import { deletedApoonlineId, isDeletedApoonlineId } from "./apoonline-id.ts";
 import { memberName, type NameParts } from "./name.ts";
 
@@ -90,7 +90,7 @@ export async function forgetMember(
 ): Promise<void> {
   // First, while what says which addresses are theirs is still there.
   const addresses = await addressesOf(tx, member);
-  await stopSharingWith(tx, addresses);
+  await stopSharingWith(tx, await addressesToStopSharing(tx, member));
   await forgetEmail(tx, member, addresses);
   await forgetFormAnswers(tx, member.id, by);
   await forgetEventsToCome(tx, member.id, at);

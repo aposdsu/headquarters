@@ -6,22 +6,29 @@ import {
   shareCalendar,
   unshareCalendar,
 } from "@/server/actions/calendars.ts";
-import { removeMember } from "@/server/actions/members.ts";
+import { deleteAccount, removeMember } from "@/server/actions/members.ts";
 import {
   calendarSharing,
   forgetStoppedShares,
 } from "@/server/calendar-sharing.ts";
 import {
+  accounts,
   admins,
   auditLog,
   calendarAudiences,
   calendars,
+  chapterSettings,
   featureSwitches,
+  groups,
   members,
   outbox,
+  positions,
+  signInMethods,
 } from "@/server/db/schema.ts";
+import { startEmailChange } from "@/server/email-change.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { calendarShareHandlers } from "@/server/google/calendar-share.ts";
+import { CALENDAR_PROVIDER } from "@/server/google/member-calendar.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
@@ -308,6 +315,138 @@ it("removing a member stops every share with their address, and HQ then forgets 
   expect(left.map((o) => (o.payload as { email: string }).email)).toEqual([
     "friend@example.com",
   ]);
+});
+
+/** Someone about to leave, whose address may be one HQ still needs. */
+async function leaver(email: string, accountId?: string) {
+  if (accountId) {
+    await t.db
+      .insert(accounts)
+      .values({ id: accountId, name: "Sam", email: `${accountId}@hq.test` });
+  }
+  const [sam] = await t.db
+    .insert(members)
+    .values({ firstName: "Sam", lastName: "Ortiz", email, accountId })
+    .returning();
+  // One only some people see, so there's a share to stop.
+  await t.db
+    .insert(calendarAudiences)
+    .values({ calendarId, memberId: actor.memberId });
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "remove-members", state: "everyone" });
+  clearSwitchCache();
+  return sam!.id;
+}
+
+/** The addresses Google is asked to stop sharing with when they leave. */
+async function stopped(memberId: string, leave = removeMember) {
+  const r = await leave(t.db, actor, { memberId });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  return (await t.db.select().from(outbox))
+    .filter((o) => o.kind === "calendar-unshare")
+    .map((o) => (o.payload as { email: string }).email);
+}
+
+const connect = (id: string, userId: string, email: string) =>
+  t.db.insert(signInMethods).values({
+    id,
+    userId,
+    accountId: email,
+    providerId: CALENDAR_PROVIDER,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+
+const chapterSetting = (name: string, value: string) =>
+  t.db.insert(chapterSettings).values({ name, value });
+
+/** Each way HQ, the chapter or someone staying can still need an address. */
+const NEEDED: [string, (address: string) => Promise<unknown>][] = [
+  [
+    "a position's account",
+    async (accountEmail) => {
+      const [group] = await t.db
+        .insert(groups)
+        .values({ name: "Board" })
+        .returning();
+      await t.db
+        .insert(positions)
+        .values({ groupId: group!.id, name: "Treasurer", accountEmail });
+    },
+  ],
+  ["the chapter's contact address", (a) => chapterSetting("contactEmail", a)],
+  ["the advisor's address", (a) => chapterSetting("advisorEmail", a)],
+  ["the sending address", (a) => chapterSetting("sendingEmail", a)],
+  ["the files address", (a) => chapterSetting("filesEmail", a)],
+  [
+    "the account HQ sends from",
+    (email) =>
+      saveGoogleConnection(
+        t.db,
+        { account: "sending", email, refreshToken: "r", scopes: [] },
+        env,
+      ),
+  ],
+  [
+    "a Google account another member connected, such as the same person added again",
+    async (email) => {
+      await t.db
+        .insert(accounts)
+        .values({ id: "again", name: "Sam", email: "sam.again@hq.test" });
+      await t.db.insert(members).values({
+        firstName: "Sam",
+        lastName: "Ortiz",
+        email: "sam.again@hq.test",
+        accountId: "again",
+      });
+      await connect("theirs", "again", email);
+    },
+  ],
+  [
+    "an address another member is changing to",
+    async (email) => {
+      const [other] = await t.db
+        .insert(members)
+        .values({ firstName: "Lee", lastName: "Park", email: "lee@hq.test" })
+        .returning();
+      await startEmailChange(t.db, {
+        memberId: other!.id,
+        email,
+        byMemberId: other!.id,
+      });
+    },
+  ],
+];
+
+it.each(NEEDED)("leaves %s its calendars", async (_what, need) => {
+  const address = "shared.account@hq.test";
+  // Connected as their Google Calendar, so it's one of theirs as well.
+  const sam = await leaver("sam.own@hq.test", "sam-account");
+  await connect("sams", "sam-account", address);
+  await need(address);
+  expect(await stopped(sam)).toEqual(
+    expect.arrayContaining(["sam.own@hq.test"]),
+  );
+  const asked = (await t.db.select().from(outbox)).map(
+    (o) =>
+      o.kind === "calendar-unshare" && (o.payload as { email: string }).email,
+  );
+  expect(asked).not.toContain(address);
+});
+
+it("deleting an account leaves a position's account its calendars too", async () => {
+  const address = "shared.account@hq.test";
+  const sam = await leaver("sam.own@hq.test", "sam-account");
+  await connect("sams", "sam-account", address);
+  await NEEDED[0]![1](address);
+  expect(await stopped(sam, deleteAccount)).not.toContain(address);
+});
+
+it("stops sharing with a Google account only they connected", async () => {
+  const sam = await leaver("sam.own@hq.test", "sam-account");
+  await connect("sams", "sam-account", "only.theirs@hq.test");
+  expect(await stopped(sam)).toContain("only.theirs@hq.test");
 });
 
 it("never takes away the calendars' own account, whoever has its address", async () => {

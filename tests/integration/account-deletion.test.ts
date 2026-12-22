@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { symmetricEncrypt } from "better-auth/crypto";
 import { and, eq, is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approveSubmission, reopenSubmission } from "@/server/actions/tasks.ts";
 import { previewPeopleImport } from "@/server/actions/import-people.ts";
 import { deleteAccount } from "@/server/actions/members.ts";
@@ -288,6 +290,7 @@ beforeEach(async () => {
   r2 = createFakeR2({ now });
   setStorage(r2.storage);
   pinClock(AT);
+  vi.stubEnv("BETTER_AUTH_SECRET", "a-test-secret");
   for (const name of [
     "remove-members",
     "roster",
@@ -362,6 +365,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   resetStorage();
   unpinClock();
   clearSwitchCache();
@@ -1105,12 +1109,67 @@ describe("deleting an account", () => {
     const own = async () =>
       (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!;
     const { apoonlineId } = await own();
-    expect(apoonlineId).toMatch(/^deleted:[0-9a-f]{64}$/);
+    expect(apoonlineId).toMatch(/^deleted:[0-9a-f]{8}:[0-9a-f]{64}$/);
     for (const table of [s.memberNotes, s.blogLikes, s.notifications]) {
       expect(await t.db.$count(table, eq(table.memberId, jordan))).toBe(0);
     }
     expect(await finishDeletions(t.db)).toBe(1);
     expect((await own()).apoonlineId).toBe(apoonlineId);
+  });
+
+  it("won't finish a deletion with a secret the app doesn't use, or one it can't check on a hosted database", async () => {
+    await t.db
+      .update(s.members)
+      .set({ deletedAt: AT, removedAt: AT })
+      .where(eq(s.members.id, jordan));
+    const id = async () =>
+      (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!
+        .apoonlineId;
+    const before = await id();
+
+    vi.stubEnv("BETTER_AUTH_SECRET", "");
+    await expect(finishDeletions(t.db)).rejects.toThrow(
+      "Set BETTER_AUTH_SECRET",
+    );
+    vi.stubEnv("BETTER_AUTH_SECRET", "one-of-this-computers-own");
+    await expect(finishDeletions(t.db, { hosted: true })).rejects.toThrow(
+      "Couldn't check",
+    );
+    // Two-step sign-in was set up with the app's own secret.
+    await add(s.twoFactors, {
+      id: "two",
+      userId: "jordan-account",
+      secret: await symmetricEncrypt({ key: "the-apps-own", data: "otp" }),
+      backupCodes: "",
+    });
+    await expect(finishDeletions(t.db)).rejects.toThrow("isn't the one");
+    expect(await id()).toBe(before);
+
+    vi.stubEnv("BETTER_AUTH_SECRET", "the-apps-own");
+    expect(await finishDeletions(t.db, { hosted: true })).toBe(1);
+    expect(await id()).toMatch(/^deleted:/);
+    // The marks alone show another secret too.
+    await t.db.delete(s.twoFactors);
+    vi.stubEnv("BETTER_AUTH_SECRET", "another");
+    await expect(finishDeletions(t.db)).rejects.toThrow("isn't the one");
+  });
+
+  it("starts as a command", () => {
+    const run = spawnSync(
+      process.execPath,
+      ["scripts/finish-deletions.ts", "--go-ahead"],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          // Nothing listens there, so it gets as far as connecting.
+          DATABASE_URL: "postgres://nobody@127.0.0.1:1/none",
+          BETTER_AUTH_SECRET: "x",
+        },
+      },
+    );
+    expect(run.stderr).toContain("ECONNREFUSED");
+    expect(run.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
   });
 
   it("leaves alone an address someone else has, and an alert still to go to the chapter's advisor", async () => {

@@ -10,6 +10,7 @@ const nothing: RemovalImpact = {
   events: { count: 0, first: null },
   tasks: { count: 0, titles: [] },
   owedCents: null,
+  losesCalendars: false,
 };
 
 test("says one or several of each thing removing a member ends", () => {
@@ -58,6 +59,7 @@ test("sums it up on one line, with the money only when it's known", () => {
       events: { count: 3, first: null },
       tasks: { count: 0, titles: [] },
       owedCents: 5500,
+      losesCalendars: false,
     }),
   ).toBe("Leaves 1 position, comes off 3 sign-ups, owes $55.00");
   expect(removalSummary({ ...nothing, owedCents: "hidden" })).toBe(

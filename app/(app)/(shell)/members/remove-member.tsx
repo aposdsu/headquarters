@@ -2,6 +2,7 @@
 
 import {
   Briefcase,
+  CalendarX2,
   ListChecks,
   MapPin,
   Undo2,
@@ -272,6 +273,14 @@ function Changes({ impact }: { impact: RemovalImpact }) {
           detail="Leaves Who owes what. It comes back if they're restored."
         />
       )}
+      {/* Placeholder copy, not yet worded by the designer. */}
+      {impact.losesCalendars && (
+        <Change
+          icon={CalendarX2}
+          title="Google stops sharing the chapter's calendars with them"
+          detail="Restoring them doesn't share them again."
+        />
+      )}
     </ul>
   );
 }
@@ -339,7 +348,7 @@ export function RestoreButton({
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent
           title={`Restore ${name}?`}
-          description="They can sign in again. Their old positions, sign-ups and tasks don't come back."
+          description="They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don't come back."
           onInteractOutside={(e) => busy && e.preventDefault()}
           onEscapeKeyDown={(e) => busy && e.preventDefault()}
           footer={
