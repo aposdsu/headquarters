@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { grants } from "../../server/db/schema.ts";
+import { events, grants } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -56,6 +56,34 @@ const dialogNamed = (page: Page, name: string) =>
 const NOTIFIES = /\d+ members who can see this event get a notification\./;
 const PASSES = ["A Google Doc", "In the chapter's Drive", "Anyone can open it"];
 
+/** Gives the event enough to read that its top can be scrolled well off screen. */
+async function makeLong(eventId: string) {
+  await getDb()
+    .update(events)
+    .set({ description: "<p>Another item on the agenda.</p>".repeat(80) })
+    .where(eq(events.id, eventId));
+}
+
+/** Scrolls the page behind an open dialog to its end. */
+const scrollToEnd = (page: Page) =>
+  page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+
+/** The box and the About heading, found while a dialog hides the page behind it. */
+const behindDialog = (page: Page) => ({
+  box: page.getByRole("region", {
+    name: "Minutes",
+    exact: true,
+    includeHidden: true,
+  }),
+  about: page.getByRole("heading", {
+    name: "About",
+    exact: true,
+    includeHidden: true,
+  }),
+});
+
 /** Pastes into the dialog's Link field and leaves it, which is what checks it. */
 async function enter(dialog: ReturnType<typeof dialogNamed>, link: string) {
   const field = dialog.getByRole("textbox", { name: "Link", exact: true });
@@ -99,6 +127,7 @@ test("Confirm the organiser links a Google Doc by pasting its link, with no posi
 }, testInfo) => {
   const m = await makeMeeting();
   const doc = await driveDoc();
+  await makeLong(m.eventId);
   await signIn(context, m.organiser.email);
   await page.goto(`/events/${m.eventId}`);
   await expect(box(page)).toHaveCount(0);
@@ -141,6 +170,9 @@ test("Confirm the organiser links a Google Doc by pasting its link, with no posi
   await expect(dialog.getByText("Google Doc · docs.google.com")).toBeVisible();
   await expect(dialog.getByText(NOTIFIES)).toBeVisible();
   await lightAndDark(page, testInfo, "link-minutes-passed");
+  // The box goes above About, so once About is off the top its place is too.
+  await scrollToEnd(page);
+  await expect(behindDialog(page).about).not.toBeInViewport();
   await click(submit);
 
   await expect(
@@ -148,8 +180,8 @@ test("Confirm the organiser links a Google Doc by pasting its link, with no posi
   ).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(docLink(page, doc.name)).toHaveAttribute("href", doc.url);
-  // Linked minutes come into view, wherever the box sits on the page.
-  await expect(box(page)).toBeInViewport();
+  // Linked minutes are scrolled into view from wherever the page was.
+  await expect(box(page)).toBeInViewport({ ratio: 0.9 });
   await expect(docLink(page, doc.name)).toHaveAttribute("target", "_blank");
   await expect(box(page).getByText(updatedLine(page))).toBeVisible();
   await expect(
@@ -241,6 +273,7 @@ test("Confirm changing the minutes names what they replace, and unlinking takes 
   const m = await makeMeeting();
   const [first, second] = [await driveDoc(), await driveDoc()];
   await seedMinutes(m.eventId, first, m.organiser.id);
+  await makeLong(m.eventId);
   await signIn(context, m.organiser.email);
   await page.goto(`/events/${m.eventId}`);
 
@@ -264,11 +297,14 @@ test("Confirm changing the minutes names what they replace, and unlinking takes 
   await expect(dialog.getByText(`Replaces ${first.name}.`)).toBeVisible();
   await expect(dialog.getByText(NOTIFIES)).toBeVisible();
   await shot(page, testInfo, "change-minutes");
+  await scrollToEnd(page);
+  await expect(behindDialog(page).box).not.toBeInViewport();
   await click(submit);
   await expect(
     page.getByText(/Minutes changed\. \d+ members were notified\./),
   ).toBeVisible();
   await expect(docLink(page, second.name)).toBeVisible();
+  await expect(box(page)).toBeInViewport({ ratio: 0.9 });
   await expect(docLink(page, first.name)).toHaveCount(0);
   expect(await minutesDoc(m.eventId)).toBe(second.id);
   expect(await minutesNotices(m.member.id, m.eventId)).toEqual([
