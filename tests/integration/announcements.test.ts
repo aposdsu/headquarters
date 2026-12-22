@@ -17,6 +17,7 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
   announcements,
+  chapterSettings,
   featureSwitches,
   grants,
   groups,
@@ -35,6 +36,7 @@ vi.mock("@/server/storage/client.ts", async (original) => ({
   signDownload: async (_bucket: string, key: string) => `signed:${key}`,
 }));
 
+// Noon in the chapter's time zone.
 const NOW = new Date("2027-02-10T20:00:00Z");
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -46,6 +48,10 @@ beforeEach(async () => {
     .insert(featureSwitches)
     .values({ name: "announcements", state: "everyone" });
   clearSwitchCache();
+  // Times are typed as the chapter's; one with no time zone set is on UTC.
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "timeZone", value: "America/Los_Angeles" });
   const [term] = await t.db
     .insert(terms)
     .values({
