@@ -2033,3 +2033,274 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
     await close();
   }
 });
+
+// Month with more on a day than a small cell holds. Every test has a month of
+// its own, and these use the 10th, which always has a week under it.
+
+/** That many events on the 10th, an hour apart, on one calendar; their titles in time order. */
+async function fillTheTenth(count: number) {
+  const calendar = await makeCalendar();
+  const titles: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const hour = 8 + i;
+    const at = (h: number) =>
+      `${testMonth()}-10T${String(h).padStart(2, "0")}:00`;
+    const made = await makeCalendarEvent({
+      calendar,
+      starts: at(hour),
+      ends: at(hour + 1),
+    });
+    titles.push(made.title);
+  }
+  return titles;
+}
+
+const theTenth = (page: Page) =>
+  page
+    .getByRole("grid")
+    .getByRole("gridcell")
+    .filter({ hasText: `${dayLabel(testMonth(), 10)}, ` });
+
+/**
+ * What a day's cell draws: anything that leaves the cell, and each of its
+ * pieces of text as shown whole, cut off at the top or bottom, or not at all.
+ * Text for screen readers only is left out. Being scrolled out of the grid's
+ * view doesn't matter here: only the cell and what's inside it can cut.
+ */
+const drawn = (cell: Locator) =>
+  cell.evaluate((root) => {
+    const box = root.getBoundingClientRect();
+    const hidden = (el: Element) => {
+      for (let at: Element | null = el; at; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (style.visibility === "hidden") return true;
+        if (style.position === "absolute" && at.clientWidth <= 1) return true;
+        if (at === root) return false;
+      }
+      return false;
+    };
+    const clip = (rect: DOMRect, from: Element | null) => {
+      let { left, top, right, bottom } = rect;
+      for (let at = from; at && root.contains(at); at = at.parentElement) {
+        if (getComputedStyle(at).overflowY === "visible") continue;
+        const by = at.getBoundingClientRect();
+        left = Math.max(left, by.left);
+        right = Math.min(right, by.right);
+        top = Math.max(top, by.top);
+        bottom = Math.min(bottom, by.bottom);
+      }
+      return { left, top, right, bottom };
+    };
+    const spills: string[] = [];
+    const check = (rect: DOMRect, from: Element | null, what: string) => {
+      const seen = clip(rect, from);
+      if (seen.right <= seen.left || seen.bottom <= seen.top) return;
+      if (
+        seen.left < box.left - 1 ||
+        seen.right > box.right + 1 ||
+        seen.top < box.top - 1 ||
+        seen.bottom > box.bottom + 1
+      )
+        spills.push(what);
+    };
+    for (const el of root.querySelectorAll("*")) {
+      if (!hidden(el))
+        check(
+          el.getBoundingClientRect(),
+          el.parentElement,
+          el.textContent?.trim() || el.tagName,
+        );
+    }
+    const text: {
+      words: string;
+      shown: "whole" | "cut" | "none";
+      top: number;
+    }[] = [];
+    // One piece per element: "+" and "3" can be two text nodes of one line.
+    const pieces = new Map<Element, Node[]>();
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const parent = node.parentElement!;
+      if (!node.textContent!.trim() || hidden(parent)) continue;
+      pieces.set(parent, [...(pieces.get(parent) ?? []), node]);
+    }
+    for (const [parent, nodes] of pieces) {
+      const words = nodes
+        .map((n) => n.textContent)
+        .join("")
+        .trim();
+      const range = document.createRange();
+      range.setStartBefore(nodes[0]!);
+      range.setEndAfter(nodes.at(-1)!);
+      const rect = range.getBoundingClientRect();
+      check(rect, parent, words);
+      const seen = clip(rect, parent);
+      const height = Math.min(seen.bottom, box.bottom) - seen.top;
+      text.push({
+        words,
+        shown:
+          rect.height === 0 || height <= 0
+            ? "none"
+            : height >= rect.height - 1.5
+              ? "whole"
+              : "cut",
+        top: rect.top,
+      });
+    }
+    return { spills, text };
+  });
+
+/** The day's cell ends where its week does, and no week runs into the next. */
+async function weeksStayApart(page: Page) {
+  const rows = page
+    .getByRole("grid")
+    .getByRole("row")
+    .filter({ has: page.getByRole("gridcell") });
+  const boxes = await Promise.all((await rows.all()).map(boxOf));
+  expect(boxes.length).toBeGreaterThan(3);
+  boxes.slice(1).forEach((row, i) => {
+    expect(
+      boxes[i]!.bottom,
+      `week ${i + 1} runs into the next`,
+    ).toBeLessThanOrEqual(row.top + 1);
+  });
+  const week = rows.filter({ has: theTenth(page) });
+  expect(
+    (await boxOf(theTenth(page))).bottom,
+    "the day runs past its week",
+  ).toBeLessThanOrEqual((await boxOf(week)).bottom + 1);
+}
+
+/**
+ * A phone's day: titles shown whole, then "+N" for all the ones that aren't,
+ * with nothing half shown or outside the cell.
+ */
+async function phoneDayCountsTheRest(page: Page, atLeast: number) {
+  const button = theTenth(page).getByRole("button", {
+    name: /, \d+ events, open in Day view$/,
+  });
+  await expect(button).toBeAttached();
+  await expect(async () => {
+    const total = Number(
+      (await theTenth(page).textContent())!.match(/, (\d+) events/)![1],
+    );
+    expect(total, "the day's name counts them all").toBeGreaterThanOrEqual(
+      atLeast,
+    );
+    const { spills, text } = await drawn(theTenth(page));
+    expect(spills, "what leaves the day's cell").toEqual([]);
+    expect(
+      text.filter((t) => t.shown === "cut").map((t) => t.words),
+      "lines cut in half",
+    ).toEqual([]);
+    const shown = text.filter((t) => t.shown === "whole");
+    // Everything but the day's number and the count is a title.
+    const titles = shown.filter((t) => !/^(10|\+\d+)$/.test(t.words));
+    expect(titles.length, "titles shown").toBeLessThan(total);
+    const last = shown.reduce((a, b) => (b.top > a.top ? b : a));
+    expect(last.words, "the last line counts what isn't shown").toBe(
+      `+${total - titles.length}`,
+    );
+  }).toPass({ timeout: 15_000 });
+  await weeksStayApart(page);
+}
+
+test("Confirm on a phone a Month day with more events than fit ends in +N for the ones not shown, inside its cell", async ({
+  browser,
+}, testInfo) => {
+  test.skip(!onPhone(), "Phone rules");
+  test.setTimeout(120_000);
+  await fillTheTenth(12);
+  const { context, page } = await asNewMember(browser, "FullDay");
+  try {
+    await open(page, "month");
+    await phoneDayCountsTheRest(page, 12);
+    await shot(page, testInfo, "month-full-day-phone");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm with the browser's text size at 200% a phone's full Month day stays inside its cell and counts what isn't shown", async ({}, testInfo) => {
+  test.skip(!onPhone(), "Phone rules");
+  test.setTimeout(120_000);
+  await fillTheTenth(8);
+  const { context, close } = await largeTextBrowser("browser", {
+    ...devices["Pixel 7"],
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month");
+    await expect(theTenth(page)).toBeAttached();
+    await enlarge(page, "browser");
+    await shot(page, testInfo, "large-text-month-phone");
+    await phoneDayCountsTheRest(page, 8);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm with the page's text at 200% on a 1024px screen a full Month day keeps its three entries and 2 more inside its cell", async ({}, testInfo) => {
+  test.skip(onPhone(), "Sets its own screen size, so it runs once");
+  test.setTimeout(120_000);
+  const titles = await fillTheTenth(5);
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 1024, height: 800 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month");
+    await expect(theTenth(page)).toBeAttached();
+    await enlarge(page, "page");
+    await theTenth(page).scrollIntoViewIfNeeded();
+    await shot(page, testInfo, "large-text-month-desktop");
+    await expect(async () => {
+      const { spills, text } = await drawn(theTenth(page));
+      expect(spills, "what leaves the day's cell").toEqual([]);
+      const whole = text.filter((t) => t.shown === "whole").map((t) => t.words);
+      for (const title of titles.slice(0, 3)) expect(whole).toContain(title);
+      expect(whole).toContain("2 more");
+    }).toPass({ timeout: 15_000 });
+    await weeksStayApart(page);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm in a short desktop window a Month day with three events keeps them inside its cell and the weeks scroll in the box", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Desktop rules");
+  const titles = await fillTheTenth(3);
+  const { context, page } = await asNewMember(browser, "ShortMonth");
+  try {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await open(page, "month");
+    await expect(theTenth(page)).toBeAttached();
+    await expect(async () => {
+      const { spills, text } = await drawn(theTenth(page));
+      expect(spills, "what leaves the day's cell").toEqual([]);
+      const whole = text.filter((t) => t.shown === "whole").map((t) => t.words);
+      for (const title of titles) expect(whole).toContain(title);
+    }).toPass({ timeout: 15_000 });
+    await weeksStayApart(page);
+    // How far the box holding the weeks, inside the grid, can scroll.
+    const scrolls = await theTenth(page).evaluate((cell) => {
+      for (let at = cell.parentElement; at; at = at.parentElement) {
+        const { overflowY } = getComputedStyle(at);
+        if (overflowY === "auto" || overflowY === "scroll") {
+          return at.scrollHeight - at.clientHeight;
+        }
+        if (at.getAttribute("role") === "grid") break;
+      }
+      return 0;
+    });
+    expect(scrolls, "the weeks scroll inside the box").toBeGreaterThan(0);
+    await shot(page, testInfo, "short-window-month");
+  } finally {
+    await closeContext(context);
+  }
+});
