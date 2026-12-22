@@ -497,8 +497,10 @@ test("Confirm after making a task a form and saving its questions, Edit task ope
   // By way of the task, so going back to Edit task is within the app.
   await page.goto(`/tasks/${task.id}`);
   const edit = MAIN(page).getByRole("link", { name: "Edit task" });
+  // By role, which passes over the pages kept hidden behind this one.
+  const how = page.getByRole("combobox", { name: "How it's done" });
   await edit.click();
-  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  await how.selectOption({ label: "A form" });
   await MAIN(page).getByRole("button", { name: "Save changes" }).click();
   await question(page, "Make this task a form?")
     .getByRole("button", { name: "Make it a form" })
@@ -517,12 +519,12 @@ test("Confirm after making a task a form and saving its questions, Edit task ope
   await expect(
     page.getByRole("dialog").or(page.getByRole("alertdialog")),
   ).toHaveCount(0);
-  await expect(
-    page.getByLabel("How it's done").locator("option:checked"),
-  ).toHaveText("A form");
+  await expect(how.locator("option:checked")).toHaveText("A form");
   const save = MAIN(page).getByRole("button", { name: "Save changes" });
   await expect(save).toBeEnabled();
-  await page.getByLabel("Title").fill(`Bylaws again ${task.a.t}`);
+  await page
+    .getByRole("textbox", { name: "Title", exact: true })
+    .fill(`Bylaws again ${task.a.t}`);
   await save.click();
   await expect(page.getByText("Saved.", { exact: true }).last()).toBeVisible();
 });

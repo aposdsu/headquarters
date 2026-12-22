@@ -706,9 +706,14 @@ test("Confirm an uploaded file is still in the form after a reload before sendin
     await expect(
       main(page).getByRole("heading", { name: "What you typed" }),
     ).toBeVisible();
-    await expect(main(page).getByText("kept.pdf")).toBeVisible();
+    // The form just left stays in the page, hidden.
     await expect(
-      main(page).getByText("Not sent", { exact: true }),
+      main(page).getByText("kept.pdf").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+      main(page)
+        .getByText("Not sent", { exact: true })
+        .filter({ visible: true }),
     ).toBeVisible();
     await shot(page, testInfo, "file not sent");
   } finally {

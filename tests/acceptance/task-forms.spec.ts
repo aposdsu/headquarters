@@ -1009,7 +1009,8 @@ test("Confirm saving a change that removes answers asks first with each question
   await openQuestion(page, /1\. Notes/, "Notes");
   await click(page.getByRole("button", { name: "More", exact: true }));
   await click(page.getByRole("menuitem", { name: "Delete" }));
-  await openQuestion(page, /1\. Legal name/, "Legal name");
+  // Deleting a question opens the one that takes its place.
+  await expect(questionField(page)).toHaveValue("Legal name");
   await page
     .getByRole("combobox", { name: "Type", exact: true })
     .selectOption({ label: "Date" });
@@ -1090,25 +1091,28 @@ test("Confirm what a member types in a form without sections is all there after 
 }, testInfo) => {
   const { a, task } = await filling(context, page);
   const answer = `/tasks/${task.id}/answer`;
-  const asked = recordDialogs(page);
-  await expect(page.getByLabel("Full name")).toBeVisible();
-  await expect(stillHere(page)).toHaveCount(0);
+  // Typed in a tab of its own, which is closed. The test's page leaves the form.
+  await page.goto(`/tasks/${task.id}`);
+  const tab = await context.newPage();
+  const asked = recordDialogs(tab);
+  await tab.goto(answer);
+  await expect(tab.getByLabel("Full name")).toBeVisible();
+  await expect(stillHere(tab)).toHaveCount(0);
 
-  const typed = await typeAnswers(page, a.t);
-  expect(await asksBeforeLeaving(page)).toBe(false);
-  await click(control(page, /^Cancel$/).first());
-  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  const typed = await typeAnswers(tab, a.t);
+  expect(await asksBeforeLeaving(tab)).toBe(false);
+  await click(control(tab, /^Cancel$/).first());
+  await expect(tab).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await tab.goto(answer);
+  await expectAnswers(tab, typed);
+  await shot(tab, testInfo, "answers-still-here");
+
+  await tab.reload();
+  await expectAnswers(tab, typed);
+
+  await tab.close();
   await page.goto(answer);
   await expectAnswers(page, typed);
-  await shot(page, testInfo, "answers-still-here");
-
-  await page.reload();
-  await expectAnswers(page, typed);
-
-  await page.close();
-  const again = await context.newPage();
-  await again.goto(answer);
-  await expectAnswers(again, typed);
   expect(asked, "the browser asked before leaving").toEqual([]);
 });
 
@@ -1164,7 +1168,10 @@ test("Confirm a member whose task closed while they were typing gets what they t
       main.getByRole("heading", { name: "What you typed" }),
     ).toBeVisible();
     for (const text of typed) {
-      await expect(main.getByText(text)).toBeVisible();
+      // The form just left stays in the page, hidden.
+      await expect(
+        main.getByText(text).filter({ visible: true }),
+      ).toBeVisible();
     }
     await expect(
       main.getByText(
@@ -1277,7 +1284,10 @@ async function expectClosedWithTyped(page: Page, typed: string) {
   await expect(
     main.getByRole("heading", { name: "What you typed" }),
   ).toBeVisible();
-  await expect(main.getByText(typed, { exact: true })).toBeVisible();
+  // The form just left stays in the page, hidden.
+  await expect(
+    main.getByText(typed, { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
 }
 
 test("Confirm an edit refused because the task closed is still shown, as what you typed, after an officer approves the answers sent earlier", async ({

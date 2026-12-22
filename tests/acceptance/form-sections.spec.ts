@@ -728,7 +728,7 @@ for (const way of WAYS) {
   });
 }
 
-test("Confirm a form with sections brings everything typed back on the section the member left, after Cancel, a reload or closing the tab, and leaving never asks", async ({
+test("Confirm a form with sections brings everything typed back on the section the member left, after leaving the page, a reload or closing the tab, and leaving never asks", async ({
   context,
   page,
 }, testInfo) => {
@@ -737,37 +737,46 @@ test("Confirm a form with sections brings everything typed back on the section t
   const task = await makeSectionedTask(officer, a.member, a.t);
   const answer = `/tasks/${task.id}/answer`;
   await signIn(context, a.member.email);
-  await page.goto(answer);
-  const asked = recordDialogs(page);
+  // Typed in a tab of its own, which is closed at the end.
+  const tab = await context.newPage();
+  const asked = recordDialogs(tab);
+  await tab.goto(answer);
   const stillHere = (p: Page) =>
     p.getByText(/^Your answers from \w{3}, \w{3} \d{1,2} are still here\.$/);
 
-  await page.getByLabel("Full name").fill("Alex Kim");
-  await click(page.getByRole("radio", { name: "No", exact: true }));
-  await click(next(page, "Tax forms"));
+  await tab.getByLabel("Full name").fill("Alex Kim");
+  await click(tab.getByRole("radio", { name: "No", exact: true }));
+  await click(next(tab, "Tax forms"));
   // Typed and left at once, on the second section.
-  await page.getByLabel("Tax ID").pressSequentially("123-45");
-  expect(await asksBeforeLeaving(page)).toBe(false);
+  await tab.getByLabel("Tax ID").pressSequentially("123-45");
+  expect(await asksBeforeLeaving(tab)).toBe(false);
 
   const expectSecond = async (p: Page) => {
     await expect(title(p, "Tax forms")).toBeVisible();
     await expect(p.getByLabel("Tax ID")).toHaveValue("123-45");
     await expect(stillHere(p)).toBeVisible();
   };
-  await click(control(page, /^Cancel$/).first());
-  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  // Only the first section has Cancel: leave by the menu, or the app bar's way
+  // back on a phone.
+  await click(
+    isPhone(tab)
+      ? tab.getByRole("banner").getByRole("link").first()
+      : tab
+          .getByRole("navigation", { name: "Menu" })
+          .getByRole("link", { name: "Home", exact: true }),
+  );
+  await expect(tab).not.toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+  await tab.goto(answer);
+  await expectSecond(tab);
+  await tab.reload();
+  await expectSecond(tab);
+  await shot(tab, testInfo, "section-answers-still-here");
+
+  await tab.close();
   await page.goto(answer);
   await expectSecond(page);
-  await page.reload();
-  await expectSecond(page);
-  await shot(page, testInfo, "section-answers-still-here");
-
-  await page.close();
-  const again = await context.newPage();
-  await again.goto(answer);
-  await expectSecond(again);
-  await click(back(again));
-  await expect(again.getByLabel("Full name")).toHaveValue("Alex Kim");
+  await click(back(page));
+  await expect(page.getByLabel("Full name")).toHaveValue("Alex Kim");
   expect(asked, "the browser asked before leaving").toEqual([]);
 });
 
@@ -799,13 +808,16 @@ test("Confirm What you typed leaves out a section the answers skipped, in the bo
 
   await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
   const main = page.getByRole("main");
+  // The form just left stays in the page, hidden.
+  const shown = (text: string, exact = false) =>
+    main.getByText(text, { exact }).filter({ visible: true });
   await expect(
     main.getByRole("heading", { name: "What you typed" }),
   ).toBeVisible();
-  await expect(main.getByText("A. Kim", { exact: true })).toBeVisible();
-  await expect(main.getByText("Alex Kim", { exact: true })).toBeVisible();
-  await expect(main.getByText("Tax ID")).toHaveCount(0);
-  await expect(main.getByText("123-45")).toHaveCount(0);
+  await expect(shown("A. Kim", true)).toBeVisible();
+  await expect(shown("Alex Kim", true)).toBeVisible();
+  await expect(shown("Tax ID")).toHaveCount(0);
+  await expect(shown("123-45")).toHaveCount(0);
   await shot(page, testInfo, "typed-without-skipped-section");
   await click(main.getByRole("button", { name: "Copy" }));
   await expect(page.getByText("Copied.")).toBeVisible();
