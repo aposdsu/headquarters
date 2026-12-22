@@ -295,10 +295,10 @@
   }
   function ledgerTab(ctx, st) {
     var d = isD(ctx), rows = st.filtered ? LEDGER.filter(function (r) { return r[2] === 'Fundraising'; }) : LEDGER;
-    var dlAct = 'toast:Downloaded ledger-2027-01-19-to-2027-05-14.csv.';
+    var dlAct = 'toast:Downloaded ledger-2027-01-26-to-2027-05-14.csv.';
     // Tablet and desktop: the inline filter row; phones: Filter filling the row and Download CSV as an icon button.
     var dl = ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'download', aria: 'Download CSV', size: 'lg', cls: 'mn-dl', act: dlAct }) : U.btn('Download CSV', { icon: 'download', size: d ? 'md' : 'lg', act: dlAct });
-    var tools = ctx.size !== 'phone' ? '<div class="mn-ltools">' + U.field({ label: 'From', inp: { value: '01/19/2027' } }) + U.field({ label: 'To', inp: { value: '05/14/2027' } }) + U.field({ label: 'Category', inp: { value: st.filtered ? 'Fundraising' : 'All categories', select: true } }) + '<span class="grow"></span>' + dl + '</div>'
+    var tools = ctx.size !== 'phone' ? '<div class="mn-ltools">' + U.field({ label: 'From', inp: { value: '01/26/2027' } }) + U.field({ label: 'To', inp: { value: '05/14/2027' } }) + U.field({ label: 'Category', inp: { value: st.filtered ? 'Fundraising' : 'All categories', select: true } }) + '<span class="grow"></span>' + dl + '</div>'
       : '<div class="mn-ptools"><button type="button" class="btn lg" data-act="rs:money:overlay:lfilter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(1) : '') + '</button>' + dl + '</div>' +
         (st.filtered ? '<div class="chips">' + '<button type="button" class="chip" aria-label="Remove filter: Category Fundraising" data-act="rs:money:filtered:false">Category <b>Fundraising</b>' + I('x', 16) + '</button><a href="#" data-act="rs:money:filtered:false">Clear filters</a></div>' : '');
     var box;
@@ -450,7 +450,7 @@
     var ov = '', o = st.overlay;
     if (o === 'filter' && tab === 'owes' && ctx.size === 'phone') { var mf = owesFilters(st); ov = owesFilterPanel(ctx, st, mf, owesRows(mf).length); } // tablet and desktop: under the Filter button
     // The ledger's Filter on phones (Filter panel): the From, To and Category fields the wider screens show inline, in a sheet.
-    if (o === 'lfilter' && tab === 'ledger') ov = SCR.sheet(ctx, { title: 'Filter', body: '<div class="form">' + U.field({ label: 'From', inp: { value: '01/19/2027' } }) + U.field({ label: 'To', inp: { value: '05/14/2027' } }) + U.field({ label: 'Category', inp: { value: 'Fundraising', select: true } }) + '</div>',
+    if (o === 'lfilter' && tab === 'ledger') ov = SCR.sheet(ctx, { title: 'Filter', body: '<div class="form">' + U.field({ label: 'From', inp: { value: '01/26/2027' } }) + U.field({ label: 'To', inp: { value: '05/14/2027' } }) + U.field({ label: 'Category', inp: { value: 'Fundraising', select: true } }) + '</div>',
       foot: '<div class="ev-ffoot">' + U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:money:filtered=false|overlay=' }) + U.btn('Show 2 entries', { v: 'primary', size: 'lg', act: 'rsm:money:filtered=true|overlay=' }) + '</div>' });
     // Record payment from the page header: Jordan Lee has two charges, Marcus Brown one, Hannah Park (paid up) nothing to pay; paynomember before anyone's chosen.
     var PAYS = { pay: {}, payopen: { open: true }, payerr: { err: true }, paydues: { charge: 'dues' }, payticket: { charge: 'ticket' }, payover: { over: true }, payone: { who: 'mb' }, paynothing: { who: 'hp' }, paynomember: { who: 'none' } };

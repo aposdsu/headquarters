@@ -298,9 +298,9 @@
 .app-ui .prog-bot { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
 .app-ui .prog-bot .need { color: var(--fg-muted); text-align: right; white-space: nowrap; margin-left: auto; } /* Progress row: too long for one line, the need moves to its own line whole */
 .app-ui .prog-bot .need.bad { color: var(--danger-fg); font-weight: 600; }
-.app-ui .prog-past { display: flex; flex-wrap: wrap; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
-.app-ui .prog-past span { white-space: nowrap; }
-.app-ui .prog-past span + span::before { content: "·"; margin: 0 4px; }
+.app-ui .prog-past { display: flex; flex-wrap: wrap; column-gap: 12px; overflow: hidden; /* a wrapped "All time" starts its own line, its dot clipped */ font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.app-ui .prog-past span { white-space: nowrap; position: relative; }
+.app-ui .prog-past span + span::before { content: "·"; position: absolute; left: -8px; }
 .app-ui .prog-note { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-top: 4px; }
 .app-ui .pbar.thin { height: 4px; margin: 8px 0 0; }
 .app-ui .pbar.thin > i { background: var(--accent-emphasis); }
@@ -896,6 +896,7 @@
 
 /* ---------- Member settings (DESIGN.md › Layout › Member settings, proposed in the member settings PR) ---------- */
 .app-ui .set-h1 { margin-bottom: 16px; }
+.app-ui .ph > .set-h1 { margin: 0; } /* the header row does its own spacing, so every page's title and line sit level */
 .app-ui .set-cols { display: flex; gap: 24px; align-items: flex-start; }
 .app-ui .set-sub { width: 220px; flex: none; }
 .app-ui.sz-tablet .set-cols { gap: 24px; }
@@ -1134,7 +1135,7 @@
 .app-ui .mn-gap { height: var(--box-gap); }
 .app-ui .mn-gap16 { height: 16px; }
 .app-ui .mn-tl { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; }
-.app-ui .mn-ml { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.app-ui .mn-ml { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .app-ui .mn-amt { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg-default); }
 .app-ui .mn-struck { text-decoration: line-through; color: var(--fg-muted); }
 .app-ui .mn-row .row-main { min-width: 0; }
@@ -2327,6 +2328,10 @@
 .app-ui .actionbar .ev-stat-i { margin-top: 0; }
 .app-ui .actionbar .ev-stat-w { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .app-ui .actionbar .ev-stat-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A phone narrower than 360px: the status drops "You're" ("Signed up") instead of being cut short (Sticky action bar › Fits a 320px phone). */
+.app-ui .st-short { display: none; }
+.app-ui.sz-phone .actionbar { container-type: inline-size; }
+@container (max-width: 327px) { .app-ui .actionbar .st-full { display: none; } .app-ui .actionbar .st-short { display: inline; } }
 /* The event form, after Google Calendar's: the title, the time line, All day and Repeat, then the tabs; a 320px right column on desktop */
 .app-ui .evf-top { margin-bottom: 8px; }
 .app-ui .inp.evf-title { height: 48px; font-size: var(--fs-title); line-height: var(--lh-title); }
@@ -2589,7 +2594,6 @@
 .app-ui .ro-pick-x { position: absolute; top: 8px; right: 8px; }
 /* Notifications (Kingsley, 2026-12-08): one endless list, and the pill for ones that arrive while scrolled down */
 .app-ui .nt-end { padding: 12px 16px; font-size: 12px; line-height: 20px; color: var(--fg-muted); text-align: center; border-top: 1px solid var(--border-default); }
-.app-ui .nt-more { border-top: 1px solid var(--border-default); }
 .app-ui .nt-pillwrap { position: sticky; top: 16px; z-index: 5; display: flex; justify-content: center; height: 0; overflow: visible; }
 .app-ui .nt-pill { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent-emphasis); color: #fff; font-size: 12px; font-weight: 600; box-shadow: var(--shadow-overlay, 0 4px 12px rgba(0,0,0,.2)); cursor: pointer; }
 
@@ -2949,7 +2953,7 @@
 .app-ui .sp-filters .field { margin: 0; }
 .app-ui .sp-main .box + .box { margin-top: 16px; }
 .app-ui .content > .box + .box { margin-top: 16px; }
-.app-ui .sp-row { flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; }
+.app-ui .sp-row { flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; height: auto; row-gap: 0; }
 :where(.app-ui.sz-phone, .app-ui.sz-tablet) .sp-row { min-height: 56px; }
 .app-ui .sp-row .sr-t { flex: 1; min-width: 0; }
 .app-ui .sp-row .sr-t b { font-weight: 600; color: var(--fg-default); }
@@ -3256,6 +3260,7 @@
 /* The tablet rail is 96px so every name fits on one line, "Requirements" and "What I owe" included (Kingsley, 2026-12-09). */
 .app-ui .rail { width: 96px; }
 .app-ui .rail-item { white-space: nowrap; }
+.app-ui .rail-item.two span { white-space: normal; text-align: center; } /* the system admin's "Feature switches": two lines, inside the item */
 
 /* The app bar's bell matches the desktop sidebar's (Kingsley, 2026-12-09): an invisible 32px icon button, its count in a 16px badge over
    the top right corner with a 2px ring in the app bar's colour. The 44px tap area stays. */

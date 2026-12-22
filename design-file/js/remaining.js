@@ -798,14 +798,14 @@
     st = st || {};
     var d = isD(ctx), p = isP(ctx), sz = bsz(ctx);
     var req = st.req || '', dates = !!st.dates, changed = !!(req || dates);
-    var csv = 'attendance-' + (req ? req.toLowerCase() + '-' : '') + '2027-01-19-to-2027-05-14.csv';
+    var csv = 'attendance-' + (req ? req.toLowerCase() + '-' : '') + '2027-01-26-to-2027-05-14.csv';
     var idx = [], evs = AT_EVENTS.filter(function (e, i) { var on = (!req || e[2] === req) && (!dates || e[1].indexOf('Feb') === 0); if (on) idx.push(i); return on; });
     var none = st.empty || st.nomatch || st.loading || st.failed;
     // Download CSV as on Member progress: the header's right end; a 40px icon button on phones. Not there while no events show.
     var dl = none ? '' : p ? U.btn('', { v: 'icon', icon: 'download', aria: 'Download CSV', size: 'lg', act: 'toast:Downloaded ' + csv + '.' }) : U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + csv + '.' });
     var hd = head(ctx, 'Attendance across events', null, dl ? '<div class="btn-row ph-acts">' + dl + '</div>' : '');
     // The Ledger's filter row with Requirement in place of Category: From, To (this term to start), Requirement.
-    var from = dates ? 'Mon, Feb 1' : 'Tue, Jan 19', to = st.err ? 'Fri, Jan 15' : dates ? 'Sun, Feb 28' : 'Fri, May 14';
+    var from = dates ? 'Mon, Feb 1' : 'Tue, Jan 26', to = st.err ? 'Fri, Jan 15' : dates ? 'Sun, Feb 28' : 'Fri, May 14';
     var tools;
     if (!p) {
       tools = '<div class="mn-ltools' + (st.err ? ' at-err' : '') + '">' + U.field({ label: 'From', inp: { value: from } }) + U.field({ label: 'To', inp: { value: to, state: st.err ? 'error' : '' } }) + U.field({ label: 'Requirement', inp: { value: req || 'All requirements', select: true } }) + '</div>' +
@@ -835,7 +835,7 @@
       }).join('');
       var all = cnt([].concat.apply([], rows.map(function (r) { return r.c; })));
       var tot = '<tr class="tot"><td class="sticky-col strong">Total</td><td class="r tnum strong nw">' + all[0] + ' of ' + all[1] + '</td>' + evs.map(function (e, j) { var k = cnt(rows.map(function (r) { return r.c[j]; })); return '<td class="tnum strong nw">' + k[0] + ' of ' + k[1] + '</td>'; }).join('') + '</tr>';
-      var cap = '<caption class="sr-only">Attendance across events, ' + (dates ? 'Feb 1 to Feb 28, 2027' : 'Jan 19 to May 14, 2027') + ', ' + (req ? esc(req) : 'all requirements') + '</caption>';
+      var cap = '<caption class="sr-only">Attendance across events, ' + (dates ? 'Feb 1 to Feb 28, 2027' : 'Jan 26 to May 14, 2027') + ', ' + (req ? esc(req) : 'all requirements') + '</caption>';
       box = U.box({ head: '<h2 class="t-section">' + rows.length + ' members</h2>', aside: '<span class="t-small muted">' + evs.length + (evs.length === 1 ? ' event' : ' events') + '</span>',
         body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl at-tbl">' + cap + '<thead><tr>' + th + '</tr></thead><tbody>' + tr + tot + '</tbody></table></div>' + (evs.length > 4 || p ? '<span class="fade-edge"></span>' : '') + '</div>' });
     }

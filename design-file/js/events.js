@@ -1230,9 +1230,9 @@
   S['ev-approve'] = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', suggested: 'waiting', approver: true }, st)); };
   S['ev-suggested'] = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', suggested: 'waiting' }, st)); };
   var NT_MAIL = {
-    reminder: ['Tomorrow: Beach cleanup at Mission Bay, 9:00 AM', '<b>Beach cleanup at Mission Bay</b> is tomorrow at 9:00 AM, at De Anza Cove.', 'An event you signed up for is coming up', 'Sent Wed, Mar 17 at 6:00 PM, the evening before.', 'event:e1'],
+    reminder: ['Tomorrow: Beach cleanup at Mission Bay, 2:00 PM', '<b>Beach cleanup at Mission Bay</b> is tomorrow at 2:00 PM, at De Anza Cove.', 'An event you signed up for is coming up', 'Sent Wed, Mar 17 at 6:00 PM, the evening before.', 'event:e1'],
     soon: ['In 2 hours: Trivia night, 7:00 PM', '<b>Trivia night</b> starts at 7:00 PM, in 2 hours, at the Student Union.', 'An event you signed up for is coming up', 'Sent Fri, Mar 19 at 5:00 PM, 2 hours before.', 'event:e3'],
-    approve: ['Approve the close: Beach cleanup at Mission Bay', '<b>Priya Raman</b> closed <b>Beach cleanup at Mission Bay</b>. It’s waiting for your approval.', 'A closed event is waiting for your approval', 'Sent when Priya Raman closed it, while closing needs a second approval.', 'close:p1'],
+    approve: ['Approve the close: Blood drive volunteers', '<b>Priya Raman</b> closed <b>Blood drive volunteers</b>. It’s waiting for your approval.', 'A closed event is waiting for your approval', 'Sent when Priya Raman closed it, while closing needs a second approval.', 'close:p1'],
     movedin: ['You’re in: Trivia night, Fri, Mar 19', 'A spot opened at <b>Trivia night</b> on Fri, Mar 19, so you’re signed up.', 'Your sign-up is confirmed, or a spot opens for you', 'Sent when a spot opened and the member was next on the waiting list.', 'event:e3'],
     added: ['You’re signed up for Trivia night, Fri, Mar 19', '<b>Diego Flores</b> signed you up for <b>Trivia night</b> on Fri, Mar 19.', 'Your sign-up is confirmed, or a spot opens for you', 'Sent when someone who can edit the event added them with Add people.', 'event:e3'] };
   S['nt-email'] = function (ctx, st) {

@@ -206,7 +206,7 @@
         { label: 'Deleting the position', from: 'po', act: 'Taps <b>Delete position</b>', steps: [st('position', { overlay: 'delete' }, 'Delete Treasurer?', 'Lists its holders, grants and overrides.', 'Taps <b>Delete position</b>', 'Delete position', DL)] },
         { label: 'No one next term, no account', steps: [st('position', { next: 'none', account: 'none', overrides: 'none' }, 'Empty boxes', null, 'Taps <b>Set an account</b>', 'Set an account', D)] },
         { label: 'Next term isn’t set up yet', steps: [st('position', { next: 'noterm', handover: 'none' }, 'No Fall 2027', null, 'Taps <b>Add it in Chapter settings, under Terms</b>', 'Add it in Chapter settings', D), st('ch-terms', {}, 'Terms', null, null, null, D)] },
-        { label: 'Transitions switched off', steps: [st('position', { transitions: 'off' }, 'No hand-over', 'Next term’s holders start on Aug 24; this term’s keep theirs until May 22.', null, null, D)] }
+        { label: 'Transitions switched off', steps: [st('position', { transitions: 'off' }, 'No hand-over', 'Next term’s holders start on Aug 24; this term’s keep theirs until May 14.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-handover', title: 'Handing a position over to next term', who: ['Incoming holder', 'Outgoing holder', 'Admin'], ref: 'Groups, positions and permissions › The hand-over task',
       intro: 'Adding next term’s holders puts a hand-over task on both terms’ holders’ lists. The incoming holder takes over the position account first; when both sides tick it off, the permissions move.',
@@ -222,7 +222,7 @@
           st('handover', { who: 'admin' }, 'The task, for an admin', null, 'Taps <b>Complete it for them</b>', 'Complete it for them', D),
           st('handover', { who: 'admin', overlay: 'complete' }, 'Complete the hand-over without Maya Chen?', 'Warns when the account steps aren’t done. Recorded in the audit log.', 'Taps <b>Complete hand-over</b>', 'Complete hand-over', D),
           st('handover', { who: 'incoming', done: true }, 'Done', null, null, null, D)] },
-        { label: 'The term ended first', steps: [st('handover', { who: 'outgoing', ended: true }, 'Closed', 'Maya Chen’s permissions ended on May 22; Grace Liu’s start on Aug 24.', null, null, M)] }
+        { label: 'The term ended first', steps: [st('handover', { who: 'outgoing', ended: true }, 'Closed', 'Maya Chen’s permissions ended on May 14; Grace Liu’s start on Aug 24.', null, null, M)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-where', title: 'Where someone’s permissions come from', who: ['Admin', 'Member'], ref: 'Groups, positions and permissions › Where someone’s permissions come from',
       intro: 'Every permission someone holds today, with each source written the same way everywhere. Ended grants and next term’s permissions aren’t listed.',

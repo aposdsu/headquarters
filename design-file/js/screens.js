@@ -42,7 +42,7 @@ window.SCR = (function () {
     var left = p.back
       ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
       : '<a class="home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>';
-    return '<header class="appbar">' + left + '<div class="end">' + srchBtn('sq-btn') + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
+    return '<header class="appbar">' + left + '<div class="end">' + (p.sys ? '' : srchBtn('sq-btn')) + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
       '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
   }
   // Search (DESIGN.md › Components › Search): a bordered square in the app bar, an invisible icon button in the sidebar.
@@ -69,7 +69,7 @@ window.SCR = (function () {
   function rail(ctx, p) {
     var items = p.sys ? SYS_NAV : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="rail" aria-label="Main">' + items.map(function (t) {
-      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + '>' + I(t[2], 24) + '<span>' + t[1] + '</span></a>';
+      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + '>' + I(t[2], 24) + '<span>' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
   function showOfficer(ctx) { return ctx.role !== 'member'; }
@@ -89,7 +89,7 @@ window.SCR = (function () {
   function sbTools(ctx, p) {
     var n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread;
     var setCur = !!p.yours || p.nav === 'chapter';
-    return '<div class="sb-tools">' + srchBtn('ibtn') + curBell(U.bell(n), p) +
+    return '<div class="sb-tools">' + (p.sys ? '' : srchBtn('ibtn')) + curBell(U.bell(n), p) +
       (p.sys ? '' : '<button type="button" class="ibtn' + (setCur ? ' cur' : '') + '" aria-label="Settings" data-go="settings"' + (setCur ? ' aria-current="page"' : '') + '>' + I('settings', 16) + '</button>') +
       '<button type="button" class="ibtn" aria-label="Collapse sidebar" data-act="nav-collapse">' + I('panel-left-close', 16) + '</button>' + '</div>';
   }
@@ -401,7 +401,7 @@ window.SCR = (function () {
   // (o.box: the buttons under it) or at the start of the sticky bar.
   function myStatus(icon, tone, text, sub, o) {
     o = o || {};
-    var line = '<div class="ev-stat"><span class="ev-stat-i ' + tone + '">' + I(icon, 16) + '</span><div class="ev-stat-w"><div class="ev-stat-t">' + esc(text) + '</div>' + (sub ? '<div class="t-small muted">' + esc(sub) + '</div>' : '') + '</div></div>';
+    var line = '<div class="ev-stat"><span class="ev-stat-i ' + tone + '">' + I(icon, 16) + '</span><div class="ev-stat-w"><div class="ev-stat-t">' + (/^You’re /.test(text) ? '<span class="st-full">' + esc(text) + '</span><span class="st-short">' + esc(text.charAt(7).toUpperCase() + text.slice(8)) + '</span>' : esc(text)) + '</div>' + (sub ? '<div class="t-small muted">' + esc(sub) + '</div>' : '') + '</div></div>';
     return o.box != null ? '<div class="ev-act">' + line + (o.box ? '<div class="ev-act-b">' + o.box + '</div>' : '') + '</div>' : line;
   }
   // n placeholder people for a sign-up list (not the viewer): the sample members first, then made-up names.
@@ -451,7 +451,7 @@ window.SCR = (function () {
       (e.locked && e.my !== 'signed' ? U.lbl('', 'Sign-ups locked') : '') + (e.signed >= e.cap && e.my === 'none' ? U.lbl('', 'Full') : '') +
       (o.credit === false ? '' : e.credit.map(function (c) { return U.reqLbl(c); }).join(''));
     var meta = o.meta || (e.date + ' · ' + e.time + ' · ' + spots(e));
-    return U.row({ title: esc(e.title), meta: meta, link: true, go: 'event:' + e.id, extra: labels ? '<div class="labels row-labels">' + labels + '</div>' : '' });
+    return U.row({ title: esc(e.title), meta: meta, link: true, go: 'event:' + e.id, extra: (o.meta2 ? '<div class="row-meta">' + esc(o.meta2) + '</div>' : '') + (labels ? '<div class="labels row-labels">' + labels + '</div>' : '') });
   }
   function taskRow(t) {
     return U.row({ title: esc(t.title), meta: esc(t.meta), link: true, go: 'tasks', right: t.label ? U.lbl(t.label[0], t.label[1]) : '' });
@@ -484,7 +484,7 @@ window.SCR = (function () {
     var mm = D.member(a.who);
     var img = a.img && !o.noImg ? '<div class="ann-img" style="height:' + a.img.h + 'px" role="img" aria-label="' + esc(a.img.alt) + ' (placeholder image)">' + I('image', 24) + '<span class="t-small">Placeholder image</span></div>' : '';
     // The avatar sits beside the name line (DESIGN.md › Avatar: in a tall row); on phones the text and image use the full row.
-    return '<div class="row ann-row"><div class="ann-h">' + U.av(mm, 32) + '<div class="ann-who"><div class="row-title">' + esc(U.name(mm)) + '</div><div class="row-meta">' + esc(a.when + ' · ' + a.aud) + '</div></div>' +
+    return '<div class="row ann-row"><div class="ann-h">' + U.av(mm, 32) + '<div class="ann-who"><div class="row-title">' + esc(U.name(mm)) + '</div><div class="row-meta">' + esc(a.when + (a.aud === 'Executive board' ? '' : ' · ' + a.aud)) + '</div></div>' +
       annLabels(a, o.live) + (o.more || '') + '</div><div class="ann-b"><p style="margin-top:8px" class="measure' + (o.clamp ? ' ann-clamp' : '') + '">' + esc(a.text) + '</p>' + (o.clamp ? '<a href="#" class="ann-more" data-go="announcements" hidden>Read more</a>' : '') + (a.links && !o.noImg ? '<div class="lp-read">' + U.linkText(a.links) + '</div>' : '') + img + '</div></div>'; // its links' preview cards (Components › Link preview card), not on home
   }
   function memberRow(mm) {
@@ -528,18 +528,18 @@ window.SCR = (function () {
     var behind = myProg.filter(function (p) { return p.status === 'behind' || p.status === 'cant'; }).length; // Met counts as on pace, Can't meet as behind, so the two add up (2026-12-08)
     var pace = myProg.filter(function (p) { return p.status !== 'count'; }).length - behind; // a plain counter (no target) is neither on pace nor behind
     // My progress (Kingsley, 2026-12-08): every requirement, no cap, with what's signed up for; sorted from its "…" menu.
-    var progress = st.owesNothing || !myProg.length ? U.box({ title: 'My progress', body: U.emptyRow('You don’t owe any requirements this term.') }) : U.box({ title: 'My progress', aside: progAside(ctx, st, pace, behind, 'home'), body: st.loading ? U.skelRows(3) : sortProg(myProg, st.psort).map(U.progRow).join('') + U.row({ title: 'See all in Requirements', link: true, go: 'tasks', cls: 'pg-all' }) });
+    var progress = st.owesNothing || !myProg.length ? U.box({ title: 'My progress', body: U.emptyRow('You don’t owe any requirements this term.') }) : U.box({ title: 'My progress', aside: st.loading ? '' : progAside(ctx, st, pace, behind, 'home'), body: st.loading ? U.skelRows(3) : sortProg(myProg, st.psort).map(U.progRow).join('') + U.row({ title: 'See all in Requirements', link: true, go: 'tasks', cls: 'pg-all' }) });
     var open = D.tasks.filter(function (t) { return !t.done; });
     var tasks = st.taskFail
       ? U.box({ title: 'My tasks', body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>' })
-      : U.box({ title: 'My tasks', cls: st.freshTasks ? 'fresh' : '', counter: st.empty ? 0 : open.length, body: st.loading ? U.skelRows(3) : st.empty ? U.emptyRow('No tasks right now.') : open.map(taskRow).join('') });
+      : U.box({ title: 'My tasks', cls: st.freshTasks ? 'fresh' : '', counter: st.loading ? null : st.empty ? 0 : open.length, body: st.loading ? U.skelRows(3) : st.empty ? U.emptyRow('No tasks right now.') : open.map(taskRow).join('') });
     var mine = D.events.filter(function (e) { return e.my === 'signed' || e.my === 'waiting'; });
     var upcoming = U.box({ title: 'My upcoming events', body: st.loading ? U.skelRows(3) : st.empty || !mine.length
       ? '<div class="row-empty">You’re not signed up for anything.<div style="margin-top:8px">' + U.btn('Browse events', { go: 'events', size: 'md' }) + '</div></div>'
-      : mine.slice(0, 5).map(function (e) { return eventRow(e, { credit: false, clash: false, meta: e.date + ' · ' + e.time }); }).join('') + seeAll(mine) });
+      : mine.slice(0, 5).map(function (e) { return eventRow(e, { credit: false, clash: false, meta: e.date + ' · ' + e.time, meta2: e.place }); }).join('') + seeAll(mine) });
     var open2 = D.events.filter(function (e) { return e.my === 'none' && e.signed < e.cap && !e.locked; });
     var signup = U.box({ title: 'Events you can sign up for', body: st.loading ? U.skelRows(3) : st.empty || !open2.length ? U.emptyRow('No events open for sign-up.') : open2.slice(0, 5).map(function (e) {
-      return eventRow(e, { credit: false, meta: (e.credit[0] && !/ 0$/.test(e.credit[0]) ? e.credit[0] : 'No credit') + ' · ' + e.signed + ' of ' + e.cap + ' spots' });
+      return eventRow(e, { credit: false, meta: e.date + ' · ' + e.time, meta2: (e.credit[0] && !/ 0$/.test(e.credit[0]) ? e.credit[0] : 'No credit') + ' · ' + e.signed + ' of ' + e.cap + ' spots' });
     }).join('') + seeAll(open2) });
     var ann = U.box({ title: 'Announcements', aside: '<a href="#" data-go="announcements">See all announcements</a>', body: st.loading ? U.skelRows(3) : st.empty || !annAll(ctx).length ? U.emptyRow('No announcements.') : annAll(ctx).slice(0, 3).map(function (a) { return annRow(a, { noImg: true, clamp: ctx.size }); }).join('') });
     var owe = window.MONEY ? window.MONEY.homeBlock(ctx, st) : '';
@@ -1107,13 +1107,13 @@ window.SCR = (function () {
            menu: id (its "…" menu open), snap: [ids] (what the Unread tab listed when it was opened, so a row read there stays until the tab is opened again),
            twoSpots (a second held spot: only the newest Accept spot is green), empty } */
   var NT_DAYS = ['Today', 'Yesterday', 'Earlier this week', 'Older'];
-  var NT_DONE = { accepted: 'You accepted the spot.', declined: 'You declined the spot.', done: 'You marked it done.' };
+  var NT_DONE = { accepted: 'You accepted the spot.', declined: 'You declined the spot.', done: 'Marked as done.' };
   var NT_SPOT2 = { id: 'n-spot2', icon: 'clock', html: 'A spot opened for you at <b>Food bank sorting shift</b>. Accept it by 10:00 AM Thu, Mar 18.', when: '4h ago', unread: true, go: 'event:e2', action: 'spot', event: 'e2' };
   // st.newKinds: the kinds added 2026-12-17 (event reminders, a close to approve, Sign-up confirmed when moved in or added), at the top.
   var NT_NEW = [
-    { id: 'n-remind', icon: 'bell', html: '<b>Beach cleanup at Mission Bay</b> is tomorrow at 9:00 AM, at De Anza Cove.', when: 'Just now', unread: true, go: 'event:e1' },
+    { id: 'n-remind', icon: 'bell', html: '<b>Beach cleanup at Mission Bay</b> is tomorrow at 2:00 PM, at De Anza Cove.', when: 'Just now', unread: true, go: 'event:e1' },
     { id: 'n-remind2', icon: 'bell', html: '<b>Trivia night</b> starts at 7:00 PM, in 2 hours, at the Student Union.', when: '5m ago', unread: true, go: 'event:e3' },
-    { id: 'n-approve', icon: 'check-check', html: '<b>Priya Raman</b> closed <b>Beach cleanup at Mission Bay</b>. It’s waiting for your approval.', when: '10m ago', unread: true, go: 'close:p1' },
+    { id: 'n-approve', icon: 'check-check', html: '<b>Priya Raman</b> closed <b>Blood drive volunteers</b>. It’s waiting for your approval.', when: '10m ago', unread: true, go: 'close:p1' },
     { id: 'n-movedin', icon: 'circle-check', html: 'A spot opened at <b>Trivia night</b> on Fri, Mar 19, so you’re signed up.', when: '15m ago', unread: true, go: 'event:e3' },
     { id: 'n-added', icon: 'circle-check', html: '<b>Diego Flores</b> signed you up for <b>Trivia night</b> on Fri, Mar 19.', when: '18m ago', unread: true, go: 'event:e3' }];
   function ntDay(n) {
@@ -1317,7 +1317,7 @@ window.SCR = (function () {
           '<div style="margin-top:8px">' + dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m) }) + '</div></div>';
       }).join('') });
     }
-    var head = pageHead(ctx, 'Close event', { sub: esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) });
+    var head = pageHead(ctx, 'Close event', { sub: '<b class="cl-ev">' + esc(e.title) + '</b> · ' + esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) });
     var counts = { ok: 0, no: 0, ex: 0 }; rows.forEach(function (r) { if (r.d) counts[r.d]++; });
     var overlay = '';
     if (st.overlay === 'confirm') {
@@ -1331,7 +1331,7 @@ window.SCR = (function () {
       overlay = '<div class="popover menu open-in" style="top:' + ({ desktop: 344, tablet: 433, phone: 425 })[ctx.size] + 'px;right:' + ({ desktop: 49, tablet: 41, phone: 33 })[ctx.size] + 'px" role="menu"><a href="#" class="menu-item" data-act="credit">' + I('pencil', 16) + 'Change credit…</a><a href="#" class="menu-item" data-go="profile:mb">' + I('user', 16) + 'View profile</a></div>';
     }
     // Desktop: the table takes the page's width (its 300px decision control doesn't fit beside a right column); Close event sits right of the title.
-    var headD = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1><div class="ph-sub">' + esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) + '</div></div><div class="ph-act">' + U.btn('Close event', { v: 'primary', size: 'lg', act: 'confirm-close' }) + '<span class="t-small muted">' + undecided + ' people have no decision yet.</span></div></div>';
+    var headD = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1><div class="ph-sub"><b class="cl-ev">' + esc(e.title) + '</b> · ' + esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) + '</div></div><div class="ph-act">' + U.btn('Close event', { v: 'primary', size: 'lg', act: 'confirm-close' }) + '<span class="t-small muted">' + undecided + ' people have no decision yet.</span></div></div>';
     var body = isD(ctx) ? headD + box : head + box;
     if (wait) {
       // The closer sees where it stands and can't approve it; an approver gets Approve and Reopen…, with a flash saying who closed it.
@@ -1340,7 +1340,7 @@ window.SCR = (function () {
       var approve = function (s, full) { return U.btn('Approve', { v: 'primary', size: s, full: full, cls: s === 'bar' ? 'grow' : '', act: 'rs:close:overlay:approve' }); };
       var reopenB = function (s, full) { return U.btn(wait === 'closer' ? 'Reopen event…' : 'Reopen…', { v: wait === 'closer' ? 'danger-outline' : 'default', size: s, full: full, act: 'rs:close:overlay:reopen' }); };
       var flash = wait === 'approver' ? U.flash('info', '<b>Priya Raman</b> closed this event on Sat, Mar 13.', 'Check the decisions, then approve it. Members get their hours and credit when you do.') + '<div style="height:16px"></div>' : '';
-      var sub = '<div class="ph-sub">' + esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) + '</div>';
+      var sub = '<div class="ph-sub"><b class="cl-ev">' + esc(e.title) + '</b> · ' + esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) + '</div>';
       if (isD(ctx)) {
         // Desktop: where Close event sits, right of the title: the approver's Approve and Reopen…, or the closer's status line.
         body = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1>' + sub + label + '</div><div class="' + (wait === 'approver' ? 'ph-acts' : 'ph-act') + '"' + (wait === 'closer' ? ' style="max-width:360px"' : '') + '>' +
@@ -1451,7 +1451,7 @@ window.SCR = (function () {
   S.system = function (ctx, st) {
     st = st || {};
     var boxes = D.meters.map(function (b) { return U.box({ title: b.box, aside: esc(b.plan), body: b.items.map(function (mt) { return U.meterRow(mt, st.loading); }).join('') }); }).join('');
-    var backup = U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Tue, Mar 16, 3:12 AM' : 'Thu, Mar 18, 3:12 AM'), st.overdue ? '52 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) });
+    var backup = U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Sat, Mar 13, 3:12 AM' : 'Sun, Mar 14, 3:12 AM'), st.overdue ? '54 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) });
     return { sys: !st.member, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p><div class="stack">' + boxes + backup + '</div>', toast: st.toast };
   };
 

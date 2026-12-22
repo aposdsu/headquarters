@@ -494,7 +494,7 @@
           st('money', { tab: 'ledger', overlay: 'delentry' }, 'Delete this entry?', 'It comes off the ledger and its budget.', 'Taps <b>Delete entry</b>', 'Delete entry', o(DK, { next: 'Toast: “Deleted.”' }))] },
         { label: 'Filtering and downloading', steps: [
           st('money', { tab: 'ledger', filtered: true }, 'Filtered by category', null, 'Taps <b>Download CSV</b>', 'Download CSV', DK),
-          st('money', { tab: 'ledger', filtered: true, toast: U.toast('Downloaded ledger-2027-01-19-to-2027-05-14.csv.') }, 'Downloaded', 'Every entry that matches, not only the page shown.', null, null, DK)] },
+          st('money', { tab: 'ledger', filtered: true, toast: U.toast('Downloaded ledger-2027-01-26-to-2027-05-14.csv.') }, 'Downloaded', 'Every entry that matches, not only the page shown.', null, null, DK)] },
         { label: 'Nothing matches', steps: [
           st('money', { tab: 'ledger', nomatch: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
         { label: 'Nothing recorded yet', steps: [

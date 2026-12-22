@@ -771,7 +771,7 @@
 
   /* ================= A member's profile (officer view, with the timeline) ================= */
   var TIMELINE = [
-    ['Spring 2027', [['sticky-note', 'Asked to help plan the spring banquet slideshow with the Fellowship chair.', 'Mar 12 · Alex Kim', true, true], ['sticky-note', 'Stepping back from Historian duties until after midterms. Check in again in April.', 'Mar 3 · Priya Raman', true], ['briefcase', 'Historian', 'Executive board'], ['users', 'Active', 'From Jan 20, 2027']]],
+    ['Spring 2027', [['sticky-note', 'Asked to help plan the spring banquet slideshow with the Fellowship chair.', 'Mar 12 · Alex Kim', true, true], ['sticky-note', 'Stepping back from Historian duties until after midterms. Check in again in April.', 'Mar 3 · Priya Raman', true], ['briefcase', 'Historian', 'Executive board'], ['users', 'Active', 'From Jan 26, 2027']]],
     ['Fall 2026', [['users', 'Active', 'From Aug 24, 2026']]],
     ['Spring 2026', [['briefcase', 'Fellowship chair', 'Fellowship committee'], ['users', 'Active', 'From Jan 21, 2026']]],
     ['Fall 2025', [['users', 'Active', 'From Aug 25, 2025']]],
@@ -780,14 +780,14 @@
   ];
   // Other account types get a timeline that fits them (placeholder): Jordan's is TIMELINE above.
   var TIMELINES = {
-    'Potential New Member': [['Spring 2027', [['users', 'Potential New Member', 'From Jan 21, 2027'], ['user-plus', 'Joined the chapter', 'Jan 21, 2027 · Spring 2027 PNM class']]]],
+    'Potential New Member': [['Spring 2027', [['users', 'Potential New Member', 'From Jan 26, 2027'], ['user-plus', 'Joined the chapter', 'Jan 26, 2027 · Spring 2027 PNM class']]]],
     Alum: [['Spring 2023', [['users', 'Alumni', 'From May 20, 2023 · Graduated']]], ['Fall 2022', [['briefcase', 'President', 'Executive board'], ['users', 'Active', 'From Aug 22, 2022']]], ['Fall 2019', [['users', 'Potential New Member', 'From Sep 9, 2019'], ['user-plus', 'Joined the chapter', 'Sep 9, 2019 · Fall 2019 PNM class']]]],
-    Associate: [['Spring 2027', [['users', 'Associate', 'From Jan 21, 2027']]], ['Fall 2025', [['users', 'Associate', 'From Aug 25, 2025'], ['user-plus', 'Joined the chapter', 'Aug 25, 2025 · Fall 2025 PNM class']]]],
+    Associate: [['Spring 2027', [['users', 'Associate', 'From Jan 26, 2027']]], ['Fall 2025', [['users', 'Associate', 'From Aug 25, 2025'], ['user-plus', 'Joined the chapter', 'Aug 25, 2025 · Fall 2025 PNM class']]]],
     // Keyed by member id: the viewer's own (Alex Kim: Secretary now, Fall 2025 PNM class)
-    ak: [['Spring 2027', [['briefcase', 'Secretary', 'Executive board'], ['users', 'Active', 'From Jan 20, 2027']]], ['Fall 2026', [['users', 'Active', 'From Aug 24, 2026']]], ['Spring 2026', [['users', 'Active', 'From Jan 21, 2026']]],
+    ak: [['Spring 2027', [['briefcase', 'Secretary', 'Executive board'], ['users', 'Active', 'From Jan 26, 2027']]], ['Fall 2026', [['users', 'Active', 'From Aug 24, 2026']]], ['Spring 2026', [['users', 'Active', 'From Jan 21, 2026']]],
       ['Fall 2025', [['users', 'Potential New Member', 'From Sep 13, 2025'], ['user-plus', 'Joined the chapter', 'Sep 13, 2025 · Fall 2025 PNM class']]]],
     // Grace Liu: an Active with no position, Fall 2025 PNM class
-    gl: [['Spring 2027', [['users', 'Active', 'From Jan 20, 2027']]], ['Fall 2026', [['users', 'Active', 'From Aug 24, 2026']]], ['Spring 2026', [['users', 'Active', 'From Jan 21, 2026']]],
+    gl: [['Spring 2027', [['users', 'Active', 'From Jan 26, 2027']]], ['Fall 2026', [['users', 'Active', 'From Aug 24, 2026']]], ['Spring 2026', [['users', 'Active', 'From Jan 21, 2026']]],
       ['Fall 2025', [['users', 'Potential New Member', 'From Sep 13, 2025'], ['user-plus', 'Joined the chapter', 'Sep 13, 2025 · Fall 2025 PNM class']]]]
   };
   function timelineBox(ctx, o) {

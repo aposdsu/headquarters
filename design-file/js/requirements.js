@@ -428,13 +428,13 @@
     var csv = '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: isD(ctx) ? 'md' : 'lg', full: true, act: 'toast:Downloaded service-spring-2027.csv.' }) + '</div>';
     var rs = !pct && !fresh ? td('req.stats', null) : null, f = function (n) { return Number(n).toLocaleString('en-US'); };
     if (rs) return [U.box({ title: 'Spring 2027', body: row('Members', f(rs.members)) + row('Behind', f(rs.behind), 'danger-text strong') + row('On pace', f(rs.members - rs.behind - rs.met)) + row('Met', f(rs.met)) + csv }),
-      U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '7 of 16') + row('Credit this week', rs.week) })];
+      U.box({ title: 'Dates', body: row('Term ends', 'Fri, May 14') + row('Week', '7 of 16') + row('Credit this week', rs.week) })];
     // A percentage target before any counted meeting is done (st.pctStart): every member Behind with 12 planned, On pace with none.
     if (pct && st.pctStart) { var pl = st.pctStart === 'planned';
       return [U.box({ title: 'Spring 2027', body: row('Members', '70') + row('Behind', pl ? '70' : '0', pl ? 'danger-text strong' : '') + row('On pace', pl ? '0' : '70') + row('Met', '0') + csv }),
-        U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '1 of 16') + row('Events so far', pl ? '0 of 12' : 'None yet') })]; }
+        U.box({ title: 'Dates', body: row('Term ends', 'Fri, May 14') + row('Week', '1 of 16') + row('Events so far', pl ? '0 of 12' : 'None yet') })]; }
     return [U.box({ title: 'Spring 2027', body: row('Members', fresh || pct ? '70' : st.zero ? '55' : '52') +row('Behind', fresh ? '70' : pct ? '4' : '6', 'danger-text strong') + row('On pace', fresh ? '0' : pct ? '65' : '43') + row('Met', fresh ? '0' : pct ? '0' : st.zero ? '6' : '3') + csv }),
-      U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '7 of 16') + (pct ? row('Events so far', '4 of 12') : row('Credit this week', fresh ? '0h' : '38h 30m')) })];
+      U.box({ title: 'Dates', body: row('Term ends', 'Fri, May 14') + row('Week', '7 of 16') + (pct ? row('Events so far', '4 of 12') : row('Credit this week', fresh ? '0h' : '38h 30m')) })];
   }
 
   /* ================= One member on one requirement ================= */

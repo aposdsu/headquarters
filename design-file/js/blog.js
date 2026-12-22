@@ -371,7 +371,7 @@
     var tools = '<div class="sp-tools">' + (d ? '' : (st.overlay === 'filter' && ctx.size === 'tablet' ? '<span class="menu-anchor bl-anchor">' + fb + '<div class="popover open-in bl-fpop" role="dialog" aria-label="Filter results">' + fields + '<div class="bl-fpop-f"><a href="#" data-act="' + CLEAR + '">Clear all</a></div></div></span>' : fb)) +
       (st.overlay === 'sort' && !isP(ctx) ? '<span class="menu-anchor bl-anchor">' + sb + sortMenuH + '</span>' : sb) + '</div>';
     var count = '<p class="t-small muted sp-count tnum">' + (st.loading ? 'Searching…' : total + ' result' + (total === 1 ? '' : 's')) + '</p>';
-    var rowH = function (r) { var act = r.act.replace(/^srch-go:/, ''); return '<a href="#" class="row row-link sp-row" data-go="' + esc(act) + '">' + r.html + (r.snip ? '<span class="sp-snip t-small muted">' + r.snip + '</span>' : '') + '</a>'; };
+    var rowH = function (r) { var act = r.act.replace(/^srch-go:/, ''); return '<a href="#" class="row row-link sp-row" data-go="' + esc(act) + '">' + r.html + (r.snip && !/class="sr-t">[^]*?<b>[^]*?<span class="sr-d"/.test(r.html) ? '<span class="sp-snip t-small muted">' + r.snip + '</span>' : '') + '</a>'; };
     var res;
     if (st.loading) res = types.slice(0, 2).map(function (k) { return U.box({ title: (SCR.SRCH_TYPES.filter(function (t) { return t[0] === k; })[0] || ['', ''])[1], body: U.skelRows(3) }); }).join('');
     else if (!groups.length) res = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches “' + q + '”.', btn: active.length ? U.btn('Clear filters', { size: bsz(ctx), act: CLEAR }) : '' }) + '<div class="sp-inc">' + SCR.srchInclude(all, types, 'rsm:search:types=' + types.join(',') + ',') + '</div>' });
@@ -380,11 +380,11 @@
       var full = st.all === g.key, rows = full ? g.rows : g.rows.slice(0, 5);
       return U.box({ head: '<h2 class="t-section">' + g.title + '</h2>' + U.counter(g.rows.length), body: rows.map(rowH).join('') + (!full && g.rows.length > 5 ? '<a href="#" class="row row-link sp-more" data-act="rsm:search:all=' + g.key + '">Show all ' + g.rows.length + ' ' + g.title.toLowerCase() + '</a>' : '') });
     }).join('');
-    var body = head + count + SCR.srchTypeChips(types, '', counts).replace(/data-act="([a-z]+)"/g, function (m, k) { return 'data-act="' + tAct(k) + '"'; }) + tools + chips;
+    var body = head + count + SCR.srchTypeChips(types, '', st.loading ? null : counts).replace(/data-act="([a-z]+)"/g, function (m, k) { return 'data-act="' + tAct(k) + '"'; }) + tools + chips;
     var overlay = '';
     if (isP(ctx) && st.overlay === 'filter') overlay = SCR.sheet(ctx, { title: 'Filter results', body: fields, foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: CLEAR }) + '<span style="flex:1"></span>' + U.btn('Show ' + total + ' results', { v: 'primary', size: 'lg', act: 'rsm:search:overlay=|dd=' }) });
     if (isP(ctx) && st.overlay === 'sort') overlay = SCR.sheet(ctx, { title: 'Sort results', body: '<div class="more-list">' + sortMenuH.replace(/^<div[^>]*>|<\/div>$/g, '') + '</div>' });
-    if (d) body = head + count + SCR.srchTypeChips(types, '', counts).replace(/data-act="([a-z]+)"/g, function (m, k) { return 'data-act="' + tAct(k) + '"'; }) + '<div class="sp-cols"><aside class="sp-filters"><h2 class="t-section">Filter</h2>' + fields + '<a href="#" class="sp-clear" data-act="' + CLEAR + '">Clear all</a></aside><div class="sp-main">' + tools + chips + res + '</div></div>';
+    if (d) body = head + count + SCR.srchTypeChips(types, '', st.loading ? null : counts).replace(/data-act="([a-z]+)"/g, function (m, k) { return 'data-act="' + tAct(k) + '"'; }) + '<div class="sp-cols"><aside class="sp-filters"><h2 class="t-section">Filter</h2>' + fields + (chips ? '<a href="#" class="sp-clear" data-act="' + CLEAR + '">Clear all</a>' : '') + '</aside><div class="sp-main">' + tools + chips + res + '</div></div>';
     else body += res;
     return { nav: 'none', width: 'wide', body: body, overlay: overlay };
   };

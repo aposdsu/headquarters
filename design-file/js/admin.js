@@ -281,7 +281,7 @@
   S.chFields = function (ctx, st) { return S.profileFields(ctx, st); };
 
   // Terms. st.empty ; st.nocurrent ; st.noSummer (Summer 2027 not made yet, or deleted)
-  var TERMS0 = [['Summer 2027', 'Jun 1 – Aug 13, 2027'], ['Spring 2027', 'Jan 20 – May 15, 2027', true], ['Fall 2026', 'Aug 24 – Dec 18, 2026'], ['Spring 2026', 'Jan 21 – May 16, 2026']];
+  var TERMS0 = [['Summer 2027', 'Jun 1 – Aug 13, 2027'], ['Spring 2027', 'Jan 26 – May 14, 2027', true], ['Fall 2026', 'Aug 24 – Dec 18, 2026'], ['Spring 2026', 'Jan 21 – May 16, 2026']];
   S.chTerms = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), TERMS = st.noSummer ? TERMS0.slice(1) : TERMS0;
@@ -299,10 +299,10 @@
     st = st || {};
     var isNew = st.mode === 'new', cur = !!st.cur || st.mode === 'current', e = st.err, dis = st.datesOnly ? 'disabled' : '';
     var title = isNew ? 'New term' : cur ? 'Spring 2027' : 'Summer 2027';
-    var first = isNew ? (e ? 'Jun 1, 2027' : '') : cur ? 'Jan 20, 2027' : 'Jun 1, 2027';
-    var last = isNew ? (e === 'dates' ? 'May 30, 2027' : e === 'overlap' ? 'Aug 13, 2027' : e ? 'Aug 13, 2027' : '') : cur ? (st.overlay === 'lastday' ? 'May 8, 2027' : 'May 15, 2027') : 'Aug 13, 2027';
+    var first = isNew ? (e ? 'Jun 1, 2027' : '') : cur ? 'Jan 26, 2027' : 'Jun 1, 2027';
+    var last = isNew ? (e === 'dates' ? 'May 30, 2027' : e === 'overlap' ? 'Aug 13, 2027' : e ? 'Aug 13, 2027' : '') : cur ? (st.overlay === 'lastday' ? 'May 8, 2027' : 'May 14, 2027') : 'Aug 13, 2027';
     if (e === 'overlap') first = 'May 10, 2027';
-    var lastErr = e === 'dates' ? 'Enter a last day after the first day.' : e === 'overlap' ? 'These dates overlap Spring 2027 (Jan 20 – May 15, 2027). Choose dates outside it.' : null;
+    var lastErr = e === 'dates' ? 'Enter a last day after the first day.' : e === 'overlap' ? 'These dates overlap Spring 2027 (Jan 26 – May 14, 2027). Choose dates outside it.' : null;
     var tipLast = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About Last day', size: 'sm', cls: 'ad-info' }) + '</span>';
     var form = (st.datesOnly ? '<p class="set-lead ad-lead">You can change this term’s dates.</p>' : '') +
       U.field({ label: 'Name', inp: { value: isNew ? (e === 'name' ? 'Spring 2027' : e ? 'Summer 2027' : '') : title, ph: 'Spring 2027', state: e === 'name' ? 'error' : dis }, err: e === 'name' ? 'There’s already a term called Spring 2027.' : null }) +
@@ -313,7 +313,7 @@
     var del = isNew || st.datesOnly ? '' : cur ? '<p class="t-small muted ad-del">The current term can’t be deleted.</p>' : '<div class="ad-del">' + U.btn('Delete term…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-term:overlay:refuse' }) + '</div>';
     var overlay = '';
     if (st.overlay === 'current') overlay = confirmIt(ctx, { title: 'Make Summer 2027 the current term?', text: 'Spring 2027 stops being current. Home pages, requirements and the roster switch to Summer 2027.', go: 'Make current', green: true, act: 'toast:Saved.' });
-    if (st.overlay === 'lastday') overlay = confirmIt(ctx, { title: 'Change Spring 2027’s last day to May 8?', text: 'Officers whose position has no transition lose its permissions at the end of May 8, not May 15.', go: 'Change last day', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'lastday') overlay = confirmIt(ctx, { title: 'Change Spring 2027’s last day to May 8?', text: 'Officers whose position has no transition lose its permissions at the end of May 8, not May 14.', go: 'Change last day', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Summer 2027?', text: 'It has no records yet.', go: 'Delete term', act: 'toast:Deleted.' });
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Summer 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ account types' }) + U.row({ title: '14 positions held' }) + U.row({ title: '6 events' }) }) + '</div>');
     var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast, only: st.only });
@@ -525,7 +525,7 @@
   };
 
   /* ================= Audit log ================= */
-  var AUDIT = [['pr', 'changed {r}’s last day from May 15 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
+  var AUDIT = [['pr', 'changed {r}’s last day from May 14 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
     ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Beach cleanup at Mission Bay', 'Event', 'Mar 14, 6:05 PM'], ['app', 'added a $10.00 late fee for Liam Patel on {r}.', 'Spring dues', 'Dues', 'Mar 14, 12:00 AM'],
     ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'turned on the jobs alert at 80%.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
     ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];
@@ -619,7 +619,7 @@
     var gb = st.gbroken;
     var waiting = '<div class="row">' + ic('inbox') + '<div class="row-main"><div class="row-title">Waiting to go out</div><div class="row-meta">' + (gb ? '37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM' : 'Nothing waiting') + '</div></div></div>';
     boxes.push(U.box({ title: 'Google connection', aside: sysadmin ? '' : '<a href="#" data-go="ch-google">Google connection</a>', body: gAccount(ctx, 'send', gb ? 'broken' : 'connected', true) + gAccount(ctx, 'cal', 'connected', true) + gAccount(ctx, 'files', 'connected', true) + waiting + (sysadmin ? '<div class="row t-small muted">An admin reconnects it in Chapter settings.</div>' : '') }));
-    boxes.push(U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Tue, Mar 16, 3:12 AM' : 'Thu, Mar 18, 3:12 AM'), st.overdue ? '52 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) }));
+    boxes.push(U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Sat, Mar 13, 3:12 AM' : 'Sun, Mar 14, 3:12 AM'), st.overdue ? '54 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) }));
     var ext = function (t, s) { return '<a href="#" class="row row-link" data-act="toast:Opens ' + t + ' in a new tab.">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', 'Errors and recordings') + ext('Vercel', 'Hosting') }));
     // What needs a look, at the top (DESIGN.md › System page: email, jobs, storage and Google): each problem a link to its row.

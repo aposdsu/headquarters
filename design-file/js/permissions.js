@@ -251,8 +251,8 @@
     var d = isD(ctx), admin = st.view !== 'holder', next = st.next || 'set', acct = st.account || 'set', ho = st.handover || (next === 'set' ? 'progress' : 'none');
     var name = 'Treasurer';
     var hRow = function (id, meta) { return U.row({ lead: U.av(id, 32), title: esc(nm(id)), meta: meta, right: admin ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + nm(id), size: bsz(ctx), act: rs('position', 'overlay', 'remove-holder') }) : '' }); };
-    var now = U.box({ title: TERM + ' holders', counter: 2, aside: '<span class="tnum">Jan 20 to May 22</span>', body: hRow('mc') + hRow('en', next === 'set' ? 'Also holds it in ' + NEXT : null) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker')) : '') });
-    var nextLine = st.transitions === 'off' ? 'They get the position’s permissions on Aug 24. ' + TERM + ' holders keep theirs until May 22.' : 'They get the position’s permissions when the hand-over is done, or on Aug 24.';
+    var now = U.box({ title: TERM + ' holders', counter: 2, aside: '<span class="tnum">Jan 26 to May 14</span>', body: hRow('mc') + hRow('en', next === 'set' ? 'Also holds it in ' + NEXT : null) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker')) : '') });
+    var nextLine = st.transitions === 'off' ? 'They get the position’s permissions on Aug 24. ' + TERM + ' holders keep theirs until May 14.' : 'They get the position’s permissions when the hand-over is done, or on Aug 24.';
     var nextBody;
     if (next === 'noterm') nextBody = '<div class="row-empty">' + NEXT + ' isn’t set up yet.' + (admin ? ' <a href="#" data-go="ch-terms">Add it in Settings, under Terms</a>' : '') + '</div>';
     else nextBody = '<div class="pm-note t-small muted">' + nextLine + '</div>' + (next === 'set' ? hRow('gl') + hRow('en', 'Also holds it in ' + TERM) : U.emptyRow('No one holds this position in ' + NEXT + '.')) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker-next')) : '');
@@ -457,7 +457,7 @@
         (canTick && !ok ? U.btn('Done', { size: 'sm', act: 'rs:handover:steps:' + (i + 1) }) : '') + '</div>';
     }).join('');
     var label = done ? U.lbl('done', 'Done') : ended ? U.lbl('done', 'Closed') : st.soon ? U.lbl('attention', 'Due soon') : U.lbl('', 'In progress');
-    var sub = '<p class="t-small muted" style="margin-top:4px">' + TERM + ' to ' + NEXT + ' · due May 22</p>';
+    var sub = '<p class="t-small muted" style="margin-top:4px">' + TERM + ' to ' + NEXT + ' · due May 14</p>';
     var outTicked = st.out === true || done || (who === 'outgoing' && st.mine === true);
     var inTicked = done || (who === 'incoming' && st.mine === true);
     var tickRow = function (t, ticked, by, waiting) { return '<div class="pm-step' + (ticked ? ' ok' : '') + '">' + I(ticked ? 'circle-check' : 'circle', 20) + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + (ticked ? 'Ticked off by ' + by : 'Waiting for ' + waiting) + '</div></div></div>'; };
@@ -465,7 +465,7 @@
     var tickBox = U.box({ title: 'Hand it over', body: (noOut ? '' : tickRow('Outgoing holders', outTicked, 'Maya Chen, Mar 21', 'Maya Chen')) + tickRow('Incoming holders', inTicked, 'Grace Liu, Mar 21', 'Grace Liu') });
     var facts = U.box({ body: (noOut ? '' : U.fact('user', 'Outgoing <b class="strong">Maya Chen</b>')) + U.fact('user-check', 'Incoming <b class="strong">Grace Liu</b>') + U.fact('users', 'Ethan Nguyen holds Treasurer in both terms and keeps its permissions.') });
     var flash = done ? U.flash('success', 'Hand-over done. Grace Liu has Treasurer’s permissions now.' + (noOut ? '' : ' Maya Chen’s have ended.'))
-      : ended ? U.flash('info', TERM + ' ended before the hand-over was done. ' + (noOut ? 'Grace Liu’s permissions start on Aug 24.' : 'Maya Chen’s permissions ended on May 22; Grace Liu’s start on Aug 24.')) : '';
+      : ended ? U.flash('info', TERM + ' ended before the hand-over was done. ' + (noOut ? 'Grace Liu’s permissions start on Aug 24.' : 'Maya Chen’s permissions ended on May 14; Grace Liu’s start on Aug 24.')) : '';
     var blocked = who === 'incoming' && steps < 4 && acct;
     var mine = (who === 'incoming' && inTicked) || (who === 'outgoing' && outTicked);
     var action = function (sz, grow) {
