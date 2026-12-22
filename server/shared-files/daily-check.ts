@@ -1,0 +1,182 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { members, sharedFiles } from "../db/schema.ts";
+import type { ErrorClient } from "../errors.ts";
+import { forcedSwitches, isOn, switchState } from "../features/check.ts";
+import type { DailyTask } from "../jobs/handlers.ts";
+import { deliverSoon, queuedWorkIn } from "../jobs/outbox.ts";
+import { recheckLinkedFile, type LinkRecheck } from "../links/check.ts";
+import { sendNotification } from "../notifications/send.ts";
+import { loadAccess } from "../permissions/check.ts";
+import { holdersOf } from "../permissions/last-admin.ts";
+
+// Every morning HQ opens each shared file the way a member's browser would,
+// without anyone's account. One that no longer opens is marked, and whoever
+// added it is told once; one that opens again loses its mark.
+
+const FEATURE = "shared-files";
+// Asked at once, so a few hundred files take seconds.
+const BATCH = 10;
+
+type Checked = Pick<
+  typeof sharedFiles.$inferSelect,
+  | "id"
+  | "name"
+  | "url"
+  | "driveFileId"
+  | "resourceKey"
+  | "addedByMemberId"
+  | "unavailableAt"
+>;
+type Unknown = Extract<LinkRecheck, { opens: "unknown" }>["why"];
+
+/**
+ * Checks every shared file. Google not answering is reported, not thrown: a
+ * failed task makes QStash repeat the whole sweep, which wouldn't bring
+ * Google back. A database error still throws once the other files are done,
+ * so that retry can help.
+ */
+export function checkSharedFiles(errors: ErrorClient): DailyTask {
+  return async ({ db, qstash }) => {
+    // On for some people only still counts: the files they see are checked.
+    const on = forcedSwitches() ?? (await switchState(db, FEATURE)) !== "off";
+    if (!on) return;
+    const files = await db
+      .select({
+        id: sharedFiles.id,
+        name: sharedFiles.name,
+        url: sharedFiles.url,
+        driveFileId: sharedFiles.driveFileId,
+        resourceKey: sharedFiles.resourceKey,
+        addedByMemberId: sharedFiles.addedByMemberId,
+        unavailableAt: sharedFiles.unavailableAt,
+      })
+      .from(sharedFiles)
+      .orderBy(sharedFiles.addedAt);
+
+    const failures: unknown[] = [];
+    let queued = false;
+    const checkAll = async (list: Checked[]) => {
+      const unknown: Unknown[] = [];
+      for (let i = 0; i < list.length; i += BATCH) {
+        const batch = list.slice(i, i + BATCH);
+        const answers = await Promise.all(batch.map(recheckLinkedFile));
+        for (const [n, file] of batch.entries()) {
+          const answer = answers[n]!;
+          if (answer.opens === "unknown") {
+            unknown.push(answer.why);
+            continue;
+          }
+          try {
+            const told = await save(db, file, answer.opens === "yes");
+            queued ||= told;
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+      }
+      return unknown;
+    };
+
+    await checkAll(files.filter((f) => !f.driveFileId));
+    const inDrive = files.filter((f) => f.driveFileId);
+    const unknown = await checkAll(inDrive);
+    if (unknown.length > 0) {
+      errors.captureException(
+        new Error(whatWentWrong(unknown, inDrive.length)),
+        { properties: { source: "daily-sweep", check: "shared-files" } },
+      );
+    }
+    if (queued) await deliverSoon(qstash);
+    if (failures.length > 0) {
+      throw new AggregateError(failures, "Some shared files weren't saved");
+    }
+  };
+}
+
+/** For error tracking: counts only, never which files. */
+function whatWentWrong(unknown: Unknown[], of: number): string {
+  if (unknown.includes("no-api-key")) {
+    return "GOOGLE_API_KEY isn't set, so shared files in Google Drive weren't checked";
+  }
+  const disagree = unknown.filter((why) => why === "answers-disagree").length;
+  const silent = unknown.length - disagree;
+  return [
+    `Google Drive's daily check of ${of} shared files left ${unknown.length} as they were:`,
+    silent > 0 && `Google gave no answer for ${silent}.`,
+    disagree > 0 &&
+      `Google said it can't find ${disagree} that still open for anyone, so the API key may not work.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Saves what the check found, and tells people when a file stopped opening. Answers whether an email was queued. */
+async function save(
+  db: Database,
+  file: Checked,
+  opens: boolean,
+): Promise<boolean> {
+  const at = now();
+  if (opens || file.unavailableAt) {
+    await db
+      .update(sharedFiles)
+      .set({ checkedAt: at, ...(opens ? { unavailableAt: null } : {}) })
+      .where(eq(sharedFiles.id, file.id));
+    return false;
+  }
+  return db.transaction(async (tx) => {
+    // Only the sweep that marks it tells anyone.
+    const [marked] = await tx
+      .update(sharedFiles)
+      .set({ checkedAt: at, unavailableAt: at })
+      .where(
+        and(eq(sharedFiles.id, file.id), isNull(sharedFiles.unavailableAt)),
+      )
+      .returning({ name: sharedFiles.name });
+    if (!marked) return false;
+    for (const memberId of await whoToTell(tx, file.addedByMemberId)) {
+      await sendNotification(tx, {
+        // The time is in the key, so a file that breaks again tells them again.
+        key: `file-stopped-opening:${file.id}:${at.toISOString()}:${memberId}`,
+        memberId,
+        category: "announcements",
+        kind: "file-stopped-opening",
+        icon: "circle-alert",
+        text: [
+          { text: marked.name, bold: true },
+          {
+            text: file.driveFileId
+              ? " stopped opening. Fix its sharing in Drive, or remove it."
+              : " stopped opening. Ask its owner to share it again, or remove it.",
+          },
+        ],
+        href: "/files?status=gone",
+        email: { subject: `${marked.name} stopped opening` },
+      });
+    }
+    return queuedWorkIn(tx);
+  });
+}
+
+/** Whoever added the file, or everyone who manages shared files once they've left the chapter. */
+async function whoToTell(tx: Database, adderId: string): Promise<string[]> {
+  const inChapter = async (ids: string[]) =>
+    (
+      await tx
+        .select({ id: members.id })
+        .from(members)
+        .where(and(inArray(members.id, ids), isNull(members.removedAt)))
+    ).map((m) => m.id);
+  const adder = await inChapter([adderId]);
+  if (adder.length > 0) return adder;
+  const managers = await inChapter([
+    ...(await holdersOf(tx, "manage-shared-files")),
+  ]);
+  const told: string[] = [];
+  for (const id of managers) {
+    if (await isOn(tx, FEATURE, await loadAccess(tx, id))) told.push(id);
+  }
+  return told;
+}
