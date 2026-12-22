@@ -139,7 +139,15 @@ export const searchPosts = (page: Page) =>
 
 export async function openFeed(page: Page, search: string) {
   await page.goto("/blog");
+  // The unsearched list stays up until the search answers, so wait for that.
+  const answered = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return (
+      url.pathname === "/api/blog/posts" && url.searchParams.get("q") === search
+    );
+  });
   await searchPosts(page).fill(search);
+  await answered;
 }
 
 export const titleField = (page: Page) =>

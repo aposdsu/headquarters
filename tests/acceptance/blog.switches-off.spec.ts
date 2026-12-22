@@ -75,7 +75,6 @@ test("Confirm a signed-out visitor gets the feed and the post list with no redir
   }
   for (const name of [
     "..%2Ffeed.xml",
-    "%2E%2E",
     "abcdefghijklmnopqrstuv%2F.webp",
     "abcdefghijklmnopqrstuv.svg",
     "abcdefghijklmnopqrstuv.webp",

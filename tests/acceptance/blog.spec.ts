@@ -88,7 +88,7 @@ test("Confirm the editor has its fields in order, starts Members only, asks for 
     "Categories",
     "Tags",
     "Post",
-    "Excerpt",
+    "Excerpt (Optional)",
     "Who can read it",
   ]) {
     await expect(
@@ -143,8 +143,11 @@ test("Confirm a cover is cropped to 16:9, saved at 1600 by 900 and needs a descr
 
   await titleField(page).fill(`Cover ${tag()}`);
   await click(button(page, "Submit for approval"));
+  // The message under the field; the summary at the top repeats it in a link.
   await expect(
-    page.getByText("Describe the cover for members who use a screen reader."),
+    page.getByText("Describe the cover for members who use a screen reader.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await shot(page, testInfo, "cover");
 });
@@ -168,8 +171,14 @@ test("Confirm a draft saves by itself after a pause and on leaving, with no ques
 
   await titleField(page).fill(`${title} again`);
   await page.goto("/blog");
-  await click(tab(page, /Your drafts/));
-  await expect(item(page, `${title} again`)).toContainText("Draft");
+  // Nothing waits for the save sent on leaving, so the drafts can be read
+  // before it lands.
+  await expect(async () => {
+    await page.goto("/blog?tab=drafts");
+    await expect(item(page, `${title} again`)).toContainText("Draft", {
+      timeout: 3_000,
+    });
+  }).toPass({ timeout: 30_000 });
   expect(asked, "no leave-without-saving question").toBe(0);
 
   await click(titleLink(page, `${title} again`));
@@ -241,7 +250,7 @@ test("Confirm a Public post shows For the chapter website, with its address, des
   await address.fill("not a slug!");
   await click(button(page, "Submit for approval"));
   await expect(
-    page.getByText("Use letters, numbers and dashes."),
+    page.getByText("Use letters, numbers and dashes.", { exact: true }),
   ).toBeVisible();
   await shot(page, testInfo, "public-fields");
 });
@@ -373,7 +382,11 @@ test("Confirm the feed shows 20 posts, loads the next as the member scrolls and 
   ).toHaveCount(0);
   await expect
     .poll(async () => {
-      await cards.last().scrollIntoViewIfNeeded();
+      // A card can be replaced while it's being scrolled to; look again then.
+      await cards
+        .last()
+        .scrollIntoViewIfNeeded({ timeout: 2_000 })
+        .catch(() => {});
       return cards.count();
     })
     .toBe(23);
@@ -711,7 +724,7 @@ test("Confirm a deleted member's post shows Former member with no link, and thei
   context,
   page,
 }, testInfo) => {
-  const writer = await makeWriter();
+  const writer = await makePublisher();
   const reader = await makeWriter("Rae");
   const id = await seedPost(writer, `Kept ${tag()}`, "published");
   // What deleting the account leaves on the member's record.
@@ -759,7 +772,8 @@ test("Confirm Tags turns words into lower-case chips and suggests tags already u
 }) => {
   const writer = await makeWriter();
   const used = `used${tag()}`;
-  await seedPost(writer, `Tagged ${tag()}`, "published", { tags: [used] });
+  const publisher = await makePublisher();
+  await seedPost(publisher, `Tagged ${tag()}`, "published", { tags: [used] });
   await signIn(context, writer.email);
   await page.goto("/blog/new");
   const tags = page.getByLabel("Tags", { exact: true });
