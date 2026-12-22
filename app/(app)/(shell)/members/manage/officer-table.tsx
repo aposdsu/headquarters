@@ -127,6 +127,8 @@ export function OfficerTableView({
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [failures, setFailures] = useState<Failure[]>([]);
+  /** Whether the save that had those failures saved any other row. */
+  const [othersSaved, setOthersSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [graduating, setGraduating] = useState(false);
@@ -215,6 +217,7 @@ export function OfficerTableView({
       const result = await within15s(saveRows(rows));
       if (!result || "error" in result) throw new Error("refused");
       setFailures(result.failed);
+      setOthersSaved(result.saved.length > 0);
       for (const address of result.invited) {
         toast.success(`Invitation sent to ${address}.`);
       }
@@ -655,7 +658,9 @@ export function OfficerTableView({
           {failures.length === 1
             ? "1 row wasn't saved."
             : `${failures.length} rows weren't saved.`}{" "}
-          Your other changes are still here.
+          {othersSaved
+            ? "Everything else was."
+            : "Your other changes are still here."}
           {failures.map((f) => (
             <a
               key={f.memberId}
