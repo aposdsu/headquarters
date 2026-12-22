@@ -312,8 +312,12 @@ export function CalendarForm({
         askAudienceChange({ calendarId: id, audience: audience() }),
         { read: true },
       );
-      if (!said.ok) throw new Error(said.error);
       setSaving(false);
+      if (!said.ok) {
+        if (said.error !== "invalid-input") throw new Error(said.error);
+        setErrors({ audience: said.fieldErrors.audience?.[0] });
+        return;
+      }
       // Nobody loses it and Google stays as it is: nothing to ask.
       if (said.data.lose.length || said.data.google) {
         setAllLosing(false);

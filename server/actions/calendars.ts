@@ -15,6 +15,7 @@ import {
   canSeeCalendar,
   loadReach,
   reachedMembers,
+  stillInHq,
   type AudienceRow,
 } from "../audience.ts";
 import {
@@ -87,6 +88,8 @@ const FEATURE = "month-calendar";
 const NAME_ERROR = "Give the calendar a name.";
 const LENGTH_ERROR = "Keep the name to 40 characters or fewer.";
 const MOVE_ERROR = "Choose where its events go.";
+const NO_TYPES = "Choose at least one account type.";
+const NOBODY = "Choose who can see it.";
 
 type Saved = { id: string; name: string };
 type Choice = z.output<typeof audienceChoice>;
@@ -107,7 +110,7 @@ function chosen(input: { audience: Choice }, ctx: z.RefinementCtx) {
     ctx.addIssue({
       code: "custom",
       path: ["audience"],
-      message: "Choose at least one account type.",
+      message: NO_TYPES,
     });
   }
   if (
@@ -119,7 +122,7 @@ function chosen(input: { audience: Choice }, ctx: z.RefinementCtx) {
     ctx.addIssue({
       code: "custom",
       path: ["audience"],
-      message: "Choose who can see it.",
+      message: NOBODY,
     });
   }
 }
@@ -152,7 +155,9 @@ export async function checkCalendarNameFree(
 
 /**
  * The calendar_audiences rows a choice is saved as: none for everyone in the
- * chapter, and the executive board's group for the executive board.
+ * chapter, and the executive board's group for the executive board. Anything
+ * deleted since it was chosen is left out, and a choice with nothing left is
+ * refused, since no rows would mean everyone.
  */
 async function rowsFor(tx: Database, a: Choice): Promise<AudienceRow[]> {
   const row = (r: Partial<AudienceRow>): AudienceRow => ({
@@ -176,15 +181,32 @@ async function rowsFor(tx: Database, a: Choice): Promise<AudienceRow[]> {
       return [row({ groupId: board.id })];
     }
     case "account-types":
-      return a.accountTypeIds.map((accountTypeId) => row({ accountTypeId }));
+      return liveRows(
+        tx,
+        a.accountTypeIds.map((accountTypeId) => row({ accountTypeId })),
+        NO_TYPES,
+      );
     case "custom":
-      return [
-        ...a.accountTypeIds.map((accountTypeId) => row({ accountTypeId })),
-        ...a.groupIds.map((groupId) => row({ groupId })),
-        ...a.positionIds.map((positionId) => row({ positionId })),
-        ...[...new Set(a.memberIds)].map((memberId) => row({ memberId })),
-      ];
+      return liveRows(
+        tx,
+        [
+          ...a.accountTypeIds.map((accountTypeId) => row({ accountTypeId })),
+          ...a.groupIds.map((groupId) => row({ groupId })),
+          ...a.positionIds.map((positionId) => row({ positionId })),
+          ...[...new Set(a.memberIds)].map((memberId) => row({ memberId })),
+        ],
+        NOBODY,
+      );
   }
+}
+
+async function liveRows(tx: Database, rows: AudienceRow[], none: string) {
+  const live = await stillInHq(tx, rows);
+  const left = rows.filter((r) =>
+    live.has((r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId)!),
+  );
+  if (!left.length) throw new InvalidInput("audience", none);
+  return left;
 }
 
 const asAudience = (rows: AudienceRow[]): CalendarAudience =>
@@ -639,6 +661,12 @@ export const setCalendarEditors = defineAction({
           memberId: r.memberId ?? undefined,
         })),
       );
+      // The page doesn't list a deleted group or position or a removed member,
+      // so nobody could take them off.
+      const live = await stillInHq(tx, [...current.values()]);
+      for (const [key, e] of current) {
+        if (!e.roleId && !live.has(key)) current.delete(key);
+      }
       for (const key of seen.keys()) {
         if (chosenRows.has(key)) chosenRows.delete(key);
         else current.delete(key);
