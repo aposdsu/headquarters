@@ -2929,3 +2929,57 @@ test.describe("Cancelling and deleting an event", () => {
     }
   });
 });
+
+test("Confirm in a time field's list, Down and then Enter takes the highlighted time", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const start = page.getByLabel("Start time");
+  await start.fill("2am");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:00 AM");
+  // Leave and come back, so the list opens on the time the field holds.
+  await start.blur();
+  await start.focus();
+  await expect(
+    page.getByRole("option", { name: "2:00 AM", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+
+  await start.press("ArrowDown");
+  await expect(
+    page.getByRole("option", { name: "2:15 AM", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:15 AM");
+  await shot(page, testInfo, "time-chosen-with-the-keyboard");
+});
+
+test("Confirm on a phone an open time list is wholly inside the window and the page doesn't scroll sideways", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Phone width");
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const { width, height } = page.viewportSize()!;
+  // A phone zooms out to fit a page that is too wide, so the page is held
+  // against the screen's width rather than the window's reported one.
+  const pageWidth = () =>
+    page.evaluate(() => document.documentElement.scrollWidth);
+  expect(await pageWidth(), "before the list opens").toBeLessThanOrEqual(width);
+
+  await click(page.getByLabel("Start time"));
+  const list = page
+    .getByRole("listbox")
+    .filter({ has: page.getByRole("option", { name: "2:45 PM" }) });
+  await expect(list).toBeVisible();
+  const box = (await list.boundingBox())!;
+  await shot(page, testInfo, "time-list-on-a-phone");
+  expect.soft(await pageWidth(), "the page's width").toBeLessThanOrEqual(width);
+  expect(box.x, "the list's left edge").toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, "the list's right edge").toBeLessThanOrEqual(width);
+  expect(box.y, "the list's top").toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height, "the list's bottom").toBeLessThanOrEqual(height);
+});

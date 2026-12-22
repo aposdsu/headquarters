@@ -9,6 +9,7 @@ import {
   toAccountTypes,
 } from "./announcements-helpers";
 import { officer } from "./closing-helpers";
+import { officerWith, openTable } from "./officer-table-helpers";
 import { makeRequirement } from "./reports-helpers";
 import { makeAccountType, makeMany, makeMember } from "./roster-helpers";
 import { SEEDED, needsDatabase, shot } from "./shell-helpers";
@@ -541,4 +542,143 @@ test("Confirm where the app bar doesn't stick, on desktop and in a short window,
     "a control already in view doesn't move the page",
   ).toBe(before);
   await shot(page, testInfo, "no-room-for-a-bar");
+});
+
+/** The app bar's controls that show, and which of them has focus. */
+const barFocus = (page: Page) =>
+  page.evaluate(() => {
+    const controls = [
+      ...document.querySelectorAll<HTMLElement>("header :is(a[href], button)"),
+    ].filter((c) => c.checkVisibility() && c.getBoundingClientRect().width > 0);
+    return {
+      at: controls.indexOf(document.activeElement as HTMLElement),
+      count: controls.length,
+      y: window.scrollY,
+    };
+  });
+
+/** A point on the app bar with no control under it and controls to its right. */
+const emptySpotOnBar = (page: Page) =>
+  page.evaluate(() => {
+    const bar = document.querySelector("header")!;
+    const lefts = [...bar.querySelectorAll<HTMLElement>("a[href], button")]
+      .filter((c) => c.checkVisibility() && c.getBoundingClientRect().width > 0)
+      .map((c) => c.getBoundingClientRect().left);
+    const box = bar.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    for (let x = Math.min(...lefts); x < window.innerWidth; x += 4) {
+      const hit = document.elementFromPoint(x, y);
+      const after = lefts.filter((left) => left > x).length;
+      if (hit && bar.contains(hit) && !hit.closest("a, button") && after > 1)
+        return { x, y, after };
+    }
+    return null;
+  });
+
+test("Confirm moving along the app bar's controls with the keyboard leaves a scrolled page where it was", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  const mark = tag();
+  await signIn(context, (await officerWithFiles(mark)).email);
+
+  const moved: string[] = [];
+  for (const size of [PHONE, TABLET]) {
+    await page.setViewportSize(size);
+    await longList(page, mark);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await settle(page);
+    const start = (await barFocus(page)).y;
+    expect(start, "the page is scrolled down").toBeGreaterThan(500);
+
+    const spot = await emptySpotOnBar(page);
+    expect(spot, "the bar has an empty part").not.toBeNull();
+    await page.mouse.click(spot!.x, spot!.y);
+    const { count } = await barFocus(page);
+
+    const press = async (key: "Tab" | "Shift+Tab", to: number) => {
+      await page.keyboard.press(key);
+      await settle(page);
+      const now = await barFocus(page);
+      expect(now.at, `${key} moves along the bar's controls`).toBe(to);
+      if (Math.abs(now.y - start) > 1)
+        moved.push(
+          `${size.width}x${size.height}, ${key} to the bar's control ${to + 1} of ${count}: the page moved from ${start} to ${now.y}`,
+        );
+    };
+    for (let i = count - spot!.after; i < count; i++) await press("Tab", i);
+    for (let i = count - 2; i >= 0; i--) await press("Shift+Tab", i);
+  }
+  await shot(page, testInfo, "bar-controls-on-a-scrolled-page");
+  expect(moved, moved.join("\n")).toEqual([]);
+});
+
+test("Confirm tabbing through the column headings on Manage members on a phone never leaves the focused heading behind the Name column", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  await page.setViewportSize(PHONE);
+  const mark = tag();
+  const roster = await officerWith("manage-the-roster");
+  for (let i = 0; i < 3; i++) await makeMember({ lastName: `Head${i}${mark}` });
+  await signIn(context, roster.email);
+  await openTable(page, mark);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: new RegExp(mark) })).toHaveCount(
+    3,
+  );
+
+  const name = main
+    .getByRole("columnheader", { name: "Name", exact: true })
+    .getByRole("button");
+  await name.focus();
+
+  const reached: string[] = [];
+  const failures: string[] = [];
+  let headings = 0;
+  for (let press = 0; press < 20; press++) {
+    await page.keyboard.press("Tab");
+    await settle(page);
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement!;
+      const box = el.getBoundingClientRect();
+      return {
+        heading: el.closest("thead") ? (el.textContent ?? "").trim() : null,
+        inWindow: box.left >= -1 && box.right <= window.innerWidth + 1,
+      };
+    });
+    if (focused.heading === null) break;
+    headings++;
+    reached.push(focused.heading);
+    if (!focused.inWindow)
+      failures.push(`"${focused.heading}" is outside the window`);
+    failures.push(...(await focusedStop(page)).covered);
+  }
+  expect(reached).toEqual(
+    expect.arrayContaining(["Position", "Email", "Phone"]),
+  );
+  expect.soft(failures, failures.join("\n")).toEqual([]);
+
+  // Back again: from the control after the headings to Name, which still shows.
+  for (let press = 0; press <= headings; press++) {
+    await page.keyboard.press("Shift+Tab");
+    await settle(page);
+  }
+  await expect(name).toBeFocused();
+  await expect(name).toBeInViewport({ ratio: 1 });
+  expect(
+    await name.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return el.contains(
+        document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        ),
+      );
+    }),
+    "the Name heading is what's painted there",
+  ).toBe(true);
+  await shot(page, testInfo, "column-headings");
 });
