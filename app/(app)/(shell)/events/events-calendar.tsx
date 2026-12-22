@@ -630,7 +630,7 @@ function ViewSwitch({
     <div
       role="radiogroup"
       aria-label="View"
-      className="flex h-10 items-center rounded-md border border-border-default bg-canvas-subtle p-0.5 lg:h-8"
+      className="flex max-w-full flex-wrap items-center rounded-md border border-border-default bg-canvas-subtle p-0.5"
     >
       {views.map((v, i) => (
         <button
@@ -642,7 +642,9 @@ function ViewSwitch({
           onClick={() => onChange(v)}
           onKeyDown={(e) => move(e, i)}
           className={cn(
-            "h-full rounded-[5px] px-2 text-sm leading-5 font-medium lg:px-3",
+            // Fills the row's 40px, 32px on desktop, inside the border and
+            // padding.
+            "h-[calc(2.5rem-6px)] rounded-[5px] px-2 text-sm leading-5 font-medium lg:h-[calc(2rem-6px)] lg:px-3",
             v === view
               ? "border border-border-default bg-canvas"
               : "text-fg-muted hover:text-fg-default",
@@ -1914,14 +1916,14 @@ function Block({
       {tall && detail && (
         <span
           className={cn(
-            "flex items-center gap-0.5 truncate text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]",
+            "flex items-center gap-0.5 text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]",
             NO_ROOM,
           )}
         >
           {entry.inGoogleCalendar && (
             <CalendarCheck aria-hidden className="size-3 shrink-0" />
           )}
-          {detail}
+          <span className="truncate">{detail}</span>
         </span>
       )}
       {spokenAfter(entry)}
