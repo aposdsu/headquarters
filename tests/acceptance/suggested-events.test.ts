@@ -609,7 +609,7 @@ describe("Approving", () => {
       title: "Karaoke",
       signUpsOpen: "2027-02-20T09:00",
     });
-    ok(await w.approve(w.editor, open));
+    expect(ok(await w.approve(w.editor, open)).dates).toBe(1);
     ok(await w.approve(w.allEditor, later));
 
     expect(await w.row(open)).toMatchObject({
@@ -978,7 +978,8 @@ describe("A suggestion's date", () => {
     const ids = await datesOf(w, await w.suggest(WEEKLY));
     pinClock(AFTER_THE_FIRST);
     expect((await w.approve(w.editor, ids[0]!)).ok).toBe(false);
-    ok(await w.approve(w.editor, ids[1]!));
+    // It says how many went on, not counting the one that had passed.
+    expect(ok(await w.approve(w.editor, ids[1]!)).dates).toBe(2);
     expect(await statesOf(w, ids)).toEqual(["waiting", null, null]);
 
     ok(await w.decline(w.editor, ids[0]!));

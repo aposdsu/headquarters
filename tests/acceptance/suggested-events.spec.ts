@@ -10,7 +10,14 @@ import { asc, eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { events } from "../../server/db/schema.ts";
+import {
+  calendarEditors,
+  calendars,
+  eventCredits,
+  events,
+  members,
+  notifications,
+} from "../../server/db/schema.ts";
 import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
@@ -305,6 +312,7 @@ test("Confirm an officer declines a suggestion with a reason, and the suggester 
   await page.goto(`/events/${id}`);
   await click(button(page, /^Decline/));
   const dialog = page.getByRole("dialog", { name: `Decline ${title}?` });
+  await expect(dialog.getByText("This declines every date")).toHaveCount(0);
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(reason);
   await shot(page, testInfo, "decline-dialog");
   await click(dialog.getByRole("button", { name: "Decline", exact: true }));
@@ -357,6 +365,61 @@ test("Confirm an officer declines a suggestion with a reason, and the suggester 
   await expect(bare).toBeHidden();
   await expect(page.getByText("Declined.", { exact: true })).toBeVisible();
   expect(await stateOf(orphan)).toBe("declined");
+
+  // Someone who has left the chapter keeps their name, but nothing reaches
+  // them, on a single suggestion or a repeating one.
+  const left = [
+    {
+      title: `Moved away ${t}`,
+      tag: `${t}m`,
+      line: "The event stays off the calendar.",
+    },
+    {
+      title: `Moved away weekly ${t}`,
+      tag: `${t}w`,
+      line: "This declines every date still waiting. The event stays off the calendar.",
+      repeat: {
+        every: 1,
+        unit: "week" as const,
+        ends: { after: 2 },
+      },
+    },
+  ];
+  const made: ((typeof left)[number] & { id: string })[] = [];
+  for (const one of left) {
+    made.push({
+      ...one,
+      id: await suggestion(suggester.id, one.title, one.tag, one.repeat),
+    });
+  }
+  await getDb()
+    .update(members)
+    .set({ removedAt: new Date() })
+    .where(eq(members.id, suggester.id));
+  const theirNotifications = async () =>
+    (
+      await getDb()
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(eq(notifications.memberId, suggester.id))
+    ).length;
+  const before = await theirNotifications();
+  for (const one of made) {
+    await page.goto(`/events/${one.id}`);
+    await expect(
+      visible(page, `Pat Suggest${t} suggested this event on`),
+    ).toBeVisible();
+    await click(button(page, /^Decline/));
+    const quiet = page.getByRole("dialog", { name: `Decline ${one.title}?` });
+    await expect(quiet.getByText(one.line, { exact: true })).toBeVisible();
+    await expect(quiet.getByText("It's kept with the event.")).toBeVisible();
+    await expect(quiet.getByText("gets a notification")).toHaveCount(0);
+    await click(quiet.getByRole("button", { name: "Decline", exact: true }));
+    await expect(quiet).toBeHidden();
+    await expect(page.getByText("Declined.", { exact: true })).toBeVisible();
+    expect(await stateOf(one.id)).toBe("declined");
+  }
+  expect(await theirNotifications()).toBe(before);
 });
 
 test("Confirm the link to a repeating suggestion opens the next date waiting once the first has passed", async ({
@@ -394,6 +457,56 @@ test("Confirm the link to a repeating suggestion opens the next date waiting onc
   await expect(page).toHaveURL(new RegExp(`/events/${second}$`));
   await expect(button(page, "Approve")).toBeVisible();
   await shot(page, testInfo, "next-date-waiting");
+  const declining = async (officerPage: Page) => {
+    await click(button(officerPage, /^Decline/));
+    return officerPage.getByRole("dialog", {
+      name: `Decline Study hall ${t}?`,
+    });
+  };
+  const usual = `\\s*Pat Suggest${t} gets a notification`;
+  const dialog = await declining(page);
+  await expect(dialog).toContainText(
+    new RegExp(`This declines every date still waiting\\.${usual}`),
+  );
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toBeHidden();
+
+  // An editor of the series' calendar alone, with the last date moved to
+  // another calendar, is told that one keeps waiting.
+  const partial = await officer(`Partial${t}`);
+  const [{ calendarId }] = await getDb()
+    .select({ calendarId: calendars.id })
+    .from(eventCredits)
+    .innerJoin(
+      calendars,
+      eq(calendars.requirementId, eventCredits.requirementId),
+    )
+    .where(eq(eventCredits.eventId, first!));
+  await getDb()
+    .insert(calendarEditors)
+    .values({ calendarId, memberId: partial.id });
+  const elsewhere = await requirement(`${t}e`);
+  const [other] = await getDb()
+    .select({ id: calendars.id })
+    .from(calendars)
+    .where(eq(calendars.requirementId, elsewhere.id));
+  await getDb()
+    .update(events)
+    .set({ calendarId: other!.id })
+    .where(eq(events.id, third!));
+  const theirs = await as(browser, partial.email);
+  await theirs.goto(`/events/${second}`);
+  await expect(await declining(theirs)).toContainText(
+    new RegExp(
+      `This declines every date still waiting on calendars you can edit\\.${usual}`,
+    ),
+  );
+
+  // The passed date isn't one of those that go on the calendar.
+  await click(button(page, "Approve"));
+  await expect(
+    visible(page, "Approved. 2 dates are on the calendar."),
+  ).toBeVisible();
 
   // The event's own address stays where it says.
   await page.goto(`/events/${first}`);
@@ -403,8 +516,6 @@ test("Confirm the link to a repeating suggestion opens the next date waiting onc
   await expect(page).toHaveURL(new RegExp(`/events/${first}$`));
 
   // With no later date still waiting, the link stays on the one it names.
-  await passed(second!, 2);
-  await passed(third!, 1);
   await page.goto(`/events/${first}?suggestion=next`);
   await expect(visible(page, "This event's date has passed.")).toBeVisible();
   await expect(page).toHaveURL(opened(first!));

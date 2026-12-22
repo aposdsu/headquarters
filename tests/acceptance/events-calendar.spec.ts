@@ -1351,3 +1351,123 @@ test("Confirm showing a hidden calendar straight after Next keeps the new month 
     await closeContext(context);
   }
 });
+
+test("Confirm on a phone-width screen a place written as one long word wraps inside its row in the list", async ({
+  browser,
+}, testInfo) => {
+  const word = `Warehouse${tag()}${"northparking".repeat(10)}`;
+  const event = await makeCalendarEvent({ locations: [{ text: word }] });
+  const { context, page } = await asNewMember(browser, "LongPlace");
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "list");
+    const row = main(page)
+      .getByRole("listitem")
+      .filter({ hasText: event.title });
+    await expect(row).toBeVisible();
+    const found = await row.evaluate((el, wanted) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node.nodeValue ?? "").indexOf(wanted);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + wanted.length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (!rects.length) continue;
+        // Any box around the word that holds more than it shows.
+        let cut = false;
+        for (let box = node.parentElement; box; box = box.parentElement) {
+          if (box.clientWidth && box.scrollWidth > box.clientWidth + 1) {
+            cut = true;
+          }
+          if (box === el) break;
+        }
+        return {
+          lines: new Set(rects.map((r) => Math.round(r.top))).size,
+          right: Math.max(...rects.map((r) => r.right)),
+          edge: el.getBoundingClientRect().right,
+          cut,
+        };
+      }
+      return null;
+    }, word);
+    expect(found).not.toBeNull();
+    expect(found!.lines).toBeGreaterThan(1);
+    expect(found!.right).toBeLessThanOrEqual(found!.edge + 1);
+    expect(found!.cut).toBe(false);
+    await shot(page, testInfo, "long-word-place");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm at tablet width the toolbar shows a long month's name in full", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await asNewMember(browser, "LongMonth");
+  try {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    for (const view of ["month", "list"]) {
+      await open(page, view, "2026-09-01");
+      await expect(period(page)).toHaveText("September 2026");
+      await page.evaluate(() => document.fonts.ready);
+      await expect
+        .poll(() =>
+          period(page).evaluate((el) => el.scrollWidth - el.clientWidth),
+        )
+        .toBeLessThanOrEqual(0);
+      await shot(page, testInfo, `long-month-${view}`);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a week block too narrow for words shows none and is still named by its title", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "phones have no Week view");
+  const calendar = await makeCalendar();
+  // Eight at once, so each gets an eighth of one day's column.
+  const atOnce = [];
+  for (let i = 0; i < 8; i++) {
+    atOnce.push(await makeCalendarEvent({ calendar }));
+  }
+  const { context, page } = await asNewMember(browser, "Sliver");
+  try {
+    await open(page, "week", `${testMonth()}-12`);
+    const block = main(page).getByRole("button", {
+      name: new RegExp(atOnce[0]!.title),
+    });
+    await expect(block).toBeVisible();
+    expect((await block.boundingBox())!.width).toBeLessThan(28);
+    // How wide each piece of text in the block can show: the narrowest box
+    // between it and the block. A screen reader still reads it.
+    const widths = await block.evaluate((el) => {
+      const found: number[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.nodeValue?.trim()) continue;
+        let narrowest = Infinity;
+        for (
+          let box = node.parentElement;
+          box && box !== el;
+          box = box.parentElement
+        ) {
+          const { display } = getComputedStyle(box);
+          if (display !== "inline") {
+            narrowest = Math.min(narrowest, box.getBoundingClientRect().width);
+          }
+        }
+        found.push(narrowest);
+      }
+      return found;
+    });
+    expect(widths.length).toBeGreaterThan(0);
+    for (const width of widths) expect(width).toBeLessThanOrEqual(1);
+    await shot(page, testInfo, "narrow-week-blocks");
+  } finally {
+    await closeContext(context);
+  }
+});
