@@ -51,11 +51,15 @@ test("Confirm Feature at the top puts that post first with a Featured label, fea
   await expect(firstTitle()).toHaveText(new RegExp(`Newer ${t}`));
 
   await feature(newer, "Feature at the top");
+  await expect(
+    page.getByText("Featured at the top of the Blog."),
+  ).toBeVisible();
   await page.goto("/blog");
   await expect(MAIN(page).getByText("Featured", { exact: true })).toHaveCount(
     1,
   );
   await feature(newer, "Stop featuring");
+  await expect(page.getByText("Stopped featuring it.")).toBeVisible();
   await page.goto("/blog");
   await expect(MAIN(page).getByText("Featured", { exact: true })).toHaveCount(
     0,

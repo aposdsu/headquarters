@@ -864,3 +864,52 @@ test("Confirm an image's description and caption stay the words typed, in the ed
   expect(alerts, "nothing typed ran as HTML").toBe(0);
   await shot(page, testInfo, "image-words-post");
 });
+
+test.describe("leaving the editor while its last save is still on the way", () => {
+  // The save is held at the network, which a service worker would hide.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm leaving the editor through HQ's links, Your drafts shows the new title once the last save is answered, without a reload", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const before = `Left behind ${tag()}`;
+    const after = `${before} again`;
+    await signIn(context, writer.email);
+    await page.goto("/blog/new");
+    await titleField(page).fill(before);
+    await expectSaved(page);
+
+    let held = 0;
+    let letThrough = () => {};
+    const released = new Promise<void>((resolve) => (letThrough = resolve));
+    await page.route("**/api/blog/draft", async (route) => {
+      held += 1;
+      await released;
+      await route.continue();
+    });
+    await titleField(page).fill(after);
+    // The sidebar's link on a desktop, the top bar's back link on a phone.
+    await click(
+      page
+        .getByRole("link", { name: "Blog", exact: true })
+        .filter({ visible: true })
+        .first(),
+    );
+    await click(tab(page, /Your drafts/));
+    // A draft's whole row is one link, so its name holds more than the title,
+    // and the old title is the start of the new one.
+    const draft = (name: string) => MAIN(page).getByRole("link", { name });
+    await expect(draft(before)).toBeVisible();
+    await expect(draft(after)).toHaveCount(0);
+    expect(held, "the save sent on leaving is being held").toBeGreaterThan(0);
+    // A reload from here on would lose this mark.
+    await page.evaluate(() => Object.assign(window, { stayed: true }));
+
+    letThrough();
+    await expect(draft(after)).toBeVisible();
+    expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+    await shot(page, testInfo, "drafts-after-leaving");
+  });
+});

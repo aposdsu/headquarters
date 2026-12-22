@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BlogFields } from "@/lib/blog";
 
@@ -28,6 +29,7 @@ export function useAutosave(
   start: BlogFields,
   startSavedAt: string | null,
 ) {
+  const router = useRouter();
   const [state, setState] = useState<SaveState>({
     savedAt: startSavedAt,
     now: "idle",
@@ -84,25 +86,31 @@ export function useAutosave(
   useEffect(() => {
     // The page may be gone before an answer, so nothing waits for one.
     // ponytail: a post over 60 KB is sent without keepalive, which the browser may drop; its last pause's save stands.
-    const leave = () => {
+    const leave = async () => {
       window.clearTimeout(timer.current);
       const fields = JSON.stringify(latest.current);
-      if (fields === (kept.current ?? untouched.current)) return;
+      if (fields === (kept.current ?? untouched.current)) return false;
       kept.current = fields;
       const body = `{"id":"${id}","fields":${fields}}`;
-      void fetch("/api/blog/draft", {
+      await fetch("/api/blog/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body,
         keepalive: new Blob([body]).size < KEEPALIVE_MAX,
       }).catch(() => {});
+      return true;
     };
+    // Where saves can't skip the service worker, one sent at `pagehide` is lost
+    // and one sent at `beforeunload` isn't. Phones may only send `pagehide`.
+    window.addEventListener("beforeunload", leave);
     window.addEventListener("pagehide", leave);
     return () => {
+      window.removeEventListener("beforeunload", leave);
       window.removeEventListener("pagehide", leave);
-      leave();
+      // Still in HQ: the page now showing may have been read before this save.
+      void leave().then((sent) => sent && router.refresh());
     };
-  }, [id]);
+  }, [id, router]);
 
   return {
     state,
