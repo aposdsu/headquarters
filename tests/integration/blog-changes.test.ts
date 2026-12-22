@@ -318,4 +318,17 @@ describe("one post open on two devices", () => {
       fields: { title: "Newer" },
     });
   });
+
+  it("doesn't make a deleted post again", async () => {
+    const { w, as, id, start, send, base } = await open();
+    await w.ok(deleteBlogPost(w.db, as, { postId: id }));
+    expect(await send("Typed since", base)).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+    expect(
+      await publishBlogPost(w.db, as, { id, base, fields: start.fields }),
+    ).toMatchObject({ ok: false, error: "not-found" });
+    expect(await w.rows("select id from blog_posts")).toEqual([]);
+  });
 });

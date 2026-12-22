@@ -118,12 +118,15 @@ async function writable(
   tx: Database,
   actor: Actor,
   id: string,
+  base?: Base,
 ): Promise<{ post: BlogPost; access: Access; created: boolean }> {
   const [made] = await tx
     .insert(blogPosts)
     .values({ id, authorMemberId: actor.memberId })
     .onConflictDoNothing()
     .returning({ id: blogPosts.id });
+  // The editor knows of an earlier save, so the post was deleted since.
+  if (made && base?.savedAt) throw new NotFound("That post");
   const { post, access } = await readable(tx, actor, id);
   if (!canEditPost(access, post)) throw new Forbidden();
   if (isWaiting(post) && !isPublisher(access)) throw new Forbidden();
@@ -262,7 +265,7 @@ export const saveBlogDraft = defineAction({
   name: "blog.save-draft",
   input: written,
   run: async ({ tx, actor, input }) => {
-    const { post, created } = await writable(tx, actor, input.id);
+    const { post, created } = await writable(tx, actor, input.id, input.base);
     const fields = await savedFields(tx, post.id, input.fields);
     if (!(await mayWrite(tx, actor, { post, created }, fields, input))) {
       return { newer: true as const, id: post.id };
@@ -327,7 +330,7 @@ export const publishBlogPost = defineAction({
   name: "blog.publish",
   input: written.extend({ publishAt: publishAtInput }),
   run: async ({ tx, actor, input }) => {
-    const { post, created } = await writable(tx, actor, input.id);
+    const { post, created } = await writable(tx, actor, input.id, input.base);
     // It would change right away instead of at the time asked for.
     if (input.publishAt && post.state === "published") {
       throw new NotFound("That draft");
@@ -380,7 +383,7 @@ export const submitBlogPost = defineAction({
   name: "blog.submit",
   input: written.extend({ publishAt: publishAtInput }),
   run: async ({ tx, actor, input }) => {
-    const { post, created } = await writable(tx, actor, input.id);
+    const { post, created } = await writable(tx, actor, input.id, input.base);
     // Submitting is asking for your own post to be published.
     if (post.authorMemberId !== actor.memberId) throw new Forbidden();
     const fields = await savedFields(tx, post.id, input.fields);
