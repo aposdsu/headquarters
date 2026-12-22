@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Newspaper, Trash2, UserMinus } from "lucide-react";
+import { Archive, Newspaper, Trash2, User, UserMinus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -150,7 +150,12 @@ export function DeleteDialog({
             <Change
               icon={Archive}
               title="Name kept"
-              detail="On past events, credit and payments"
+              detail="On past sign-up lists, credit, payments, positions and the record of changes"
+            />
+            <Change
+              icon={User}
+              title="Former member everywhere else"
+              detail="The family tree, shared reports and their profile page"
             />
             {offer.blog && <BlogChange {...offer.blog} />}
           </ul>

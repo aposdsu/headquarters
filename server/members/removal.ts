@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm";
 import { APIError } from "better-auth/api";
 import { MEMBER_REMOVED } from "../../lib/sign-in.ts";
+import { stopSharingWith } from "../calendar-sharing.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import { now } from "../clock.ts";
@@ -24,6 +25,7 @@ import {
 import { isOn } from "../features/check.ts";
 import { can, type Access } from "../permissions/check.ts";
 import { syncTransitions } from "../transitions.ts";
+import { addressesOf } from "./addresses.ts";
 import { loadMemberNames, memberNameColumns, toMemberName } from "./name.ts";
 import { loadPhotoUrls } from "./photos.ts";
 
@@ -63,7 +65,8 @@ export async function mayOpenRemoved(
  * Takes a member out of the chapter inside the caller's transaction: they
  * leave their positions in terms that haven't ended, every session of theirs
  * ends, and they're marked removed, so they can't sign in again. Push stops
- * too: signed out, they couldn't turn it off themselves.
+ * too: signed out, they couldn't turn it off themselves. Google stops sharing
+ * the chapter's calendars with them.
  */
 export async function removeFromChapter(
   tx: Database,
@@ -96,6 +99,7 @@ export async function removeFromChapter(
   if (member.accountId) {
     await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
   }
+  await stopSharingWith(tx, await addressesOf(tx, member));
 }
 
 export type RemovedMember = {
@@ -106,27 +110,29 @@ export type RemovedMember = {
   removedAt: Date;
   /** Who removed them, or null for an officer since deleted. */
   removedBy: string | null;
-  /** Set once their account is deleted: when, and by whom (null for an officer since deleted). */
-  deleted: { at: Date; by: string | null } | null;
 };
 
-/** Everyone removed from the chapter, the most recently removed first. */
+/**
+ * Removed from the chapter and able to come back. Someone whose account was
+ * deleted isn't: there's nothing left to restore.
+ */
+const restorable = and(isNotNull(members.removedAt), isNull(members.deletedAt));
+
+/** Everyone who can be restored, the most recently removed first. */
 export async function listRemoved(db: Database): Promise<RemovedMember[]> {
   const rows = await db
     .select({
       ...memberNameColumns,
       removedAt: members.removedAt,
       removedBy: members.removedByMemberId,
-      deletedAt: members.deletedAt,
-      deletedBy: members.deletedByMemberId,
     })
     .from(members)
-    .where(isNotNull(members.removedAt))
+    .where(restorable)
     .orderBy(desc(members.removedAt), asc(members.id));
   const [names, photos] = await Promise.all([
     loadMemberNames(
       db,
-      rows.flatMap((r) => [r.removedBy ?? [], r.deletedBy ?? []].flat()),
+      rows.flatMap((r) => r.removedBy ?? []),
     ),
     loadPhotoUrls(
       db,
@@ -143,19 +149,12 @@ export async function listRemoved(db: Database): Promise<RemovedMember[]> {
       photoUrl: photos.get(r.id) ?? null,
       removedAt: r.removedAt!,
       removedBy: r.removedBy ? (names.get(r.removedBy)?.name ?? null) : null,
-      deleted: r.deletedAt
-        ? {
-            at: r.deletedAt,
-            by: r.deletedBy ? (names.get(r.deletedBy)?.name ?? null) : null,
-          }
-        : null,
     };
   });
 }
 
-/** How many members are removed from the chapter, for the Removed tab's count. */
-export const countRemoved = (db: Database) =>
-  db.$count(members, isNotNull(members.removedAt));
+/** How many members can be restored, for the Removed tab's count. */
+export const countRemoved = (db: Database) => db.$count(members, restorable);
 
 /** How many members aren't removed, for the Members tab's count. */
 export const countMembers = (db: Database) =>

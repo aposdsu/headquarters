@@ -19,6 +19,7 @@ import { loadMemberNames } from "@/server/members/name";
 import { canEditCalendar, type Access } from "@/server/permissions/check";
 import {
   eventsAtSameTime,
+  suggesterNames,
   suggesterToTell,
   waitsForOthers,
 } from "@/server/suggestions";
@@ -94,8 +95,9 @@ export async function SuggestedEvent({
   ]);
   const day = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d");
   const nameOf = (id: string | null) => (id ? names.get(id) : undefined);
-  const suggester = nameOf(suggestion.byId);
-  const suggestedBy = suggester?.name ?? "A former member";
+  const suggestedBy = (
+    await suggesterNames(db, suggestion.byId ? [suggestion.byId] : [])
+  )(suggestion.byId);
   const decidedBy = nameOf(suggestion.decidedById)?.name ?? "A former member";
   const passed = event.ends <= now();
   const suggestedOn = day(event.createdAt);
