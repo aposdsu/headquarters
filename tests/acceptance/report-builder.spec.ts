@@ -21,6 +21,8 @@ import {
   addFilter,
   closePanels,
   columnHeader,
+  expectAbout,
+  expectUsualCredit,
   main,
   openSettings,
   pickSetting,
@@ -976,4 +978,55 @@ test("Confirm a screen reader gets a chart's name and its data as a table", asyn
   await expect(value(page, /Sep/)).toHaveText("5");
   await expect(value(page, /Oct/)).toHaveText("1");
   await shot(page, testInfo, "chart with its table");
+});
+
+// A service worker would send the page's requests itself, so one couldn't be
+// held back.
+test.describe("while another kind is still loading", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm a term picked before the new kind's data arrives still ends with that kind's usual columns, and Save enabled", async ({
+    context,
+    page,
+  }) => {
+    const t = tag();
+    const viewer = await officer(`View${t}`, "view-reports");
+    const member = await makeMember({ lastName: `Sub${t}` });
+    const requirement = await makeRequirement(
+      `Last ${t}`,
+      "hours",
+      [],
+      LAST_TERM,
+    );
+    await addCredit(requirement.id, member.id, 60, LAST_TERM);
+    await signIn(context, viewer.email);
+    await page.goto(NEW);
+    await expect(columnHeader(page, "Name")).toBeVisible();
+
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held = 0;
+    await page.route(
+      (url) => url.pathname === NEW,
+      async (route) => {
+        const request = route.request();
+        const firstLoad =
+          held === 0 &&
+          request.method() === "POST" &&
+          (request.postData() ?? "").includes('"credit"');
+        if (firstLoad) {
+          held += 1;
+          await released;
+        }
+        await route.fallback();
+      },
+    );
+    await pickSetting(page, "Report on", "Credit");
+    await expect.poll(() => held, "Credit's data is held back").toBe(1);
+    await pickSetting(page, "Term", seedTerms.spring2026.name);
+    release();
+
+    await expectUsualCredit(page);
+    await expectAbout(page, "Credit", seedTerms.spring2026.name);
+  });
 });

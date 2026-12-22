@@ -10,6 +10,8 @@ import {
   addFilter,
   closePanels,
   columnHeader,
+  expectAbout,
+  expectUsualCredit,
   main,
   openSettings,
   pickSetting,
@@ -31,6 +33,7 @@ import {
   fillSignIn,
   goToSignIn,
   makeMember,
+  signedOutDialog,
   startSession,
   stored,
   tag,
@@ -61,22 +64,6 @@ const dataRows = (page: Page) =>
 async function openFilter(page: Page) {
   await openSettings(page);
   await click(page.getByRole("button", { name: /^Filter/ }));
-}
-
-/** The kind and term, as the page says them at this width. */
-async function expectAbout(page: Page, kind: string, term: string) {
-  if (isPhone(page)) {
-    await expect(
-      main(page).getByText(new RegExp(`${kind} · ${term} · `)),
-    ).toBeVisible();
-    return;
-  }
-  await expect(page.getByRole("combobox", { name: "Report on" })).toContainText(
-    kind,
-  );
-  await expect(page.getByRole("combobox", { name: "Term" })).toContainText(
-    term,
-  );
 }
 
 async function reportWhere(by: { name: string } | { id: string }) {
@@ -240,6 +227,32 @@ test("Confirm a new report about another kind and term, refused Save, comes back
     chart: { shows: "hours", forEach: "requirement" },
     shared: true,
   });
+});
+
+test("Confirm a kind picked just as the session ended has its usual columns after signing in, and Save enabled", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeMember("view-reports");
+  const row = await makeRow({ lastName: `Sub${t}` });
+  const requirement = await makeRequirement(`Now ${t}`, "hours");
+  await addCredit(requirement.id, row.id, 60);
+
+  await startSession(context, officer);
+  await page.goto(NEW);
+  await expect(columnHeader(page, "Name")).toBeVisible();
+  await ENDED_ON_SERVER.end(context, officer);
+  // Not pickSetting: on a phone it closes every window, this one too.
+  await openSettings(page);
+  await choose(page, "Report on", "Credit");
+  await expect(signedOutDialog(page)).toBeVisible();
+  await goToSignIn(page);
+  await fillSignIn(page, officer);
+  await expect(page).toHaveURL((url) => url.pathname === NEW);
+
+  await expectAbout(page, "Credit", seedTerms.fall2026.name);
+  await expectUsualCredit(page);
 });
 
 test("Confirm a changed filter on a saved report, refused Save changes, is back after signing in, and Save changes stores it", async ({

@@ -113,3 +113,36 @@ export async function savedReport(
     else process.env.APP_SWITCHES = before;
   }
 }
+
+/** A credit report holds its usual columns, four of them, and can be saved. */
+export async function expectUsualCredit(page: Page) {
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  for (const column of ["Member", "Requirement", "Hours", "Count"]) {
+    await expect(columnHeader(page, column)).toBeVisible();
+  }
+  if (isPhone(page)) {
+    await expect(main(page).getByText(/ · 4 columns · /)).toBeVisible();
+  } else {
+    await expect(
+      page.getByRole("button", { name: /^Columns\s*4$/ }),
+    ).toBeVisible();
+  }
+}
+
+/** The kind and term, as the page says them at this width. */
+export async function expectAbout(page: Page, kind: string, term: string) {
+  if (isPhone(page)) {
+    await expect(
+      main(page).getByText(new RegExp(`${kind} · ${term} · `)),
+    ).toBeVisible();
+    return;
+  }
+  await expect(page.getByRole("combobox", { name: "Report on" })).toContainText(
+    kind,
+  );
+  await expect(page.getByRole("combobox", { name: "Term" })).toContainText(
+    term,
+  );
+}
