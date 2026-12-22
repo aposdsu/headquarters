@@ -27,6 +27,7 @@ import {
   RichTextEditor,
   type UploadImage,
 } from "@/components/rich-text-editor";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -52,6 +53,7 @@ import {
   wallInstant,
   type EventReminder,
 } from "@/lib/event-reminder";
+import { keySaved } from "@/lib/kept-rows";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { parseDuration } from "@/lib/duration";
 import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
@@ -202,6 +204,12 @@ const WHOLE_NUMBER = "Enter a whole number, like 2.";
 
 type Row = CreditValue & { key: string };
 type ChairRow = ChairCreditValue & { key: string };
+
+const creditName = (row: CreditValue) => row.requirementId;
+const chairCreditName = (row: ChairCreditValue) =>
+  row.memberId && row.requirementId
+    ? `${row.memberId} ${row.requirementId}`
+    : "";
 
 /**
  * The term a date falls in: the one whose dates include it, or between terms
@@ -470,8 +478,11 @@ function FormBody({
   // Sent with a new event, so a double submit makes one.
   const [newId] = useState(() => crypto.randomUUID());
   const eventId = saved?.id ?? newId;
-  const keyed = (rows: CreditValue[]) =>
-    rows.map((r) => ({ ...r, key: crypto.randomUUID() }));
+  const opened = {
+    attendCredit: keySaved(initial.attendCredit, creditName),
+    driverCredit: keySaved(initial.driverCredit, creditName),
+    chairCredits: keySaved(initial.chairCredits, chairCreditName),
+  };
 
   const [title, setTitle] = useState(initial.title);
   const [newFiles, setNewFiles] = useState<NewEventFile[]>([]);
@@ -488,12 +499,10 @@ function FormBody({
   );
   const [description, setDescription] = useState(initial.description);
   const [lists, setLists] = useState<Record<ListKey, Row[]>>(() => ({
-    attendCredit: keyed(initial.attendCredit),
-    driverCredit: keyed(initial.driverCredit),
+    attendCredit: opened.attendCredit,
+    driverCredit: opened.driverCredit,
   }));
-  const [chairRows, setChairRows] = useState<ChairRow[]>(() =>
-    initial.chairCredits.map((r) => ({ ...r, key: crypto.randomUUID() })),
-  );
+  const [chairRows, setChairRows] = useState<ChairRow[]>(opened.chairCredits);
   // Chairs taken off since the form opened whose chair credit went with them.
   const [goneChairs, setGoneChairs] = useState<string[]>([]);
   const [organiserId, setOrganiserId] = useState<string | null>(
@@ -1306,6 +1315,7 @@ function FormBody({
                     key={list.key}
                     list={list}
                     rows={lists[list.key]}
+                    saved={saved ? opened[list.key] : []}
                     onChange={(rows) => setRows(list.key, rows)}
                     onAdd={(field) => (toFocus.current = field)}
                     requirements={requirements}
@@ -1321,6 +1331,7 @@ function FormBody({
                 {chairCredit && (
                   <ChairCreditList
                     rows={chairRows}
+                    saved={saved ? opened.chairCredits : []}
                     onChange={(rows) => {
                       setChairRows(rows);
                       setChanged(true);
@@ -1933,6 +1944,7 @@ function DateAndTime({
 function CreditList({
   list,
   rows,
+  saved,
   onChange,
   onAdd,
   requirements,
@@ -1941,6 +1953,8 @@ function CreditList({
 }: {
   list: (typeof LISTS)[number];
   rows: Row[];
+  /** The event's rows as saved; none for a new event. */
+  saved: Row[];
   onChange: (rows: Row[]) => void;
   /** Called with the new row's requirement field, to focus it. */
   onAdd: (fieldId: string) => void;
@@ -1950,6 +1964,22 @@ function CreditList({
   errors: Errors;
 }) {
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useKeptRows(box, {
+    label: list.label,
+    rows,
+    saved,
+    nameOf: creditName,
+    // A requirement kept may no longer be offered.
+    onRestore: (kept) =>
+      onChange(
+        kept.map((r) =>
+          requirements.some((q) => q.id === r.requirementId)
+            ? r
+            : { ...r, requirementId: "" },
+        ),
+      ),
+  });
   const options = requirements.map((r) => ({ value: r.id, label: r.name }));
   // The main requirement's: those whose calendars they can add events to
   // first, then the others, which still give credit on a chapter calendar.
@@ -1965,7 +1995,7 @@ function CreditList({
       ]
     : options;
   return (
-    <div role="group" aria-labelledby={`${id}-label`}>
+    <div ref={box} role="group" aria-labelledby={`${id}-label`}>
       <p className="font-semibold">
         <span id={`${id}-label`}>{list.label}</span>
         {"optional" in list && (
@@ -2081,6 +2111,7 @@ function CreditList({
 /** Extra credit for chairs: a chair, a requirement and an amount on each row. */
 function ChairCreditList({
   rows,
+  saved,
   onChange,
   onAdd,
   chairs,
@@ -2090,6 +2121,8 @@ function ChairCreditList({
   errors,
 }: {
   rows: ChairRow[];
+  /** The event's rows as saved; none for a new event. */
+  saved: ChairRow[];
   onChange: (rows: ChairRow[]) => void;
   /** Called with the new row's first empty field, to focus it. */
   onAdd: (fieldId: string) => void;
@@ -2102,6 +2135,26 @@ function ChairCreditList({
   errors: Errors;
 }) {
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useKeptRows(box, {
+    label: "Extra credit for chairs",
+    rows,
+    saved,
+    nameOf: chairCreditName,
+    // A chair or requirement kept may no longer be offered.
+    onRestore: (kept) =>
+      onChange(
+        kept.map((r) => ({
+          ...r,
+          memberId: chairs.some((c) => c.id === r.memberId) ? r.memberId : "",
+          requirementId: choices.requirements.some(
+            (q) => q.id === r.requirementId,
+          )
+            ? r.requirementId
+            : "",
+        })),
+      ),
+  });
   const term = termOn(choices.terms, date);
   const usable = choices.requirements.filter(
     (r) => !chairCreditBlocked(r, term),
@@ -2121,7 +2174,7 @@ function ChairCreditList({
   ];
   const chairOptions = chairs.map((c) => ({ value: c.id, label: c.name }));
   return (
-    <div role="group" aria-labelledby={`${id}-label`}>
+    <div ref={box} role="group" aria-labelledby={`${id}-label`}>
       <p className="font-semibold">
         <span id={`${id}-label`}>Extra credit for chairs</span>
         <span className="font-normal text-fg-muted"> (Optional)</span>

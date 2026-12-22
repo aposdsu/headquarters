@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -42,7 +43,9 @@ import { FormButtons } from "../../../members/form-buttons";
 import { saveTaskForm } from "../../actions";
 import {
   formOf,
+  itemName,
   itemsOf,
+  mended,
   newQuestion,
   newSection,
   NEXT,
@@ -83,6 +86,15 @@ export function FormEditor({
 }) {
   const router = useRouter();
   const [items, setItems] = useState(() => itemsOf(form));
+  const box = useRef<HTMLDivElement>(null);
+  useKeptRows(box, {
+    label: "Questions",
+    rows: items,
+    // A form without sections still has one box for them, which isn't saved.
+    saved: form.sections.length ? itemsOf(form) : questionsOf(itemsOf(form)),
+    nameOf: itemName,
+    onRestore: (kept) => setItems(mended(kept)),
+  });
   const questions = questionsOf(items);
   const sections = sectionsOf(items);
   const [open, setOpen] = useState<string | null>(null);
@@ -261,7 +273,7 @@ export function FormEditor({
 
   return (
     <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
-      <div className="flex flex-col gap-4">
+      <div ref={box} className="flex flex-col gap-4">
         {loops.map((message) => (
           <Flash key={message} variant="danger">
             {message}

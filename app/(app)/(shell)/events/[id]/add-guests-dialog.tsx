@@ -2,8 +2,9 @@
 
 import { CircleAlert, Mail, X } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -54,6 +55,15 @@ export function AddGuestsDialog({
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [adding, setAdding] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  // Each keeps its key, which HQ knows a guest already added by.
+  useKeptRows(list, {
+    label: "Guests to add",
+    rows: chosen,
+    saved: [],
+    nameOf: (guest) => guest.value,
+    onRestore: setChosen,
+  });
   const [failure, setFailure] = useState<string | null>(null);
 
   const full = spotsLeft !== null && spotsLeft <= 0;
@@ -242,53 +252,59 @@ export function AddGuestsDialog({
               </div>
             )}
           </Field>
-          {chosen.length > 0 && (
-            <ul
-              aria-label="Guests to add"
-              className="overflow-hidden rounded-md border border-border-default"
-            >
-              {chosen.map((row) => (
-                <li
-                  key={row.key}
-                  className="flex min-h-14 items-center gap-3 border-t border-border-muted px-3 first:border-0 lg:min-h-11"
-                >
-                  {row.problem ? (
-                    <SquareAvatar
-                      icon={CircleAlert}
-                      size={32}
-                      className="bg-danger-muted text-danger-fg"
-                    />
-                  ) : row.kind === "email" ? (
-                    <SquareAvatar icon={Mail} size={32} />
-                  ) : (
-                    <MemberAvatar
-                      initials={guestInitials(row.value)}
-                      size={32}
-                    />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{row.value}</span>
-                    {row.problem && (
-                      <span className={cn("block text-danger-fg", TYPE.small)}>
-                        {row.problem}
-                      </span>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${row.value}`}
-                    disabled={adding}
-                    onClick={() =>
-                      setChosen((rows) => rows.filter((r) => r.key !== row.key))
-                    }
-                    className="flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+          <div ref={list} hidden={chosen.length === 0}>
+            {chosen.length > 0 && (
+              <ul
+                aria-label="Guests to add"
+                className="overflow-hidden rounded-md border border-border-default"
+              >
+                {chosen.map((row) => (
+                  <li
+                    key={row.key}
+                    className="flex min-h-14 items-center gap-3 border-t border-border-muted px-3 first:border-0 lg:min-h-11"
                   >
-                    <X aria-hidden className="size-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                    {row.problem ? (
+                      <SquareAvatar
+                        icon={CircleAlert}
+                        size={32}
+                        className="bg-danger-muted text-danger-fg"
+                      />
+                    ) : row.kind === "email" ? (
+                      <SquareAvatar icon={Mail} size={32} />
+                    ) : (
+                      <MemberAvatar
+                        initials={guestInitials(row.value)}
+                        size={32}
+                      />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{row.value}</span>
+                      {row.problem && (
+                        <span
+                          className={cn("block text-danger-fg", TYPE.small)}
+                        >
+                          {row.problem}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${row.value}`}
+                      disabled={adding}
+                      onClick={() =>
+                        setChosen((rows) =>
+                          rows.filter((r) => r.key !== row.key),
+                        )
+                      }
+                      className="flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+                    >
+                      <X aria-hidden className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           {spotsLeft !== null &&
             !full &&
             (over ? (

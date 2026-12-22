@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
 import { RequirementLabel } from "@/components/requirement-label";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -77,6 +78,8 @@ const COUNT_ERROR = "Enter a whole number, like 6.";
 const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
 
 type Part = { key: string; id?: string; name: string };
+
+const partName = (part: Part) => part.name.trim().toLowerCase();
 type Errors = {
   name?: string;
   cap?: string;
@@ -135,9 +138,16 @@ export function RequirementForm({
   const [name, setName] = useState(saved?.name ?? "");
   const [color, setColor] = useState(saved?.color ?? newColor);
   const [kind, setKind] = useState<Kind>(saved?.kind ?? "hours");
-  const [parts, setParts] = useState<Part[]>(
-    () => saved?.parts.map((p) => ({ key: p.id, ...p })) ?? [],
-  );
+  const savedParts = saved?.parts.map((p) => ({ key: p.id, ...p })) ?? [];
+  const [parts, setParts] = useState<Part[]>(savedParts);
+  const partsBox = useRef<HTMLDivElement>(null);
+  useKeptRows<Part>(partsBox, {
+    label: "Parts",
+    rows: parts,
+    saved: savedParts,
+    nameOf: partName,
+    onRestore: setParts,
+  });
   const [blocked, setBlocked] = useState(saved?.blockHandCredit ?? false);
   const [cap, setCap] = useState(saved?.cap ?? "");
   const [targets, setTargets] = useState<Record<string, string>>(
@@ -435,7 +445,7 @@ export function RequirementForm({
         />
       )}
 
-      <div className="mt-8">
+      <div ref={partsBox} className="mt-8">
         <p className="font-semibold">
           Parts <span className="font-normal text-fg-muted">Optional</span>
         </p>

@@ -97,10 +97,11 @@ function type(
 }
 
 function controlOf(element: Element): Control | null {
+  // A list's own rows, a picker's search box, and the hidden fields Radix adds
+  // for a form.
+  if (element.parentElement?.closest(`[${MARK}]`)) return null;
   const registered = controls.get(element);
   if (registered) return registered;
-  // A picker's own search box, and the hidden fields Radix adds for a form.
-  if (element.parentElement?.closest(`[${MARK}]`)) return null;
   if (element.getAttribute("aria-hidden") === "true") return null;
 
   const role = element.getAttribute("role");

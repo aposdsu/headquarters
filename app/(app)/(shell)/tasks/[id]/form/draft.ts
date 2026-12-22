@@ -160,6 +160,33 @@ export function formOf(items: Item[]) {
   };
 }
 
+/** What tells a box apart from the others: a question's type and title. */
+export const itemName = (item: Item) =>
+  item.type === "question" && item.label.trim()
+    ? `${item.kind} ${item.label.trim()}`
+    : "";
+
+/**
+ * Boxes put together from two versions of a form: a section comes first, and
+ * what went to a section that's gone goes to the next one.
+ */
+export function mended(items: Item[]): Item[] {
+  const at = items.findIndex((x) => x.type === "section");
+  const first = at < 0 ? newSection() : items[at]!;
+  const ordered = [first, ...items.filter((x) => x !== first)];
+  const keys = new Set(sectionsOf(ordered).map((s) => s.key));
+  const there = (choice: string) =>
+    choice === SUBMIT || keys.has(choice) ? choice : NEXT;
+  return ordered.map((x) =>
+    x.type === "section"
+      ? { ...x, next: there(x.next) }
+      : {
+          ...x,
+          options: x.options.map((o) => ({ ...o, goTo: there(o.goTo) })),
+        },
+  );
+}
+
 /** Takes a section out: what went to it goes to the next section instead. */
 export function withoutSection(items: Item[], key: string): Item[] {
   const moved = (choice: string) => (choice === key ? NEXT : choice);
