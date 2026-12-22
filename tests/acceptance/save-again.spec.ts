@@ -103,7 +103,7 @@ test("Confirm New requirement opens empty after creating one, and creating again
   await click(control(page, "New requirement").first());
   await create(names[0]!);
 
-  await click(wayBack(page, "Requirements"));
+  await click(wayBack(page, "Manage requirements"));
   await expect(page).toHaveURL(/\/requirements$/);
   await click(control(page, "New requirement").first());
   await expect(page).toHaveURL(/\/requirements\/new$/);
