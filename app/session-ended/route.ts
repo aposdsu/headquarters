@@ -10,6 +10,16 @@ import { getDb } from "@/server/db";
 // the page. With the cookie gone the proxy shows the static sign-in screen,
 // so `/` and this route can't send the browser back and forth.
 export async function GET(request: NextRequest) {
+  // Next's router fetches a page before it shows it, and only a page the
+  // browser itself loads asks for HTML. An empty answer makes the router load
+  // this address in full, so the pages it keeps for Back go too: they hold
+  // what the member saw and typed, and whoever signs in next may be someone
+  // else.
+  if (!request.headers.get("accept")?.includes("text/html")) {
+    return new Response("", {
+      headers: { "Content-Type": "text/html", "Cache-Control": "no-store" },
+    });
+  }
   let next = localPath(request.nextUrl.searchParams.get("next"));
   // Sign-in itself (`/?next=/events`) keeps the page it was remembering.
   if (next.startsWith("/?")) {

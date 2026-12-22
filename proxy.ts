@@ -1,6 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
-import { PATH_HEADER } from "@/app/(app)/_shell/path-header";
+import { PATH_HEADER } from "@/server/path-header";
 import { isSignedInPath } from "@/server/menu";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
