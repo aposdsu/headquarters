@@ -158,6 +158,7 @@
   ],
   "app/(app)/(shell)/settings/account": [
     "google-sign-in",
+    "push-notifications",
     "sign-in",
     "sign-in-email-change",
     "two-step-sign-in"
@@ -201,7 +202,8 @@
   "app/(app)/(shell)/settings/notifications": [
     "notifications",
     "notifications-settings",
-    "notifications-unsubscribe"
+    "notifications-unsubscribe",
+    "push-notifications"
   ],
   "app/(app)/(shell)/settings/privacy": [
     "delete-account",
@@ -221,7 +223,12 @@
     "whos-done"
   ],
   "app/(app)/.": ["onboarding", "shell-navigation", "two-step-sign-in"],
-  "app/(app)/_shell": ["bug-reports", "search", "shell-navigation"],
+  "app/(app)/_shell": [
+    "bug-reports",
+    "push-notifications",
+    "search",
+    "shell-navigation"
+  ],
   "app/(app)/system": [
     "error-check",
     "feature-switches-page",
@@ -271,6 +278,6 @@
     "uploads",
     "waits-for-switch"
   ],
-  "app/two-step": ["two-step-sign-in"],
+  "app/two-step": ["push-notifications", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"]
 }
