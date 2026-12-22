@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { TREE, bigOf, card, signInAs, world } from "./family-tree-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
   SEEDED,
@@ -432,6 +435,73 @@ test("Confirm a tablet's family tree runs from the rail to the window's right ed
     )
     .toBeLessThanOrEqual(width);
   await shot(page, testInfo, "tablet-family-tree-edges");
+});
+
+/** A group with a position nobody holds, so Groups and positions warns of it. */
+async function emptyPosition() {
+  const t = randomUUID().slice(0, 8);
+  const { $client } = getDb();
+  const group = (
+    await $client.query("insert into groups (name) values ($1) returning id", [
+      `Edges ${t}`,
+    ])
+  ).rows[0].id as string;
+  await $client.query(
+    "insert into positions (group_id, name) values ($1, $2)",
+    [group, `Edge lead ${t}`],
+  );
+  return async () => {
+    await $client.query("delete from positions where group_id = $1", [group]);
+    await $client.query("delete from groups where id = $1", [group]);
+  };
+}
+
+test("Confirm a page ends 16px from the window's right edge on a phone and a desktop, and 24px on a tablet, with and without JavaScript", async ({
+  browser,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  const remove = await emptyPosition();
+  // Without JavaScript first, since that is what differs. Their own contexts:
+  // the shared page is checked with axe, which can't run where scripts are off.
+  for (const javaScriptEnabled of [false, true]) {
+    const context = await browser.newContext({ javaScriptEnabled });
+    await signIn(context, SEEDED.admin);
+    const own = await context.newPage();
+    const how = javaScriptEnabled ? "with JavaScript" : "without JavaScript";
+    for (const [width, padding] of [
+      [390, 16],
+      [768, 24],
+      [1024, 16],
+    ] as const) {
+      await own.setViewportSize({ width, height: 900 });
+      for (const path of [FULL_WIDTH, "/groups"]) {
+        const at = `on ${path} at ${width}px ${how}`;
+        await own.goto(path);
+        const banner = own
+          .getByRole("main")
+          .getByRole("status")
+          .filter({ hasText: "nobody this term" })
+          .first();
+        if (path === "/groups") await expect(banner).toBeVisible();
+        expect
+          .soft((await pageEdges(own)).right, `space on the right ${at}`)
+          .toBe(padding);
+        expect
+          .soft(await sidewaysScroll(own), `sideways scroll ${at}`)
+          .toBeLessThanOrEqual(0);
+        if (path === "/groups" && width === 768) {
+          const box = (await banner.boundingBox())!;
+          expect
+            .soft(box.x + box.width, `the banner's right edge ${at}`)
+            .toBe(await clientWidth(own));
+        }
+        await shot(own, testInfo, `page-end ${path.slice(1)} ${width} ${how}`);
+      }
+    }
+    await context.close();
+  }
+  await remove();
 });
 
 test("Confirm going Back closes the phone's menu drawer and the tablet's More", async ({

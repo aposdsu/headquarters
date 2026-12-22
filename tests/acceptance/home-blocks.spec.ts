@@ -18,6 +18,7 @@ import { termForToday } from "../../server/terms.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { execMemberId } from "./events-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -1080,4 +1081,97 @@ test("Confirm each event block shows the next 5 events and ends with a See all l
     }),
   );
   await expect(page).toHaveURL(/\/events(\?.*)?$/);
+});
+
+/**
+ * How one unbroken word sits in its row: the lines it takes, and how far right
+ * it is drawn against how far right it may show (its card, any box that cuts
+ * off what overflows, and the row's arrow).
+ */
+const wordInRow = (row: Locator, word: string) =>
+  row.getByText(word).evaluate((el, word) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const from = node.textContent!.indexOf(word);
+      if (from < 0) continue;
+      range.setStart(node, from);
+      range.setEnd(node, from + word.length);
+    }
+    const rects = [...range.getClientRects()];
+    const card = el.closest("section")!.getBoundingClientRect();
+    let shown = Math.min(card.right, document.documentElement.clientWidth);
+    for (let at: Element | null = el; at; at = at.parentElement) {
+      if (getComputedStyle(at).overflowX !== "visible") {
+        shown = Math.min(shown, at.getBoundingClientRect().right);
+      }
+    }
+    // The arrow is the icon furthest to the right in the row.
+    const icons = [...el.closest("li")!.querySelectorAll("svg")];
+    const arrow = Math.max(...icons.map((i) => i.getBoundingClientRect().left));
+    const tops: number[] = [];
+    for (const r of rects) {
+      if (!tops.some((top) => Math.abs(top - r.top) < 8)) tops.push(r.top);
+    }
+    return {
+      lines: tops.length,
+      right: Math.max(...rects.map((r) => r.right)),
+      shown,
+      arrow,
+    };
+  }, word);
+
+test("Confirm an event whose title and place are each one unbroken 60-character word wraps both inside its card, clear of the row's arrow, on a phone, a tablet and a desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  test.slow();
+  const w = await eventsWorld();
+  const title = `Beachcleanupandpotluck${w.t}${"andbonfire".repeat(4)}`.slice(
+    0,
+    60,
+  );
+  const place =
+    `Northsidecommunitygarden${w.t}${"andpavilion".repeat(4)}`.slice(0, 60);
+  expect([title.length, place.length]).toEqual([60, 60]);
+  const made = await createEvent(
+    getDb(),
+    { memberId: await execMemberId() },
+    {
+      title,
+      starts: await wall(-60),
+      ends: await wall(72),
+      locations: [{ text: place }],
+      whoCanSee: { accountTypeIds: [w.type.id] },
+    },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  await signIn(context, w.member.email);
+
+  for (const width of [390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openHome(page, ["Events you can sign up for"]);
+    const open = block(page, "Events you can sign up for");
+    const row = rowOf(open, title);
+    await expect(row).toBeVisible();
+    await shot(page, testInfo, `home-long-event-words-${width}`);
+    expect
+      .soft(await sidewaysScroll(page), `sideways scroll at ${width}px`)
+      .toBeLessThanOrEqual(0);
+    for (const [what, word] of [
+      ["title", title],
+      ["place", place],
+    ] as const) {
+      const at = `at ${width}px`;
+      const found = await wordInRow(row, word);
+      expect.soft(found.lines, `lines of the ${what} ${at}`).toBeGreaterThan(1);
+      expect
+        .soft(found.right, `the ${what} ends inside its card ${at}`)
+        .toBeLessThanOrEqual(found.shown);
+      expect
+        .soft(found.right, `the ${what} stops before the arrow ${at}`)
+        .toBeLessThanOrEqual(found.arrow);
+    }
+  }
 });
