@@ -1,9 +1,14 @@
 "use client";
 
 import { Check, ChevronDown } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+} from "react";
 import { toast } from "sonner";
 import {
   EditableLinkPreviewCard,
@@ -11,8 +16,9 @@ import {
 } from "@/components/link-preview-card";
 import { MemberPicker } from "@/components/member-picker";
 import { ScheduleDialog } from "@/components/schedule-dialog";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,13 +36,21 @@ import { windowError, type When } from "@/lib/announcement-windows";
 import {
   BANNER_TEXT_MAX,
   loneLinks,
-  namesLine,
   type AnnouncementAudience,
   type Priority,
 } from "@/lib/announcements";
 import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
+import {
+  bringsOthers,
+  includedWith,
+  pickedTypes,
+  reachedLine,
+  typeLine,
+} from "@/lib/included-types";
 import { prepareUpload } from "@/lib/prepare-upload";
+import { useLeaving } from "@/lib/use-leaving";
 import { cn, within15s } from "@/lib/utils";
+import type { ActionResult } from "@/server/actions/define";
 import type { AnnouncementDraft } from "@/server/announcements";
 import type { LinkPreview } from "@/server/links/preview";
 import { Page } from "../../../_shell/page-frame";
@@ -84,14 +98,21 @@ const PRIORITY: { value: Priority; label: string; below: string }[] = [
 
 const URL_ONLY = /^https?:\/\/\S+$/;
 
-/** The new announcement form, or the edit form with `draft`. */
-export function AnnouncementForm({
-  data,
-  draft,
-}: {
-  data: FormData;
-  draft?: AnnouncementDraft;
-}) {
+const MANAGE = "/announcements/manage";
+
+type Props = { data: FormData; draft?: AnnouncementDraft };
+
+/**
+ * The new announcement form, or the edit form with `draft`. The app keeps a
+ * page it left as it was, so without the key New announcement would open the
+ * last one again, still posting. Going back still finds the words where they
+ * were.
+ */
+export function AnnouncementForm(props: Props) {
+  return <Form key={useRouter().bfcacheId} {...props} />;
+}
+
+function Form({ data, draft }: Props) {
   const router = useRouter();
   const [id] = useState(() => draft?.id ?? crypto.randomUUID());
   const [text, setText] = useState(draft?.text ?? "");
@@ -142,6 +163,8 @@ export function AnnouncementForm({
   const [scheduling, setScheduling] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  /** Where they were going when asked "Leave without saving?". */
+  const [leaving, setLeaving] = useState<string | null>(null);
 
   // "Show from" starts as now, on the quarter hour just gone.
   const today = chapterWhen(data.nowIso, data.timeZone);
@@ -170,6 +193,44 @@ export function AnnouncementForm({
     textTouched: Boolean(draft?.popup),
     window: savedWindow(draft?.popup ?? undefined),
   }));
+
+  // Going back shows the form as it was left, ready to use again.
+  useEffect(
+    () => () => {
+      setSaving(false);
+      setLeaving(null);
+    },
+    [],
+  );
+
+  // Anything typed or chosen counts as a change to ask about before leaving.
+  const typed = JSON.stringify([
+    text,
+    image?.fileId ?? image?.name,
+    description,
+    kind,
+    typeIds,
+    chosen,
+    priority,
+    postAt,
+    banner,
+    popup,
+    removed,
+  ]);
+  const [asOpened] = useState(typed);
+  const changed = typed !== asOpened;
+  useEffect(() => {
+    if (!changed || saving) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [changed, saving]);
+  useLeaving((link, click) => {
+    // Another site's link leaves the app, which the browser asks about.
+    if (!changed || saving || link.origin !== window.location.origin) return;
+    click.preventDefault();
+    setLeaving(link.pathname + link.search + link.hash);
+  });
 
   const lone = loneLinks(text);
   const shownCards = cards.filter(
@@ -368,7 +429,24 @@ export function AnnouncementForm({
       }),
     };
     try {
-      const result = await within15s(draft ? update(input) : post(input));
+      const result = await within15s<
+        ActionResult<{ id: string; changed?: boolean; posted?: boolean }>
+      >(draft ? update(input) : post(input));
+      if (result.ok && result.data.changed) {
+        // An earlier try got through and only its answer was lost.
+        const { posted } = result.data;
+        toast.error(
+          `It ${posted ? "had already posted" : "was already scheduled"}. Your changes weren't saved. Edit it to add them.`,
+          {
+            action: {
+              label: "Edit",
+              onClick: () => router.push(`${MANAGE}/${id}`),
+            },
+          },
+        );
+        router.push(posted ? MANAGE : `${MANAGE}?tab=scheduled`);
+        return;
+      }
       if (result.ok) {
         toast.success(
           draft?.posted
@@ -377,11 +455,7 @@ export function AnnouncementForm({
               ? `Scheduled for ${whenLabel(postAt)}.`
               : "Posted.",
         );
-        router.push(
-          postAt
-            ? "/announcements/manage?tab=scheduled"
-            : "/announcements/manage",
-        );
+        router.push(postAt ? `${MANAGE}?tab=scheduled` : MANAGE);
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
@@ -403,11 +477,12 @@ export function AnnouncementForm({
       : kind === "executive-board"
         ? `Only this term's executive board and the admins see it. Covers ${plural(data.boardCount, "member")}.`
         : kind === "account-types"
-          ? "Choose which account types."
-          : "Groups, positions, single members or a saved filter.";
+          ? "Choose which account types. Types that build on them are included."
+          : "Groups, positions or single members.";
 
   const typeCount = covers(typeIds);
   const chosenCount = covers(chosen);
+  const types = data.accountTypes;
   // What the pop-up's preview says it's for, as a row would.
   const audienceLine =
     kind === "everyone"
@@ -415,11 +490,7 @@ export function AnnouncementForm({
       : kind === "executive-board"
         ? "Executive board"
         : kind === "account-types"
-          ? namesLine(
-              data.accountTypes
-                .filter((t) => typeIds.includes(t.id))
-                .map((t) => t.plural),
-            )
+          ? reachedLine(types, typeIds)
           : // Placeholder copy, not yet worded by the designer.
             "Chosen people";
 
@@ -525,24 +596,30 @@ export function AnnouncementForm({
           {kind === "account-types" && (
             <div className="mt-3">
               <div className="flex flex-col gap-3 max-lg:gap-0">
-                {data.accountTypes.map((t) => (
-                  <CheckboxRow
-                    key={t.id}
-                    checked={typeIds.includes(t.id)}
-                    onCheckedChange={(on) =>
-                      setTypeIds((ids) =>
-                        on ? [...ids, t.id] : ids.filter((i) => i !== t.id),
-                      )
-                    }
-                    detail={t.count ? plural(t.count, "member") : "No members"}
-                  >
-                    {t.plural}
-                  </CheckboxRow>
-                ))}
+                {types.map((t) => {
+                  const locked = includedWith(types, typeIds, t).length > 0;
+                  return (
+                    <CheckboxRow
+                      key={t.id}
+                      checked={locked || typeIds.includes(t.id)}
+                      disabled={locked}
+                      onCheckedChange={(on) =>
+                        setTypeIds((ids) =>
+                          on ? [...ids, t.id] : ids.filter((i) => i !== t.id),
+                        )
+                      }
+                      detail={typeLine(types, typeIds, t)}
+                    >
+                      {t.plural}
+                    </CheckboxRow>
+                  );
+                })}
               </div>
               {typeIds.length ? (
                 <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                   Covers {plural(typeCount, "member")}
+                  {bringsOthers(types, typeIds) &&
+                    ". To leave a type out, choose groups or members under Something else…"}
                 </p>
               ) : (
                 <FieldError id="announcement-who-error">
@@ -554,7 +631,7 @@ export function AnnouncementForm({
           {kind === "custom" && (
             <div className="mt-3">
               <MemberPicker
-                members={data.pickable}
+                members={pickedTypes(data.pickable, types, chosen)}
                 chosen={chosen}
                 onChange={(ids) => {
                   setChosen(ids);
@@ -573,6 +650,8 @@ export function AnnouncementForm({
                 chosen.length > 0 && (
                   <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                     Covers {plural(chosenCount, "member")}
+                    {bringsOthers(types, chosen) &&
+                      ". To leave a type out, choose groups or members instead."}
                   </p>
                 )
               )}
@@ -690,14 +769,37 @@ export function AnnouncementForm({
               </DropdownMenu>
             </div>
           )}
-          <Link
-            href="/announcements/manage"
-            className={buttonClass("invisible")}
+          <Button
+            variant="invisible"
+            disabled={saving}
+            onClick={() => (changed ? setLeaving(MANAGE) : router.push(MANAGE))}
           >
             Cancel
-          </Link>
+          </Button>
         </div>
       </form>
+      <Dialog
+        open={leaving !== null}
+        onOpenChange={(open) => !open && setLeaving(null)}
+      >
+        <DialogContent
+          title="Leave without saving?"
+          description="Your changes won't be saved."
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Keep editing</Button>
+              </DialogClose>
+              <Button
+                variant="danger"
+                onClick={() => leaving && router.push(leaving)}
+              >
+                Leave
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
       {scheduling && (
         <ScheduleDialog
           title="Schedule the announcement"

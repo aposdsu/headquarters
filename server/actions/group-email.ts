@@ -1,20 +1,27 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { messageProblem } from "../../lib/group-email.ts";
+import { messageProblem, NOBODY } from "../../lib/group-email.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
-import { groupEmailAudiences, groupEmails } from "../db/schema.ts";
+import type { Database } from "../db/index.ts";
+import {
+  groupEmailAudiences,
+  groupEmails,
+  groupEmailSkipped,
+} from "../db/schema.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
 import {
   coveredMembers,
   groupAudience,
   groupEmailKey,
+  whoGetsIt,
+  type SkipReason,
 } from "../group-email.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { listSavedFilters } from "../members/saved-filters.ts";
 import { loadAccess } from "../permissions/check.ts";
-import { defineAction, NotFound } from "./define.ts";
+import { defineAction, InvalidInput, NotFound, type Actor } from "./define.ts";
 
-const input = z
+const fields = z
   .object({
     // The form's key, so pressing Send twice sends once.
     id: z.uuid(),
@@ -56,25 +63,63 @@ const input = z
 // record in the audit log.
 const repeats = new WeakSet<object>();
 
+type Sent = {
+  id: string;
+  /** It had already been sent, and not as it reads now. */
+  changed?: true;
+};
+
+/**
+ * The email this form's id already sent, or null when it sent none. A first
+ * try can go out and its answer still be lost, so the second says when what's
+ * sent now isn't what went. Someone else's is as good as not there.
+ */
+async function alreadySent(
+  tx: Database,
+  actor: Actor,
+  input: z.output<typeof fields>,
+): Promise<Sent | null> {
+  const [row] = await tx
+    .select()
+    .from(groupEmails)
+    .where(eq(groupEmails.id, input.id));
+  if (!row) return null;
+  if (row.sentByMemberId !== actor.memberId) throw new NotFound("That email");
+  const rows = await tx
+    .select()
+    .from(groupEmailAudiences)
+    .where(eq(groupEmailAudiences.groupEmailId, input.id));
+  const { accountTypeIds, groupIds, positionIds } = input.audience;
+  // The ids are unique across kinds, and their order isn't a change.
+  const asked = new Set([...accountTypeIds, ...groupIds, ...positionIds]);
+  const went = new Set(
+    rows.map((r) => r.accountTypeId ?? r.groupId ?? r.positionId!),
+  );
+  const same =
+    row.subject === input.subject &&
+    row.body === sanitizeRichText(input.body) &&
+    row.savedFilterId === (input.savedFilterId ?? null) &&
+    asked.size === went.size &&
+    [...asked].every((id) => went.has(id));
+  return same ? { id: row.id } : { id: row.id, changed: true };
+}
+
 /**
  * Sends an email to everyone the audience covers now, each their own copy.
- * Members whose email bounces are left out and counted; the rest go in one
- * outbox job, fixed now, so a saved filter is counted when it's sent.
+ * Members whose email bounces, or who have none, are left out and kept with
+ * the email; the rest go in one outbox job, fixed now, so a saved filter is
+ * counted when it's sent.
  */
 export const sendGroupEmail = defineAction({
   name: "group-email.send",
-  input,
+  input: fields,
   permission: "email-a-group",
   feature: "group-email",
-  run: async ({ tx, actor, input }) => {
-    const result = { id: input.id };
-    const [already] = await tx
-      .select({ id: groupEmails.id })
-      .from(groupEmails)
-      .where(eq(groupEmails.id, input.id));
+  run: async ({ tx, actor, input }): Promise<Sent> => {
+    const already = await alreadySent(tx, actor, input);
     if (already) {
-      repeats.add(result);
-      return result;
+      repeats.add(already);
+      return already;
     }
     const access = await loadAccess(tx, actor.memberId);
     if (
@@ -89,16 +134,39 @@ export const sendGroupEmail = defineAction({
       ...input.audience,
       savedFilterId: input.savedFilterId,
     });
-    const to = covered.filter((m) => !m.bounced);
-    await tx.insert(groupEmails).values({
-      id: input.id,
-      sentByMemberId: actor.memberId,
-      subject: input.subject,
-      body: sanitizeRichText(input.body),
-      savedFilterId: input.savedFilterId ?? null,
-      recipientCount: to.length,
-      skippedBounced: covered.length - to.length,
-    });
+    const { to, skipped } = whoGetsIt(covered);
+    if (!to.length) throw new InvalidInput("audience", NOBODY);
+    const left = (reason: SkipReason) =>
+      skipped.filter((m) => m.reason === reason).length;
+    const [saved] = await tx
+      .insert(groupEmails)
+      .values({
+        id: input.id,
+        sentByMemberId: actor.memberId,
+        subject: input.subject,
+        body: sanitizeRichText(input.body),
+        savedFilterId: input.savedFilterId ?? null,
+        recipientCount: to.length,
+        skippedBounced: left("bounces"),
+        skippedNoEmail: left("no-email"),
+      })
+      // Another try with this form's id got in while this one was working.
+      .onConflictDoNothing()
+      .returning({ id: groupEmails.id });
+    if (!saved) {
+      const first = (await alreadySent(tx, actor, input))!;
+      repeats.add(first);
+      return first;
+    }
+    if (skipped.length) {
+      await tx.insert(groupEmailSkipped).values(
+        skipped.map((m) => ({
+          groupEmailId: input.id,
+          memberId: m.id,
+          reason: m.reason,
+        })),
+      );
+    }
     const rows = [
       ...input.audience.accountTypeIds.map((id) => ({ accountTypeId: id })),
       ...input.audience.groupIds.map((id) => ({ groupId: id })),
@@ -114,7 +182,7 @@ export const sendGroupEmail = defineAction({
       kind: GROUP_EMAIL_KIND,
       payload: { id: input.id, memberIds: to.map((m) => m.id) },
     });
-    return result;
+    return { id: input.id };
   },
   audit: (input, result) =>
     repeats.has(result)

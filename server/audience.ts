@@ -1,7 +1,8 @@
-import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { AnnouncementAudience } from "../lib/announcements.ts";
 import { type Reach, typeChain } from "../lib/audience.ts";
+import type { OfferedType } from "../lib/included-types.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
@@ -125,6 +126,29 @@ export function canSeeCalendar(
   return (
     can(access, "manage-calendars") || reachesMember(access, calendar.audience)
   );
+}
+
+/**
+ * The account types in Chapter settings' order, by their plural names, with
+ * what each builds on. Deleted ones are there to name past audiences.
+ */
+export async function typesInOrder(
+  db: Database,
+): Promise<(OfferedType & { name: string })[]> {
+  const types = await db
+    .select()
+    .from(accountTypes)
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
+  const buildsOn = new Map(
+    types.flatMap((t) => (t.buildsOnId ? [[t.id, t.buildsOnId] as const] : [])),
+  );
+  return types.map((t) => ({
+    id: t.id,
+    name: t.name,
+    plural: t.pluralName || t.name,
+    chain: typeChain(buildsOn, t.id).slice(1),
+    deleted: t.deletedAt !== null,
+  }));
 }
 
 /**

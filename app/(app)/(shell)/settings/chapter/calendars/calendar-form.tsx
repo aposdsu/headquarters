@@ -15,6 +15,7 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import type { AnnouncementAudience } from "@/lib/announcements";
 import type { RequirementColor } from "@/lib/requirement-colors";
+import { includedWith, typeLine } from "@/lib/included-types";
 import { cn, within15s } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import {
@@ -55,16 +56,6 @@ const WHO: { value: Kind; label: string }[] = [
   { value: "account-types", label: "Some account types" },
   { value: "custom", label: "Something else…" },
 ];
-
-/** "A, B and C", or "A, B, C and 2 more" past three. */
-function listed(names: string[]) {
-  if (names.length > 3) {
-    return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
-  }
-  return names.length > 1
-    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
-    : (names[0] ?? "");
-}
 
 export function CalendarForm({
   calendar,
@@ -167,19 +158,6 @@ export function CalendarForm({
   // Ticking a type includes, and locks, every type that builds on it.
   const types = data.accountTypes;
   const pluralOf = new Map(types.map((t) => [t.id, t.plural]));
-  const includedWith = (t: (typeof types)[number]) =>
-    types
-      .filter((o) => typeIds.includes(o.id) && t.chain.includes(o.id))
-      .map((o) => o.plural);
-  const buildersOf = (t: (typeof types)[number]) =>
-    types.filter((o) => o.chain.includes(t.id)).map((o) => o.plural);
-  const typeDetail = (t: (typeof types)[number]) => {
-    const with_ = includedWith(t);
-    if (with_.length) return `Included with ${listed(with_)}`;
-    const count = t.count ? plural(t.count, "member") : "No members";
-    const builders = buildersOf(t);
-    return builders.length ? `${count}, includes ${listed(builders)}` : count;
-  };
   const tickedWithBuilders = typeIds.some((t) =>
     types.some((o) => o.chain.includes(t)),
   );
@@ -413,7 +391,7 @@ export function CalendarForm({
             <div className="mt-3">
               <div className="flex flex-col gap-3 max-lg:gap-0">
                 {types.map((t) => {
-                  const locked = includedWith(t).length > 0;
+                  const locked = includedWith(types, typeIds, t).length > 0;
                   return (
                     <CheckboxRow
                       key={t.id}
@@ -425,7 +403,7 @@ export function CalendarForm({
                         );
                         setErrors((x) => ({ ...x, audience: undefined }));
                       }}
-                      detail={typeDetail(t)}
+                      detail={typeLine(types, typeIds, t)}
                     >
                       {pluralOf.get(t.id)}
                     </CheckboxRow>
