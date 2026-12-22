@@ -2,9 +2,11 @@
 // menu entries and the proxy's not-found rules. There is no screen, so these
 // are Vitest tests.
 //
-// Two jobs. First, the lists are pinned exactly as they were before each moved
-// to one file per feature (tests/acceptance/fixtures/app-lists-before.json,
-// plus the literals below), so moving them changes nothing a member sees.
+// Two jobs. First, the lists are pinned as they were before each moved to one
+// file per feature (tests/acceptance/fixtures/app-lists-before.json, plus the
+// literals below), so moving them changes nothing a member sees. Background
+// work is the exception to an exact match: what was there must stay, and a
+// feature that adds a job or a daily task edits nothing here.
 // Second, the new shape is pinned: one file per entry in a folder, the list
 // built from the folder, and `pnpm lists` (scripts/lists.ts) keeping the built
 // index files in step.
@@ -191,52 +193,82 @@ describe("The menu is the same as before", () => {
 describe("Background work is the same as before", () => {
   it("Confirm the same kinds of job are handled", async () => {
     const { handlers } = await load("@root/server/jobs/handlers.ts");
-    expect(Object.keys(handlers).sort()).toEqual([
-      "announcement-post",
-      "attendance-task-notice",
-      "backup-overdue-email",
-      "bounce-check",
-      "database-hours-alert",
-      "dues-reminder",
-      "email-change-confirm",
-      "email-change-notice",
-      "email-changed",
-      "event-cancelled-email",
-      "event-changed-notice",
-      "event-reminder",
-      "google-calendar",
-      "google-calendar-delete",
-      "google-calendar-name",
-      "google-calendar-revoke",
-      "google-calendar-sharing",
-      "google-event",
-      "google-event-attendees",
-      "group-email",
-      "invite-email",
-      "invite-email-batch",
-      "member-event-copies",
-      "member-event-copy",
-      "notification-email",
-      "password-reset-email",
-      "push",
-      "shared-file-thumbnail",
-      "spot-opened",
-      "stored-file-delete",
-      "subscribed-calendar-read",
-      "sweep-schedule",
-      "task-due",
-      "task-overdue",
-      "two-step-code-email",
-      "usage-alert",
-      "weekly-events",
-    ]);
+    expect(Object.keys(handlers)).toEqual(
+      expect.arrayContaining([
+        "announcement-post",
+        "attendance-task-notice",
+        "backup-overdue-email",
+        "bounce-check",
+        "database-hours-alert",
+        "dues-reminder",
+        "email-change-confirm",
+        "email-change-notice",
+        "email-changed",
+        "event-cancelled-email",
+        "event-changed-notice",
+        "event-reminder",
+        "google-calendar",
+        "google-calendar-delete",
+        "google-calendar-name",
+        "google-calendar-revoke",
+        "google-calendar-sharing",
+        "google-event",
+        "google-event-attendees",
+        "group-email",
+        "invite-email",
+        "invite-email-batch",
+        "member-event-copies",
+        "member-event-copy",
+        "notification-email",
+        "password-reset-email",
+        "push",
+        "shared-file-thumbnail",
+        "spot-opened",
+        "stored-file-delete",
+        "subscribed-calendar-read",
+        "sweep-schedule",
+        "task-due",
+        "task-overdue",
+        "two-step-code-email",
+        "usage-alert",
+        "weekly-events",
+      ]),
+    );
     for (const handler of Object.values(handlers))
       expect(typeof handler).toBe("function");
   });
 
-  it("Confirm the daily sweep still runs the same number of tasks", async () => {
+  it("Confirm the daily sweep still runs every task it ran before", async () => {
     const { dailyTasks } = await load("@root/server/jobs/handlers.ts");
-    expect(dailyTasks).toHaveLength(16);
+    // How many tasks each of these files had. Counted by file, so a task one
+    // of them loses isn't made up for by another feature's new one.
+    const had: Record<string, number> = {
+      backups: 1,
+      "behind-notices": 1,
+      bounces: 1,
+      "calendar-reading": 1,
+      "close-reminders": 1,
+      "database-hours": 1,
+      "dues-tasks": 1,
+      "google-calendars": 1,
+      "late-fees": 1,
+      "meter-alerts": 1,
+      notifications: 1,
+      storage: 2,
+      "subscribed-calendars": 1,
+      "weekly-events": 1,
+    };
+    for (const [file, count] of Object.entries(had)) {
+      const work = (await load(`@root/server/jobs/work/${file}.ts`)).default;
+      expect(work.daily?.length ?? 0, file).toBeGreaterThanOrEqual(count);
+    }
+    // And the sweep runs every task of every file.
+    let declared = 0;
+    for (const path of sourceFiles("server/jobs/work")) {
+      const file = relative(root, path).replaceAll("\\", "/");
+      declared += (await load(`@root/${file}`)).default.daily?.length ?? 0;
+    }
+    expect(dailyTasks).toHaveLength(declared);
     for (const task of dailyTasks) expect(typeof task).toBe("function");
   });
 

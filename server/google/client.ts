@@ -11,9 +11,9 @@ import { googleUrl } from "./urls.ts";
 
 // The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
-// answer. Called from outbox handlers only, never from a request,
-// so a retry can't repeat a side effect. Errors carry the status, never Google's body, which can
-// quote an address.
+// answer. Calls that retry come from outbox handlers only, so a retry can't
+// repeat a side effect; one a page waits for asks once (`retries: 0`). Errors
+// carry the status, never Google's body, which can quote an address.
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;
@@ -94,22 +94,35 @@ export class GoogleConnectionBroken extends Waiting {
   }
 }
 
+type GoogleRequest = {
+  db: Database;
+  account: GoogleAccount;
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+};
+
 /**
  * Calls a Google API as one of HQ's accounts and returns its answer checked
  * against `schema`.
  */
 export async function googleRequest<T>(
-  request: {
-    db: Database;
-    account: GoogleAccount;
-    url: string;
-    method?: string;
-    body?: unknown;
-    schema: z.ZodType<T>;
-  },
+  { schema, ...request }: GoogleRequest & { schema: z.ZodType<T> },
   deps: GoogleDeps = {},
 ): Promise<T> {
-  const { db, account, url, method = "GET", body, schema } = request;
+  return checked(await googleAnswer(request, deps), schema);
+}
+
+/**
+ * Calls a Google API as one of HQ's accounts, for a call whose answer is in its
+ * headers or doesn't matter. Throws when Google refuses.
+ */
+export async function googleAnswer(
+  request: GoogleRequest,
+  deps: GoogleDeps = {},
+): Promise<Answer> {
+  const { db, account, url, method = "GET", headers, body } = request;
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
@@ -147,6 +160,7 @@ export async function googleRequest<T>(
     {
       method,
       headers: {
+        ...headers,
         Authorization: `Bearer ${access_token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
@@ -155,12 +169,13 @@ export async function googleRequest<T>(
     deps,
     errors,
   );
-  return checked(response, schema);
+  refuseFailed(response);
+  return response;
 }
 
 const TokenAnswer = z.object({ access_token: z.string().min(1) });
 
-type Answer = { status: number; json: unknown };
+type Answer = { status: number; headers: Headers; json: unknown };
 
 /**
  * One call, retried with growing waits while Google answers 429 or 5xx. The
@@ -184,7 +199,11 @@ async function call(
         signal: AbortSignal.timeout(timeoutMs),
       });
       const text = await response.text();
-      answer = { status: response.status, json: parseJson(text) };
+      answer = {
+        status: response.status,
+        headers: response.headers,
+        json: parseJson(text),
+      };
     } catch (error) {
       if (error instanceof DOMException && error.name === "TimeoutError") {
         throw new GoogleTimeout(timeoutMs);
@@ -247,10 +266,14 @@ function isDailyLimit({ status, json }: Answer): boolean {
   );
 }
 
-function checked<T>({ status, json }: Answer, schema: z.ZodType<T>): T {
+function refuseFailed({ status, json }: Answer) {
   if (status < 200 || status > 299)
     throw new GoogleRequestFailed(status, reasonOf(json));
-  const parsed = schema.safeParse(json);
+}
+
+function checked<T>(answer: Answer, schema: z.ZodType<T>): T {
+  refuseFailed(answer);
+  const parsed = schema.safeParse(answer.json);
   if (!parsed.success) throw new GoogleBadResponse(parsed.error.issues);
   return parsed.data;
 }

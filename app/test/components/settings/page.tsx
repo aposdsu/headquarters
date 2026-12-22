@@ -60,6 +60,7 @@ const GROUPS: SettingsGroup[] = [
 // and `&came=` wrong-account or cancelled for Google's return.
 const SENDING = "notifications@example.test";
 const CALENDAR = "calendar@example.test";
+const FILES = "files@example.test";
 function googleRows(state: string | undefined): AccountRow[] {
   const base = {
     connectedOn: "Mar 2",
@@ -86,7 +87,13 @@ function googleRows(state: string | undefined): AccountRow[] {
             endedAt: "Mar 14 at 9:20 AM",
             waiting: 37,
           };
-  return [sending, calendar];
+  const files: AccountRow = {
+    ...base,
+    account: "files",
+    address: FILES,
+    state: state === "never" ? "never" : "connected",
+  };
+  return [sending, calendar, files];
 }
 function googleCameBack(came: string | undefined): CameBack {
   if (came === "wrong-account") {
@@ -150,6 +157,7 @@ export default async function SettingsExamplePage({
         profileOn: true,
         bugReports: false,
         announcements: false,
+        blog: false,
         testing: [],
         collapsed: false,
         googleWarning:

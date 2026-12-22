@@ -14,6 +14,7 @@ import {
   KeyRound,
   Link2,
   Lock,
+  Newspaper,
   PanelLeft,
   QrCode,
   Banknote,
@@ -50,6 +51,7 @@ const GROUP_ICONS = {
   "qr-code": QrCode,
   banknote: Banknote,
   briefcase: Briefcase,
+  newspaper: Newspaper,
 };
 
 /**

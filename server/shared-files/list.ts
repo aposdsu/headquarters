@@ -49,6 +49,8 @@ export type SharedFileRow = {
   unavailable: boolean;
   driveFileId: string | null;
   resourceKey: string | null;
+  /** It was uploaded from HQ, so HQ can replace its content in Drive. */
+  uploaded: boolean;
   /** HQ made a picture of its first page. */
   hasPicture: boolean;
   /** The folder it's in; null at the top level. */
@@ -81,6 +83,7 @@ const columns = {
   unavailableAt: sharedFiles.unavailableAt,
   driveFileId: sharedFiles.driveFileId,
   resourceKey: sharedFiles.resourceKey,
+  uploaded: sharedFiles.uploaded,
   thumbnailFileId: sharedFiles.thumbnailFileId,
   folderId: sharedFiles.folderId,
   folderName: sharedFileFolders.name,
@@ -120,6 +123,7 @@ function toRow(r: Row, timeZone: string): SharedFileRow {
     unavailable: r.unavailableAt !== null,
     driveFileId: r.driveFileId,
     resourceKey: r.resourceKey,
+    uploaded: r.uploaded,
     hasPicture: r.thumbnailFileId !== null,
     folderId: r.folderId,
     folderName: r.folderName,

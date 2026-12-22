@@ -29,8 +29,9 @@ import {
 const fileId = z.object({ fileId: z.uuid() });
 
 const uploadInput = z.object({
-  // A task's uploads have their own way in, which checks the task.
-  kind: z.enum(STORED_FILE_KINDS).exclude(["task-upload"]),
+  // A task's uploads have their own way in, which checks the task, and only
+  // HQ itself puts a file in the public blog.
+  kind: z.enum(STORED_FILE_KINDS).exclude(["blog-public", "task-upload"]),
   contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),
@@ -266,5 +267,9 @@ async function canSee(
       can(await loadAccess(db, actor.memberId), "approve-form-answers")
     );
   }
+  // A post's readers get its images' links with the post, so a link by id is
+  // only for the uploader. The public copies have their own addresses.
+  if (file.kind === "blog-image") return file.uploadedBy === actor.memberId;
+  if (file.kind === "blog-public") return false;
   return true;
 }

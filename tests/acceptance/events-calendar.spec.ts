@@ -18,6 +18,7 @@ import {
   makeMember as makeGoogleMember,
   setGoogle,
 } from "./calendar-helpers";
+import { switchOn } from "../support/switches";
 import { makeAccountType, tag } from "./roster-helpers";
 import {
   asNewMember,
@@ -107,6 +108,13 @@ test.beforeEach(() => useMonth(ownMonth()));
 test.afterEach(() => useMonth("2030-03"));
 
 const onPhone = () => test.info().project.name.startsWith("phone");
+
+// Calendar reading brings the member's Google events and everything about free
+// time; a run may leave it off.
+const reading = () => switchOn("calendar-reading");
+const NO_READING = "Calendar reading is switched off in this run";
+// What the button that hides desktop's column calls what's in it.
+const column = () => (reading() ? "sign-ups and free time" : "your sign-ups");
 
 test("Confirm the page opens on List on a phone and Month on a larger screen the first time", async ({
   browser,
@@ -215,6 +223,7 @@ test("Confirm the toolbar is one aligned row of equal-height controls on a large
 test("Confirm the Filter panel holds Show with counters, then HQ calendars and Your Google calendars, and Filter counts what is on", async ({
   browser,
 }, testInfo) => {
+  test.skip(!reading(), NO_READING);
   const calendar = await makeCalendar();
   const mine = await makeCalendarEvent({ calendar });
   const g = await makeGoogleMember();
@@ -398,9 +407,10 @@ test("Confirm Your sign-ups shows only the member's sign-ups and their own Googl
     await chooseShow(page, "Your sign-ups");
     await expect(page).toHaveURL(/show=signed-up/);
     await expect(main(page).getByText(mine.title)).toBeVisible();
-    await expect(
-      main(page).getByText(`Dentist ${mine.id.slice(0, 6)}`),
-    ).toBeVisible();
+    if (reading())
+      await expect(
+        main(page).getByText(`Dentist ${mine.id.slice(0, 6)}`),
+      ).toBeVisible();
     await expect(main(page).getByText(other.title)).toHaveCount(0);
     await expect(showChip(page, "Your sign-ups")).toBeVisible();
     await shot(page, testInfo, "show-signed-up");
@@ -434,10 +444,26 @@ test("Confirm List shows the month by day with Show earlier days and Previous in
       main(page).getByRole("heading", { name: /Tue, Mar 3/ }),
     ).toBeVisible();
     await shot(page, testInfo, "list-past");
-    await page.goto("/events?view=list");
-    await expect(
-      page.getByRole("button", { name: "Show earlier days" }),
-    ).toBeVisible();
+    // On the 1st the month has no earlier days to show. Loaded again if the
+    // chapter's day turns while the page loads.
+    const chapterDay = () =>
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Los_Angeles",
+        day: "numeric",
+      }).format(new Date());
+    let day = "";
+    await expect(async () => {
+      day = chapterDay();
+      await page.goto("/events?view=list");
+      // A day's heading, or the month's empty state: the list is drawn.
+      await expect(
+        main(page).getByRole("heading", { level: 3 }).first(),
+      ).toBeVisible();
+      expect(chapterDay()).toBe(day);
+    }).toPass();
+    const earlier = page.getByRole("button", { name: "Show earlier days" });
+    if (day === "1") await expect(earlier).toHaveCount(0);
+    else await expect(earlier).toBeVisible();
     await expect(period(page).first()).toHaveText(/\S/);
     const before = (await period(page).first().textContent())!;
     const previous = page
@@ -489,9 +515,10 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
     await expect(
       column.getByRole("heading", { name: /^Your sign-ups/ }),
     ).toContainText("6");
-    await expect(
-      column.getByRole("heading", { name: /^Fits your free time/ }),
-    ).toBeVisible();
+    if (reading())
+      await expect(
+        column.getByRole("heading", { name: /^Fits your free time/ }),
+      ).toBeVisible();
     for (const e of made)
       await expect(column.getByText(e.title)).toHaveCount(1);
     const height = page.viewportSize()!.height;
@@ -526,19 +553,19 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
     await open(page, "month");
     await expect(page.getByRole("complementary")).toBeVisible();
     await clickUntil(
-      page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      page.getByRole("button", { name: `Hide ${column()}` }),
       () => expect(page.getByRole("complementary")).toHaveCount(0),
     );
     await expect(
-      page.getByRole("button", { name: "Show sign-ups and free time" }),
+      page.getByRole("button", { name: `Show ${column()}` }),
     ).toBeVisible();
     await page.reload();
     await expect(
-      page.getByRole("button", { name: "Show sign-ups and free time" }),
+      page.getByRole("button", { name: `Show ${column()}` }),
     ).toBeVisible();
     await expect(page.getByRole("complementary")).toHaveCount(0);
     await clickUntil(
-      page.getByRole("button", { name: "Show sign-ups and free time" }),
+      page.getByRole("button", { name: `Show ${column()}` }),
       () => expect(page.getByRole("complementary")).toBeVisible(),
     );
   } finally {
@@ -610,7 +637,7 @@ test("Confirm Hide sign-ups and free time is in the page header 8px before New e
     await expect(
       page.getByRole("heading", { name: /^Your sign-ups/ }),
     ).toBeVisible();
-    await expectButtonInHeader(page, "Hide sign-ups and free time", true);
+    await expectButtonInHeader(page, `Hide ${column()}`, true);
     await shot(page, testInfo, "hide-button-in-header");
   } finally {
     await closeContext(context);
@@ -624,12 +651,12 @@ test("Confirm Show sign-ups and free time is in the page header too when the col
   const { context, page } = await asNewMember(browser, "Show in header");
   try {
     await open(page, "month");
-    await expectButtonInHeader(page, "Hide sign-ups and free time", false);
+    await expectButtonInHeader(page, `Hide ${column()}`, false);
     await clickUntil(
-      page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      page.getByRole("button", { name: `Hide ${column()}` }),
       () => expect(page.getByRole("complementary")).toHaveCount(0),
     );
-    await expectButtonInHeader(page, "Show sign-ups and free time", false);
+    await expectButtonInHeader(page, `Show ${column()}`, false);
     await shot(page, testInfo, "show-button-in-header");
   } finally {
     await closeContext(context);
@@ -816,6 +843,7 @@ test("Confirm on a phone the month lists each day's events by title and tapping 
 test("Confirm a Google copy of a chapter event shows once, as the chapter event marked In Google Calendar, and a different overlapping event is a clash", async ({
   browser,
 }, testInfo) => {
+  test.skip(!reading(), NO_READING);
   const calendar = await makeCalendar();
   const copied = await makeCalendarEvent({
     calendar,

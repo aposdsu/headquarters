@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth } from "../auth.ts";
+import { forgetAuthor } from "../blog/remove.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -566,6 +567,7 @@ export const deleteAccount = defineAction({
       [],
       removeStoredFileAfterCommit,
     );
+    await forgetAuthor(tx, member.id, actor.memberId);
     await cancelEmailChange(tx, member.id);
     await tx
       .delete(profileAnswers)

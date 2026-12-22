@@ -6,6 +6,7 @@
 // takes its rows away when it ends.
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   eventFiles,
@@ -116,9 +117,15 @@ export async function uploadedBeforeLastMonth(page: Page) {
   const panel = await openFilter(page);
   await click(panel.getByRole("button", { name: /^Uploaded before date/ }));
   await click(page.getByRole("button", { name: "Previous month" }));
-  const now = new Date();
-  const last = new Date(now.getFullYear(), now.getMonth() - 1, 15);
-  const month = last.toLocaleString("en-US", { month: "short" });
+  // The picker opens on the chapter's month, which can differ from the runner's.
+  const [year, thisMonth] = chapterToday("America/Los_Angeles")
+    .split("-")
+    .map(Number);
+  const last = new Date(Date.UTC(year!, thisMonth! - 2, 15));
+  const month = last.toLocaleString("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  });
   await click(
     page.getByRole("button", { name: new RegExp(`^\\w{3}, ${month} 15$`) }),
   );

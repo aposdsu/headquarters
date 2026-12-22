@@ -6,8 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { TYPE } from "./type";
 
-// The file upload field for one file that HQ reads in the browser and never
-// uploads: a button on phones, a drop area on tablets and desktops, and once
+// The file upload field for one file: a button on phones, a drop area on tablets and desktops, and once
 // a file is chosen, a row with Replace and a trash button.
 
 export type ChosenFile = { name: string; detail: string };
@@ -21,6 +20,7 @@ export function FileUploadField({
   error,
   onChoose,
   onRemove,
+  preview,
 }: {
   id: string;
   label: string;
@@ -31,6 +31,8 @@ export function FileUploadField({
   error?: string;
   onChoose: (file: File) => void;
   onRemove: () => void;
+  /** In place of the file's icon, such as an image's crop. */
+  preview?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -90,7 +92,12 @@ export function FileUploadField({
               ) : (
                 <>
                   Drag a file here or{" "}
-                  <button type="button" onClick={pick} className="text-link">
+                  <button
+                    type="button"
+                    data-choose-file
+                    onClick={pick}
+                    className="text-link"
+                  >
                     choose a file
                   </button>
                 </>
@@ -102,9 +109,11 @@ export function FileUploadField({
       {file && (
         <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
           <li className="flex items-center gap-3 px-4 py-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
-              <FileSpreadsheet aria-hidden className="size-4 text-fg-muted" />
-            </span>
+            {preview ?? (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
+                <FileSpreadsheet aria-hidden className="size-4 text-fg-muted" />
+              </span>
+            )}
             <span className="min-w-0 flex-1">
               <span className={cn("block truncate", TYPE.itemTitle)}>
                 {file.name}

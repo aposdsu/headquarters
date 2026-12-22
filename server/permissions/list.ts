@@ -71,7 +71,9 @@ export const PERMISSIONS = [
     "executive-board",
     "chair",
   ]),
-  p("publish-blog-posts", "Publish blog posts", "Telling people things"),
+  p("publish-blog-posts", "Publish blog posts", "Telling people things", [
+    "executive-board",
+  ]),
   p("email-a-group", "Email a group", "Telling people things"),
   p("manage-shared-files", "Manage shared files", "Telling people things", [
     "executive-board",

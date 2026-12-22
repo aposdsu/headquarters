@@ -1,7 +1,5 @@
 "use client";
 
-import { TZDate } from "@date-fns/tz";
-import { format } from "date-fns";
 import { Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,10 +10,9 @@ import {
   LinkPreviewSkeleton,
 } from "@/components/link-preview-card";
 import { MemberPicker } from "@/components/member-picker";
+import { ScheduleDialog } from "@/components/schedule-dialog";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
-import { DatePicker } from "@/components/ui/date-picker";
-import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,7 +25,6 @@ import {
   type ChosenFile,
 } from "@/components/ui/file-upload-field";
 import { Select } from "@/components/ui/select";
-import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { windowError, type When } from "@/lib/announcement-windows";
 import {
@@ -38,6 +34,7 @@ import {
   type AnnouncementAudience,
   type Priority,
 } from "@/lib/announcements";
+import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { cn, within15s } from "@/lib/utils";
 import type { AnnouncementDraft } from "@/server/announcements";
@@ -86,27 +83,6 @@ const PRIORITY: { value: Priority; label: string; below: string }[] = [
 ];
 
 const URL_ONLY = /^https?:\/\/\S+$/;
-
-const wall = ({ date, time }: When) =>
-  `${date}T${String(Math.floor(time / 60)).padStart(2, "0")}:${String(time % 60).padStart(2, "0")}`;
-
-/** "Fri, Mar 19, 9:00 AM". */
-const whenLabel = ({ date, time }: When) => {
-  const [y, m, d] = date.split("-").map(Number);
-  return format(
-    new Date(y!, m! - 1, d!, Math.floor(time / 60), time % 60),
-    "EEE, MMM d, h:mm a",
-  );
-};
-
-/** The chapter's date and minutes after midnight at `iso`. */
-function chapterWhen(iso: string, timeZone: string): When {
-  const at = new TZDate(new Date(iso), timeZone);
-  return {
-    date: format(at, "yyyy-MM-dd"),
-    time: at.getHours() * 60 + at.getMinutes(),
-  };
-}
 
 /** The new announcement form, or the edit form with `draft`. */
 export function AnnouncementForm({
@@ -158,11 +134,7 @@ export function AnnouncementForm({
   );
   const [postAt, setPostAt] = useState<When | null>(() => {
     if (!draft?.postAt || draft.posted) return null;
-    const at = new TZDate(draft.postAt, data.timeZone);
-    return {
-      date: format(at, "yyyy-MM-dd"),
-      time: at.getHours() * 60 + at.getMinutes(),
-    };
+    return chapterWhen(draft.postAt, data.timeZone);
   });
   const [scheduling, setScheduling] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -701,6 +673,7 @@ export function AnnouncementForm({
       </form>
       {scheduling && (
         <ScheduleDialog
+          title="Schedule the announcement"
           start={postAt}
           nowIso={data.nowIso}
           timeZone={data.timeZone}
@@ -711,79 +684,5 @@ export function AnnouncementForm({
         />
       )}
     </Page>
-  );
-}
-
-/** "Schedule the announcement": a date and a quarter hour that hasn't passed. */
-function ScheduleDialog({
-  start,
-  nowIso,
-  timeZone,
-  onDone,
-}: {
-  start: When | null;
-  /** When the form loaded; the server refuses a time that has passed since. */
-  nowIso: string;
-  timeZone: string;
-  onDone: (when: When | null) => void;
-}) {
-  const now = chapterWhen(nowIso, timeZone);
-  const [date, setDate] = useState(start?.date ?? now.date);
-  const [time, setTime] = useState<number | null>(start?.time ?? null);
-  const options =
-    date === now.date
-      ? QUARTER_HOURS.filter((o) => o.minutes > now.time)
-      : QUARTER_HOURS;
-  const ok =
-    time !== null &&
-    time % 15 === 0 &&
-    (date > now.date || (date === now.date && time > now.time));
-  return (
-    <Dialog open onOpenChange={(open) => !open && onDone(null)}>
-      <DialogContent
-        title="Schedule the announcement"
-        // Escape in an open time list closes the list, not the dialog.
-        onEscapeKeyDown={(e) => {
-          const el = e.target as HTMLElement;
-          if (el.getAttribute("aria-expanded") === "true") e.preventDefault();
-        }}
-        footer={
-          <>
-            <DialogClose asChild>
-              <Button>Cancel</Button>
-            </DialogClose>
-            <Button
-              variant="primary"
-              disabled={!ok}
-              onClick={() => ok && onDone({ date, time: time! })}
-            >
-              Schedule
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
-            <DatePicker
-              label="Date"
-              value={date}
-              onChange={setDate}
-              today={now.date}
-              className="flex-1"
-            />
-            <TimePicker
-              label="Time"
-              value={time}
-              onChange={setTime}
-              options={options}
-              className="w-[112px] shrink-0"
-            />
-          </div>
-          <p className={cn("text-fg-muted", TYPE.small)}>
-            Posts at the time you pick.
-          </p>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
