@@ -11,7 +11,7 @@ import {
   makeMember,
   makeOfficer,
   nameOfFile,
-  notificationCount,
+  notificationsNaming,
   opener,
   openedByAClick,
   previewOf,
@@ -271,14 +271,13 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
 }, testInfo) => {
   const t = tag();
   const officer = await officerIn(context, t);
-  const member = await makeMember({ lastName: `Member${t}` });
+  // Someone who would be told.
+  await makeMember({ lastName: `Member${t}` });
   const doc = await seedFile({
     name: `Rush week schedule ${t}`,
     addedBy: officer.id,
   });
   const keep = await seedFile({ name: `Handbook ${t}`, addedBy: officer.id });
-  const before = await notificationCount(member.id);
-  const officersBefore = await notificationCount(officer.id);
   await openManage(page, t, 2);
 
   const menu = await openRowMenu(page, doc.name);
@@ -320,8 +319,8 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
     await driveWrites(doc.driveId!),
     "nothing was written to Drive",
   ).toEqual([]);
-  expect(await notificationCount(member.id), "nobody is notified").toBe(before);
-  expect(await notificationCount(officer.id)).toBe(officersBefore);
+  // Every name here carries the tag, so anything said about them would too.
+  expect(await notificationsNaming(t), "nobody is notified").toBe(0);
 
   // The address of a file that's gone opens nothing.
   await page.goto(`/files?file=${doc.slug}`);

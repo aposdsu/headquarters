@@ -1,8 +1,7 @@
 // Google's file picker, run in the browser: Google's own sign-in window for
-// the position's account, then Google's own screen listing its Drive. Both
-// come from Google's scripts, loaded the first time they're needed. The
-// permission Google gives is short-lived and goes to HQ only to check this one
-// file; HQ keeps none.
+// one account, then Google's own screen listing its Drive. Both come from
+// Google's scripts, loaded the first time they're needed. The permission
+// Google gives is short-lived; HQ keeps none.
 
 export type PickerSetup = {
   /** The internal Google project's OAuth client id. */
@@ -15,7 +14,8 @@ export type PickerSetup = {
 export type Picked = {
   /** Google's short-lived permission. */
   accessToken: string;
-  /** The file's address in Drive. */
+  id: string;
+  /** Its address in Drive. */
   url: string;
 };
 
@@ -40,9 +40,9 @@ type GoogleGlobals = {
   picker: {
     Action: { PICKED: string };
     Response: { ACTION: string; DOCUMENTS: string };
-    Document: { URL: string };
+    Document: { ID: string; URL: string };
     Feature: { SUPPORT_DRIVES: string };
-    ViewId: { DOCS: string };
+    ViewId: { DOCS: string; FOLDERS: string };
     DocsView: new (id: string) => {
       setIncludeFolders: (on: boolean) => unknown;
       setSelectFolderEnabled: (on: boolean) => unknown;
@@ -68,7 +68,6 @@ type Globals = {
 // drive.file covers the files the person picks; openid and email tell HQ
 // which account signed in, so it can check it's the position's own.
 const SCOPE = "https://www.googleapis.com/auth/drive.file openid email";
-const TITLE = "Choose a file to share with the chapter";
 
 const loading = new Map<string, Promise<void>>();
 
@@ -101,10 +100,21 @@ export async function loadPicker(setup: PickerSetup): Promise<void> {
   await new Promise<void>((resolve) => gapi!.load("picker", resolve));
 }
 
-/** Opens Google's sign-in with `account` suggested, then its file picker. */
-export async function pickFromDrive(
+/** Lets the member pick a file from the Drive of `account`. */
+export const pickFromDrive = (setup: PickerSetup, account: string) =>
+  pick(setup, account, "Choose a file to share with the chapter", false);
+
+/** Lets the system admin pick a folder in the Drive of `account`. */
+export const pickFolder = (setup: PickerSetup, account: string) =>
+  // Placeholder copy, not yet worded by the designer.
+  pick(setup, account, "Choose where HQ keeps uploaded files", true);
+
+/** Opens Google's sign-in with `account` suggested, then its picker. */
+async function pick(
   setup: PickerSetup,
   account: string,
+  title: string,
+  folders: boolean,
 ): Promise<PickResult> {
   await loadPicker(setup);
   const { google } = window as unknown as Globals;
@@ -128,9 +138,11 @@ export async function pickFromDrive(
 
   return new Promise<PickResult>((resolve) => {
     const { picker } = g;
-    const view = new picker.DocsView(picker.ViewId.DOCS);
-    view.setIncludeFolders(false);
-    view.setSelectFolderEnabled(false);
+    const view = new picker.DocsView(
+      folders ? picker.ViewId.FOLDERS : picker.ViewId.DOCS,
+    );
+    view.setIncludeFolders(folders);
+    view.setSelectFolderEnabled(folders);
     view.setEnableDrives(true);
     new picker.PickerBuilder()
       .addView(view)
@@ -139,15 +151,16 @@ export async function pickFromDrive(
       // The project's number is the start of its OAuth client's id; drive.file
       // gives the picked file to the project it names.
       .setAppId(setup.clientId.split("-")[0]!)
-      .setTitle(TITLE)
+      .setTitle(title)
       .setCallback((data) => {
         const action = data[picker.Response.ACTION];
         if (action === picker.Action.PICKED) {
           const docs = data[picker.Response.DOCUMENTS] as Doc[];
+          const id = docs[0]?.[picker.Document.ID];
           const url = docs[0]?.[picker.Document.URL];
           resolve(
-            url
-              ? { picked: { accessToken: token, url } }
+            id && url
+              ? { picked: { accessToken: token, id, url } }
               : { picked: null, why: "closed" },
           );
         } else if (action === "cancel") {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { GOOGLE_ACCOUNTS } from "../google/connect.ts";
 import { countWaiting } from "../google/status.ts";
-import { saveGoogleConnection } from "../google/tokens.ts";
+import { GOOGLE_ACCOUNT_IDS, saveGoogleConnection } from "../google/tokens.ts";
 import { defineAction } from "./define.ts";
 
 // HQ's own Google accounts. Starting the sign-in and
@@ -17,7 +17,7 @@ import { defineAction } from "./define.ts";
 export const connectGoogleAccount = defineAction({
   name: "google-connection.connect",
   input: z.object({
-    account: z.enum(["sending", "calendar"]),
+    account: z.enum(GOOGLE_ACCOUNT_IDS),
     email: z.email().max(254),
     refreshToken: z.string().min(1).max(4096),
     scopes: z.array(z.string().max(300)).max(30),

@@ -3,12 +3,17 @@
 import { refresh } from "next/cache";
 import {
   addSharedFile,
+  cancelSharedFileUpload,
   createSharedFolder,
+  finishSharedFileUpload,
+  finishSharedFileVersion,
   moveSharedItem,
+  newSharedFileVersion,
   removeSharedFile,
   removeSharedFolder,
   renameSharedFile,
   renameSharedFolder,
+  startSharedFileUpload,
   turnOnLinkSharing,
 } from "@/server/actions/shared-files";
 import { savePreference } from "@/server/actions/preferences";
@@ -27,6 +32,38 @@ export async function turnOnSharing(input: unknown) {
 export async function addFile(input: unknown) {
   const result = await addSharedFile(getDb(), await getRequestActor(), input);
   if (result.ok) refresh();
+  return result;
+}
+
+export async function startUpload(input: unknown) {
+  return startSharedFileUpload(getDb(), await getRequestActor(), input);
+}
+
+export async function finishUpload(input: unknown) {
+  const result = await finishSharedFileUpload(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok && result.data.status === "added") refresh();
+  return result;
+}
+
+export async function cancelUpload(input: unknown) {
+  return cancelSharedFileUpload(getDb(), await getRequestActor(), input);
+}
+
+export async function startVersion(input: unknown) {
+  return newSharedFileVersion(getDb(), await getRequestActor(), input);
+}
+
+export async function finishVersion(input: unknown) {
+  const result = await finishSharedFileVersion(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok && result.data.status === "updated") refresh();
   return result;
 }
 
