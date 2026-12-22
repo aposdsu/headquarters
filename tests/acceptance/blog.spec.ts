@@ -4,6 +4,7 @@
 // whole blog (featuring, categories, the chapter website box) is in
 // blog.alone.spec.ts.
 import { eq, like } from "drizzle-orm";
+import { draftKey } from "../../lib/drafts.ts";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import { blogPosts, members } from "../../server/db/schema.ts";
@@ -2021,10 +2022,20 @@ async function writeUnsavedPost(page: Page) {
   for (const text of typed) {
     await expect.poll(() => storedInBrowser(page)).toContain(text);
   }
-  const keys = (await blogKeys(page)).join("\n");
-  expect(keys).toContain("blog-words:");
-  expect(keys).toContain("blog-new-post:");
+  expect((await blogKeys(page)).join("\n")).toContain("blog-words:");
   return typed;
+}
+
+/**
+ * The editor notes which new post to take up again only once it finds the member
+ * signed out. A sign-out has to drop that note too, so one is put there.
+ */
+async function plantNewPostNote(page: Page, memberId: string) {
+  await page.evaluate(
+    (key) => sessionStorage.setItem(key, crypto.randomUUID()),
+    draftKey("blog-new-post", memberId),
+  );
+  expect((await blogKeys(page)).join("\n")).toContain("blog-new-post:");
 }
 
 /** Back to the post left unsaved, with what was typed in it. */
@@ -2075,6 +2086,9 @@ test.describe("signing out with a new post that hasn't saved", () => {
       // A phone's editor has no menu button, so the drawer is used from the
       // page it was left for.
       if (fromEditor) await reopenByBack(page, typed[0]!);
+      await plantNewPostNote(page, writer.id);
+      // A development server's badge sits over the sidebar's account button.
+      await page.addStyleTag({ content: "nextjs-portal { display: none }" });
 
       await signOut(page, way, writer.lastName);
 
@@ -2092,6 +2106,7 @@ test.describe("signing out with a new post that hasn't saved", () => {
     await signIn(context, writer.email);
     const typed = await writeUnsavedPost(page);
     await reopenByBack(page, typed[0]!);
+    await plantNewPostNote(page, writer.id);
     const other = await context.newPage();
     await other.goto("/");
 
@@ -2101,6 +2116,75 @@ test.describe("signing out with a new post that hasn't saved", () => {
     await expectNoBlogWork(page, typed);
     await expectNothingAfterBack(page, typed);
   });
+});
+
+test.describe("reloading a new post whose last words were sent twice", () => {
+  // A service worker's requests can't be failed from the test.
+  test.use({ serviceWorkers: "block" });
+
+  for (const failing of [false, true]) {
+    const name = failing
+      ? "Confirm a reloaded new post keeps Version history, and says it can't save, when its last words were sent twice and saves now fail"
+      : "Confirm a reloaded new post says Draft · Saved and opens Version history when its last words were sent twice";
+    test(name, async ({ context, page }) => {
+      const writer = await makeWriter();
+      const title = `Sent twice ${tag()}`;
+      await signIn(context, writer.email);
+      await page.goto("/blog");
+      await openNewPost(page);
+      await expectEmptyEditor(page);
+      await titleField(page).fill(title);
+      await expectSaved(page);
+      // The page sends the same words again as it closes, and that answer never
+      // arrives: the tab is left expecting the save it already has.
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const key = Object.keys(sessionStorage).find((k) =>
+              k.startsWith("blog-words:"),
+            );
+            const kept = key && JSON.parse(sessionStorage.getItem(key)!);
+            if (!kept || !kept.landed) return false;
+            const id = crypto.randomUUID();
+            sessionStorage.setItem(
+              key,
+              JSON.stringify({
+                ...kept,
+                base: { savedAt: kept.landed, saves: [id] },
+                landed: null,
+                saveId: id,
+              }),
+            );
+            return true;
+          }),
+        )
+        .toBe(true);
+      if (failing) {
+        await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
+      }
+
+      await page.reload();
+
+      await expect(titleField(page)).toHaveValue(title);
+      if (failing) {
+        await expect(
+          page.getByText("Couldn't save. HQ keeps trying."),
+        ).toBeVisible();
+      } else {
+        await expect(savedLine(page)).toBeVisible();
+      }
+      // A button beside the title on a wide screen, under More on a phone.
+      if (isPhone(page)) await click(button(page, "More for this post"));
+      await click(
+        page
+          .getByRole("button", { name: "History" })
+          .or(page.getByRole("menuitem", { name: /History/ }))
+          .first(),
+      );
+      const history = page.getByRole("dialog", { name: "Version history" });
+      await expect(history.getByText("Current")).toBeVisible();
+    });
+  }
 });
 
 test.describe("signed out while writing a new post", () => {
@@ -2234,7 +2318,6 @@ test.describe("signed out while writing a new post", () => {
       await signIn(context, writer.email);
       const typed = await writeUnsavedPost(page);
       await reopenByBack(page, typed[0]!);
-      const firsts = await blogKeys(page);
       await context.clearCookies();
       await page.unroute(DRAFT_SAVE);
 
@@ -2243,6 +2326,10 @@ test.describe("signed out while writing a new post", () => {
         .getByRole("dialog", { name: "You're signed out" })
         .or(page.getByRole("alertdialog", { name: "You're signed out" }));
       await expect(dialog).toBeVisible();
+      // Both kinds of the first member's work are now in the tab.
+      const firsts = await blogKeys(page);
+      expect(firsts.join("\n")).toContain("blog-words:");
+      expect(firsts.join("\n")).toContain("blog-new-post:");
       await click(control(dialog, "Sign in"));
       await clickReady(page.getByLabel("Email"));
       await page.getByLabel("Email").fill(next.email);
