@@ -551,7 +551,7 @@ export function Table({
   );
   const folderCount = foldersOf(items).length;
   return (
-    <div className="relative overflow-x-auto">
+    <div className="overflow-x-auto">
       <table className="w-full border-collapse">
         <thead className="bg-canvas-subtle">
           <tr className="border-b border-border-default">

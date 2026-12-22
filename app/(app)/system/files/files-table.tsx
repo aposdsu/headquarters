@@ -464,7 +464,7 @@ export function FilesTable({
                   />
                 ))}
               </ul>
-              <div className="relative hidden overflow-x-auto lg:block">
+              <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full text-sm leading-5">
                   <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
                     <tr className="h-9 text-left">

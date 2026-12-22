@@ -191,7 +191,7 @@ export function AccountTypesList({
           ))}
         </ul>
 
-        <div className="relative hidden overflow-x-auto md:block">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className={cn("text-fg-muted", small)}>
