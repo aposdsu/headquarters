@@ -286,9 +286,14 @@ export function Builder({
       ]}
     />
   );
+  // The first column of the kind a chart needs, or none when this kind of
+  // report has none to add.
+  const numberColumn = data.columns.find((c) => c.type === "number");
   const dateColumn = data.columns.find((c) => c.type === "date");
   const noChart = !hasNumber
-    ? "Add a number column, like Hours, to see a chart."
+    ? numberColumn
+      ? `Add the ${numberColumn.label} column to see a chart.`
+      : `${SUBJECT_LABELS[subject]} reports have no numbers, so there's no chart.`
     : plottable.dates.length === 0
       ? dateColumn
         ? `Add the ${dateColumn.label} column to see a line chart.`
