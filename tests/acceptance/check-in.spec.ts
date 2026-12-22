@@ -25,6 +25,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { openList, optionTexts } from "./select-helpers";
 import { makeMember } from "./roster-helpers";
 import { personRow } from "./closing-helpers";
 
@@ -168,23 +169,15 @@ const closeSelect = (page: Page) =>
 const openSelect = (page: Page) =>
   page.getByRole("combobox", { name: "Check-in opens" });
 
-async function optionNames(select: ReturnType<typeof closeSelect>) {
-  const page = select.page();
-  await click(select);
-  const names = await page.getByRole("option").allInnerTexts();
-  await page.keyboard.press("Escape");
-  return names.map((n) => n.trim());
-}
-
 async function pick(select: ReturnType<typeof closeSelect>, start: string) {
-  const page = select.page();
-  await click(select);
+  const list = await openList(select);
   await click(
-    page
+    list
       .getByRole("option")
       .filter({ hasText: new RegExp("^" + start) })
       .first(),
   );
+  await expect(list).toHaveCount(0);
 }
 
 /** A typed time is committed on Enter, and moving the start moves the end, so set the start first. */
@@ -215,11 +208,11 @@ test("Confirm a new event's form starts with check-in opening 30 minutes before 
 
   await expect(openSelect(page)).toContainText("30 minutes before the start");
   await expect(closeSelect(page)).toContainText("Halfway through (4:00 PM)");
-  expect(await optionNames(openSelect(page))).toEqual([
+  expect(await optionTexts(openSelect(page))).toEqual([
     expect.stringMatching(/^30 minutes before the start/),
     expect.stringMatching(/^At the start/),
   ]);
-  const closes = await optionNames(closeSelect(page));
+  const closes = await optionTexts(closeSelect(page));
   for (const name of [
     "At the start",
     "10 minutes after the start",
@@ -241,7 +234,7 @@ test("Confirm a new event's form starts with check-in opening 30 minutes before 
   // A 1-hour event has no "1 hour before the end" and no "30 minutes before the
   // end" (neither is later than halfway, and one isn't inside the event).
   await setTime(page, "End time", "3:00 PM");
-  const short = await optionNames(closeSelect(page));
+  const short = await optionTexts(closeSelect(page));
   expect(short.some((o) => o.startsWith("1 hour before the end"))).toBe(false);
   expect(short.some((o) => o.startsWith("30 minutes before the end"))).toBe(
     false,
@@ -266,12 +259,12 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
     "20 minutes after",
   ]) {
     expect(
-      (await optionNames(closeSelect(page))).some((o) => o.startsWith(name)),
+      (await optionTexts(closeSelect(page))).some((o) => o.startsWith(name)),
       name,
     ).toBe(false);
   }
   expect(
-    (await optionNames(closeSelect(page))).some((o) =>
+    (await optionTexts(closeSelect(page))).some((o) =>
       o.startsWith("30 minutes after"),
     ),
   ).toBe(true);
@@ -282,7 +275,7 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
   await pick(closeSelect(page), "At the start");
   await expect(closeSelect(page)).toContainText("At the start");
   await pick(openSelect(page), "At the start");
-  const stillThere = (await optionNames(closeSelect(page))).some((o) =>
+  const stillThere = (await optionTexts(closeSelect(page))).some((o) =>
     o.startsWith("At the start"),
   );
   if (stillThere) {

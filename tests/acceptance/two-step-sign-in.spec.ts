@@ -3,6 +3,7 @@ import { checkAccessibility, expect, test } from "../support/test";
 import { expectHome } from "./google-sign-in-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
+import { optionTexts } from "./select-helpers";
 import {
   ACCOUNT,
   AUTHENTICATOR,
@@ -93,9 +94,8 @@ test("Confirm the admins' setting can't be set lower than the setting for everyo
     const adminsOptions = async () => {
       const select = page.getByRole("combobox", { name: "For admins" });
       if ((await select.evaluate((el) => el.tagName)) !== "SELECT")
-        await click(select);
-      const names = await page.getByRole("option").allInnerTexts();
-      await page.keyboard.press("Escape");
+        return optionTexts(select);
+      const names = await select.locator("option").allInnerTexts();
       return names.map((n) => n.trim());
     };
 
