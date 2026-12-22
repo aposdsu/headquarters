@@ -16,6 +16,7 @@ import {
   events,
   eventSignUps,
   eventWaitlist,
+  members,
   notifications,
   outbox,
   scheduledJob,
@@ -227,8 +228,9 @@ export async function removeFromWaitlist(
 }
 
 /**
- * Takes a member who got onto the sign-up list another way off the waiting
- * list: a spot held for them is theirs now, so its job and its buttons go.
+ * Takes a member off the waiting list who got onto the sign-up list another
+ * way, or who left the chapter: a spot held for them isn't on offer anymore,
+ * so its job and its buttons go.
  */
 export async function leaveForSignUpList(
   tx: Database,
@@ -374,6 +376,18 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
     });
   for (const l of lapsed) {
     await settleOffer(tx, eventId, l.memberId, l.offeredAt!, null);
+  }
+
+  // Nobody who has left the chapter is given a spot, or keeps one held.
+  const gone = await tx
+    .select({ memberId: eventWaitlist.memberId })
+    .from(eventWaitlist)
+    .innerJoin(members, eq(members.id, eventWaitlist.memberId))
+    .where(
+      and(eq(eventWaitlist.eventId, eventId), isNotNull(members.removedAt)),
+    );
+  for (const { memberId } of gone) {
+    await leaveForSignUpList(tx, eventId, memberId);
   }
 
   const event = await getEvent(tx, eventId);

@@ -4,7 +4,6 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PickOne, type PickableMember } from "@/components/member-picker";
-import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass, FieldError } from "@/components/ui/field";
@@ -17,6 +16,7 @@ import {
 } from "@/lib/family-tree";
 import { cn, within15s } from "@/lib/utils";
 import { saveBigs, saveLittles } from "./actions";
+import { TreeAvatar } from "./person";
 
 // Edit bigs and Edit littles: one dialog, from either end of the link.
 
@@ -75,7 +75,9 @@ export function EditLinks({
       : `${member.name}'s bigs`;
 
   const items = index.data.people
-    .filter((p) => p.id !== id && !chosen.some((c) => c.memberId === p.id))
+    .filter(
+      (p) => !p.gone && p.id !== id && !chosen.some((c) => c.memberId === p.id),
+    )
     .map((p) => pickable(index, p));
 
   async function save() {
@@ -150,11 +152,7 @@ export function EditLinks({
                     className="rounded-md border border-border-default"
                   >
                     <div className="flex min-h-14 items-center gap-3 px-3 py-2">
-                      <MemberAvatar
-                        initials={other.initials}
-                        size={32}
-                        photoUrl={other.photoUrl}
-                      />
+                      <TreeAvatar person={other} size={32} />
                       <span className="min-w-0 flex-1">
                         <span className={cn("block", TYPE.itemTitle)}>
                           {other.name}

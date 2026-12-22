@@ -20,6 +20,7 @@ const person = (
   name: string,
   pnmClass: string,
   classStart: string,
+  order: number,
   status: string,
 ): TreePerson => ({
   id,
@@ -34,14 +35,15 @@ const person = (
   status,
   pnmClass,
   classStart,
+  order,
 });
 
 const index = indexTree({
   people: [
-    person("ben", "Ben Carter", "Fall 2019", "2019-08-01", "Alumni"),
-    person("priya", "Priya Raman", "Fall 2023", "2023-08-01", "Alumni"),
-    person("hannah", "Hannah Park", "Spring 2024", "2024-01-01", "Active"),
-    person("alex", "Alex Kim", "Fall 2025", "2025-08-01", "Active"),
+    person("ben", "Ben Carter", "Fall 2019", "2019-08-01", 0, "Alumni"),
+    person("priya", "Priya Raman", "Fall 2023", "2023-08-01", 1, "Alumni"),
+    person("hannah", "Hannah Park", "Spring 2024", "2024-01-01", 2, "Active"),
+    person("alex", "Alex Kim", "Fall 2025", "2025-08-01", 3, "Active"),
   ],
   links: [
     { bigId: "ben", littleId: "priya", official: true },

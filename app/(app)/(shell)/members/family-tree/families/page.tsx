@@ -23,7 +23,7 @@ export default async function FamiliesPage() {
   if (!viewer || !access || !can(access, "manage-families")) notFound();
   const index = indexTree(await loadTree(getDb(), viewer));
   const counts = (scope: string) =>
-    `${plural(index.linesOf(scope).length, "line")} · ${plural(index.membersOf(scope).length, "member")}`;
+    `${plural(index.linesOf(scope).length, "line")} · ${plural(index.count(index.membersOf(scope)), "member")}`;
   const none = index.linesOf("none");
   return (
     <Page
@@ -62,8 +62,8 @@ export default async function FamiliesPage() {
           <span className={cn("block", TYPE.itemTitle)}>No family</span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
             {plural(none.length, "line")} ·{" "}
-            {plural(index.membersOf("none").length, "member")}. Lines go here
-            until they&rsquo;re put in a family.
+            {plural(index.count(index.membersOf("none")), "member")}. Lines go
+            here until they&rsquo;re put in a family.
           </span>
         </li>
       </ul>

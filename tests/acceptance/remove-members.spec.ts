@@ -2,14 +2,35 @@ import type { Page } from "@playwright/test";
 import type { PoolClient } from "pg";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { accounts, members } from "../../server/db/schema.ts";
+import {
+  accounts,
+  events,
+  eventSignUps,
+  groups,
+  members,
+  notifications,
+} from "../../server/db/schema.ts";
+import { offerToDrive, takeSeat } from "../../server/actions/carpools.ts";
+import { createEvent, signUpForEvent } from "../../server/actions/events.ts";
+import { removeMember } from "../../server/actions/members.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
+import { createTask } from "../../server/actions/tasks.ts";
+import { joinWaitlist } from "../../server/actions/waitlist.ts";
+import { now } from "../../server/clock.ts";
+import { canSeeEvent, getEvent } from "../../server/events.ts";
+import { loadAccess } from "../../server/permissions/check.ts";
+import { listOwnTasks } from "../../server/tasks.ts";
+import { arrangeDues } from "./dues-helpers";
+import { execMemberId, makeAudienceEvent } from "./events-helpers";
 import { grantOnly } from "./invitations-helpers";
 import {
+  THIS_TERM,
   givePosition,
   grantRoster,
   main,
+  makeAccountType,
   makeMember,
   openTab,
   tag,
@@ -105,7 +126,7 @@ test("Confirm an officer removes a member from the More menu on their profile: t
   ).toBeVisible();
   await expect(
     d.getByText(
-      "They're signed out and can't sign in. Their history stays for reports, and you can restore them later.",
+      "They're signed out and can't sign in. Their history and their place in the family tree stay, and you can restore them later.",
     ),
   ).toBeVisible();
   await expect(d.getByText("What changes")).toBeVisible();
@@ -338,4 +359,523 @@ test("Confirm an officer without the permission sees no Remove from chapter and 
   await expect(removeItem(page)).toHaveCount(0);
   await page.goto("/members/manage");
   await expect(page.getByRole("tab", { name: /^Removed/ })).toHaveCount(0);
+});
+
+/** An upcoming event everyone can see, with sign-ups open. */
+async function makeUpcomingEvent(
+  title: string,
+  day: string,
+  attendanceLimit?: number,
+) {
+  const db = getDb();
+  const actor = { memberId: await execMemberId() };
+  const requirement = await createRequirement(db, actor, {
+    name: `Service ${tag()}`,
+    kind: "hours",
+  });
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const made = await createEvent(db, actor, {
+    title,
+    starts: `${day}T14:00`,
+    ends: `${day}T16:00`,
+    whoCanSee: "everyone",
+    attendanceLimit,
+    attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  return made.data.id as string;
+}
+
+async function signUp(memberId: string, eventId: string) {
+  const r = await signUpForEvent(getDb(), { memberId }, { id: eventId });
+  if (!r.ok) throw new Error(JSON.stringify(r));
+}
+
+/** An open task this term for this member alone. */
+async function giveTask(memberId: string, title: string) {
+  const r = await createTask(
+    getDb(),
+    { memberId: await execMemberId() },
+    {
+      title,
+      termId: THIS_TERM,
+      dueOn: new Date(now().getTime() + 7 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10),
+      audience: {
+        accountTypeIds: [],
+        groupIds: [],
+        positionIds: [],
+        memberIds: [memberId],
+      },
+    },
+  );
+  if (!r.ok) throw new Error(JSON.stringify(r));
+}
+
+test("Confirm the Remove dialog lists the upcoming sign-ups and open tasks a member gives up, and removing them hands their spot to the waiting list for good", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeRemover(t);
+  const target = await makeMember({ lastName: `Leaver${t}` });
+  const waiter = await makeMember({ lastName: `Waiter${t}` });
+  const busy = await makeMember({ lastName: `Busy${t}` });
+  const name = `Pat Leaver${t}`;
+
+  const title = `Full house ${t}`;
+  const eventId = await makeUpcomingEvent(title, "2030-04-06", 1);
+  await signUp(target.id, eventId);
+  const waiting = await joinWaitlist(
+    getDb(),
+    { memberId: waiter.id },
+    { eventId, askFirst: false },
+  );
+  if (!waiting.ok) throw new Error(JSON.stringify(waiting));
+  await giveTask(target.id, `Return the banner ${t}`);
+
+  // A second member with several of each, for the counted forms.
+  const first = `First of three ${t}`;
+  for (const [eventTitle, day] of [
+    [first, "2030-04-06"],
+    [`Second of three ${t}`, "2030-04-13"],
+  ] as const) {
+    await signUp(busy.id, await makeUpcomingEvent(eventTitle, day));
+  }
+  // The third is a place on a waiting list, which counts like a sign-up.
+  const full = await makeUpcomingEvent(`Third of three ${t}`, "2030-04-20", 1);
+  await signUp((await makeMember({ lastName: `Holder${t}` })).id, full);
+  const queued = await joinWaitlist(
+    getDb(),
+    { memberId: busy.id },
+    { eventId: full, askFirst: false },
+  );
+  if (!queued.ok) throw new Error(JSON.stringify(queued));
+  await giveTask(busy.id, `Count the shirts ${t}`);
+  await giveTask(busy.id, `Water the plants ${t}`);
+
+  await signIn(context, officer.email);
+  await page.goto(profile(busy.id));
+  const many = await openRemoveDialog(page);
+  await expect(many.getByText("Comes off 3 upcoming sign-ups")).toBeVisible();
+  await expect(
+    many.getByText(`${first}, Sat, Apr 6, and 2 more`),
+  ).toBeVisible();
+  await expect(many.getByText("2 open tasks no longer apply")).toBeVisible();
+  await click(many.getByRole("button", { name: "Cancel" }));
+  await expect(many).toBeHidden();
+
+  await page.goto(profile(target.id));
+  const d = await openRemoveDialog(page);
+  await expect(d.getByText("Comes off 1 upcoming sign-up")).toBeVisible();
+  await expect(d.getByText(`${title}, Sat, Apr 6`)).toBeVisible();
+  await expect(d.getByText("1 open task no longer applies")).toBeVisible();
+  await expect(d.getByText(`Return the banner ${t}`)).toBeVisible();
+  await expect(
+    d.getByText("No positions, upcoming sign-ups or open tasks."),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "remove-sign-ups-and-tasks");
+
+  await click(d.getByRole("button", { name: "Remove from chapter" }));
+  await expect(page.getByText(`Removed. ${name} can't sign in.`)).toBeVisible();
+  await expect(d).toBeHidden();
+
+  const signUpList = main(page)
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Sign-up list", exact: true }),
+    });
+  const expectSpotPassedOn = async () => {
+    await page.goto(`/events/${eventId}`);
+    await expect(signUpList.getByText(`Pat Waiter${t}`)).toBeVisible();
+    await expect(signUpList.getByText(name)).toHaveCount(0);
+  };
+  await expectSpotPassedOn();
+  await shot(page, testInfo, "spot-passed-on");
+
+  await page.goto(profile(target.id));
+  await click(page.getByRole("button", { name: "Restore…" }));
+  await click(
+    dialog(page).getByRole("button", { name: "Restore", exact: true }),
+  );
+  await expect(
+    page.getByText(`Restored. ${name} can sign in again.`),
+  ).toBeVisible();
+  await expectSpotPassedOn();
+});
+
+const CANT_SEE_MONEY =
+  "You can't see what they owe. Check with the Treasurer first.";
+
+test("Confirm the Remove dialog shows what a member owes to an officer who manages dues without listing the dues task, and tells one who doesn't to check with the Treasurer, whether or not anything is owed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeRemover(`Dues${t}`);
+  await grantOnly(treasurer.id, "manage-dues-and-fees");
+  const officer = await makeRemover(t);
+  const type = await makeAccountType(`Owing${t}`);
+  const target = await makeMember({
+    lastName: `Debtor${t}`,
+    typeId: type.id,
+  });
+  const clear = await makeMember({ lastName: `Settled${t}` });
+  await arrangeDues(treasurer, type.id, "55.00");
+  // The dues task is theirs, so leaving it out of the dialog means something.
+  const own = await listOwnTasks(getDb(), target.id, { termId: THIS_TERM });
+  expect(own.todo.map((task) => task.title)).toEqual([
+    expect.stringMatching(/^Pay .* dues$/),
+  ]);
+
+  await signIn(context, treasurer.email);
+  await page.goto(profile(target.id));
+  const full = await openRemoveDialog(page);
+  await expect(full.getByText("Still owes $55.00")).toBeVisible();
+  await expect(
+    full.getByText("Leaves Who owes what. It comes back if they're restored."),
+  ).toBeVisible();
+  await expect(full.getByText(/Pay .* dues/)).toHaveCount(0);
+  await expect(full.getByText(/open tasks? no longer appl/)).toHaveCount(0);
+  await expect(full.getByText(CANT_SEE_MONEY)).toHaveCount(0);
+  await shot(page, testInfo, "remove-still-owes");
+  await click(full.getByRole("button", { name: "Cancel" }));
+  await expect(full).toBeHidden();
+
+  await page.goto(profile(clear.id));
+  const nothing = await openRemoveDialog(page);
+  await expect(
+    nothing.getByText("No positions, upcoming sign-ups or open tasks."),
+  ).toBeVisible();
+  await expect(nothing.getByText(/Still owes/)).toHaveCount(0);
+
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  for (const member of [target, clear]) {
+    await page.goto(profile(member.id));
+    const limited = await openRemoveDialog(page);
+    await expect(limited.getByText(CANT_SEE_MONEY)).toBeVisible();
+    await expect(limited).not.toContainText("55.00");
+    await expect(limited.getByText(/Still owes/)).toHaveCount(0);
+  }
+  await shot(page, testInfo, "remove-money-unseen");
+});
+
+test("Confirm the Remove dialog says when it couldn't check what removing changes, keeps Remove from chapter disabled, and Try again recovers", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeRemover(t);
+  const target = await makeMember({ lastName: `Unchecked${t}` });
+  await signIn(context, officer.email);
+  await page.goto(profile(target.id));
+  await expect(moreButton(page)).toBeVisible();
+
+  // Every Server Action request fails until the route is taken away.
+  await page.route("**/*", (route) =>
+    route.request().headers()["next-action"] ? route.abort() : route.fallback(),
+  );
+  const d = await openRemoveDialog(page);
+  const remove = d.getByRole("button", { name: "Remove from chapter" });
+  await expect(d.getByText("Couldn't check what this changes.")).toBeVisible();
+  await expect(remove).toBeDisabled();
+  await expect(
+    d.getByText("No positions, upcoming sign-ups or open tasks."),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "remove-could-not-check");
+
+  await page.unroute("**/*");
+  await click(d.getByRole("button", { name: "Try again" }));
+  await expect(
+    d.getByText("No positions, upcoming sign-ups or open tasks."),
+  ).toBeVisible();
+  await expect(remove).toBeEnabled();
+  await expect(d.getByText("Couldn't check what this changes.")).toHaveCount(0);
+});
+
+test("Confirm the Remove dialog counts a task for an event the officer may not see without naming the event, in the dialog or in what the page receives", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const db = getDb();
+  const officer = await makeRemover(t);
+  // Their own account type, so no task another test gives a whole type lands
+  // on them.
+  const type = await makeAccountType(`Unseen${t}`);
+  const target = await makeMember({
+    lastName: `Secretive${t}`,
+    typeId: type.id,
+  });
+  // Someone else runs the event, so closing it is nobody else's task.
+  const organiser = await makeMember({ lastName: `Organiser${t}` });
+  const [group] = await db
+    .insert(groups)
+    .values({ name: `Closed circle ${t}` })
+    .returning({ id: groups.id });
+  const title = `Private retreat ${t}`;
+  const eventId = await makeAudienceEvent({
+    title,
+    whoCanSee: {
+      accountTypeIds: [],
+      groupIds: [group!.id],
+      positionIds: [],
+    },
+  });
+  await db.insert(eventSignUps).values({ eventId, memberId: target.id });
+  const day = 24 * 60 * 60 * 1000;
+  const endsAt = new Date(now().getTime() - 2 * day);
+  await db
+    .update(events)
+    .set({
+      startsAt: new Date(endsAt.getTime() - 2 * 60 * 60 * 1000),
+      endsAt,
+      organiserMemberId: organiser.id,
+    })
+    .where(eq(events.id, eventId));
+
+  try {
+    // What the test rests on: they have the attendance task, and the officer
+    // can't open its event.
+    const own = await listOwnTasks(db, target.id, { termId: THIS_TERM });
+    expect(own.todo.map((task) => task.title)).toEqual([
+      `Submit attendance for ${title}`,
+    ]);
+    const access = await loadAccess(db, officer.id);
+    expect(canSeeEvent(access, (await getEvent(db, eventId))!)).toBe(false);
+
+    // Everything the page's Server Actions send back to it.
+    const received: Promise<string>[] = [];
+    page.on("response", (response) => {
+      if (response.request().headers()["next-action"]) {
+        received.push(response.text());
+      }
+    });
+    const expectNeverSent = async () => {
+      expect(received.length).toBeGreaterThan(0);
+      for (const body of await Promise.all(received)) {
+        expect(body).not.toContain(title);
+      }
+    };
+
+    await signIn(context, officer.email);
+    await page.goto(profile(target.id));
+    const alone = await openRemoveDialog(page);
+    await expect(
+      alone.getByText("1 open task no longer applies"),
+    ).toBeVisible();
+    await expect(alone).not.toContainText(title);
+    await expectNeverSent();
+    await shot(page, testInfo, "remove-unseen-event-task");
+
+    const ordinary = `Return the keys ${t}`;
+    await giveTask(target.id, ordinary);
+    received.length = 0;
+    await page.goto(profile(target.id));
+    const both = await openRemoveDialog(page);
+    await expect(both.getByText("2 open tasks no longer apply")).toBeVisible();
+    await expect(both.getByText(`${ordinary}, and 1 more`)).toBeVisible();
+    await expect(both).not.toContainText(title);
+    await expectNeverSent();
+  } finally {
+    // Closed the day it ended, so it leaves no task for anyone.
+    await db
+      .update(events)
+      .set({ closedAt: endsAt })
+      .where(eq(events.id, eventId));
+  }
+});
+
+test("Confirm when a driver's account is deleted their rider is told a driver stopped, without the deleted person's name", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const db = getDb();
+  const officer = await makeMember({ lastName: `Deleter${t}`, signIn: true });
+  await grantOnly(officer.id, "delete-an-account");
+  await grantRoster(officer.id);
+  const driver = await makeMember({
+    firstName: "Drew",
+    lastName: `Driver${t}`,
+  });
+  const rider = await makeMember({ lastName: `Rider${t}`, signIn: true });
+  const driverName = `Drew Driver${t}`;
+
+  const title = `Road trip ${t}`;
+  const eventId = await makeUpcomingEvent(title, "2030-05-04");
+  await signUp(driver.id, eventId);
+  await signUp(rider.id, eventId);
+  const offered = await offerToDrive(
+    db,
+    { memberId: driver.id },
+    { eventId, seats: 3 },
+  );
+  if (!offered.ok) throw new Error(JSON.stringify(offered));
+  const seated = await takeSeat(
+    db,
+    { memberId: rider.id },
+    { eventId, driverId: driver.id },
+  );
+  if (!seated.ok) throw new Error(JSON.stringify(seated));
+
+  await signIn(context, officer.email);
+  await page.goto(profile(driver.id));
+  await click(moreButton(page));
+  await click(page.getByRole("menuitem", { name: "Delete account…" }));
+  const d = dialog(page);
+  await d.getByLabel(`Type ${driverName} to confirm`).fill(driverName);
+  await click(d.getByRole("button", { name: "Delete account", exact: true }));
+  await expect(page.getByText("Account deleted.")).toBeVisible();
+
+  const told = await db
+    .select({ parts: notifications.parts })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.memberId, rider.id),
+        eq(notifications.kind, "driver-stopped"),
+      ),
+    );
+  expect(told).toHaveLength(1);
+  const sentence = (told[0]!.parts as { text: string }[])
+    .map((part) => part.text)
+    .join("");
+  expect(sentence).toMatch(
+    new RegExp(`^Your driver stopped driving to ${title}`),
+  );
+  expect(sentence).not.toContain(`Driver${t}`);
+
+  await context.clearCookies();
+  await signIn(context, rider.email);
+  await page.goto("/notifications");
+  await expect(main(page)).toContainText(
+    `Your driver stopped driving to ${title}`,
+  );
+  await expect(main(page)).not.toContainText(`Driver${t}`);
+  await shot(page, testInfo, "deleted-driver-notification");
+
+  await page.goto(`/events/${eventId}/carpools`);
+  await expect(
+    main(page).getByRole("heading", { name: "Carpools", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByText("No one's driving yet").first(),
+  ).toBeVisible();
+  await expect(main(page)).not.toContainText(`Driver${t}`);
+  await shot(page, testInfo, "deleted-driver-carpools");
+});
+
+/**
+ * Whether some other session is waiting on a lock this connection's
+ * transaction holds. pg_locks is read live, unlike pg_stat_activity, which
+ * stays as it was for the rest of a transaction.
+ */
+async function isBlockingAnother(connection: PoolClient) {
+  const { rows } = await connection.query<{ waiting: boolean }>(
+    `select exists (
+       select 1 from pg_locks
+       where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))
+     ) as waiting`,
+  );
+  return rows[0]!.waiting;
+}
+
+/**
+ * Runs `held` in a transaction on a second connection, starts `action` while it
+ * is still open, commits once the action is waiting on it (or has finished
+ * without waiting), and returns what the action answered. The transaction is
+ * always rolled back if it didn't commit.
+ */
+async function whileUncommitted<T>(
+  held: (connection: PoolClient) => Promise<void>,
+  action: () => Promise<T>,
+): Promise<T> {
+  const connection = await getDb().$client.connect();
+  let pending: Promise<T> | undefined;
+  try {
+    await connection.query("begin");
+    await held(connection);
+    let finished = false;
+    pending = action().finally(() => {
+      finished = true;
+    });
+    // Handled where it's awaited below; this only stops an early failure
+    // counting as unhandled while we're still looking at the locks.
+    pending.catch(() => undefined);
+    await expect
+      .poll(async () => finished || (await isBlockingAnother(connection)), {
+        message: "the action neither finished nor waited on the open change",
+        timeout: 20_000,
+      })
+      .toBe(true);
+    await connection.query("commit");
+    return await pending;
+  } finally {
+    await connection.query("rollback");
+    connection.release();
+    await pending?.catch(() => undefined);
+  }
+}
+
+const activeSignUps = async (memberId: string) =>
+  (
+    await getDb()
+      .select({ cancelledAt: eventSignUps.cancelledAt })
+      .from(eventSignUps)
+      .where(eq(eventSignUps.memberId, memberId))
+  ).filter((s) => s.cancelledAt === null);
+
+test("Confirm a member signing up at the very moment their removal is being saved is refused and holds no spot", async () => {
+  const t = tag();
+  const target = await makeMember({ lastName: `Late${t}` });
+  const eventId = await makeUpcomingEvent(`Last minute ${t}`, "2030-05-11");
+
+  const result = await whileUncommitted(
+    async (connection) => {
+      await connection.query(
+        "update members set removed_at = now() where id = $1",
+        [target.id],
+      );
+    },
+    () => signUpForEvent(getDb(), { memberId: target.id }, { id: eventId }),
+  );
+
+  expect(result.ok).toBe(false);
+  expect(await activeSignUps(target.id)).toEqual([]);
+});
+
+test("Confirm removing a member at the very moment their sign-up is being saved still takes them off the event", async () => {
+  const t = tag();
+  const officer = await makeRemover(t);
+  const target = await makeMember({ lastName: `Early${t}` });
+  const eventId = await makeUpcomingEvent(`Just in ${t}`, "2030-05-18");
+
+  const result = await whileUncommitted(
+    async (connection) => {
+      await connection.query("select id from members where id = $1 for share", [
+        target.id,
+      ]);
+      await connection.query(
+        "insert into event_sign_ups (event_id, member_id) values ($1, $2)",
+        [eventId, target.id],
+      );
+    },
+    () =>
+      removeMember(getDb(), { memberId: officer.id }, { memberId: target.id }),
+  );
+
+  expect(result.ok).toBe(true);
+  const [member] = await getDb()
+    .select({ removedAt: members.removedAt })
+    .from(members)
+    .where(eq(members.id, target.id));
+  expect(member!.removedAt).not.toBeNull();
+  const rows = await getDb()
+    .select({ cancelledAt: eventSignUps.cancelledAt })
+    .from(eventSignUps)
+    .where(eq(eventSignUps.memberId, target.id));
+  expect(rows).toEqual([{ cancelledAt: expect.any(Date) }]);
 });
