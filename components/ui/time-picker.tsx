@@ -144,6 +144,9 @@ export function TimePicker({
           ref={list}
           id={listId}
           role="listbox"
+          // A list that scrolls is a Tab stop of its own, and this one closes
+          // when its field loses focus, which would leave focus nowhere.
+          tabIndex={-1}
           className="absolute top-full left-0 z-50 mt-1 max-h-[264px] w-[200px] overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay"
         >
           {options.map((o, i) => (
