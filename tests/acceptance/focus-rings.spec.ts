@@ -8,13 +8,26 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { MAIN, makePublisher, seedPost, tag } from "./blog-helpers";
 import {
+  expectWholeRing,
   expectWholeRingInside,
   reachByKeyboard,
+  ringsCovered,
   ringsShowing,
 } from "./focus-ring-helpers";
 import { makeMember, note } from "./notifications-helpers";
 import { addFilter, pickSetting, showColumns } from "./report-builder-helpers";
-import { makeAccountType, makeMany } from "./roster-helpers";
+import {
+  makeAccountType,
+  makeMany,
+  makeMember as makeRosterMember,
+} from "./roster-helpers";
+import {
+  entries,
+  searchBox,
+  seedFile,
+  seedFolder,
+  showView,
+} from "./shared-files-helpers";
 import {
   SEEDED,
   click,
@@ -272,6 +285,10 @@ async function walk(
 ) {
   const names: string[] = [];
   let stuck = 0;
+  // Once round passes the page itself once. A second pass means the focus was
+  // dropped and began again from the top, which would hide what comes after.
+  let passes = 0;
+  let onPage = false;
   const next = async () => {
     await page.keyboard.press(key);
     await settle(page);
@@ -285,8 +302,16 @@ async function walk(
       // The page itself, between the last control and the first. A page that
       // opens with the focus part way down goes round from there, so only a
       // control seen before ends the walk.
+      if (names.length && !onPage) {
+        expect(
+          ++passes,
+          `${key} on ${page.url()}: the focus dropped to the page after "${names.at(-1)}"`,
+        ).toBeLessThan(2);
+      }
+      onPage = true;
       continue;
     }
+    onPage = false;
     if (stop.repeated) {
       // A date field takes several presses; a control that keeps focus never ends.
       expect(++stuck, `${key} moves on from "${stop.name}"`).toBeLessThan(15);
@@ -329,10 +354,11 @@ const fillsRowInBox = (page: Page) =>
 
 const COMPONENTS = "app/test/components";
 
-test("Confirm every control Tab reaches on the component pages shows one focus ring with no side cut off, inside its edge where it fills a box's row", async ({
+test("Confirm every control Tab reaches on the component pages shows one focus ring with no side cut off or covered, inside its edge where it fills a box's row", async ({
   browser,
 }, testInfo) => {
-  test.setTimeout(300_000);
+  // Several hundred stops, each with a picture of the window.
+  test.setTimeout(600_000);
   // A context of its own: the shared one checks each page's accessibility, and
   // examples stacked on one page sit closer than anything on a real one.
   const context = await browser.newContext(testInfo.project.use);
@@ -361,6 +387,11 @@ test("Confirm every control Tab reaches on the component pages shows one focus r
       const [ring] = rings;
       if (ring!.cut.length) {
         problems.push(`${at}: cut ${ring!.cut.join("; ")}`);
+      } else {
+        const covered = await ringsCovered(page, rings);
+        if (covered.length) {
+          problems.push(`${at}: covered on the ${covered.join(", ")}`);
+        }
       }
       if (!ring!.inside && (await fillsRowInBox(page))) {
         problems.push(`${at}: fills a box's row, so its ring goes inside`);
@@ -471,6 +502,34 @@ const betweenBars = (page: Page) =>
 // Whoever makes an event organises it, to start: the seeded admin here.
 const ORGANISER_CLEAR = "Clear Riley Nguyen";
 
+/** Notes the stop's ring when it's cut off or under a bar at either end. */
+async function noteUnderBars(
+  page: Page,
+  key: string,
+  name: string,
+  problems: string[],
+) {
+  const room = await betweenBars(page);
+  if (room.inBar) return;
+  const rings = await ringsShowing(page);
+  const at = `${key} to "${name}"`;
+  if (rings.length !== 1) {
+    problems.push(`${at}: ${rings.length} rings`);
+    return;
+  }
+  const [ring] = rings;
+  if (ring!.cut.length) {
+    problems.push(`${at}: cut ${ring!.cut.join("; ")}`);
+  }
+  // The skip link is drawn over the top bar on purpose.
+  if (name !== "Skip to content" && ring!.top < room.top - 0.5) {
+    problems.push(`${at}: under the top bar`);
+  }
+  if (ring!.bottom > room.bottom + 0.5) {
+    problems.push(`${at}: under the bottom bar`);
+  }
+}
+
 test("Confirm every control Tab reaches on New event stops with its whole ring clear of the bars and inside the window, going down and coming back", async ({
   context,
   page,
@@ -490,27 +549,9 @@ test("Confirm every control Tab reaches on New event stops with its whole ring c
     await expect(
       page.getByRole("textbox", { name: "Description" }),
     ).toBeVisible();
-    const names = await walk(page, key, async (name) => {
-      const room = await betweenBars(page);
-      if (room.inBar) return;
-      const rings = await ringsShowing(page);
-      const at = `${key} to "${name}"`;
-      if (rings.length !== 1) {
-        problems.push(`${at}: ${rings.length} rings`);
-        return;
-      }
-      const [ring] = rings;
-      if (ring!.cut.length) {
-        problems.push(`${at}: cut ${ring!.cut.join("; ")}`);
-      }
-      // The skip link is drawn over the top bar on purpose.
-      if (name !== "Skip to content" && ring!.top < room.top - 0.5) {
-        problems.push(`${at}: under the top bar`);
-      }
-      if (ring!.bottom > room.bottom + 0.5) {
-        problems.push(`${at}: under the bottom bar`);
-      }
-    });
+    const names = await walk(page, key, (name) =>
+      noteUnderBars(page, key, name, problems),
+    );
     // The ones a bar used to cover.
     expect(names).toContain(ORGANISER_CLEAR);
     expect(names).toContainEqual(
@@ -520,6 +561,35 @@ test("Confirm every control Tab reaches on New event stops with its whole ring c
   }
 
   await shot(page, testInfo, "new-event-keyboard");
+  expect(problems).toEqual([]);
+});
+
+test("Confirm every control Tab reaches on a phone's Edit profile form stops with its whole ring clear of the bars, going down and coming back", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only a phone has the bar fixed over the form.");
+  test.setTimeout(120_000);
+  const member = await makeRosterMember({
+    lastName: `Profile${tag()}`,
+    signIn: true,
+  });
+  await signIn(context, member.email);
+  const problems: string[] = [];
+
+  for (const key of ["Tab", "Shift+Tab"] as const) {
+    await page.goto(`/members/${member.id}/edit`);
+    await expect(
+      page.getByRole("button", { name: "Save changes" }),
+    ).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const names = await walk(page, key, (name) =>
+      noteUnderBars(page, key, name, problems),
+    );
+    expect(names.length, "the form was walked").toBeGreaterThan(5);
+  }
+
+  await shot(page, testInfo, "edit-profile-keyboard");
   expect(problems).toEqual([]);
 });
 
@@ -687,4 +757,85 @@ test("Confirm the calendar's days, Week's headers and the phone month's buttons,
     `a day in ${view}`,
   );
   await shot(page, testInfo, "calendar-day-focus");
+});
+
+test("Confirm the report builder's Report on and Filter show one whole focus ring when reached by keyboard after they've been used", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto("/reports/new");
+  // Plain clicks: the helper that outlines a target for screenshots would leave
+  // its own outline where the ring goes.
+  const open = async () => {
+    if (!isPhone(page)) return;
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Report settings" }),
+    ).toBeVisible();
+  };
+  const reportOn = page.getByRole("combobox", { name: "Report on" });
+  const filter = page.getByRole("button", { name: /^Filter/ });
+
+  await open();
+  if ((await reportOn.evaluate((el) => el.tagName)) === "SELECT") {
+    await reportOn.selectOption({ label: "Events" });
+  } else {
+    await reportOn.click();
+    await page.getByRole("option", { name: "Events", exact: true }).click();
+  }
+  await filter.click();
+  await expect(
+    page.getByRole("button", { name: "Add a filter" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Add a filter" })).toBeHidden();
+  // A phone's Escape may close the settings sheet along with the filters.
+  if (!(await filter.isVisible())) await open();
+
+  for (const [name, control] of [
+    ["Report on", reportOn],
+    ["Filter", filter],
+  ] as const) {
+    await reachByKeyboard(page, control);
+    await expectWholeRing(page, name);
+  }
+  await shot(page, testInfo, "report-controls-focus");
+});
+
+/** A tile's own link or button, which comes before its menu and handle. */
+const tileControl = (page: Page, name: string) =>
+  entries(page, name, "icons").locator("a, button").first();
+
+test("Confirm a file tile with a picture and a folder tile in Large icons show a whole focus ring over what's in them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const mark = tag();
+  const member = await makeRosterMember({
+    lastName: `Tiles${mark}`,
+    signIn: true,
+  });
+  await seedFile({ name: `Pictured ${mark}`, addedBy: member.id, kind: "doc" });
+  await seedFolder({ name: `Folder ${mark}`, createdBy: member.id });
+  await signIn(context, member.email);
+  await page.goto("/files");
+  await showView(page, "icons");
+  const check = async (name: string) => {
+    await reachByKeyboard(page, tileControl(page, name));
+    await expectWholeRingInside(page, "its own", name);
+    await shot(page, testInfo, `tile-focus-${name.split(" ")[0]}`);
+  };
+  // A search lists files only, so the folder is checked before searching.
+  await check(`Folder ${mark}`);
+
+  await searchBox(page).fill(mark);
+  const picture = entries(page, `Pictured ${mark}`, "icons").locator("img");
+  await expect
+    .poll(() =>
+      picture.evaluate((img: HTMLImageElement) => img.naturalWidth > 0),
+    )
+    .toBe(true);
+
+  await check(`Pictured ${mark}`);
 });

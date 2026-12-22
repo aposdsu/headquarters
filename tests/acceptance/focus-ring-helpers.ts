@@ -8,9 +8,14 @@ export type Ring = {
   inside: boolean;
   /** The sides a box around it cuts off, and which box. */
   cut: string[];
-  /** The ring's outer top and bottom, down the window. */
+  /** The ring's outer edges, in the window. */
+  left: number;
+  right: number;
   top: number;
   bottom: number;
+  /** How thick it's drawn, and how round the corners it follows are. */
+  width: number;
+  radius: number;
 };
 
 /**
@@ -132,41 +137,137 @@ export const ringsShowing = (page: Page) =>
       { where: "around it" as const, elements: around },
     ].flatMap(({ where, elements }) =>
       elements.filter(ringed).map((el) => {
-        const { outlineOffset, outlineWidth } = getComputedStyle(el);
+        const { outlineOffset, outlineWidth, borderTopLeftRadius } =
+          getComputedStyle(el);
         const reach = parseFloat(outlineOffset) + parseFloat(outlineWidth);
         const box = el.getBoundingClientRect();
         return {
           where,
           inside: parseFloat(outlineOffset) <= -parseFloat(outlineWidth),
           cut: cutOff(el),
+          left: box.left - reach,
+          right: box.right + reach,
           top: box.top - reach,
           bottom: box.bottom + reach,
+          width: parseFloat(outlineWidth),
+          radius: parseFloat(borderTopLeftRadius),
         };
       }),
     );
   });
 
+/**
+ * The sides of these rings that something is painted over, such as a picture
+ * drawn after its tile's ring. A ring can be drawn, uncut, and still not be
+ * seen, so this reads the pixels of a picture of the window along each side.
+ */
+export async function ringsCovered(page: Page, rings: Ring[]) {
+  // One pixel to a CSS pixel keeps it quick, and the middle of a 2px ring still
+  // fills the whole of the pixel read there.
+  const picture = await page.screenshot({
+    animations: "disabled",
+    caret: "hide",
+    scale: "css",
+  });
+  return page.evaluate(
+    async ({ data, rings }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      const scale = image.width / window.innerWidth;
+
+      const probe = document.body.appendChild(document.createElement("span"));
+      probe.style.color = "var(--focus-ring)";
+      const ring = getComputedStyle(probe).color.match(/\d+/g)!.map(Number);
+      probe.remove();
+
+      return rings.flatMap(({ left, right, top, bottom, width, radius }) => {
+        const sides = [
+          { side: "top", across: true, at: top + width / 2 },
+          { side: "bottom", across: true, at: bottom - width / 2 },
+          { side: "left", across: false, at: left + width / 2 },
+          { side: "right", across: false, at: right - width / 2 },
+        ];
+        return sides.flatMap(({ side, across, at }) => {
+          const [from, to] = across ? [left, right] : [top, bottom];
+          // Only the straight part of the side: the corners curve away.
+          const round = Math.min(
+            (radius || 0) + width,
+            (right - left) / 2,
+            (bottom - top) / 2,
+          );
+          const start = from + round;
+          const length = to - from - 2 * round;
+          const points = length > 2 ? [0.1, 0.3, 0.5, 0.7, 0.9] : [0.5];
+          let seen = 0;
+          let hidden = 0;
+          for (const part of points) {
+            const along = start + Math.max(length, 0) * part;
+            const [x, y] = across ? [along, at] : [at, along];
+            // What's outside the window isn't in the picture to be judged.
+            if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+            seen++;
+            const pixel = context.getImageData(
+              Math.floor(x * scale),
+              Math.floor(y * scale),
+              1,
+              1,
+            ).data;
+            if (ring.some((value, i) => Math.abs(pixel[i]! - value) > 32)) {
+              hidden++;
+            }
+          }
+          // One odd pixel is a smoothed edge; two, or all of them, is cover.
+          return hidden > 1 || (hidden > 0 && hidden === seen)
+            ? [`${side} (${hidden} of ${seen} points)`]
+            : [];
+        });
+      });
+    },
+    { data: picture.toString("base64"), rings },
+  );
+}
+
+/** Every ring showing, with what cuts it off and what covers it. */
+export async function ringsSeen(page: Page) {
+  const rings = await ringsShowing(page);
+  const covered = rings.length ? await ringsCovered(page, rings) : [];
+  return rings.map(({ where, inside, cut }) => ({
+    where,
+    inside,
+    cut,
+    covered,
+  }));
+}
+
 /** Only where the rings are. */
 export const focusRings = async (page: Page) =>
   (await ringsShowing(page)).map((ring) => ring.where);
 
-/** One ring, drawn within its element's edge, with no side of it cut off. */
+/** One ring, drawn within its element's edge, all of it in sight. */
 export const expectWholeRingInside = (
   page: Page,
   where: Ring["where"],
   message: string,
 ) =>
   expect
+    .poll(() => ringsSeen(page), { message })
+    .toEqual([{ where, inside: true, cut: [], covered: [] }]);
+
+/** One ring, inside or outside, with no side of it cut off or covered. */
+export const expectWholeRing = (page: Page, message: string) =>
+  expect
     .poll(
       async () =>
-        (await ringsShowing(page)).map(({ where, inside, cut }) => ({
-          where,
-          inside,
-          cut,
-        })),
+        (await ringsSeen(page)).map(({ cut, covered }) => ({ cut, covered })),
       { message },
     )
-    .toEqual([{ where, inside: true, cut: [] }]);
+    .toEqual([{ cut: [], covered: [] }]);
 
 /** Puts the focus on a button or link the way a keyboard does. */
 export async function reachByKeyboard(page: Page, target: Locator) {
