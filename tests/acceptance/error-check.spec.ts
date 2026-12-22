@@ -23,7 +23,7 @@ import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 //   error". After every one but the page's, a status reads: Error caused. In
 //   PostHog, look for “Error check: <kind>”.
 //   The last three ask the server. While one waits, it is busy (aria-busy) and
-//   reads "Causing…", and all three are disabled, the other two keeping their
+//   reads "Causing…", and all five are disabled, the other four keeping their
 //   words. "Error caused." shows only when the error really happened: the
 //   action fails on the server, the route answers 500, the background one 202.
 //   Any other answer, a lost connection or 15 seconds without an answer shows
@@ -467,13 +467,11 @@ async function hold(page: Page, path: string) {
   return { first, sent };
 }
 
-// Found while nothing is running, and kept, since a busy button is worded
-// differently.
-const serverButtons = (page: Page) =>
+// All five, found while nothing is running, and kept, since a busy button is
+// worded differently.
+const allButtons = (page: Page) =>
   Promise.all(
-    SERVER_BUTTONS.map(
-      async ({ name }) => (await button(page, name).elementHandle())!,
-    ),
+    BUTTONS.map(async (name) => (await button(page, name).elementHandle())!),
   );
 
 const states = (handles: ElementHandle[]) =>
@@ -485,12 +483,12 @@ const states = (handles: ElementHandle[]) =>
     })),
   );
 
-/** The pressed button is busy and says so, and none of the three can be pressed. */
+/** The pressed button is busy and says so, and none of the five can be pressed. */
 const expectWaiting = (handles: ElementHandle[], pressed: string) =>
   expect
     .poll(() => states(handles))
     .toEqual(
-      SERVER_BUTTONS.map(({ name }) => ({
+      BUTTONS.map((name) => ({
         busy: name === pressed,
         disabled: true,
         words: name === pressed ? WAITING : name,
@@ -501,7 +499,7 @@ const expectIdle = (handles: ElementHandle[]) =>
   expect
     .poll(() => states(handles))
     .toEqual(
-      SERVER_BUTTONS.map(({ name }) => ({
+      BUTTONS.map((name) => ({
         busy: false,
         disabled: false,
         words: name,
@@ -530,12 +528,12 @@ function uncaught(page: Page) {
 }
 
 for (const { name, kind, path, wrong } of SERVER_BUTTONS) {
-  test(`Confirm ${name} reads Causing… and is busy, with all three server buttons disabled, until the answer comes`, async ({
+  test(`Confirm ${name} reads Causing… and is busy, with all five buttons disabled, until the answer comes`, async ({
     page,
   }, testInfo) => {
     await onErrorCheck(page, async () => {
       const errors = uncaught(page);
-      const handles = await serverButtons(page);
+      const handles = await allButtons(page);
       await expectIdle(handles);
       const held = await hold(page, path);
 
@@ -578,7 +576,7 @@ for (const { name, kind, path, wrong } of SERVER_BUTTONS) {
       ];
       for (const [what, answer] of faults) {
         await page.goto(PATH);
-        const handles = await serverButtons(page);
+        const handles = await allButtons(page);
         await onPost(page, path, answer);
         await click(button(page, name));
         await expectCouldNot(page, handles, what);
@@ -587,7 +585,7 @@ for (const { name, kind, path, wrong } of SERVER_BUTTONS) {
       await shot(page, testInfo, `error-check-failed-${kind}`);
 
       await page.goto(PATH);
-      const handles = await serverButtons(page);
+      const handles = await allButtons(page);
       const held = await hold(page, path);
       await click(button(page, name));
       await held.first;
@@ -662,7 +660,7 @@ test("Confirm a form action pressed after the session ended says it couldn't cau
 }, testInfo) => {
   await onErrorCheck(page, async () => {
     const errors = uncaught(page);
-    const handles = await serverButtons(page);
+    const handles = await allButtons(page);
     await click(button(page, "Cause a form action error"));
     await caused(page, "form action");
     await expectIdle(handles);
