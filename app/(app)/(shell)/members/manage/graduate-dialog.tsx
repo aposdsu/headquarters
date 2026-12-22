@@ -71,11 +71,11 @@ export function GraduateDialog({
       const result = await within15s(graduate({ termId, members: steps }));
       if (!result.ok) throw new Error(result.error);
       const { graduated, skipped } = result.data;
-      // Placeholder copy for people left as they are, not yet worded by the
-      // designer.
       const message = graduatedMessage(graduated.length, skipped);
-      if (graduated.length) toast.success(message);
-      else toast.error(message);
+      if (!graduated.length) toast.error(message);
+      else if (graduated.length === steps.length) toast.success(message);
+      // Someone was left alone, so it stays until the officer has read it.
+      else toast.success(message, { duration: Infinity, closeButton: true });
       onDone();
     } catch {
       setFailed(true);
@@ -143,7 +143,7 @@ export function GraduateDialog({
                   id={`graduate-${m.from}`}
                   heading={m.heading}
                   rows={m.rows}
-                  noteOf={(r) => laterStatus(r, graduation, termId)}
+                  warningOf={(r) => laterStatus(r, graduation, termId)}
                 />
               ))}
               {staying.length > 0 && (
@@ -155,7 +155,7 @@ export function GraduateDialog({
                       : `${staying.length} people don't change`
                   }
                   rows={staying}
-                  noteOf={(r) => stayReason(r, graduation, termName)}
+                  reasonOf={(r) => stayReason(r, graduation, termName)}
                 />
               )}
               {steps.length > 0 && (
@@ -196,24 +196,33 @@ function NoOrder({ canSet }: { canSet: boolean }) {
 
 /**
  * A group of people under what happens to them, the first few until asked.
- * Whoever has a note comes first and always shows, so it's read before saving.
+ * Whoever has a warning comes first and always shows, so it's read before
+ * saving.
  */
 function PeopleBox({
   id,
   heading,
   rows,
-  noteOf,
+  reasonOf,
+  warningOf,
 }: {
   id: string;
   heading: string;
   rows: GraduationRow[];
-  noteOf: (row: GraduationRow) => string | null;
+  reasonOf?: (row: GraduationRow) => string;
+  warningOf?: (row: GraduationRow) => string | null;
 }) {
   const [all, setAll] = useState(false);
-  const people = rows.map((row) => ({ ...row, note: noteOf(row) }));
-  const noted = people.filter((p) => p.note);
-  const listed = [...noted, ...people.filter((p) => !p.note)];
-  const visible = all ? listed : listed.slice(0, Math.max(SHOWN, noted.length));
+  const people = rows.map((row) => ({
+    ...row,
+    reason: reasonOf?.(row),
+    warning: warningOf?.(row),
+  }));
+  const warned = people.filter((p) => p.warning);
+  const listed = [...warned, ...people.filter((p) => !p.warning)];
+  const visible = all
+    ? listed
+    : listed.slice(0, Math.max(SHOWN, warned.length));
   return (
     <section
       aria-labelledby={id}
@@ -243,9 +252,14 @@ function PeopleBox({
               <span className={cn("block truncate", TYPE.itemTitle)}>
                 {r.name}
               </span>
-              {r.note && (
+              {r.reason && (
                 <span className={cn("block text-fg-muted", TYPE.small)}>
-                  {r.note}
+                  {r.reason}
+                </span>
+              )}
+              {r.warning && (
+                <span className={cn("block text-attention-fg", TYPE.small)}>
+                  {r.warning}
                 </span>
               )}
             </span>

@@ -163,6 +163,12 @@ export function stayReason(
     : `${type.name}, not in the graduation order`;
 }
 
+/** "Ana", "Ana and Ben" or "Ana, Ben and Cam". */
+const listed = (items: readonly string[]) =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
 /**
  * A different status already recorded for someone in a term after this one,
  * which graduating leaves alone; null when there's none.
@@ -172,15 +178,21 @@ export function laterStatus(
   { terms, types, statuses }: Pick<Graduation, "terms" | "types" | "statuses">,
   termId: string,
 ): string | null {
+  let said: string | undefined;
   const later = terms
     .slice(terms.findIndex((t) => t.id === termId) + 1)
     .flatMap((term) => {
       const status = statuses[term.id]?.[id];
       const type = status !== to && types.find((t) => t.id === status);
-      return type ? `${type.name} for ${term.name}` : [];
+      if (!type) return [];
+      // The same status again is named once: "Active for Fall and Spring".
+      const words =
+        type.id === said ? term.name : `${type.name} for ${term.name}`;
+      said = type.id;
+      return words;
     });
   return later.length
-    ? `Already set to ${later.join(", ")}. That doesn't change.`
+    ? `Already set to ${listed(later)}, which this doesn't change.`
     : null;
 }
 
@@ -197,24 +209,26 @@ export function graduatedMessage(
   moved: number,
   { statusChanged, orderChanged }: GraduationSkips,
 ): string {
-  const members = (n: number) => (n === 1 ? "1 member" : `${n} members`);
   if (!moved) {
-    const why = !orderChanged
-      ? "Their statuses had already changed."
-      : !statusChanged
-        ? "The graduation order has changed."
-        : "Their statuses or the graduation order had changed.";
-    return `Nobody was graduated. ${why}`;
+    if (!orderChanged) {
+      return "Nobody graduated. Their statuses had already changed.";
+    }
+    const why = statusChanged
+      ? "Their statuses or the graduation order had changed."
+      : "The graduation order has changed.";
+    return `Nobody graduated. ${why} Select them again to see who moves where.`;
   }
-  const said = [`Graduated ${members(moved)}.`];
+  const statuses = (n: number) =>
+    n === 1 ? "1 person's status" : `${n} people's statuses`;
+  const said = [`Graduated ${moved === 1 ? "1 member" : `${moved} members`}.`];
   if (statusChanged) {
     said.push(
-      `${members(statusChanged)} had already changed, so they stay as they are.`,
+      `${statuses(statusChanged)} had already changed, so HQ left ${statusChanged === 1 ? "it" : "them"} alone.`,
     );
   }
   if (orderChanged) {
     said.push(
-      `The graduation order has changed, so ${members(orderChanged)} ${orderChanged === 1 ? "stays as they are" : "stay as they are"}.`,
+      `The graduation order has changed, so HQ left ${statuses(orderChanged)} alone.`,
     );
   }
   return said.join(" ");
@@ -228,7 +242,7 @@ export function keepPositions(names: readonly string[]): string {
     names.length > 3
       ? [...names.slice(0, 2), `${names.length - 2} others`]
       : names;
-  return `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)} keep their positions.`;
+  return `${listed(shown)} keep their positions.`;
 }
 
 export const STARTING_COLUMNS = [

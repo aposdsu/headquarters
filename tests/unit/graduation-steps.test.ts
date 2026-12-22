@@ -111,20 +111,23 @@ describe("graduating along the order", () => {
       statuses: {
         spring: { ben: "active", cam: "pnm", dee: "pnm", gus: "active" },
         fall: { ben: "active", cam: "active", dee: "pnm" },
-        next: { dee: "alumni" },
+        next: { ben: "active", dee: "alumni" },
       },
     };
     expect(note("ben", "spring")).toBe(
-      "Already set to Active for Fall 2027. That doesn't change.",
+      "Already set to Active for Fall 2027 and Spring 2028, which this doesn't change.",
     );
     // The same as the step they're about to take.
     expect(note("cam", "spring")).toBeNull();
     expect(note("dee", "spring")).toBe(
-      "Already set to Potential New Member for Fall 2027, Alumni for Spring 2028. That doesn't change.",
+      "Already set to Potential New Member for Fall 2027 and Alumni for Spring 2028, which this doesn't change.",
     );
     // Only terms after the one chosen count.
     expect(note("dee", "fall")).toBe(
-      "Already set to Alumni for Spring 2028. That doesn't change.",
+      "Already set to Alumni for Spring 2028, which this doesn't change.",
+    );
+    expect(note("ben", "fall")).toBe(
+      "Already set to Active for Spring 2028, which this doesn't change.",
     );
     expect(note("gus", "spring")).toBeNull();
   });
@@ -134,19 +137,22 @@ describe("graduating along the order", () => {
       graduatedMessage(moved, { statusChanged, orderChanged });
     expect(said(3, 0, 0)).toBe("Graduated 3 members.");
     expect(said(1, 1, 0)).toBe(
-      "Graduated 1 member. 1 member had already changed, so they stay as they are.",
+      "Graduated 1 member. 1 person's status had already changed, so HQ left it alone.",
     );
     expect(said(2, 0, 1)).toBe(
-      "Graduated 2 members. The graduation order has changed, so 1 member stays as they are.",
+      "Graduated 2 members. The graduation order has changed, so HQ left 1 person's status alone.",
+    );
+    expect(said(2, 3, 3)).toBe(
+      "Graduated 2 members. 3 people's statuses had already changed, so HQ left them alone. The graduation order has changed, so HQ left 3 people's statuses alone.",
     );
     expect(said(0, 2, 0)).toBe(
-      "Nobody was graduated. Their statuses had already changed.",
+      "Nobody graduated. Their statuses had already changed.",
     );
     expect(said(0, 0, 2)).toBe(
-      "Nobody was graduated. The graduation order has changed.",
+      "Nobody graduated. The graduation order has changed. Select them again to see who moves where.",
     );
     expect(said(0, 1, 1)).toBe(
-      "Nobody was graduated. Their statuses or the graduation order had changed.",
+      "Nobody graduated. Their statuses or the graduation order had changed. Select them again to see who moves where.",
     );
   });
 
