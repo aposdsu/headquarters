@@ -92,7 +92,7 @@ export default async function EventsPage({ searchParams }: Props) {
         <noscript>
           <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
             {asked === "list" ? (
-              "Filtering and showing earlier days need JavaScript. Turn it on in your browser to use them."
+              "Changing the view or date, filtering and showing earlier days need JavaScript. Turn it on in your browser to use them."
             ) : (
               <>
                 {asked
