@@ -407,6 +407,101 @@ test("Confirm a replacement that fails to upload shows as failed beside the file
   }
 });
 
+test("Confirm a file in a form's saved draft is still there to send after it's removed or replaced and the page is reloaded", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience("Draft");
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: [],
+  });
+  // Only a form with sections keeps this draft, saved on changing section.
+  const [first, last] = [randomUUID(), randomUUID()];
+  const { saveForm } = await import("../../server/actions/tasks.ts");
+  const saved = await saveForm(
+    getDb(),
+    { memberId: officer.id },
+    {
+      taskId: task.id,
+      sections: [
+        { id: first, title: "Files", nextSectionId: last },
+        { id: last, title: "Finish", nextSectionId: null },
+      ],
+      questions: [
+        { sectionId: first, kind: "file", label: "Transcript" },
+        { sectionId: first, kind: "file", label: "Resume" },
+        { sectionId: last, kind: "short", label: "Notes" },
+      ],
+    },
+  );
+  expect(saved).toMatchObject({ ok: true });
+
+  // A reload with unsent answers may ask first.
+  page.on("dialog", (dialog) => void dialog.accept());
+  // Server actions still on their way, so a reload can't cut off a deletion.
+  const pending = new Set<unknown>();
+  page.on("request", (request) => {
+    if (request.headers()["next-action"]) pending.add(request);
+  });
+  page.on("requestfinished", (request) => pending.delete(request));
+  page.on("requestfailed", (request) => pending.delete(request));
+
+  const transcript = page.getByRole("group", {
+    name: "Transcript",
+    exact: true,
+  });
+  const resume = page.getByRole("group", { name: "Resume", exact: true });
+  const button = (question: typeof resume, name: string) =>
+    question.getByRole("button", { name, exact: true });
+  const next = page.getByRole("button", { name: "Next: Finish", exact: true });
+  try {
+    await signIn(context, a.member.email);
+    await page.goto(`/tasks/${task.id}/answer`);
+    for (const [question, name] of [
+      [transcript, "transcript.pdf"],
+      [resume, "resume.pdf"],
+    ] as const) {
+      const pick = question
+        .getByRole("button", { name: /^choose (a )?file$/i })
+        .filter({ visible: true });
+      await choose(page, () => click(pick), name);
+      await expect(button(question, `Remove ${name}`)).toBeVisible();
+    }
+    await click(next);
+    await click(page.getByRole("button", { name: /^Back$/ }));
+
+    await click(button(transcript, "Remove transcript.pdf"));
+    await expect(button(transcript, "Remove transcript.pdf")).toHaveCount(0);
+    await choose(
+      page,
+      () => click(button(resume, "Replace resume.pdf")),
+      "newer.pdf",
+    );
+    await expect(button(resume, "Remove newer.pdf")).toBeVisible();
+    await expect.poll(() => pending.size).toBe(0);
+
+    await page.reload();
+    await expect(button(transcript, "Remove transcript.pdf")).toBeVisible();
+    await expect(button(resume, "Remove resume.pdf")).toBeVisible();
+    await shot(page, testInfo, "draft files after a reload");
+    await click(next);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    const [one, two] = await readQuestions(task.id);
+    await expect
+      .poll(async () => (await readSubmissions(task.id))[0]?.answers)
+      .toMatchObject({
+        [one!.id]: { name: "transcript.pdf" },
+        [two!.id]: { name: "resume.pdf" },
+      });
+  } finally {
+    await tidyUploads(task.id);
+  }
+});
+
 test("Confirm a member who chooses a PDF over 10 MB is told so, and nothing is uploaded", async ({
   context,
   page,
