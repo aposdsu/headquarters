@@ -135,7 +135,7 @@ export function NotificationRow({
       // The row shows the ring. The app's own focus style is outside
       // Tailwind's layers, so it takes the "!" to turn it off here.
       className="after:absolute after:inset-0 focus-visible:outline-none!"
-      onFocus={(e) => showWholeRing(e, "li")}
+      onKeyUp={(e) => showWholeRing(e, "li")}
     >
       {text}
     </Link>

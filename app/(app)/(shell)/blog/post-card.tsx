@@ -63,7 +63,7 @@ export function PostCard({
             href={`/blog/${post.id}`}
             data-post
             className="outline-none! after:absolute after:inset-0"
-            onFocus={(e) => showWholeRing(e, "article")}
+            onKeyUp={(e) => showWholeRing(e, "article")}
           >
             {post.title}
           </Link>
