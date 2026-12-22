@@ -836,6 +836,34 @@ async function offersForEach(page: Page, names: string[]) {
   await expect(page.getByRole("option")).toHaveCount(0);
 }
 
+/**
+ * Checks the closed "For each" box cuts none of its choice off. An ellipsis
+ * leaves the element's text whole, so this compares widths. Exactly one result
+ * means the element that would cut the text was found and measured.
+ */
+async function showsWholeChoice(page: Page, choice: string) {
+  const box = select(page, "For each");
+  await expect(box).toHaveText(choice);
+  await expect
+    .poll(() =>
+      box.evaluate(
+        (el, choice) =>
+          [...el.querySelectorAll("*")]
+            .filter(
+              (part) =>
+                part.textContent === choice &&
+                getComputedStyle(part).textOverflow === "ellipsis",
+            )
+            .map(
+              (part) =>
+                part.clientWidth > 0 && part.scrollWidth <= part.clientWidth,
+            ),
+        choice,
+      ),
+    )
+    .toEqual([true]);
+}
+
 const rowHeaders = (page: Page) =>
   main(page).getByRole("table").getByRole("rowheader");
 const columnHeaders = (page: Page) =>
@@ -1078,6 +1106,7 @@ test("Confirm a money report's line chart names Next due in its week and month c
   await click(view(page, "Line"));
   await expect(select(page, "For each")).toHaveText("Week (Next due)");
   await offersForEach(page, ["Week (Next due)", "Month (Next due)"]);
+  await showsWholeChoice(page, "Week (Next due)");
   await expect(columnHeaders(page)).toHaveText(["Week (Next due)", "Owes"]);
   await expect(rowHeaders(page)).toHaveText(["Mar 15 – 21"]);
   // Named, because the drawing inside the chart is an unnamed image too.
@@ -1086,6 +1115,7 @@ test("Confirm a money report's line chart names Next due in its week and month c
   await shot(page, testInfo, "money by week of next due");
 
   await choose(page, "For each", "Month (Next due)");
+  await showsWholeChoice(page, "Month (Next due)");
   await expect(columnHeaders(page)).toHaveText(["Month (Next due)", "Owes"]);
   await expect(rowHeaders(page)).toHaveText(["Mar"]);
   await expect(drawing).toHaveAccessibleName(/^Owes by month \(Next due\), /);
