@@ -7,12 +7,14 @@ import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
+import type { DueDate, DuesTotals } from "@/server/dues";
 import type { OwesTotals } from "@/server/who-owes";
 import { saveTotals } from "./actions";
 
-// The boxes of totals beside Who owes what: a column on desktop, above the
-// table on tablets and phones. The button that hides them sits in the page
-// header, outside the tab, so the two share the choice through this context.
+// The boxes of totals beside Who owes what and Dues and fees: a column on
+// desktop, above the tab on tablets and phones. The button that hides them sits
+// in the page header, outside the tab, so the two share the choice through this
+// context.
 
 const TotalsContext = createContext<{
   hidden: boolean;
@@ -20,9 +22,12 @@ const TotalsContext = createContext<{
 } | null>(null);
 
 export function TotalsProvider({
+  tab,
   hidden: initiallyHidden,
   children,
 }: {
+  /** Whose choice this is: each tab keeps its own. */
+  tab: "who-owes" | "dues-and-fees";
   hidden: boolean;
   children: ReactNode;
 }) {
@@ -31,7 +36,7 @@ export function TotalsProvider({
     setHidden(!hidden);
     // The page already shows the choice; a failed save only loses it for the
     // next visit.
-    saveTotals(hidden ? "shown" : "hidden").catch(() => {});
+    saveTotals(tab, hidden ? "shown" : "hidden").catch(() => {});
   };
   return <TotalsContext value={{ hidden, toggle }}>{children}</TotalsContext>;
 }
@@ -57,7 +62,13 @@ export function TotalsToggle() {
   );
 }
 
-type Row = { name: string; figure: string; strong?: boolean };
+type Row = {
+  /** Tells rows apart when two names can match; the name without it. */
+  key?: string;
+  name: string;
+  figure: string;
+  strong?: boolean;
+};
 
 function TotalsBox({
   id,
@@ -87,7 +98,7 @@ function TotalsBox({
       <dl>
         {rows.map((r) => (
           <div
-            key={r.name}
+            key={r.key ?? r.name}
             className="flex justify-between gap-2 border-border-muted px-4 py-2 not-first:border-t"
           >
             <dt className="min-w-0 break-words text-fg-muted">{r.name}</dt>
@@ -107,7 +118,90 @@ function TotalsBox({
   );
 }
 
-export function OwesTotalsColumn({
+/** A tab with its totals beside it, or alone while they're hidden. */
+export function TotalsLayout(props: { boxes: ReactNode; children: ReactNode }) {
+  const { hidden } = useTotals();
+  return <TotalsGrid hidden={hidden} {...props} />;
+}
+
+export function TotalsGrid({
+  hidden,
+  boxes,
+  children,
+}: {
+  hidden: boolean;
+  boxes: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-1 items-start gap-4",
+        !hidden && "lg:grid-cols-[minmax(0,1fr)_296px] lg:gap-x-6",
+      )}
+    >
+      <aside
+        aria-label="Totals"
+        className={cn(
+          "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-2 lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
+          // Phones have no button to bring them back.
+          hidden && "md:hidden",
+        )}
+      >
+        {boxes}
+      </aside>
+      <div className="min-w-0 lg:col-start-1 lg:row-start-1">{children}</div>
+    </div>
+  );
+}
+
+function DueDatesBox({ due }: { due: DueDate[] }) {
+  return (
+    due.length > 0 && (
+      <TotalsBox
+        id="term-due-dates"
+        title="Due dates"
+        rows={due.map((d) => ({
+          key: d.key,
+          name: d.name,
+          figure: dayDate(d.on),
+        }))}
+      />
+    )
+  );
+}
+
+export function DuesTotalsBoxes({
+  term,
+  totals: t,
+}: {
+  /** The term's name. */
+  term: string;
+  totals: DuesTotals;
+}) {
+  return (
+    <>
+      <TotalsBox
+        id="term-totals"
+        title={term}
+        rows={[
+          { name: "Dues billed", figure: money(t.duesCents) },
+          { name: "Fees billed", figure: money(t.feesCents) },
+          {
+            name: "Paid in full",
+            figure: t.paidInFull
+              ? `${t.paidInFull.members} of ${t.paidInFull.of}`
+              : "–",
+            strong: true,
+          },
+        ]}
+      />
+      <DueDatesBox due={t.due} />
+    </>
+  );
+}
+
+export function OwesTotalsBoxes({
   term,
   totals: t,
   download,
@@ -118,21 +212,14 @@ export function OwesTotalsColumn({
   /** "Download CSV", for someone who may. */
   download?: ReactNode;
 }) {
-  const { hidden } = useTotals();
   const beyond = [
     { name: "Earlier terms", cents: t.earlierCents },
+    // Placeholder copy, not yet worded by the designer.
     { name: "Later terms", cents: t.laterCents },
     { name: "Store orders", cents: t.storeCents },
   ].filter((r) => r.cents > 0);
   return (
-    <aside
-      aria-label="Totals"
-      className={cn(
-        "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-2 lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
-        // Phones have no button to bring them back.
-        hidden && "md:hidden",
-      )}
-    >
+    <>
       <TotalsBox
         id="term-totals"
         title={term}
@@ -160,13 +247,7 @@ export function OwesTotalsColumn({
           <div className="border-t border-border-muted p-4">{download}</div>
         )}
       </TotalsBox>
-      {t.due.length > 0 && (
-        <TotalsBox
-          id="term-due-dates"
-          title="Due dates"
-          rows={t.due.map((d) => ({ name: d.name, figure: dayDate(d.on) }))}
-        />
-      )}
+      <DueDatesBox due={t.due} />
       {t.overdue.members > 0 && (
         <TotalsBox
           id="term-overdue"
@@ -181,6 +262,6 @@ export function OwesTotalsColumn({
           ]}
         />
       )}
-    </aside>
+    </>
   );
 }

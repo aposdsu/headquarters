@@ -70,8 +70,9 @@ function currentBlocks(stored: unknown): unknown {
 
 export const preferences = {
   "shared-files-view": preference(z.enum(["list", "icons"]), "list"),
-  // The boxes of totals beside Who owes what.
+  // The boxes of totals beside each of Money's tabs that has them.
   "who-owes-totals": preference(z.enum(["shown", "hidden"]), "shown"),
+  "dues-and-fees-totals": preference(z.enum(["shown", "hidden"]), "shown"),
   "home-blocks": preference(
     homeBlocks,
     { order: [...HOME_BLOCK_IDS], hidden: [] },

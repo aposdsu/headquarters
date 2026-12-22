@@ -251,6 +251,7 @@ export function AddCredit({
                     {...props}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
+                    maxLength={40}
                     inputMode="numeric"
                     autoComplete="off"
                     className={cn(fieldClass(errors.amount), "w-[72px]")}

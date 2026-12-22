@@ -605,6 +605,7 @@ function LinkSide({
           inputMode="url"
           autoFocus
           value={address}
+          maxLength={2048}
           placeholder="Paste a link to a file or page"
           onChange={(e) => {
             const value = e.target.value;

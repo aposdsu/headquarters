@@ -564,6 +564,7 @@ function Form({
                   {...props}
                   value={cap}
                   onChange={(e) => setCap(e.target.value)}
+                  maxLength={40}
                   inputMode="numeric"
                   autoComplete="off"
                   className={cn(fieldClass(errors.cap), "md:w-[72px]")}

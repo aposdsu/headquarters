@@ -964,7 +964,7 @@ export const downloadWhoOwes = defineAction({
               ),
             )
             .join("; "),
-          r.changes.length ? "Yes" : "",
+          r.changes.some((c) => c.termId === input.termId) ? "Yes" : "",
         ]),
       ]),
     };

@@ -829,7 +829,37 @@ export async function whoOwesReport(
     .sort((a, b) => b.owedCents - a.owedCents || a.name.localeCompare(b.name));
 }
 
-/** The Dues and fees tab: a term's dues per account type, and its one-off fees. */
+/** When a term's dues ("Dues") or one of its one-off fees is due. */
+export type DueDate = { key: string; name: string; on: string };
+
+/** When these charges are due, soonest first: each once, and no late fees. */
+export function dueDates(charges: Charge[]): DueDate[] {
+  const byCharge = new Map<string, DueDate>();
+  for (const c of charges) {
+    if (c.kind === "late-fee") continue;
+    const key = chargeKey(c);
+    byCharge.set(key, {
+      key,
+      name: c.kind === "dues" ? "Dues" : c.name,
+      on: dueDay(c),
+    });
+  }
+  return [...byCharge.values()].sort(
+    (a, b) => a.on.localeCompare(b.on) || a.name.localeCompare(b.name),
+  );
+}
+
+/** What the boxes beside the Dues and fees tab say. */
+export type DuesTotals = {
+  duesCents: number;
+  /** One-off and late fees. */
+  feesCents: number;
+  /** Of the members with dues, how many have paid them; null before they're set. */
+  paidInFull: { members: number; of: number } | null;
+  due: DueDate[];
+};
+
+/** The Dues and fees tab: a term's dues per account type, its one-off fees and its totals. */
 export async function loadDuesAndFees(db: Database, termId: string) {
   const [[due], types, usual, feeRows, accounts, settings] = await Promise.all([
     db.select().from(duesTerms).where(eq(duesTerms.termId, termId)),
@@ -909,7 +939,26 @@ export async function loadDuesAndFees(db: Database, termId: string) {
     fee.amounts.push(f.cents);
     byFee.set(f.id, fee);
   }
+  const charges = [...accounts.values()].flatMap((a) =>
+    a.charges.filter((c) => c.termId === termId),
+  );
+  const dues = charges.filter((c) => c.kind === "dues");
+  const billed = (list: Charge[]) =>
+    list.reduce((s, c) => s + c.amountCents, 0);
+  const totals: DuesTotals = {
+    duesCents: billed(dues),
+    feesCents: billed(charges) - billed(dues),
+    paidInFull:
+      due && amounts
+        ? {
+            members: dues.filter((c) => leftOn(c) === 0).length,
+            of: dues.length,
+          }
+        : null,
+    due: dueDates(charges),
+  };
   return {
+    totals,
     dueOn: due?.dueOn ?? null,
     types: types.map((t) => ({
       ...t,

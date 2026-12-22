@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import type { MoneyTerm, OwesRow } from "@/server/dues";
 import type { OwesTotals } from "@/server/who-owes";
 import { copyEmails, downloadWhoOwes } from "./actions";
-import { OwesTotalsColumn, useTotals } from "./totals";
+import { OwesTotalsBoxes, TotalsLayout, useTotals } from "./totals";
 
 // Who owes what: every member charged this term or still owing, with what
 // they owe, the figures right after the name, searchable and filtered by
@@ -157,6 +157,7 @@ export function WhoOwes({
     shown.reduce((s, r) => s + pick(r), 0);
   const owed = total((r) => r.owedCents);
   const filters = Number(Boolean(status)) + Number(overdue);
+  const download = () => downloadWhoOwes(termId, listed);
   const copyButton = canCopyEmails && shown.length > 0 && (
     <CopyContactButtons
       fields={["email"]}
@@ -178,7 +179,7 @@ export function WhoOwes({
         className={cn(
           "px-4 font-semibold whitespace-nowrap",
           c.money && "text-right",
-          c.key === "name" && "sticky left-0 z-10 bg-canvas-subtle lg:static",
+          c.key === "name" && "sticky left-0 z-10 bg-canvas-subtle",
         )}
       >
         <button
@@ -211,26 +212,24 @@ export function WhoOwes({
   };
 
   return (
-    <div
-      className={cn(
-        "grid grid-cols-1 items-start gap-4",
-        !hidden && "lg:grid-cols-[minmax(0,1fr)_296px] lg:gap-x-6",
-      )}
+    <TotalsLayout
+      boxes={
+        <OwesTotalsBoxes
+          term={termName}
+          totals={totals}
+          download={
+            canDownload && (
+              <DownloadCsvButton
+                label="Download CSV"
+                download={download}
+                className="w-full"
+              />
+            )
+          }
+        />
+      }
     >
-      <OwesTotalsColumn
-        term={termName}
-        totals={totals}
-        download={
-          canDownload && (
-            <DownloadCsvButton
-              label="Download CSV"
-              download={() => downloadWhoOwes(termId, listed)}
-              className="w-full"
-            />
-          )
-        }
-      />
-      <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+      <div className="flex min-w-0 flex-col gap-4">
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1 md:max-w-[320px]">
             <Search
@@ -301,6 +300,12 @@ export function WhoOwes({
               {owesHeading(show, shown, onlyTerm ? termName : undefined)}
             </h2>
             <span className="ml-auto flex items-center gap-2">
+              {/* Its box is hidden; on phones it never is. */}
+              {hidden && canDownload && (
+                <span className="max-md:hidden">
+                  <DownloadCsvButton download={download} />
+                </span>
+              )}
               <span className="max-md:hidden">{copyButton}</span>
               <span className={cn("text-fg-muted", TYPE.small)} id="owes-show">
                 Show
@@ -334,6 +339,7 @@ export function WhoOwes({
                 </>
               ) : show === "owe" ? (
                 onlyTerm ? (
+                  // Placeholder copy, not yet worded by the designer.
                   `Nobody still owes anything from ${termName}.`
                 ) : (
                   "Nobody owes anything."
@@ -358,9 +364,9 @@ export function WhoOwes({
                     return (
                       <tr
                         key={r.memberId}
-                        className="relative h-11 border-t border-border-muted tabular-nums hover:bg-control-hover"
+                        className="group relative h-11 border-t border-border-muted tabular-nums hover:bg-control-hover"
                       >
-                        <td className="sticky left-0 z-10 bg-canvas px-4 py-2 lg:static lg:bg-transparent">
+                        <td className="sticky left-0 z-10 bg-canvas px-4 py-2 group-hover:bg-control-hover">
                           <Link
                             href={`/money/members/${r.memberId}`}
                             prefetch={false}
@@ -410,7 +416,7 @@ export function WhoOwes({
                   })}
                   {show !== "paid" && (
                     <tr className="h-11 border-t border-border-default bg-canvas-subtle font-semibold tabular-nums">
-                      <td className="sticky left-0 z-10 bg-canvas-subtle px-4 py-2 lg:static">
+                      <td className="sticky left-0 z-10 bg-canvas-subtle px-4 py-2">
                         Total
                       </td>
                       <td className="px-4 py-2 text-right">
@@ -437,7 +443,7 @@ export function WhoOwes({
           )}
         </section>
       </div>
-    </div>
+    </TotalsLayout>
   );
 }
 

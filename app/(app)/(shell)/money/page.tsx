@@ -22,10 +22,11 @@ import { budgetChoices } from "./budgets/choices";
 import { BudgetList } from "./budgets/list";
 import { DuesAndFees } from "./dues-and-fees";
 import { HeaderAction } from "./header-action";
+import { TotalsShapes } from "./loading-shape";
 import { Ledger } from "./ledger";
 import { PeriodTitle } from "./period";
 import { MoneyTabs, type MoneyTab } from "./tabs";
-import { TotalsProvider, TotalsToggle } from "./totals";
+import { TotalsLayout, TotalsProvider, TotalsToggle } from "./totals";
 import { WhoOwes } from "./who-owes";
 import { NeedsJavaScript } from "./needs-javascript";
 
@@ -245,7 +246,7 @@ export default async function MoneyPage({ searchParams }: Props) {
       phoneActionsRow
       actions={
         <>
-          {whoOwes && <TotalsToggle />}
+          <TotalsToggle />
           <HeaderAction
             kind={whoOwes ? "payment" : "fee"}
             members={members}
@@ -274,19 +275,24 @@ export default async function MoneyPage({ searchParams }: Props) {
       )}
     </Page>
   );
-  if (!whoOwes) return page;
-  const choice = await getPreference(db, access, "who-owes-totals");
-  return <TotalsProvider hidden={choice === "hidden"}>{page}</TotalsProvider>;
+  const choice = await getPreference(db, access, `${tab}-totals`);
+  return (
+    <TotalsProvider key={tab} tab={tab} hidden={choice === "hidden"}>
+      {page}
+    </TotalsProvider>
+  );
 }
 
 function TabSkeleton() {
   return (
-    <div
-      aria-busy
-      className="overflow-hidden rounded-md border border-border-default"
-    >
-      <div className="h-12 border-b border-border-default bg-canvas-subtle" />
-      <SkeletonRows widths={[60, 45, 70, 50, 65]} />
-    </div>
+    <TotalsLayout boxes={<TotalsShapes />}>
+      <div
+        aria-busy
+        className="overflow-hidden rounded-md border border-border-default"
+      >
+        <div className="h-12 border-b border-border-default bg-canvas-subtle" />
+        <SkeletonRows widths={[60, 45, 70, 50, 65]} />
+      </div>
+    </TotalsLayout>
   );
 }

@@ -2,6 +2,7 @@ import { chapterToday } from "./chapter-time.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import type { Database } from "./db/index.ts";
 import {
+  dueDates,
   isEarlierTerm,
   leftOn,
   listMoneyTerms,
@@ -12,9 +13,10 @@ import {
   withStoreOrders,
   type Account,
   type Charge,
+  type DueDate,
   type OwesRow,
 } from "./dues.ts";
-import { chargeLabel, dueDay } from "../lib/due-label.ts";
+import { chargeLabel } from "../lib/due-label.ts";
 import type { Access } from "./permissions/check.ts";
 
 // Who owes what for one term: its rows, and the boxes of totals beside them.
@@ -34,7 +36,7 @@ export type OwesTotals = {
   /** Everything the table counts. */
   inAllCents: number;
   /** When the term's dues and each of its one-off fees are due, soonest first. */
-  due: { name: string; on: string }[];
+  due: DueDate[];
   /** How many have something past due, and how much of it. */
   overdue: { members: number; cents: number };
 };
@@ -54,20 +56,6 @@ export type WhoOwes = {
 
 const sum = (charges: Charge[], of: (c: Charge) => number) =>
   charges.reduce((total, c) => total + of(c), 0);
-
-function dueDates(charges: Charge[]): OwesTotals["due"] {
-  const byCharge = new Map<string, { name: string; on: string }>();
-  for (const c of charges) {
-    if (c.kind === "late-fee") continue;
-    byCharge.set(c.id, {
-      name: c.kind === "dues" ? "Dues" : c.name,
-      on: dueDay(c),
-    });
-  }
-  return [...byCharge.values()].sort(
-    (a, b) => a.on.localeCompare(b.on) || a.name.localeCompare(b.name),
-  );
-}
 
 /** Checks no permission: only someone who manages dues and fees may see it. */
 export async function loadWhoOwes(

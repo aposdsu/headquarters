@@ -102,10 +102,13 @@ export async function copyEmails(termId: string, filters: OwesFilters) {
   });
 }
 
-/** Keeps the member's choice to hide or show the totals beside Who owes what. */
-export async function saveTotals(value: "shown" | "hidden") {
+/** Keeps the member's choice to hide or show the totals beside a tab. */
+export async function saveTotals(
+  tab: "who-owes" | "dues-and-fees",
+  value: "shown" | "hidden",
+) {
   return savePreference(getDb(), await getRequestActor(), {
-    name: "who-owes-totals",
+    name: `${tab}-totals`,
     value,
   });
 }
