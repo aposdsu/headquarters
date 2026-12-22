@@ -12,6 +12,7 @@ import {
   sessions,
 } from "../../server/db/schema.ts";
 import { sessionCookies, signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { ADDING_SCOPE, SCOPES, connect, makeMember } from "./calendar-helpers";
 import {
@@ -180,6 +181,10 @@ test("Confirm a member whose sign-ups go to Google Calendar is warned that subsc
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("calendar-adding"),
+    "Adding events to Google Calendar is switched off in this run",
+  );
   const member = await makeMember();
   await connect(member.userId, member.address, [...SCOPES, ADDING_SCOPE]);
   const calendar = await seedCalendar();
