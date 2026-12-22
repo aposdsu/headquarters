@@ -246,7 +246,7 @@ export function TaskForm({
                 maxLength={5000}
                 rows={4}
                 onChange={(e) => set("instructions", e.target.value)}
-                className={cn(fieldClass(), "h-auto py-2")}
+                className={cn(fieldClass(), "h-auto py-2 md:h-auto lg:h-auto")}
               />
             )}
           </Field>

@@ -429,7 +429,7 @@ function Question({
             maxLength={5000}
             rows={4}
             onChange={(e) => onChange(e.target.value)}
-            className={cn(fieldClass(error), "h-auto py-2")}
+            className={cn(fieldClass(error), "h-auto py-2 md:h-auto lg:h-auto")}
           />
         ) : q.kind === "dropdown" ? (
           <select

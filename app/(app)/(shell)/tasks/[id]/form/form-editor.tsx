@@ -490,7 +490,7 @@ function SectionBox({
               maxLength={500}
               rows={3}
               onChange={(e) => change({ description: e.target.value })}
-              className={cn(fieldClass(), "h-auto py-2")}
+              className={cn(fieldClass(), "h-auto py-2 md:h-auto lg:h-auto")}
             />
           )}
         </Field>

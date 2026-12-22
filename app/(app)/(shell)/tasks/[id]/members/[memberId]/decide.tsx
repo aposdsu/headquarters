@@ -160,7 +160,10 @@ export function Decide({
                   setNote(e.target.value);
                   setError(undefined);
                 }}
-                className={cn(fieldClass(error), "h-auto py-1.5")}
+                className={cn(
+                  fieldClass(error),
+                  "h-auto py-1.5 md:h-auto lg:h-auto",
+                )}
               />
             )}
           </Field>
