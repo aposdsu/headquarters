@@ -25,7 +25,7 @@
 //   overlap          fieldErrors.endsOn  "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it."
 //   used by records  fieldErrors.termId  one message naming each kind with its count
 //   current term     fieldErrors.termId  "The current term can't be deleted."
-//   current unmarked fieldErrors.isCurrent
+//   current switched off  fieldErrors.isCurrent
 //   leaves today     fieldErrors.confirmed
 // Terms are read straight from the terms table; dates are "YYYY-MM-DD".
 //
@@ -664,20 +664,17 @@ describe("deleting a term that only money records belong to", () => {
     what: string;
     add: (w: World) => Promise<unknown>;
     usage?: { label: string; count?: number };
-    text?: string;
   }[] = [
     {
       what: "dues amounts",
       add: (w) =>
         w.insert(w.s.duesTerms, { termId: w.fall.id, dueOn: "2026-10-01" }),
       usage: { label: "dues amounts" },
-      text: "dues amounts",
     },
     {
       what: "one fee",
       add: (w) => fee(w, w.fall.id),
       usage: { label: "fee", count: 1 },
-      text: "1 fee",
     },
     {
       what: "two fees",
@@ -686,13 +683,11 @@ describe("deleting a term that only money records belong to", () => {
         await fee(w, w.fall.id);
       },
       usage: { label: "fees", count: 2 },
-      text: "2 fees",
     },
     {
       what: "a budget",
       add: (w) => budget(w, w.fall.id),
       usage: { label: "budget", count: 1 },
-      text: "1 budget",
     },
     {
       what: "a member's changed dues",
@@ -751,7 +746,7 @@ describe("deleting a term that only money records belong to", () => {
 
   it.each(records)(
     "Confirm deleting a term with only $what is refused naming it, and the term stays",
-    async ({ add, usage, text }) => {
+    async ({ add, usage }) => {
       const w = await adminWorld();
       await add(w);
 
@@ -762,8 +757,11 @@ describe("deleting a term that only money records belong to", () => {
       const r = await w.deleteTerm(w.db, w.actor, { termId: w.fall.id });
       expect(r.ok).toBe(false);
       expect(r.error).toBe("invalid-input");
-      const message = JSON.stringify(r.fieldErrors.termId);
-      expect(message).toContain(text ?? found[0].label);
+      // Named as the list names it, with its count when it has one.
+      const { label, count } = found[0];
+      expect(JSON.stringify(r.fieldErrors.termId)).toContain(
+        count === undefined ? label : `${count} ${label}`,
+      );
       expect(await w.byName("Fall 2026")).toBeDefined();
       expect(await w.auditRows()).toEqual([]);
     },

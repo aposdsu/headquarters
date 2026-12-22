@@ -30,7 +30,6 @@ const TAKEN = [
 type Chapter = {
   email: string;
   name: string;
-  memberId: string;
   groupId: string;
   positionId: string;
   position: string;
@@ -81,7 +80,6 @@ test.beforeEach(async ({}, testInfo) => {
   chapter = {
     email: member.email,
     name: `Pat ${member.lastName}`,
-    memberId: member.id,
     groupId,
     positionId,
     position,

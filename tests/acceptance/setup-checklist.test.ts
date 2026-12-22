@@ -13,10 +13,6 @@
 //       finished: null | { at: Date, by: string | null },
 //       startsLater: null | { name, startsOn },
 //     }
-//     While the term marked current is still ahead and no term includes today,
-//     officers' permissions haven't started: `startsLater` is that term, and
-//     the terms step, still done, has a `note` saying so. Otherwise
-//     `startsLater` is null and there's no `note`.
 //     Step keys in order: "chapter", "terms", "account-types", "groups",
 //     "leaders", "roles", "invitations"; the last two are optional. `summary`
 //     is what was set up, read here only for done steps. `by` is the name of
@@ -29,6 +25,10 @@
 //     done), a live group is the executive board and a live position is chosen
 //     as Treasurer; roles, someone added or changed a role or grant (the audit
 //     log); invitations, there is one.
+//     While the term marked current is still ahead and no term includes today,
+//     officers' permissions haven't started: `startsLater` is that term, and
+//     the terms step, still done, has a `note` saying so. Otherwise
+//     `startsLater` is null and there's no `note`.
 //
 //   server/actions/setup.ts, called as action(db, { memberId }, input), both
 //   needing "change-permissions" and behind the "chapter-setup" switch (off:
@@ -507,10 +507,9 @@ describe("the steps", () => {
     expect((await w.step("groups")).done).toBe(false);
     await w.db.update(w.s.accountTypes).set({ deletedAt: NOW });
     expect((await w.step("account-types")).done).toBe(false);
-    // A term that isn't marked current doesn't tick the step off.
-    await w.db
-      .update(w.s.terms)
-      .set({ startsOn: "2026-01-19", endsOn: "2026-05-14", isCurrent: false });
+    // A term that isn't marked current doesn't tick the step off, though
+    // today is in it.
+    await w.db.update(w.s.terms).set({ isCurrent: false });
     expect((await w.step("terms")).done).toBe(false);
   });
 });
@@ -627,11 +626,7 @@ describe("finishing", () => {
           .delete(w.s.chapterSettings)
           .where(eq(w.s.chapterSettings.name, "name"));
       } else if (key === "terms") {
-        await w.db.update(w.s.terms).set({
-          startsOn: "2026-01-19",
-          endsOn: "2026-05-14",
-          isCurrent: false,
-        });
+        await w.db.update(w.s.terms).set({ isCurrent: false });
       } else if (key === "account-types") {
         await w.db.update(w.s.accountTypes).set({ deletedAt: NOW });
       } else if (key === "groups") {
