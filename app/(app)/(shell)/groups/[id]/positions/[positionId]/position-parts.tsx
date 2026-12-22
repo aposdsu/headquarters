@@ -5,6 +5,7 @@ import { Mail, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { refusalText, useAddressCheck } from "@/components/address-check";
 import {
   MemberSearch,
   PickerFooter,
@@ -62,6 +63,8 @@ export function Holders({
   const held = new Set(holders.map((h) => h.id));
   const addable = members.filter((m) => !held.has(m.id));
 
+  const { withCheck, question } = useAddressCheck();
+
   async function remove(h: Holder) {
     setSaving(true);
     // Placeholder copy, not yet worded by the designer.
@@ -74,7 +77,7 @@ export function Holders({
         // Placeholder copy, not yet worded by the designer.
         toast.success("Removed.");
         setRemoving(null);
-      } else toast.error(failed);
+      } else toast.error(refusalText(result) ?? failed);
     } catch {
       toast.error(failed);
     } finally {
@@ -87,9 +90,15 @@ export function Holders({
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't add them. Try again.";
     try {
-      const result = await within15s(
-        addPositionHolders({ positionId, termId: term.id, memberIds: chosen }),
+      const result = await withCheck((checked) =>
+        within15s(
+          addPositionHolders(
+            { positionId, termId: term.id, memberIds: chosen },
+            checked,
+          ),
+        ),
       );
+      if (!result) return;
       if (result.ok) {
         const added = chosen.flatMap(
           (id) => members.find((m) => m.id === id)?.name ?? [],
@@ -102,7 +111,7 @@ export function Holders({
         );
         setAdding(false);
         setChosen([]);
-      } else toast.error(failed);
+      } else toast.error(refusalText(result) ?? failed);
     } catch {
       toast.error(failed);
     } finally {
@@ -112,6 +121,7 @@ export function Holders({
 
   return (
     <>
+      {question}
       <Box title={`${term.name} holders`} count={holders.length} aside={aside}>
         {note && (
           <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>{note}</li>

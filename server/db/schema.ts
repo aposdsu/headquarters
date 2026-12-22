@@ -55,6 +55,13 @@ export const members = pgTable(
     // Set when Gmail reported the email undelivered: HQ sends nothing to it
     // until an officer saves a corrected address.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
+    // Who last corrected the email of someone with no account yet, when it was
+    // someone who can't change permissions: whoever gives this member that
+    // permission is asked to check the address.
+    emailCorrectedByMemberId: uuid("email_corrected_by_member_id").references(
+      (): AnyPgColumn => members.id,
+      { onDelete: "set null" },
+    ),
     phone: text("phone"),
     // The birthday without its year, which profiles never show.
     birthdayMonth: smallint("birthday_month"),

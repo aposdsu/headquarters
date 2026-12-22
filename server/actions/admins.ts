@@ -97,6 +97,7 @@ export const removeAdmin = defineAction({
 export const addAdminAsSystemAdmin = defineSystemAction({
   name: "admins.add",
   input,
+  permissionGiversCheck: true,
   run: ({ tx, input }) => give(tx, input.memberId, null),
   audit: audit(GAVE),
 });

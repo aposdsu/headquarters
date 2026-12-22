@@ -38,6 +38,7 @@ import {
   firstEmailRefused,
   givesPermissions,
 } from "../members/sign-in-guard.ts";
+import { correctedBy } from "../members/address-check.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
@@ -398,9 +399,15 @@ export const changeMemberEmail = defineAction({
     if (taken) {
       throw new InvalidInput("email", "Another member already has this email.");
     }
+    const changed =
+      target.recordEmail?.toLowerCase() !== input.email.toLowerCase();
     const [member] = await tx
       .update(members)
-      .set({ email: input.email, emailBouncedAt: null })
+      .set({
+        email: input.email,
+        emailBouncedAt: null,
+        ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
+      })
       .where(eq(members.id, input.memberId))
       .returning(memberNameColumns);
     if (!member) throw new NotFound("That member");

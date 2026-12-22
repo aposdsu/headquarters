@@ -10,8 +10,13 @@ import {
 } from "../permissions/last-admin.ts";
 import { can, loadAccess, type Access } from "../permissions/check.ts";
 import {
+  addressesToCheck,
+  type AddressToCheck,
+} from "../members/address-check.ts";
+import {
   GIVERS_ONLY,
   givingsDiffer,
+  newlyGiving,
   permissionGivings,
 } from "../permissions/givers.ts";
 import type { Permission } from "../permissions/list.ts";
@@ -35,6 +40,8 @@ export type ActionResult<T> =
       ok: false;
       error: "invalid-input";
       fieldErrors: Record<string, string[]>;
+      /** Nothing was saved: ask whether these addresses are right first. */
+      check?: AddressToCheck[];
     }
   | { ok: false; error: "forbidden" }
   | { ok: false; error: "not-found" }
@@ -78,6 +85,16 @@ export class InvalidInput extends Error {
     this.name = "InvalidInput";
     this.field = field;
     this.fieldErrors = fieldErrors ?? { [field]: [message] };
+  }
+}
+
+/** Undoes work that needs a question answered first (`askFirst`). */
+class CheckAddresses extends InvalidInput {
+  readonly people: AddressToCheck[];
+  constructor(people: AddressToCheck[]) {
+    // Placeholder copy, not yet worded by the designer.
+    super("", "Check their email address first.");
+    this.people = people;
   }
 }
 
@@ -158,7 +175,17 @@ export type Action<T> = (
   db: Database,
   actor: Actor | null,
   input: unknown,
+  options?: ActionOptions,
 ) => Promise<ActionResult<T>>;
+
+export type ActionOptions = {
+  /**
+   * Save nothing, and answer with `check`, when this would let someone change
+   * permissions whose address is worth checking first. A screen that can ask
+   * sets it, and leaves it out once the answer is yes.
+   */
+  askFirst?: boolean;
+};
 
 type Refusal = Exclude<ActionResult<never>, { ok: true }>;
 type Checked<S extends z.ZodType> =
@@ -228,7 +255,7 @@ async function check<S extends z.ZodType>(
 export function defineAction<S extends z.ZodType, T>(
   spec: ActionSpec<S, T>,
 ): Action<T> {
-  return async (db, actor, raw) => {
+  return async (db, actor, raw, options) => {
     const checked = await check(spec, db, actor, raw);
     if (!checked.ok) return checked;
     const { actor: caller, input, access } = checked;
@@ -239,14 +266,15 @@ export function defineAction<S extends z.ZodType, T>(
       input,
       (tx) => spec.run({ tx, actor: caller, input }),
       spec.permissionGiversCheck &&
-        ((tx, work) => keepingWhoGivesPermissions(tx, caller, access, work)),
+        ((tx, work) =>
+          keepingWhoGivesPermissions(tx, caller, access, work, options)),
     );
   };
 }
 
 export type SystemActionSpec<S extends z.ZodType, T> = Pick<
   ActionSpec<S, T>,
-  "name" | "input" | "audit" | "lastAdminCheck"
+  "name" | "input" | "audit" | "lastAdminCheck" | "permissionGiversCheck"
 > & {
   run: (ctx: { tx: Database; input: z.output<S> }) => Promise<T>;
 };
@@ -259,13 +287,22 @@ export type SystemActionSpec<S extends z.ZodType, T> = Pick<
  */
 export function defineSystemAction<S extends z.ZodType, T>(
   spec: SystemActionSpec<S, T>,
-): (db: Database, input: unknown) => Promise<ActionResult<T>> {
-  return async (db, raw) => {
+): (
+  db: Database,
+  input: unknown,
+  options?: ActionOptions,
+) => Promise<ActionResult<T>> {
+  return async (db, raw, options) => {
     const parsed = parse(spec.input, raw);
     if (!parsed.ok) return parsed;
     const { input } = parsed;
-    return perform(db, spec, "system-admin", input, (tx) =>
-      spec.run({ tx, input }),
+    return perform(
+      db,
+      spec,
+      "system-admin",
+      input,
+      (tx) => spec.run({ tx, input }),
+      spec.permissionGiversCheck && options?.askFirst ? askingFirst : undefined,
     );
   };
 }
@@ -307,6 +344,7 @@ async function perform<S extends z.ZodType, T>(
         ok: false,
         error: "invalid-input",
         fieldErrors: error.fieldErrors,
+        ...(error instanceof CheckAddresses && { check: error.people }),
       };
     }
     throw error;
@@ -351,15 +389,36 @@ async function keepingWhoGivesPermissions<T>(
   actor: Actor,
   access: Access | null,
   work: () => Promise<T>,
+  options: ActionOptions = {},
 ): Promise<T> {
   await lockLastAdminCheck(tx);
   const theirs = access ?? (await loadAccess(tx, actor.memberId));
-  if (can(theirs, "change-permissions")) return work();
+  if (can(theirs, "change-permissions")) {
+    return options.askFirst ? askingFirst(tx, work) : work();
+  }
   const before = await permissionGivings(tx);
   const result = await work();
   if (givingsDiffer(before, await permissionGivings(tx))) {
     throw new InvalidInput("", GIVERS_ONLY);
   }
+  return result;
+}
+
+/**
+ * Undoes work that lets someone change permissions whose address is worth
+ * checking, so the screen can ask.
+ */
+async function askingFirst<T>(
+  tx: Database,
+  work: () => Promise<T>,
+): Promise<T> {
+  const before = await permissionGivings(tx);
+  const result = await work();
+  const people = await addressesToCheck(
+    tx,
+    newlyGiving(before, await permissionGivings(tx)),
+  );
+  if (people.length > 0) throw new CheckAddresses(people);
   return result;
 }
 

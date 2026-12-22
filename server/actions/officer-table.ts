@@ -14,6 +14,7 @@ import {
 } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { deliverSoon } from "../jobs/outbox.ts";
+import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -24,6 +25,7 @@ import {
   InvalidInput,
   lockLastAdminCheck,
   NotFound,
+  type ActionOptions,
   type ActionResult,
   type Actor,
 } from "./define.ts";
@@ -207,7 +209,13 @@ const rowSchema = z.object({
 const rowsSchema = z.array(rowSchema).max(2000);
 
 export type RowChange = z.input<typeof rowSchema>;
-export type RowFailure = { memberId: string; field: string; message: string };
+export type RowFailure = {
+  memberId: string;
+  field: string;
+  message: string;
+  /** Not saved until these addresses are checked: ask, then save it again. */
+  check?: AddressToCheck[];
+};
 export type SaveRowsResult = {
   saved: string[];
   failed: RowFailure[];
@@ -226,9 +234,9 @@ const GONE = "This can't be changed any more. Reload the page.";
 
 class Refused extends Error {
   readonly failure: Omit<RowFailure, "memberId">;
-  constructor(field: string, message: string) {
+  constructor(field: string, message: string, check?: AddressToCheck[]) {
     super(message);
-    this.failure = { field, message };
+    this.failure = { field, message, ...(check && { check }) };
   }
 }
 
@@ -239,6 +247,7 @@ async function saveRow(
   row: z.output<typeof rowSchema>,
   /** Without "Manage the roster" only a status can be changed. */
   manages: boolean,
+  options?: ActionOptions,
 ) {
   const { memberId } = row;
   if (!manages) {
@@ -254,7 +263,11 @@ async function saveRow(
     if (result.ok) return result.data;
     if (result.error === "invalid-input") {
       const [key, messages] = Object.entries(result.fieldErrors)[0]!;
-      throw new Refused(field === "answers" ? key : field, messages[0]!);
+      throw new Refused(
+        field === "answers" ? key : field,
+        messages[0]!,
+        result.check,
+      );
     }
     throw new Refused(field, result.error === "forbidden" ? FORBIDDEN : GONE);
   }
@@ -270,19 +283,23 @@ async function saveRow(
   if (row.status !== undefined) {
     check(
       "status",
-      await setMemberStatus(tx, actor, {
-        memberId,
-        accountTypeId: row.status,
-      }),
+      await setMemberStatus(
+        tx,
+        actor,
+        { memberId, accountTypeId: row.status },
+        options,
+      ),
     );
   }
   if (row.positionIds !== undefined) {
     check(
       "position",
-      await setMemberPositions(tx, actor, {
-        memberId,
-        positionIds: row.positionIds,
-      }),
+      await setMemberPositions(
+        tx,
+        actor,
+        { memberId, positionIds: row.positionIds },
+        options,
+      ),
     );
   }
   if (row.answers && Object.keys(row.answers).length) {
@@ -302,6 +319,7 @@ export async function saveMemberRows(
   db: Database,
   actor: Actor | null,
   input: unknown,
+  options?: ActionOptions,
 ): Promise<SaveRowsResult | null> {
   const rows = rowsSchema.safeParse(input);
   if (!actor || !rows.success) return null;
@@ -330,7 +348,7 @@ export async function saveMemberRows(
     for (const row of rows.data) {
       try {
         const sent = await tx.transaction((one) =>
-          saveRow(one, actor, row, manages),
+          saveRow(one, actor, row, manages, options),
         );
         result.saved.push(row.memberId);
         if (sent.invited) result.invited.push(sent.invited);

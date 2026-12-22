@@ -22,6 +22,7 @@ import {
 } from "@/server/actions/member-update.ts";
 import {
   addMember,
+  changeMemberEmail,
   deleteAccount,
   removeMember,
   restoreMember,
@@ -31,6 +32,7 @@ import {
   setMemberPositions,
   setMemberStatus,
 } from "@/server/actions/officer-table.ts";
+import { grantRole } from "@/server/actions/roles.ts";
 import { changeTermDates } from "@/server/actions/terms.ts";
 import {
   completeTransition,
@@ -503,4 +505,75 @@ it("doesn't stop the system admin", async () => {
   expect(await removeAdminAsSystemAdmin(t.db, input)).toMatchObject({
     ok: true,
   });
+});
+
+it("asks for an address to be checked before someone with no account can change permissions", async () => {
+  const askFirst = { askFirst: true };
+  const correct = (by: Actor, email: string) =>
+    changeMemberEmail(t.db, by, { memberId: w.pat, email });
+  const next = { positionId: w.head, termId: w.fall, memberIds: [w.pat] };
+  const check = [
+    {
+      memberId: w.pat,
+      name: "Pat Lee",
+      email: "pat@example.test",
+      correctedBy: "Olive Lee",
+    },
+  ];
+  expect(await correct(w.officer, "pat@example.test")).toMatchObject({
+    ok: true,
+  });
+
+  const before = await decides();
+  const asked = [
+    await addHolders(t.db, w.admin, next, askFirst),
+    await grantRole(
+      t.db,
+      w.admin,
+      { roleId: w.giving, termId: w.fall, memberId: w.pat },
+      askFirst,
+    ),
+    await addAdminAsSystemAdmin(t.db, { memberId: w.pat }, askFirst),
+  ];
+  for (const result of asked)
+    expect(result).toMatchObject({ ok: false, check });
+  expect(await decides()).toEqual(before);
+  expect(
+    await saveMemberRows(
+      t.db,
+      w.admin,
+      [
+        { memberId: w.pat, status: w.steward },
+        { memberId: w.holder, status: w.plain },
+      ],
+      askFirst,
+    ),
+  ).toMatchObject({
+    saved: [w.holder],
+    failed: [{ memberId: w.pat, field: "status", check }],
+  });
+
+  // A position that doesn't let them: nothing to ask.
+  expect(
+    await addHolders(t.db, w.admin, { ...next, positionId: w.chair }, askFirst),
+  ).toMatchObject({ ok: true });
+  // Once it's checked, it's saved.
+  expect(await addHolders(t.db, w.admin, next)).toMatchObject({ ok: true });
+});
+
+it("doesn't ask about an address someone who can change permissions corrected", async () => {
+  for (const by of [w.officer, w.admin]) {
+    const email = `pat.${by.memberId}@example.test`;
+    expect(
+      await changeMemberEmail(t.db, by, { memberId: w.pat, email }),
+    ).toMatchObject({ ok: true });
+  }
+  expect(
+    await addHolders(
+      t.db,
+      w.admin,
+      { positionId: w.head, termId: w.fall, memberIds: [w.pat] },
+      { askFirst: true },
+    ),
+  ).toMatchObject({ ok: true });
 });

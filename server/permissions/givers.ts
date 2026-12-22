@@ -69,8 +69,8 @@ const today = async (db: Database) =>
   chapterToday((await getChapterSettings(db)).timeZone);
 
 /**
- * Everything that lets someone change permissions, one line each, such as a
- * position held in a term. Someone removed from the chapter keeps theirs, on
+ * Everything that lets someone change permissions, one line each: their id,
+ * then through what, such as a position held in a term. Someone removed from the chapter keeps theirs, on
  * lines of their own, since restoring them brings it back.
  */
 export async function permissionGivings(db: Database): Promise<Set<string>> {
@@ -108,6 +108,15 @@ export async function givingStatuses(db: Database): Promise<Set<string>> {
   )) as { rows: { id: string }[] };
   return new Set(rows.map((r) => r.id));
 }
+
+/** The people `after` has a line for that `before` doesn't. */
+export const newlyGiving = (before: Set<string>, after: Set<string>) => [
+  ...new Set(
+    [...after]
+      .filter((line) => !before.has(line))
+      .map((line) => line.split(" ")[0]!),
+  ),
+];
 
 /** Whether two readings of `permissionGivings` differ. */
 export const givingsDiffer = (a: Set<string>, b: Set<string>) =>
