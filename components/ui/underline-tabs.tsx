@@ -24,10 +24,12 @@ export type Tab<V extends string> = {
   count?: number;
 };
 
+// The ring is on the inner shape, clear of the current tab's line and of the
+// row's edge, which cuts off anything outside it on phones.
 const tabClass =
-  "relative flex h-12 shrink-0 items-center gap-2 px-2 whitespace-nowrap max-md:min-w-11 max-md:justify-center";
+  "group relative flex h-12 outline-none! shrink-0 items-center gap-2 px-2 whitespace-nowrap max-md:min-w-11 max-md:justify-center";
 const inner =
-  "flex h-8 items-center gap-2 rounded-md px-2 -mx-2 hover:bg-control-hover";
+  "flex h-8 items-center gap-2 rounded-md px-2 -mx-2 hover:bg-control-hover -outline-offset-2 outline-(--focus-ring) group-focus-visible:outline-2";
 
 export function UnderlineTabs<V extends string>({
   label,

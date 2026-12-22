@@ -179,7 +179,7 @@ function NavLink({
     "aria-label": iconsOnly ? item.label : undefined,
     title: iconsOnly ? item.label : undefined,
     className: cn(
-      "flex items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover",
+      "flex items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover focus-visible:-outline-offset-2",
       HEIGHT[size],
       iconsOnly && "w-10 justify-center px-0",
       current && "bg-control-hover font-semibold",

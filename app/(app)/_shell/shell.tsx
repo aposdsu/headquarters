@@ -219,7 +219,7 @@ function MenuPageLink({
 }
 
 const iconButton =
-  "flex items-center justify-center rounded-md text-fg-muted hover:bg-control-hover";
+  "flex items-center justify-center rounded-md text-fg-muted hover:bg-control-hover focus-visible:-outline-offset-2";
 
 /** An invisible icon button with a tooltip naming it (the sidebar's top row). */
 function IconButton({
@@ -419,7 +419,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
           href={help.href}
           aria-current={help.current ? "page" : undefined}
           className={cn(
-            "flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-control-hover",
+            "flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-control-hover focus-visible:-outline-offset-2",
             help.current && "bg-control-hover font-semibold",
           )}
         >
@@ -441,7 +441,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
           <button
             type="button"
             onClick={reportBug}
-            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover"
+            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover focus-visible:-outline-offset-2"
           >
             <Bug aria-hidden className="size-4 text-fg-muted" />
             Report a bug
@@ -690,7 +690,7 @@ function AccountGroup({
   const reportBug = useReportBug();
   const help = useHelp();
   const item = cn(
-    "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
+    "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover focus-visible:-outline-offset-2",
     itemClass,
   );
   const icon = "size-4 shrink-0 text-fg-muted";
