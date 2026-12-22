@@ -23,12 +23,7 @@ export const COVER = { width: 1600, height: 900 } as const;
 export const READERS = ["members", "public"] as const;
 export type Readers = (typeof READERS)[number];
 
-const POST_STATES = [
-  "draft",
-  "submitted",
-  "scheduled",
-  "published",
-] as const;
+const POST_STATES = ["draft", "submitted", "scheduled", "published"] as const;
 export type PostState = (typeof POST_STATES)[number];
 
 export const SORTS = ["newest", "oldest", "most-read"] as const;
@@ -88,7 +83,9 @@ export function excerptOf(post: { excerpt: string; body: string }): string {
   if (own) return own;
   const words = wordsOf(plainText(post.body));
   const first = words.slice(0, EXCERPT_WORDS).join(" ");
-  return words.length > EXCERPT_WORDS ? `${first.replace(/[.,;:]+$/, "")}…` : first;
+  return words.length > EXCERPT_WORDS
+    ? `${first.replace(/[.,;:]+$/, "")}…`
+    : first;
 }
 
 /** The description for search and sharing: its own, or the excerpt cut to fit. */
