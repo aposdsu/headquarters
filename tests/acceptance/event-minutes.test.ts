@@ -33,6 +33,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 import { startFakeGoogle } from "./fake-drive-uploads.ts";
 import { startLinkPages, type LinkPages } from "./link-test-pages.ts";
@@ -331,6 +332,7 @@ async function world(minutesSwitch: "off" | "some" | "everyone" = "everyone") {
     s,
     term,
     setter,
+    brothers: brothers as { id: string },
     insert,
     setSwitch,
     member,
@@ -1115,5 +1117,197 @@ describe("The minutes feature switch", () => {
 
     data(await w.unlink(w.chair, { eventId }));
     expect(await shown(w.chair)).not.toContain("file-broken");
+  });
+});
+
+// ---- the events switch ------------------------------------------------------
+
+/** Turns the events switch to "some", on for these members only. */
+async function eventsOnFor(
+  w: Awaited<ReturnType<typeof world>>,
+  people: Person[],
+) {
+  for (const p of people) {
+    await w.insert(w.s.featureSwitchAudience, {
+      switchName: "events",
+      memberId: p.id,
+    });
+  }
+  // Also forgets the cached switch list, so the members above count.
+  await w.setSwitch("events", "some");
+}
+
+describe("Minutes and the events switch", () => {
+  for (const restricted of [false, true]) {
+    const which = restricted
+      ? "an event for one account type"
+      : "an event everyone can see";
+    it(`Confirm with events on for some members only, minutes linked or changed on ${which} are counted and told to members with events on and nobody else`, async () => {
+      const w = await world();
+      const eventId = await w.meeting({ restricted });
+      const [seer, blind] = [await w.brother(), await w.brother()];
+      // The manager is no brother, so sees only the event that's for everyone.
+      const audience = restricted
+        ? [w.organiser, w.chair, seer]
+        : [w.organiser, w.chair, w.manager, seer];
+      await eventsOnFor(w, [w.organiser, w.chair, w.manager, seer]);
+      const doc = await driveDoc();
+
+      expect(
+        data(await w.check(w.organiser, { eventId, url: doc.url })).notifies,
+      ).toBe(audience.length);
+      expect(
+        data(await w.link(w.organiser, { eventId, url: doc.url })).notified,
+      ).toBe(audience.length);
+      expect(ids(await w.notices("minutes-posted"))).toEqual(idsOf(audience));
+      expect(await w.view(blind, eventId)).toBeNull();
+
+      await doc.change({ modifiedTime: EDITED_AGAIN });
+      await w.morning();
+      expect(ids(await w.notices("minutes-updated"))).toEqual(idsOf(audience));
+    });
+  }
+
+  it("Confirm members without events see no minutes and get not found from every action, on an event everyone can see, though they could link them otherwise", async () => {
+    const w = await world();
+    const eventId = await w.meeting();
+    const doc = await driveDoc();
+    await w.linked(eventId, doc);
+    await eventsOnFor(w, [w.organiser]);
+    expect(await w.view(w.organiser, eventId)).not.toBeNull();
+    for (const who of [w.plain, w.chair, w.editor, w.manager]) {
+      expect(await w.view(who, eventId)).toBeNull();
+      const input = { eventId, url: doc.url };
+      for (const r of [
+        await w.check(who, input),
+        await w.turnOn(who, {
+          ...input,
+          accessToken: pickerToken("a@example.org"),
+        }),
+        await w.link(who, input),
+        await w.unlink(who, { eventId }),
+      ]) {
+        expect(r).toEqual({ ok: false, error: "not-found" });
+      }
+    }
+    expect(await w.rows()).toHaveLength(1);
+  });
+
+  it("Confirm a Doc that stops opening is told only to someone with events on: whoever linked it, or else those who manage shared files and have events", async () => {
+    const w = await world();
+    const [kept, lost] = [await w.meeting(), await w.meeting()];
+    const linker = await w.grantedOnly("manage-shared-files");
+    const blindManager = await w.grantedOnly("manage-shared-files");
+    const [first, second] = [await driveDoc(), await driveDoc()];
+    await w.linked(kept, first, w.chair);
+    await w.linked(lost, second, linker);
+    await eventsOnFor(w, [w.chair, w.manager]);
+    await first.change({ trashed: true });
+    await second.change({ trashed: true });
+    await w.morning();
+
+    const told = (await w.notices("file-stopped-opening"))
+      .map((n) => [n.href, n.memberId])
+      .sort();
+    expect(told).toEqual(
+      [
+        [`/events/${kept}`, w.chair.id],
+        [`/events/${lost}`, w.manager.id],
+      ].sort(),
+    );
+    expect(told.flat()).not.toContain(blindManager.id);
+  });
+
+  it("Confirm while events are off and minutes on, nothing is seen, every action answers not found even for an admin, the daily check leaves minutes alone and their settings rows don't show", async () => {
+    const w = await world();
+    const eventId = await w.meeting();
+    const doc = await driveDoc();
+    await w.linked(eventId, doc, w.chair);
+    const admin = await w.member();
+    await w.insert(w.s.admins, { memberId: admin.id });
+    await w.setSwitch("events", "off");
+
+    expect(await w.view(admin, eventId)).toBeNull();
+    const input = { eventId, url: doc.url };
+    for (const r of [
+      await w.check(admin, input),
+      await w.turnOn(admin, {
+        ...input,
+        accessToken: pickerToken("a@example.org"),
+      }),
+      await w.link(admin, input),
+      await w.unlink(admin, { eventId }),
+    ]) {
+      expect(r).toEqual({ ok: false, error: "not-found" });
+    }
+
+    await doc.change({ modifiedTime: EDITED_AGAIN });
+    await w.morning();
+    await doc.change({ trashed: true });
+    await w.morning();
+    const [row] = await w.rows();
+    expect(row).toMatchObject({
+      fileModifiedAt: new Date(EDITED),
+      unavailableAt: null,
+      checkedAt: null,
+    });
+    expect(await w.notices()).toEqual([]);
+
+    const { shownKinds } = await load("server/notifications/preferences.ts");
+    const shown = (await shownKinds(w.db, await w.access(w.chair))) as string[];
+    expect(shown).not.toContain("minutes");
+    expect(shown).not.toContain("file-broken");
+  });
+
+  it("Confirm when the event's audience is narrowed while Google is being asked about the Doc, only the new audience is told", async () => {
+    const w = await world();
+    const { events } = w.s;
+    const brother = await w.brother();
+    const [other] = await w.db
+      .select({ whoCanSee: events.whoCanSee })
+      .from(events)
+      .where(eq(events.id, await w.meeting({ restricted: true })));
+    const eventId = await w.meeting();
+    const doc = await driveDoc();
+
+    // PGlite has one connection, so while the action holds a transaction the
+    // change has to be written through it.
+    let tx: any = null;
+    const db = Object.create(w.db);
+    db.transaction = (work: (t: unknown) => unknown) =>
+      w.db.transaction(async (t: unknown) => {
+        tx = t;
+        try {
+          return await work(t);
+        } finally {
+          tx = null;
+        }
+      });
+    let narrowed = false;
+    const real = globalThis.fetch;
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!narrowed && url.includes(`/drive/v3/files/${doc.id}`)) {
+          narrowed = true;
+          await (tx ?? w.db)
+            .update(events)
+            .set({ whoCanSee: other.whoCanSee })
+            .where(eq(events.id, eventId));
+        }
+        return real(input, init);
+      });
+    try {
+      const { linkMinutes } = await load("server/actions/event-minutes.ts");
+      data(await linkMinutes(db, w.organiser, { eventId, url: doc.url }));
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(narrowed).toBe(true);
+    expect(ids(await w.notices("minutes-posted"))).toEqual(
+      idsOf([w.organiser, w.chair, w.editor, w.setter, brother]),
+    );
   });
 });

@@ -148,6 +148,8 @@ test("Confirm the organiser links a Google Doc by pasting its link, with no posi
   ).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(docLink(page, doc.name)).toHaveAttribute("href", doc.url);
+  // Linked minutes come into view, wherever the box sits on the page.
+  await expect(box(page)).toBeInViewport();
   await expect(docLink(page, doc.name)).toHaveAttribute("target", "_blank");
   await expect(box(page).getByText(updatedLine(page))).toBeVisible();
   await expect(
