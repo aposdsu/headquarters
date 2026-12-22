@@ -146,7 +146,7 @@ export const addMember = defineAction({
         z
           .string()
           .trim()
-          .max(254)
+          .max(254, "Enter an email address, like name@example.com.")
           .pipe(z.email("Enter an email address, like name@example.com.")),
       ])
       .nullable()
