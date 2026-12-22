@@ -38,7 +38,12 @@ function useStep(nextPath: string) {
   const show = (found: Errors) => {
     setErrors(found);
     const first = Object.keys(found).find((id) => found[id]);
-    if (first) document.getElementById(first)?.focus();
+    const field = first && document.getElementById(first);
+    if (field) {
+      // Focus alone can leave it behind a phone's fixed button bar.
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    }
     return Boolean(first);
   };
 

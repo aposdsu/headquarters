@@ -133,7 +133,9 @@ export function EditProfileForm({
       ? "preferredFirstName"
       : first?.key === "birthday"
         ? "birthdayMonth"
-        : `field-${first?.id}`;
+        : first?.key === "pronouns" && pronounChoice === OTHER
+          ? "pronouns"
+          : `field-${first?.id}`;
     const field = document.getElementById(id);
     // Focus alone can leave it behind a phone's fixed Save changes bar.
     field?.scrollIntoView({ block: "center" });
