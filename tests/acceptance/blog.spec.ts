@@ -1403,7 +1403,10 @@ test.describe("leaving the editor while its last save is still on the way", () =
     const words = "We washed the vans.";
     const id = await seedPost(writer, before, "draft");
     const others = [1, 2, 3, 4, 5, 6].map((n) => `Reading ${n} ${t}`);
-    for (const title of others) await seedPost(publisher, title, "published");
+    const otherIds: string[] = [];
+    for (const title of others) {
+      otherIds.push(await seedPost(publisher, title, "published"));
+    }
     const editor = new RegExp(`/blog/${id}/edit$`);
     await signIn(context, writer.email);
     await page.goto("/blog?tab=drafts");
@@ -1417,9 +1420,11 @@ test.describe("leaving the editor while its last save is still on the way", () =
       Object.assign(el, { sameEditor: true }),
     );
 
-    for (const title of others) {
+    for (const [i, title] of others.entries()) {
       await throughBlogLink(page);
       await click(titleLink(page, title));
+      // The feed's card has the same heading, so wait for the post's address.
+      await expect(page).toHaveURL(new RegExp(`/blog/${otherIds[i]}$`));
       await expect(page.getByRole("heading", { name: title })).toBeVisible();
     }
     await backUntil(page, editor);
@@ -1565,7 +1570,8 @@ test.describe("leaving the editor while its last save is still on the way", () =
     // Next keeps only a few left pages, so open several more.
     for (const [link, address] of [
       ["Home", /:\d+\/$/],
-      ["Events", /\/events$/],
+      // Events adds the view and date it shows to its address.
+      ["Events", /\/events(\?.*)?$/],
       ["Announcements", /\/announcements$/],
       ["Shared files", /\/files$/],
       ["Leaderboards", /\/leaderboards$/],
@@ -1600,7 +1606,7 @@ test.describe("leaving the editor while its last save is still on the way", () =
     await answerHeld(page, saves, "fail");
     await backUntil(page, NEW_POST);
     await expectWords(page, title, words);
-    await page.reload();
+    await reloadFromTop(page);
     await expectWords(page, title, words);
     await shot(page, testInfo, "new-post-reloaded");
 
@@ -1723,7 +1729,7 @@ test.describe("leaving the editor while its last save is still on the way", () =
       // Saving works again by the time the page is read: a stored picture's
       // address comes from HQ.
       saving = true;
-      await page.reload();
+      await reloadFromTop(page);
       await expect(titleField(page)).toHaveValue(title);
       await expectPictures(page);
       await shot(page, testInfo, `pictures-after-reload-${how}`);
@@ -1760,6 +1766,16 @@ test.describe("leaving the editor while its last save is still on the way", () =
 // Writing one post after another through HQ's own links, with no page loaded in
 // between. A page that was left may stay in the document, hidden, so what's
 // looked for here has to be on screen.
+/**
+ * Reloads with the page scrolled to the top. The browser restores the scroll,
+ * and the accessibility check that runs at once would find controls under the
+ * fixed top bar.
+ */
+async function reloadFromTop(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.reload();
+}
+
 async function throughBlogLink(page: Page) {
   await click(
     page
@@ -1974,6 +1990,7 @@ test("Confirm Back after publishing a new post skips its editor, and the post st
   await click(button(page, "Publish"));
   await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const address = page.url();
 
   await page.goBack();
   await expect(page).toHaveURL(/\/blog$/);
@@ -1992,6 +2009,8 @@ test("Confirm Back after publishing a new post skips its editor, and the post st
   await expect(own).not.toContainText("Draft");
   await click(tab(page, "Feed"));
   await click(titleLink(page, title));
+  // The feed's card has the same heading, so wait for the post's address.
+  await expect(page).toHaveURL(address);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(button(page, "More for this post")).toBeVisible();
   expect(await page.evaluate(() => "stayed" in window)).toBe(true);
