@@ -500,7 +500,11 @@ test("Confirm a page ends 16px from the window's right edge on a phone and a des
             .soft(box.x + box.width, `the banner's right edge ${at}`)
             .toBe(await clientWidth(own));
         }
-        await shot(own, testInfo, `page-end ${path.slice(1)} ${width} ${how}`);
+        await shot(
+          own,
+          testInfo,
+          `page-end ${path.slice(1).replace("/", " ")} ${width} ${how}`,
+        );
       }
     }
     await context.close();
