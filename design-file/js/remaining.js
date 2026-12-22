@@ -224,14 +224,20 @@
       });
     }
     var flash = m === 'loop' ? U.flash('danger', 'Section 3 can’t go back to section 1. Choose a later section or Submit form.')
-      : m === 'answered' ? U.flash('attention', '12 members have sent answers.', 'Changing a question changes it for them too, and removing one removes their answers to it.') : '';
+      : m === 'answered' ? U.flash('attention', '12 members have sent answers.', 'Removing a question, or changing its type, removes their answers to it, files included.') : '';
     var del = qs.some(function (q) { return q.type === 'File upload'; }) ? '<div class="form-section"><h2 class="t-section">When uploaded files are deleted</h2><div class="radios">' + U.radio(true, 'After they’re approved', 'The record of who sent what, and when, stays.') + U.radio(false, 'When the task closes') + '</div></div>' : '';
-    var green = function (size, cls) { return U.btn('Save form', { v: 'primary', size: size, cls: cls, act: 'toast:Saved.' }); };
+    var green = function (size, cls) { return U.btn('Save form', { v: 'primary', size: size, cls: cls, act: m === 'answered' ? 'rs:form-editor:overlay:save' : 'toast:Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'task-form' }); };
     var b = bar2(ctx, green, cancel);
     var body = head(ctx, 'Form for ' + (st.title || 'Spring transcript'), 'Members fill this in from the task. <a href="#" data-act="rs:form-editor:overlay:preview">Preview</a>' + (isD(ctx) ? ' · <a href="#" data-go="task-form">Back to the task</a>' : '')) + (flash ? flash + '<div class="set-gap"></div>' : '') +
       '<div class="stack fe-stack">' + boxes.join('') + '</div><div class="btn-row" style="margin-top:16px">' + U.btn('Add question', { icon: 'plus', size: bsz(ctx), act: 'rsm:form-editor:addq=' + ((+st.addq || 0) + 1) + '|open=n' + (+st.addq || 0) + '|qmenu=' }) + U.btn('Add section', { icon: 'plus', size: bsz(ctx), act: 'rsm:form-editor:mode=sections|qmenu=' }) + '</div>' + del + b.foot;
     var ov = /^preview/.test(st.overlay || '') ? fePreview(ctx, qs, m === 'sections', st.overlay) : '';
+    // Removing a question, or changing its type, deletes answers members already sent, so saving names each one first.
+    if (st.overlay === 'save') {
+      var go = function (sz) { return U.btn('Save and remove answers', { v: 'danger', size: sz, act: 'rst:form-editor:overlay:|Saved.' }); }, no = function (sz) { return U.btn('Cancel', { size: sz, act: 'close-overlay' }); };
+      ov = SCR.modal(ctx, { title: 'Save this form?', stack: true, foot: isD(ctx) ? no('md') + go('md') : go('lg') + no('lg'),
+        body: '<p>Answers members sent to these questions are removed, approved ones included. This can’t be undone.</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: 'Your student ID', meta: 'Removed · 12 answers' }) + U.row({ title: 'Transcript', meta: 'Type changed · 12 answers and 12 files' }) }) + '</div><p class="t-small muted" style="margin-top:8px">Nobody is asked to answer again.</p>' });
+    }
     return { nav: 'tasks', back: 'Task', width: 'form', body: body, actionBar: b.actionBar, overlay: ov, toast: st.toast };
   };
   // Preview (DESIGN.md › Forms for tasks › The preview): the member's form, which takes answers but saves and sends nothing, in a
@@ -268,7 +274,7 @@
     st = st || {};
     var sec = +st.section || 1, titles = { 1: 'Term and ID', 2: 'Transcript', 3: 'Anything else' }, body;
     if (sec === 1) {
-      body = '<div class="field" id="q1"><div class="f-label">Which term is this transcript for?</div>' + (st.errors ? '' : '') + '<div class="radios">' + U.radio(false, 'Fall 2026') + U.radio(false, 'Spring 2027') + '</div>' + (st.errors ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Answer this question.</span></div>' : '') + '</div>' +
+      body = '<div class="field" id="q1"><div class="f-label">Which term is this transcript for?</div>' + '<div class="radios">' + U.radio(false, 'Fall 2026') + U.radio(!!st.kept, 'Spring 2027') + '</div>' + (st.errors ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Answer this question.</span></div>' : '') + '</div>' +
         U.field({ label: 'Your student ID', inp: { value: st.errors ? '' : '825 123 456', state: st.errors ? 'error' : '' }, err: st.errors ? 'Answer this question.' : null });
     } else if (sec === 2) {
       // Phones: Take a photo (opens the camera) and Choose file, sharing the width. Tablet and desktop: the drop area.
@@ -282,15 +288,15 @@
     var back = sec > 1 ? function (size) { return U.btn('Back', { size: size, act: 'rs:form-answer:section:' + (sec - 1) }); } : function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'task-form' }); };
     var b = bar2(ctx, green, back);
     var flash = st.errors ? U.flash('danger', 'Answer 2 questions before sending.', null, { extra: '<ul class="t-small"><li><a href="#">Which term is this transcript for?</a></li><li><a href="#">Your student ID</a></li></ul>' }) + '<div class="set-gap"></div>' : '';
-    var page = U.steps(sec, 3).replace('Step ' + sec + ' of 3', 'Section ' + sec + ' of 3') + '<h1 class="t-page" style="margin-bottom:16px">' + titles[sec] + '</h1>' + flash + body + b.foot;
+    var page = U.steps(sec, 3).replace('Step ' + sec + ' of 3', 'Section ' + sec + ' of 3') + '<h1 class="t-page" style="margin-bottom:' + (st.kept ? 4 : 16) + 'px">' + titles[sec] + '</h1>' + (st.kept ? '<p class="t-small muted" style="margin-bottom:16px">Your answers from Sat, Mar 13 are still here.</p>' : '') + flash + body + b.foot;
     return { nav: 'tasks', back: 'Spring transcript', width: 'form', body: '<div class="form">' + page + '</div>', actionBar: b.actionBar };
   };
 
   // The task page with a form. st.state: todo | sent | sentback | approved | closed
   // Answers: one row each, the question in small muted type, the answer under it.
   function ans(q, a) { return '<div class="row fa-row"><div class="row-meta">' + esc(q) + '</div><div>' + a + '</div></div>'; }
-  function answers(fileDeleted, title, file) {
-    return U.box({ title: title === false ? null : 'Your answers', body: ans('Which term is this transcript for?', 'Spring 2027') + ans('Your student ID', '<span class="tnum">825 123 456</span>') +
+  function answers(fileDeleted, title, file, aside) {
+    return U.box({ title: title === false ? null : title || 'Your answers', aside: aside, body: ans('Which term is this transcript for?', 'Spring 2027') + ans('Your student ID', '<span class="tnum">825 123 456</span>') +
       ans('Transcript', file || (fileDeleted ? '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Deleted Mar 18, after approval</div>' : '<a href="#" data-act="toast:Opens in a new tab.">transcript-spring-2027.pdf</a>')) + ans('Anything the exec board should know?', '<span class="muted">No answer</span>') });
   }
   S.taskForm = function (ctx, st) {
@@ -307,6 +313,9 @@
     else if (s === 'sent') { body = instr + '<div style="margin-top:16px">' + answers() + '</div>'; act = U.btn('Edit answers', { size: 'lg', full: isD(ctx), go: 'form-answer' }); }
     else if (s === 'sentback') body = U.flash('danger', '<b>Sent back by Priya Raman:</b> The transcript is from last term.') + '<div style="margin-top:16px">' + answers() + '</div>';
     else if (s === 'approved') body = answers(true);
+    // The task closed while the member was still typing: nothing was sent, and what they typed is all here to read or copy.
+    else if (st.unsent) body = U.flash('attention', 'This task closed before your answers were sent.', 'Ask an officer if you can still send them.') + '<div style="margin-top:16px">' +
+      answers(false, 'What you typed', '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Not sent</div>', U.btn('Copy', { icon: 'copy', size: 'sm', act: 'toast:Copied.' })) + '</div><p class="t-small muted" style="margin-top:8px">Only you can see this, on this device, until you sign out.</p>';
     else body = answers() + '<p class="t-small muted" style="margin-top:8px">This task closed on Fri, May 14, so the answers can’t change.</p>';
     if (isD(ctx)) {
       var side = green ? U.btn(green, { v: 'primary', size: 'lg', full: true, go: 'form-answer' }) : act;
@@ -333,7 +342,7 @@
     if (ctx.size === 'tablet') return { nav: 'tasks', back: 'Spring transcript', body: '<div class="detail"><div>' + title + ansBox + '</div><div class="side">' + U.btn('Send back…', { v: 'invisible', icon: 'undo-2', size: 'lg', full: true, act: 'rs:submission:overlay:sendback' }) + '</div></div>', actionBar: U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Approved.' }), overlay: overlay, toast: st.toast };
     return { nav: 'tasks', back: 'Spring transcript', body: title + ansBox, actionBar: U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Approved.' }) + U.btn('Send back…', { size: 'bar', act: 'rs:submission:overlay:sendback' }), overlay: overlay, toast: st.toast };
   };
-  // st.waiver: Ryan Cooper's "Sign the risk waiver" submission, opened from that task's Who's done. st.approved: after Approve, no buttons.
+  // st.waiver: Ryan Cooper's "Sign the risk waiver" submission, opened from that task's Who's done. st.approved: after Approve, only Reopen….
   function waiverSubmission(ctx, st) {
     var m = D.member('rc'), ok = !!st.approved;
     var file = ok ? '<span class="muted">risk-waiver-ryan-cooper.pdf</span><div class="t-small muted">Deleted Mar 15, after approval</div>'
@@ -344,12 +353,20 @@
     var toastTxt = 'Approved. ' + U.name(m) + '’s files were deleted.';
     var overlay = st.overlay === 'sendback' ? SCR.modal(ctx, { title: 'Send back to ' + U.name(m) + '?', body: U.field({ label: 'What needs to change?', input: '<div class="ta">The waiver isn’t signed.</div>' }),
       foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Send back', { v: 'primary', act: 'toast:Sent back.' }) : U.btn('Send back', { v: 'primary', size: 'lg', act: 'toast:Sent back.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true }) : '';
-    if (isD(ctx)) {
-      var side = ok ? '' : '<div class="side"><div style="display:flex;flex-direction:column;gap:8px">' + U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'rst:submission:approved:true|' + toastTxt }) + U.btn('Send back…', { size: 'lg', full: true, act: 'rs:submission:overlay:sendback' }) + '</div></div>';
-      return { nav: 'tasks', back: 'Sign the risk waiver', body: ok ? '<div>' + title + ansBox + '</div>' : '<div class="detail"><div>' + title + ansBox + '</div>' + side + '</div>', overlay: overlay, toast: st.toast };
+    // Reopen: approved answers go back to waiting for approval, until the term ends. The member is told.
+    var reopen = function (full) { return U.btn('Reopen…', { icon: 'rotate-ccw', size: 'lg', full: full, act: 'rs:submission:overlay:reopen' }); };
+    if (st.overlay === 'reopen') {
+      var yes = function (sz) { return U.btn('Reopen', { v: 'primary', size: sz, act: 'rsm:submission:overlay=|approved=|toast=Reopened.' }); }, no = function (sz) { return U.btn('Cancel', { size: sz, act: 'close-overlay' }); };
+      overlay = SCR.modal(ctx, { title: 'Reopen ' + U.name(m) + '’s answers?', stack: true, foot: isD(ctx) ? no('md') + yes('md') : yes('lg') + no('lg'),
+        body: '<p>They go back to waiting for approval, and the task is no longer done. ' + esc(U.name(m)) + ' is told.</p><p style="margin-top:12px">The file they sent was deleted when it was approved, and it doesn’t come back. If you need it again, send the answers back after you reopen them.</p>' });
     }
-    if (ctx.size === 'tablet' && !ok) return { nav: 'tasks', back: 'Sign the risk waiver', body: '<div class="detail"><div>' + title + ansBox + '</div><div class="side">' + U.btn('Send back…', { v: 'invisible', icon: 'undo-2', size: 'lg', full: true, act: 'rs:submission:overlay:sendback' }) + '</div></div>', actionBar: U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'rst:submission:approved:true|' + toastTxt }), overlay: overlay, toast: st.toast };
-    return { nav: 'tasks', back: 'Sign the risk waiver', body: title + ansBox, actionBar: ok ? null : U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'rst:submission:approved:true|' + toastTxt }) + U.btn('Send back…', { size: 'bar', act: 'rs:submission:overlay:sendback' }), overlay: overlay, toast: st.toast };
+    if (ok) return { nav: 'tasks', back: 'Sign the risk waiver', body: isP(ctx) ? title + ansBox + '<div style="margin-top:16px">' + reopen() + '</div>' : '<div class="detail"><div>' + title + ansBox + '</div><div class="side">' + reopen(true) + '</div></div>', overlay: overlay, toast: st.toast };
+    if (isD(ctx)) {
+      var side = '<div class="side"><div style="display:flex;flex-direction:column;gap:8px">' + U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'rst:submission:approved:true|' + toastTxt }) + U.btn('Send back…', { size: 'lg', full: true, act: 'rs:submission:overlay:sendback' }) + '</div></div>';
+      return { nav: 'tasks', back: 'Sign the risk waiver', body: '<div class="detail"><div>' + title + ansBox + '</div>' + side + '</div>', overlay: overlay, toast: st.toast };
+    }
+    if (ctx.size === 'tablet') return { nav: 'tasks', back: 'Sign the risk waiver', body: '<div class="detail"><div>' + title + ansBox + '</div><div class="side">' + U.btn('Send back…', { v: 'invisible', icon: 'undo-2', size: 'lg', full: true, act: 'rs:submission:overlay:sendback' }) + '</div></div>', actionBar: U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'rst:submission:approved:true|' + toastTxt }), overlay: overlay, toast: st.toast };
+    return { nav: 'tasks', back: 'Sign the risk waiver', body: title + ansBox, actionBar: U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'rst:submission:approved:true|' + toastTxt }) + U.btn('Send back…', { size: 'bar', act: 'rs:submission:overlay:sendback' }), overlay: overlay, toast: st.toast };
   }
 
   /* ================= The chapter store ================= */

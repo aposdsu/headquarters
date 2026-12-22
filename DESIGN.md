@@ -1630,7 +1630,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   | Progress | You're falling behind on a requirement | | On | On |
   | Tasks and forms | A task is added for you | | On | Off |
   | Tasks and forms | A task is coming due or is overdue | | On | On |
-  | Tasks and forms | A form you sent is approved or sent back | | On | Off |
+  | Tasks and forms | A form you sent is approved or sent back | Or reopened after it was approved | On | Off |
   | Money | Dues are coming due, or a late fee is added | | On | On |
   | Money | A store order is marked paid | | Off | On |
   | Chapter news | An announcement is posted | One with an Urgent banner always comes as push. | Off | Off |
@@ -1773,7 +1773,8 @@ Designed 2026-12-04. Built on the task form: "How it's done" gains "A form", whi
 - **Adding:** under the last box, two default buttons, "Add question" (`plus`) and "Add section" (`plus`). A new question opens straight away as a Short answer.
 - **When files are deleted**, a form section at the end of the form editor, shown whenever the form has a File upload question: "When uploaded files are deleted", a radio group, "After they're approved" (to start; hint "The record of who sent what, and when, stays.") and "When the task closes". Changing it says, under the group, "Files already deleted don't come back."
 - **Saving:** a green "Save form" ("Saving…") in the sticky action bar (phones, tablets) or under the last box (desktop), with an invisible "Cancel". Errors use the forms rules: "Give question 3 a title.", "Add at least one option to question 4.", and for a loop, a danger flash at the top: "Section 3 can't go back to section 1. Choose a later section or Submit form." The open question with the error opens, and focus moves to it.
-- **Members have already answered:** an attention flash at the top: "12 members have sent answers. Changing a question changes it for them too, and removing one removes their answers to it."
+- **Members have already answered:** an attention flash at the top: "12 members have sent answers. Removing a question, or changing its type, removes their answers to it, files included."
+- **Saving a change that removes answers** asks first: "Save this form?", "Answers members sent to these questions are removed, approved ones included. This can't be undone.", an affected box with a row for each question, its title and under it "Removed · 12 answers" or "Type changed · 12 answers and 12 files" (only files still there are counted), then "Nobody is asked to answer again." in small `fg-muted`. A danger "Save and remove answers" and a default "Cancel". Rewording a question, moving it or adding one removes nothing, so it saves without asking.
 
 **The preview** (2026-12-22; "Preview" in the editor's header): the member's form, with the editor's unsaved changes in it, in a sheet on phones (up to 90% tall) and the 640px dialog on tablet and desktop, titled "Preview".
 - **First line,** small `fg-muted`: "This is what members see. Nothing you enter here is saved or sent." 16px under it, what the member's page shows: the step indicator and the section's title in a form with sections, the task's title in one without, both in section title type.
@@ -1789,7 +1790,8 @@ Designed 2026-12-04. Built on the task form: "How it's done" gains "A form", whi
 - **With sections,** the step indicator (see Components › Step indicator) above the title, worded "Section 1 of 3" in place of "Step 1 of 3", and the section's title as the page title. The green button names the next step ("Next: Tax forms") and "Back" goes to the section before, as the steps pattern does. A branch that skips a section skips it in the count too.
 - **Questions** are fields with the question as the label and the help text as the hint. Optional questions say "Optional"; required ones aren't marked (Fields). Short answer is a text field, Paragraph a textarea, Multiple choice radios, Checkboxes checkboxes, Dropdown a select, Date the date field, and File upload a 1-file upload field. On phones a File upload question has two default buttons sharing the width, "Take a photo" (`camera`, which opens the camera, as in Check-in › Sending a photo) and "Choose file" (`upload`), because a photo of a page is how most members have it; tablets and desktops have the drop area.
 - **Submitting:** the last section's green button is "Send answers" ("Sending…"). A required question left empty: "Answer this question." under it, and with two or more, the flash "Answer 2 questions before sending." (Forms). Questions in a section the member's answers skipped are never required.
-- **What's saved:** answers are saved as the member moves between sections, so leaving and coming back keeps them.
+- **What's saved:** answers are kept on this device as they're typed, in every form, with or without sections, until they're sent. Cancel, Back or closing the page keeps them, so leaving never asks. Coming back fills them in, on the section the member left, with "Your answers from Sat, Mar 13 are still here." in small `fg-muted` under the title. A chosen file is kept once it has uploaded. Signing out removes them, in case the device is shared.
+- **The task closed while they were typing:** "Send answers" opens the task page, "Closed", with an attention flash: "This task closed before your answers were sent.", second line "Ask an officer if you can still send them." Under it, a box headed "What you typed" holds every answer, rows as in Your answers, with a small default "Copy" (`copy`, toast "Copied.") as its aside, so nothing they wrote is lost. Under the box, small `fg-muted`: "Only you can see this, on this device, until you sign out." It's there each time they open the task. A file that had uploaded shows its name with "Not sent" under it.
 - **After sending**, on the task page:
 
   | State | Label under the title | What else shows |
@@ -1806,7 +1808,8 @@ Designed 2026-12-04. Built on the task form: "How it's done" gains "A form", whi
 **Approving (the exec member responsible):** from the task's progress table, a submission page (the detail page pattern):
 - Main column: the member's name as the title, "Spring transcript · Sent Thu, Mar 18, 9:14 PM" in small `fg-muted` (the task's name a link back to it), then the answers box (rows as above). A file answer shows the file's icon square, its name as a link that opens it, and "PDF · 412 KB".
 - Primary action: green "Approve" ("Approving…"), with a default "Send back…" beside it (phone sticky bar) or under it (desktop right column). Send back opens a sheet or dialog: "Send back to Jordan Lee?", a "What needs to change?" textarea (required), a default "Cancel" and a green "Send back". The member is notified with the note.
-- Approved, with deletion after approval: the toast "Approved. Jordan Lee's files were deleted." Otherwise "Approved."
+- Approved, with deletion after approval: the toast "Approved. Jordan Lee's files were deleted." Otherwise "Approved." The page then has the success "Approved" label under the title, with "by you, Mon, Mar 15" beside it, no Approve or Send back, and a deleted file as its name in `fg-muted` with "Deleted Mar 15, after approval".
+- **Reopening** approved answers, for a mistake, until the term ends: a default "Reopen…" (`rotate-ccw`): under the answers box on phones, in the right column on tablet and desktop. It asks first: "Reopen Ryan Cooper's answers?", "They go back to waiting for approval, and the task is no longer done. Ryan Cooper is told." When approving deleted a file, a second paragraph: "The file they sent was deleted when it was approved, and it doesn't come back. If you need it again, send the answers back after you reopen them." Green "Reopen" and a default "Cancel". The toast: "Reopened." Approve and Send back… are back, and the member's task goes back to To do as "Waiting for approval".
 
 ### The chapter store
 
@@ -3055,7 +3058,7 @@ The progress row (Components) already holds every state. For a percentage target
   - **Desktop:** side by side, two equal columns 24px apart, both starting at the top, so neither pushes the other down. **Tablet and phone:** stacked, Progress first, 24px apart.
 - **Progress:** on the right of its title, the summary in small `fg-muted` ("3 on pace · **1 behind**") and the "…" menu with Sort, as on home's My progress (both share the member's sort). Under it one box with a progress row for **every** requirement the member owes this term, signed-up segment included, and under each row its "what counts" line (Components › Progress row). A row isn't a link: the requirement's own page is for officers. Owes nothing: one muted row, "You don't owe any requirements this term."
 - **Tasks:** under its title, the underline tabs "To do", "Done" and "Closed", each with a counter, for everyone, officers included: the tasks they set or approve are on Manage requirements › Tasks (Kingsley, 2026-12-09), never a tab here. 16px under the tabs, one box of task rows (below). Tablet and desktop keep rows: a task has only a due date and a status, so it never becomes a table.
-- **Order:** To do puts overdue first, then by due date, soonest first. Done and Closed are newest first.
+- **Order:** To do puts overdue first, then by due date, soonest first, and forms waiting for approval last, since there's nothing for the member to do. Done and Closed are newest first.
 - **Empty:** To do: "No tasks right now." Done: "Nothing done yet this term." Closed: "No closed tasks."
 - **Loading:** 3 skeleton rows. **Failed:** "Couldn't load your tasks." with "Try again" (the one-box error).
 
@@ -3063,14 +3066,14 @@ The progress row (Components) already holds every state. For a percentage target
 - **Shape:** a box row, 12px 16px padding. The row opens the task, with the chevron at its right edge.
 - **Lead,** 20px wide, top-aligned with the title, saying how it's done:
   - **Ticked off by the member:** a real 16px checkbox with a 44px tap area that's separate from the row's link. Ticking it marks the task done at once, with the toast "Marked done." and "Undo" for 8 seconds. Unticking (until the task closes) reopens it.
-  - **A form:** the `file-text` icon, 16px, `fg-muted`.
+  - **A form:** the `file-text` icon, 16px, `fg-muted`, never a checkbox: sending it and having it approved is what does it. The row says where it stands with the labels below, so someone whose answers were sent back sees it on Requirements and on Home.
   - **Done automatically** (the dues task, and tasks HQ adds): the `zap` icon, 16px, `fg-muted`.
   - **Done on its page** (the hand-over task; 2026-12-18): the `list-checks` icon, 16px, `fg-muted`, and no checkbox. A hand-over is account steps and a tick from each side, all on its own page, so nothing on the row can tick it (The hand-over task's row, below).
   - **Done:** whatever the kind, a 16px `circle-check` in `done-fg`, and the checkbox (for ticked tasks) shows checked.
   - **On Manage requirements › Tasks** (the row's officer form) nobody ticks anything, so a ticked task's lead is the `list-checks` icon instead of a checkbox (the dues task keeps its `zap`), and the metadata line counts: "Due Fri, Apr 2 · For PNMs · 6 of 18 done". The row opens Who's done.
 - **Title** in item title type, wrapping. Done tasks keep `fg-default`; they're never struck through.
-- **Metadata line,** small `fg-muted`, saying when and how: "Due Fri, Mar 19", "Was due Fri, Mar 12 · Closes Fri, May 14", "Due Fri, Mar 19 · Ticks off when your dues are paid" (the dues task), "Done Tue, Feb 2", "Closed Fri, May 14".
-- **Status label,** at most one: on the right on tablet and desktop; on phones, on its own line under the metadata (8px above it), so long titles keep the row's width. The words: attention "Due soon", danger "Overdue", attention "Waiting for approval", danger "Sent back", done "Done", done "Closed". Nothing for a task not yet due soon.
+- **Metadata line,** small `fg-muted`, saying when and how: "Due Fri, Mar 19", "Was due Fri, Mar 12 · Closes Fri, May 14", "Due Fri, Mar 19 · Ticks off when your dues are paid" (the dues task), "Done Tue, Feb 2", "Closed Fri, May 14". A form that's been sent: "Sent Mon, Mar 8". One sent back: "Sent back Sun, Mar 14 · Was due Fri, Mar 12".
+- **Status label,** at most one: on the right on tablet and desktop; on phones, on its own line under the metadata (8px above it), so long titles keep the row's width. The words: attention "Due soon", danger "Overdue", attention "Waiting for approval", danger "Sent back", done "Done", done "Closed". Nothing for a task not yet due soon. On a form, "Waiting for approval" and "Sent back" take the place of "Due soon" and "Overdue": once it's sent, it isn't late.
 - **Home's My tasks box:** open tasks only, at most 5, overdue first, with "See all" as the box's aside, linking to Requirements.
 
 **Tasks HQ adds**: ordinary task rows with the `zap` lead, in To do and then Done.
@@ -3129,7 +3132,8 @@ The form page pattern, max 640px. Title "New task" or "Edit Read the chapter byl
 7. **Who approves** (only for "A form"): the picker, choosing one, starting on the person making the task, and listing only people with "Approve form answers" (2026-12-09), so the approver can follow it on Manage requirements. Hint "They're notified of each submission."
 8. **Saving:** green "Create task", or "Next: build the form" for "A form" (it opens the form editor in Forms for tasks), then invisible "Cancel". Edit: "Save changes".
 9. **Changing who it's for** on a saved task opens the confirmation pattern with a green button: "Save who it's for?", "12 members get this task and 3 lose it.", the affected box listing them, "Save changes" and "Cancel".
-10. **Delete** (edit only): a last section with a danger outline "Delete task…": "Delete Read the chapter bylaws?", "It leaves the task lists of 18 members, and the record of who did it goes too.", "Delete task" (danger) and "Cancel".
+10. **Changing "They tick it off" to "A form"** once anyone has ticked it asks first: "Make this task a form?", "26 members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.", danger "Make it a form" and "Cancel". Nobody has ticked it: it just goes on to the form.
+11. **Delete** (edit only): a last section with a danger outline "Delete task…": "Delete Read the chapter bylaws?", "It leaves the task lists of 18 members, and the record of who did it goes too.", "Delete task" (danger) and "Cancel".
 
 **Who's done: the officers' task table** (`/tasks/{id}/members`)
 The table page pattern. Its way back is "Manage requirements" (Kingsley, 2026-12-09).
@@ -4891,6 +4895,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Task overdue | The day after it was due | `circle-alert` | **Fill out the PNM mentor form** was due Fri, Mar 12. | Overdue: Fill out the PNM mentor form | The task |
 | Form approved or sent back | Approved | `circle-check` | Your **Risk waiver** was approved. | Risk waiver approved | The task |
 | Form approved or sent back | Sent back | `circle-alert` | **Diego Flores** sent back your **Risk waiver**: "Sign page 2 too." | Risk waiver sent back | The task, to send it again |
+| Form approved or sent back | Approved answers reopened | `rotate-ccw` | **Diego Flores** reopened your **Risk waiver**. It's waiting for approval again. | Risk waiver is waiting for approval again | The task |
 | Dues or late fee | Dues coming due, 7 days before, to members who still owe some of them | `wallet` | You owe $85.00 for **Spring 2027 dues**, due Fri, Mar 19. One line for everyone who still owes some of them, and the amount is always what that member has left to pay: $85.00 for someone who has paid nothing, $40.00 for someone who has paid $45.00 of it. | Spring 2027 dues are due Fri, Mar 19 | What I owe |
 | Dues or late fee | A late fee is added | `wallet` | A **$10.00 late fee** was added to Spring 2027 dues. | A late fee was added | What I owe |
 | Store order paid | | `shopping-bag` | Your order of **Chapter hoodie** ($35.00) is marked paid. | Your store order is paid | The order |

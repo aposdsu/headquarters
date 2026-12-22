@@ -196,7 +196,7 @@
       // This week's events (decided 2026-12-06): the Sunday email, email only (null: no Push checkbox, a muted dash), on to start.
       ['This week’s events', 'Every Sunday at 6:00 PM, the events you can sign up for in the coming week.', [null, 1]]]],
     ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [0, 0]], ['You’re falling behind on a requirement', '', [1, 1]]]],
-    ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', '', [1, 0]]]],
+    ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', 'Or reopened after it was approved', [1, 0]]]],
     ['Money', [['Dues are coming due, or a late fee is added', '', [1, 1]], ['A store order is marked paid', '', [0, 1]]]],
     ['Chapter news', [['An announcement is posted', 'Urgent banners always come as push.', [0, 0]], ['A blog post is published (built in milestone 4)', '', [0, 0]], ['Your blog post is published or sent back', '', [1, 1]], ['Meeting minutes are posted or updated', '', [0, 0]], ['A file is added to shared files', '', [0, 0]], ['A file you shared stopped opening', '', [1, 1]]]],
     ['For officers', [['An event is waiting for you to close it', '', [1, 0]], ['A form is waiting for your approval', '', [1, 0]],
