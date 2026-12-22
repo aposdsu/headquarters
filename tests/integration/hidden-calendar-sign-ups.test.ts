@@ -9,6 +9,7 @@ import {
   calendars,
   events,
   eventSignUps,
+  eventWaitlist,
   featureSwitches,
   hiddenChapterCalendars,
   members,
@@ -104,3 +105,38 @@ it.each<[Show, string[]]>([
     expect(titles(view.entries)).toEqual(shown);
   },
 );
+
+it("doesn't offer anyone else a spot that's held for someone", async () => {
+  const [held, other] = await t.db
+    .insert(members)
+    .values(
+      ["Held", "Other"].map((firstName) => ({ firstName, lastName: "Test" })),
+    )
+    .returning();
+  const [event] = await t.db
+    .insert(events)
+    .values({
+      title: "Trivia night",
+      startsAt: new Date("2027-02-12T18:00:00Z"),
+      endsAt: new Date("2027-02-12T20:00:00Z"),
+      attendanceLimit: 1,
+    })
+    .returning();
+  await t.db.insert(eventWaitlist).values({
+    eventId: event.id,
+    memberId: held.id,
+    offeredAt: new Date("2027-02-10T19:00:00Z"),
+    holdUntil: new Date("2027-02-10T22:00:00Z"),
+  });
+  const { open } = await loadUpcomingEvents(
+    t.db,
+    other.id,
+    await loadAccess(t.db, other.id),
+  );
+  expect(titles(open)).toEqual([]);
+  const view = await loadCalendarView(t.db, other.id, {
+    from: new Date("2027-02-01T08:00:00Z"),
+    to: new Date("2027-03-01T08:00:00Z"),
+  });
+  expect(view.entries).toMatchObject([{ title: "Trivia night", action: null }]);
+});

@@ -283,6 +283,8 @@ async function world() {
     connect,
     fake,
     look,
+    deps,
+    loadCalendarView,
     titles,
     insert,
   };
@@ -655,6 +657,214 @@ describe("Show: All events, Your sign-ups and Fits your free time", () => {
     expect(r.counts.fits).toBeNull();
     expect(r.entries).toEqual([]);
     expect(w.titles(await w.look(m))).toEqual(["Beach cleanup"]);
+  });
+});
+
+describe("When Google can't be read the second time", () => {
+  it("Confirm when the busy times for later events can't be read, Google counts as failed and no event is listed as fitting", async () => {
+    const w = await world();
+    await w.create({ title: "This month" });
+    await w.create({
+      title: "Clashes next month",
+      starts: "2027-03-12T14:00",
+      ends: "2027-03-12T16:00",
+    });
+    const m = await w.member();
+    await w.connect(m, [
+      {
+        id: "me@example.com",
+        name: "Personal",
+        events: [
+          {
+            title: "Lab",
+            start: "2027-03-12T22:00:00Z",
+            end: "2027-03-13T00:00:00Z",
+          },
+        ],
+      },
+    ]);
+    // The period shown reads fine; a read that starts anywhere else fails.
+    let refused = 0;
+    const flaky: typeof fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (
+        url.pathname.endsWith("/events") &&
+        url.searchParams.get("timeMin") !== FEBRUARY.from.toISOString()
+      ) {
+        refused += 1;
+        return new Response("{}", { status: 500 });
+      }
+      return w.deps.fetch(input, init);
+    };
+    for (const show of ["fits", "all"] as const) {
+      const r = await w.loadCalendarView(
+        w.db,
+        m.id,
+        { ...FEBRUARY, show },
+        { ...w.deps, fetch: flaky },
+      );
+      expect(r.google, show).toBe("failed");
+      expect(r.lists.fits, show).toBeNull();
+      expect(r.counts.fits, show).toBeNull();
+      if (show === "fits") {
+        expect(
+          r.entries.filter((e: { kind: string }) => e.kind === "chapter"),
+        ).toEqual([]);
+      }
+    }
+    expect(refused).toBeGreaterThan(0);
+  });
+});
+
+// ---- waiting-list places and held spots ---------------------------------------
+
+/** The calendar world with the waiting list on, and ways to be on it. */
+async function waitingWorld() {
+  const w = await world();
+  await w.insert(w.s.featureSwitches, {
+    name: "waiting-list",
+    state: "everyone",
+  });
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  const { loadUpcomingEvents } = await load("@root/server/calendar-view.ts");
+  const { loadAccess } = await load("@root/server/permissions/check.ts");
+  /** An event on that day of February 2027, 2 to 4 pm unless `over` says. */
+  const event = (
+    title: string,
+    day: number,
+    over: Record<string, unknown> = {},
+  ) =>
+    w.create({
+      title,
+      starts: `2027-02-${day}T14:00`,
+      ends: `2027-02-${day}T16:00`,
+      ...over,
+    });
+  const signUp = (eventId: string, memberId: string) =>
+    w.insert(w.s.eventSignUps, { eventId, memberId });
+  /** A place in line; with `holdUntil`, a spot held for them until then. */
+  const wait = (
+    eventId: string,
+    memberId: string,
+    over: { holdUntil?: Date; joinedAt?: string } = {},
+  ) =>
+    w.insert(w.s.eventWaitlist, {
+      eventId,
+      memberId,
+      joinedAt: new Date(over.joinedAt ?? "2027-02-10T19:00:00Z"),
+      offeredAt: over.holdUntil ? new Date("2027-02-10T19:30:00Z") : null,
+      holdUntil: over.holdUntil ?? null,
+    });
+  const upcoming = async (memberId: string) =>
+    (await loadUpcomingEvents(
+      w.db,
+      memberId,
+      await loadAccess(w.db, memberId),
+    )) as {
+      signedUp: { title: string; standing: string }[];
+      open: { title: string }[];
+    };
+  const standings = async (memberId: string) =>
+    (await upcoming(memberId)).signedUp.map((e) => [e.title, e.standing]);
+  return { ...w, event, signUp, wait, upcoming, standings };
+}
+
+describe("Waiting-list places and held spots", () => {
+  it("Confirm a waiting-list place and a held spot are listed with the member's sign-ups, marked apart from them and never as fitting, even with the calendar hidden", async () => {
+    const w = await waitingWorld();
+    const m = await w.member();
+    const ahead = await w.member();
+    const holder = await w.member();
+    const signedUp = await w.event("Signed up for", 20);
+    const waiting = await w.event("Waiting for", 21, { attendanceLimit: 1 });
+    const held = await w.event("Held for me", 22, { attendanceLimit: 1 });
+    await w.event("Open to all", 23);
+    await w.signUp(signedUp, m.id);
+    await w.signUp(waiting, holder.id);
+    await w.wait(waiting, ahead.id, { joinedAt: "2027-02-10T18:00:00Z" });
+    await w.wait(waiting, m.id);
+    const until = new Date("2027-02-10T23:00:00Z");
+    await w.wait(held, m.id, { holdUntil: until });
+    await w.connect(m);
+
+    const mine = ["Signed up for", "Waiting for", "Held for me"];
+    const standings = [
+      ["Signed up for", "signed-up"],
+      ["Waiting for", "waiting"],
+      ["Held for me", "held"],
+    ];
+    const all = await w.look(m);
+    expect(all.entries.map((e) => [e.title, e.signedUp, e.waiting])).toEqual([
+      ["Signed up for", true, null],
+      ["Waiting for", false, { kind: "waiting", place: 2 }],
+      ["Held for me", false, { kind: "held", until }],
+      ["Open to all", false, null],
+    ]);
+
+    const check = async (when: string) => {
+      const r = await w.look(m);
+      expect(
+        r.lists.signedUp.map((e) => e.title),
+        when,
+      ).toEqual(mine);
+      expect(r.counts.signedUp, when).toBe(3);
+      const chosen = await w.look(m, { show: "signed-up" });
+      expect(w.titles(chosen), when).toEqual(mine);
+      expect(await w.standings(m.id), when).toEqual(standings);
+      const open = (await w.upcoming(m.id)).open.map((e) => e.title);
+      expect(open, when).not.toContain("Waiting for");
+      expect(open, when).not.toContain("Held for me");
+      const fits = await w.look(m, { show: "fits" });
+      expect(fits.counts.fits, when).toBe(when === "shown" ? 1 : 0);
+      expect(w.titles(fits), when).toEqual(
+        when === "shown" ? ["Open to all"] : [],
+      );
+    };
+    await check("shown");
+    const service = await w.calendarOf(w.service);
+    const hide = await w.view.setCalendarHidden(
+      w.db,
+      { memberId: m.id },
+      { calendarId: service.id, hidden: true },
+    );
+    expect(hide.ok, JSON.stringify(hide)).toBe(true);
+    await check("hidden");
+  });
+
+  it("Confirm a hold that has run out, a cancelled event and a waiting list that has closed aren't listed with the member's sign-ups", async () => {
+    const w = await waitingWorld();
+    const m = await w.member();
+    const live = await w.event("Still waiting", 20, { attendanceLimit: 1 });
+    const ranOut = await w.event("Hold ran out", 21, { attendanceLimit: 1 });
+    const cancelled = await w.event("Called off", 22, { attendanceLimit: 1 });
+    const locked = await w.event("Sign-ups locked", 23, {
+      attendanceLimit: 1,
+      signUpsLock: "2027-02-09T09:00",
+    });
+    const started = await w.event("Already started", 24, {
+      starts: "2027-02-09T09:00",
+      attendanceLimit: 1,
+    });
+    await w.wait(live, m.id);
+    await w.wait(ranOut, m.id, {
+      holdUntil: new Date("2027-02-10T19:45:00Z"),
+    });
+    for (const id of [cancelled, locked, started]) await w.wait(id, m.id);
+    await w.db
+      .update(w.s.events)
+      .set({ cancelledAt: new Date("2027-02-10T19:00:00Z") })
+      .where(eq(w.s.events.id, cancelled));
+
+    const all = await w.look(m);
+    expect(all.lists.signedUp.map((e) => e.title)).toEqual(["Still waiting"]);
+    expect(all.counts.signedUp).toBe(1);
+    expect(w.titles(await w.look(m, { show: "signed-up" }))).toEqual([
+      "Still waiting",
+    ]);
+    expect(await w.standings(m.id)).toEqual([["Still waiting", "waiting"]]);
+    expect(
+      all.entries.filter((e) => e.waiting !== null).map((e) => e.title),
+    ).toEqual(["Still waiting"]);
   });
 });
 

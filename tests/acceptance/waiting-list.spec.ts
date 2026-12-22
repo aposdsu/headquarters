@@ -5,8 +5,12 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
+  calendars,
+  eventCredits,
   eventSignUps,
   eventWaitlist,
+  hiddenChapterCalendars,
+  members,
   notifications,
 } from "../../server/db/schema.ts";
 import {
@@ -16,6 +20,12 @@ import {
 } from "../../server/actions/events.ts";
 import * as eventActions from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
+import {
+  connect,
+  makeMember as makeGoogleMember,
+  setGoogle,
+} from "./calendar-helpers";
+import { closeFilter, main, open, openFilter } from "./events-calendar-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
 import {
@@ -447,4 +457,127 @@ test("Confirm two members cancelling the last two spots at the same moment on th
     expect(inside.sort()).toEqual([waiters[0]!.id, waiters[1]!.id].sort());
     expect(await waitingIds(ev.id)).toEqual([waiters[2]!.id]);
   }
+});
+
+test("Confirm a waiting-list place and a held spot show once, labelled, in Home's My upcoming events and on Events among the member's sign-ups, never as fitting", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const db = getDb();
+  const g = await makeGoogleMember();
+  const [me] = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.email, g.email));
+  await setGoogle(g.address, [{ id: g.address, name: "Personal", events: [] }]);
+  await connect(g.userId, g.address);
+
+  const waiting = await makeLimitedEvent(1);
+  const held = await makeLimitedEvent(1);
+  const free = await makeLimitedEvent(5);
+  const title = (e: { t: string }) => `Waiting ${e.t}`;
+  const filler = await makeMember({ lastName: `Filler${waiting.t}` });
+  await db
+    .insert(eventSignUps)
+    .values({ eventId: waiting.id, memberId: filler.id });
+  await db.insert(eventWaitlist).values([
+    { eventId: waiting.id, memberId: me!.id },
+    {
+      eventId: held.id,
+      memberId: me!.id,
+      offeredAt: new Date(),
+      holdUntil: new Date(Date.now() + 2 * 60 * 60_000),
+    },
+  ]);
+  const places = [
+    [waiting, "Waiting list"],
+    [held, "Spot held"],
+  ] as const;
+
+  /** The one row for each of the two, with its label and never "Signed up". */
+  const labelled = async (scope: Locator, where: string) => {
+    for (const [ev, label] of places) {
+      const row = scope.getByRole("listitem").filter({ hasText: title(ev) });
+      await expect(row, where).toHaveCount(1);
+      await expect(row, where).toContainText(label);
+      await expect(row, where).not.toContainText(/signed up/i);
+    }
+  };
+  const block = (name: string) =>
+    MAIN(page)
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) })
+      .last();
+  const home = async (where: string) => {
+    await page.goto("/");
+    await labelled(block("My upcoming events"), where);
+    const canSignUp = block("Events you can sign up for");
+    for (const [ev] of places) {
+      await expect(canSignUp.getByText(title(ev)), where).toHaveCount(0);
+    }
+  };
+  /** The "Your sign-ups" counter, and on large screens its box. */
+  const summary = async () => {
+    if (isPhone(page)) {
+      const panel = await openFilter(page);
+      await expect(
+        panel.getByRole("menuitemradio", { name: /^Your sign-ups\s*2/ }),
+      ).toBeVisible();
+      await closeFilter(page);
+    } else {
+      await labelled(
+        page
+          .getByRole("complementary")
+          .getByRole("region", { name: "Your sign-ups, 2" }),
+        "box",
+      );
+    }
+  };
+  const chosen = async (where: string) => {
+    await page.goto("/events?view=list&date=2030-03-01&show=signed-up");
+    await labelled(main(page), where);
+    await expect(main(page).getByText(title(free))).toHaveCount(0);
+  };
+
+  await signIn(context, g.email);
+  await home("Home");
+  await shot(page, testInfo, "home-waiting-and-held");
+  await open(page, "list", "2030-03-01");
+  await labelled(main(page), "List");
+  await summary();
+  await shot(page, testInfo, "events-waiting-and-held");
+  await chosen("Show Your sign-ups");
+
+  await page.goto("/events?view=list&date=2030-03-01&show=fits");
+  await expect(main(page).getByText(title(free))).toBeVisible();
+  for (const [ev] of places) {
+    await expect(main(page).getByText(title(ev))).toHaveCount(0);
+    if (!isPhone(page)) {
+      await expect(
+        page
+          .getByRole("complementary")
+          .getByRole("region", { name: /^Fits your free time/ })
+          .getByText(title(ev)),
+      ).toHaveCount(0);
+    }
+  }
+
+  // Hiding their calendars takes none of this away.
+  for (const [ev] of places) {
+    const [calendar] = await db
+      .select({ id: calendars.id })
+      .from(calendars)
+      .innerJoin(
+        eventCredits,
+        eq(eventCredits.requirementId, calendars.requirementId),
+      )
+      .where(eq(eventCredits.eventId, ev.id));
+    await db
+      .insert(hiddenChapterCalendars)
+      .values({ memberId: me!.id, calendarId: calendar!.id });
+  }
+  await home("Home, calendars hidden");
+  await chosen("Show Your sign-ups, calendars hidden");
+  await summary();
 });

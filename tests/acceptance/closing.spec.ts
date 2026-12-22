@@ -1,3 +1,4 @@
+import type { Browser } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -5,7 +6,9 @@ import {
   credits,
   eventAttendance,
   eventAttendanceDecisions,
+  eventCars,
   eventCheckIns,
+  eventCredits,
   events,
   eventSignUps,
   members,
@@ -560,4 +563,181 @@ test("Confirm Approve everyone who checked in approves only the checked-in peopl
   }
   await expect(approveAll).toHaveCount(0);
   await shot(page, testInfo, "approve-everyone-who-checked-in");
+});
+
+/** The decision saved for each person on an event who has one. */
+async function savedDecisions(eventId: string) {
+  const rows = await getDb()
+    .select()
+    .from(eventAttendanceDecisions)
+    .where(eq(eventAttendanceDecisions.eventId, eventId));
+  return Object.fromEntries(rows.map((d) => [d.memberId, d.decision]));
+}
+
+test("Confirm ticking Drove or changing credit for someone another officer has since rejected leaves them Rejected, and for someone undecided still approves them", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const organiser = await officer(`Org${tag()}`);
+  const second = await officer(`Second${tag()}`, "close-events");
+  const ev = await endedEvent(organiser.id);
+  const db = getDb();
+  const fourth = await makeMember({
+    firstName: "Fourth",
+    lastName: `Closing${ev.t}`,
+    signIn: false,
+  });
+  await db.insert(eventSignUps).values({ eventId: ev.id, memberId: fourth.id });
+  const credited = { ...fourth, name: `Fourth Closing${ev.t}` };
+  // Driving credit, and two people who offered to drive, so they have a tick.
+  await db.insert(eventCredits).values({
+    eventId: ev.id,
+    kind: "driving",
+    position: 0,
+    requirementId: ev.service.id,
+    amount: 60,
+  });
+  await db.insert(eventCars).values(
+    [ev.approve, ev.reject].map((p) => ({
+      eventId: ev.id,
+      driverId: p.id,
+      seats: 3,
+    })),
+  );
+
+  const page = await sessionFor(browser, organiser.email);
+  await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
+  const row = (who: { name: string }) => personRow(page, who.name).first();
+  const choice = (who: { name: string }, name: string) =>
+    row(who).getByRole("radio", { name });
+  const drove = (who: { name: string }) =>
+    row(who).getByRole("checkbox", { name: /^Drove/ });
+  const changeCredit = async (who: { name: string }) => {
+    await click(row(who).getByRole("button", { name: "More actions" }));
+    await click(
+      page
+        .locator('[role="menu"][data-state="open"]')
+        .getByRole("menuitem", { name: "Change credit…" }),
+    );
+    const sheet = page.getByRole("dialog", { name: "Change credit" });
+    await sheet.getByLabel(ev.service.name).fill("2");
+    await click(sheet.getByRole("button", { name: "Save credit" }));
+    await expect(sheet).toBeHidden();
+  };
+
+  // Another officer rejects two people after this page loaded.
+  const saved = await saveDecisions(
+    db,
+    { memberId: second.id },
+    {
+      eventId: ev.id,
+      decisions: [
+        { memberId: ev.approve.id, decision: "rejected", drove: true },
+        { memberId: ev.excuse.id, decision: "rejected", drove: false },
+      ],
+    },
+  );
+  expect(saved.ok, JSON.stringify(saved)).toBe(true);
+
+  await click(drove(ev.approve));
+  await expect(choice(ev.approve, "Rejected")).toBeChecked();
+  await changeCredit(ev.excuse);
+  await expect(choice(ev.excuse, "Rejected")).toBeChecked();
+  expect(await savedDecisions(ev.id)).toEqual({
+    [ev.approve.id]: "rejected",
+    [ev.excuse.id]: "rejected",
+  });
+  await shot(page, testInfo, "drove-and-credit-after-another-officer");
+
+  // Nobody else has decided these two.
+  await click(drove(ev.reject));
+  await expect(choice(ev.reject, "Approved")).toBeChecked();
+  await changeCredit(credited);
+  await expect(choice(credited, "Approved")).toBeChecked();
+  await expect
+    .poll(() => savedDecisions(ev.id))
+    .toEqual({
+      [ev.approve.id]: "rejected",
+      [ev.excuse.id]: "rejected",
+      [ev.reject.id]: "approved",
+      [credited.id]: "approved",
+    });
+});
+
+/**
+ * The Close event page with two checked-in people nobody has decided, after
+ * the closer pressed Approve everyone who checked in and, before that was
+ * answered, marked one of them Rejected. The saves are held until `release`;
+ * `first` says whether the first then reaches HQ. Every other one fails.
+ */
+async function overlappingSaves(browser: Browser, first: "saves" | "fails") {
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  await getDb()
+    .insert(eventCheckIns)
+    .values({ eventId: ev.id, memberId: ev.reject.id, method: "hand" });
+  const page = await sessionFor(browser, organiser.email);
+  await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let sent = 0;
+  await page.route("**/events/**", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || !("next-action" in request.headers())) {
+      return route.continue();
+    }
+    const n = ++sent;
+    await held;
+    return n === 1 && first === "saves" ? route.continue() : route.abort();
+  });
+  const choice = (who: { name: string }, name: string) =>
+    personRow(page, who.name).first().getByRole("radio", { name });
+  await click(
+    MAIN(page).getByRole("button", {
+      name: "Approve everyone who checked in",
+    }),
+  );
+  await expect.poll(() => sent).toBe(1);
+  await click(choice(ev.reject, "Rejected"));
+  await expect(choice(ev.reject, "Rejected")).toBeChecked();
+  release();
+  await expect.poll(() => sent).toBe(2);
+  const failures = page.getByText(
+    "Couldn't save that. Check your connection and try again.",
+  );
+  return { ev, page, choice, failures };
+}
+
+test("Confirm when two overlapping saves on Close event both fail, every row goes back to what HQ last saved", async ({
+  browser,
+}, testInfo) => {
+  const { ev, page, choice, failures } = await overlappingSaves(
+    browser,
+    "fails",
+  );
+  await expect(failures).toHaveCount(2);
+  for (const who of [ev.approve, ev.reject, ev.excuse]) {
+    for (const name of ["Approved", "Rejected", "Excused"]) {
+      await expect(choice(who, name)).not.toBeChecked();
+    }
+  }
+  expect(await savedDecisions(ev.id)).toEqual({});
+  await shot(page, testInfo, "overlapping-saves-failed");
+});
+
+test("Confirm when the first of two overlapping saves succeeds and the second fails, the person shows the first one's Approved", async ({
+  browser,
+}) => {
+  const { ev, choice, failures } = await overlappingSaves(browser, "saves");
+  await expect(failures).toHaveCount(1);
+  await expect(choice(ev.reject, "Approved")).toBeChecked();
+  await expect(choice(ev.reject, "Rejected")).not.toBeChecked();
+  await expect(choice(ev.approve, "Approved")).toBeChecked();
+  expect(await savedDecisions(ev.id)).toEqual({
+    [ev.approve.id]: "approved",
+    [ev.reject.id]: "approved",
+  });
 });

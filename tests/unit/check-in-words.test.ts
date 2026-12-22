@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { ScanResult, type Result } from "@/app/check-in/[code]/results.tsx";
 import { distanceWords } from "@/lib/distance.ts";
-import { failedOnServer } from "@/lib/utils.ts";
 
 const words = (result: Result) =>
   renderToStaticMarkup(
@@ -49,11 +48,4 @@ it("tells someone early to scan again once check-in opens", () => {
   expect(words({ kind: "not-open", time: "1:30 PM" })).toContain(
     "It opens at 1:30 PM. Scan the code again then.",
   );
-});
-
-it("tells an error thrown on the server from a lost connection", () => {
-  const thrown = Object.assign(new Error("Failed"), { digest: "123" });
-  expect(failedOnServer(thrown)).toBe(true);
-  expect(failedOnServer(new TypeError("Failed to fetch"))).toBe(false);
-  expect(failedOnServer(new Error("Timed out."))).toBe(false);
 });
