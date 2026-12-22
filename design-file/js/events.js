@@ -717,8 +717,8 @@
       case 'sug':
         if (appr && st.passed) {
           var gone = '<div class="t-small muted">This event’s date has passed.</div>';
-          bar = SCR.myStatus('clock', 'attention', 'Waiting for approval') + '<span class="grow"></span>' + gone;
-          top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · Mon, Mar 15', { box: gone });
+          bar = gone + '<span class="grow"></span>' + U.btn('Decline…', { size: sz, act: 'ev:ov:decline' });
+          top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · Mon, Mar 15', { box: '<div style="display:flex;flex-direction:column;gap:8px">' + gone + U.btn('Decline…', { size: 'lg', full: true, act: 'ev:ov:decline' }) + '</div>' });
         } else if (appr) {
           bar = U.btn('Approve', { v: 'primary', size: sz, cls: 'grow', act: 'ev:toast:Approved. It’s on the calendar.' }) + U.btn('Decline…', { size: sz, act: 'ev:ov:decline' });
           top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · Mon, Mar 15', { box: '<div style="display:flex;flex-direction:column;gap:8px">' + U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'ev:toast:Approved. It’s on the calendar.' }) + U.btn('Decline…', { size: 'lg', full: true, act: 'ev:ov:decline' }) + '</div>' });
