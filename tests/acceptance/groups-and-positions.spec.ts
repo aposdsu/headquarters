@@ -874,7 +874,7 @@ test("Confirm Assign positions asks before an unsaved choice is left behind by c
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   const t = tag();
-  const person = await makeMember({ lastName: `Uu${t}` });
+  const person = await makeMember({ lastName: `Uu${t}`, signIn: true });
   const position = `Scribe ${t}`;
   const url = await groupWith(page, `Unsaved ${t}`, [position]);
   const id = await positionId(position);
@@ -1083,7 +1083,7 @@ test("Confirm following a link in the app with an unsaved choice on Assign posit
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   const t = tag();
-  const person = await makeMember({ lastName: `Ln${t}` });
+  const person = await makeMember({ lastName: `Ln${t}`, signIn: true });
   const position = `Courier ${t}`;
   const url = await groupWith(page, `Linked ${t}`, [position]);
   const id = await positionId(position);
