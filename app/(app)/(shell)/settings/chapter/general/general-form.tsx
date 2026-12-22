@@ -129,6 +129,7 @@ export function GeneralForm({
           belongsToType: "chapter-settings",
           belongsToId: CHAPTER,
         }),
+        { read: true },
       );
       if (!link.ok) {
         const reason =

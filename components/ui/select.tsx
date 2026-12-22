@@ -2,7 +2,8 @@
 
 import { Check, ChevronDown } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
-import { Fragment, useId } from "react";
+import { Fragment, useId, useRef } from "react";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { cn } from "@/lib/utils";
 import { fieldClass, type FieldControlProps } from "./field";
 import { TYPE } from "./type";
@@ -45,9 +46,19 @@ export function Select({
   className?: string;
 }) {
   const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  useKeptControl(trigger, {
+    choice: true,
+    get: () => value,
+    set: (kept) => {
+      const option = options.find((o) => o.value === kept && !o.disabled);
+      if (option) onChange(option.value);
+    },
+  });
   return (
     <SelectPrimitive.Root value={value} onValueChange={onChange}>
       <SelectPrimitive.Trigger
+        ref={trigger}
         {...field}
         disabled={disabled}
         className={cn(

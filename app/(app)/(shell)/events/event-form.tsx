@@ -785,6 +785,7 @@ function FormBody({
           belongsToType: "event",
           belongsToId: eventId,
         }),
+        { read: true },
       );
       if (!link.ok) {
         return link.error === "invalid-input" && link.fieldErrors.size
@@ -800,6 +801,7 @@ function FormBody({
       if (!put.ok) return failed;
       const done = await within15s(
         finishImageUpload({ fileId: link.data.fileId }),
+        { read: true },
       );
       return done.ok ? { ok: true, fileId: link.data.fileId } : failed;
     } catch {

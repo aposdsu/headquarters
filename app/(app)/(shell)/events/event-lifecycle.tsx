@@ -90,11 +90,11 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
     try {
       const input = { id: event.id, applyTo: chosen };
       if (which === "cancel") {
-        const result = await within15s(describeCancel(input));
+        const result = await within15s(describeCancel(input), { read: true });
         if (!result.ok) throw new Error(result.error);
         if (asked === latest.current) setCancelInfo(result.data);
       } else {
-        const result = await within15s(describeDelete(input));
+        const result = await within15s(describeDelete(input), { read: true });
         if (!result.ok) throw new Error(result.error);
         if (asked === latest.current) setDeleteInfo(result.data);
       }
