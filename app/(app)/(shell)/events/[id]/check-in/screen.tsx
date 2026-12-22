@@ -59,7 +59,7 @@ export function CheckInScreen({
   const [screen, setScreen] = useState(initial);
   // Elapsed time on this device's monotonic clock, for the countdown.
   const [receivedAt, setReceivedAt] = useState(() => performance.now());
-  const [nowMs, setNowMs] = useState(() => performance.now());
+  const [nowMs, setNowMs] = useState(receivedAt);
   const [place, setPlace] = useState<Place>("asking");
   const [full, setFull] = useState(false);
   const [adding, setAdding] = useState(false);
