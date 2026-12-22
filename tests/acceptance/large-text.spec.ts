@@ -10,15 +10,14 @@ import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { bigOf, lineIn, world } from "./family-tree-helpers";
 import { grantOnly } from "./invitations-helpers";
 import {
-  boxOf,
   cutShort,
   enlarge,
   inside,
   largeTextBrowser,
   overlapping,
   overlaps,
-  seen,
   type Rect,
+  seen as seenNow,
 } from "./large-text-helpers";
 import { lineCount, sidewaysScroll } from "./layout-helpers";
 import { makeMember as makeNotified } from "./notifications-helpers";
@@ -42,6 +41,54 @@ needsDatabase();
 
 const PHONE = { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } };
 const TABLET = { width: 768, height: 1024 };
+
+/**
+ * Reads an element once it shows and two reads a frame apart agree. A page just
+ * opened, or just enlarged, can still be swapping its loading screen for the
+ * real thing, so a single read may find nothing, or a place about to change.
+ */
+async function whenStill<T>(target: Locator, read: () => Promise<T | null>) {
+  let still: T | null = null;
+  await expect
+    .poll(
+      async () => {
+        still = null;
+        if (!(await target.isVisible())) return false;
+        // A read that loses its element to a swap is tried again.
+        const first = await read().catch(() => null);
+        await target.page().evaluate(async () => {
+          await new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          );
+        });
+        const second = await read().catch(() => null);
+        if (second && JSON.stringify(first) === JSON.stringify(second)) {
+          still = second;
+        }
+        return still !== null;
+      },
+      { message: `${target} shows and holds still`, timeout: 10_000 },
+    )
+    .toBe(true);
+  return still as T;
+}
+
+/** The box around an element, once it holds still. */
+const boxOf = (target: Locator) =>
+  whenStill<Rect>(target, async () => {
+    const box = await target.boundingBox({ timeout: 1000 });
+    if (!box?.width || !box.height) return null;
+    return {
+      left: box.x,
+      top: box.y,
+      right: box.x + box.width,
+      bottom: box.y + box.height,
+    };
+  });
+
+/** What can be seen of an element, or of its words alone, once it holds still. */
+const seen = (target: Locator, what: "all" | "text" = "all") =>
+  whenStill(target, () => seenNow(target, what));
 
 const skipUnlessPhone = (page: Page) =>
   test.skip(!isPhone(page), "Phone rules");
@@ -690,6 +737,7 @@ const acrossPage = (target: Locator) =>
   });
 
 async function expectWholeWidth(target: Locator, what: string) {
+  await boxOf(target);
   const at = await acrossPage(target);
   expect.soft(Math.abs(at.left), `${what}: left edge`).toBeLessThanOrEqual(2);
   expect.soft(at.short, `${what}: short of the width`).toBeLessThanOrEqual(2);
@@ -1121,6 +1169,7 @@ test("Confirm a search result's Active goes under a name it doesn't fit beside a
     await open(page);
     for (const name of names) {
       await expect(row(page, name)).toContainText("Active");
+      await boxOf(row(page, name));
       const at = await nameAndStatus(row(page, name));
       expect
         .soft(at.statusTop, `${where}, ${name}: one line at normal size`)
@@ -1141,6 +1190,7 @@ test("Confirm a search result's Active goes under a name it doesn't fit beside a
         const found = row(large.page, name);
         await expect(found).toContainText("Active");
         await shot(large.page, testInfo, `large-result-${where}`);
+        await boxOf(found);
         const at = await nameAndStatus(found);
         // A name longer than the whole row has to be cut either way.
         if (at.nameWidth > at.room) continue;
@@ -1534,6 +1584,7 @@ async function expectWholeInField(
   words: Locator,
   what: string,
 ) {
+  await boxOf(words);
   expect.soft(await cutShort(words), `${what}: cut off`).toEqual([]);
   expect
     .soft(
