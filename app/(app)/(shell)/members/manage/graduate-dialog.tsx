@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -51,7 +52,8 @@ export function GraduateDialog({
   const [graduation] = useState(latest);
   const [termId, setTermId] = useState(graduation.terms[0]!.id);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // Why nothing was saved: HQ's reason when it gave one, or that it failed.
+  const [failed, setFailed] = useState<string | null>(null);
 
   const termName = graduation.terms.find((t) => t.id === termId)!.name;
   const rows = graduationRows(members, graduation, termId);
@@ -66,10 +68,16 @@ export function GraduateDialog({
   async function save() {
     if (saving) return;
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     try {
       const result = await within15s(graduate({ termId, members: steps }));
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) {
+        const why = refusalOf(result);
+        if (!why) throw new Error(result.error);
+        setFailed(why);
+        setSaving(false);
+        return;
+      }
       const { graduated, skipped } = result.data;
       const message = graduatedMessage(graduated.length, skipped);
       if (!graduated.length) toast.error(message);
@@ -78,7 +86,7 @@ export function GraduateDialog({
       else toast.success(message, { duration: Infinity, closeButton: true });
       onDone();
     } catch {
-      setFailed(true);
+      setFailed("Nobody's status changed. Try again.");
       setSaving(false);
     }
   }
@@ -108,9 +116,7 @@ export function GraduateDialog({
         <div className="flex flex-col gap-4">
           {failed && (
             <div ref={bringIntoView}>
-              <Flash variant="danger">
-                Nobody&apos;s status changed. Try again.
-              </Flash>
+              <RefusalFlash>{failed}</RefusalFlash>
             </div>
           )}
           <Field

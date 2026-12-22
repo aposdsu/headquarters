@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
@@ -226,14 +227,22 @@ function RemoveGrant({
   onClose: () => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  function close() {
+    setRefused(null);
+    onClose();
+  }
 
   async function remove(g: Grant) {
     setSaving(true);
+    setRefused(null);
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't remove the grant. Try again.";
     try {
       const result = await within15s(dropGrant({ grantId: g.id }));
-      if (result.ok || result.error === "not-found") onClose();
+      if (result.ok || result.error === "not-found") close();
+      else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
     } catch {
       toast.error(failed);
@@ -245,7 +254,7 @@ function RemoveGrant({
   return (
     <Dialog
       open={grant !== null}
-      onOpenChange={(o) => !o && !saving && onClose()}
+      onOpenChange={(o) => !o && !saving && close()}
     >
       {grant && (
         <DialogContent
@@ -265,7 +274,9 @@ function RemoveGrant({
               </Button>
             </>
           }
-        />
+        >
+          {refused && <RefusalFlash>{refused}</RefusalFlash>}
+        </DialogContent>
       )}
     </Dialog>
   );

@@ -204,7 +204,7 @@ it("refuses to delete a term that requirements are set for, saying so, instead o
   const r = await deleteTerm(t.db, actor, { termId });
   expect(r).toMatchObject({ ok: false, error: "invalid-input" });
   if (r.ok || r.error !== "invalid-input") return;
-  expect(r.fieldErrors.termId?.[0]).toContain("1 requirements");
+  expect(r.fieldErrors.termId?.[0]).toMatch(/\b1 requirement\b/);
   expect(await listRequirements(t.db, termId)).toHaveLength(1);
 });
 

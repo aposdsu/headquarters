@@ -135,6 +135,11 @@ export default async function PositionPage({ params }: Props) {
       .filter((m) => m !== undefined)
       .sort((a, b) => a.name.localeCompare(b.name));
 
+  // Once a hand-over is done, next term's holders have the position's
+  // permissions in place of this term's. Placeholder copy for that case, not
+  // yet worded by the designer.
+  const handedOver = Boolean(transition?.completedAt);
+
   const facts = [
     `${plural(position.holderIds.length, "holder")} this term`,
     next && `${nextIds.length} next term`,
@@ -178,6 +183,11 @@ export default async function PositionPage({ params }: Props) {
                       : undefined,
                 }))}
                 members={members}
+                removed={
+                  handedOver
+                    ? `Their profile no longer shows they held ${position.name} in ${term.name}.`
+                    : `They lose what ${position.name} gives them now, and their profile no longer shows they held it in ${term.name}.`
+                }
                 editable={manage}
               />
             )}
@@ -196,6 +206,11 @@ export default async function PositionPage({ params }: Props) {
                 }
                 holders={people(nextIds)}
                 members={members}
+                removed={
+                  handedOver
+                    ? `They lose what ${position.name} gives them now, and won't hold it in ${next.name}.`
+                    : `They won't hold ${position.name} in ${next.name}. Nothing changes this term.`
+                }
                 editable={manage}
               />
             ) : (
