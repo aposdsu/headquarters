@@ -14,6 +14,7 @@ import {
   THIS_TERM,
   arrangeDues,
   arrangeFee,
+  duesTaskId,
   makeAccountType,
   makeMember,
   makeNamedType,
@@ -958,4 +959,228 @@ test("Confirm a member's account says they've paid more than they owe after a st
   await click(dialog.getByRole("button", { name: "Save payment" }));
   await expect(dialog).toBeHidden();
   await expect(flash).toBeHidden();
+});
+
+const DUES_TASK = "Pay Fall 2026 dues";
+
+/** Jordan, who owes $85.00 for this term, and the Treasurer who set it. */
+async function jordanOwes(t: string) {
+  const type = await makeAccountType(`Task dues ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Jordan",
+    lastName: `Lee${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  return { treasurer, member, name: `Jordan Lee${t}` };
+}
+
+/** Records a payment in the dialog already open on a member's account. */
+async function recordInDialog(page: Page, amount: string, chargeName?: string) {
+  await click(page.getByRole("button", { name: "Record payment" }).first());
+  const dialog = page.getByRole("dialog");
+  if (chargeName) {
+    await click(dialog.getByRole("combobox", { name: "What it's for" }));
+    await click(
+      page.getByRole("option", { name: new RegExp(chargeName) }).first(),
+    );
+  }
+  await dialog.getByRole("textbox", { name: "Amount" }).fill(amount);
+  await click(dialog.getByRole("button", { name: "Record payment" }));
+  await expect(dialog).toBeHidden();
+}
+
+test("Confirm the toast says the dues task is done when a payment pays the dues in full, and not for a part payment or a fee", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { treasurer, member, name } = await jordanOwes(t);
+  await arrangeFee(treasurer, {
+    name: `Retreat fee ${t}`,
+    amount: "20.00",
+    memberIds: [member.id],
+  });
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${member.id}`);
+  await recordInDialog(page, "20.00", `Retreat fee ${t}`);
+  await expect(
+    page.getByText(`Recorded $20.00 toward Retreat fee ${t} from ${name}.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  // With the fee paid, the dues are the one charge left.
+  await page.reload();
+  await recordInDialog(page, "30.00");
+  await expect(
+    page.getByText(`Recorded $30.00 toward Fall 2026 dues from ${name}.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  await page.reload();
+  await recordInDialog(page, "55.00");
+  await expect(
+    page.getByText(
+      `Recorded $55.00 toward Fall 2026 dues from ${name}. Their dues task is done.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "toast says the dues task is done");
+});
+
+test("Confirm Remove payment says the dues task opens again for the payment that finished the dues, and not for a part payment", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const finished = await jordanOwes(t);
+  await payFor(finished.treasurer, finished.member.id, "85.00");
+  const part = await jordanOwes(tag());
+  await payFor(part.treasurer, part.member.id, "30.00");
+
+  const openRemove = async (memberId: string) => {
+    await page.goto(`/money/members/${memberId}`);
+    await click(
+      page.getByRole("button", { name: "More for this payment" }).first(),
+    );
+    await click(page.getByRole("menuitem", { name: "Remove payment…" }));
+    return page.getByRole("dialog");
+  };
+
+  await signIn(context, finished.treasurer.email);
+  const dialog = await openRemove(finished.member.id);
+  await expect(
+    dialog.getByText(
+      `${finished.name} will owe $85.00 more on Fall 2026 dues, and their dues task opens again. The audit log keeps a record.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "remove payment says the dues task opens again");
+  await click(dialog.getByRole("button", { name: "Remove payment" }));
+  await expect(page.getByText("Removed.", { exact: true })).toBeVisible();
+
+  const partDialog = await openRemove(part.member.id);
+  await expect(
+    partDialog.getByText(
+      `${part.name} will owe $30.00 more on Fall 2026 dues. The audit log keeps a record.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
+});
+
+test("Confirm the dues task is on Manage requirements for an officer who didn't set the dues, and its row opens Who's done", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { name } = await jordanOwes(t);
+  const officer = await officerWith("create-tasks");
+  const id = await duesTaskId();
+
+  await signIn(context, officer.email);
+  await page.goto("/requirements?tab=tasks");
+  const task = main(page).getByRole("listitem").filter({ hasText: DUES_TASK });
+  await expect(task).toContainText(/\d+ of \d+ done/);
+  await expect(task.locator("svg.lucide-zap")).toBeVisible();
+  await expect(task.getByRole("checkbox")).toHaveCount(0);
+  await shot(page, testInfo, "dues task on manage requirements");
+  await click(task.getByRole("link"));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${id}/members$`));
+  await expect(
+    main(page).getByRole("heading", { name: DUES_TASK, level: 1 }),
+  ).toBeVisible();
+  await main(page).getByRole("searchbox", { name: "Search members" }).fill(t);
+  await expect(
+    main(page).getByRole("row", { name: new RegExp(name) }),
+  ).toBeVisible();
+});
+
+const KEPT = "HQ keeps this task in step with Fall 2026 dues.";
+const editTaskControl = (page: Page) =>
+  page
+    .getByRole("link", { name: "Edit task" })
+    .or(page.getByRole("button", { name: "Edit task" }));
+const duesAndFeesLink = (page: Page) =>
+  main(page).getByRole("link", { name: "Dues and fees" });
+
+test("Confirm an officer's dues task page has Who's done and, instead of Edit task, says HQ keeps it in step with the term's dues, with a Dues and fees link only for someone with Manage dues and fees", async ({
+  context,
+  page,
+}, testInfo) => {
+  await jordanOwes(tag());
+  const id = await duesTaskId();
+  const officer = await officerWith("create-tasks");
+  const moneyOfficer = await officerWith(
+    "create-tasks",
+    "manage-dues-and-fees",
+  );
+
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${id}`);
+  await expect(main(page).getByText(KEPT, { exact: true })).toBeVisible();
+  await expect(
+    main(page).getByRole("link", { name: "Who's done" }),
+  ).toBeVisible();
+  await expect(editTaskControl(page)).toHaveCount(0);
+  await expect(duesAndFeesLink(page)).toHaveCount(0);
+
+  await context.clearCookies();
+  await signIn(context, moneyOfficer.email);
+  await page.goto(`/tasks/${id}`);
+  await expect(main(page).getByText(KEPT, { exact: true })).toBeVisible();
+  await expect(editTaskControl(page)).toHaveCount(0);
+  await shot(page, testInfo, "officer's dues task page");
+  await click(duesAndFeesLink(page));
+  await expect(page).toHaveURL(/\/money/);
+  await expect(
+    page.getByRole("tab", { name: /^Dues and fees/ }),
+  ).toHaveAttribute("aria-selected", "true");
+});
+
+test("Confirm the dues task's edit address takes someone with Create tasks to the task page, and shows anyone else the No permission state", async ({
+  context,
+  page,
+}) => {
+  const { member } = await jordanOwes(tag());
+  const id = await duesTaskId();
+  const officer = await officerWith("create-tasks");
+
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${id}/edit`);
+  await expect(page).toHaveURL(new RegExp(`/tasks/${id}$`));
+  await expect(main(page).getByText(KEPT, { exact: true })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("no longer available");
+
+  await context.clearCookies();
+  await signIn(context, member.email);
+  await page.goto(`/tasks/${id}/edit`);
+  await expect(main(page).getByText(NO_PERMISSION)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${id}/edit$`));
+  await expect(page.locator("body")).not.toContainText("no longer available");
+});
+
+test("Confirm a member's dues task says it ticks itself off once the dues are paid in full, with a link to What I owe", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { member } = await jordanOwes(tag());
+  const id = await duesTaskId();
+
+  await signIn(context, member.email);
+  await page.goto(`/tasks/${id}`);
+  await expect(
+    main(page).getByText(
+      "This ticks itself off once your dues are paid in full.",
+    ),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("link", { name: "What I owe" }),
+  ).toBeVisible();
+  await expect(main(page).getByText(KEPT)).toHaveCount(0);
+  await shot(page, testInfo, "member's dues task");
 });

@@ -38,6 +38,8 @@ export type ChangeableDues = {
   usualCents: number;
   amountCents: number;
   paidCents: number;
+  /** Their dues task can still be ticked off. */
+  hasDuesTask: boolean;
 };
 
 type Who = { id: string; name: string; firstName: string };
@@ -69,6 +71,10 @@ export function ChangeDuesDialog({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saving, setSaving] = useState(false);
   const chosen = dues.find((d) => d.termId === f.termId);
+  const ticksOff =
+    chosen?.hasDuesTask &&
+    chosen.paidCents < chosen.amountCents &&
+    readMoney(f.amount, { allowZero: true }) === chosen.paidCents;
 
   function close() {
     onOpenChange(false);
@@ -191,6 +197,9 @@ export function ChangeDuesDialog({
             label="New amount"
             hint={`What ${member.firstName} owes for these dues from now on. Enter 0.00 for none.`}
             error={errors.amount}
+            below={
+              ticksOff && `This also ticks off ${member.firstName}'s dues task.`
+            }
           >
             {(props) => (
               <MoneyInput

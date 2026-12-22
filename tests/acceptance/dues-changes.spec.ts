@@ -1,3 +1,4 @@
+import { recordPayment } from "../../server/actions/dues.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -178,4 +179,45 @@ test("Confirm putting changed dues back asks first, and after confirming the mem
   await expect(
     main(page).getByText("Dues changed", { exact: true }),
   ).toHaveCount(0);
+});
+
+test("Confirm typing what a member has already paid as their new dues says it also ticks off their dues task", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { treasurer, member } = await scene(t);
+  const also = "This also ticks off Jordan's dues task.";
+  const openDialog = async () => {
+    await page.goto(`/money/members/${member.id}`);
+    await click(page.getByRole("button", { name: "Change dues…" }).first());
+    return page.getByRole("dialog", { name: `Change Jordan Lee${t}'s dues` });
+  };
+
+  // Nothing paid yet: 0.00 is what's paid.
+  await signIn(context, treasurer.email);
+  let dialog = await openDialog();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(also)).toHaveCount(0);
+  await dialog.getByRole("textbox", { name: "New amount" }).fill("0.00");
+  await expect(dialog.getByText(also, { exact: true })).toBeVisible();
+
+  const paid = await recordPayment(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      memberId: member.id,
+      charge: { kind: "dues", termId: THIS_TERM },
+      amount: "30.00",
+      paidOn: "2026-12-01",
+    },
+  );
+  expect(paid.ok, JSON.stringify(paid)).toBe(true);
+  dialog = await openDialog();
+  const amount = dialog.getByRole("textbox", { name: "New amount" });
+  await amount.fill("45.00");
+  await expect(dialog.getByText(also)).toHaveCount(0);
+  await amount.fill("30");
+  await expect(dialog.getByText(also, { exact: true })).toBeVisible();
+  await shot(page, testInfo, "change dues says it ticks off the dues task");
 });

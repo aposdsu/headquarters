@@ -21,6 +21,7 @@ import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { listUnpaidOrders, runsStore } from "@/server/store";
+import { openDuesTaskTerms } from "@/server/tasks";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../../../_shell/page-frame";
 import { DetailGrid } from "../../../groups/parts";
@@ -54,16 +55,16 @@ export default async function MemberAccountPage({ params }: Props) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const term = await termForToday(db);
-  const [person, account, settings, from, profiles, orders] = await Promise.all(
-    [
+  const [person, account, settings, from, profiles, orders, duesTasks] =
+    await Promise.all([
       getMoneyMember(db, id, term?.id ?? null),
       getAccount(db, id),
       getChapterSettings(db),
       historyStart(db, term?.id ?? null),
       isOn(db, "roster", access),
       listUnpaidOrders(db, { memberId: access.memberId }, id),
-    ],
-  );
+      openDuesTaskTerms(db, access),
+    ]);
   const others = storeOrderRows(orders, {
     member: false,
     runsStore: runsStore(access),
@@ -102,6 +103,7 @@ export default async function MemberAccountPage({ params }: Props) {
     return {
       ...p,
       leftCents: on ? on.amountCents - on.paidCents : -p.amountCents,
+      hasDuesTask: toward?.kind === "dues" && duesTasks.has(toward.id),
     };
   };
   // Each term's dues, as Change dues reads them.
@@ -115,6 +117,7 @@ export default async function MemberAccountPage({ params }: Props) {
             usualCents: c.usualCents,
             amountCents: c.amountCents,
             paidCents: c.paidCents,
+            hasDuesTask: duesTasks.has(c.termId),
           },
         ]
       : [],
