@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import { createAuth } from "@/server/auth.ts";
-import { accounts, members } from "@/server/db/schema.ts";
+import { accounts, members, twoFactors } from "@/server/db/schema.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -81,4 +81,83 @@ it("keeps emailed codes for a member who set up with only those, after the kinds
     await post("/sign-in/email", { email, password }),
   );
   expect((await post("/two-factor/send-otp", {}, session)).status).toBe(404);
+});
+
+it("offers no emailed codes for a day after an officer changed the email, to someone with an authenticator app", async () => {
+  const email = "both@example.test";
+  const password = "a-member-password";
+  const { id } = await createAccount(t.db, {
+    email,
+    password,
+    name: "Bo Diaz",
+  });
+  await t.db
+    .insert(members)
+    .values({ firstName: "Bo", lastName: "Diaz", accountId: id });
+  await t.db
+    .update(accounts)
+    .set({ twoFactorEnabled: true })
+    .where(eq(accounts.id, id));
+  await t.db
+    .insert(twoFactors)
+    .values({
+      id: "bo",
+      userId: id,
+      secret: "made-up",
+      backupCodes: "made-up",
+    });
+  await saveTwoStepSettings(t.db, {
+    everyone: "required",
+    admins: "required",
+    app: true,
+    email: true,
+  });
+  const changedAgo = (hours: number) =>
+    t.db
+      .update(accounts)
+      .set({
+        emailChangedByOfficerAt: new Date(Date.now() - hours * 60 * 60 * 1000),
+      })
+      .where(eq(accounts.id, id));
+  const codeStep = async () => {
+    const waiting = cookiesFrom(
+      await post("/sign-in/email", { email, password }),
+    );
+    const offered = await auth.handler(
+      new Request(`${BASE}/api/auth/two-step/challenge`, {
+        headers: { cookie: waiting },
+      }),
+    );
+    const { app, email: byEmail } = (await offered.json()) as {
+      app: boolean;
+      email: boolean;
+    };
+    return {
+      app,
+      byEmail,
+      send: (await post("/two-factor/send-otp", {}, waiting)).status,
+      verify: (
+        await post("/two-factor/verify-otp", { code: "000000" }, waiting)
+      ).status,
+    };
+  };
+
+  await changedAgo(1);
+  expect(await codeStep()).toEqual({
+    app: true,
+    byEmail: false,
+    send: 404,
+    verify: 404,
+  });
+  await changedAgo(25);
+  expect(await codeStep()).toMatchObject({ byEmail: true, send: 200 });
+
+  // With only emailed codes, it's their one way in.
+  await changedAgo(1);
+  await t.db.delete(twoFactors).where(eq(twoFactors.userId, id));
+  expect(await codeStep()).toMatchObject({
+    app: false,
+    byEmail: true,
+    send: 200,
+  });
 });

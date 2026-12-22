@@ -6,17 +6,32 @@ import {
   requestEmailChange,
   resendEmailChange,
 } from "@/server/actions/email-change.ts";
+import { changeInvitationEmail } from "@/server/actions/invitations.ts";
 import { previewMemberUpdate } from "@/server/actions/member-update.ts";
 import { changeMemberEmail } from "@/server/actions/members.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  accounts,
   admins,
   featureSwitches,
+  grants,
+  invitations,
   members,
   outbox,
+  pushSubscriptions,
+  rolePermissions,
+  roles,
+  sessions,
   terms,
+  verifications,
 } from "@/server/db/schema.ts";
-import { CONFIRM_KIND, getPendingEmailChange } from "@/server/email-change.ts";
+import {
+  CONFIRM_KIND,
+  getPendingEmailChange,
+  INVITATION_MOVED_KIND,
+  sendInvitationMovedEmail,
+} from "@/server/email-change.ts";
+import type { Email } from "@/server/email/send.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -196,4 +211,270 @@ it("takes the address they sign in with when their record has another, with no l
     ),
   ).toMatchObject({ ok: true, data: { waiting: false } });
   expect((await record()).email).toBe("pat@example.test");
+});
+
+const NOW = Date.parse("2027-02-10T20:00:00Z");
+const CANT =
+  /^Only someone who can change permissions can change .+'s email\.$/;
+
+/** Terms made once each, so a test can name one that hasn't started. */
+async function makeTerm(name: string, startsOn: string, endsOn: string) {
+  const [term] = await t.db
+    .insert(terms)
+    .values({ name, startsOn, endsOn, isCurrent: name === "Spring 2027" })
+    .returning();
+  return term!.id;
+}
+
+async function give(memberId: string, termId: string, permissions: string[]) {
+  const [role] = await t.db
+    .insert(roles)
+    .values({ name: `Role ${memberId} ${termId}` })
+    .returning();
+  await t.db
+    .insert(rolePermissions)
+    .values(
+      permissions.map((permission) => ({ roleId: role!.id, permission })),
+    );
+  await t.db.insert(grants).values({ roleId: role!.id, termId, memberId });
+}
+
+/** Someone invited who hasn't made an account; their email went out yesterday. */
+async function invited(name: string, sentAt = new Date(NOW - DAY)) {
+  const email = `${name}@example.test`;
+  const [m] = await t.db
+    .insert(members)
+    .values({ firstName: name, lastName: "Lee", email })
+    .returning();
+  await t.db.insert(invitations).values({
+    memberId: m!.id,
+    tokenHash: `hash-${name}`,
+    sentAt,
+    expiresAt: new Date(NOW + 6 * DAY),
+  });
+  return { id: m!.id, email };
+}
+
+const moved = () =>
+  t.db.select().from(outbox).where(eq(outbox.kind, INVITATION_MOVED_KIND));
+
+it("keeps the email of someone invited to change permissions, now or next term, for those who can", async () => {
+  const spring = await makeTerm("Spring 2027", "2027-01-19", "2027-05-14");
+  const fall = await makeTerm("Fall 2027", "2027-08-23", "2027-12-14");
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "invitations", state: "everyone" });
+  clearSwitchCache();
+  const admin = await member("admin", true);
+  const officer = await member("officer");
+  await give(officer.id, spring, [
+    "edit-member-details",
+    "invite-and-import-members",
+    "manage-the-roster",
+    "force-a-password-reset",
+  ]);
+  const by = { memberId: officer.id };
+  const now = await invited("now");
+  await give(now.id, spring, ["change-permissions"]);
+  const next = await invited("next");
+  await give(next.id, fall, ["change-permissions"]);
+
+  for (const target of [now, next]) {
+    const input = { memberId: target.id, email: `new-${target.email}` };
+    for (const change of [changeMemberEmail, changeInvitationEmail]) {
+      expect(await change(t.db, by, input)).toMatchObject({
+        fieldErrors: { email: [expect.stringMatching(CANT)] },
+      });
+    }
+    expect(
+      await previewMemberUpdate(t.db, by, {
+        columns: ["HQ ID", "Email"],
+        rows: [[input.memberId, input.email]],
+      }),
+    ).toMatchObject({
+      data: {
+        members: [],
+        skipped: [
+          { label: "Can't change", reason: expect.stringMatching(CANT) },
+        ],
+      },
+    });
+  }
+  expect(await moved()).toHaveLength(0);
+
+  expect(
+    await changeInvitationEmail(
+      t.db,
+      { memberId: admin.id },
+      { memberId: next.id, email: "right@example.test" },
+    ),
+  ).toMatchObject({ ok: true });
+  // Anyone else's is the officer's to correct, as before.
+  const other = await invited("other");
+  expect(
+    await changeMemberEmail(t.db, by, {
+      memberId: other.id,
+      email: "right.too@example.test",
+    }),
+  ).toMatchObject({ ok: true, data: { invited: true } });
+});
+
+it("tells the old address when an invitation that went out moves", async () => {
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "invitations", state: "everyone" });
+  clearSwitchCache();
+  const admin = await member("admin", true);
+  const change = (memberId: string, email: string) =>
+    changeInvitationEmail(t.db, { memberId: admin.id }, { memberId, email });
+
+  // Not out yet, bouncing, or the same address: nobody to tell.
+  const waiting = await invited("waiting", new Date(NOW + DAY));
+  await change(waiting.id, "waiting.new@example.test");
+  const bouncing = await invited("bouncing");
+  await t.db
+    .update(members)
+    .set({ emailBouncedAt: new Date(NOW) })
+    .where(eq(members.id, bouncing.id));
+  await change(bouncing.id, "bouncing.new@example.test");
+  const pat = await invited("Pat");
+  await change(pat.id, "PAT@example.test");
+  expect(await moved()).toHaveLength(0);
+
+  await change(pat.id, "elsewhere@example.test");
+  const [row, ...more] = await moved();
+  expect(more).toHaveLength(0);
+  const sent: Email[] = [];
+  await sendInvitationMovedEmail(async ({ emails }) => {
+    sent.push(...emails);
+  })({ payload: row!.payload, db: t.db, step: async (_n, run) => run() });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.to.address.toLowerCase()).toBe("pat@example.test");
+  expect(sent[0]!.text).toContain("admin Lee changed the address");
+  expect(sent[0]!.text).not.toContain("elsewhere@example.test");
+});
+
+/** An officer's change waiting on its link, and the link's token. */
+async function officersChange() {
+  const spring = await makeTerm("Spring 2027", "2027-01-19", "2027-05-14");
+  const officer = await member("officer");
+  await give(officer.id, spring, ["force-a-password-reset"]);
+  const pat = await member("pat");
+  await changeMemberEmail(
+    t.db,
+    { memberId: officer.id },
+    { memberId: pat.id, email: "pat.new@example.test" },
+  );
+  const [row] = await t.db
+    .select()
+    .from(outbox)
+    .where(eq(outbox.kind, CONFIRM_KIND));
+  const { url } = row!.payload as { url: string };
+  return { officer, pat, token: url.slice(url.lastIndexOf("/") + 1) };
+}
+
+it("an officer's change works only while they're a member who may make it", async () => {
+  const { officer, pat, token } = await officersChange();
+  const expired = { ok: false, error: "expired" };
+  const [grant] = await t.db.select().from(grants);
+  await t.db.delete(grants);
+  expect(await confirmEmailChange(t.db, token)).toEqual(expired);
+  await t.db.insert(grants).values(grant!);
+  await t.db
+    .update(members)
+    .set({ removedAt: new Date(NOW) })
+    .where(eq(members.id, officer.id));
+  expect(await confirmEmailChange(t.db, token)).toEqual(expired);
+  const [account] = await t.db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.id, pat.accountId!));
+  expect(account!.email).toBe("pat@example.test");
+
+  await t.db
+    .update(members)
+    .set({ removedAt: null })
+    .where(eq(members.id, officer.id));
+  expect(await confirmEmailChange(t.db, token)).toMatchObject({ ok: true });
+});
+
+it("a confirmed email ends password links and every other session", async () => {
+  const { officer, pat, token } = await officersChange();
+  const later = new Date(NOW + DAY);
+  const session = (id: string, userId: string) => ({
+    id,
+    userId,
+    token: `token-${id}`,
+    expiresAt: later,
+    createdAt: new Date(NOW),
+    updatedAt: new Date(NOW),
+  });
+  await t.db
+    .insert(sessions)
+    .values([
+      session("here", pat.accountId!),
+      session("elsewhere", pat.accountId!),
+      session("officer", officer.accountId!),
+    ]);
+  const device = (endpoint: string) => ({
+    memberId: pat.id,
+    endpoint,
+    p256dh: "key",
+    auth: "auth",
+  });
+  await t.db
+    .insert(pushSubscriptions)
+    .values([
+      device("https://fcm.googleapis.com/here"),
+      device("https://fcm.googleapis.com/elsewhere"),
+    ]);
+  const link = (id: string, value: string) => ({
+    id,
+    identifier: `reset-password:${id}`,
+    value,
+    expiresAt: later,
+  });
+  await t.db
+    .insert(verifications)
+    .values([
+      link("pats", pat.accountId!),
+      link("officers", officer.accountId!),
+    ]);
+
+  expect(
+    await confirmEmailChange(t.db, token, {
+      sessionId: "here",
+      device: "https://fcm.googleapis.com/here",
+    }),
+  ).toMatchObject({ ok: true });
+  const left = await t.db.select().from(sessions);
+  expect(left.map((s) => s.id).sort()).toEqual(["here", "officer"]);
+  const devices = await t.db.select().from(pushSubscriptions);
+  expect(devices.map((d) => d.endpoint)).toEqual([
+    "https://fcm.googleapis.com/here",
+  ]);
+  const links = await t.db.select().from(verifications);
+  expect(links.map((v) => v.id)).toEqual(["officers"]);
+});
+
+it("limits wrong passwords when changing your own email", async () => {
+  const pat = await member("pat");
+  const ask = (password: string, email = "pat.new@example.test") =>
+    requestEmailChange(t.db, { memberId: pat.id }, { email, password });
+  const right = "a-long-made-up-password";
+  // A mistake in the address isn't a wrong password.
+  for (let i = 0; i < 4; i++) await ask(right, "not an address");
+  for (let i = 0; i < 3; i++) {
+    expect(await ask("wrong")).toMatchObject({
+      fieldErrors: { password: ["That's not your password."] },
+    });
+  }
+  expect(await ask(right)).toMatchObject({
+    fieldErrors: {
+      password: ["Too many tries. Wait a few seconds and try again."],
+    },
+  });
+  expect(await getPendingEmailChange(t.db, pat.id)).toBeNull();
+  pinClock(new Date(NOW + 11_000));
+  expect(await ask(right)).toMatchObject({ ok: true });
 });
