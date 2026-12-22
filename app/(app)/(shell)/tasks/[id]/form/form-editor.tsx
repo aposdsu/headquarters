@@ -27,70 +27,64 @@ import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import {
+  canBranch,
+  findLoops,
   hasOptions,
   KIND_LABELS,
   MAX_QUESTIONS,
+  MAX_SECTIONS,
   QUESTION_KINDS,
-  type FormQuestion,
+  SUBMIT,
   type QuestionKind,
 } from "@/server/task-form-model";
+import type { TaskForm } from "@/server/tasks";
 import { FormButtons } from "../../../members/form-buttons";
 import { saveTaskForm } from "../../actions";
+import {
+  formOf,
+  itemsOf,
+  newQuestion,
+  newSection,
+  NEXT,
+  questionsOf,
+  sectionsOf,
+  withoutSection,
+  type QuestionDraft,
+  type SectionDraft,
+} from "./draft";
 
-// The form editor: a task's questions as boxes, one open at a time. Nothing is
-// saved until "Save form".
+// The form editor: a task's questions as boxes, one open at a time, with a box
+// for each section between them once there are two. Nothing is saved until
+// "Save form".
 
-type Draft = {
-  /** Names the box on this screen; saved questions use their own id. */
-  key: string;
-  /** Set for a question that is already saved, so its answers stay with it. */
-  id?: string;
-  kind: QuestionKind;
-  label: string;
-  help: string;
-  required: boolean;
-  options: { key: string; label: string }[];
+type Problems = {
+  label?: string;
+  options?: string;
+  /** Goes back to an earlier section: the message, and the select to change. */
+  loop?: { message: string; field: string };
 };
-
-type Problems = { label?: string; options?: string };
 
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't save the form. Try again.";
 // Placeholder copy, not yet worded by the designer.
 const UNTITLED = "Untitled question";
 
-const fresh = (): Draft => ({
-  key: crypto.randomUUID(),
-  kind: "short",
-  label: "",
-  help: "",
-  required: false,
-  options: [],
-});
-
-/** A saved question as the editor holds it, with keys that read the same on the server and in the browser. */
-const draftOf = (q: FormQuestion): Draft => ({
-  key: q.id,
-  id: q.id,
-  kind: q.kind,
-  label: q.label,
-  help: q.help,
-  required: q.required,
-  options: q.options.map((o, i) => ({ key: `${q.id}:${i}`, label: o.label })),
-});
+const LOOP = "Choose a later section or Submit form.";
 
 export function FormEditor({
   taskId,
-  questions,
+  form,
   answered,
 }: {
   taskId: string;
-  questions: FormQuestion[];
+  form: TaskForm;
   /** How many members have sent answers. */
   answered: number;
 }) {
   const router = useRouter();
-  const [drafts, setDrafts] = useState(() => questions.map(draftOf));
+  const [items, setItems] = useState(() => itemsOf(form));
+  const questions = questionsOf(items);
+  const sections = sectionsOf(items);
   const [open, setOpen] = useState<string | null>(null);
   const [problems, setProblems] = useState<Record<string, Problems>>({});
   const [saving, setSaving] = useState(false);
@@ -106,58 +100,82 @@ export function FormEditor({
     focusAfter.current = null;
   });
 
-  const change = (key: string, edit: (q: Draft) => Draft) => {
-    setDrafts((all) => all.map((q) => (q.key === key ? edit(q) : q)));
-    setProblems((p) => ({ ...p, [key]: {} }));
+  const clear = (key: string) => setProblems((p) => ({ ...p, [key]: {} }));
+
+  const change = (key: string, edit: (q: QuestionDraft) => QuestionDraft) => {
+    setItems((all) =>
+      all.map((x) => (x.type === "question" && x.key === key ? edit(x) : x)),
+    );
+    clear(key);
+  };
+
+  const changeSection = (key: string, edit: Partial<SectionDraft>) => {
+    setItems((all) =>
+      all.map((x) =>
+        x.type === "section" && x.key === key ? { ...x, ...edit } : x,
+      ),
+    );
+    clear(key);
   };
 
   function add() {
-    if (drafts.length >= MAX_QUESTIONS) return;
-    const q = fresh();
-    setDrafts((all) => [...all, q]);
+    if (questions.length >= MAX_QUESTIONS) return;
+    const q = newQuestion();
+    setItems((all) => [...all, q]);
     setOpen(q.key);
     setFocus(`${q.key}-label`);
   }
 
+  function addSection() {
+    if (sections.length >= MAX_SECTIONS) return;
+    const section = newSection();
+    setItems((all) => [...all, section]);
+    setFocus(`${section.key}-title`);
+  }
+
   function move(key: string, by: -1 | 1) {
-    setDrafts((all) => {
-      const i = all.findIndex((q) => q.key === key);
+    setItems((all) => {
+      const i = all.findIndex((x) => x.key === key);
       const j = i + by;
-      if (i < 0 || j < 0 || j >= all.length) return all;
+      // Section 1 stays first.
+      if (i < 1 || j < 1 || j >= all.length) return all;
       const next = all.slice();
       [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
+    // Its number, and what counts as an earlier section, may have changed.
+    setProblems({});
     setFocus(`${key}-${by < 0 ? "up" : "down"}`);
   }
 
-  function duplicate(key: string) {
-    const i = drafts.findIndex((q) => q.key === key);
-    if (i < 0 || drafts.length >= MAX_QUESTIONS) return;
-    const copy: Draft = {
-      ...drafts[i],
+  function duplicate(q: QuestionDraft) {
+    if (questions.length >= MAX_QUESTIONS) return;
+    const copy: QuestionDraft = {
+      ...q,
       key: crypto.randomUUID(),
       id: undefined,
-      options: drafts[i].options.map((o) => ({
-        key: crypto.randomUUID(),
-        label: o.label,
-      })),
+      options: q.options.map((o) => ({ ...o, key: crypto.randomUUID() })),
     };
-    setDrafts([...drafts.slice(0, i + 1), copy, ...drafts.slice(i + 1)]);
+    setItems(items.flatMap((x) => (x.key === q.key ? [x, copy] : [x])));
     setOpen(copy.key);
   }
 
   function remove(key: string) {
-    const i = drafts.findIndex((q) => q.key === key);
-    const rest = drafts.filter((q) => q.key !== key);
-    setDrafts(rest);
+    const i = questions.findIndex((q) => q.key === key);
+    const rest = questions.filter((q) => q.key !== key);
+    setItems(items.filter((x) => x.key !== key));
     setOpen(rest[i]?.key ?? rest[i - 1]?.key ?? null);
+  }
+
+  function removeSection(key: string) {
+    setItems(withoutSection(items, key));
+    setProblems({});
   }
 
   /** The refusals the saved form would get, so most never leave the page. */
   function check(): Record<string, Problems> {
     const found: Record<string, Problems> = {};
-    drafts.forEach((q, i) => {
+    questions.forEach((q, i) => {
       const own: Problems = {};
       if (!q.label.trim()) own.label = `Give question ${i + 1} a title.`;
       if (hasOptions(q.kind) && !q.options.some((o) => o.label.trim())) {
@@ -165,17 +183,32 @@ export function FormEditor({
       }
       if (own.label || own.options) found[q.key] = own;
     });
+    const saved = formOf(items);
+    for (const loop of findLoops(saved.sections, saved.questions)) {
+      const { message, section, question, option } = loop;
+      const q = question === undefined ? undefined : questions[question];
+      const key = q ? q.key : sections[section].key;
+      const field = q ? `${q.options[option!].key}-goto` : `${key}-next`;
+      if (!found[key]?.loop) {
+        found[key] = { ...found[key], loop: { message, field } };
+      }
+    }
     return found;
   }
 
-  /** Shows the problems, opens the first question with one and moves focus to it. */
+  /** Shows the problems, opens the first box with one and moves focus to it. */
   function show(found: Record<string, Problems>): boolean {
     setProblems(found);
-    const first = drafts.find((q) => found[q.key]);
+    const first = items.find((x) => found[x.key]);
     if (!first) return false;
-    setOpen(first.key);
+    const { label, options, loop } = found[first.key];
+    if (first.type === "question") setOpen(first.key);
     setFocus(
-      found[first.key].label ? `${first.key}-label` : `${first.key}-add`,
+      label || !(options || loop)
+        ? `${first.key}-label`
+        : options
+          ? `${first.key}-add`
+          : loop!.field,
     );
     return true;
   }
@@ -186,19 +219,7 @@ export function FormEditor({
     setSaving(true);
     try {
       const result = await within15s(
-        saveTaskForm({
-          taskId,
-          questions: drafts.map((q) => ({
-            id: q.id,
-            kind: q.kind,
-            label: q.label,
-            help: q.help,
-            required: q.required,
-            options: hasOptions(q.kind)
-              ? q.options.map((o) => ({ label: o.label }))
-              : [],
-          })),
-        }),
+        saveTaskForm({ taskId, ...formOf(items) }),
       );
       if (result.ok) {
         toast.success("Saved.");
@@ -208,8 +229,9 @@ export function FormEditor({
       if (result.error === "invalid-input") {
         const found: Record<string, Problems> = {};
         for (const [field, messages] of Object.entries(result.fieldErrors)) {
-          const [, index, part] = field.split(".");
-          const q = drafts[Number(index)];
+          const [list, index, part] = field.split(".");
+          if (list !== "questions") continue;
+          const q = questions[Number(index)];
           if (!q || (part !== "label" && part !== "options")) continue;
           found[q.key] = { ...found[q.key], [part]: messages[0] };
         }
@@ -225,9 +247,26 @@ export function FormEditor({
     setSaving(false);
   }
 
+  const loops = [
+    ...new Set(items.flatMap((x) => problems[x.key]?.loop?.message ?? [])),
+  ];
+  const shared = (q: QuestionDraft) => ({
+    q,
+    number: questions.indexOf(q) + 1,
+    problems: problems[q.key] ?? {},
+  });
+  // The section each box is in, counting from 0, as they're drawn in order.
+  const sectionAt = (index: number) =>
+    sectionsOf(items.slice(0, index + 1)).length - 1;
+
   return (
     <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
       <div className="flex flex-col gap-4">
+        {loops.map((message) => (
+          <Flash key={message} variant="danger">
+            {message}
+          </Flash>
+        ))}
         {answered > 0 && (
           <Flash variant="attention">
             {answered === 1 ? "1 member has" : `${answered} members have`} sent
@@ -235,37 +274,53 @@ export function FormEditor({
             one removes their answers to it.
           </Flash>
         )}
-        {drafts.map((q, i) =>
-          q.key === open ? (
+        {items.map((x, i) =>
+          x.type === "section" ? (
+            sections.length > 1 && (
+              <SectionBox
+                key={x.key}
+                section={x}
+                at={sectionAt(i)}
+                sections={sections}
+                loop={Boolean(problems[x.key]?.loop)}
+                change={(edit) => changeSection(x.key, edit)}
+                remove={() => removeSection(x.key)}
+              />
+            )
+          ) : x.key === open ? (
             <OpenQuestion
-              key={q.key}
-              q={q}
-              number={i + 1}
-              first={i === 0}
-              last={i === drafts.length - 1}
-              problems={problems[q.key] ?? {}}
-              change={(edit) => change(q.key, edit)}
-              move={(by) => move(q.key, by)}
-              duplicate={() => duplicate(q.key)}
-              remove={() => remove(q.key)}
+              key={x.key}
+              {...shared(x)}
+              // Section 1's box is always the first.
+              first={i === 1}
+              last={i === items.length - 1}
+              at={sectionAt(i)}
+              sections={sections}
+              change={(edit) => change(x.key, edit)}
+              move={(by) => move(x.key, by)}
+              duplicate={() => duplicate(x)}
+              remove={() => remove(x.key)}
               setFocus={setFocus}
             />
           ) : (
             <ClosedQuestion
-              key={q.key}
-              q={q}
-              number={i + 1}
-              error={Boolean(
-                problems[q.key]?.label || problems[q.key]?.options,
-              )}
-              onOpen={() => setOpen(q.key)}
+              key={x.key}
+              {...shared(x)}
+              onOpen={() => setOpen(x.key)}
             />
           ),
         )}
-        <div>
-          <Button onClick={add} disabled={drafts.length >= MAX_QUESTIONS}>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={add} disabled={questions.length >= MAX_QUESTIONS}>
             <Plus aria-hidden />
             Add question
+          </Button>
+          <Button
+            onClick={addSection}
+            disabled={sections.length >= MAX_SECTIONS}
+          >
+            <Plus aria-hidden />
+            Add section
           </Button>
         </div>
       </div>
@@ -281,17 +336,156 @@ export function FormEditor({
 }
 
 const box = "overflow-hidden rounded-md border bg-canvas";
+const boxHeader =
+  "flex min-h-12 items-center gap-1 border-b border-border-default bg-canvas-subtle py-1 pr-2 pl-4";
+
+/** Where a section or an option goes: the next section, a named one, or the end. */
+function GoToSelect({
+  value,
+  at,
+  sections,
+  nextLabel,
+  named,
+  onChange,
+  className,
+  ...props
+}: {
+  /** NEXT, SUBMIT or a section's key. */
+  value: string;
+  /** The section it's in, counting from 0. */
+  at: number;
+  sections: SectionDraft[];
+  nextLabel: string;
+  /** The words for section 3, "Go to section 3" say, before its title. */
+  named: (number: number) => string;
+  onChange: (value: string) => void;
+} & Omit<React.ComponentProps<"select">, "value" | "onChange">) {
+  const last = at === sections.length - 1;
+  return (
+    <select
+      {...props}
+      // After the last section comes the end of the form.
+      value={last && value === NEXT ? SUBMIT : value}
+      onChange={(e) => onChange(e.target.value)}
+      className={className}
+    >
+      {!last && <option value={NEXT}>{nextLabel}</option>}
+      {sections.map(
+        (s, i) =>
+          // Its own section shows only once a move has made it the choice.
+          (i !== at || value === s.key) && (
+            <option key={s.key} value={s.key}>
+              {named(i + 1)}
+              {s.title.trim() && `: ${s.title.trim()}`}
+            </option>
+          ),
+      )}
+      <option value={SUBMIT}>Submit form</option>
+    </select>
+  );
+}
+
+/** A section: its title and what comes after it. */
+function SectionBox({
+  section,
+  at,
+  sections,
+  loop,
+  change,
+  remove,
+}: {
+  section: SectionDraft;
+  at: number;
+  sections: SectionDraft[];
+  /** What comes after it is an earlier section. */
+  loop: boolean;
+  change: (edit: Partial<SectionDraft>) => void;
+  remove: () => void;
+}) {
+  const heading = `Section ${at + 1} of ${sections.length}`;
+  const error = loop ? LOOP : undefined;
+  return (
+    <section aria-label={heading} className={cn(box, "border-border-default")}>
+      <div className={boxHeader}>
+        <h2 className={cn("mr-auto", TYPE.sectionTitle)}>{heading}</h2>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="invisible"
+              size="icon"
+              aria-label={`More for section ${at + 1}`}
+            >
+              <Ellipsis aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {at === 0 ? (
+              <DropdownMenuItem disabled className="items-start py-1.5">
+                <Trash2 aria-hidden className="mt-0.5 opacity-50" />
+                <span>
+                  <span className="block opacity-50">Delete section</span>
+                  <span className={cn("block text-fg-muted", TYPE.small)}>
+                    The form starts here
+                  </span>
+                </span>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                className="text-danger-fg [&_svg]:text-danger-fg"
+                onSelect={remove}
+              >
+                <Trash2 aria-hidden />
+                Delete section
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="flex flex-col gap-4 p-4">
+        <Field id={`${section.key}-title`} label="Section title">
+          {(props) => (
+            <input
+              {...props}
+              value={section.title}
+              maxLength={200}
+              onChange={(e) => change({ title: e.target.value })}
+              className={fieldClass()}
+            />
+          )}
+        </Field>
+        <Field
+          id={`${section.key}-next`}
+          label="After this section"
+          error={error}
+        >
+          {(props) => (
+            <GoToSelect
+              {...props}
+              value={section.next}
+              at={at}
+              sections={sections}
+              nextLabel="Go to the next section"
+              named={(n) => `Go to section ${n}`}
+              onChange={(next) => change({ next })}
+              className={fieldClass(error)}
+            />
+          )}
+        </Field>
+      </div>
+    </section>
+  );
+}
 
 /** A closed question: one row to open it. */
 function ClosedQuestion({
   q,
   number,
-  error,
+  problems,
   onOpen,
 }: {
-  q: Draft;
+  q: QuestionDraft;
   number: number;
-  error: boolean;
+  problems: Problems;
   onOpen: () => void;
 }) {
   return (
@@ -301,7 +495,9 @@ function ClosedQuestion({
       className={cn(
         box,
         "flex min-h-14 w-full items-center gap-2 px-4 py-3 text-left hover:bg-control-hover",
-        error ? "border-danger-fg" : "border-border-default",
+        problems.label || problems.options || problems.loop
+          ? "border-danger-fg"
+          : "border-border-default",
       )}
     >
       <span className="min-w-0 flex-1">
@@ -324,6 +520,8 @@ function OpenQuestion({
   number,
   first,
   last,
+  at,
+  sections,
   problems,
   change,
   move,
@@ -331,12 +529,15 @@ function OpenQuestion({
   remove,
   setFocus,
 }: {
-  q: Draft;
+  q: QuestionDraft;
   number: number;
   first: boolean;
   last: boolean;
+  /** The section it's in, counting from 0. */
+  at: number;
+  sections: SectionDraft[];
   problems: Problems;
-  change: (edit: (q: Draft) => Draft) => void;
+  change: (edit: (q: QuestionDraft) => QuestionDraft) => void;
   move: (by: -1 | 1) => void;
   duplicate: () => void;
   remove: () => void;
@@ -344,15 +545,25 @@ function OpenQuestion({
 }) {
   const addOption = () => {
     const key = crypto.randomUUID();
-    change((d) => ({ ...d, options: [...d.options, { key, label: "" }] }));
+    change((d) => ({
+      ...d,
+      options: [...d.options, { key, label: "", goTo: NEXT }],
+    }));
     setFocus(`${key}-option`);
   };
+  const changeOption = (key: string, edit: { label?: string; goTo?: string }) =>
+    change((d) => ({
+      ...d,
+      options: d.options.map((x) => (x.key === key ? { ...x, ...edit } : x)),
+    }));
+  const mayBranch = sections.length > 1 && canBranch(q.kind);
+  const optionsError = problems.options ?? (problems.loop && LOOP);
   return (
     <section
       aria-label={`Question ${number}`}
       className={cn(box, "border-border-default")}
     >
-      <div className="flex min-h-12 items-center gap-1 border-b border-border-default bg-canvas-subtle py-1 pr-2 pl-4">
+      <div className={boxHeader}>
         <h2 className={cn("mr-auto", TYPE.sectionTitle)}>Question {number}</h2>
         <Button
           id={`${q.key}-up`}
@@ -438,13 +649,14 @@ function OpenQuestion({
           )}
         </Field>
         {hasOptions(q.kind) && (
-          <fieldset
-            aria-describedby={problems.options && `${q.key}-options-error`}
-          >
+          <fieldset aria-describedby={optionsError && `${q.key}-options-error`}>
             <legend className="font-semibold">Options</legend>
             <ul className="mt-2 flex flex-col gap-2">
               {q.options.map((o, i) => (
-                <li key={o.key} className="flex items-center gap-2">
+                <li
+                  key={o.key}
+                  className="flex items-center gap-2 max-md:flex-wrap"
+                >
                   <span
                     aria-hidden
                     className={cn(
@@ -458,15 +670,35 @@ function OpenQuestion({
                     value={o.label}
                     maxLength={200}
                     onChange={(e) =>
-                      change((d) => ({
-                        ...d,
-                        options: d.options.map((x) =>
-                          x.key === o.key ? { ...x, label: e.target.value } : x,
-                        ),
-                      }))
+                      changeOption(o.key, { label: e.target.value })
                     }
-                    className={fieldClass()}
+                    className={cn(fieldClass(), "min-w-0 flex-1")}
                   />
+                  {mayBranch && q.branch && (
+                    <GoToSelect
+                      id={`${o.key}-goto`}
+                      // Placeholder copy, not yet worded by the designer.
+                      aria-label={`After ${o.label.trim() || `option ${i + 1}`}`}
+                      aria-invalid={
+                        problems.loop?.field === `${o.key}-goto` || undefined
+                      }
+                      value={o.goTo}
+                      at={at}
+                      sections={sections}
+                      nextLabel="Next section"
+                      named={(n) => `Section ${n}`}
+                      onChange={(goTo) => changeOption(o.key, { goTo })}
+                      className={cn(
+                        fieldClass(
+                          problems.loop?.field === `${o.key}-goto`
+                            ? LOOP
+                            : undefined,
+                        ),
+                        // On phones it has the line under its option.
+                        "max-md:order-last max-md:ml-6 max-md:w-[calc(100%-24px)] md:w-[46%] md:shrink-0",
+                      )}
+                    />
+                  )}
                   <Button
                     variant="invisible"
                     size="icon"
@@ -487,24 +719,51 @@ function OpenQuestion({
               <Plus aria-hidden />
               Add option
             </Button>
-            {problems.options && (
+            {optionsError && (
               <FieldError id={`${q.key}-options-error`}>
-                {problems.options}
+                {optionsError}
               </FieldError>
             )}
           </fieldset>
         )}
-        <div className="flex items-center justify-between gap-2 border-t border-border-default pt-2">
-          <label htmlFor={`${q.key}-required`} className="font-semibold">
-            Required
-          </label>
-          <Switch
+        <div className="flex flex-col gap-4 border-t border-border-default pt-2">
+          <SwitchRow
             id={`${q.key}-required`}
+            label="Required"
             checked={q.required}
-            onCheckedChange={(on) => change((d) => ({ ...d, required: on }))}
+            onChange={(on) => change((d) => ({ ...d, required: on }))}
           />
+          {mayBranch && (
+            <SwitchRow
+              id={`${q.key}-branch`}
+              label="Go to a section based on the answer"
+              checked={q.branch}
+              onChange={(on) => change((d) => ({ ...d, branch: on }))}
+            />
+          )}
         </div>
       </div>
     </section>
+  );
+}
+
+function SwitchRow({
+  id,
+  label,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <label htmlFor={id} className="font-semibold">
+        {label}
+      </label>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </div>
   );
 }
