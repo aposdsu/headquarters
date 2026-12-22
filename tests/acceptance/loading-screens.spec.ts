@@ -4,12 +4,17 @@
 // list, a record's page, a settings group, two whose controls need JavaScript,
 // and the System page, whose boxes load one by one. Also the pages that only
 // JavaScript can draw (Events and the two-step sign-in step), which say so.
-// Nothing seeded is changed.
+// And a page that turns out to be missing or fails after its loading screen was
+// sent, which only JavaScript can act on, so it says that instead of staying
+// empty. Nothing seeded is changed.
 //
 // Assumed markup:
 // - a skeleton's box is marked aria-busy;
 // - the "needs JavaScript" notes are paragraphs inside <noscript>.
+import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { groups } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import {
@@ -438,3 +443,222 @@ for (const view of ["day", "week", "month"]) {
     await shot(page, testInfo, `with javascript events ${view}`);
   });
 }
+
+// A test-only page whose content finishes after its loading screen is sent.
+const LATE = "/test/components/late";
+
+const PAGE_NOTE =
+  "HQ can't show this page without JavaScript. Turn it on in your browser and open the page again, or go to Home.";
+
+const pageNote = (page: Page) =>
+  notes(page).filter({ hasText: "HQ can't show this page" });
+
+/** A position's address in a real group, for a position that isn't there. */
+async function missingPosition() {
+  const [group] = await getDb().select({ id: groups.id }).from(groups).limit(1);
+  return `/groups/${group!.id}/positions/${randomUUID()}`;
+}
+
+type Unshowable = {
+  name: string;
+  path: () => Promise<string>;
+  /** The page is inside the signed-in menus, and needs an admin. */
+  signedIn?: boolean;
+  /**
+   * The server sends a redirect this late as a tag the browser follows without
+   * scripts, so there is no page left to put a note on.
+   */
+  followedWithoutScripts?: boolean;
+  /**
+   * With JavaScript on it ends somewhere the accessibility check can't be run:
+   * a navigation that starts after load, or the framework's own error screen.
+   */
+  unchecked?: boolean;
+  /** What the page does with JavaScript on. */
+  withScripts: (page: Page) => Promise<void>;
+};
+
+const saysGone = async (page: Page) => {
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "This is no longer available",
+    }),
+  ).toBeVisible();
+};
+
+const UNSHOWABLE: Unshowable[] = [
+  {
+    name: "a page found to be missing while loading",
+    path: async () => `${LATE}?then=missing`,
+    withScripts: saysGone,
+  },
+  {
+    name: "a page that redirects while loading",
+    path: async () => `${LATE}?then=redirect`,
+    followedWithoutScripts: true,
+    unchecked: true,
+    withScripts: async (page) => {
+      await expect(page).toHaveURL(/\/about$/);
+    },
+  },
+  {
+    name: "a page that fails while loading",
+    path: async () => `${LATE}?then=fail`,
+    unchecked: true,
+    withScripts: async (page) => {
+      await expect(page.getByText("Loading", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("The late content.")).toHaveCount(0);
+    },
+  },
+  {
+    name: "a dues term that doesn't exist",
+    path: async () => `/money/dues/${randomUUID()}`,
+    signedIn: true,
+    withScripts: saysGone,
+  },
+  {
+    name: "a position that isn't one of its group's",
+    path: missingPosition,
+    signedIn: true,
+    withScripts: saysGone,
+  },
+];
+
+for (const gone of UNSHOWABLE) {
+  if (!gone.followedWithoutScripts)
+    test(`Confirm without JavaScript ${gone.name} shows a note with a way to Home`, async ({
+      browser,
+    }, testInfo) => {
+      const path = await gone.path();
+      const { context, page } = await withoutJavaScript(
+        browser,
+        gone.signedIn ? SEEDED.admin : undefined,
+      );
+      await page.goto(path);
+
+      const note = pageNote(page);
+      await expect(note, "the note").toHaveCount(1);
+      await expect(note).toHaveText(PAGE_NOTE);
+      await expect(notes(page), "no other note").toHaveCount(1);
+      await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
+      await expect(
+        page.locator("h1").filter({ visible: true }),
+        "no title from the loading screen, or from a guess at what happened",
+      ).toHaveCount(0);
+      expect(await page.locator("body").innerText()).not.toMatch(
+        /no longer|deleted|removed/i,
+      );
+      expect(
+        await note.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const top = document.elementFromPoint(
+            box.x + box.width / 2,
+            box.y + box.height / 2,
+          );
+          return box.bottom <= window.innerHeight && el.contains(top);
+        }),
+        "the note is on screen, with nothing over it",
+      ).toBe(true);
+      if (gone.signedIn) {
+        await expect(page.locator("main noscript p")).toHaveText(PAGE_NOTE);
+      }
+      await shot(page, testInfo, `without javascript ${gone.name}`);
+
+      const home = note.locator("a");
+      await expect(home).toHaveText("go to Home");
+      await expect(home).toHaveAttribute("href", "/");
+      // A link in the sentence, not one drawn as a button.
+      await expect(home).toHaveCSS("display", "inline");
+      await expect(home).toHaveCSS("border-top-width", "0px");
+      if (gone.signedIn) {
+        await click(home);
+        await expect(page).toHaveURL((url) => url.pathname === "/");
+        await expect(pageNote(page)).toHaveCount(0);
+      }
+      await context.close();
+    });
+
+  test(`Confirm with JavaScript ${gone.name} behaves as before, with no note`, async ({
+    browser,
+    context: checked,
+    page: checkedPage,
+  }, testInfo) => {
+    const path = await gone.path();
+    // A context of its own isn't checked for accessibility.
+    const context = gone.unchecked ? await browser.newContext() : checked;
+    const page = gone.unchecked ? await context.newPage() : checkedPage;
+    if (gone.signedIn) await signIn(context, SEEDED.admin);
+    await page.goto(path);
+
+    await gone.withScripts(page);
+    await expect(busy(page)).toHaveCount(0);
+    await noNote(page);
+    await shot(page, testInfo, `with javascript ${gone.name}`);
+    if (gone.unchecked) await context.close();
+  });
+}
+
+for (const path of [`${LATE}?then=shown`, LATE]) {
+  test(`Confirm without JavaScript ${path} shows its late content and no note`, async ({
+    browser,
+  }, testInfo) => {
+    const { context, page } = await withoutJavaScript(browser);
+    await page.goto(path);
+
+    await expect(page.getByText("The late content.")).toBeVisible();
+    await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
+    await expect(notes(page)).toHaveCount(0);
+    await shot(page, testInfo, "without javascript late content");
+    await context.close();
+  });
+
+  test(`Confirm with JavaScript ${path} shows its late content and no note`, async ({
+    page,
+  }, testInfo) => {
+    await page.goto(path);
+
+    await expect(page.getByText("The late content.")).toBeVisible();
+    await noNote(page);
+    await shot(page, testInfo, "with javascript late content");
+  });
+}
+
+const LOADS_FINE = [
+  {
+    name: "Home",
+    path: async () => "/",
+    content: (page: Page) => page.getByRole("heading", { level: 2 }).first(),
+  },
+  profileSample(),
+];
+
+for (const fine of LOADS_FINE) {
+  test(`Confirm without JavaScript ${fine.name}, which loads fine, shows no note about the page`, async ({
+    browser,
+  }) => {
+    const path = await fine.path();
+    const { context, page } = await withoutJavaScript(browser, SEEDED.admin);
+    await page.goto(path);
+
+    await expect(fine.content(page)).toBeVisible();
+    await expect(pageNote(page)).toHaveCount(0);
+    await context.close();
+  });
+}
+
+systemTest(
+  "Confirm without JavaScript the System page, which loads fine, shows no note about the page",
+  async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    await signInMember(context, { admin: true, grant: true });
+    const page = await context.newPage();
+    await page.goto("/system");
+
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Database", exact: true }),
+    ).toBeVisible();
+    await expect(pageNote(page)).toHaveCount(0);
+    await context.close();
+  },
+);
