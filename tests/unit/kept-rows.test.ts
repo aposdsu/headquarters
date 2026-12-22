@@ -103,4 +103,81 @@ describe("mergeRows", () => {
     const now = byName([{ name: "B", price: "3" }]);
     expect(mergeNamed([{ ...A!, name: "B" }], [A!], now)).toEqual(now);
   });
+
+  const row = (name: string, price: string) => ({ name, price });
+  const bare = (rows: Named[]) => rows.map((r) => row(r.name, r.price));
+  /** The saved rows with new names, as the member left them. */
+  const rename = (rows: Named[], ...names: string[]) =>
+    rows.map((r, i) => ({ ...r, name: names[i]! }));
+
+  it.each([
+    ["traded names", ["A", "B"], ["B", "A"]],
+    ["moved names along", ["S", "M"], ["M", "L"]],
+  ])("keeps each row's own price after it %s", (_, from, to) => {
+    const before = byName([row(from[0]!, "10"), row(from[1]!, "12")]);
+    const theirs = rename(before, ...to);
+    const wanted = [row(to[0]!, "10"), row(to[1]!, "12")];
+    // Whether or not the save had landed.
+    expect(bare(mergeNamed(theirs, before, before))).toEqual(wanted);
+    expect(bare(mergeNamed(theirs, before, byName(wanted)))).toEqual(wanted);
+  });
+
+  it("keeps someone else's price for a row whose new name had been saved", () => {
+    const before = byName([row("S", "10"), row("M", "12")]);
+    const now = byName([row("M", "10"), row("L", "13")]);
+    expect(bare(mergeNamed(rename(before, "M", "L"), before, now))).toEqual(
+      bare(now),
+    );
+  });
+
+  it("keeps the second of two rows of one name when the first is removed", () => {
+    const before = byName([row("A", "1"), row("A", "2")]);
+    const theirs = [before[1]!];
+    const wanted = [row("A", "2")];
+    expect(bare(mergeNamed(theirs, before, before))).toEqual(wanted);
+    expect(bare(mergeNamed(theirs, before, byName(wanted)))).toEqual(wanted);
+  });
+
+  it("shows someone else's price for the name a row was changed to", () => {
+    const before = byName([row("M", "12")]);
+    const now = byName([row("M", "12"), row("Medium", "15")]);
+    expect(bare(mergeNamed(rename(before, "Medium"), before, now))).toEqual([
+      row("Medium", "15"),
+    ]);
+  });
+
+  it("keeps a second row of the same name that someone else added", () => {
+    const before = byName([row("A", "1")]);
+    const now = byName([row("A", "1"), row("A", "5")]);
+    const theirs = [{ ...before[0]!, price: "3" }];
+    expect(bare(mergeNamed(theirs, before, now))).toEqual([
+      row("A", "3"),
+      row("A", "5"),
+    ]);
+  });
+
+  it("never gives two rows the same key", () => {
+    const before = byName([row("A", "1")]);
+    const theirs = [...rename(before, "X"), { key: "new", ...row("A", "9") }];
+    const merged = mergeNamed(theirs, before, byName([row("A", "9")]));
+    expect(bare(merged)).toEqual([row("X", "1"), row("A", "9")]);
+    expect(new Set(merged.map((r) => r.key)).size).toBe(2);
+  });
+
+  it("keeps a trade of names and a new price that match another saved row", () => {
+    const before = byName([row("C", "1"), row("F", "3")]);
+    const theirs = rename(before, "F", "C").map((r, i) =>
+      i === 0 ? { ...r, price: "3" } : r,
+    );
+    const wanted = [row("F", "3"), row("C", "3")];
+    expect(bare(mergeNamed(theirs, before, before))).toEqual(wanted);
+    expect(bare(mergeNamed(theirs, before, byName(wanted)))).toEqual(wanted);
+  });
+
+  it("keeps rows of one name that only changed places", () => {
+    const before = byName([row("B", "2"), row("B", "1")]);
+    const theirs = [before[1]!, { key: "new", ...row("B", "2") }];
+    const wanted = [row("B", "1"), row("B", "2")];
+    expect(bare(mergeNamed(theirs, before, byName(wanted)))).toEqual(wanted);
+  });
 });

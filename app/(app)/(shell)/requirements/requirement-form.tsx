@@ -2,7 +2,7 @@
 
 import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
@@ -119,18 +119,28 @@ function check(
   return errors;
 }
 
-export function RequirementForm({
-  saved,
-  newColor,
-  types,
-}: {
+type Props = {
   /** The requirement being edited; none for a new one. */
   saved?: Saved;
   /** A new requirement's color: the first one nothing else uses. */
   newColor: RequirementColor;
   /** The chapter's account types, in its order. */
   types: FormAccountType[];
-}) {
+};
+
+export function RequirementForm(props: Props) {
+  // The page is kept for when the member comes back, so after a requirement is
+  // created an empty form, with a new id, waits for the next one.
+  const [round, setRound] = useState(0);
+  return <Form key={round} {...props} created={() => setRound((r) => r + 1)} />;
+}
+
+function Form({
+  saved,
+  newColor,
+  types,
+  created,
+}: Props & { created: () => void }) {
   const router = useRouter();
   // Sent with a new requirement, so a double submit makes one.
   const [newId] = useState(() => crypto.randomUUID());
@@ -282,7 +292,11 @@ export function RequirementForm({
       if (result.ok) {
         setAffects(null);
         toast.success("Saved.");
-        router.push(`/requirements/${result.data.id}`);
+        startTransition(() => {
+          if (saved) setSaving(false);
+          else created();
+          router.push(`/requirements/${result.data.id}`);
+        });
         return;
       }
       if (result.error === "invalid-input") {
