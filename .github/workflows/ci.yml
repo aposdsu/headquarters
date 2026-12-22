@@ -256,7 +256,7 @@ jobs:
           name: playwright-traces-e2e-changed-${{ matrix.shard }}
           path: test-results/
 
-  # The Playwright acceptance tests, split across nine runners. Each width is
+  # The Playwright acceptance tests, split across ten runners. Each width is
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
   # last, which then runs out of time. The specs that change something the whole
@@ -269,10 +269,9 @@ jobs:
     runs-on: ubuntu-24.04
     # A shard should finish in under two thirds of this, so a slow runner or a
     # retried test doesn't drop a pull request whose tests all pass. With about
-    # 1,400 tests at each width, run two at a time, desktop shards took 13 to 15
-    # minutes and phone shards 18 to 19; they now run three at a time. Add a
-    # shard to a width when its shards pass 16, and the same one in
-    # launch-check.yml.
+    # 1,400 tests at each width, run two at a time, a quarter of a width takes
+    # 13 to 15 minutes. Add a shard to a width when its shards pass 16, and the
+    # same one in launch-check.yml.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -282,9 +281,10 @@ jobs:
           - { project: desktop, shard: 2, shards: 4 }
           - { project: desktop, shard: 3, shards: 4 }
           - { project: desktop, shard: 4, shards: 4 }
-          - { project: phone, shard: 1, shards: 3 }
-          - { project: phone, shard: 2, shards: 3 }
-          - { project: phone, shard: 3, shards: 3 }
+          - { project: phone, shard: 1, shards: 4 }
+          - { project: phone, shard: 2, shards: 4 }
+          - { project: phone, shard: 3, shards: 4 }
+          - { project: phone, shard: 4, shards: 4 }
           - { project: desktop-alone, shard: 1, shards: 1 }
           - { project: phone-alone, shard: 1, shards: 1 }
     services: *postgres
