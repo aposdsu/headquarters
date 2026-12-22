@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { r2URL } from "../support/ports";
@@ -818,6 +818,155 @@ async function onlineScreen(browser: Browser, ev: { id: string }) {
 
 const shownCode = (page: Page) => MAIN(page).getByText(/^[A-Z0-9]{6}$/);
 const SHARE_LINE = /Share this screen in the call, or read the code out\./;
+
+// ---- full screen ------------------------------------------------------------
+
+/** Opens the code full screen and returns that view; the normal one stays behind it. */
+async function fullScreen(page: Page) {
+  await click(control(page, "Full screen").first());
+  const view = page.getByRole("dialog", { name: "Full screen" });
+  await expect(view.getByRole("img", { name: "QR code" })).toBeVisible();
+  return view;
+}
+
+/** The countdown's track: the wide, thin box just above "New code in Ns". */
+const barWidth = (view: Locator) =>
+  view.getByText(/^New code in \d+s$/).evaluate((text) => {
+    const top = text.getBoundingClientRect().top;
+    const view = text.closest('[role="dialog"]')!;
+    const widths = [...view.querySelectorAll("div")]
+      .map((el) => el.getBoundingClientRect())
+      .filter(
+        (box) =>
+          box.height > 0 &&
+          box.height <= 8 &&
+          box.bottom <= top + 1 &&
+          box.bottom >= top - 24,
+      )
+      .map((box) => box.width);
+    return Math.max(0, ...widths);
+  });
+
+async function expectInWindow(target: Locator, what: string) {
+  const { width, height } = target.page().viewportSize()!;
+  const box = (await target.boundingBox())!;
+  expect(box, `${what} is shown`).not.toBeNull();
+  expect(box.x, `${what}: left edge`).toBeGreaterThanOrEqual(-1);
+  expect(box.y, `${what}: top edge`).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width, `${what}: right edge`).toBeLessThanOrEqual(
+    width + 1,
+  );
+  expect(box.y + box.height, `${what}: bottom edge`).toBeLessThanOrEqual(
+    height + 1,
+  );
+}
+
+/** The code is square, the countdown is as wide, and both fit with Close. */
+async function expectCodeFits(view: Locator) {
+  const code = view.getByRole("img", { name: "QR code" });
+  await expectInWindow(code, "the QR code");
+  await expectInWindow(view.getByRole("button", { name: "Close" }), "Close");
+  const { width, height } = (await code.boundingBox())!;
+  expect(
+    Math.abs(width - height),
+    `the code is square: ${width} by ${height}`,
+  ).toBeLessThanOrEqual(1);
+  const bar = await barWidth(view);
+  expect(
+    Math.abs(bar - width),
+    `the countdown bar (${bar}px) is as wide as the code (${width}px)`,
+  ).toBeLessThanOrEqual(1);
+}
+
+test("Confirm full screen at an online event fits the QR code, the typed code and Close in the window, and Close stays reachable in a very short one", async ({
+  browser,
+}, testInfo) => {
+  const ev = await onlineEvent(true);
+  const org = await onlineScreen(browser, ev);
+  try {
+    const { page } = org;
+    const view = await fullScreen(page);
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [844, 390],
+      [1280, 800],
+    ] as const) {
+      await test.step(`${width}x${height}`, async () => {
+        await page.setViewportSize({ width, height });
+        await expect(async () => {
+          await expectCodeFits(view);
+          await expectInWindow(
+            view.getByText(/^[A-Z0-9]{6}$/),
+            "the typed code",
+          );
+        }).toPass({ timeout: 5_000 });
+        await shot(page, testInfo, `full-screen-${width}x${height}`);
+      });
+    }
+
+    await test.step("a window too short for everything", async () => {
+      await page.setViewportSize({ width: 844, height: 300 });
+      const close = view.getByRole("button", { name: "Close" });
+      // Scrolls as a person would, so content that only a script could bring
+      // into view doesn't count.
+      await page.mouse.move(422, 150);
+      await expect(async () => {
+        await page.mouse.wheel(0, 2_000);
+        await expectInWindow(close, "Close");
+      }).toPass({ timeout: 5_000 });
+      await click(close);
+      await expect(view).toHaveCount(0);
+    });
+  } finally {
+    await org.context.close();
+  }
+});
+
+test("Confirm full screen at an in-person event shows a square QR code with a countdown bar of the same width", async ({
+  browser,
+}) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  try {
+    const { page } = org;
+    const view = await fullScreen(page);
+    for (const [width, height] of [
+      [390, 844],
+      [1280, 800],
+    ] as const) {
+      await test.step(`${width}x${height}`, async () => {
+        await page.setViewportSize({ width, height });
+        await expect(() => expectCodeFits(view)).toPass({ timeout: 5_000 });
+      });
+    }
+  } finally {
+    await org.context.close();
+  }
+});
+
+test("Confirm the server sends an online event's check-in screen already filled in, before any script runs", async ({
+  browser,
+}) => {
+  const ev = await onlineEvent(true);
+  // Without JavaScript the page holds only what the server rendered; the data
+  // sent along for scripts isn't text on the page.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await page.goto(`/events/${ev.id}/check-in`);
+    // Hidden counts: a streamed part is only moved into place by a script.
+    await expect(
+      page.getByRole("heading", { name: /^Checked in/, includeHidden: true }),
+    ).toHaveCount(1);
+    await expect(page.getByText(/^[A-Z0-9]{6}$/)).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+// ---- the member's side ------------------------------------------------------
 
 async function openSheet(page: Page, eventId: string) {
   await page.goto(`/events/${eventId}`);
