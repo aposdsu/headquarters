@@ -411,6 +411,8 @@ test("Confirm a file in a form's saved draft is still there to send after it's r
   context,
   page,
 }, testInfo) => {
+  // Three uploads, a reload and a send take most of the usual limit.
+  test.slow();
   const a = await newAudience("Draft");
   const officer = await makeOfficer();
   const task = await makeFormTask({
@@ -449,11 +451,15 @@ test("Confirm a file in a form's saved draft is still there to send after it's r
   page.on("requestfinished", (request) => pending.delete(request));
   page.on("requestfailed", (request) => pending.delete(request));
 
+  // Neither question is required, so each is named as optional.
   const transcript = page.getByRole("group", {
-    name: "Transcript",
+    name: "Transcript (Optional)",
     exact: true,
   });
-  const resume = page.getByRole("group", { name: "Resume", exact: true });
+  const resume = page.getByRole("group", {
+    name: "Resume (Optional)",
+    exact: true,
+  });
   const button = (question: typeof resume, name: string) =>
     question.getByRole("button", { name, exact: true });
   const next = page.getByRole("button", { name: "Next: Finish", exact: true });
