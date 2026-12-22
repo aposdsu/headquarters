@@ -248,7 +248,14 @@
 .app-ui .btn.icon.sm { width: 28px; } .app-ui .btn.icon.md { width: 32px; } .app-ui .btn.icon.lg { width: 40px; }
 .app-ui .btn.full { width: 100%; }
 .app-ui .btn[disabled], .app-ui .btn.is-disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
-.app-ui .btn.is-loading { cursor: not-allowed; opacity: 0.5; pointer-events: none; }
+/* Busy: its own colours go to 50%, never the whole button, so its focus ring stays at full strength */
+.app-ui .btn.is-loading { --bb: var(--button-default); --bd: var(--border-default); --bf: var(--button-default-fg); cursor: not-allowed; pointer-events: none; background: color-mix(in srgb, var(--bb) 50%, var(--canvas)); border-color: color-mix(in srgb, var(--bd) 50%, transparent); }
+.app-ui .btn.is-loading > *, .app-ui .btn.is-loading > .i { color: color-mix(in srgb, var(--bf) 50%, var(--canvas)); } /* not opacity: white on green would turn pale green */
+.app-ui .btn.primary.is-loading { --bb: var(--button-primary); --bd: var(--primary-border); --bf: var(--on-emphasis); }
+.app-ui .btn.danger.is-loading { --bb: var(--button-danger); --bd: var(--primary-border); --bf: var(--on-emphasis); }
+.app-ui .btn.danger-outline.is-loading { --bf: var(--danger-fg); }
+.app-ui .btn.linkish.is-loading { --bf: var(--link); }
+.app-ui .btn.is-loading:is(.invisible, .linkish, .icon) { background: transparent; border-color: transparent; }
 .sz-phone .app-ui .btn::after, .app-ui.sz-phone .btn::after, .app-ui.sz-tablet .btn::after {
   /* every button keeps a 44x44 tap area on phones */
   content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);

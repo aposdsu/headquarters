@@ -4476,7 +4476,7 @@ Every button has at least a 44×44px tap area on phones and tablets, even when i
 
 **States:**
 - **Disabled:** 50% opacity, no hover, `cursor: not-allowed`.
-- **Loading:** a 16px spinner (`loader-circle`, one turn every 0.8s, linear) replaces the icon, and the label changes to the verb in progress ("Signing up…", "Saving…"). The button stays its width and is disabled.
+- **Loading:** a 16px spinner (`loader-circle`, one turn every 0.8s, linear) replaces the icon, and the label changes to the verb in progress ("Signing up…", "Saving…"). The button stays its width and can't be pressed again. It looks as a disabled one does, but it keeps keyboard focus, so whoever pressed it isn't sent back to the top of the page while they wait. **Its focus ring never fades:** the button's own background, border, label and icon each mix half with the page behind them (`canvas`), which looks the same as 50% opacity, and the ring stays at full strength in light and dark (at 50% it falls to about 2.1:1 on white, under the 3:1 it needs). Don't fade the label by its own opacity: white on green would turn pale green, where mixed with a white page it stays white.
 
 **Copy:** buttons name their action: "Sign up", "Close event", "Save changes", never "OK" or "Submit".
 
