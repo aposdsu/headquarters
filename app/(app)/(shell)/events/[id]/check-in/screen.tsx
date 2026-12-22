@@ -203,7 +203,7 @@ export function CheckInScreen({
       ) : null;
     if (!hasCode) return locating;
     const width = cn(
-      "w-72 md:w-80",
+      "w-72 max-w-full md:w-80",
       big && "w-[min(calc(100vw-64px),calc(100vh-160px))]",
     );
     return (
@@ -218,7 +218,8 @@ export function CheckInScreen({
                 "p-4",
                 big
                   ? "size-[min(calc(100vw-64px),calc(100vh-160px))]"
-                  : "size-72 md:size-80",
+                  : // Smaller where the screen has no room for it, still square.
+                    "aspect-square h-auto w-72 max-w-full md:w-80",
               )}
             />
             <a href={qr} className="sr-only">
@@ -262,7 +263,7 @@ export function CheckInScreen({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[386px_minmax(0,1fr)]">
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         <div className="rounded-md border border-border-default p-6 lg:p-8">
           {codeBox(false)}
         </div>
