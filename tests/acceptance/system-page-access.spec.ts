@@ -18,6 +18,8 @@ const PATHS = [
   "/system/settings/alerts/database-hours",
   "/system/settings/two-step",
   "/system/settings/uploads",
+  "/system/error-check",
+  "/system/error-check/page",
 ];
 
 test("Confirm a member without a grant gets not found from every system page's server component", async ({

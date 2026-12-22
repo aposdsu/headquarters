@@ -121,6 +121,21 @@ test("Confirm the system admin sees the database meters, the last backup and the
   });
 });
 
+test("Confirm the PostHog link under Usage elsewhere goes to PostHog's US site", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(60_000);
+  await asSystemAdmin(page, async () => {
+    await expect(page.getByRole("link", { name: /PostHog/ })).toHaveAttribute(
+      "href",
+      /^https:\/\/us\.posthog\.com\/?$/,
+    );
+    await shot(page, testInfo, "posthog-link");
+  });
+});
+
 test("Confirm a month on pace to run out shows Runs out early with the date, the paid plan's cost, and a link to it in what needs a look", async ({
   page,
   context,
