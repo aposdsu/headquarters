@@ -40,11 +40,11 @@ import { cn } from "@/lib/utils";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { parentOf } from "@/server/menu";
 import { useWayBack } from "./way-back";
-import { AccountMenu, useSignOut } from "./account-menu";
+import { AccountMenu, useSignInPage } from "./account-menu";
 import { AnnouncementBanners } from "./announcement-banners";
 import { AnnouncementPopups } from "./announcement-popups";
 import { BellBadge, BellProvider, bellLabel, useBellCount } from "./bell";
-import { signOutAction } from "./sign-out-action";
+import { SignOutForm } from "./sign-out";
 import type { Shell } from "./load";
 import {
   ICONS,
@@ -663,7 +663,7 @@ function AccountGroup({
   /** Closes the drawer or sheet, so nothing that follows sits behind it. */
   onClose?: () => void;
 }) {
-  const signOut = useSignOut(onClose);
+  const signInPage = useSignInPage();
   const { profileOn, permissionsHref, systemAdmin, bugReports } = useShell();
   const reportBug = useReportBug();
   const help = useHelp();
@@ -715,19 +715,10 @@ function AccountGroup({
           Report a bug
         </button>
       )}
-      {/* Posts without JavaScript; with it, signs out in place (useSignOut). */}
-      <form
-        action={signOutAction}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void signOut();
-        }}
-      >
-        <button type="submit" className={item}>
-          <LogOut aria-hidden className={icon} />
-          Sign out
-        </button>
-      </form>
+      <SignOutForm to={signInPage} onFail={onClose} className={item}>
+        <LogOut aria-hidden className={icon} />
+        Sign out
+      </SignOutForm>
     </>
   );
 }

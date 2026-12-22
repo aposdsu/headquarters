@@ -9,6 +9,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { forgetTyped } from "@/lib/leave";
 import { postAuth } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
@@ -538,8 +539,9 @@ export function SignOutLink({
 }) {
   async function signOut() {
     const ended = await postAuth("/sign-out", {});
-    if (ended.ok) onSignedOut();
-    else onFlash(OFFLINE);
+    if (!ended.ok) return onFlash(OFFLINE);
+    forgetTyped();
+    onSignedOut();
   }
   return (
     <p className={cn("mt-4 text-center", TYPE.small)}>
