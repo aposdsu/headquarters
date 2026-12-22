@@ -4,6 +4,7 @@ import { CircleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { PostState } from "@/lib/blog";
 import { timeAgo } from "@/lib/time-ago";
+import { now as currentTime } from "@/server/clock";
 import { dayAndTime } from "../when";
 import type { SaveState } from "./use-autosave";
 
@@ -25,7 +26,7 @@ export function SaveLine({
   const [now, setNow] = useState<Date | null>(null);
   const { savedAt } = save;
   useEffect(() => {
-    const tick = window.setInterval(() => setNow(new Date()), 30_000);
+    const tick = window.setInterval(() => setNow(currentTime()), 30_000);
     return () => window.clearInterval(tick);
   }, []);
 

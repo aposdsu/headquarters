@@ -2,7 +2,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { deleteStoredFiles } from "../../server/actions/stored-files.ts";
 import { sendBackBlogPost } from "../../server/actions/blog.ts";
-import { findBlogPosts, getBlogPost } from "../../server/blog/read.ts";
+import {
+  findBlogPosts,
+  getBlogPost,
+  getEditorPost,
+} from "../../server/blog/read.ts";
 import { loadAccess } from "../../server/permissions/check.ts";
 import { hooks, useBlogWorld as blogWorld } from "../acceptance/blog-world.ts";
 
@@ -92,6 +96,25 @@ describe("changes to a scheduled post", () => {
     expect(await w.approve(exec, id)).toMatchObject({ state: "scheduled" });
     await w.runJobsAt(LATER_INSTANT);
     expect((await w.post(id)).state).toBe("published");
+  });
+});
+
+describe("a published post's address", () => {
+  it("is the editor's default, and emptying the field keeps it", async () => {
+    const w = await world();
+    const exec = await w.publisher();
+    const id = await w.draft(exec, {
+      title: "Beach day",
+      slug: "at-the-beach",
+    });
+    const access = (await loadAccess(w.db, exec.id))!;
+    expect((await getEditorPost(w.db, access, id))!.liveSlug).toBeNull();
+    await w.ok(w.publish(exec, id));
+    await w.ok(w.publish(exec, id, { title: "Another title", slug: null }));
+    expect((await w.post(id)).slug).toBe("at-the-beach");
+    expect((await getEditorPost(w.db, access, id))!.liveSlug).toBe(
+      "at-the-beach",
+    );
   });
 });
 

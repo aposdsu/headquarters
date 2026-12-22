@@ -223,12 +223,20 @@ export function RichTextEditor({
       return false;
     }
     if (words) backToPlace();
-    const image = document.createElement("img");
-    image.dataset.fileId = result.fileId;
-    image.src = URL.createObjectURL(file);
-    image.alt = words?.description ?? "";
-    if (words?.caption) image.dataset.caption = words.caption;
-    exec("insertHTML", image.outerHTML);
+    const preview = URL.createObjectURL(file);
+    exec(
+      "insertHTML",
+      `<img data-file-id="${result.fileId}" src="${preview}" alt="">`,
+    );
+    // The typed words are set on the image itself, so they're never read as HTML.
+    const image = area.current?.querySelector<HTMLImageElement>(
+      `img[data-file-id="${result.fileId}"]`,
+    );
+    if (image && words) {
+      image.alt = words.description;
+      if (words.caption) image.dataset.caption = words.caption;
+      changed();
+    }
     return true;
   };
 

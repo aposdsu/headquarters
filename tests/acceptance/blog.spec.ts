@@ -18,6 +18,7 @@ import {
   uploads,
   dimensions,
 } from "./announcements-helpers";
+import { clickReady } from "./events-calendar-helpers";
 import { choice, openSearch, result } from "./search-helpers";
 import {
   MAIN,
@@ -87,7 +88,7 @@ test("Confirm the editor has its fields in order, starts Members only, asks for 
     "Categories",
     "Tags",
     "Post",
-    "Excerpt",
+    "Excerpt (Optional)",
     "Who can read it",
   ]) {
     await expect(
@@ -142,8 +143,11 @@ test("Confirm a cover is cropped to 16:9, saved at 1600 by 900 and needs a descr
 
   await titleField(page).fill(`Cover ${tag()}`);
   await click(button(page, "Submit for approval"));
+  // The message under the field; the summary at the top repeats it in a link.
   await expect(
-    page.getByText("Describe the cover for members who use a screen reader."),
+    page.getByText("Describe the cover for members who use a screen reader.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await shot(page, testInfo, "cover");
 });
@@ -167,8 +171,14 @@ test("Confirm a draft saves by itself after a pause and on leaving, with no ques
 
   await titleField(page).fill(`${title} again`);
   await page.goto("/blog");
-  await click(tab(page, /Your drafts/));
-  await expect(item(page, `${title} again`)).toContainText("Draft");
+  // Nothing waits for the save sent on leaving, so the drafts can be read
+  // before it lands.
+  await expect(async () => {
+    await page.goto("/blog?tab=drafts");
+    await expect(item(page, `${title} again`)).toContainText("Draft", {
+      timeout: 3_000,
+    });
+  }).toPass({ timeout: 30_000 });
   expect(asked, "no leave-without-saving question").toBe(0);
 
   await click(titleLink(page, `${title} again`));
@@ -240,7 +250,7 @@ test("Confirm a Public post shows For the chapter website, with its address, des
   await address.fill("not a slug!");
   await click(button(page, "Submit for approval"));
   await expect(
-    page.getByText("Use letters, numbers and dashes."),
+    page.getByText("Use letters, numbers and dashes.", { exact: true }),
   ).toBeVisible();
   await shot(page, testInfo, "public-fields");
 });
@@ -372,7 +382,11 @@ test("Confirm the feed shows 20 posts, loads the next as the member scrolls and 
   ).toHaveCount(0);
   await expect
     .poll(async () => {
-      await cards.last().scrollIntoViewIfNeeded();
+      // A card can be replaced while it's being scrolled to; look again then.
+      await cards
+        .last()
+        .scrollIntoViewIfNeeded({ timeout: 2_000 })
+        .catch(() => {});
       return cards.count();
     })
     .toBe(23);
@@ -710,7 +724,7 @@ test("Confirm a deleted member's post shows Former member with no link, and thei
   context,
   page,
 }, testInfo) => {
-  const writer = await makeWriter();
+  const writer = await makePublisher();
   const reader = await makeWriter("Rae");
   const id = await seedPost(writer, `Kept ${tag()}`, "published");
   // What deleting the account leaves on the member's record.
@@ -758,7 +772,8 @@ test("Confirm Tags turns words into lower-case chips and suggests tags already u
 }) => {
   const writer = await makeWriter();
   const used = `used${tag()}`;
-  await seedPost(writer, `Tagged ${tag()}`, "published", { tags: [used] });
+  const publisher = await makePublisher();
+  await seedPost(publisher, `Tagged ${tag()}`, "published", { tags: [used] });
   await signIn(context, writer.email);
   await page.goto("/blog/new");
   const tags = page.getByLabel("Tags", { exact: true });
@@ -782,4 +797,70 @@ test("Confirm a published post that was changed says Edited in its byline", asyn
   await expect(
     MAIN(page).getByText(/· Edited [A-Z][a-z]{2} \d+/),
   ).toBeVisible();
+});
+
+test("Confirm an image's description and caption stay the words typed, in the editor through undo and redo and on the published post", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const title = `Plain words ${tag()}`;
+  const before = "Before the photo.";
+  const description = `"><img src=x onerror=alert(1)> Tom's "A & B" <b>`;
+  const caption = `<script>alert("2")</script> Sam's "dunes" & <surf>`;
+  let alerts = 0;
+  page.on("dialog", async (d) => {
+    alerts += 1;
+    await d.dismiss();
+  });
+  await signIn(context, publisher.email);
+  await page.goto("/blog/new");
+  await clickReady(postField(page));
+  await titleField(page).fill(title);
+  await pickCategory(page, "Recap");
+  await click(postField(page));
+  await postField(page).pressSequentially(before);
+
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    clickReady(
+      page
+        .getByRole("toolbar", { name: "Post formatting" })
+        .getByRole("button", { name: "Image", exact: true }),
+    ),
+  ]);
+  await chooser.setFiles(await makePhoto(browser, 800, 600, "dunes.jpg"));
+  await page
+    .getByRole("textbox", { name: /^Image description/ })
+    .fill(description);
+  await page.getByRole("textbox", { name: /^Caption/ }).fill(caption);
+  await click(button(page, "Add image"));
+
+  const images = postField(page).locator("img");
+  const onlyTheTypedImage = async () => {
+    await expect(images).toHaveCount(1);
+    await expect(images).toHaveAttribute("alt", description);
+    await expect(images).toHaveAttribute("data-caption", caption);
+    await expect(postField(page).locator("script")).toHaveCount(0);
+  };
+  await onlyTheTypedImage();
+  await shot(page, testInfo, "image-words-editor");
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(images).toHaveCount(0);
+  await expect(postField(page)).toContainText(before);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await onlyTheTypedImage();
+
+  await click(button(page, "Publish"));
+  await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
+  const figure = MAIN(page).getByRole("figure");
+  await expect(figure).toHaveCount(1);
+  await expect(figure.locator("img")).toHaveCount(1);
+  await expect(figure.locator("img")).toHaveAttribute("alt", description);
+  await expect(figure.locator("figcaption")).toHaveText(caption);
+  await expect(MAIN(page).locator('img[src="x"]')).toHaveCount(0);
+  expect(alerts, "nothing typed ran as HTML").toBe(0);
+  await shot(page, testInfo, "image-words-post");
 });
