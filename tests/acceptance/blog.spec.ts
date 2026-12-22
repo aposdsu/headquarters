@@ -912,4 +912,72 @@ test.describe("leaving the editor while its last save is still on the way", () =
     expect(await page.evaluate(() => "stayed" in window)).toBe(true);
     await shot(page, testInfo, "drafts-after-leaving");
   });
+
+  test("Confirm a save that fails as the writer leaves the editor counts as unsaved, and HQ sends the words again when they come back", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const before = `Not yet saved ${tag()}`;
+    const after = `${before} again`;
+    await signIn(context, writer.email);
+    await page.clock.install();
+    await page.goto("/blog/new");
+    await titleField(page).fill(before);
+    await expectSaved(page);
+
+    let failing = true;
+    let refused = 0;
+    await page.route("**/api/blog/draft", async (route) => {
+      if (!failing) return route.continue();
+      await route.fulfill({ status: 503, body: "" });
+      refused += 1;
+    });
+    // With the page's clock stopped, the save after a pause can't come due, so
+    // the save that fails is the one sent on leaving.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+    await titleField(page).fill(after);
+    expect(refused, "nothing is sent before leaving").toBe(0);
+    await click(
+      page
+        .getByRole("link", { name: "Blog", exact: true })
+        .filter({ visible: true })
+        .first(),
+    );
+    // Moving between pages needs a little time to pass, but never as much as
+    // the two-second pause: at most 33 steps of 50 milliseconds.
+    await expect
+      .poll(
+        async () => {
+          await page.clock.runFor(50);
+          return refused;
+        },
+        { intervals: [250], timeout: 8_000 },
+      )
+      .toBe(1);
+    await expect(titleField(page)).toBeHidden();
+    await page.clock.resume();
+
+    await page.goBack();
+    await expect(titleField(page)).toHaveValue(after);
+    await expect(
+      page.getByText("Couldn't save. HQ keeps trying."),
+    ).toBeVisible();
+    await shot(page, testInfo, "save-failed-on-leaving");
+
+    // Waited for here, so that it's HQ trying again that saves them, not the
+    // save sent by loading another page.
+    const sentAgain = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/blog/draft") &&
+        r.ok() &&
+        (r.request().postData() ?? "").includes(after),
+      { timeout: 25_000 },
+    );
+    failing = false;
+    await sentAgain;
+    await expectSaved(page);
+    await page.goto("/blog?tab=drafts");
+    await expect(MAIN(page).getByRole("link", { name: after })).toBeVisible();
+  });
 });
