@@ -222,7 +222,7 @@ export function TypeChip({
       aria-pressed={on}
       onClick={onToggle}
       // A 44px tap area on phones and tablets around the 32px chip.
-      className="relative flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-[0.8125rem] leading-4.5 whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-1.5 aria-pressed:border-accent-emphasis aria-pressed:bg-accent-muted aria-pressed:text-fg-default aria-[pressed=false]:border-border-default aria-[pressed=false]:bg-button-default aria-[pressed=false]:text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5 lg:before:hidden"
+      className="relative flex min-h-8 max-w-full shrink-0 items-center gap-1 rounded-full border px-3 py-0.5 text-left text-[0.8125rem] leading-4.5 before:absolute before:inset-x-0 before:-inset-y-1.5 aria-pressed:border-accent-emphasis aria-pressed:bg-accent-muted aria-pressed:text-fg-default aria-[pressed=false]:border-border-default aria-[pressed=false]:bg-button-default aria-[pressed=false]:text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5 lg:before:hidden"
     >
       {on && <Check aria-hidden className="size-3" />}
       {label}

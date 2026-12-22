@@ -2,7 +2,7 @@
 
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/status-label";
 import { locationIcon } from "@/components/location-icon";
@@ -116,7 +116,7 @@ export function LocationField({
       {value.length < 10 && (
         <Button
           variant="invisible"
-          className="-mt-2 self-start"
+          className={cn(wrapsLabel, "-mt-2 self-start text-left")}
           onClick={() => {
             const next = newLocation();
             added.current = next.key;

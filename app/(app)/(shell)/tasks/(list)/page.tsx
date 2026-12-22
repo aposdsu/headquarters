@@ -81,7 +81,7 @@ export default async function RequirementsPage() {
   return (
     <Page title="Requirements" width="full">
       <NeedsJavaScript />
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         {progress && (
           <section aria-labelledby="progress-title">
             <div className="mb-2 flex flex-wrap items-center gap-x-2">

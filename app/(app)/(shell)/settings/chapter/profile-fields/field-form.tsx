@@ -150,7 +150,7 @@ export function FieldForm({
   );
 
   return (
-    <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
       {errors.form && (
         <div
           role="alert"

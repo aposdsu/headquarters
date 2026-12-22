@@ -162,7 +162,7 @@ export function ChangePasswordForm({
       method="post"
       onSubmit={submit}
       noValidate
-      className="pb-[69px] lg:pb-0"
+      className="pb-17.25 lg:pb-0"
     >
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         {hasPassword

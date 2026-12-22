@@ -335,7 +335,7 @@ export function RequirementForm({
   );
 
   return (
-    <form onSubmit={save} noValidate className="pt-2 pb-[69px] lg:pb-0">
+    <form onSubmit={save} noValidate className="pt-2 pb-17.25 lg:pb-0">
       {problems.length > 1 && (
         <Flash variant="danger" className="mb-4">
           <span className="block font-semibold">

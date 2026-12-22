@@ -21,10 +21,15 @@ const VARIANT = {
 const SIZE = {
   control: "h-9 px-3 md:h-10 md:px-4 lg:h-8 lg:px-3",
   small: "h-7 px-2 text-xs leading-4.5 md:text-sm lg:text-xs",
-  bar: "h-11 px-4 font-semibold",
+  // Buttons that share a bar too narrow for them wrap their labels.
+  bar: "min-h-11 shrink px-4 py-1 font-semibold whitespace-normal lg:h-11 lg:min-h-0",
   /** A square icon button: 40px on phones and tablets, 32px on desktop. */
   icon: "size-10 lg:size-8",
 };
+
+/** For a control-sized button that may be wider than its box: it takes the box's width, wraps its label and gets taller. */
+export const wrapsLabel =
+  "h-auto min-h-9 max-w-full py-1 whitespace-normal md:h-auto md:min-h-10 lg:h-auto lg:min-h-8";
 
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: keyof typeof VARIANT;

@@ -260,7 +260,7 @@ export function FormEditor({
     sectionsOf(items.slice(0, index + 1)).length - 1;
 
   return (
-    <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
       <div className="flex flex-col gap-4">
         {loops.map((message) => (
           <Flash key={message} variant="danger">

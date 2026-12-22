@@ -243,7 +243,7 @@ function Form({
 
   const missing = Object.keys(errors).length;
   const form = (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       <div className="flex flex-col gap-4">
         {missing > 1 && (
           <Flash variant="danger">

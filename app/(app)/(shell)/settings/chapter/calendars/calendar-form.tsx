@@ -332,7 +332,7 @@ export function CalendarForm({
   const losing = change?.lose ?? [];
 
   return (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {!subscribed && (
         <h3 className="mb-4 text-base leading-6 font-semibold">
           {calendar ? calendar.name : "New calendar"}

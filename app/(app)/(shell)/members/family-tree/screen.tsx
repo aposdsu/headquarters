@@ -581,7 +581,7 @@ function FamilyPicker({
       {...props}
     >
       <span className="font-normal text-fg-muted">Family:</span>
-      <span className="min-w-0 font-semibold max-lg:wrap-anywhere lg:truncate">
+      <span className="min-w-0 text-left font-semibold max-lg:wrap-anywhere lg:truncate">
         {value}
       </span>
       <ChevronDown aria-hidden />

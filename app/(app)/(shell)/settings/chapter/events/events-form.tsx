@@ -176,7 +176,7 @@ export function EventsForm({
   );
 
   return (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {/* Sections sit 32px apart, as in every settings form. */}
       <div className="flex flex-col gap-8">
         <section>
