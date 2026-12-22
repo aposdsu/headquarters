@@ -204,12 +204,13 @@ export function CheckInScreen({
       ) : null;
     if (!hasCode) return locating;
     // Full screen, the code is as large as the screen allows, with room under
-    // it for the bar, the typed code when there is one, and Close.
+    // it for the bar, the typed code when there is one, and Close. It never
+    // gets too small to scan: a shorter screen scrolls to the rest.
     const width = !big
       ? "w-72 max-w-full md:w-80"
       : typed
-        ? "w-[min(calc(100vw-64px),calc(100vh-280px))]"
-        : "w-[min(calc(100vw-64px),calc(100vh-160px))]";
+        ? "w-[max(240px,min(calc(100vw-64px),calc(100vh-280px)))]"
+        : "w-[max(240px,min(calc(100vw-64px),calc(100vh-160px)))]";
     // Square, and smaller where the screen has no room for it.
     const square = cn("aspect-square h-auto", width);
     return (
