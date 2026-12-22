@@ -182,7 +182,7 @@ async function eventsBelongingOn(
   const recent = await db
     .select({ id: events.id })
     .from(events)
-    .where(gt(events.endsAt, from));
+    .where(and(gt(events.endsAt, from), isNull(events.cancelledAt)));
   const on: string[] = [];
   for (const { id } of recent) {
     if ((await eventCalendar(db, id))?.id === calendarId) on.push(id);
@@ -428,7 +428,8 @@ async function recordCopy(
 /**
  * Brings one event's Google copy in line with HQ, in steps named with
  * `prefix`. A copy on another calendar is moved, so it keeps its identity;
- * a copy of an event that's gone from HQ, or on no calendar, is deleted.
+ * a copy of an event that's cancelled, gone from HQ, or on no calendar, is
+ * deleted.
  */
 async function syncEvent(
   db: Database,
@@ -443,11 +444,16 @@ async function syncEvent(
   const target = event ? await eventCalendar(db, eventId) : null;
   const current = await copyOf(db, eventId);
 
-  if (!event || !target) {
-    if (!current) return;
+  if (!event || !target || event.cancelledAt) {
+    // A cancelled event may be in Google without a record, when a write got
+    // there but failed before saying so.
+    const on =
+      current ?? (event?.cancelledAt ? target?.googleCalendarId : null);
+    if (!on) return;
     await step(`${prefix}delete`, async () => {
-      // Its guests are gone from HQ with it; Google tells them it's off.
-      await remove(db, deps, eventUrl(current, googleId, "?sendUpdates=all"));
+      // Google tells its guests it's off, and says nothing when it's already
+      // gone.
+      await remove(db, deps, eventUrl(on, googleId, "?sendUpdates=all"));
       await recordCopy(db, eventId, null);
     });
     return;
@@ -668,7 +674,8 @@ export async function checkGoogleCalendars(
   // Where each recent HQ event belongs in Google, by Google's event id.
   const belongs = new Map<string, { event: EventRow; on: string | null }>();
   for (const event of recent) {
-    const target = await eventCalendar(db, event.id);
+    // A cancelled one belongs on none, so a copy found anywhere is removed.
+    const target = event.cancelledAt ? null : await eventCalendar(db, event.id);
     belongs.set(googleEventId(event.id), {
       event,
       on: target?.googleCalendarId ?? null,

@@ -1373,6 +1373,7 @@ export const volunteerToChair = defineAction({
       volunteered: true,
     });
     await scheduleAttendanceNotices(tx, [event.id]);
+    await queueMemberCopy(tx, event.id, actor.memberId);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>
@@ -1711,6 +1712,8 @@ export const cancelEvent = defineAction({
         kind: EVENT_CANCELLED_KIND,
         payload: { eventIds: ids },
       });
+      // Google's copies go too, the chapter's and members' own.
+      for (const id of ids) await queueEventSync(tx, id);
     }
     return {
       id: event.id,
