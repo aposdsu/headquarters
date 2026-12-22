@@ -33,7 +33,7 @@ import {
   readCsv,
 } from "./reports-helpers";
 import { makeMany } from "./roster-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
 // What each action does with the numbers is in dues.test.ts.
@@ -166,6 +166,55 @@ test("Confirm adding a one-off fee to a member's account adds it to what they ow
   await expect(main(page).getByText(feeName).first()).toBeVisible();
   await expect(main(page).getByText("$125.00").first()).toBeVisible();
   await shot(page, testInfo, "fee shows on what I owe");
+});
+
+test("Confirm Add fee's Members results keep focus in the field when pressed anywhere, and close on Escape or when focus leaves the field, keeping the dialog and what's in it", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones choose members in a sheet instead.");
+  const t = tag();
+  const type = await makeAccountType(`Fee type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  // More than the results show at once, so they end in words to press.
+  await makeMany(`Many${t}`, 51, type.id);
+  const feeName = `Formal ticket ${t}`;
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money?tab=dues-and-fees");
+  await click(page.getByRole("button", { name: "Add fee" }).first());
+  const dialog = page.getByRole("dialog", { name: "Add fee" });
+  const name = dialog.getByLabel("What it's for");
+  await name.fill(feeName);
+  const field = dialog.getByRole("combobox", { name: "Members" });
+  const options = dialog.getByRole("option", { name: new RegExp(`Many${t}`) });
+  const chosen = dialog
+    .getByRole("button", { name: new RegExp(`^Remove .*Many${t}`) })
+    .first();
+
+  await field.fill(`Many${t}`);
+  await expect(options.first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(chosen).toBeVisible();
+  // Still open for the next one.
+  await expect(options.first()).toBeVisible();
+  await click(dialog.getByText("Keep typing to narrow it down."));
+  await expect(field).toBeFocused();
+  await expect(options.first()).toBeVisible();
+  await shot(page, testInfo, "add-fee-members-results");
+
+  await page.keyboard.press("Escape");
+  await expect(options).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(field).toBeFocused();
+
+  await field.fill(`Many${t}`);
+  await expect(options.first()).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(options).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(name).toHaveValue(feeName);
+  await expect(chosen).toBeVisible();
 });
 
 test("Confirm Who owes what lists every member with a balance and the amount, and not a member who is paid up", async ({

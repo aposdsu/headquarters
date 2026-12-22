@@ -58,7 +58,7 @@ async function editBigs(page: Page, member: Person) {
   return form;
 }
 
-test("Confirm on a phone Add a big opens its sheet with focus in the search, by tap or by typing, Enter picks the highlighted person, and Escape closes only that sheet, back to the Add a big field", async ({
+test("Confirm on a phone Add a big opens its sheet with focus in the search, by tap or by typing, Enter picks the highlighted person, and Escape or Cancel closes only that sheet, back to the Add a big field", async ({
   page,
 }, testInfo) => {
   test.skip(!isPhone(page), "Only phones open a second sheet.");
@@ -85,6 +85,33 @@ test("Confirm on a phone Add a big opens its sheet with focus in the search, by 
   await expect(form).toBeVisible();
   await expect(field).toBeFocused();
 
+  // After a tap, focus may come back to the box around the field instead, which
+  // leaves the phone's keyboard down; never to the dialog or its x.
+  const backAtTheField = () =>
+    expect
+      .poll(
+        () =>
+          field.evaluate((el) => {
+            const at = document.activeElement;
+            return (
+              !!at &&
+              at.contains(el) &&
+              (at === el || !at.querySelector("button"))
+            );
+          }),
+        { message: "focus is at the Add a big field" },
+      )
+      .toBe(true);
+  for (const leave of ["Escape", "Cancel"]) {
+    await click(field);
+    await expect(search).toBeFocused();
+    if (leave === "Escape") await page.keyboard.press("Escape");
+    else await click(sheet.getByRole("button", { name: "Cancel" }));
+    await expect(sheet).toBeHidden();
+    await expect(form).toBeVisible();
+    await backAtTheField();
+  }
+
   // A tap: the sheet is ready to type into.
   await click(field);
   await expect(search).toBeFocused();
@@ -98,7 +125,7 @@ test("Confirm on a phone Add a big opens its sheet with focus in the search, by 
   ).toBeVisible();
 });
 
-test("Confirm Edit bigs closes only its results on the first Escape, and asks Discard changes? before Escape, the x or the backdrop closes it over an unsaved change, Keep editing returning to the choices and Discard saving nothing", async ({
+test("Confirm Edit bigs closes only its results on the first Escape, and asks Discard changes? before Escape, the x or the backdrop closes it over an unsaved change, Keep editing returning to the choices and the control last used, and Discard saving nothing", async ({
   page,
 }, testInfo) => {
   const w = await world();
@@ -147,6 +174,11 @@ test("Confirm Edit bigs closes only its results on the first Escape, and asks Di
   await page.keyboard.press("Escape");
   await answer("Keep editing");
   await expect(unofficial).toBeChecked();
+  await expect(unofficial).toBeFocused();
+  // The x takes focus when pressed, and going back still returns to the radio.
+  await click(form.getByRole("button", { name: "Close", exact: true }));
+  await answer("Keep editing");
+  await expect(unofficial).toBeFocused();
   // The dialog's own Cancel asks nothing.
   await click(form.getByRole("button", { name: "Cancel" }));
   await expect(form).toBeHidden();
