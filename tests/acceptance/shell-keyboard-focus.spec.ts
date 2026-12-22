@@ -560,11 +560,16 @@ test("Confirm where the app bar doesn't stick, on desktop and in a short window,
   await shot(page, testInfo, "no-room-for-a-bar");
 });
 
-/** The app bar's controls that show, and which of them has focus. */
+/**
+ * Which of the app bar's visible controls has focus. Some are hidden at each
+ * width, and the page's own content can have headers, so only the first counts.
+ */
 const barFocus = (page: Page) =>
   page.evaluate(() => {
     const controls = [
-      ...document.querySelectorAll<HTMLElement>("header :is(a[href], button)"),
+      ...document
+        .querySelector("header")!
+        .querySelectorAll<HTMLElement>("a[href], button"),
     ].filter((c) => c.checkVisibility() && c.getBoundingClientRect().width > 0);
     return {
       at: controls.indexOf(document.activeElement as HTMLElement),
@@ -573,20 +578,17 @@ const barFocus = (page: Page) =>
     };
   });
 
-/** A point on the app bar with no control under it and controls to its right. */
+/** A point on the app bar with no control under it. */
 const emptySpotOnBar = (page: Page) =>
   page.evaluate(() => {
     const bar = document.querySelector("header")!;
-    const lefts = [...bar.querySelectorAll<HTMLElement>("a[href], button")]
-      .filter((c) => c.checkVisibility() && c.getBoundingClientRect().width > 0)
-      .map((c) => c.getBoundingClientRect().left);
     const box = bar.getBoundingClientRect();
     const y = box.top + box.height / 2;
-    for (let x = Math.min(...lefts); x < window.innerWidth; x += 4) {
+    // From the middle out to the right, well away from the first control.
+    for (let x = window.innerWidth / 3; x < window.innerWidth; x += 4) {
       const hit = document.elementFromPoint(x, y);
-      const after = lefts.filter((left) => left > x).length;
-      if (hit && bar.contains(hit) && !hit.closest("a, button") && after > 1)
-        return { x, y, after };
+      if (hit && bar.contains(hit) && !hit.closest("a, button"))
+        return { x, y };
     }
     return null;
   });
@@ -659,6 +661,7 @@ test("Confirm moving along the app bar's controls with the keyboard leaves a scr
     expect(spot, "the bar has an empty part").not.toBeNull();
     await page.mouse.click(spot!.x, spot!.y);
     const { count } = await barFocus(page);
+    expect(count, "controls on the bar").toBeGreaterThan(2);
 
     const press = async (key: "Tab" | "Shift+Tab", to: number) => {
       await page.keyboard.press(key);
@@ -670,7 +673,9 @@ test("Confirm moving along the app bar's controls with the keyboard leaves a scr
           `${size.width}x${size.height}, ${key} to the bar's control ${to + 1} of ${count}: the page moved from ${start} to ${now.y}`,
         );
     };
-    for (let i = count - spot!.after; i < count; i++) await press("Tab", i);
+    // A click on the bar itself starts Tab again at the bar's first control,
+    // wherever along the bar it was.
+    for (let i = 0; i < count; i++) await press("Tab", i);
     for (let i = count - 2; i >= 0; i--) await press("Shift+Tab", i);
   }
   await shot(page, testInfo, "bar-controls-on-a-scrolled-page");
