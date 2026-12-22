@@ -832,6 +832,7 @@ export const describeFormChange = defineRead({
       .map(({ id, label, change }) => {
         const answers = sent.flatMap((all) => (id in all ? [all[id]!] : []));
         return {
+          id,
           label,
           change,
           answers: answers.length,
@@ -848,8 +849,8 @@ export const describeFormChange = defineRead({
 export const saveForm = defineAction({
   name: "tasks.save-form",
   input: formInput.extend({
-    // The officer was asked, and answers members sent may go.
-    removesAnswers: z.boolean().default(false),
+    // The questions the officer was asked about, whose answers may go.
+    removesAnswers: z.array(z.uuid()).max(MAX_QUESTIONS).default([]),
     // Left as it is when it isn't sent.
     deleteUploads: z.enum(DELETE_UPLOADS).optional(),
   }),
@@ -912,7 +913,14 @@ export const saveForm = defineAction({
           Object.keys(s.answers as Answers).some((id) => losing.has(id)),
         )
       : [];
-    if (submissions.length && !input.removesAnswers) {
+    const unasked = [...losing].filter(
+      (id) => !input.removesAnswers.includes(id),
+    );
+    if (
+      submissions.some((s) =>
+        unasked.some((id) => id in (s.answers as Answers)),
+      )
+    ) {
       // The editor asks when it's refused this way, so nobody reads the message.
       throw new InvalidInput(
         "removesAnswers",

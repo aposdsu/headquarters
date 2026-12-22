@@ -264,7 +264,8 @@ export function FormEditor({
     else showPreview();
   }
 
-  async function save(removesAnswers: boolean) {
+  /** Refused, and so asks again, if answers to any other question would go. */
+  async function save(removesAnswers: string[]) {
     setSaving(true);
     try {
       const form = { taskId, ...formOf(items) };
@@ -356,7 +357,7 @@ export function FormEditor({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!saving && !show(check())) void save(false);
+          if (!saving && !show(check())) void save([]);
         }}
         noValidate
         className="pb-[69px] lg:pb-0"
@@ -476,7 +477,7 @@ export function FormEditor({
                 <Button
                   variant="danger"
                   busy={saving}
-                  onClick={() => void save(true)}
+                  onClick={() => void save(removed.map((q) => q.id))}
                 >
                   Save and remove answers
                 </Button>
@@ -488,8 +489,8 @@ export function FormEditor({
               included. This can&apos;t be undone.
             </p>
             <Affected
-              rows={removed.map((q, i) => ({
-                key: String(i),
+              rows={removed.map((q) => ({
+                key: q.id,
                 label: (
                   <>
                     <span className="block break-words">{q.label}</span>
