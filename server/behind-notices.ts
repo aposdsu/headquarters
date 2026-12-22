@@ -9,13 +9,14 @@ import type { DailyTask } from "./jobs/handlers.ts";
 import type { TextPart } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
-import { memberProgress } from "./progress.ts";
+import { behindOnceCounted, memberProgress } from "./progress.ts";
 import { getTerm, termIncludingToday } from "./terms.ts";
 
 // Telling members they're behind, from the daily sweep: a summary once a week
 // of everything they're behind on, and one "You're behind" email some days
-// before the term ends. A key per member and week (or term) makes a second
-// run of the sweep send nothing.
+// before the term ends. An event they've been to that nobody has closed yet
+// counts as done here: a member can't close it, so isn't chased for it. A key
+// per member and week (or term) makes a second run of the sweep send nothing.
 
 const SUBJECT_MAX = 200;
 /** No summary until the term is this many days old: nobody is behind yet. */
@@ -68,7 +69,7 @@ export function createBehindNoticesTask(): DailyTask {
     const queued = await db.transaction(async (tx) => {
       for (const memberId of memberIds) {
         const behind = (await memberProgress(tx, { memberId, termId: term.id }))
-          .filter((r) => r.status === "behind")
+          .filter(behindOnceCounted)
           .map((r) => r.name);
         if (behind.length === 0) continue;
         if (weekly) await sendSummary(tx, term.id, memberId, day, behind);
@@ -97,7 +98,7 @@ async function sendSummary(
     icon: "circle-alert",
     // Placeholder copy, not yet worded by the designer.
     text: [{ text: "You're behind on " }, ...boldNames(behind), { text: "." }],
-    href: "/requirements",
+    href: "/tasks",
     email: {
       subject: `You're behind on ${listed(behind)}`.slice(0, SUBJECT_MAX),
     },
@@ -125,7 +126,7 @@ async function sendEndOfTermEmail(
       ...boldNames(behind),
       { text: "." },
     ],
-    href: "/requirements",
+    href: "/tasks",
     email: {
       subject: `You're behind, and ${term.name} ends in ${days} days`.slice(
         0,

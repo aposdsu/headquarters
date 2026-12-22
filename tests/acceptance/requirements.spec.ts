@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import {
+  credits,
+  requirements,
+  requirementTargets,
+  requirementTerms,
+} from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 import { textContrast } from "./contrast-helpers";
+import { makeAccountType, makeMember, THIS_TERM } from "./roster-helpers";
 
 // Requirements, screens: /requirements (the list), /requirements/new
 // and /requirements/{id}/edit (the form). The server rules, the duration parsing, the
@@ -394,12 +402,11 @@ test("Confirm past terms show their requirements read only, and a new requiremen
   await expect(MAIN(page).getByText(name, { exact: true })).toHaveCount(0);
 });
 
-test("Confirm a member without 'set requirements' is refused the requirement pages and sees no Manage requirements entry", async ({
+test("Confirm a member without 'set requirements' is refused the new and edit requirement pages and sees no Manage requirements entry", async ({
   context,
   page,
 }) => {
   await signIn(context, SEEDED.plain);
-  await expectRefused(page, "/requirements");
   await expectRefused(page, "/requirements/new");
   await expectRefused(
     page,
@@ -409,6 +416,32 @@ test("Confirm a member without 'set requirements' is refused the requirement pag
   await expect(
     page.getByRole("link", { name: "Manage requirements" }),
   ).toHaveCount(0);
+});
+
+// Falling-behind notices already sent open the officers' address, so it has to
+// take a member on to their own page.
+test("Confirm a member with no officer permission who opens the officers' requirements address lands on their own Requirements page, and an officer stays on Manage requirements", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.plain);
+  await page.goto("/requirements");
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(
+    page.getByRole("heading", { name: "Requirements", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("You don't have permission to see this."),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "member-sent-to-own-requirements");
+
+  await context.clearCookies();
+  await signIn(context, SEEDED.exec);
+  await page.goto("/requirements");
+  await expect(
+    page.getByRole("heading", { name: "Manage requirements", level: 1 }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/requirements$/);
 });
 
 test("Confirm a member with other permissions (a Service Chair) but not 'set requirements' can't open the new requirement form", async ({
@@ -435,4 +468,67 @@ test("Confirm the delete requirement button's text is readable in dark mode, res
   await remove.hover();
   expect(await textContrast(remove), "hovered").toBeGreaterThanOrEqual(4.5);
   await shot(page, testInfo, "dark-delete-requirement");
+});
+
+test("Confirm blocking credit added by hand keeps the cap, so progress stays the same and unticking later shows the cap again", async ({
+  context,
+  page,
+}, testInfo) => {
+  // A 5h cap, and 8h already added by hand to one member.
+  const db = getDb();
+  const t = tag();
+  const type = await makeAccountType(`Capped type ${t}`);
+  const member = await makeMember({ lastName: `Capped${t}`, typeId: type.id });
+  const [r] = await db
+    .insert(requirements)
+    .values({
+      name: `Capped ${t}`,
+      color: "blue",
+      kind: "hours",
+      outsideCap: 300,
+    })
+    .returning({ id: requirements.id });
+  const id = r!.id;
+  await db
+    .insert(requirementTerms)
+    .values({ requirementId: id, termId: THIS_TERM });
+  await db.insert(requirementTargets).values({
+    requirementId: id,
+    termId: THIS_TERM,
+    accountTypeId: type.id,
+    amount: 6000,
+  });
+  await db.insert(credits).values({
+    requirementId: id,
+    termId: THIS_TERM,
+    memberId: member.id,
+    amount: 480,
+  });
+
+  await signIn(context, SEEDED.exec);
+  const row = MAIN(page).getByRole("row").filter({ hasText: member.lastName });
+  const expectFiveHours = async () => {
+    await page.goto(`/requirements/${id}`);
+    await expect(row).toContainText("5h");
+    await expect(row).not.toContainText("8h");
+  };
+  const box = page.getByRole("checkbox", {
+    name: /Block credit added by hand/,
+  });
+  const save = async () => {
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(page.getByText("Saved.")).toBeVisible();
+  };
+  await expectFiveHours();
+
+  await page.goto(`/requirements/${id}/edit`);
+  await box.check();
+  await save();
+  await expectFiveHours();
+
+  await page.goto(`/requirements/${id}/edit`);
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await expect(page.getByLabel("Cap on outside credit")).toHaveValue("5h");
+  await shot(page, testInfo, "cap-kept-after-blocking");
 });
