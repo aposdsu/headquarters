@@ -96,6 +96,12 @@ const DECISION_OPTIONS = [
   { value: "excused", label: "Excused" },
 ] as const;
 
+const DECISION_WORDS = {
+  approved: "Approved",
+  rejected: "Rejected",
+  excused: "Excused",
+} satisfies Record<Decision, string>;
+
 /** Checked in with no decision yet: who "Approve everyone" is for. */
 const canApproveTogether = (row: Row) => row.checkedIn && !row.decision;
 
@@ -134,7 +140,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
    * Saves people's decisions, showing them at once and going back to what was
    * last saved if it fails. With `keepNewer`, for a change that isn't a new
    * decision, one someone else has made since the page showed these stays, and
-   * shows here: "kept".
+   * shows here. Returns whether it saved, and for whom another decision stood.
    */
   async function save(changed: Row[], keepNewer = false) {
     // A tick or a credit change before any decision approves them, on the
@@ -171,20 +177,21 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           saved.map((r) => {
             const standing = kept.get(r.memberId);
             if (standing === undefined) return r;
-            const none = { decision: null, amounts: null };
-            return {
-              ...r,
-              ...(standing ?? { ...none, drove: r.offeredToDrive }),
-            };
+            if (!standing) {
+              const drove = r.offeredToDrive;
+              return { ...r, decision: null, amounts: null, drove };
+            }
+            const { decision, amounts, drove } = standing;
+            return { ...r, decision, amounts, drove };
           }),
         ),
       );
-      return kept.size ? "kept" : "saved";
+      return { ok: true as const, kept };
     }
     setRows(book.settle(saved));
     // Placeholder copy, not yet worded by the designer.
     failed(result, "Couldn't save that. Check your connection and try again.");
-    return "failed";
+    return { ok: false as const };
   }
 
   async function act(
@@ -400,9 +407,19 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           onClose={() => setChanging(null)}
           onSave={async (amounts) => {
             const outcome = await save([{ ...changing, amounts }], true);
-            if (outcome === "failed") return;
+            if (!outcome.ok) return;
             setChanging(null);
-            if (outcome === "saved") toast.success("Credit changed.");
+            if (!outcome.kept.size) {
+              toast.success("Credit changed.");
+              return;
+            }
+            const standing = outcome.kept.get(changing.memberId);
+            // Placeholder copy, not yet worded by the designer.
+            toast.error(
+              standing
+                ? `${standing.by ?? "Someone"} marked ${changing.name} ${DECISION_WORDS[standing.decision]}, so their credit wasn't changed.`
+                : `${changing.name} has no decision now, so their credit wasn't changed.`,
+            );
           }}
         />
       )}

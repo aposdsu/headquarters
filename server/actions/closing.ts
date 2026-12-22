@@ -217,6 +217,7 @@ export const saveDecisions = defineAction({
             decision: eventAttendanceDecisions.decision,
             amounts: eventAttendanceDecisions.amounts,
             drove: eventAttendanceDecisions.drove,
+            byId: eventAttendanceDecisions.decidedByMemberId,
           })
           .from(eventAttendanceDecisions)
           .where(eq(eventAttendanceDecisions.eventId, event.id))
@@ -266,17 +267,25 @@ export const saveDecisions = defineAction({
           },
         });
     }
+    const kept = input.decisions
+      .filter((d) => !stillStands(d))
+      .map((d) => ({ memberId: d.memberId, found: before.get(d.memberId) }));
+    const names = await loadMemberNames(
+      tx,
+      kept.flatMap((k) => k.found?.byId ?? []),
+    );
     return {
       id: event.id,
       title: event.title,
       saved: values.length,
-      // What stands in place of the ones not saved, for the page to show.
-      kept: input.decisions
-        .filter((d) => !stillStands(d))
-        .map(({ memberId }) => ({
-          memberId,
-          standing: before.get(memberId) ?? null,
-        })),
+      // What stands in place of the ones not saved, and whose decision it is,
+      // for the page to show.
+      kept: kept.map(({ memberId, found }) => {
+        if (!found) return { memberId, standing: null };
+        const { byId, ...standing } = found;
+        const by = (byId && names.get(byId)?.name) || null;
+        return { memberId, standing: { ...standing, by } };
+      }),
     };
   },
   audit: (_input, event) =>
