@@ -503,12 +503,13 @@ export const approveBlogPost = defineAction({
         publishAt: at,
       } as const;
     }
-    await publishNow(tx, post.id, actor.memberId);
+    const { told } = await publishNow(tx, post.id, actor.memberId);
     return {
       id: post.id,
       logName: post.title,
       state: "published",
       publishAt: null,
+      told,
     } as const;
   },
   audit: (_input, post) => entry("Approved a blog post", post),
