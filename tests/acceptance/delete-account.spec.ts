@@ -15,6 +15,14 @@ import {
   requirementTerms,
   savedReports,
 } from "../../server/db/schema.ts";
+import { offerToDrive } from "../../server/actions/carpools.ts";
+import {
+  cancelEventSignUp,
+  createEvent,
+  signUpForEvent,
+} from "../../server/actions/events.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
+import { joinWaitlist } from "../../server/actions/waitlist.ts";
 import {
   removeCalendar,
   seedCalendar,
@@ -22,7 +30,7 @@ import {
 } from "./calendar-sharing-helpers";
 import { deleteAccountByOfficer, withSwitches } from "./delete-account-helpers";
 import { openFilter } from "./events-calendar-helpers";
-import { makeAudienceEvent } from "./events-helpers";
+import { execMemberId, makeAudienceEvent } from "./events-helpers";
 import { grantOnly } from "./invitations-helpers";
 import { savedReport } from "./report-builder-helpers";
 import {
@@ -276,7 +284,7 @@ test("Confirm a deleted account's profile is headed Former member with only the 
   await shot(page, testInfo, "deleted-profile");
 });
 
-test("Confirm a deleted account's credit keeps the name and amount, without the note an officer wrote beside it", async ({
+test("Confirm a deleted account's name still shows on the credit it earned", async ({
   context,
   page,
 }) => {
@@ -300,30 +308,23 @@ test("Confirm a deleted account's credit keeps the name and amount, without the 
     note: `Beach cleanup ${t}`,
   });
 
-  /** Opens the Credit tab and checks the member's row and its amount. */
-  const openCredit = async () => {
-    await page.goto(`/requirements/${req!.id}`);
-    await click(page.getByRole("tab", { name: "Credit" }));
-    const row = main(page)
-      .getByRole("row")
-      .filter({ hasText: `Pat Credited${t}` });
-    await expect(row).toBeVisible();
-    await expect(
-      row.getByRole("cell", { name: "2h", exact: true }),
-    ).toBeVisible();
-  };
-
   await signIn(context, officer.email);
-  await openCredit();
-  await expect(
-    page.getByText(`Beach cleanup ${t}`).filter({ visible: true }).first(),
-  ).toBeVisible();
-
   await page.goto(profile(target.id));
   await deleteAccountOf(page, `Pat Credited${t}`);
 
-  await openCredit();
-  await expect(page.locator("body")).not.toContainText(`Beach cleanup ${t}`);
+  await page.goto(`/requirements/${req!.id}`);
+  await click(page.getByRole("tab", { name: "Credit" }));
+  const row = main(page)
+    .getByRole("row")
+    .filter({ hasText: `Pat Credited${t}` });
+  await expect(row).toBeVisible();
+  await expect(
+    row.getByRole("cell", { name: "2h", exact: true }),
+  ).toBeVisible();
+  // The note says what the credit was for, so it stays with the record.
+  await expect(
+    page.getByText(`Beach cleanup ${t}`).filter({ visible: true }).first(),
+  ).toBeVisible();
 });
 
 test("Confirm a deleted account's name still shows on the sign-up list of an event that has ended", async ({
@@ -352,6 +353,127 @@ test("Confirm a deleted account's name still shows on the sign-up list of an eve
       .filter({ visible: true }),
   ).toHaveCount(1);
   await shot(page, testInfo, "deleted-on-past-sign-up-list");
+});
+
+/** An upcoming event of the seeded executive board member's, open to everyone. */
+async function upcomingEvent(title: string, attendanceLimit?: number) {
+  const actor = { memberId: await execMemberId() };
+  const requirement = await createRequirement(getDb(), actor, {
+    name: `Service ${tag()}`,
+    kind: "hours",
+  });
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const made = await createEvent(getDb(), actor, {
+    title,
+    starts: "2030-04-06T14:00",
+    ends: "2030-04-06T16:00",
+    whoCanSee: "everyone",
+    attendanceLimit,
+    attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  return made.data.id as string;
+}
+
+/** Runs one of the member's own event actions, which has to succeed. */
+async function done(action: () => Promise<{ ok: boolean }>) {
+  const r = await withSwitches(action);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+test("Confirm deleting an account takes the member off upcoming events altogether: no name or cancelled place on their sign-up lists, waiting lists or carpools", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const goes = await makeMember({ lastName: `Dropped${t}`, signIn: true });
+  const stays = await makeMember({ lastName: `Staying${t}`, signIn: true });
+  const ordinary = await makeMember({ lastName: `Onlooker${t}`, signIn: true });
+  const goesName = `Pat Dropped${t}`;
+  const staysName = `Pat Staying${t}`;
+  const db = getDb();
+  const signUp = (memberId: string, id: string) =>
+    done(() => signUpForEvent(db, { memberId }, { id }));
+
+  // Signed up and driving, beside someone who stays.
+  const joined = await upcomingEvent(`Joined ${t}`);
+  for (const who of [goes, stays]) {
+    await signUp(who.id, joined);
+    await done(() =>
+      offerToDrive(db, { memberId: who.id }, { eventId: joined, seats: 3 }),
+    );
+  }
+  // A place already cancelled.
+  const cancelled = await upcomingEvent(`Cancelled earlier ${t}`);
+  await signUp(goes.id, cancelled);
+  await done(() =>
+    cancelEventSignUp(db, { memberId: goes.id }, { id: cancelled }),
+  );
+  // Waiting for the one spot.
+  const full = await upcomingEvent(`Full ${t}`, 1);
+  await signUp(stays.id, full);
+  await done(() =>
+    joinWaitlist(db, { memberId: goes.id }, { eventId: full, askFirst: false }),
+  );
+
+  const signUpList = (page: Page) =>
+    main(page)
+      .locator("section")
+      .filter({
+        has: page.getByRole("heading", { name: "Sign-up list", exact: true }),
+      });
+  const listed = (page: Page, name: string) =>
+    signUpList(page).getByRole("listitem").filter({ hasText: name });
+  const shows = (page: Page, text: string) =>
+    main(page).getByText(text).filter({ visible: true }).first();
+
+  const onlooker = await asViewer(browser, testInfo, ordinary.email);
+  const organiser = await asViewer(browser, testInfo, SEEDED.exec);
+  try {
+    // Everything is there to begin with, so its absence later means something.
+    const before = onlooker.page;
+    await before.goto(`/events/${joined}`);
+    await expect(listed(before, goesName)).toBeVisible();
+    await before.goto(`/events/${cancelled}`);
+    await expect(
+      listed(before, goesName).getByText("Cancelled", { exact: true }),
+    ).toBeVisible();
+    await before.goto(`/events/${full}`);
+    await expect(shows(before, "1 of 1 signed up · 1 waiting")).toBeVisible();
+    await before.goto(`/events/${joined}/carpools`);
+    await expect(shows(before, goesName)).toBeVisible();
+
+    await deleteAccountByOfficer(goes.id);
+
+    for (const { page } of [onlooker, organiser]) {
+      const expectGone = async () => {
+        await expect(page.locator("body")).not.toContainText(`Dropped${t}`);
+        expect(await page.content()).not.toContain(`Dropped${t}`);
+        await expect(
+          main(page).getByText("Cancelled", { exact: true }),
+        ).toHaveCount(0);
+        await expect(main(page)).not.toContainText("Former member");
+      };
+
+      await page.goto(`/events/${joined}`);
+      await expect(listed(page, staysName)).toBeVisible();
+      await expectGone();
+      await page.goto(`/events/${cancelled}`);
+      await expect(shows(page, "No one has signed up yet.")).toBeVisible();
+      await expectGone();
+      await page.goto(`/events/${full}`);
+      await expect(listed(page, staysName)).toBeVisible();
+      await expect(shows(page, "1 of 1 signed up")).toBeVisible();
+      await expect(main(page).getByText(/\d+ waiting/)).toHaveCount(0);
+      await expectGone();
+      await page.goto(`/events/${joined}/carpools`);
+      await expect(shows(page, staysName)).toBeVisible();
+      await expectGone();
+    }
+    await shot(onlooker.page, testInfo, "deleted-off-upcoming-carpools");
+  } finally {
+    await onlooker.context.close();
+    await organiser.context.close();
+  }
 });
 
 test("Confirm deleting the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({
