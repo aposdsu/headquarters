@@ -61,6 +61,26 @@ const drawn = (control: Locator) =>
     };
   });
 
+/** How a button is dressed, and how far in from its left edge the icon sits. */
+const dress = (control: Locator) =>
+  control.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const icon = element.querySelector("svg")!.getBoundingClientRect();
+    return {
+      border: style.borderLeftWidth,
+      background: style.backgroundColor,
+      color: style.color,
+      paddingLeft: style.paddingLeft,
+      iconAt: Math.round(icon.left - element.getBoundingClientRect().left),
+    };
+  });
+
+const expectBordered = async (controls: Locator[]) => {
+  for (const control of controls) {
+    expect((await dress(control)).border).not.toBe("0px");
+  }
+};
+
 /**
  * One line, in the order given, 8px apart, each only as wide as what's on it
  * (its padding and border come to less than 40px).
@@ -132,6 +152,10 @@ test("Confirm an organiser's Edit, Share and More actions share one line on phon
     ]);
     expect((await drawn(edit)).words).toBe("Edit event");
     expect((await drawn(more)).words).toBe("More actions");
+    const plain = await dress(share);
+    expect(plain.border).toBe("0px");
+    expect(await dress(edit)).toEqual(plain);
+    expect(await dress(more)).toEqual(plain);
     await shot(page, testInfo, "event-actions-organiser");
     return;
   }
@@ -148,6 +172,7 @@ test("Confirm an organiser's Edit, Share and More actions share one line on phon
       more,
     ]);
     if (!tablet) await expect(guests).toHaveCount(0);
+    await expectBordered([edit, share, more]);
     expect((await drawn(edit)).words).toBe(tablet ? "Edit event" : "Edit");
     expect((await drawn(share)).words).toBe("Share");
     expect((await drawn(more)).words).toBe(tablet ? "More actions" : "");
@@ -250,6 +275,12 @@ test("Confirm a suggested event's Edit and More actions share one line on phones
     await expectColumn(page, [edit, more]);
     expect((await drawn(edit)).words).toBe("Edit event");
     expect((await drawn(more)).words).toBe("More actions");
+    for (const control of [edit, more]) {
+      const { border, paddingLeft, iconAt } = await dress(control);
+      expect(border).toBe("0px");
+      // The icon and words start at the left, not in the middle.
+      expect(iconAt).toBe(Math.round(parseFloat(paddingLeft)));
+    }
     await shot(page, testInfo, "event-actions-suggested");
     return;
   }
@@ -258,6 +289,7 @@ test("Confirm a suggested event's Edit and More actions share one line on phones
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`/events/${eventId}`);
     await expectRow([edit, more]);
+    await expectBordered([edit, more]);
     expect((await drawn(edit)).words).toBe("Edit");
     expect((await drawn(more)).words).toBe("");
     await expectNoSidewaysScroll(page, width);
