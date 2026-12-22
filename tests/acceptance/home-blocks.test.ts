@@ -29,19 +29,22 @@
 //                                each with an id and a name:
 //                                  my-progress         "My progress"
 //                                  announcements       "Announcements"
+//                                  my-tasks            "My tasks"
 //                                  what-i-owe          "What I owe"
 //                                  upcoming-events     "My upcoming events"
 //                                  events-to-sign-up   "Events you can sign up for"
+//                                  shared-files        "Recently shared files"
 //                                homeBlocks(db, access) -> { id, name, shown }[]:
 //                                the blocks this member has, in their saved
 //                                order, shown: false for the ones they hid.
 //                                - A block whose feature is off for the member
 //                                  (my-progress: requirements, announcements:
-//                                  announcements, what-i-owe: dues, the two
-//                                  event blocks: events) is left out entirely,
-//                                  and so is one whose page the chapter hides
-//                                  from its menu (/tasks, /announcements,
-//                                  /owe, /events).
+//                                  announcements, my-tasks: tasks, what-i-owe:
+//                                  dues, the two event blocks: events,
+//                                  shared-files: shared-files) is left out
+//                                  entirely, and so is one whose page the
+//                                  chapter hides from its menu (/tasks,
+//                                  /announcements, /owe, /events, /files).
 //                                - A block missing from the saved order (added
 //                                  to HQ later) comes after the saved ones,
 //                                  shown, in the starting order.
@@ -75,9 +78,11 @@ const PINNED = new Date("2027-02-10T20:00:00Z");
 const BLOCKS = [
   { id: "my-progress", name: "My progress" },
   { id: "announcements", name: "Announcements" },
+  { id: "my-tasks", name: "My tasks" },
   { id: "what-i-owe", name: "What I owe" },
   { id: "upcoming-events", name: "My upcoming events" },
   { id: "events-to-sign-up", name: "Events you can sign up for" },
+  { id: "shared-files", name: "Recently shared files" },
 ] as const;
 const STARTING = BLOCKS.map((b) => b.id);
 
@@ -260,7 +265,7 @@ describe("The home-page switch", () => {
 });
 
 describe("The blocks HQ has", () => {
-  it("Confirm the blocks are My progress, Announcements, What I owe, My upcoming events and Events you can sign up for, in that starting order", async () => {
+  it("Confirm the blocks are My progress, Announcements, My tasks, What I owe, My upcoming events, Events you can sign up for and Recently shared files, in that starting order", async () => {
     const { HOME_BLOCKS } = await load("@root/server/home-blocks.ts");
     const registry: { id?: string; name: string }[] = Array.isArray(HOME_BLOCKS)
       ? HOME_BLOCKS
@@ -307,9 +312,9 @@ describe("The home-blocks preference", () => {
     const { schema } = preferences[NAME];
 
     const refused: [string, unknown][] = [
-      ["an id that isn't a block", value(["my-progress", "my-tasks"])],
+      ["an id that isn't a block", value(["my-progress", "my-blog"])],
       ["an id with the wrong case", value(["My progress", "announcements"])],
-      ["an unknown id in hidden", value(STARTING, ["my-tasks"])],
+      ["an unknown id in hidden", value(STARTING, ["my-blog"])],
       ["an id twice in order", value(["my-progress", "my-progress"])],
       ["an id twice among the rest", value([...STARTING, "announcements"])],
       ["an id twice in hidden", value(STARTING, ["what-i-owe", "what-i-owe"])],
@@ -360,7 +365,7 @@ describe("Saving the order and hidden blocks", () => {
     });
     // The entry says what changed in words and never holds the blocks chosen.
     expect(JSON.stringify(audit[0])).not.toMatch(
-      /my-progress|announcements|what-i-owe|upcoming-events|events-to-sign-up/,
+      new RegExp(STARTING.join("|")),
     );
 
     const second = value(STARTING, ["announcements", "upcoming-events"]);
@@ -379,7 +384,7 @@ describe("Saving the order and hidden blocks", () => {
 
     for (const bad of [
       value([]),
-      value(["my-tasks", "my-progress"]),
+      value(["my-blog", "my-progress"]),
       value(["my-progress", "my-progress"]),
       value(["my-progress"], ["announcements"]),
       value(STARTING, STARTING),
@@ -453,10 +458,12 @@ describe("The blocks a member has", () => {
           "events-to-sign-up",
           "announcements",
           "my-progress",
+          "shared-files",
           "upcoming-events",
           "what-i-owe",
+          "my-tasks",
         ],
-        ["my-progress", "what-i-owe"],
+        ["my-progress", "what-i-owe", "shared-files"],
       ),
     );
 
@@ -468,8 +475,10 @@ describe("The blocks a member has", () => {
       },
       { id: "announcements", name: "Announcements", shown: true },
       { id: "my-progress", name: "My progress", shown: false },
+      { id: "shared-files", name: "Recently shared files", shown: false },
       { id: "upcoming-events", name: "My upcoming events", shown: true },
       { id: "what-i-owe", name: "What I owe", shown: false },
+      { id: "my-tasks", name: "My tasks", shown: true },
     ]);
   });
 
@@ -487,7 +496,7 @@ describe("The blocks a member has", () => {
   it("Confirm a block added to HQ after the member chose comes after the ones they ordered, shown, in the starting order", async () => {
     const w = await world();
     const me = await w.member();
-    // Saved before the last three blocks existed.
+    // Saved before the other blocks existed.
     await w.store(
       me,
       value(["events-to-sign-up", "announcements"], ["announcements"]),
@@ -501,8 +510,10 @@ describe("The blocks a member has", () => {
       },
       { id: "announcements", name: "Announcements", shown: false },
       { id: "my-progress", name: "My progress", shown: true },
+      { id: "my-tasks", name: "My tasks", shown: true },
       { id: "what-i-owe", name: "What I owe", shown: true },
       { id: "upcoming-events", name: "My upcoming events", shown: true },
+      { id: "shared-files", name: "Recently shared files", shown: true },
     ]);
   });
 
@@ -522,12 +533,14 @@ describe("The blocks a member has", () => {
       { id: "what-i-owe", name: "What I owe", shown: false },
       { id: "my-progress", name: "My progress", shown: true },
       { id: "announcements", name: "Announcements", shown: true },
+      { id: "my-tasks", name: "My tasks", shown: true },
       { id: "upcoming-events", name: "My upcoming events", shown: true },
       {
         id: "events-to-sign-up",
         name: "Events you can sign up for",
         shown: true,
       },
+      { id: "shared-files", name: "Recently shared files", shown: true },
     ]);
   });
 
@@ -543,6 +556,7 @@ describe("The blocks a member has", () => {
 
 describe("A block whose feature or page is off", () => {
   // The feature each block belongs to, and the menu page that goes with it.
+  // Requirements (/tasks) holds two features' blocks, so hiding it takes both.
   const parts: {
     feature: string;
     page: string;
@@ -554,7 +568,9 @@ describe("A block whose feature or page is off", () => {
       page: "/announcements",
       blocks: ["announcements"],
     },
+    { feature: "tasks", page: "/tasks", blocks: ["my-tasks"] },
     { feature: "dues", page: "/owe", blocks: ["what-i-owe"] },
+    { feature: "shared-files", page: "/files", blocks: ["shared-files"] },
     {
       feature: "events",
       page: "/events",
@@ -599,8 +615,11 @@ describe("A block whose feature or page is off", () => {
     const me = await w.member();
     for (const part of parts) {
       await w.hideMenuPages(part.page);
+      const gone = parts
+        .filter((p) => p.page === part.page)
+        .flatMap((p) => p.blocks);
       expect(await w.ids(me), `${part.page} hidden`).toEqual(
-        STARTING.filter((id) => !part.blocks.includes(id)),
+        STARTING.filter((id) => !gone.includes(id)),
       );
     }
     await w.hideMenuPages();

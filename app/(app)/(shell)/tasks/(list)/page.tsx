@@ -3,11 +3,6 @@ import { connection } from "next/server";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import { viewOwnTasks } from "@/server/actions/tasks";
-import { getChapterSettings } from "@/server/chapter-settings";
-import { getDb } from "@/server/db";
-import { getRequestActor } from "@/server/request";
-import { loadTransition } from "@/server/transitions";
 import { Page } from "../../../_shell/page-frame";
 import { MutedRow } from "../../groups/parts";
 import { ownProgress } from "../../requirements/own-progress";
@@ -18,9 +13,8 @@ import {
 } from "../../requirements/progress-rows";
 import { ProgressSortMenu } from "../../requirements/progress-sort";
 import { TryAgain } from "../../requirements/try-again";
-import { rowLine } from "../[id]/transition";
-import { TaskTabs, type TaskRowView } from "../task-list";
-import { taskMeta } from "../words";
+import { ownTaskRows } from "../own-rows";
+import { TaskTabs } from "../task-list";
 import { NeedsJavaScript } from "../needs-javascript";
 
 // Requirements: everything a member owes the chapter this term. Progress, a
@@ -28,55 +22,13 @@ import { NeedsJavaScript } from "../needs-javascript";
 // there while its feature is on; with neither, the page isn't found.
 export const instant = false;
 
-/** The member's tasks by tab, null while tasks are off for them, or "failed". */
-async function ownTasks(): Promise<
-  Record<"todo" | "done" | "closed", TaskRowView[]> | null | "failed"
-> {
-  const db = getDb();
-  try {
-    const actor = await getRequestActor();
-    const [result, { timeZone }] = await Promise.all([
-      viewOwnTasks(db, actor, {}),
-      getChapterSettings(db),
-    ]);
-    if (!result.ok || !actor) return null;
-    // A hand-over to do says what's next for this member after its due date.
-    const next = new Map(
-      await Promise.all(
-        result.data.todo
-          .filter((t) => t.how === "transition")
-          .map(async (t) => {
-            const h = await loadTransition(db, { taskId: t.id });
-            return [t.id, h && rowLine(h, actor.memberId)] as const;
-          }),
-      ),
-    );
-    const view = (list: typeof result.data.todo) =>
-      list.map((t) => ({
-        id: t.id,
-        title: t.title,
-        meta: [taskMeta(t, timeZone), next.get(t.id)]
-          .filter(Boolean)
-          .join(" · "),
-        auto: t.how === "dues" || t.event !== undefined,
-        handOver: t.how === "transition",
-        href: t.event?.href,
-        state: t.state,
-      }));
-    return {
-      todo: view(result.data.todo),
-      done: view(result.data.done),
-      closed: view(result.data.closed),
-    };
-  } catch {
-    // Only Tasks failed: Progress still shows.
-    return "failed";
-  }
-}
-
 export default async function RequirementsPage() {
   await connection();
-  const [progress, tasks] = await Promise.all([ownProgress(), ownTasks()]);
+  const [progress, tasks] = await Promise.all([
+    ownProgress(),
+    // Only Tasks failed: Progress still shows.
+    ownTaskRows().catch(() => "failed" as const),
+  ]);
   if (!progress && !tasks) notFound();
   return (
     <Page title="Requirements" width="full">
