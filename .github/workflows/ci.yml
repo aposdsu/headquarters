@@ -82,16 +82,14 @@ jobs:
             echo "Nothing that draws a component changed, so the screenshot comparison is skipped."
           fi
 
-  # Lint, typecheck and Vitest (unit, integration and the acceptance tests with
-  # no screen), plus the checks on what a branch may change.
+  # Lint and typecheck, plus the checks on what a branch may change.
   quick:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     # Pinned: on ubuntu-latest's newer image (26.04) Playwright can't install
     # the system fonts it needs, so `playwright install-deps` fails.
     runs-on: ubuntu-24.04
-    # Usually 8 to 14 minutes, so 15 left no room for a slow runner.
-    timeout-minutes: 25
+    timeout-minutes: 15
     services: &postgres
       postgres:
         # Google's copy of Docker Hub: anonymous Docker Hub pulls get rate-limited
@@ -127,8 +125,6 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/setup
-        with:
-          postgres-client: true
       # Vercel's preview build runs the same check before it migrates the shared
       # development database (vercel.json).
       - name: Migrations follow main's
@@ -138,9 +134,40 @@ jobs:
       - name: Run agency.json commands
         run: |
           set -euo pipefail
-          for key in install lint typecheck test; do
+          for key in install lint typecheck; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            echo "::group::$key: $cmd"
+            bash -c "$cmd"
+            echo "::endgroup::"
+          done
+
+  # Vitest: the unit and integration tests, and the acceptance tests with no
+  # screen. On one runner it took 13 minutes, longer than any end-to-end shard,
+  # so every pull request waited for it.
+  tests:
+    name: tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          postgres-client: true
+      - name: Run agency.json commands
+        run: |
+          set -euo pipefail
+          for key in install test; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            if [ "$key" = test ]; then cmd="$cmd --shard=${{ matrix.shard }}/${{ strategy.job-total }}"; fi
             echo "::group::$key: $cmd"
             bash -c "$cmd"
             echo "::endgroup::"
@@ -322,7 +349,7 @@ jobs:
   # queue), or when the plan found no specs for the pull request to run.
   ci:
     if: always()
-    needs: [changes, quick, e2e-plan, e2e-changed, e2e, screenshots]
+    needs: [changes, quick, tests, e2e-plan, e2e-changed, e2e, screenshots]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
