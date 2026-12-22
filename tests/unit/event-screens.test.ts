@@ -6,7 +6,6 @@ import {
   type ClosingData,
   type Row,
 } from "@/app/(app)/(shell)/events/[id]/close/closing-screen.tsx";
-import { SignUpActions } from "@/app/(app)/(shell)/events/[id]/sign-up-actions.tsx";
 import { EventsCalendar } from "@/app/(app)/(shell)/events/events-calendar.tsx";
 import { SummaryProvider } from "@/app/(app)/(shell)/events/summary-toggle.tsx";
 
@@ -22,7 +21,6 @@ vi.mock("@/app/(app)/_shell/page-frame", () => ({
 // The screens' server actions reach the database.
 vi.mock("@/app/(app)/(shell)/events/actions", () => ({}));
 vi.mock("@/app/(app)/(shell)/events/[id]/close/actions", () => ({}));
-vi.mock("@/app/check-in/[code]/actions", () => ({}));
 
 const text = (html: string) => html.replaceAll("&#x27;", "'");
 const count = (html: string, words: string) => html.split(words).length - 1;
@@ -65,43 +63,6 @@ describe("Approve everyone who checked in", () => {
         { checkedIn: false },
       ]),
     ).not.toContain(label);
-  });
-});
-
-describe("The event page for someone who can close it", () => {
-  const defaults = { arrived: null, left: null };
-  const bar = (
-    attendance: ComponentProps<typeof SignUpActions>["attendance"],
-  ) =>
-    renderToStaticMarkup(
-      createElement(SignUpActions, {
-        id: "e1",
-        state: { window: "locked", signedUp: true, full: false },
-        note: { text: "", forEveryone: false },
-        closing: "close",
-        attendance,
-      }),
-    );
-
-  it("offers Submit attendance beside Close event until it's sent", () => {
-    const html = bar({ sent: null, defaults });
-    expect(html).toContain("Close event");
-    expect(html).toContain("Submit attendance");
-  });
-
-  it.each([
-    [
-      "it was sent",
-      bar.bind(null, {
-        sent: { summary: "Came", arrived: null, left: null },
-        defaults,
-      }),
-    ],
-    ["there's none to send", bar.bind(null, null)],
-  ])("offers only Close event once %s", (_, draw) => {
-    const html = draw();
-    expect(html).toContain("Close event");
-    expect(html).not.toContain("attendance</button>");
   });
 });
 

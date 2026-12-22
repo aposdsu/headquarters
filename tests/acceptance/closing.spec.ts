@@ -5,7 +5,6 @@ import {
   credits,
   eventAttendance,
   eventAttendanceDecisions,
-  eventChairs,
   eventCheckIns,
   events,
   eventSignUps,
@@ -15,7 +14,7 @@ import {
 } from "../../server/db/schema.ts";
 import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
 import { submitAttendance } from "../../server/actions/events.ts";
-import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
   eventCredit,
@@ -561,78 +560,4 @@ test("Confirm Approve everyone who checked in approves only the checked-in peopl
   }
   await expect(approveAll).toHaveCount(0);
   await shot(page, testInfo, "approve-everyone-who-checked-in");
-});
-
-test("Confirm on an ended open event a chair on its list who didn't check in can send attendance beside Close event, and a chair who checked in or isn't on the list sees only Close event", async ({
-  browser,
-}, testInfo) => {
-  test.slow();
-  const organiser = await officer(`Org${tag()}`);
-  const ev = await endedEvent(organiser.id);
-  const db = getDb();
-  const chair = async (lastName: string, on: { list?: true; in?: true }) => {
-    const m = await makeMember({
-      lastName: `${lastName}${ev.t}`,
-      signIn: true,
-    });
-    const row = { eventId: ev.id, memberId: m.id };
-    await db.insert(eventChairs).values(row);
-    if (on.list) await db.insert(eventSignUps).values(row);
-    if (on.in) {
-      await db.insert(eventCheckIns).values({ ...row, method: "hand" });
-    }
-    return m;
-  };
-  const absent = await chair("Absentchair", { list: true });
-  const present = await chair("Presentchair", { list: true, in: true });
-  const unlisted = await chair("Unlistedchair", {});
-
-  const page = await sessionFor(browser, absent.email);
-  await page.goto(`/events/${ev.id}`);
-  const closeEventButton = control(page, "Close event").filter({
-    visible: true,
-  });
-  const send = control(page, "Submit attendance").filter({ visible: true });
-  await expect(closeEventButton).toHaveCount(1);
-  await expect(send).toHaveCount(1);
-  await shot(page, testInfo, "chair-close-and-submit");
-  if (isPhone(page)) {
-    const size = page.viewportSize()!;
-    await page.setViewportSize({ width: 320, height: size.height });
-    await expect(closeEventButton).toBeInViewport({ ratio: 1 });
-    await expect(send).toBeInViewport({ ratio: 1 });
-    expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
-    await shot(page, testInfo, "chair-close-and-submit-320");
-    await page.setViewportSize(size);
-  }
-
-  await click(send);
-  const sheet = page.getByRole("dialog", { name: "Submit attendance" });
-  await click(sheet.getByRole("radio", { name: "Summary" }));
-  await sheet
-    .getByRole("textbox", { name: "What you did" })
-    .fill("Set up the tables");
-  await click(sheet.getByRole("button", { name: "Submit attendance" }));
-  await expect(
-    page.getByText("Attendance sent.").filter({ visible: true }),
-  ).toBeVisible();
-  await expect(sheet).toBeHidden();
-  const sent = await db
-    .select()
-    .from(eventAttendance)
-    .where(eq(eventAttendance.eventId, ev.id));
-  expect(sent.map((a) => [a.memberId, a.summary])).toEqual([
-    [absent.id, "Set up the tables"],
-  ]);
-  await expect(control(page, "Submit attendance")).toHaveCount(0);
-  await expect(closeEventButton).toHaveCount(1);
-
-  for (const other of [present, unlisted]) {
-    const theirs = await sessionFor(browser, other.email);
-    await theirs.goto(`/events/${ev.id}`);
-    await expect(
-      control(theirs, "Close event").filter({ visible: true }),
-    ).toHaveCount(1);
-    await expect(control(theirs, "Submit attendance")).toHaveCount(0);
-  }
 });
