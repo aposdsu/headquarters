@@ -1729,7 +1729,12 @@ function TimeGrid({
           ))}
         </div>
       )}
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+      {/* Focusable, so the hours scroll by keyboard when no event is in them. */}
+      <div
+        ref={scroller}
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto focus-visible:-outline-offset-2"
+      >
         <div className="relative flex" style={{ height: 24 * HOUR_PX }}>
           <div className={cn(gutter, "relative shrink-0")}>
             {Array.from({ length: 24 }, (_, h) => (
