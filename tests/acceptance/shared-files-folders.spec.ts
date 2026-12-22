@@ -42,10 +42,13 @@ import {
   showView,
   stillListed,
   tag,
+  removeDatedAhead,
 } from "./shared-files-helpers";
 import type { Locator, Page } from "@playwright/test";
 
 needsDatabase();
+
+test.afterEach(removeDatedAhead);
 
 const ELLIPSIS = "…";
 /** Noon or so on March 14 in the chapter's time zone. */

@@ -33,9 +33,12 @@ import {
   tag,
   toTop,
   toasts,
+  removeDatedAhead,
 } from "./shared-files-helpers";
 
 needsDatabase();
+
+test.afterEach(removeDatedAhead);
 
 test("Confirm a member's star on a file and on a folder turns on at once with no toast, stays after a reload, shows to nobody else and turns off again", async ({
   context,

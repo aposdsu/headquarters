@@ -21,6 +21,7 @@ import {
   otherBrowser,
   ownStars,
   pressStar,
+  removeDatedAhead,
   searchFor,
   seedFile,
   seedFolder,
@@ -43,7 +44,10 @@ test.beforeEach(async () => {
   if (process.env.DATABASE_URL) await clearStarsForEveryone();
 });
 test.afterEach(async () => {
-  if (process.env.DATABASE_URL) await clearStarsForEveryone();
+  if (process.env.DATABASE_URL) {
+    await clearStarsForEveryone();
+    await removeDatedAhead();
+  }
 });
 
 test("Confirm Star for everyone shows every member the star and a For everyone label, says Starred for everyone. and notifies nobody, and Unstar for everyone takes it off", async ({
@@ -606,11 +610,16 @@ test("Confirm taking the box's last star off by tap or mouse click, after anothe
   const t = tag();
   const officer = await makeOfficer(`Officer${t}`);
   // All dated ahead, newest first: Alpha, thirty others, then Zulu far down,
-  // and still among the files listed at once.
+  // and still among the files listed at once. A millisecond apart, so nothing
+  // else's date falls between them.
   const start = aheadOfTheRest().getTime();
-  const at = (minutes: number) => new Date(start + minutes * 60_000);
-  const add = (name: string, minutes: number) =>
-    seedFile({ name, kind: "file", addedBy: officer.id, addedAt: at(minutes) });
+  const add = (name: string, place: number) =>
+    seedFile({
+      name,
+      kind: "file",
+      addedBy: officer.id,
+      addedAt: new Date(start + place),
+    });
   const zulu = await add(`Zulu ${t}`, 0);
   for (let i = 1; i <= 30; i++) await add(`Minutes${i} ${t}`, i);
   const alpha = await add(`Alpha ${t}`, 31);
