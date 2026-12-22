@@ -12,6 +12,7 @@
 //       steps: { key, done, optional, locked, summary, unmarked?, note? }[],
 //       finished: null | { at: Date, by: string | null },
 //       startsLater: null | { name, startsOn },
+//       noRoles: null | { id, name },
 //     }
 //     Step keys in order: "chapter", "terms", "account-types", "groups",
 //     "leaders", "roles", "invitations"; the last two are optional. `summary`
@@ -31,6 +32,12 @@
 //     `note` saying when: it calls that term "this term" when it's the marked
 //     one, and by its name when the marked one is over. Once a term includes
 //     today, `startsLater` is null and there's no `note`.
+//     Once setup is finished, both go by the grants. A term "has roles" when a
+//     role is given for it to the executive board group, a position in it, or
+//     the Treasurer position. `startsLater` is then the soonest term still
+//     ahead that has roles, or null once a term that has them has started since
+//     setup was finished. `noRoles` is today's term, else the next to start,
+//     when it has no roles; before setup is finished it's always null.
 //
 //   server/actions/setup.ts, called as action(db, { memberId }, input), both
 //   needing "change-permissions" and behind the "chapter-setup" switch (off:
@@ -179,6 +186,7 @@ async function world() {
       steps: Step[];
       finished: null | { at: Date; by: string | null };
       startsLater: null | { name: string; startsOn: string };
+      noRoles: null | { id: string; name: string };
     }>;
   const step = async (key: string) =>
     (await progress()).steps.find((x) => x.key === key)!;
@@ -805,6 +813,94 @@ describe("finishing", () => {
       ].sort(),
     );
     expect(await w.grantedTo(over.id)).toEqual([]);
+  });
+
+  it("Confirm a chapter that finished setup with roles only for a term now over is told the next term has none, until the executive board is given one", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const { term: spring, board } = await w.ready();
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: false })
+      .where(eq(w.s.terms.id, spring.id));
+    const fall = await w.insert(w.s.terms, {
+      name: "Fall 2026",
+      startsOn: "2026-08-24",
+      endsOn: "2026-12-18",
+      isCurrent: true,
+    });
+    const role = await w.insert(w.s.roles, { name: "Board duties" });
+    const give = (termId: string, groupId: string) =>
+      w.insert(w.s.grants, { roleId: role.id, termId, groupId });
+    await give(fall.id, board.id);
+    // Between the two terms.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-01-05T20:00:00Z"),
+    );
+    expect((await w.progress()).noRoles).toBeNull();
+
+    await w.insert(w.s.chapterSettings, {
+      name: "setupFinishedAt",
+      value: "2026-09-01T20:00:00.000Z",
+    });
+    const next = { id: spring.id, name: "Spring 2027" };
+    expect(await w.progress()).toMatchObject({
+      startsLater: null,
+      noRoles: next,
+    });
+
+    // A role for another group is none of the board's or the Treasurer's.
+    const others = await w.group("Service");
+    await give(spring.id, others.id);
+    expect((await w.progress()).noRoles).toEqual(next);
+
+    await give(spring.id, board.id);
+    expect(await w.progress()).toMatchObject({
+      startsLater: { name: "Spring 2027", startsOn: "2027-01-19" },
+      noRoles: null,
+    });
+  });
+
+  it("Confirm a term added after finishing in a break, starting before the one that got the roles, is told it has none while the permissions still start with that one", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const clock = await load("@root/server/clock.ts");
+    const { term: spring } = await w.ready();
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: false })
+      .where(eq(w.s.terms.id, spring.id));
+    await w.insert(w.s.terms, {
+      name: "Fall 2026",
+      startsOn: "2026-08-24",
+      endsOn: "2026-12-18",
+      isCurrent: true,
+    });
+    clock.pinClock(new Date("2027-01-05T20:00:00Z"));
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+    const starts = { name: "Spring 2027", startsOn: "2027-01-19" };
+    expect(await w.progress()).toMatchObject({
+      startsLater: starts,
+      noRoles: null,
+    });
+
+    const sooner = await w.insert(w.s.terms, {
+      name: "Winter 2027",
+      startsOn: "2027-01-10",
+      endsOn: "2027-01-17",
+      isCurrent: false,
+    });
+    expect(await w.progress()).toMatchObject({
+      startsLater: starts,
+      noRoles: { id: sooner.id, name: "Winter 2027" },
+    });
+
+    // The term with the roles has started.
+    clock.pinClock(new Date("2027-01-19T20:00:00Z"));
+    expect(await w.progress()).toMatchObject({
+      startsLater: null,
+      noRoles: null,
+    });
   });
 
   it("Confirm with every term over, finishing is refused, nothing is given and setup stays unfinished", async () => {

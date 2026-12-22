@@ -22,6 +22,7 @@ import {
   link,
   needsDatabase,
   openMenu,
+  requireLocalDatabase,
   shot,
 } from "./shell-helpers";
 
@@ -37,7 +38,8 @@ import {
 // setup is unfinished every admin's menu and home page change, so this file also
 // runs apart from all other specs. Some tests also take the current mark off
 // the terms, or move the current term's first day, which are put back the same
-// way.
+// way. One takes this term's grants to the officers away, and only on a
+// database on this computer: a run that's killed doesn't put them back.
 //
 // Manual check (every spec shares groups and positions, so it can't be shown
 // here): in a chapter with no positions, the Executive board and Treasurer row
@@ -51,6 +53,8 @@ let chapter: Unfinished | undefined;
 let unmarkedTerm: string | undefined;
 /** The current term's first day as it was before a test moved it. */
 let movedFirstDay: string | undefined;
+/** A copy of the grants a test took away, as JSON. */
+let takenGrants: string | undefined;
 
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL) return;
@@ -72,6 +76,14 @@ test.afterEach(async () => {
         [seedTerms.fall2026.id, movedFirstDay],
       );
       movedFirstDay = undefined;
+    }
+    if (takenGrants) {
+      await getDb().$client.query(
+        `insert into grants select * from json_populate_recordset(null::grants, $1::json)
+           on conflict do nothing`,
+        [takenGrants],
+      );
+      takenGrants = undefined;
     }
     await chapter?.restore();
   } finally {
@@ -558,4 +570,59 @@ test("Confirm finishing setup with the current term still ahead says the permiss
       .first(),
   ).toBeVisible();
   await shot(page, testInfo, "setup-finished-term-starts-later");
+});
+
+/** This term's grants to the executive board, a position in it or the Treasurer. */
+const OFFICER_GRANTS = `term_id = $1 and (
+  group_id in (select id from groups where is_executive_board)
+  or position_id in (select p.id from positions p
+       join groups g on g.id = p.group_id where g.is_executive_board)
+  or position_id::text in
+       (select value from chapter_settings where name = 'treasurerPositionId'))`;
+
+test("Confirm a finished checklist says when the officers have no roles for this term, linking to that term's grants", async ({
+  context,
+  page,
+}, testInfo) => {
+  requireLocalDatabase();
+  const { $client } = getDb();
+  await chooseTreasurer(chapter!.position.id);
+  await $client.query(
+    "insert into chapter_settings (name, value) values ('setupFinishedAt', $1)",
+    [new Date().toISOString()],
+  );
+  const warning = main(page).getByText(
+    "The executive board and the Treasurer have no roles for Fall 2026. Give them in Permissions, under Grants.",
+  );
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+  const finished = shown(page, "Setup is finished.");
+  await expect(finished).toBeVisible();
+  await expect(warning).toHaveCount(0);
+
+  // The copy is kept before anything is removed.
+  const { rows } = await $client.query(
+    `select coalesce(json_agg(x), '[]')::text as rows from grants x where ${OFFICER_GRANTS}`,
+    [THIS_TERM],
+  );
+  takenGrants = (rows as { rows: string }[])[0]!.rows;
+  await $client.query(`delete from grants where ${OFFICER_GRANTS}`, [
+    THIS_TERM,
+  ]);
+
+  await page.reload();
+  await expect(warning).toBeVisible();
+  expect(await top(warning)).toBeGreaterThan(await top(finished));
+  await shot(page, testInfo, "setup-finished-no-roles");
+  const toGrants = main(page).getByRole("link", {
+    name: "Permissions, under Grants",
+  });
+  await expect(toGrants).toHaveAttribute(
+    "href",
+    `/permissions?tab=grants&term=${THIS_TERM}`,
+  );
+  await press(toGrants);
+  await expect(page).toHaveURL(
+    new RegExp(`/permissions\\?tab=grants&term=${THIS_TERM}$`),
+  );
 });
