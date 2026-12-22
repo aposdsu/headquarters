@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
+import { dropPushSubscription, pushDeviceHeader } from "@/lib/push-device";
 import { cn } from "@/lib/utils";
 import { useShell } from "./nav";
 
@@ -20,9 +21,10 @@ export function useSignOut(onFail?: () => void) {
   const router = useRouter();
   const { systemAdmin } = useShell();
   return async () => {
+    const device = await pushDeviceHeader();
     const ended = await fetch("/api/auth/sign-out", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { ...device, "content-type": "application/json" },
       body: "{}",
       // A request that hangs counts as failed.
       signal: AbortSignal.timeout(15_000),
@@ -38,6 +40,7 @@ export function useSignOut(onFail?: () => void) {
       });
       return;
     }
+    await dropPushSubscription();
     // The next sign-in is a new visit, so the news window may open again.
     sessionStorage.removeItem(POPUPS_SHOWN_KEY);
     router.replace(systemAdmin ? "/system/sign-in" : "/");

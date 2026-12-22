@@ -9,6 +9,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
+import { pushDeviceHeader } from "@/lib/push-device";
 import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 import { setFirstPassword } from "./actions";
@@ -101,11 +102,16 @@ export function ChangePasswordForm({
       }
       return;
     }
-    const answer = await postAuth("/change-password", {
-      currentPassword: fields.current,
-      newPassword: fields.password,
-      revokeOtherSessions: true,
-    });
+    const answer = await postAuth(
+      "/change-password",
+      {
+        currentPassword: fields.current,
+        newPassword: fields.password,
+        revokeOtherSessions: true,
+      },
+      // The one device that keeps push.
+      await pushDeviceHeader(),
+    );
     setBusy(false);
     if (answer.ok) {
       toast.success(

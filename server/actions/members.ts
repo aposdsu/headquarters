@@ -32,6 +32,7 @@ import {
 } from "../members/name.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
+import { forgetDevices } from "../notifications/devices.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
   canEdit,
@@ -419,6 +420,7 @@ export const forcePasswordReset = defineAction({
       throw new InvalidInput("memberId", "They sign in with Google only.");
     }
     await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
+    await forgetDevices(tx, member.accountId);
     await tx
       .update(accounts)
       .set({ passwordResetForcedAt: now() })

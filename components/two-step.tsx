@@ -9,6 +9,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { dropPushSubscription, pushDeviceHeader } from "@/lib/push-device";
 import { postAuth } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
@@ -83,8 +84,16 @@ type Checked =
     };
 
 /** Checks a code with Better Auth. */
-export async function checkCode(path: string, code: string): Promise<Checked> {
-  const answer = await postAuth(path, { code: code.replace(/\s/g, "") });
+export async function checkCode(
+  path: string,
+  code: string,
+  headers?: Record<string, string>,
+): Promise<Checked> {
+  const answer = await postAuth(
+    path,
+    { code: code.replace(/\s/g, "") },
+    headers,
+  );
   if (answer.ok) return { ok: true };
   const general = failure(answer.status);
   if (general) return { ok: false, flash: general };
@@ -361,7 +370,8 @@ export function useSetupCode(
     event?.preventDefault();
     if (busy) return;
     setBusy(true);
-    const result = await checkCode(path, code);
+    // Finishing setup signs the other devices out. This one keeps push.
+    const result = await checkCode(path, code, await pushDeviceHeader());
     if (result.ok) {
       onVerified();
       return;
@@ -537,9 +547,10 @@ export function SignOutLink({
   onSignedOut: () => void;
 }) {
   async function signOut() {
-    const ended = await postAuth("/sign-out", {});
-    if (ended.ok) onSignedOut();
-    else onFlash(OFFLINE);
+    const ended = await postAuth("/sign-out", {}, await pushDeviceHeader());
+    if (!ended.ok) return onFlash(OFFLINE);
+    await dropPushSubscription();
+    onSignedOut();
   }
   return (
     <p className={cn("mt-4 text-center", TYPE.small)}>
