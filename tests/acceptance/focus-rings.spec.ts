@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { auditLog } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { MAIN, makePublisher, seedPost, tag } from "./blog-helpers";
@@ -10,6 +13,8 @@ import {
   ringsShowing,
 } from "./focus-ring-helpers";
 import { makeMember, note } from "./notifications-helpers";
+import { addFilter, pickSetting, showColumns } from "./report-builder-helpers";
+import { makeAccountType, makeMany } from "./roster-helpers";
 import {
   SEEDED,
   click,
@@ -214,6 +219,48 @@ test("Confirm each menu's items show a whole focus ring inside their edges: the 
   await shot(page, testInfo, "rail-focus");
 });
 
+/** Resolves once neither the page nor the focused control has moved for a few frames. */
+const settle = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const place = () => {
+          const box = document.activeElement?.getBoundingClientRect();
+          return `${window.scrollY} ${box?.top} ${box?.left}`;
+        };
+        let last = place();
+        let still = 0;
+        const tick = () => {
+          const now = place();
+          still = now === last ? still + 1 : 0;
+          last = now;
+          if (still >= 3) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+
+/** What has the focus, and whether the walk has been there. */
+const stopAt = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as
+      (HTMLInputElement & { walked?: boolean }) | null;
+    const w = window as unknown as { lastStop?: Element | null };
+    const repeated = w.lastStop === el;
+    w.lastStop = el;
+    const atBody = !el || el === document.body;
+    const walked = !atBody && !!el.walked;
+    if (!atBody) el.walked = true;
+    const name = atBody
+      ? ""
+      : el.getAttribute("aria-label") ||
+        el.labels?.[0]?.textContent?.trim() ||
+        el.textContent?.trim().slice(0, 40) ||
+        el.tagName.toLowerCase();
+    return { name, repeated, atBody, walked };
+  });
+
 /**
  * Presses the key until the focus has been round the page, calling back at each
  * stop. Returns what each one is called.
@@ -224,28 +271,36 @@ async function walk(
   atStop: (name: string) => Promise<void>,
 ) {
   const names: string[] = [];
-  for (let i = 0; i < 400; i++) {
+  let stuck = 0;
+  const next = async () => {
     await page.keyboard.press(key);
-    const name = await page.evaluate(() => {
-      const el = document.activeElement as
-        (HTMLInputElement & { walked?: boolean }) | null;
-      if (!el || el === document.body || el.walked) return null;
-      el.walked = true;
-      return (
-        el.getAttribute("aria-label") ||
-        el.labels?.[0]?.textContent?.trim() ||
-        el.textContent?.trim().slice(0, 40) ||
-        el.tagName.toLowerCase()
-      );
-    });
-    if (name === null) {
-      if (names.length) break;
+    await settle(page);
+    return stopAt(page);
+  };
+  for (let press = 0; press < 600; press++) {
+    let stop = await next();
+    if (stop.atBody) {
+      if (!names.length) continue;
+      // Past the last control the focus rests on the page, and the next press
+      // starts it again. Anywhere new means it was dropped in the middle.
+      stop = await next();
+      expect(
+        stop.atBody || stop.walked,
+        `${key} dropped the focus after "${names.at(-1)}"`,
+      ).toBe(true);
+      return names;
+    }
+    if (stop.repeated) {
+      // A date field takes several presses; a control that keeps focus never ends.
+      expect(++stuck, `${key} moves on from "${stop.name}"`).toBeLessThan(15);
       continue;
     }
-    names.push(name);
-    await atStop(name);
+    stuck = 0;
+    if (stop.walked) return names;
+    names.push(stop.name);
+    await atStop(stop.name);
   }
-  return names;
+  throw new Error(`${key} never came round the page.`);
 }
 
 /**
@@ -276,9 +331,13 @@ const fillsRowInBox = (page: Page) =>
 const COMPONENTS = "app/test/components";
 
 test("Confirm every control Tab reaches on the component pages shows one focus ring with no side cut off, inside its edge where it fills a box's row", async ({
-  page,
-}) => {
+  browser,
+}, testInfo) => {
   test.setTimeout(300_000);
+  // A context of its own: the shared one checks each page's accessibility, and
+  // examples stacked on one page sit closer than anything on a real one.
+  const context = await browser.newContext(testInfo.project.use);
+  const page = await context.newPage();
   const pages = readdirSync(join(process.cwd(), COMPONENTS), {
     withFileTypes: true,
   })
@@ -289,6 +348,9 @@ test("Confirm every control Tab reaches on the component pages shows one focus r
 
   for (const path of ["/test/components", ...pages]) {
     await page.goto(path);
+    // Ready once its scripts have run: some controls only appear then.
+    await expect(page.locator("main").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
     await walk(page, "Tab", async (name) => {
       stops++;
       const rings = await ringsShowing(page);
@@ -309,6 +371,7 @@ test("Confirm every control Tab reaches on the component pages shows one focus r
 
   expect(stops, "the pages were walked").toBeGreaterThan(50);
   expect(problems).toEqual([]);
+  await context.close();
 });
 
 /** The first and last of these, which sit in a box's rounded corners. */
@@ -348,13 +411,16 @@ test("Confirm the rows of each kind of box show a whole focus ring inside their 
   );
   await shot(page, testInfo, "home-row-focus");
 
-  await page.goto("/members");
-  await expectRowRings(
-    page,
-    main.getByRole("listitem").getByRole("link"),
-    "a member's row",
-  );
-  await shot(page, testInfo, "member-row-focus");
+  // A desktop shows the members as a table.
+  if (isPhone(page)) {
+    await page.goto("/members");
+    await expectRowRings(
+      page,
+      main.getByRole("listitem").getByRole("link"),
+      "a member's row",
+    );
+    await shot(page, testInfo, "member-row-focus");
+  }
 
   await page.goto("/search?q=jamie&types=members");
   await expectRowRings(
@@ -411,6 +477,10 @@ test("Confirm every control Tab reaches on New event stops with its whole ring c
     await expect(
       page.getByRole("button", { name: "Create event" }),
     ).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Clear / })).toBeVisible();
+    await expect(
+      page.getByRole("textbox", { name: "Description" }),
+    ).toBeVisible();
     const names = await walk(page, key, async (name) => {
       const room = await betweenBars(page);
       if (room.inBar) return;
@@ -424,7 +494,10 @@ test("Confirm every control Tab reaches on New event stops with its whole ring c
       if (ring!.cut.length) {
         problems.push(`${at}: cut ${ring!.cut.join("; ")}`);
       }
-      if (ring!.top < room.top - 0.5) problems.push(`${at}: under the top bar`);
+      // The skip link is drawn over the top bar on purpose.
+      if (name !== "Skip to content" && ring!.top < room.top - 0.5) {
+        problems.push(`${at}: under the top bar`);
+      }
       if (ring!.bottom > room.bottom + 0.5) {
         problems.push(`${at}: under the bottom bar`);
       }
@@ -525,4 +598,84 @@ test("Confirm the back link at the top left of a phone shows its whole focus rin
   const arrow = (await back.locator("svg").boundingBox())!;
   expect(arrow.x).toBeCloseTo(12, 0);
   await shot(page, testInfo, "back-link-focus");
+});
+
+test("Confirm a phone's audit log rows and a built report's Show more show a whole focus ring inside their edges, and a report table that scrolls sideways has it round its box", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "A desktop has tables and pages here instead.");
+  const mark = tag();
+  const type = await makeAccountType(`Ringed type ${mark}`);
+  // More than one page of them, so the report has more to show.
+  await makeMany(`Ringed${mark}`, 60, type.id);
+  await getDb()
+    .insert(auditLog)
+    .values({
+      at: new Date(),
+      actorMemberId: null,
+      action: "groups.rename",
+      summary: `Renamed Ringed ${mark}`,
+      // Only a member's entry opens something, so only its row is a link.
+      recordType: "member",
+      recordId: randomUUID(),
+      recordName: `Ringed ${mark}`,
+    });
+  await signIn(context, SEEDED.admin);
+  const main = MAIN(page);
+
+  await page.goto("/admin/audit");
+  await expectRowRings(
+    page,
+    main
+      .getByRole("listitem")
+      .filter({ hasText: `Ringed ${mark}` })
+      .getByRole("link"),
+    "an audit log row",
+  );
+  await shot(page, testInfo, "audit-row-focus");
+
+  await page.goto("/reports/new");
+  await pickSetting(page, "Report on", "Members");
+  await showColumns(page, "Email", "Phone");
+  await addFilter(page, "Name", `Ringed${mark}`);
+  await expect(main.getByText("60 rows", { exact: true })).toBeVisible();
+
+  const table = main.getByRole("region", { name: /Members report/ });
+  expect(
+    await table.evaluate((el) => el.scrollWidth > el.clientWidth),
+    "the table scrolls sideways",
+  ).toBe(true);
+  await reachByKeyboard(page, table);
+  await expect
+    .poll(async () =>
+      (await ringsShowing(page)).map(({ where, inside, cut }) => ({
+        where,
+        inside,
+        cut,
+      })),
+    )
+    .toEqual([{ where: "around it", inside: false, cut: [] }]);
+  await shot(page, testInfo, "report-table-focus");
+
+  const more = main.getByRole("button", { name: "Show more" });
+  await reachByKeyboard(page, more);
+  await expectWholeRingInside(page, "its own", "Show more");
+  await shot(page, testInfo, "show-more-focus");
+});
+
+test("Confirm the calendar's days, Week's headers and the phone month's buttons, show a whole focus ring inside their edges", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  // A phone has no Week view.
+  const view = isPhone(page) ? "month" : "week";
+  await page.goto(`/events?view=${view}`);
+  await expectRowRings(
+    page,
+    MAIN(page).getByRole("button", { name: /open in Day view$/ }),
+    `a day in ${view}`,
+  );
+  await shot(page, testInfo, "calendar-day-focus");
 });

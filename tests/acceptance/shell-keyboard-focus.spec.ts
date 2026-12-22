@@ -564,18 +564,19 @@ test("Confirm where the app bar doesn't stick, on desktop and in a short window,
     );
   };
 
-  // Half above the window: it is scrolled to the very top.
+  // Half above the window: it is scrolled to the top, less the 4px its focus
+  // ring needs. A bar's room would leave it far lower.
   await leaveItAt(-(await target.boundingBox())!.height / 2);
   await page.keyboard.press("Shift+Tab");
   await expect(target).toBeFocused();
   await settle(page);
   expect(
-    Math.abs(await top()),
-    "the control stops at the top of the window",
+    Math.abs((await top()) - 4),
+    "the control stops at the top of the window, with room for its ring",
   ).toBeLessThanOrEqual(1);
 
   // Already in view just under the top: nothing moves.
-  await leaveItAt(4);
+  await leaveItAt(6);
   const before = await page.evaluate(() => window.scrollY);
   await page.keyboard.press("Shift+Tab");
   await expect(target).toBeFocused();

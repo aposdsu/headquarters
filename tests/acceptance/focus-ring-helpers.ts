@@ -19,16 +19,29 @@ export type Ring = {
  * it can't be seen itself. There should be exactly one.
  */
 export const ringsShowing = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
+    // A color that is still fading in isn't the ring's yet.
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished.catch(() => undefined)),
+    );
     const focused = document.activeElement;
     if (!focused || focused === document.body) return [];
+
+    // Other outlines, such as a thumbnail's border, are only decoration.
+    const probe = document.body.appendChild(document.createElement("span"));
+    probe.style.color = "var(--focus-ring)";
+    const ringColor = getComputedStyle(probe).color;
+    probe.remove();
 
     const ringed = (el: Element) => {
       const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(el);
       return (
         outlineStyle !== "none" &&
         parseFloat(outlineWidth) > 0 &&
-        outlineColor !== "rgba(0, 0, 0, 0)"
+        outlineColor === ringColor
       );
     };
 
