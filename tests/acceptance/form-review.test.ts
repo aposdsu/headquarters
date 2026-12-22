@@ -748,6 +748,49 @@ describe("Changing how a task is done", () => {
       ["Ben Brown", "not-yet-due"],
     ]);
   });
+
+  it("Confirm an approved member who unticks while the task is ticked off by hand is done again, as of their approval, once it is a form task again", async () => {
+    const { w, task } = await waiting();
+    expect((await w.approve(task, w.ana)).ok).toBe(true);
+    const save = async (how: "tick" | "form") => {
+      const r = await w.actions.updateTask(w.db, w.who(w.maker), {
+        id: task.taskId,
+        title: "Risk waiver",
+        termId: w.term.id,
+        dueOn: "2027-03-19",
+        how,
+        approverMemberId: w.approver.id,
+        audience: { memberIds: [w.ana.id, w.ben.id, w.cy.id] },
+      });
+      expect(r.ok, messages(r)).toBe(true);
+    };
+
+    w.at(LATER);
+    await save("tick");
+    const unticked = await w.actions.markTaskNotDone(w.db, w.who(w.ana), {
+      id: task.taskId,
+    });
+    expect(unticked.ok, messages(unticked)).toBe(true);
+    const ticked = await w.actions.markTaskDone(w.db, w.who(w.ben), {
+      id: task.taskId,
+    });
+    expect(ticked.ok, messages(ticked)).toBe(true);
+    expect(await w.completions(task)).toEqual([w.ben.id]);
+
+    w.at("2027-02-12T20:00:00Z");
+    await save("form");
+    expect(await w.completions(task)).toEqual([w.ana.id]);
+    expect(await w.states(task)).toEqual([
+      ["Ana Adams", "done"],
+      ["Ben Brown", "not-yet-due"],
+      ["Cy Clark", "not-yet-due"],
+    ]);
+    const [ana] = await w.tasks.whosDone(
+      w.db,
+      await w.tasks.getTask(w.db, task.taskId),
+    );
+    expect(iso(ana.doneAt)).toBe(iso(PINNED));
+  });
 });
 
 // ---- telling people ----------------------------------------------------------
