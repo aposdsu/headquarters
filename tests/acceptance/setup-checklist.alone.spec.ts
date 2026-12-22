@@ -57,6 +57,8 @@ let unmarkedTerm: string | undefined;
 let movedFirstDay: string | undefined;
 /** A copy of the grants a test took away, as JSON. */
 let takenGrants: string | undefined;
+/** Roles a test made, with their grants. */
+let madeRoles: string[] = [];
 /** A term a test added and marked current, and the roles it gave there. */
 let addedTerm: { id: string; roles: string[] } | undefined;
 
@@ -102,6 +104,19 @@ test.afterEach(async () => {
       await $client.query("update terms set is_current = true where id = $1", [
         seedTerms.fall2026.id,
       ]);
+    }
+    if (madeRoles.length) {
+      await getDb().$client.query("delete from roles where id = any($1)", [
+        madeRoles,
+      ]);
+      madeRoles = [];
+    }
+    // Holders a test put in its own position, before the position goes.
+    if (chapter) {
+      await getDb().$client.query(
+        "delete from position_holders where position_id = $1",
+        [chapter.position.id],
+      );
     }
     await chapter?.restore();
   } finally {
@@ -794,4 +809,121 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
   await expect(shown(page, "Setup is finished.")).toBeVisible();
   await expect(main(page).getByText(name)).toHaveCount(0);
   await expect(assignLink(page, term)).toHaveCount(0);
+});
+
+/** A role with these permissions, for one member or position in a term. */
+async function grantRole(
+  permissions: string[],
+  column: "member_id" | "position_id",
+  holder: string,
+  termId: string = THIS_TERM,
+) {
+  const { $client } = getDb();
+  const role = await $client.query(
+    "insert into roles (name) values ($1) returning id",
+    [`Attention ${tag()}`],
+  );
+  const id = (role.rows as { id: string }[])[0]!.id;
+  madeRoles.push(id);
+  for (const permission of permissions) {
+    await $client.query(
+      "insert into role_permissions (role_id, permission) values ($1, $2)",
+      [id, permission],
+    );
+  }
+  await $client.query(
+    `insert into grants (role_id, term_id, ${column}) values ($1, $2, $3)`,
+    [id, termId, holder],
+  );
+}
+
+test("Confirm once setup is finished, Home shows what needs attention to those who can fix each thing, and drops it once all is put right", async ({
+  context,
+  page,
+}, testInfo) => {
+  requireLocalDatabase();
+  await markFinished();
+  const t = tag();
+  const [granter, organiser, other] = [
+    await makeMember({ lastName: `Gr${t}`, signIn: true }),
+    await makeMember({ lastName: `Or${t}`, signIn: true }),
+    await makeMember({ lastName: `No${t}`, signIn: true }),
+  ];
+  await grantRole(["change-permissions"], "member_id", granter.id);
+  await grantRole(["manage-groups-and-positions"], "member_id", organiser.id);
+
+  const title = main(page).getByText("Needs your attention", { exact: true });
+  const noRole = shown(page, noRoles(TREASURER, "Fall 2026"));
+  const giveThem = shown(page, "Give them roles in Permissions, under Grants.");
+  const nobody = shown(page, "Nobody holds Treasurer in Fall 2026 yet.");
+  const fill = shown(page, "Fill them in Assign positions.");
+  const anyGrants = main(page).locator('a[href^="/permissions?tab=grants"]');
+  const anyAssign = main(page).locator('a[href^="/groups/assign?term="]');
+  const visit = async (email: string) => {
+    await context.clearCookies();
+    await signIn(context, email);
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Home" }).first(),
+    ).toBeVisible();
+  };
+
+  await visit(SEEDED.admin);
+  for (const part of [title, noRole, giveThem, nobody, fill]) {
+    await expect(part).toBeVisible();
+  }
+  await expect(homeBoxLink(page)).toHaveCount(0);
+  // First on the page.
+  const first = await top(title);
+  for (const below of await main(page)
+    .getByRole("heading", { level: 2 })
+    .filter({ visible: true })
+    .all()) {
+    expect(await top(below)).toBeGreaterThanOrEqual(first - 1);
+  }
+  expect(await top(noRole)).toBeGreaterThan(first);
+  await shot(page, testInfo, "home-needs-attention");
+  await press(assignLink(page, THIS_TERM).first());
+  await expect(page).toHaveURL(
+    new RegExp(`/groups/assign\\?term=${THIS_TERM}$`),
+  );
+
+  await visit(granter.email);
+  await expect(noRole).toBeVisible();
+  await expect(giveThem).toBeVisible();
+  await expect(main(page).getByText(/Nobody holds/)).toHaveCount(0);
+  await expect(anyAssign).toHaveCount(0);
+  await press(grantsLink(page, THIS_TERM).first());
+  await expect(page).toHaveURL(
+    new RegExp(`/permissions\\?tab=grants&term=${THIS_TERM}$`),
+  );
+
+  await visit(organiser.email);
+  await expect(nobody).toBeVisible();
+  await expect(fill).toBeVisible();
+  await expect(noRole).toHaveCount(0);
+  await expect(anyGrants).toHaveCount(0);
+
+  await visit(other.email);
+  await expect(title).toHaveCount(0);
+  await expect(main(page).getByText(/Nobody holds/)).toHaveCount(0);
+
+  // Put right for this term and the next, which may be close enough to show.
+  const holder = await makeMember({ lastName: `Tr${t}`, signIn: true });
+  for (const term of [THIS_TERM, seedTerms.spring2027.id]) {
+    await grantRole(
+      defaultPermissions("treasurer"),
+      "position_id",
+      chapter!.position.id,
+      term,
+    );
+    await getDb().$client.query(
+      "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+      [chapter!.position.id, holder.id, term],
+    );
+  }
+  await visit(SEEDED.admin);
+  await expect(title).toHaveCount(0);
+  await expect(anyGrants).toHaveCount(0);
+  await expect(anyAssign).toHaveCount(0);
 });

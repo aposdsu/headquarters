@@ -17,10 +17,11 @@ import {
 
 // What Assign positions asks before taking people off, when a position has
 // already been handed over to next term's holders, in a past term, between
-// terms, and in a current term still to start.
+// terms, and in a current term still to start. A position's page too, for next
+// term's holder of a handed-over position in a break.
 //
 // SHARED STATE: each test makes its own positions, two of them in the seeded
-// executive board, and removes them and its hand-overs afterwards. Two move
+// executive board, and removes them and its hand-overs afterwards. Some move
 // the current term's first or last day, on a database on this computer only,
 // and put it back. So this file runs apart from all other specs.
 
@@ -215,6 +216,98 @@ test("Confirm next term's holder of a finished hand-over counts as an officer no
   await expect(confirm).toContainText(LOSES_NOW);
   await expect(row(page, heir.lastName, heraldName)).toBeVisible();
   await expect(confirm).not.toContainText("Stops being an officer");
+});
+
+test("Confirm taking next term's holder off a finished hand-over while this term runs asks, saying what they lose now", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const [envoyName, heraldName] = [`Envoy ${t}`, `Herald ${t}`];
+  const envoy = await position(seedGroups.executiveBoard.id, envoyName);
+  const herald = await position(seedGroups.executiveBoard.id, heraldName);
+  const fresh = await person(`Fr${t}`);
+  const sitting = await person(`Si${t}`);
+  await hold(envoy, fresh.id, seedTerms.spring2027.id);
+  await hold(envoy, sitting.id, seedTerms.spring2027.id);
+  await hold(herald, sitting.id);
+  await handedOver(envoy);
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/assign?term=${seedTerms.spring2027.id}`);
+  await takeOff(page, fresh.lastName);
+  await takeOff(page, sitting.lastName);
+  const confirm = await save(page);
+  await expect(confirm).toContainText(
+    "They lose what the position gives them now, and won't hold it in Spring 2027.",
+  );
+  await expect(row(page, fresh.lastName, envoyName)).toContainText(
+    "Stops being an officer",
+  );
+  // Still an officer through the position they hold this term.
+  await expect(row(page, sitting.lastName, envoyName)).toBeVisible();
+  await expect(row(page, sitting.lastName, envoyName)).not.toContainText(
+    "Stops being an officer",
+  );
+  await shot(page, testInfo, "save-positions-question-next-term");
+  await click(confirm.getByRole("button", { name: "Save positions" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(await holders(envoy)).toBe(0);
+});
+
+test("Confirm in a break, removing next term's holder on the position's page after a finished hand-over says nothing changes this term", async ({
+  context,
+  page,
+}, testInfo) => {
+  requireLocalDatabase();
+  const t = tag();
+  const envoyName = `Envoy ${t}`;
+  const envoy = await position(seedGroups.executiveBoard.id, envoyName);
+  const heir = await person(`Br${t}`);
+  await hold(envoy, heir.id, seedTerms.spring2027.id);
+  await handedOver(envoy);
+  await moveDay("ends_on", -1);
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${seedGroups.executiveBoard.id}/positions/${envoy}`);
+  const name = `Pat ${heir.lastName}`;
+  await click(page.getByRole("button", { name: `Remove ${name}` }));
+  const confirm = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .first();
+  await expect(
+    confirm.getByText(`Remove ${name} from ${envoyName}?`),
+  ).toBeVisible();
+  await expect(
+    confirm.getByText(
+      `They won't hold ${envoyName} in Spring 2027. Nothing changes this term.`,
+    ),
+  ).toBeVisible();
+  await expect(confirm).not.toContainText("They lose what");
+  await shot(page, testInfo, "remove-next-holder-in-a-break");
+});
+
+test("Confirm the question names someone who has left the chapter like anyone else", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const envoyName = `Envoy ${t}`;
+  const envoy = await position(seedGroups.executiveBoard.id, envoyName);
+  const gone = await person(`Lf${t}`);
+  await hold(envoy, gone.id, LAST_TERM);
+  await getDb().$client.query(
+    "update members set removed_at = now() where id = $1",
+    [gone.id],
+  );
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/assign?term=${LAST_TERM}`);
+  await takeOff(page, gone.lastName);
+  const confirm = await save(page);
+  await expect(row(page, gone.lastName, envoyName)).toBeVisible();
+  await expect(confirm).not.toContainText("Someone who has left the chapter");
 });
 
 test("Confirm taking someone off a past term asks, saying only what their profile no longer shows", async ({

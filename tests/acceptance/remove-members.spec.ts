@@ -4,9 +4,11 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { accounts, members } from "../../server/db/schema.ts";
+import { accountTypes, accounts, members } from "../../server/db/schema.ts";
+import { seedAccountTypes } from "../../server/db/seed.ts";
 import { grantOnly } from "./invitations-helpers";
 import {
+  THIS_TERM,
   givePosition,
   grantRoster,
   main,
@@ -281,6 +283,59 @@ test("Confirm a removed member's profile has Restore for an officer with the per
   await page.goto(profile(target.id));
   await expect(page.getByRole("link", { name: "Edit profile" })).toBeVisible();
   await expect(moreButton(page)).toBeVisible();
+});
+
+test("Confirm restoring a member whose status was deleted asks for another one in the same dialog", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeRemover(t);
+  const status = `Gone status ${t}`;
+  // Made already deleted, so no other spec ever lists it.
+  const [type] = await getDb()
+    .insert(accountTypes)
+    .values({ name: status, deletedAt: new Date() })
+    .returning({ id: accountTypes.id });
+  const target = await makeMember({
+    lastName: `Lapsed${t}`,
+    signIn: true,
+    typeId: type!.id,
+  });
+  const name = `Pat Lapsed${t}`;
+  await signIn(context, officer.email);
+  await page.goto(profile(target.id));
+  const d = await openRemoveDialog(page);
+  await click(d.getByRole("button", { name: "Remove from chapter" }));
+  await expect(page.getByText(`Removed. ${name} can't sign in.`)).toBeVisible();
+
+  await page.goto(profile(target.id));
+  await click(page.getByRole("button", { name: "Restore…" }));
+  const r = dialog(page);
+  const restore = r.getByRole("button", { name: "Restore", exact: true });
+  const select = r.getByRole("combobox", { name: /^Status/ });
+  await expect(
+    r.getByRole("heading", { name: `Restore ${name}?` }),
+  ).toBeVisible();
+  await expect(select).toHaveCount(0);
+  await click(restore);
+  await expect(
+    r.getByText(`Their status, ${status}, was deleted. Choose another one.`),
+  ).toBeVisible();
+  await expect(select.locator("option").first()).toHaveText("Choose a status");
+  await expect(select.locator("option", { hasText: status })).toHaveCount(0);
+  await shot(page, testInfo, "restore-choose-status");
+
+  await select.selectOption({ label: "Active" });
+  await click(restore);
+  await expect(
+    page.getByText(`Restored. ${name} can sign in again.`),
+  ).toBeVisible();
+  const { rows } = await getDb().$client.query(
+    "select account_type_id from member_account_types where member_id = $1 and term_id = $2",
+    [target.id, THIS_TERM],
+  );
+  expect(rows).toEqual([{ account_type_id: seedAccountTypes.active.id }]);
 });
 
 test("Confirm removing the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({
