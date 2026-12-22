@@ -350,26 +350,19 @@ function Subscribe({
             the iCal address. In Apple Calendar, choose File, then New Calendar
             Subscription.
           </p>
-          <div className="flex gap-2 md:hidden">
+          {/* Side by side while both labels fit, one under the other on a narrow phone. */}
+          <div className="flex flex-wrap gap-2 md:hidden">
             <a
               href={addresses.addUrl}
               target="_blank"
               rel="noreferrer"
-              className={buttonClass(
-                "default",
-                "control",
-                "min-w-0 flex-1 px-2",
-              )}
+              className={buttonClass("default", "control", "flex-1 px-1")}
             >
               Add to Google Calendar
             </a>
             <a
               href={addresses.icalUrl.replace(/^https:/, "webcal:")}
-              className={buttonClass(
-                "default",
-                "control",
-                "min-w-0 flex-1 px-2",
-              )}
+              className={buttonClass("default", "control", "flex-1 px-1")}
             >
               Add to Apple Calendar
             </a>
