@@ -149,8 +149,7 @@ export function PhotoField({
         type="file"
         accept={PHOTO_ACCEPT}
         aria-label="Photo file"
-        tabIndex={-1}
-        className="sr-only"
+        className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";

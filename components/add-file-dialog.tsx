@@ -378,6 +378,7 @@ export function AddFileDialog({
         <div className="mt-4">
           {side === "upload" ? (
             <>
+              {/* The buttons open it, so nobody meets it as a second control. */}
               <input
                 ref={picker}
                 id="add-file-input"
@@ -385,7 +386,7 @@ export function AddFileDialog({
                 multiple
                 accept={ACCEPT}
                 aria-label="Choose files"
-                className="sr-only"
+                className="hidden"
                 onChange={(e) => {
                   const chosen = [...(e.target.files ?? [])];
                   e.target.value = "";

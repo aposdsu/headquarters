@@ -119,8 +119,7 @@ export function PhotoForm({
         accept="image/*"
         capture="environment"
         aria-label="Photo"
-        className="sr-only"
-        tabIndex={-1}
+        className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";

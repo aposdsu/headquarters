@@ -342,13 +342,14 @@ function Form({
               className="size-24 rounded-md outline outline-1 -outline-offset-1 outline-border-muted"
             />
             <div className="flex flex-wrap gap-2">
+              {/* The button opens it, so nobody meets it as a second control. */}
               <input
                 ref={fileInput}
                 id="photo"
                 type="file"
                 accept="image/*"
                 aria-label="Photo"
-                className="sr-only"
+                className="hidden"
                 onChange={(e) => {
                   const chosen = e.target.files?.[0];
                   e.target.value = "";
@@ -357,6 +358,7 @@ function Form({
               />
               <Button
                 busy={uploading}
+                aria-describedby={errors.photo && "photo-error"}
                 onClick={() => fileInput.current?.click()}
               >
                 <Upload aria-hidden />
