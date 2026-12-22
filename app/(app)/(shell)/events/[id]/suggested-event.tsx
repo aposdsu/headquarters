@@ -87,10 +87,9 @@ export async function SuggestedEvent({
   const day = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d");
   const nameOf = (id: string | null) => (id ? names.get(id) : undefined);
   const suggester = nameOf(suggestion.byId);
-  // Placeholder copy, not yet worded by the designer: whoever it was has been
-  // deleted since.
-  const suggestedBy = suggester?.name ?? "A member";
-  const decidedBy = nameOf(suggestion.decidedById)?.name ?? "An officer";
+  const suggestedBy = suggester?.name ?? "A former member";
+  const decidedBy = nameOf(suggestion.decidedById)?.name ?? "A former member";
+  const passed = event.ends <= now();
   const suggestedOn = day(event.createdAt);
   const decidedOn = suggestion.decidedAt && day(suggestion.decidedAt);
   const repeats = repeatsWords(event, series, timeZone);
@@ -154,8 +153,15 @@ export async function SuggestedEvent({
               </span>
               <span className="block">
                 It isn&apos;t on the calendar, and only officers who approve
-                events can see it, until you approve it.
+                events can see it{!passed && ", until you approve it"}.
               </span>
+            </Flash>
+          ) : passed ? (
+            <Flash variant="attention">
+              <span className="block">
+                This event&apos;s date has passed, so it can&apos;t be approved.
+              </span>
+              <span className="block">Change the date, or delete it.</span>
             </Flash>
           ) : (
             <Flash variant="info">
@@ -182,9 +188,8 @@ export async function SuggestedEvent({
             decide={
               deciding
                 ? {
-                    name: suggestedBy,
-                    firstName: suggester?.firstName ?? suggestedBy,
-                    passed: event.ends <= now(),
+                    passed,
+                    tells: suggester && !mine ? suggester : null,
                   }
                 : null
             }

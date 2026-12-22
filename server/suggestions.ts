@@ -219,7 +219,7 @@ export async function listSuggestions(
     startsAt: e.startsAt,
     allDay: e.allDay,
     suggestedAt: e.suggestedAt,
-    suggestedBy: (byId && names.get(byId)?.name) ?? "",
+    suggestedBy: (byId && names.get(byId)?.name) ?? "A former member",
     credit: credits.flatMap((c) => {
       const r = c.eventId === e.id && requirementsOf.get(c.requirementId);
       if (!r) return [];

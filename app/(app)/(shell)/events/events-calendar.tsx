@@ -221,7 +221,6 @@ const STRUCK = "text-fg-muted line-through";
 function spokenAfter(e: ViewEntry) {
   const words = [
     e.signedUp ? ", signed up" : "",
-    // Placeholder copy, not yet worded by the designer.
     e.suggestion === "waiting" ? ", waiting for approval" : "",
     e.suggestion === "declined" ? ", declined" : "",
     e.clash ? ". Clashes with your calendar" : "",
@@ -1090,17 +1089,18 @@ const ATTENDANCE = {
 } as const;
 
 /** Where a suggested event stands; only its suggester and officers see it. */
-function SuggestionLabel({ state }: { state: "waiting" | "declined" }) {
-  if (state === "declined") return <Label tone="danger">Declined</Label>;
+function SuggestionLabel({ entry }: { entry: ViewEntry }) {
+  if (entry.suggestion === "declined")
+    return <Label tone="danger">Declined</Label>;
   return (
     <>
       <Label tone="attention">Waiting for approval</Label>
       {/* Above the row's link, so pressing it doesn't open the event. */}
       <span className="relative z-10 -my-0.5 inline-flex">
         <InfoButton term="Waiting for approval">
-          {
-            "An officer hasn't approved it yet, so only you and officers can see it."
-          }
+          {entry.suggestedByMe
+            ? "An officer hasn't approved it yet, so only you and officers can see it."
+            : "It isn't on the calendar yet. Only officers and whoever suggested it can see it."}
         </InfoButton>
       </span>
     </>
@@ -1112,7 +1112,7 @@ const CancelledLabel = () => <Label tone="danger">Cancelled</Label>;
 function Labels({ entry }: { entry: ViewEntry }) {
   const attendance = entry.attendance && ATTENDANCE[entry.attendance];
   const labels = [
-    entry.suggestion && <SuggestionLabel key="w" state={entry.suggestion} />,
+    entry.suggestion && <SuggestionLabel key="w" entry={entry} />,
     entry.cancelled && <CancelledLabel key="c" />,
     // Once the event is closed, what happened takes "Signed up"'s place.
     attendance ? (
@@ -2282,8 +2282,7 @@ function EventPopover({
   const status = entry.suggestion
     ? entry.suggestion === "waiting"
       ? "Waiting for approval."
-      : // Placeholder copy, not yet worded by the designer.
-        "Declined."
+      : "Declined."
     : entry.cancelled
       ? "Cancelled."
       : entry.signedUp

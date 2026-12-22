@@ -34,11 +34,14 @@ export function SuggestionActions({
   /** Who and when, under the status on desktop. */
   under: string;
   /**
-   * For an officer who can decide: who suggested it, and whether its date has
-   * passed, so it can only be declined. Null for everyone else, who gets
-   * "Edit event".
+   * For an officer who can decide: whether its date has passed, so it can only
+   * be declined, and who hears of it, unless whoever suggested it is gone.
+   * Null for everyone else, who gets "Edit event".
    */
-  decide: { name: string; firstName: string; passed: boolean } | null;
+  decide: {
+    passed: boolean;
+    tells: { name: string; firstName: string } | null;
+  } | null;
 }) {
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
   const [declining, setDeclining] = useState(false);
@@ -114,7 +117,6 @@ export function SuggestionActions({
                       "approve",
                       () => approveSuggested({ eventId: id }),
                       "Approved. It's on the calendar.",
-                      // Placeholder copy, not yet worded by the designer.
                       "Couldn't approve the event. Check your connection and try again.",
                     )
                   }
@@ -152,7 +154,11 @@ export function SuggestionActions({
         <Dialog open={declining} onOpenChange={setDeclining}>
           <DialogContent
             title={`Decline ${title}?`}
-            description={`${decide.name} gets a notification. The event stays off the calendar, and ${decide.firstName} can change it and submit it again.`}
+            description={
+              decide.tells
+                ? `${decide.tells.name} gets a notification. The event stays off the calendar, and ${decide.tells.firstName} can change it and submit it again.`
+                : "The event stays off the calendar."
+            }
             footer={
               <>
                 <DialogClose asChild>
@@ -169,8 +175,9 @@ export function SuggestionActions({
                           eventId: id,
                           ...(reason.trim() && { reason }),
                         }),
-                      `Declined. ${decide.name} was told.`,
-                      // Placeholder copy, not yet worded by the designer.
+                      decide.tells
+                        ? `Declined. ${decide.tells.name} was told.`
+                        : "Declined.",
                       "Couldn't decline the event. Check your connection and try again.",
                     )
                   }
@@ -184,7 +191,11 @@ export function SuggestionActions({
               id="decline-reason"
               label="Reason"
               optional
-              hint={`${decide.firstName} sees it on the event and in the notification.`}
+              hint={
+                decide.tells
+                  ? `${decide.tells.firstName} sees it on the event and in the notification.`
+                  : "It's kept with the event."
+              }
             >
               {(props) => (
                 <textarea

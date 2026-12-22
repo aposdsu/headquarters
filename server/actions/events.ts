@@ -726,8 +726,10 @@ async function requireSuggesting(
 /** Refuses to suggest an event that's over: nobody could approve it. */
 function requireStillToCome(endsAt: Date) {
   if (endsAt > now()) return;
-  // Placeholder copy, not yet worded by the designer.
-  throw new InvalidInput("starts", "This date has passed. Pick a later one.");
+  throw new InvalidInput(
+    "ends",
+    "Choose a later date or time. An officer can't approve an event that's already over.",
+  );
 }
 
 export const createEvent = withCheckedLinks(

@@ -189,7 +189,6 @@ export const approveSuggestion = defineAction({
     // Approved already, or never a suggestion.
     if (!event.suggestion) return { ...done, decided: false };
     if (event.suggestion.state === "declined") {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "This event was declined.");
     }
     if (event.ends <= now()) {
@@ -231,7 +230,6 @@ export const declineSuggestion = defineAction({
     const { event } = deciding;
     const done = { id: event.id, title: event.title };
     if (!event.suggestion) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "This event is already on the calendar.");
     }
     if (event.suggestion.state === "declined") {
