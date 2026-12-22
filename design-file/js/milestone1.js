@@ -188,7 +188,7 @@
     var rows = { officers: [['Nobody is on the executive board yet', 'Name someone in Assign positions', assign], ['The Treasurer can’t manage dues and fees, manage the ledger or manage the store', 'Give them roles in Permissions, under Grants', 'go:permissions']],
       review: [['Nobody has reviewed what carries over', 'It starts by itself, with last term’s officers', 'go:ch-start']],
       next: [['There’s no term after Spring 2027', 'Only admins have their permissions until the next one starts', 'rs:ch-term:mode:new']],
-      now: [['Nobody on the executive board can post announcements', 'Give them roles in Permissions, under Grants', 'go:permissions'], ['3 positions have nobody', 'Mentorship Lead, Sponsorship Lead and Publicity', assign]] }[k];
+      now: [['Apart from admins, nobody on the executive board can manage shared files', 'Give them roles in Permissions, under Grants', 'go:permissions'], ['3 positions have nobody', 'Mentorship Lead, Sponsorship Lead and Publicity', assign]] }[k];
     var box = U.box({ title: k === 'next' ? 'Add the next term' : k === 'now' ? 'Get Spring 2027 ready' : 'Get Fall 2027 ready', aside: k === 'next' ? 'Spring 2027 ends May 14' : k === 'now' ? 'Started Jan 26' : 'Starts Aug 24',
       body: rows.map(function (r) { return U.row({ lead: '<span class="su-need">' + I('circle-alert', 16) + '</span>', title: esc(r[0]), meta: esc(r[1]), link: true, act: r[2] }); }).join('') });
     var r = S.home(ctx, {});
