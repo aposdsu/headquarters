@@ -246,11 +246,18 @@ export const saveDecisions = defineAction({
     const at = now();
     const values = input.decisions.filter(stillStands).map((d) => {
       const was = before.get(d.memberId);
-      const amounts =
-        d.amounts === null ? null : { ...was?.amounts, ...d.amounts };
-      if (amounts && Object.keys(amounts).some((k) => !amountsOf.has(k))) {
+      if (d.amounts && Object.keys(d.amounts).some((k) => !amountsOf.has(k))) {
         throw new InvalidInput("decisions", "That credit isn't the event's.");
       }
+      // An amount changed earlier goes with its credit once the event no
+      // longer gives it.
+      const stored = Object.entries(was?.amounts ?? {}).filter(([k]) =>
+        amountsOf.has(k),
+      );
+      const amounts =
+        d.amounts === null
+          ? null
+          : { ...Object.fromEntries(stored), ...d.amounts };
       // Amounts that are all the event's own are no change.
       const changed =
         amounts &&
