@@ -264,6 +264,37 @@ describe("Setting dues", () => {
   });
 });
 
+describe("A later term's totals", () => {
+  it("Confirm dues set before anyone has a status in the term list its due date and count nobody toward paid in full, and before dues are set there is no count", async () => {
+    const w = await world();
+    const [later] = await w.db
+      .insert(w.s.terms)
+      .values({
+        name: "Fall 2027",
+        startsOn: "2027-08-23",
+        endsOn: "2027-12-10",
+      })
+      .returning();
+
+    const before = await w.reads.loadDuesAndFees(w.db, later.id);
+    expect(before.totals.paidInFull).toBeNull();
+    expect(before.totals.due).toEqual([]);
+
+    const set = await w.actions.setDues(w.db, w.actor, {
+      termId: later.id,
+      dueOn: "2027-09-20",
+      amounts: [{ accountTypeId: w.actives.id, amount: "85.00" }],
+    });
+    expect(set.ok, JSON.stringify(set)).toBe(true);
+
+    const { totals } = await w.reads.loadDuesAndFees(w.db, later.id);
+    expect(totals.due).toEqual([
+      { key: `dues:${later.id}`, name: "Dues", on: "2027-09-20" },
+    ]);
+    expect(totals.paidInFull).toEqual({ members: 0, of: 0 });
+  });
+});
+
 describe("Dues through 'builds on'", () => {
   const duesCharge = (cents: number) =>
     expect.objectContaining({

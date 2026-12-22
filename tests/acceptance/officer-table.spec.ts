@@ -576,6 +576,42 @@ test("Confirm a row with an invalid email is not saved, says why, and keeps what
   expect((await memberNow(bad.id)).email).toBe(bad.email);
 });
 
+test("Confirm a row with an email over 254 characters is not saved, says why, and the other rows save", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const bad = await makeMember({ lastName: `Long${t}` });
+  const good = await makeMember({ lastName: `Good${t}` });
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  const field = (await cell(page, full(`Long${t}`), "Email")).getByRole(
+    "textbox",
+  );
+  const email = `${"a".repeat(250)}@example.test`;
+  await field.fill(email);
+  await (
+    await cell(page, full(`Good${t}`), "Phone")
+  )
+    .getByRole("textbox")
+    .fill("619-555-0199");
+  await click(saveButton(page));
+
+  await expect(
+    page.getByText("1 row wasn't saved. Your other changes are still here."),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/enter an email address, like name@example\.com/i).first(),
+  ).toBeVisible();
+  await expect(field).toHaveValue(email);
+  await shot(page, testInfo, "row-with-long-email-not-saved");
+  await expect
+    .poll(async () => (await memberNow(good.id)).phone)
+    .toBe("619-555-0199");
+  expect((await memberNow(bad.id)).email).toBe(bad.email);
+});
+
 test("Confirm Discard puts the table back, and leaving with unsaved changes asks Leave without saving?", async ({
   page,
 }, testInfo) => {

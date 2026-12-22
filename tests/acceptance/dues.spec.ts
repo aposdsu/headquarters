@@ -3,6 +3,7 @@ import {
   addFee,
   changeDues,
   recordPayment,
+  setDues,
 } from "../../server/actions/dues.ts";
 import { setMemberStatus } from "../../server/actions/officer-table.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
@@ -31,6 +32,7 @@ import {
   auditedDownloads,
   copyWith,
   readCsv,
+  slugOf,
   LAST_SLUG,
   LAST_TERM,
 } from "./reports-helpers";
@@ -2321,4 +2323,100 @@ test("Confirm editing for everyone a fee added before today says an empty due da
   ).toBeVisible();
   await expect(dialog.getByText(addHint)).toHaveCount(0);
   await shot(page, testInfo, "edit fee due date hint");
+});
+
+test("Confirm clicking anywhere on a member's row in Who owes what opens their account, with one link on the row and column headers that still sort", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Row type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const able = await makeMember({ lastName: `Able${t}`, typeId: type.id });
+  const baker = await makeMember({ lastName: `Baker${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await addFeeFor(treasurer, [able.id], `Formal ${t}`, "15.00");
+  await signIn(context, treasurer.email);
+
+  const table = main(page).getByRole("table");
+  const row = table.getByRole("row", { name: new RegExp(able.lastName) });
+  const open = async () => {
+    await page.goto("/money");
+    await searchBox(page).fill(t);
+    await expect(table.getByRole("link")).toHaveCount(2);
+  };
+
+  await open();
+  await expect(row.getByRole("link")).toHaveCount(1);
+  await expect(row.getByRole("link")).toContainText(able.lastName);
+
+  // The Owes figure, and the last column, which says their status.
+  for (const column of ["Owes", "Status"] as const) {
+    await open();
+    const cell =
+      column === "Owes"
+        ? row.getByRole("cell").nth(1)
+        : row.getByRole("cell").last();
+    await expect(cell).toContainText(column === "Owes" ? "$100.00" : type.name);
+    // By position, as a person clicks: whatever is on top there takes it.
+    await cell.evaluate((el) => {
+      el.scrollIntoView({ block: "center", inline: "center" });
+      (el as HTMLElement).style.outline = "3px solid #e5484d";
+    });
+    const at = (await cell.boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(page).toHaveURL(new RegExp(`/money/members/${able.id}$`));
+  }
+
+  // Largest balance first to start with.
+  await open();
+  const links = table.getByRole("link");
+  await expect(links).toContainText([able.lastName, baker.lastName]);
+  const owes = table.getByRole("columnheader", { name: "Owes" });
+  await click(owes.getByRole("button"));
+  await expect(owes).toHaveAttribute("aria-sort", "ascending");
+  await expect(links).toContainText([baker.lastName, able.lastName]);
+  const name = table.getByRole("columnheader", { name: "Member" });
+  await click(name.getByRole("button"));
+  await expect(name).toHaveAttribute("aria-sort", "ascending");
+  await expect(links).toContainText([able.lastName, baker.lastName]);
+  await expect(page).toHaveURL(/\/money$/);
+  await shot(page, testInfo, "who owes what rows and sorting");
+});
+
+test("Confirm Dues and fees for a later term whose dues are set before anyone has a status in it lists the due date and leaves out Paid in full", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Later type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  // Nobody is given a status in the later term.
+  const set = await setDues(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      termId: seedTerms.spring2027.id,
+      dueOn: "2099-09-20",
+      amounts: [{ accountTypeId: type.id, amount: "85.00" }],
+    },
+  );
+  expect(set.ok, JSON.stringify(set)).toBe(true);
+
+  await signIn(context, treasurer.email);
+  await page.goto(
+    `/money?tab=dues-and-fees&term=${slugOf(seedTerms.spring2027.name)}`,
+  );
+  const totals = totalsColumn(page);
+  const term = totals.getByRole("region", {
+    name: seedTerms.spring2027.name,
+    exact: true,
+  });
+  await expect(term).toContainText("Dues billed");
+  await expect(
+    totals.getByRole("region", { name: "Due dates", exact: true }),
+  ).toContainText(new RegExp(`Dues\\s*${dayDate("2099-09-20")}`));
+  await expect(totals).not.toContainText("Paid in full");
+  await expect(totals).not.toContainText("0 of 0");
+  await shot(page, testInfo, "later term with nobody in it yet");
 });

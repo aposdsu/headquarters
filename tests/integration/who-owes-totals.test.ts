@@ -336,10 +336,21 @@ it("totals a term's dues and fees for the Dues and fees tab, adding up to what W
   expect(owes.billedCents).toBe(totals.duesCents + totals.feesCents);
 });
 
+/** A term nobody has a status in, with no dues yet. */
+async function farTerm() {
+  const [far] = await t.db
+    .insert(terms)
+    .values({
+      name: "Spring 2028",
+      startsOn: "2028-01-18",
+      endsOn: "2028-05-12",
+    })
+    .returning();
+  return far.id;
+}
+
 it("has no paid in full count before a term's dues are set", async () => {
-  await t.db.delete(duesAmounts);
-  await t.db.delete(duesTerms);
-  const { totals } = await loadDuesAndFees(t.db, term.spring);
+  const { totals } = await loadDuesAndFees(t.db, await farTerm());
   expect(totals).toEqual({
     duesCents: 0,
     feesCents: 0,
@@ -372,4 +383,22 @@ it("says Yes under Changed dues only for a change in the file's own term", async
     (await file(termId)).find((l) => l.startsWith("Noah"));
   expect(await noah(term.spring)).toMatch(/,$/);
   expect(await noah(term.fall)).toMatch(/,Yes$/);
+});
+
+it("lists when a later term's dues are due before anyone is charged, on both tabs", async () => {
+  const far = await farTerm();
+  const [type] = await t.db.select().from(accountTypes).limit(1);
+  await t.db.insert(duesTerms).values({ termId: far, dueOn: "2028-03-17" });
+  await t.db
+    .insert(duesAmounts)
+    .values({ termId: far, accountTypeId: type.id, cents: 9000 });
+  const due = [{ key: `dues:${far}`, name: "Dues", on: "2028-03-17" }];
+  const { totals } = await loadDuesAndFees(t.db, far);
+  expect(totals).toEqual({
+    duesCents: 0,
+    feesCents: 0,
+    paidInFull: { members: 0, of: 0 },
+    due,
+  });
+  expect((await view(far)).totals.due).toEqual(due);
 });
