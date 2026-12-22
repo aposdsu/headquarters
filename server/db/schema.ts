@@ -301,8 +301,8 @@ export const accountTypes = pgTable(
     ),
     // The place in the graduation order, or null when it isn't in it.
     graduationPlace: integer("graduation_place"),
-    // The type "Graduate members" gives. With none marked, the last in the
-    // order.
+    // No longer read or written: the graduation order alone decides what
+    // graduating does. Kept until no running version of HQ uses it.
     graduatesTo: boolean("graduates_to").notNull().default(false),
     // Deleting a type that past terms used only sets this, so those terms'
     // records keep it. A deleted type is gone from every list, and its
