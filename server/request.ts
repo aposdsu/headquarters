@@ -46,7 +46,7 @@ function isShellPage(requestHeaders: Headers): boolean {
  * for a cookie whose session has ended, which /session-ended clears before
  * sign-in opens (no loop between the two).
  */
-async function leaveShell(): Promise<never> {
+export async function leaveShell(): Promise<never> {
   const requestHeaders = await headers();
   const { status } = await systemAdminVisit(requestHeaders, getDb(), getAuth());
   if (status === "ready" || status === "setup") redirect("/system");
