@@ -24,7 +24,7 @@ import {
 } from "@/server/task-form-model";
 import { FormButtons } from "../../../members/form-buttons";
 import { sendAnswers } from "../../actions";
-import { FileQuestion } from "./file-question";
+import { FileQuestion, focusControl } from "./file-question";
 
 // The form a member fills in for a task: each question a field of its own
 // kind, "Send answers" at the end. Sending again replaces what they sent. A form
@@ -172,6 +172,8 @@ function Form({
     focusAfter.current = null;
     field?.scrollIntoView({ block: "center" });
     field?.focus();
+    // A question with several controls can't take the focus itself.
+    if (field && document.activeElement !== field) focusControl(field);
   });
 
   /** Opens a section, keeping the answers so far on this device. */
