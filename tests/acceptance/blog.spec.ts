@@ -890,8 +890,13 @@ test.describe("leaving the editor while its last save is still on the way", () =
       await route.continue();
     });
     await titleField(page).fill(after);
-    const menu = await openMenu(page);
-    await click(menu.getByRole("link", { name: "Blog", exact: true }));
+    // The sidebar's link on a desktop, the top bar's back link on a phone.
+    await click(
+      page
+        .getByRole("link", { name: "Blog", exact: true })
+        .filter({ visible: true })
+        .first(),
+    );
     await click(tab(page, /Your drafts/));
     // A draft's whole row is one link, so its name holds more than the title,
     // and the old title is the start of the new one.
