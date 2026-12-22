@@ -53,7 +53,7 @@ export function Banner({
     <div
       role="status"
       className={cn(
-        "-mx-4 flex min-h-10 flex-wrap items-start gap-x-2 gap-y-1 border-b px-3 py-3 md:items-center md:px-6 md:py-1 lg:px-4",
+        "-mx-4 flex min-h-10 flex-wrap items-start gap-x-2 gap-y-1 border-b px-3 py-3 md:-mx-6 md:items-center md:px-6 md:py-1 lg:-mx-4 lg:px-4",
         VARIANT[variant].box,
         className,
       )}
