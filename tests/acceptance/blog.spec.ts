@@ -41,6 +41,7 @@ import { choice, openSearch, result } from "./search-helpers";
 import {
   MAIN,
   button,
+  categoryId,
   expectSaved,
   fromMore,
   item,
@@ -2590,6 +2591,92 @@ test.describe("following a link right after typing in Search posts", () => {
       // The search's own change of address mustn't bring the Blog back.
       await page.waitForTimeout(1000);
       expect(new URL(page.url()).pathname).toBe(href);
+    });
+  }
+});
+
+test.describe("picking a filter right after typing in Search posts", () => {
+  for (const pick of ["an Archive month", "a card's category"] as const) {
+    test(`Confirm ${pick} picked right after typing in Search posts keeps the search`, async ({
+      context,
+      page,
+    }) => {
+      test.skip(
+        pick === "an Archive month" && isPhone(page),
+        "Phones have no Archive box.",
+      );
+      const publisher = await makePublisher();
+      const t = tag();
+      const wanted = `Searched ${t}`;
+      const unsearched = `Unsearched ${tag()}`;
+      const otherKind = `Other kind ${t}`;
+      await seedPost(publisher, unsearched, "published");
+      await seedPost(publisher, otherKind, "published", {
+        categoryIds: [await categoryId("Service")],
+      });
+      await seedPost(publisher, wanted, "published");
+      await signIn(context, publisher.email);
+      await page.goto("/blog");
+      const month = new Intl.DateTimeFormat("en-US", {
+        month: "long",
+        year: "numeric",
+        timeZone: "America/Los_Angeles",
+      }).format(new Date());
+      const link =
+        pick === "an Archive month"
+          ? MAIN(page).getByRole("link", {
+              name: new RegExp(`^${month}\\s*\\d+`),
+            })
+          : item(page, wanted).getByRole("link", {
+              name: "Recap",
+              exact: true,
+            });
+      const href = (await link.getAttribute("href"))!;
+      const param = pick === "an Archive month" ? "month" : "category";
+      const picked = new URL(href, page.url()).searchParams.get(param);
+      expect(picked, `the link picks a ${param}`).toBeTruthy();
+      await clickReady(searchPosts(page));
+
+      // Typed and picked in one script, so the pick always comes before the
+      // search has run.
+      await searchPosts(page).evaluate(
+        (input, [text, to]) => {
+          const set = Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )!.set!;
+          (input as HTMLInputElement).focus();
+          set.call(input, text);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          [...document.querySelectorAll<HTMLAnchorElement>("main a")]
+            .find((a) => a.getAttribute("href") === to && a.checkVisibility())!
+            .click();
+        },
+        [t, href] as const,
+      );
+
+      const showsBoth = async () => {
+        await expect(page).toHaveURL(
+          (url) =>
+            url.searchParams.get("q") === t &&
+            url.searchParams.get(param) === picked,
+          { timeout: 15_000 },
+        );
+        await expect(searchPosts(page)).toHaveValue(t);
+        await expect(titleLink(page, wanted)).toBeVisible();
+        await expect(titleLink(page, unsearched)).toHaveCount(0);
+        if (pick === "an Archive month") {
+          await expect(
+            MAIN(page).getByText(new RegExp(`Month\\s*${month}`)),
+          ).toBeVisible();
+        } else {
+          await expect(titleLink(page, otherKind)).toHaveCount(0);
+        }
+      };
+      await showsBoth();
+      // A change of address still waiting would have happened by now.
+      await page.waitForTimeout(1000);
+      await showsBoth();
     });
   }
 });
