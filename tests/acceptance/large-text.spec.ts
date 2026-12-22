@@ -930,6 +930,27 @@ async function channelWords(page: Page, channel: "Push" | "Email") {
   return boxes;
 }
 
+/**
+ * Settings, Notifications at 200%, once nothing more will move it. The notice
+ * about this device's push arrives after the page does and pushes the table
+ * down. Which notice it is follows the browser's permission, which isn't the
+ * same everywhere, so the permission is said to be denied and that one is
+ * waited for.
+ */
+async function openLargeChoices(on: Page) {
+  await on.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      get: () => "denied",
+    });
+  });
+  await on.goto("/settings/notifications");
+  await enlarge(on, "browser");
+  await expect(
+    on.getByText("This browser blocks notifications from HQ."),
+  ).toBeVisible();
+}
+
 test("Confirm a phone's Push and Email checkboxes go under each kind's words with visible labels at 200% and still save, under column headers at normal size", async ({
   context,
   page,
@@ -962,8 +983,7 @@ test("Confirm a phone's Push and Email checkboxes go under each kind's words wit
   const large = await largePhone(member.email);
   try {
     const on = large.page;
-    await on.goto("/settings/notifications");
-    await enlarge(on, "browser");
+    await openLargeChoices(on);
     await expectNames(on);
     await expect(on.getByRole("checkbox")).toHaveCount(all);
     await shot(on, testInfo, "large-notification-choices");
@@ -1472,8 +1492,7 @@ test("Confirm tapping the right-hand end of the word Push on a phone at 200% cha
   const large = await largePhone(member.email);
   try {
     const on = large.page;
-    await on.goto("/settings/notifications");
-    await enlarge(on, "browser");
+    await openLargeChoices(on);
     const kind = BOTH_CHANNELS[0]!;
     const push = choiceBox(on, kind, "Push");
     const email = choiceBox(on, kind, "Email");
@@ -1481,13 +1500,21 @@ test("Confirm tapping the right-hand end of the word Push on a phone at 200% cha
     await expect(email).toBeChecked();
     // In the middle of the screen, clear of the bars at its top and foot.
     await push.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    const box = await boxOf(push);
-    const word = (await channelWords(on, "Push")).find(
-      (w) => Math.abs(middle(w) - middle(box)) <= 8 && w.left >= box.right - 1,
-    );
+    const wordBesidePush = async () => {
+      const box = await boxOf(push);
+      return (await channelWords(on, "Push")).find(
+        (w) =>
+          Math.abs(middle(w) - middle(box)) <= 8 && w.left >= box.right - 1,
+      );
+    };
+    const word = await wordBesidePush();
     expect(word, "the word Push beside its checkbox").toBeTruthy();
     await shot(on, testInfo, "tap-the-end-of-push");
 
+    expect(
+      await wordBesidePush(),
+      "the word is still where it was measured",
+    ).toEqual(word);
     await on.touchscreen.tap(word!.right - 2, middle(word!));
 
     await expect(on.getByText("Saved.", { exact: true })).toBeVisible();
