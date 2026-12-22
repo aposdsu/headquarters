@@ -5,7 +5,7 @@ import { expect, test } from "../support/test";
 import { TZ, daysAhead } from "./announcements-helpers";
 import { loseAnswer } from "./lost-answer-helpers";
 import { officerWith, query } from "./officer-table-helpers";
-import { option, searchIn } from "./member-filters-helpers";
+import { pickerRow, searchIn } from "./member-filters-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 import {
@@ -56,8 +56,8 @@ async function makeType(name: string) {
 }
 
 /** An officer who may email a group, with a contact email of their own. */
-async function makeSender() {
-  const officer = await officerWith("email-a-group");
+async function makeSender(...also: string[]) {
+  const officer = await officerWith("email-a-group", ...also);
   await query("update members set first_name = 'Priya' where id = $1", [
     officer.id,
   ]);
@@ -97,7 +97,7 @@ async function open(
 async function chooseTo(page: Page, name: string) {
   const to = page.getByRole("combobox", { name: /^To/ });
   await searchIn(page, to, name);
-  await click(option(page, name));
+  await click(pickerRow(page, name));
   const done = page.getByRole("button", { name: "Done", exact: true });
   if (await done.isVisible()) await click(done);
   else await page.keyboard.press("Escape");
@@ -770,7 +770,8 @@ test("Confirm the picker says one saved filter at a time, and choosing a second 
   page,
 }, testInfo) => {
   const t = tag();
-  const sender = await makeSender();
+  // Saved filters are offered only to someone who can save them.
+  const sender = await makeSender("manage-the-roster");
   const type = await makeType(`Mailed${t}`);
   await typeMembers(type.id, 1, `Active${t}`);
   const filter = JSON.stringify({
