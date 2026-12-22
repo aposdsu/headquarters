@@ -4,6 +4,7 @@ import { expect, test } from "../support/test";
 import {
   entries,
   makeOfficer,
+  searchBox,
   seedFile,
   seedFolder,
   tag,
@@ -72,11 +73,14 @@ const moreFor = (page: Page, name: string) =>
     exact: true,
   });
 
+const undoButton = (page: Page) =>
+  page.getByRole("button", { name: "Undo", exact: true });
+
 /**
- * Moves a file into a folder, which raises a toast with Undo, then puts focus on
- * another row's menu button: somewhere for the toast to remember.
+ * Manage shared files with three files and a folder, as someone who may move
+ * them. Moving a file raises a toast with Undo.
  */
-async function moveWithFocusElsewhere(page: Page) {
+async function openManageFiles(page: Page) {
   const mark = tag();
   const officer = await makeOfficer(`Toastfocus${mark}`);
   await signIn(page.context(), officer.email);
@@ -90,39 +94,54 @@ async function moveWithFocusElsewhere(page: Page) {
   const holder = await file("Budget");
   const other = await file("Poster");
   await page.goto("/files/manage");
+  return { folder, moved, holder, other };
+}
 
-  await click(moreFor(page, moved.name));
+async function moveFile(page: Page, file: string, folder: string) {
+  await click(moreFor(page, file));
   await click(page.getByRole("menuitem", { name: "Move to…", exact: true }));
-  const dialog = page.getByRole("dialog", { name: `Move ${moved.name}` });
-  await click(dialog.getByRole("radio", { name: folder.name }));
+  const dialog = page.getByRole("dialog", { name: `Move ${file}` });
+  await click(dialog.getByRole("radio", { name: folder }));
   await click(dialog.getByRole("button", { name: "Move here", exact: true }));
   await expect(dialog).toBeHidden();
-  await expect(entries(page, moved.name)).toHaveCount(0);
+  await expect(entries(page, file)).toHaveCount(0);
+  await expect(undoButton(page)).toBeVisible();
+}
 
-  const undo = page.getByRole("button", { name: "Undo", exact: true });
-  await expect(undo).toBeVisible();
-  const focused = moreFor(page, holder.name);
-  await focused.focus();
-  await expect(focused).toBeFocused();
-  return { moved, other, undo, focused };
+/** Puts focus on a row's menu button: somewhere for a toast to leave it. */
+async function focusMenuButton(page: Page, file: string) {
+  const button = moreFor(page, file);
+  await button.focus();
+  await expect(button).toBeFocused();
+  return button;
+}
+
+/** Presses the toast's Undo from the keyboard, which takes the toast away. */
+async function undoFromKeyboard(page: Page) {
+  await undoButton(page).focus();
+  await expect(undoButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(undoButton(page)).toHaveCount(0);
 }
 
 test("Confirm a menu opened after pressing a toast's button with the pointer stays open and keeps focus", async ({
   page,
 }, testInfo) => {
-  const { other, undo } = await moveWithFocusElsewhere(page);
+  const { folder, moved, holder, other } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  const focused = await focusMenuButton(page, holder.name);
 
   // The press has to leave the toast showing, so that opening the menu is what
-  // takes focus out of it and not the toast's own fade. The click is stopped
-  // before the button's action hears it; the press itself is a real one.
+  // happens next and not the toast's own fade. The click is stopped before the
+  // button's action hears it; the press itself is a real one.
   await page.evaluate(() =>
     window.addEventListener("click", (e) => e.stopImmediatePropagation(), {
       capture: true,
       once: true,
     }),
   );
-  await click(undo);
-  await expect(undo).toBeFocused();
+  await click(undoButton(page));
+  await expect(focused).toBeFocused();
 
   await click(moreFor(page, other.name));
   // The arrow key reaches the menu only if the menu is open and holds focus.
@@ -139,10 +158,47 @@ test("Confirm a menu opened after pressing a toast's button with the pointer sta
 test("Confirm pressing a toast's button from the keyboard gives focus back to where it was", async ({
   page,
 }) => {
-  const { moved, undo, focused } = await moveWithFocusElsewhere(page);
-  await undo.focus();
-  await page.keyboard.press("Enter");
-  await expect(undo).toHaveCount(0);
+  const { folder, moved, holder } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  const focused = await focusMenuButton(page, holder.name);
+  await undoFromKeyboard(page);
   await expect(focused).toBeFocused();
   await expect(entries(page, moved.name)).toHaveCount(1);
+});
+
+test("Confirm after a toast's button is clicked with the mouse, a later toast's button pressed from the keyboard still gives focus back", async ({
+  page,
+}) => {
+  const { folder, moved, holder, other } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  await click(undoButton(page));
+  await expect(undoButton(page)).toHaveCount(0);
+  await expect(entries(page, moved.name)).toHaveCount(1);
+
+  await moveFile(page, other.name, folder.name);
+  const focused = await focusMenuButton(page, holder.name);
+  await undoFromKeyboard(page);
+  await expect(focused).toBeFocused();
+});
+
+test("Confirm someone typing in a field who clicks a toast's button keeps typing in that field", async ({
+  page,
+}, testInfo) => {
+  const { folder, moved } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  const search = searchBox(page);
+  await search.focus();
+  await expect(search).toBeFocused();
+
+  // Looked at while the button is still held down, before the toast can go.
+  await undoButton(page).hover();
+  await page.mouse.down();
+  await expect(search).toBeFocused();
+  await page.mouse.up();
+  await expect(undoButton(page)).toHaveCount(0);
+
+  await page.keyboard.type(moved.name);
+  await expect(search).toHaveValue(moved.name);
+  await expect(entries(page, moved.name)).toHaveCount(1);
+  await shot(page, testInfo, "typing-after-undo");
 });
