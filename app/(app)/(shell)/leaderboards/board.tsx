@@ -749,6 +749,9 @@ function ClassCombobox({
         <ul
           id="leaderboard-class-options"
           role="listbox"
+          // A list that scrolls is a Tab stop of its own, and this one closes
+          // when its field loses focus, which would leave focus nowhere.
+          tabIndex={-1}
           aria-label="PNM classes"
           className="mt-1 max-h-48 overflow-auto rounded-md border border-border-default bg-canvas p-1"
         >

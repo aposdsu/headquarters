@@ -6,8 +6,10 @@ import { Toaster as Sonner, toast } from "sonner";
 
 // How much of the bottom of the screen the fixed bars (tab bar, action bar)
 // take up. Measured, since a bar grows with the phone's text size and the safe
-// area. While a toast shows below desktop width, the page also gets the toast's
-// height plus 8px, so its last control can scroll clear of it.
+// area. The page's scrolling leaves that much room too, so a control reached
+// with Tab stops above the bars. While a toast shows below desktop width, the
+// page also gets the toast's height plus 8px, so its last control can scroll
+// clear of it.
 function useBottomBars() {
   const [height, setHeight] = useState(0);
   useEffect(() => {
@@ -17,7 +19,9 @@ function useBottomBars() {
         .map((bar) => bar.getBoundingClientRect())
         .filter((box) => box.height > 0)
         .map((box) => window.innerHeight - box.top);
-      setHeight(Math.max(0, ...tops));
+      const covered = Math.max(0, ...tops);
+      setHeight(covered);
+      document.documentElement.style.scrollPaddingBottom = `${covered}px`;
       const toast = document.querySelector<HTMLElement>(
         "[data-sonner-toast][data-front=true]",
       );
@@ -34,6 +38,7 @@ function useBottomBars() {
       changes.disconnect();
       window.removeEventListener("resize", measure);
       document.body.style.paddingBottom = "";
+      document.documentElement.style.scrollPaddingBottom = "";
     };
   }, []);
   return height;

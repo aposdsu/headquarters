@@ -56,6 +56,7 @@ import {
 import { ReportBugProvider, useReportBug } from "./report-bug";
 import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
+import { useClearOfColumn } from "./use-clear-of-column";
 
 // The signed-in app shell: an app bar and a
 // bottom tab bar on phones, the app bar and a left rail on tablets, and the
@@ -69,6 +70,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(shell.collapsed);
+  useClearOfColumn();
   const toggle = () => {
     const next = !collapsed;
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
@@ -600,7 +602,10 @@ function AppBar() {
   const [drawerOpen, setDrawerOpen] = useOpenOnThisPage();
   const openSearch = useOpenSearch();
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static">
+    <header
+      data-app-bar
+      className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static"
+    >
       {parent ? (
         <Link
           href={back?.href ?? parent.href}
