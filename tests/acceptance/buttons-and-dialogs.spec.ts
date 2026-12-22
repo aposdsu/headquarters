@@ -920,6 +920,10 @@ test("Confirm a row's menu on the Menu settings page, closed with Escape, opens 
   await expect(menu).toBeVisible();
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await shot(page, testInfo, "settings-menu-open-again");
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
 });
 
 test.describe("menus on the Chapter settings lists", () => {
@@ -955,8 +959,14 @@ test.describe("menus on the Chapter settings lists", () => {
       await expect
         .soft(menu, `the menu on ${path} has its button's name`)
         .toHaveAccessibleName(name!);
+      if (path === PROFILE_FIELDS)
+        await shot(page, testInfo, "settings-menu-named");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu", { includeHidden: true })).toHaveCount(
+        0,
+      );
+      await expect(button).toBeFocused();
     }
-    await shot(page, testInfo, "settings-menu-named");
   });
 });
 
