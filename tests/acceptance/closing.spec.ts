@@ -884,3 +884,179 @@ test("Confirm ticking Drove or changing credit on a row shown Approved leaves an
     ])
     .toEqual(["approved", "rejected", "excused"]);
 });
+
+/**
+ * An event with driving credit, two people shown Approved who drove, and two
+ * officers with its Close event page already open.
+ */
+async function twoOfficers(browser: Browser) {
+  const organiser = await officer(`Org${tag()}`);
+  const second = await officer(`Second${tag()}`, "close-events");
+  const ev = await endedEvent(organiser.id);
+  const db = getDb();
+  await db.insert(eventCredits).values({
+    eventId: ev.id,
+    kind: "driving",
+    position: 0,
+    requirementId: ev.service.id,
+    amount: 60,
+  });
+  await db.insert(eventCars).values(
+    [ev.approve, ev.excuse].map((p) => ({
+      eventId: ev.id,
+      driverId: p.id,
+      seats: 3,
+    })),
+  );
+  const saved = await saveDecisions(
+    db,
+    { memberId: organiser.id },
+    {
+      eventId: ev.id,
+      decisions: [ev.approve, ev.excuse].map((p) => ({
+        memberId: p.id,
+        decision: "approved",
+        drove: true,
+      })),
+    },
+  );
+  expect(saved.ok, JSON.stringify(saved)).toBe(true);
+
+  const open = async (email: string) => {
+    const page = await sessionFor(browser, email);
+    await page.goto(`/events/${ev.id}/close`);
+    await listLoaded(page);
+    return page;
+  };
+  const first = await open(organiser.email);
+  const other = await open(second.email);
+  type Page = typeof first;
+  type Person = { id: string; name: string };
+
+  const row = (page: Page, p: Person) => personRow(page, p.name);
+  const drove = (page: Page, p: Person) =>
+    row(page, p).getByRole("checkbox", { name: /^Drove/ });
+  const changeCredit = async (
+    page: Page,
+    p: Person,
+    requirement: { name: string },
+    hours: string,
+  ) => {
+    await click(row(page, p).getByRole("button", { name: "More actions" }));
+    await click(
+      page
+        .locator('[role="menu"][data-state="open"]')
+        .getByRole("menuitem", { name: "Change credit…" }),
+    );
+    const sheet = page.getByRole("dialog", { name: "Change credit" });
+    await sheet.getByLabel(requirement.name).fill(hours);
+    await click(sheet.getByRole("button", { name: "Save credit" }));
+    await expect(sheet).toBeHidden();
+  };
+  /** What's saved for them; an amount not changed is the event's own. */
+  const stored = async (p: Person) => {
+    const rows = await db
+      .select()
+      .from(eventAttendanceDecisions)
+      .where(eq(eventAttendanceDecisions.eventId, ev.id));
+    const d = rows.find((r) => r.memberId === p.id)!;
+    return {
+      decision: d.decision,
+      drove: d.drove,
+      service: d.amounts?.["attending:0"] ?? 60,
+      fellowship: d.amounts?.["attending:1"] ?? 120,
+    };
+  };
+  const close = () =>
+    Promise.all([first.context().close(), other.context().close()]);
+  return { ev, first, other, row, drove, changeCredit, stored, close };
+}
+
+test("Confirm when one officer changes someone's credit and another unticks their Drove from a page loaded before that, both stay, in either order", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const s = await twoOfficers(browser);
+  try {
+    const { approve, excuse, service } = s.ev;
+
+    // The credit first, then the tick from the page that hasn't seen it.
+    await s.changeCredit(s.other, approve, service, "2");
+    await expect.poll(async () => (await s.stored(approve)).service).toBe(120);
+    await click(s.drove(s.first, approve));
+    await expect.poll(async () => (await s.stored(approve)).drove).toBe(false);
+    expect(await s.stored(approve)).toMatchObject({
+      decision: "approved",
+      service: 120,
+    });
+    await expect(s.row(s.first, approve)).toContainText(`${service.name} 2h`);
+    await expect(s.drove(s.first, approve)).not.toBeChecked();
+
+    // The tick first, then the credit from the page that hasn't seen it.
+    await click(s.drove(s.other, excuse));
+    await expect.poll(async () => (await s.stored(excuse)).drove).toBe(false);
+    await s.changeCredit(s.first, excuse, service, "2");
+    await expect.poll(async () => (await s.stored(excuse)).service).toBe(120);
+    expect(await s.stored(excuse)).toMatchObject({
+      decision: "approved",
+      drove: false,
+    });
+    await expect(s.drove(s.first, excuse)).not.toBeChecked();
+    await expect(s.row(s.first, excuse)).toContainText(`${service.name} 2h`);
+    await shot(s.first, testInfo, "two-officers-credit-and-drove");
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm when two officers change the same credit the later amount is saved, and the first officer's page shows it after its next save", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const s = await twoOfficers(browser);
+  try {
+    const { approve, reject, service } = s.ev;
+    await s.changeCredit(s.first, approve, service, "2");
+    await expect.poll(async () => (await s.stored(approve)).service).toBe(120);
+    await s.changeCredit(s.other, approve, service, "3");
+    await expect.poll(async () => (await s.stored(approve)).service).toBe(180);
+
+    // A save about somebody else.
+    await click(
+      s.row(s.first, reject).getByRole("radio", { name: "Rejected" }),
+    );
+    await expect(s.row(s.first, approve)).toContainText(`${service.name} 3h`);
+    expect(await s.stored(approve)).toMatchObject({ service: 180 });
+    await shot(s.first, testInfo, "two-officers-same-credit");
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm when two officers each change a different credit of one person, both amounts stay", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const s = await twoOfficers(browser);
+  try {
+    const { approve, service, fellowship } = s.ev;
+    await s.changeCredit(s.first, approve, service, "2");
+    await expect.poll(async () => (await s.stored(approve)).service).toBe(120);
+    await s.changeCredit(s.other, approve, fellowship, "3");
+    await expect
+      .poll(async () => (await s.stored(approve)).fellowship)
+      .toBe(180);
+    expect(await s.stored(approve)).toMatchObject({
+      decision: "approved",
+      drove: true,
+      service: 120,
+    });
+    await expect(s.row(s.other, approve)).toContainText(`${service.name} 2h`);
+    await expect(s.row(s.other, approve)).toContainText(
+      `${fellowship.name} 3h`,
+    );
+    await shot(s.other, testInfo, "two-officers-two-credits");
+  } finally {
+    await s.close();
+  }
+});

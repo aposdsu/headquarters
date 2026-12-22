@@ -741,8 +741,266 @@ test("Confirm Accept spot on a popover whose hold has since run out says the spo
       s.page.getByText("This spot isn't held for you anymore."),
     ).toBeVisible();
     expect((await s.mine()).signedUp).toBe(0);
+    // The popover catches up with what HQ now knows.
+    await expect(s.popover.getByText(/^A spot is held for you/)).toHaveCount(0);
+    await expect(s.button("Accept spot")).toHaveCount(0);
     await shot(s.page, testInfo, "popover-hold-ran-out");
   } finally {
     await s.context.close();
+  }
+});
+
+const ALREADY_IN =
+  "You already have a spot. Cancel your sign-up if you can't come.";
+
+/** What happens when a spot opens: the member is signed up and off the list. */
+async function moveIn(eventId: string, holderId: string, memberId: string) {
+  const db = getDb();
+  await db
+    .update(eventSignUps)
+    .set({ cancelledAt: new Date() })
+    .where(
+      and(
+        eq(eventSignUps.eventId, eventId),
+        eq(eventSignUps.memberId, holderId),
+      ),
+    );
+  await db.insert(eventSignUps).values({ eventId, memberId });
+  await db
+    .delete(eventWaitlist)
+    .where(
+      and(
+        eq(eventWaitlist.eventId, eventId),
+        eq(eventWaitlist.memberId, memberId),
+      ),
+    );
+}
+
+test("Confirm Leave waiting list on a popover for a member since moved in says they have a spot, keeps them signed up and shows it", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openPopover(browser, false);
+  try {
+    await expect(s.button("Leave waiting list")).toBeVisible();
+    const [holder] = await activeIds(s.ev.id);
+    await moveIn(s.ev.id, holder!, s.me.id);
+
+    await click(s.button("Leave waiting list"));
+    await expect(s.toast(ALREADY_IN)).toBeVisible();
+    expect(await s.mine()).toEqual({ signedUp: 1, waiting: 0 });
+    await expect(
+      s.popover.getByText("You're signed up.", { exact: true }),
+    ).toBeVisible();
+    await expect(s.button("Cancel sign-up")).toBeVisible();
+    await expect(s.button("Leave waiting list")).toHaveCount(0);
+    await shot(s.page, testInfo, "popover-moved-in");
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm Leave waiting list on an event page loaded before the member was moved in says they have a spot and shows them signed up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await fullEvent(1);
+  const me = await asNewMember(browser, `Movedin${ev.t}`);
+  try {
+    await waitList(ev.id, [me.member.id]);
+    const page = me.page;
+    await page.goto(`/events/${ev.id}`);
+    const leave = control(page, "Leave waiting list").filter({ visible: true });
+    await expect(leave.first()).toBeVisible();
+    await moveIn(ev.id, ev.holders[0]!.id, me.member.id);
+
+    await click(leave.first());
+    await expect(
+      page
+        .getByRole("region", { name: /^Notifications/ })
+        .getByText(ALREADY_IN),
+    ).toBeVisible();
+    await expect(page.getByText("You're signed up").first()).toBeVisible();
+    await expect(leave).toHaveCount(0);
+    expect(await activeIds(ev.id)).toEqual([me.member.id]);
+    await shot(page, testInfo, "event-page-moved-in");
+  } finally {
+    await me.context.close();
+  }
+});
+
+/**
+ * The month calendar with the popover open for a full event that the member
+ * isn't signed up or waiting for, with this many others waiting.
+ */
+async function openFullPopover(browser: Browser, others: number) {
+  const month = ownMonth();
+  const ev = await makeCalendarEvent({
+    starts: `${month}-27T14:00`,
+    ends: `${month}-27T16:00`,
+    attendanceLimit: 1,
+  });
+  const t = tag();
+  await signUpAll(
+    ev.id,
+    (await people(t, 1, "Holder")).map((p) => p.id),
+  );
+  await waitList(
+    ev.id,
+    (await people(t, others, "Ahead")).map((p) => p.id),
+  );
+  const me = await asNewMember(browser, `Newcomer${t}`);
+  const page = me.page;
+  await open(page, "month", `${month}-01`);
+  const name = new RegExp(ev.title);
+  const entry = main(page).getByRole("button", { name }).first();
+  const popover = page.getByRole("dialog", { name });
+  await clickUntil(entry, () => expect(popover).toBeVisible());
+  return { ...me, ev, entry, popover };
+}
+
+test("Confirm the popover for a full event offers Join waiting list, which opens the event's own dialog and joins from there, while Cancel saves nothing", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openFullPopover(browser, 2);
+  try {
+    const { page, popover, entry } = s;
+    const join = popover.getByRole("button", {
+      name: "Join waiting list",
+      exact: true,
+    });
+    await expect(
+      popover.getByText("Full. 2 people are waiting.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      popover.getByRole("link", { name: "Open event" }),
+    ).toBeVisible();
+    await expect(join).toBeVisible();
+    await expect(
+      popover.getByRole("button", { name: "Sign up", exact: true }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "popover-full-event");
+
+    const d = dialog(page, "Join waiting list");
+    await click(join);
+    await expect(d.getByText("You'd be 3rd in line.")).toBeVisible();
+    await click(d.getByRole("button", { name: "Cancel" }));
+    await expect(d).toHaveCount(0);
+    expect(await waitingIds(s.ev.id)).not.toContain(s.member.id);
+
+    if (!(await popover.isVisible())) {
+      await clickUntil(entry, () => expect(popover).toBeVisible());
+    }
+    await click(join);
+    await click(d.getByRole("button", { name: "Join waiting list" }));
+    await expect(
+      page
+        .getByRole("region", { name: /^Notifications/ })
+        .getByText("You're 3rd in line."),
+    ).toBeVisible();
+    await expect(d).toHaveCount(0);
+    expect((await waitingIds(s.ev.id)).at(-1)).toBe(s.member.id);
+
+    if (!(await popover.isVisible())) {
+      await clickUntil(entry, () => expect(popover).toBeVisible());
+    }
+    await expect(
+      popover.getByText("You're 3rd on the waiting list.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      popover.getByRole("button", { name: "Leave waiting list" }),
+    ).toBeVisible();
+    await expect(join).toHaveCount(0);
+    await shot(page, testInfo, "popover-joined-waiting-list");
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm the popover for a full event with one person waiting says 1 person is waiting", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openFullPopover(browser, 1);
+  try {
+    await expect(
+      s.popover.getByText("Full. 1 person is waiting.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      s.popover.getByRole("button", { name: "Join waiting list" }),
+    ).toBeVisible();
+  } finally {
+    await s.context.close();
+  }
+});
+
+const HAS_ROOM = "This event has room. Sign up instead.";
+
+/** The spot's holder leaves it, with nobody waiting to take it. */
+async function freeSpot(eventId: string) {
+  await getDb()
+    .update(eventSignUps)
+    .set({ cancelledAt: new Date() })
+    .where(eq(eventSignUps.eventId, eventId));
+}
+
+test("Confirm joining from a popover after a spot freed up says the event has room, closes the dialog and offers Sign up", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openFullPopover(browser, 0);
+  try {
+    const { page, popover, entry } = s;
+    const d = dialog(page, "Join waiting list");
+    await click(popover.getByRole("button", { name: "Join waiting list" }));
+    await expect(d.getByText("You'd be 1st in line.")).toBeVisible();
+    await freeSpot(s.ev.id);
+
+    await click(d.getByRole("button", { name: "Join waiting list" }));
+    await expect(
+      page.getByRole("region", { name: /^Notifications/ }).getByText(HAS_ROOM),
+    ).toBeVisible();
+    await expect(d).toHaveCount(0);
+    if (!(await popover.isVisible())) {
+      await clickUntil(entry, () => expect(popover).toBeVisible());
+    }
+    await expect(
+      popover.getByRole("button", { name: "Sign up", exact: true }),
+    ).toBeVisible();
+    await expect(
+      popover.getByRole("button", { name: "Join waiting list" }),
+    ).toHaveCount(0);
+    expect(await waitingIds(s.ev.id)).toEqual([]);
+    await shot(page, testInfo, "popover-has-room");
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm joining from the event page after a spot freed up says the event has room, closes the dialog and offers Sign up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await fullEvent(1);
+  const me = await asNewMember(browser, `Freed${ev.t}`);
+  try {
+    const page = me.page;
+    await page.goto(`/events/${ev.id}`);
+    const join = control(page, "Join waiting list").filter({ visible: true });
+    const d = dialog(page, "Join waiting list");
+    await click(join.first());
+    await expect(d.getByText("You'd be 1st in line.")).toBeVisible();
+    await freeSpot(ev.id);
+
+    await click(d.getByRole("button", { name: "Join waiting list" }));
+    await expect(
+      page.getByRole("region", { name: /^Notifications/ }).getByText(HAS_ROOM),
+    ).toBeVisible();
+    await expect(d).toHaveCount(0);
+    await expect(visible(control(page, "Sign up"))).toBeVisible();
+    await expect(join).toHaveCount(0);
+    expect(await waitingIds(ev.id)).toEqual([]);
+    await shot(page, testInfo, "event-page-has-room");
+  } finally {
+    await me.context.close();
   }
 });
