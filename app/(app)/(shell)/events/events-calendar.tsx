@@ -421,7 +421,7 @@ export function EventsCalendar(props: Props) {
             <ChevronRight aria-hidden />
           </IconNav>
           <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
-            {period.title}
+            <ToolbarTitle period={period} />
           </h2>
           {months && (
             <ViewSwitch views={views} view={shownView} onChange={pick} />
@@ -589,6 +589,27 @@ function IconNav({
 }
 
 /** The segmented control: List, Day, Week, Month. */
+/**
+ * The period in the toolbar. A week across two months, "Sep 27 – Oct 3, 2026",
+ * is too long for tablets, where its year is only read aloud.
+ */
+function ToolbarTitle({
+  period: { title, days },
+}: {
+  period: { title: string; days: string[] };
+}) {
+  const twoMonths =
+    days.length === 7 && days[0]!.slice(0, 7) !== days[6]!.slice(0, 7);
+  if (!twoMonths) return title;
+  const year = title.lastIndexOf(", ");
+  return (
+    <>
+      {title.slice(0, year)}
+      <span className="md:max-lg:sr-only">{title.slice(year)}</span>
+    </>
+  );
+}
+
 function ViewSwitch({
   views,
   view,
