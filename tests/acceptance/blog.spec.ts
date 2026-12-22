@@ -19,6 +19,14 @@ import {
   shot,
 } from "./shell-helpers";
 import {
+  expectGone,
+  expectNotOnScreen,
+  signInHeading,
+  signOut,
+  storedInBrowser,
+  WAYS,
+} from "./sign-out-helpers";
+import {
   chooseImage,
   makePhoto,
   openAs,
@@ -1987,6 +1995,114 @@ test("Confirm Back after publishing a new post skips its editor, and the post st
   await shot(page, testInfo, "after-back");
 });
 
+const DRAFT_SAVE = "**/api/blog/draft";
+
+/** The names under which the browser keeps the blog editor's unsent work. */
+const blogKeys = (page: Page) =>
+  page.evaluate(() =>
+    [localStorage, sessionStorage]
+      .flatMap((store) => Object.keys(store))
+      .filter((key) => /^blog-(words|new-post):/.test(key)),
+  );
+
+/**
+ * Starts a new post whose saves all fail and leaves it through the Blog link, so
+ * its words are only in this browser. Returns what was typed.
+ */
+async function writeUnsavedPost(page: Page) {
+  const t = tag();
+  const typed = [`Private title ${t}`, `Private words ${t}`];
+  await page.goto("/blog");
+  await openNewPost(page);
+  await expectEmptyEditor(page);
+  await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
+  await writePost(page, typed[0]!, typed[1]!);
+  await throughBlogLink(page);
+  for (const text of typed) {
+    await expect.poll(() => storedInBrowser(page)).toContain(text);
+  }
+  const keys = (await blogKeys(page)).join("\n");
+  expect(keys).toContain("blog-words:");
+  expect(keys).toContain("blog-new-post:");
+  return typed;
+}
+
+/** Back to the post left unsaved, with what was typed in it. */
+async function reopenByBack(page: Page, title: string) {
+  await page.evaluate(() => {
+    history.back();
+  });
+  await expect(titleField(page).filter({ visible: true })).toHaveValue(title);
+}
+
+async function expectNoBlogWork(page: Page, typed: string[]) {
+  await expectGone(page, typed);
+  await expectNotOnScreen(page, typed);
+  expect(await blogKeys(page)).toEqual([]);
+}
+
+/**
+ * Back from the sign-in screen asks for a signed-in page, which sends the reader
+ * to sign in again. The redirect has to finish before the screen is read.
+ */
+async function expectNothingAfterBack(page: Page, typed: string[]) {
+  const loaded = page.waitForEvent("load");
+  await page.evaluate(() => {
+    history.back();
+  });
+  await loaded;
+  await expect(signInHeading(page)).toBeVisible();
+  // A page brought back by Back would store its words again within this.
+  await page.waitForTimeout(1500);
+  await expect(signInHeading(page)).toBeVisible();
+  await expectNoBlogWork(page, typed);
+}
+
+test.describe("signing out with a new post that hasn't saved", () => {
+  // A service worker's requests can't be failed from the test.
+  test.use({ serviceWorkers: "block" });
+
+  for (const way of WAYS) {
+    const fromEditor = way === "the account menu";
+    const name = fromEditor
+      ? "Confirm signing out from the account menu on a new post that hasn't saved removes its words from the browser, and Back doesn't bring them back"
+      : "Confirm signing out from the menu drawer after leaving a new post that hasn't saved removes its words from the browser, and Back doesn't bring them back";
+    test(name, async ({ context, page }, testInfo) => {
+      test.skip(!fromEditor && !isPhone(page), "only a phone has the drawer");
+      const writer = await makeWriter();
+      await signIn(context, writer.email);
+      const typed = await writeUnsavedPost(page);
+      // A phone's editor has no menu button, so the drawer is used from the
+      // page it was left for.
+      if (fromEditor) await reopenByBack(page, typed[0]!);
+
+      await signOut(page, way, writer.lastName);
+
+      await expectNoBlogWork(page, typed);
+      await shot(page, testInfo, "blog-signed-out");
+      await expectNothingAfterBack(page, typed);
+    });
+  }
+
+  test("Confirm signing out in another tab sends a tab with an unsaved new post to sign-in with nothing of it left, even after Back", async ({
+    context,
+    page,
+  }) => {
+    const writer = await makeWriter();
+    await signIn(context, writer.email);
+    const typed = await writeUnsavedPost(page);
+    await reopenByBack(page, typed[0]!);
+    const other = await context.newPage();
+    await other.goto("/");
+
+    await signOut(other, "the account menu", writer.lastName);
+
+    await expect(signInHeading(page)).toBeVisible();
+    await expectNoBlogWork(page, typed);
+    await expectNothingAfterBack(page, typed);
+  });
+});
+
 test.describe("signed out while writing a new post", () => {
   const PASSWORD = "a-long-made-up-password-for-tests";
 
@@ -2104,4 +2220,58 @@ test.describe("signed out while writing a new post", () => {
       await onePost();
     });
   }
+
+  test.describe("when someone else signs in", () => {
+    // A service worker's requests can't be failed from the test.
+    test.use({ serviceWorkers: "block" });
+
+    test("Confirm a different member who signs in after a session ends on an unsaved new post gets an empty New post, with nothing of the first member's, even after Back", async ({
+      context,
+      page,
+    }, testInfo) => {
+      const writer = await makeWriter();
+      const next = await makeSignInMember();
+      await signIn(context, writer.email);
+      const typed = await writeUnsavedPost(page);
+      await reopenByBack(page, typed[0]!);
+      const firsts = await blogKeys(page);
+      await context.clearCookies();
+      await page.unroute(DRAFT_SAVE);
+
+      await click(button(page, "Submit for approval"));
+      const dialog = page
+        .getByRole("dialog", { name: "You're signed out" })
+        .or(page.getByRole("alertdialog", { name: "You're signed out" }));
+      await expect(dialog).toBeVisible();
+      await click(control(dialog, "Sign in"));
+      await clickReady(page.getByLabel("Email"));
+      await page.getByLabel("Email").fill(next.email);
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      await click(page.getByRole("button", { name: "Sign in", exact: true }));
+
+      const expectNoneOfTheFirst = async () => {
+        await expectGone(page, typed);
+        await expectNotOnScreen(page, typed);
+        const keys = await blogKeys(page);
+        for (const key of firsts) expect(keys).not.toContain(key);
+      };
+      await expect(page).toHaveURL(/\/blog\/new$/);
+      await expectEmptyEditor(page);
+      // A page still held from before would store its words within this.
+      await page.waitForTimeout(1500);
+      await expectNoneOfTheFirst();
+      await shot(page, testInfo, "blog-someone-else-signed-in");
+
+      for (let back = 0; back < 2; back++) {
+        await page.evaluate(() => {
+          history.back();
+        });
+        await page.waitForTimeout(1500);
+        await expectNoneOfTheFirst();
+      }
+      await page.goto("/blog/new");
+      await expectEmptyEditor(page);
+      await expectNoneOfTheFirst();
+    });
+  });
 });

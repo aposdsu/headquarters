@@ -99,20 +99,31 @@ export async function expectNotOnScreen(page: Page, typed: string[]) {
 /**
  * Puts a draft of each kind in the browser, for screens that have no form that
  * makes one, and returns the text in them. The page must already be on the app.
+ * A blog post's unsent words are dropped as soon as anyone else signs in, so a
+ * test that plants them before signing in says who that will be.
  */
-export async function plantDrafts(page: Page) {
+export async function plantDrafts(page: Page, memberId: string = randomUUID()) {
   const typed = [
     `Private subject ${randomUUID()}`,
     `Private answer ${randomUUID()}`,
+    `Private post words ${randomUUID()}`,
+    `Private new post ${randomUUID()}`,
   ];
   await page.evaluate(
-    (drafts) => {
-      for (const [key, value] of drafts) localStorage.setItem(key!, value!);
+    ({ kept, inTab }) => {
+      for (const [key, value] of kept) localStorage.setItem(key!, value!);
+      for (const [key, value] of inTab) sessionStorage.setItem(key!, value!);
     },
-    [
-      [draftKey("group-email-draft", randomUUID()), typed[0]!],
-      [draftKey("task-form-draft", randomUUID(), randomUUID()), typed[1]!],
-    ],
+    {
+      kept: [
+        [draftKey("group-email-draft", randomUUID()), typed[0]!],
+        [draftKey("task-form-draft", randomUUID(), randomUUID()), typed[1]!],
+      ],
+      inTab: [
+        [draftKey("blog-words", memberId, randomUUID()), typed[2]!],
+        [draftKey("blog-new-post", memberId), typed[3]!],
+      ],
+    },
   );
   // They really are there before signing out.
   for (const text of typed) {
