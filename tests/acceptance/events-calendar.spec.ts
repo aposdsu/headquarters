@@ -1987,3 +1987,49 @@ test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an 
     await closeContext(context);
   }
 });
+
+test("Confirm with the page's text at 200% on a 1024px screen the Events title is whole and its actions sit inside the window on the line below", async ({}, testInfo) => {
+  test.skip(onPhone(), "Sets its own screen size, so it runs once");
+  test.setTimeout(120_000);
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 1024, height: 800 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month", `${testMonth()}-01`);
+    const title = page.getByRole("heading", { level: 1, name: "Events" });
+    const actions = [
+      [
+        "Hide sign-ups and free time",
+        page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      ],
+      ["New event", page.getByRole("link", { name: "New event" })],
+    ] as const;
+    await expect(actions[0][1]).toBeVisible();
+    await enlarge(page, "page");
+    await shot(page, testInfo, "large-text-events-header");
+    const screen = { left: 0, top: 0, right: 1024, bottom: 800 };
+    expect.soft(await cutShort(title), "the title is cut off").toEqual([]);
+    const words = (await seen(title, "text"))!;
+    expect
+      .soft(inside(words, screen), "the title is inside the window")
+      .toBe(true);
+    const items: [string, Rect][] = [["the title", words]];
+    for (const [name, at] of actions) {
+      await expect.soft(at, `${name} shows`).toBeVisible();
+      const box = await boxOf(at);
+      expect
+        .soft(inside(box, screen), `${name} is inside the window`)
+        .toBe(true);
+      expect
+        .soft(box.top, `${name} is on the line below the title`)
+        .toBeGreaterThanOrEqual(words.bottom - 1);
+      expect.soft(await cutShort(at), `${name} is cut off`).toEqual([]);
+      items.push([name, box]);
+    }
+    expect.soft(overlapping(items), "header items that overlap").toEqual([]);
+  } finally {
+    await close();
+  }
+});

@@ -737,12 +737,18 @@ for (const { how, width, height } of [
       ).toBeVisible();
       await enlarge(page, how);
       const sidebar = page.getByRole("navigation", { name: "Menu" });
+      // With the name beside it the logo's link is called by that name, so
+      // it's found as the sidebar's first link.
+      await expect(sidebar.getByRole("link").first()).toHaveAttribute(
+        "href",
+        "/",
+      );
       const title = page.getByRole("heading", { level: 1 }).first();
       await shot(page, testInfo, `large-text-sidebar-${how}-${width}`);
 
       const controls: [string, Rect][] = [];
       for (const [name, at] of [
-        ["the logo", sidebar.getByRole("link", { name: /HQ, home/ })],
+        ["the logo", sidebar.getByRole("link").first()],
         ["Search", control(sidebar, /^Search/)],
         ["the bell", control(sidebar, /Notifications/)],
         ["Settings", control(sidebar, /^Settings$/).first()],
@@ -834,6 +840,67 @@ test("Confirm at normal text size a desktop's sidebar is 280px wide with a 56px 
   const sidebar = page.getByRole("navigation", { name: "Menu" });
   await expect(sidebar).toBeVisible();
   expect((await sidebar.boundingBox())!.width).toBe(280);
-  const topRow = sidebar.getByRole("link", { name: /HQ, home/ }).locator("..");
+  const logo = sidebar.getByRole("link").first();
+  await expect(logo).toHaveAttribute("href", "/");
+  const topRow = logo.locator("..");
   expect((await topRow.boundingBox())!.height).toBe(56);
+});
+
+test("Confirm with the page's text at 200% in a short window the sidebar's last menu item and account button can be scrolled to and seen", async ({}, testInfo) => {
+  test.skip(
+    testInfo.project.name.startsWith("phone"),
+    "Sets its own screen size, so it runs once",
+  );
+  test.setTimeout(120_000);
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 1024, height: 400 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await page.goto("/");
+    const sidebar = page.getByRole("navigation", { name: "Menu" });
+    await expect(sidebar).toBeVisible();
+    await enlarge(page, "page");
+    // The menu's last item is the link just before Help.
+    const links = sidebar.getByRole("link");
+    const names = await links.allInnerTexts();
+    const help = names.findIndex((name) => name.trim() === "Help");
+    expect(help, "Help follows the menu").toBeGreaterThan(1);
+    // Wholly inside the window, with nothing on top of it.
+    const shown = (at: Locator) =>
+      at.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const top = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        return (
+          box.top >= -1 &&
+          box.bottom <= window.innerHeight + 1 &&
+          el.contains(top)
+        );
+      });
+    // Scrolled with the wheel, as a person would, which moves only what
+    // really scrolls.
+    await page.mouse.move(100, 200);
+    for (const [what, at] of [
+      ["the last menu item", links.nth(help - 1)],
+      ["the account button", control(sidebar, /Avery/).first()],
+    ] as const) {
+      await expect
+        .poll(
+          async () => {
+            if (await shown(at)) return true;
+            await page.mouse.wheel(0, 60);
+            return false;
+          },
+          { message: `${what} can be scrolled to`, intervals: [100] },
+        )
+        .toBe(true);
+      await shot(page, testInfo, `short-window-${what.replaceAll(" ", "-")}`);
+    }
+  } finally {
+    await close();
+  }
 });
