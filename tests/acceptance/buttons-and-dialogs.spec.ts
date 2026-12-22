@@ -9,7 +9,14 @@ import { eventGuests } from "../../server/db/schema.ts";
 import { officer } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
-import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
 
 // The shared button and dialog, checked on real screens: what a disabled button
 // looks like under the pointer, and where keyboard focus goes when a dialog or
@@ -136,7 +143,7 @@ for (const scheme of ["light", "dark"] as const) {
     expect(hovered).toEqual(resting);
   });
 
-  test(`Confirm a disabled default or invisible button shows no hover colour in ${scheme} mode`, async ({
+  test(`Confirm a disabled default or invisible button keeps its background and text colour under the pointer in ${scheme} mode`, async ({
     context,
     page,
   }) => {
@@ -155,9 +162,8 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(cancel).toBeDisabled();
     const disabled = await restingAndHovered(page, cancel);
     expect
-      .soft(disabled.hovered.background, "disabled default button")
-      .not.toBe(enabled.hovered.background);
-    expect.soft(disabled.hovered.text).toBe(disabled.resting.text);
+      .soft(disabled.hovered, "disabled default button")
+      .toEqual(disabled.resting);
     release();
     await expect(dialog).toBeHidden();
 
@@ -172,9 +178,8 @@ for (const scheme of ["light", "dark"] as const) {
     expect(other.hovered.background).not.toBe(other.resting.background);
     const first = await restingAndHovered(page, up.first());
     expect
-      .soft(first.hovered.background, "disabled invisible button")
-      .not.toBe(other.hovered.background);
-    expect.soft(first.hovered.text).toBe(first.resting.text);
+      .soft(first.hovered, "disabled invisible button")
+      .toEqual(first.resting);
   });
 }
 
@@ -388,8 +393,10 @@ test("Confirm closing Search with Escape puts focus back on the button that had 
   context,
   page,
 }, testInfo) => {
-  // A phone opens Search from the menu drawer, which closes as Search opens.
-  test.skip(isPhone(page), "The phone's Search button is gone once it opens.");
+  test.skip(
+    isPhone(page),
+    "Phones have no slash key or sidebar Search button.",
+  );
   await signIn(context, SEEDED.exec);
   await page.goto("/events");
   const field = page.getByRole("combobox", { name: "Search" });
@@ -414,4 +421,25 @@ test("Confirm closing Search with Escape puts focus back on the button that had 
   await expect(field).toBeHidden();
   await expect(today, "opened with /").toBeFocused();
   await shot(page, testInfo, "focus-back-after-search");
+});
+
+test("Confirm closing Search opened from the phone's menu puts focus back on the Open menu button", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones open Search from the menu drawer.");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  const menuButton = page.getByRole("button", { name: "Open menu" });
+  const drawer = page.getByRole("dialog").first();
+  const field = page.getByRole("combobox", { name: "Search" });
+
+  await openWithKeyboard(menuButton, drawer);
+  // The drawer closes as Search opens, taking its Search button with it.
+  await control(drawer, /^Search$/).press("Enter");
+  await expect(field).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(field).toBeHidden();
+  await expect(menuButton).toBeFocused();
+  await shot(page, testInfo, "focus-back-on-open-menu");
 });
