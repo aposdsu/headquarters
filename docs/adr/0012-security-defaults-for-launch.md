@@ -42,7 +42,7 @@ The system admin login must use two-step sign-in. For admins and members, the sy
 ### Tokens and sessions
 
 - Refresh tokens for HQ's own Google accounts are encrypted with a key from the environment. Members' Google tokens are encrypted by Better Auth. Neither is ever logged.
-- Sessions are checked from a signed cookie for up to 5 minutes (see "Keeping the database inside its free hours"). Someone removed or forced to reset their password can keep a session for up to 5 minutes. Every permission is still checked on the server for each action.
+- Sessions are read from a signed cookie for up to 5 minutes (see "Keeping the database inside its free hours"), but an ended session stops working at once: the query that finds the signed-in member also requires the session's row, so it costs no extra trip to the database. That covers a password change or reset, an officer-forced reset, removal, two-step setup and sign-out. HQ's own two-step endpoints read the session from the database. Every permission is still checked on the server for each action.
 - HQ sends a content security policy on every page.
 - The recovery command runs from a computer with production database access, and writes to the audit log.
 

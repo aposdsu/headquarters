@@ -4,7 +4,7 @@ import {
   createAuthEndpoint,
   createAuthMiddleware,
   getSessionFromCtx,
-  sessionMiddleware,
+  sensitiveSessionMiddleware,
 } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
 import {
@@ -243,7 +243,7 @@ export function hqTwoStep(db: Database) {
         {
           method: "POST",
           body: z.object({ password: z.string().optional() }),
-          use: [sessionMiddleware],
+          use: [sensitiveSessionMiddleware],
         },
         async (ctx) => {
           const { session, user } = ctx.context.session;
@@ -313,7 +313,7 @@ export function hqTwoStep(db: Database) {
         {
           method: "POST",
           body: z.object({ password: z.string() }),
-          use: [sessionMiddleware],
+          use: [sensitiveSessionMiddleware],
         },
         async (ctx) => {
           const { user } = ctx.context.session;
@@ -351,7 +351,7 @@ export function hqTwoStep(db: Database) {
         {
           method: "POST",
           body: z.object({ code: z.string() }),
-          use: [sessionMiddleware],
+          use: [sensitiveSessionMiddleware],
         },
         async (ctx) => {
           const { user } = ctx.context.session;

@@ -1,6 +1,5 @@
 import { and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -13,6 +12,8 @@ import {
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import {
+  heldUntil,
+  importSendTime,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
   invitationExpiry,
@@ -56,7 +57,8 @@ export type ImportResult =
   | "bad-email"
   | "missing-name"
   | "duplicate"
-  // An APOonline row whose Account Type isn't brought across.
+  // An APOonline row whose Account Type isn't brought across, or whose member
+  // was removed from the chapter.
   | "not-imported"
   // An APOonline row for a member an earlier import made.
   | "existing";
@@ -124,10 +126,10 @@ function readRow(row: Row): Person {
 
 /**
  * What would happen to each row. A problem is reported once, in this order:
- * an Account Type that isn't brought across, a member already in HQ, missing
- * name, bad email, duplicate. An address or APOonline ID counts as taken by
- * the first row that could be imported with it, or by a member who already
- * has it.
+ * an Account Type that isn't brought across, a member removed from the chapter,
+ * a member already in HQ, missing name, bad email, duplicate. An address or
+ * APOonline ID counts as taken by the first row that could be imported with
+ * it, or by a member who already has it.
  */
 async function checkRows(
   db: Database,
@@ -152,7 +154,14 @@ async function checkRows(
     if (person.apoonline) {
       const kind = person.apoonline.kind;
       if (kind === NEVER_IMPORTED || !kinds?.[kind]) return "not-imported";
-      if (id && known.has(id)) return "existing";
+      const member = id ? known.get(id) : undefined;
+      if (member) {
+        // Importing never undoes a removal or refills a deleted account.
+        if (member.removed) return "not-imported";
+        if (seen.has(id!)) return "duplicate";
+        seen.add(id!);
+        return "existing";
+      }
     }
     if (!person.name) return "missing-name";
     const address = person.email.toLowerCase();
@@ -169,12 +178,72 @@ async function checkRows(
 /** The members already in HQ for the rows' APOonline IDs, by that ID. */
 async function apoonlineMembers(db: Database, people: Person[]) {
   const ids = people.flatMap((p) => p.apoonline?.apoonlineId || []);
-  if (ids.length === 0) return new Map<string, string>();
+  if (ids.length === 0) {
+    return new Map<string, { id: string; removed: boolean }>();
+  }
   const found = await db
-    .select({ id: members.id, apoonlineId: members.apoonlineId })
+    .select({
+      id: members.id,
+      apoonlineId: members.apoonlineId,
+      removedAt: members.removedAt,
+    })
     .from(members)
     .where(inArray(members.apoonlineId, ids));
-  return new Map(found.map((f) => [f.apoonlineId!, f.id]));
+  return new Map(
+    found.map((f) => [
+      f.apoonlineId!,
+      { id: f.id, removed: f.removedAt !== null },
+    ]),
+  );
+}
+
+const nameKey = (first: string, last: string) =>
+  `${first} ${last}`.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * For each row that would make a member, a warning when someone else has the
+ * same name, in HQ or in the file: nothing but their name shows that a second
+ * APOonline account, or someone invited by hand, is the same person.
+ */
+async function sameNameWarnings(
+  db: Database,
+  people: Person[],
+  results: ImportResult[],
+): Promise<(string | null)[]> {
+  const inHq = new Set(
+    (
+      await db
+        .select({
+          first: members.firstName,
+          preferred: members.preferredFirstName,
+          last: members.lastName,
+        })
+        .from(members)
+        .where(isNull(members.removedAt))
+    ).flatMap((m) => [
+      nameKey(m.first, m.last),
+      nameKey(m.preferred ?? m.first, m.last),
+    ]),
+  );
+  const keys = people.map((p, i) =>
+    p.name && importable(results[i])
+      ? nameKey(p.name.firstName, p.name.lastName)
+      : null,
+  );
+  const inFile = new Map<string, number>();
+  for (const key of keys) {
+    if (key) inFile.set(key, (inFile.get(key) ?? 0) + 1);
+  }
+  // Placeholder copy, not yet worded by the designer.
+  return keys.map((key) => {
+    if (!key) return null;
+    if (inHq.has(key)) {
+      return "Same name as someone already in HQ. Check they aren't the same person.";
+    }
+    return inFile.get(key)! > 1
+      ? "Same name as another row. Check they aren't the same person."
+      : null;
+  });
 }
 
 /** APOonline rows need their own switch on, as well as the import's. */
@@ -188,6 +257,18 @@ async function checkApoonlineSwitch(db: Database, actor: Actor, rows: Row[]) {
 
 const importable = (result: ImportResult) =>
   result === "ready" || result === "no-email";
+
+/**
+ * When invitations from an import or an update would go out, for a page to read
+ * again after the chapter's time zone may have changed.
+ */
+export const readInvitationsFrom = defineRead({
+  input: z.object({}),
+  // Both flows ask, each with its own permission, and it names nobody.
+  permission: "any-member",
+  feature: "invitations",
+  run: ({ db }) => heldUntil(db),
+});
 
 /** What an import would do, for the preview: nothing is saved. */
 export const previewPeopleImport = defineRead({
@@ -204,16 +285,19 @@ export const previewPeopleImport = defineRead({
     const reader = people.some((p) => p.apoonline)
       ? await exportReader(db)
       : null;
+    const sameName = reader ? await sameNameWarnings(db, people, results) : [];
     const noEmail = results.filter((r) => r === "no-email").length;
     const ready = results.filter(importable).length;
     const existing = results.filter((r) => r === "existing").length;
     const wontImport = results.length - ready - existing;
+    const invitationsFrom = await heldUntil(db);
     if (!reader) {
       return {
         rows: results.map((result) => ({ result })),
         ready,
         noEmail,
         wontImport,
+        invitationsFrom,
       };
     }
     return {
@@ -222,7 +306,10 @@ export const previewPeopleImport = defineRead({
         // What of the row HQ can't keep, for a row it imports or updates.
         const warnings =
           row && (importable(result) || result === "existing")
-            ? reader.read(row).dropped
+            ? [
+                ...(sameName[i] ? [sameName[i]] : []),
+                ...reader.read(row).dropped,
+              ]
             : [];
         return { result, warnings };
       }),
@@ -230,6 +317,7 @@ export const previewPeopleImport = defineRead({
       noEmail,
       existing,
       wontImport,
+      invitationsFrom,
     };
   },
 });
@@ -283,7 +371,7 @@ export const importPeople = defineAction({
         ? [
             {
               ...row.apoonline!,
-              memberId: known.get(row.apoonline!.apoonlineId)!,
+              memberId: known.get(row.apoonline!.apoonlineId)!.id,
             },
           ]
         : [],
@@ -293,8 +381,15 @@ export const importPeople = defineAction({
     const updated = (n: number): { updated?: number } =>
       input.rows.some((r) => r.apoonline) ? { updated: n } : {};
     const skipped = rows.length - people.length - matched.length;
+    const { sentAt, invitationsOn } = await importSendTime(tx);
     if (people.length === 0 && matched.length === 0) {
-      return { imported: 0, withoutEmail: 0, skipped, ...updated(0) };
+      return {
+        imported: 0,
+        withoutEmail: 0,
+        skipped,
+        ...updated(0),
+        invitationsOn,
+      };
     }
 
     const term = await termForToday(tx);
@@ -418,7 +513,6 @@ export const importPeople = defineAction({
     ]);
 
     if (people.length > 0) {
-      const sentAt = now();
       const links = people.map((p) => ({ person: p, ...newInvitationToken() }));
       const made = await tx
         .insert(invitations)
@@ -460,6 +554,7 @@ export const importPeople = defineAction({
       withoutEmail: people.length - withEmail.length,
       skipped,
       ...updated(matched.length),
+      invitationsOn,
     };
   },
   audit: (input, result) =>

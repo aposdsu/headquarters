@@ -8,7 +8,15 @@ import {
   updateRequirement,
 } from "@/server/actions/requirements.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
-import { admins, featureSwitches, members, terms } from "@/server/db/schema.ts";
+import {
+  admins,
+  eventCredits,
+  events,
+  featureSwitches,
+  googleEventCopies,
+  members,
+  terms,
+} from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
   checkGoogleCalendars,
@@ -196,4 +204,56 @@ it("deletes a requirement's Google calendar even when the requirement goes while
   await deliver();
 
   expect(api.calendars()).toHaveLength(0);
+});
+
+async function cancelInHq(id: string) {
+  await t.db
+    .update(events)
+    .set({ cancelledAt: new Date("2027-02-10T20:00:00Z") })
+    .where(eq(events.id, id));
+}
+
+it("doesn't write an event cancelled while Google was answering", async () => {
+  const service = await requirement("Service");
+  const made = await createEvent(t.db, actor, eventInput(service));
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  await deliver();
+  await deliver();
+  await updateEvent(t.db, actor, {
+    ...eventInput(service, "Beach cleanup, moved"),
+    id: made.data.id,
+  });
+  const before = api.changes().length;
+  await processOutbox(
+    t.db,
+    googleCalendarHandlers({
+      ...deps(),
+      fetch: async (input, init) => {
+        // The read of guests' answers, just before the write.
+        if (String(input).includes("/events/") && !init?.body) {
+          await cancelInHq(made.data.id);
+        }
+        return api.fetch(input, init);
+      },
+    }),
+  );
+  expect(api.changes()).toHaveLength(before);
+});
+
+it("removes a cancelled event found on a calendar HQ has no record of", async () => {
+  const service = await requirement("Service");
+  const other = await requirement("Fellowship");
+  const made = await createEvent(t.db, actor, eventInput(service));
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  await deliver();
+  await deliver();
+  await cancelInHq(made.data.id);
+  await t.db.delete(googleEventCopies);
+  await t.db
+    .update(eventCredits)
+    .set({ requirementId: other })
+    .where(eq(eventCredits.eventId, made.data.id));
+
+  await checkGoogleCalendars(t.db, deps());
+  expect(api.find(made.data.id.replaceAll("-", ""))).toBeNull();
 });

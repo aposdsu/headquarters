@@ -45,7 +45,7 @@ export function AddToGoogleCalendarButton({
       variant={variant}
       busy={busy}
       onClick={add}
-      className={cn("w-full lg:justify-start", className)}
+      className={cn("lg:w-full lg:justify-start", className)}
     >
       <Calendar aria-hidden />
       Add to Google Calendar
@@ -75,7 +75,7 @@ export function AddToCalendarMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant={variant}
-          className={cn("w-full lg:justify-start", className)}
+          className={cn("lg:w-full lg:justify-start", className)}
         >
           <CalendarPlus aria-hidden />
           Add to calendar
@@ -89,7 +89,9 @@ export function AddToCalendarMenu({
           </a>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <a href={fileUrl} download>
+          {/* The answer itself says to save the file. With `download` here,
+              the browser would also save the sign-in page as one. */}
+          <a href={fileUrl}>
             <Download aria-hidden />
             Apple, Outlook or another app
           </a>

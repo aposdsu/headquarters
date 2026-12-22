@@ -134,7 +134,6 @@ export const suggestionColumns = {
  */
 export const notSuggested = isNull(events.suggestionState);
 
-// Placeholder copy, not yet worded by the designer.
 /** Refuses what only an event on the calendar can have: sign-ups, guests, closing. */
 export const NOT_ON_CALENDAR = "This event isn't on the calendar yet.";
 
@@ -171,6 +170,8 @@ export type EventDetail = {
   signUps: SignUp[];
   /** Guests in the order they were added, those who answered "No" included. */
   guests: Guest[];
+  /** When guests' answers were last read from Google; null if never. */
+  guestAnswersReadAt: Date | null;
   /** Spots in use against the attendance limit: members signed up, and guests. */
   spotsTaken: number;
   /**
@@ -341,6 +342,7 @@ export async function getEvent(
     signedUpIds,
     // The table's check keeps the answer to the four words.
     guests: guests as Guest[],
+    guestAnswersReadAt: event.guestAnswersReadAt,
     spotsTaken: countSpots(
       signedUpIds.length,
       guests.map((g) => ({ declined: g.answer === "no" })),
