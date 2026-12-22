@@ -34,6 +34,7 @@ import { RICH_TEXT } from "@/components/rich-text-style";
 import { stepsFrom } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
+import { TABLET_UP } from "@/lib/use-media";
 import { cn, saved } from "@/lib/utils";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
@@ -54,16 +55,18 @@ import { useSummary } from "./summary-toggle";
 // Fits your free time beside them.
 
 const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 const ITEM_TITLE =
-  "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
+  "text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5";
 const SECTION_TITLE = "text-base leading-6 font-semibold";
 const GROUP_HEADING =
-  "px-2 pt-2 pb-1 text-xs leading-[18px] font-semibold text-fg-muted";
+  "px-2 pt-2 pb-1 text-xs leading-4.5 font-semibold text-fg-muted";
 const COUNTER =
-  "inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-[18px] font-medium tabular-nums";
+  "inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-4.5 font-medium tabular-nums";
 const SETTINGS = "/settings/google-calendar";
-const HOUR_PX = 48;
+// 48px at normal text size; it grows with the text, so an hour always fits its
+// label and a block its words.
+const HOUR_REM = 3;
 
 const VIEW_LABELS: Record<ViewName, string> = {
   list: "List",
@@ -121,8 +124,8 @@ const href = (view: ViewName, date: string, show: Show) =>
 function useIsPhone() {
   const [phone, setPhone] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setPhone(query.matches);
+    const query = window.matchMedia(TABLET_UP);
+    const update = () => setPhone(!query.matches);
     update();
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
@@ -258,7 +261,7 @@ export function EventsCalendar(props: Props) {
   // The address has no view: open the one the member used last here.
   useEffect(() => {
     if (!chooseView) return;
-    const mobile = window.matchMedia("(max-width: 767px)").matches;
+    const mobile = !window.matchMedia(TABLET_UP).matches;
     const want = mobile ? chooseView.phone : chooseView.large;
     router.replace(href(want === "week" && mobile ? "day" : want, date, show));
   }, [chooseView, date, show, router]);
@@ -390,23 +393,31 @@ export function EventsCalendar(props: Props) {
         aria-label="Calendar"
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-2"
       >
-        {/* Phones: one header row. */}
-        <div className="flex min-h-11 items-center gap-1 md:hidden">
-          <IconNav label="Previous" onClick={() => go(steps.previous)}>
-            <ChevronLeft aria-hidden />
-          </IconNav>
-          <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
-            {period.title}
-          </h2>
-          <IconNav label="Next" onClick={() => go(steps.next)}>
-            <ChevronRight aria-hidden />
-          </IconNav>
-          <Button size="small" onClick={() => go(today)}>
-            Today
-          </Button>
-          {filterable && (
-            <FilterSheet count={filters}>{panel(true)}</FilterSheet>
-          )}
+        {/* Phones: one header row. With enlarged text the period takes a line of
+            its own, and the buttons share the one under it. */}
+        <div className="@container md:hidden">
+          <div className="flex min-h-11 items-center gap-1 @max-[17rem]:flex-wrap @max-[17rem]:[&>button]:shrink">
+            <IconNav label="Previous" onClick={() => go(steps.previous)}>
+              <ChevronLeft aria-hidden />
+            </IconNav>
+            <h2
+              className={cn(
+                SECTION_TITLE,
+                "min-w-0 flex-1 truncate @max-[17rem]:order-first @max-[17rem]:basis-full @max-[17rem]:whitespace-normal",
+              )}
+            >
+              {period.title}
+            </h2>
+            <IconNav label="Next" onClick={() => go(steps.next)}>
+              <ChevronRight aria-hidden />
+            </IconNav>
+            <Button size="small" onClick={() => go(today)}>
+              Today
+            </Button>
+            {filterable && (
+              <FilterSheet count={filters}>{panel(true)}</FilterSheet>
+            )}
+          </div>
         </div>
 
         {/* Tablet and desktop: the toolbar, one row. Where it can't hold
@@ -440,7 +451,7 @@ export function EventsCalendar(props: Props) {
               type="button"
               aria-label={`Remove filter: ${SHOW_LABELS[shownShow]}`}
               onClick={() => choose("all")}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] font-semibold hover:bg-control-hover"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-4.5 font-semibold hover:bg-control-hover"
             >
               {SHOW_LABELS[shownShow]}
               <X aria-hidden className="size-3.5" />
@@ -1018,7 +1029,7 @@ function ColorMenu({
           sideOffset={4}
           className="z-50 rounded-lg border border-border-default bg-canvas p-3 shadow-overlay dark:bg-canvas-subtle"
         >
-          <p className="pb-2 text-xs leading-[18px] font-semibold">
+          <p className="pb-2 text-xs leading-4.5 font-semibold">
             {calendar.name}
           </p>
           {swatches}
@@ -1098,7 +1109,7 @@ function Label({
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center rounded-full border px-2 text-xs leading-[18px] font-medium",
+        "inline-flex h-5 items-center rounded-full border px-2 text-xs leading-4.5 font-medium",
         tones[tone],
       )}
     >
@@ -1353,7 +1364,7 @@ function ListRow({
         <span
           className={cn(
             SMALL,
-            "flex w-[72px] shrink-0 items-start gap-1 whitespace-nowrap text-fg-muted tabular-nums max-md:hidden",
+            "flex w-18 shrink-0 items-start gap-1 whitespace-nowrap text-fg-muted tabular-nums max-md:hidden",
           )}
         >
           {entry.inGoogleCalendar && <InGoogle />}
@@ -1470,7 +1481,7 @@ function MonthView({
           <div
             key={d}
             role="columnheader"
-            className="flex h-6 items-center justify-center text-xs leading-[18px] font-semibold text-fg-muted md:h-9"
+            className="flex h-6 items-center justify-center text-xs leading-4.5 font-semibold text-fg-muted md:h-9"
           >
             {d}
           </div>
@@ -1489,10 +1500,10 @@ function MonthView({
               const number = (
                 <span
                   className={cn(
-                    "flex items-center justify-center text-xs leading-[18px] font-semibold",
+                    "flex items-center justify-center text-xs leading-4.5 font-semibold",
                     d === today
-                      ? "size-[22px] rounded-full bg-accent-emphasis text-white md:size-6"
-                      : "h-[22px]",
+                      ? "size-5.5 rounded-full bg-accent-emphasis text-white md:size-6"
+                      : "h-5.5",
                     !inMonth && d !== today && "text-fg-muted",
                   )}
                 >
@@ -1518,7 +1529,7 @@ function MonthView({
                         <span
                           key={e.key}
                           className={cn(
-                            "w-full truncate border-l-2 pl-0.5 text-left text-[10px] leading-[14px]",
+                            "w-full truncate border-l-2 pl-0.5 text-left text-[0.625rem] leading-3.5",
                             e.kind === "google"
                               ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
                               : e.suggestion
@@ -1609,7 +1620,7 @@ function MonthLine({
   );
   // 24px, the smallest target the accessibility rules allow for a pointer.
   const line =
-    "flex h-6 w-full min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs leading-[18px]";
+    "flex h-6 w-full min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs leading-4.5";
   if (entry.kind === "google")
     return <span className={cn(line, "text-fg-muted")}>{inside}</span>;
   return (
@@ -1738,12 +1749,13 @@ function TimeGrid({
       .map((e) => minutes(e.start)),
   );
   useEffect(() => {
-    if (scroller.current)
-      scroller.current.scrollTop = (earliest / 60) * HOUR_PX - 12;
+    const day = scroller.current?.firstElementChild;
+    if (day)
+      scroller.current!.scrollTop = (earliest / 1440) * day.clientHeight - 12;
   }, [earliest, days]);
   // The chapter's time when the page was drawn.
   const nowMinutes = now.startsWith(today) ? minutes(now) : null;
-  const gutter = phone ? "w-9" : "w-[52px]";
+  const gutter = phone ? "w-9" : "w-13";
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-border-default max-md:-mx-4 md:rounded-md md:border">
       {strip}
@@ -1753,7 +1765,12 @@ function TimeGrid({
           {days.map((d) => {
             const label = (
               <>
-                {dayLabel(d).split(",")[0]}{" "}
+                <span className="@max-[1.75rem]:sr-only">
+                  {dayLabel(d).split(",")[0]}
+                </span>{" "}
+                <span aria-hidden className="hidden @max-[1.75rem]:block">
+                  {dayLabel(d).charAt(0)}
+                </span>
                 <span
                   className={cn(
                     "font-semibold",
@@ -1770,15 +1787,17 @@ function TimeGrid({
                 key={d}
                 type="button"
                 onClick={() => onDay(d)}
-                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px] hover:bg-control-hover"
+                className="@container min-w-0 flex-1 text-xs leading-4.5 hover:bg-control-hover"
               >
-                {label}
-                <Spoken>, open in Day view</Spoken>
+                <span className="flex min-h-8 items-center justify-center gap-1 @max-[2.75rem]:flex-col @max-[2.75rem]:gap-0">
+                  {label}
+                  <Spoken>, open in Day view</Spoken>
+                </span>
               </button>
             ) : (
               <span
                 key={d}
-                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px]"
+                className="flex min-h-8 flex-1 items-center justify-center gap-1 text-xs leading-4.5"
               >
                 {label}
               </span>
@@ -1804,13 +1823,16 @@ function TimeGrid({
         </div>
       )}
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="relative flex" style={{ height: 24 * HOUR_PX }}>
+        <div
+          className="relative flex"
+          style={{ height: `${24 * HOUR_REM}rem` }}
+        >
           <div className={cn(gutter, "relative shrink-0")}>
             {Array.from({ length: 24 }, (_, h) => (
               <span
                 key={h}
-                className="absolute right-1 -translate-y-1/2 text-[11px] leading-[14px] text-fg-muted md:right-2 md:text-xs md:leading-[18px]"
-                style={{ top: h * HOUR_PX }}
+                className="absolute right-1 -translate-y-1/2 text-[0.6875rem] leading-3.5 whitespace-nowrap text-fg-muted md:right-2 md:text-xs md:leading-4.5"
+                style={{ top: `${h * HOUR_REM}rem` }}
               >
                 {h > 0 ? hour(h) : ""}
               </span>
@@ -1826,7 +1848,7 @@ function TimeGrid({
                   key={h}
                   aria-hidden
                   className="absolute inset-x-0 border-t border-border-muted"
-                  style={{ top: h * HOUR_PX }}
+                  style={{ top: `${h * HOUR_REM}rem` }}
                 />
               ))}
               {layOut(timed.filter((e) => e.start.startsWith(d))).map(
@@ -1837,14 +1859,14 @@ function TimeGrid({
                     day={!week}
                     phone={phone}
                     onOpen={onOpen}
+                    // At least 24px, the smallest target allowed.
+                    rems={Math.max(
+                      1.5,
+                      ((minutes(entry.end) - minutes(entry.start)) / 60) *
+                        HOUR_REM,
+                    )}
                     style={{
-                      top: (minutes(entry.start) / 60) * HOUR_PX,
-                      // At least 24px, the smallest target allowed.
-                      height: Math.max(
-                        24,
-                        ((minutes(entry.end) - minutes(entry.start)) / 60) *
-                          HOUR_PX,
-                      ),
+                      top: `${(minutes(entry.start) / 60) * HOUR_REM}rem`,
                       left: `calc(${(column / columns) * 100}% + 2px)`,
                       width: `calc(${100 / columns}% - 4px)`,
                     }}
@@ -1855,7 +1877,7 @@ function TimeGrid({
                 <span
                   aria-hidden
                   className="absolute inset-x-0 h-0.5 bg-accent-emphasis"
-                  style={{ top: (nowMinutes / 60) * HOUR_PX }}
+                  style={{ top: `${(nowMinutes / 60) * HOUR_REM}rem` }}
                 >
                   <span className="absolute -top-[3px] -left-1 size-2 rounded-full bg-accent-emphasis" />
                 </span>
@@ -1879,15 +1901,19 @@ function Block({
   day,
   phone,
   onOpen,
-  style,
+  rems,
+  style: place,
 }: {
   entry: ViewEntry;
   day: boolean;
   phone: boolean;
+  /** The block's height. */
+  rems: number;
   onOpen: (id: string, anchor: HTMLElement) => void;
   style: React.CSSProperties;
 }) {
-  const tall = Number(style.height) >= 40;
+  const style = { ...place, height: `${rems}rem` };
+  const tall = rems >= 2.5;
   const detail = day
     ? [entry.when.split(", ").slice(1).join(", ") || entry.time, entry.place]
         .filter(Boolean)
@@ -1898,7 +1924,7 @@ function Block({
       {spokenBefore(entry)}
       <span
         className={cn(
-          "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
+          "flex items-center gap-0.5 text-xs leading-3.75 md:leading-4.5",
           NO_ROOM,
           entry.kind !== "google" && !entry.suggestion && "font-semibold",
         )}
@@ -1916,7 +1942,7 @@ function Block({
       {tall && detail && (
         <span
           className={cn(
-            "flex items-center gap-0.5 text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]",
+            "flex items-center gap-0.5 text-[0.6875rem] leading-3.5 text-fg-muted md:text-xs md:leading-4.5",
             NO_ROOM,
           )}
         >
@@ -2004,14 +2030,14 @@ function WeekStrip({
             <Spoken>{`${dayLabel(d)}${busy.has(d) ? "" : ", no events"}`}</Spoken>
             <span
               aria-hidden
-              className="text-[11px] leading-[14px] text-fg-muted"
+              className="text-[0.6875rem] leading-3.5 text-fg-muted"
             >
               {dayLabel(d).charAt(0)}
             </span>
             <span
               aria-hidden
               className={cn(
-                "flex size-7 items-center justify-center rounded-full text-xs leading-[18px] font-semibold",
+                "flex size-7 items-center justify-center rounded-full text-xs leading-4.5 font-semibold",
                 chosen && d === today && "bg-accent-emphasis text-white",
                 chosen && d !== today && "bg-fg-default text-canvas",
                 !chosen && d === today && "text-link",
@@ -2053,7 +2079,7 @@ function SummaryColumn({
   return (
     <aside
       aria-label="Your sign-ups and free time"
-      className="hidden w-[296px] shrink-0 flex-col gap-4 lg:flex"
+      className="hidden w-[min(18.5rem,29vw)] shrink-0 flex-col gap-4 overflow-y-auto lg:flex"
     >
       <SummaryBox
         title="Your sign-ups"
@@ -2099,8 +2125,10 @@ function SummaryBox({
   return (
     <section
       className={cn(
-        "flex min-h-0 flex-col overflow-hidden rounded-md border border-border-default bg-canvas",
-        rows && rows.length > 0 && "flex-1",
+        "flex flex-col overflow-hidden rounded-md border border-border-default bg-canvas",
+        // Its rows scroll inside it. Where that would leave them no room, the
+        // column scrolls instead.
+        rows && rows.length > 0 ? "min-h-48 flex-1" : "shrink-0",
       )}
     >
       <h3
@@ -2117,7 +2145,15 @@ function SummaryBox({
           <p className={cn(SMALL, "text-fg-muted")}>
             Connect Google Calendar to see events that fit your free time.
           </p>
-          <Link href={SETTINGS} className={buttonClass("default")}>
+          <Link
+            href={SETTINGS}
+            className={buttonClass(
+              "default",
+              "control",
+              // Grows onto more lines when enlarged text is wider than the box.
+              "max-w-full shrink py-1 text-center whitespace-normal lg:h-auto lg:min-h-8",
+            )}
+          >
             Connect Google Calendar
           </Link>
         </div>

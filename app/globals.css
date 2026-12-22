@@ -25,6 +25,8 @@
   --input: #818b98;
   --ring: #0969da;
   --radius: 6px;
+  /* 280px at normal text size. It grows with the text, up to 28% of the window. */
+  --sidebar-width: min(17.5rem, 28vw);
   --sidebar: #ffffff;
   --sidebar-foreground: #1f2328;
   --sidebar-accent: #eff2f5;
@@ -560,7 +562,7 @@ body {
     }
     @media (min-width: 1024px) {
       margin-right: 16px;
-      margin-left: 296px;
+      margin-left: calc(var(--sidebar-width) + 1rem);
       font-size: 14px;
       line-height: 20px;
     }

@@ -96,7 +96,9 @@ export function AppShell({
                 data-collapsed={collapsed || undefined}
                 className={cn(
                   "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
-                  collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+                  collapsed
+                    ? "lg:pl-18"
+                    : "lg:pl-[calc(var(--sidebar-width)+1rem)]",
                 )}
               >
                 <AnnouncementBanners />
@@ -436,7 +438,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
   );
 }
 
-/** Desktop: the 280px sidebar. */
+/** Desktop: the sidebar, 280px at normal text size. */
 function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   const { appName, menu, systemAdmin } = useShell();
   const openSearch = useOpenSearch();
@@ -444,15 +446,16 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   return (
     <nav
       aria-label="Menu"
-      className="fixed inset-y-0 left-0 z-30 hidden w-[280px] flex-col border-r border-border-default bg-canvas text-sm leading-5 lg:flex"
+      className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) flex-col border-r border-border-default bg-canvas text-sm leading-5 lg:flex"
     >
-      <div className="flex h-14 shrink-0 items-center pr-2 pl-4">
+      {/* With enlarged text the buttons drop to a second line. */}
+      <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 py-3 pr-2 pl-4">
         <HomeLink
-          className="flex-1 font-semibold"
+          className="min-w-24 flex-1 font-semibold"
           logo="size-8"
           name={<span className="truncate">{appName}</span>}
         />
-        <div className="ml-2 flex gap-1">
+        <div className="ml-auto flex max-w-full gap-1">
           {!systemAdmin && (
             <IconButton
               label="Search"
@@ -600,28 +603,29 @@ function AppBar() {
   const [drawerOpen, setDrawerOpen] = useOpenOnThisPage();
   const openSearch = useOpenSearch();
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static">
+    <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle px-3 lg:hidden [@media(max-height:499px)]:static">
       {parent ? (
         <Link
           href={back?.href ?? parent.href}
-          className="-ml-1 flex min-h-11 items-center gap-1 text-link md:ml-0"
+          className="-ml-2.5 flex min-h-11 items-center gap-1 text-link md:ml-0"
         >
           <ChevronLeft aria-hidden className="size-5" />
           {back?.label ?? parent.label}
         </Link>
       ) : (
         <>
-          <MenuPageLink
-            aria-label="Open menu"
-            onOpen={() => setDrawerOpen(true)}
-            className={cn(iconButton, "size-11 text-fg-default md:hidden")}
-          >
-            <PanelLeft aria-hidden className="size-5" />
-          </MenuPageLink>
-          <HomeLink
-            className="absolute left-1/2 min-h-11 -translate-x-1/2 md:hidden"
-            logo="size-7"
-          />
+          {/* Equal sides keep the logo centered, until enlarged text makes the
+              right side need more than half. */}
+          <div className="flex flex-1 md:hidden">
+            <MenuPageLink
+              aria-label="Open menu"
+              onOpen={() => setDrawerOpen(true)}
+              className={cn(iconButton, "-ml-1.5 size-11 text-fg-default")}
+            >
+              <PanelLeft aria-hidden className="size-5" />
+            </MenuPageLink>
+          </div>
+          <HomeLink className="min-h-11 shrink-0 md:hidden" logo="size-7" />
           <HomeLink
             className="hidden min-h-11 text-base font-semibold md:flex"
             logo="size-7"
@@ -629,7 +633,12 @@ function AppBar() {
           />
         </>
       )}
-      <div className="flex items-center gap-2">
+      <div
+        className={cn(
+          "flex items-center gap-2",
+          !parent && "max-md:flex-1 max-md:justify-end",
+        )}
+      >
         {!systemAdmin && (
           <Link
             href="/search"
