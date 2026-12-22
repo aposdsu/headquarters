@@ -3519,3 +3519,58 @@ describe("Saving an event from a form that's out of date", () => {
     }
   });
 });
+
+describe("A requirement listed twice in one credit list", () => {
+  const TWICE = "This requirement is already on the list. Choose another one.";
+
+  it("Confirm the second row is refused when creating and when changing an event, one requirement may be in two lists, and an event already holding it twice keeps both and can still be saved", async () => {
+    const w = await world();
+    const row = (credit: string) => ({ requirementId: w.service, credit });
+    const refused = (list: string) => ({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: { [`${list}.1.requirementId`]: [TWICE] },
+    });
+    const events = async () =>
+      ((await w.db.select().from(w.s.events)) as unknown[]).length;
+    for (const list of ["attendCredit", "runCredit", "driverCredit"]) {
+      expect(await w.create({ [list]: [row("2h"), row("1h")] })).toMatchObject(
+        refused(list),
+      );
+    }
+    expect(await events()).toBe(0);
+
+    const made = await w.create({ driverCredit: [row("1h")] });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const id = made.data.id as string;
+    const change = (over: Record<string, unknown>) =>
+      w.actions.updateEvent(w.db, w.actor, { ...w.base(over), id });
+    for (const list of ["attendCredit", "driverCredit"]) {
+      expect(await change({ [list]: [row("2h"), row("1h")] })).toMatchObject(
+        refused(list),
+      );
+    }
+    expect((await w.get(id)).attendCredit).toHaveLength(1);
+
+    // Saved twice from before it was refused.
+    await w.db.insert(w.s.eventCredits).values({
+      eventId: id,
+      kind: "attending",
+      position: 1,
+      requirementId: w.service,
+      amount: 60,
+    });
+    const both = [row("2h"), row("1h")];
+    const renamed = await change({
+      title: "Harbor cleanup",
+      attendCredit: both,
+      driverCredit: [row("1h")],
+    });
+    expect(renamed.ok, JSON.stringify(renamed)).toBe(true);
+    const event = await w.get(id);
+    expect(event.title).toBe("Harbor cleanup");
+    expect(event.attendCredit.map((c: { amount: number }) => c.amount)).toEqual(
+      [120, 60],
+    );
+  });
+});

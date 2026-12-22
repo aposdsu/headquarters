@@ -3207,3 +3207,44 @@ test("Confirm changing only the title from a form that still says everyone keeps
     await s.close();
   }
 });
+
+test("Confirm the event form refuses the same requirement on two rows of one list, under the second row, and saves once it's changed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const title = `Twice ${t}`;
+  const service = `Service ${t}`;
+  const meetings = `Meetings ${t}`;
+  await makeRequirementNamed(service);
+  await makeRequirementNamed(meetings);
+  await openNew(page);
+  await page.getByLabel("Title").fill(title);
+  const attending = list(page, "Credit for attending");
+  await fillRow(page, "Credit for attending", 0, service, "2h");
+  await click(attending.getByRole("button", { name: "Add credit" }));
+  await fillRow(page, "Credit for attending", 1, service, "1h");
+  const create = page
+    .getByRole("button", { name: "Create event" })
+    .filter({ visible: true })
+    .first();
+  await click(create);
+
+  const rows = attending.getByRole("listitem");
+  const twice = "This requirement is already on the list. Choose another one.";
+  await expect(rows.nth(1).getByText(twice)).toBeVisible();
+  await expect(rows.nth(0).getByText(twice)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/events\/new$/);
+  const saved = async () =>
+    (await getDb().$client.query("select 1 from events where title = $1", [
+      title,
+    ]))!.rows.length;
+  expect(await saved()).toBe(0);
+  await shot(page, testInfo, "requirement-listed-twice");
+
+  await choose(attending.getByLabel("Requirement").nth(1), meetings);
+  await click(create);
+  await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+  expect(await saved()).toBe(1);
+});

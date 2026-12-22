@@ -16,7 +16,9 @@ import {
   storedFiles,
 } from "../../server/db/schema.ts";
 import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
-import { submitAttendance } from "../../server/actions/events.ts";
+import { submitAttendance, updateEvent } from "../../server/actions/events.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { formatChapterTime } from "../../server/chapter-time.ts";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
@@ -1078,4 +1080,101 @@ test("Confirm when two officers each change a different credit of one person, bo
   } finally {
     await s.close();
   }
+});
+
+test("Confirm a Close event page opened before the event's credits changed saves nothing and says to reload, after which saving works", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const db = getDb();
+  // Driving credit and a car, so the row has a Drove tick.
+  await db.insert(eventCredits).values({
+    eventId: ev.id,
+    kind: "driving",
+    position: 0,
+    requirementId: ev.fellowship.id,
+    amount: 60,
+  });
+  await db
+    .insert(eventCars)
+    .values({ eventId: ev.id, driverId: ev.approve.id, seats: 3 });
+  const page = await sessionFor(browser, organiser.email);
+  await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
+
+  // Saved after the page opened, with Service taken off.
+  const [event] = await db.select().from(events).where(eq(events.id, ev.id));
+  const { timeZone } = await getChapterSettings(db);
+  const wall = (at: Date) =>
+    formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
+  const changed = await updateEvent(
+    db,
+    { memberId: organiser.id },
+    {
+      id: ev.id,
+      title: ev.title,
+      starts: wall(event!.startsAt),
+      ends: wall(event!.endsAt),
+      organiserId: organiser.id,
+      attendCredit: [{ requirementId: ev.fellowship.id, credit: "2h" }],
+      driverCredit: [{ requirementId: ev.fellowship.id, credit: "1h" }],
+    },
+  );
+  expect(changed.ok, JSON.stringify(changed)).toBe(true);
+
+  const row = () => personRow(page, ev.approve.name).first();
+  const approved = () => row().getByRole("radio", { name: "Approved" });
+  const rejected = () => row().getByRole("radio", { name: "Rejected" });
+  const drove = () => row().getByRole("checkbox", { name: /^Drove/ });
+  const changeCredit = async (requirement: string, hours: string) => {
+    await click(row().getByRole("button", { name: "More actions" }));
+    await click(
+      page
+        .locator('[role="menu"][data-state="open"]')
+        .getByRole("menuitem", { name: "Change credit…" }),
+    );
+    const sheet = page.getByRole("dialog", { name: "Change credit" });
+    await sheet.getByLabel(requirement).fill(hours);
+    await click(sheet.getByRole("button", { name: "Save credit" }));
+    return sheet;
+  };
+  const reload = page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByText(
+      "This has changed since you opened it. Reload the page to see it.",
+    );
+  /** The refusal shows; then wait for it to go, so the next one is new. */
+  const refused = async () => {
+    await expect(reload.first()).toBeVisible();
+    expect(await savedDecisions(ev.id)).toEqual({});
+    await page.mouse.move(0, 0);
+    await expect(reload).toHaveCount(0, { timeout: 15_000 });
+  };
+
+  const sheet = await changeCredit(ev.service.name, "2");
+  await refused();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(row()).not.toContainText("Credit changed");
+
+  await click(rejected());
+  await refused();
+  await expect(rejected()).not.toBeChecked();
+
+  await click(drove());
+  await refused();
+  await expect(drove()).toBeChecked();
+  await expect(approved()).not.toBeChecked();
+  await shot(page, testInfo, "credits-changed-since-opened");
+
+  await page.reload();
+  await listLoaded(page);
+  await expect(await changeCredit(ev.fellowship.name, "3")).toBeHidden();
+  await expect(row()).toContainText(`${ev.fellowship.name} 3h`);
+  await expect(approved()).toBeChecked();
+  await expect
+    .poll(() => savedDecisions(ev.id))
+    .toEqual({ [ev.approve.id]: "approved" });
 });
