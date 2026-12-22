@@ -509,11 +509,11 @@ test("Confirm the preview of a file on Manage shared files has the More for <nam
   expect(await stillListed(renamed.id)).toBe(true);
 });
 
-test("Confirm Manage shared files in its list view never scrolls the whole page sideways", async ({
+test("Confirm Manage shared files as a table scrolls inside its box, never the whole page, on a narrow desktop", async ({
   context,
   page,
 }, testInfo) => {
-  test.skip(isPhone(page), "Sets its own widths");
+  test.skip(isPhone(page), "Sets its own width");
   const t = tag();
   const officer = await makeOfficer(
     `Featherstonehaughvanderbiltworthington ${t}`,
@@ -524,13 +524,10 @@ test("Confirm Manage shared files in its list view never scrolls the whole page 
     kind: "doc",
   });
   await signIn(context, officer.email);
-  for (const width of [768, 1024]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/files/manage");
-    await expect(page.getByText(`rush week schedule ${t}`)).toBeVisible();
-    expect
-      .soft(await sidewaysScroll(page), `the page at ${width}px`)
-      .toBeLessThanOrEqual(0);
-    await shot(page, testInfo, `manage-shared-files-${width}`);
-  }
+  // The list is a table only from this width; narrower ones draw rows.
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto("/files/manage");
+  await expect(page.getByRole("table")).toContainText(t);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "manage-shared-files-table");
 });
