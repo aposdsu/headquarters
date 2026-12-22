@@ -12,8 +12,9 @@ import { setBackups, signInMember, test } from "./system-page-helpers";
 import { shot } from "./shell-helpers";
 
 // The System page while HQ's Google accounts are disconnected or connected as
-// the wrong account. Either a warning on every admin's pages, so this runs apart from all other
-// specs. The rest of the page is in system-page.spec.ts.
+// the wrong account. Either one puts a warning on every admin's pages, so this
+// runs apart from all other specs. The rest of the page is in
+// system-page.spec.ts.
 
 const box = (page: Page, title: string) =>
   page.locator("section").filter({
