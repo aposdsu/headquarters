@@ -1,7 +1,9 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { NeverArrived } from "@/components/never-arrived";
 import { SignedOut } from "@/components/signed-out/signed-out";
+import { PATH_HEADER } from "@/server/path-header";
 import { getRequestActor, leaveShell } from "@/server/request";
 import { loadShell } from "../_shell/load";
 import { AppShell } from "../_shell/shell";
