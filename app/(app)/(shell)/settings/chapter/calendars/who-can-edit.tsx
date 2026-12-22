@@ -86,7 +86,11 @@ export function WhoCanEdit({
     setSaving(true);
     const saved = await save([
       ...editors,
-      ...picked.map((p) => ({ kind: p.kind as EditorKind, id: p.id })),
+      // The picker leaves a member's kind out.
+      ...picked.map((p) => ({
+        kind: (p.kind ?? "member") as EditorKind,
+        id: p.id,
+      })),
     ]);
     setSaving(false);
     if (!saved) return;

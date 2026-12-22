@@ -1,6 +1,9 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { NeverArrived } from "@/components/never-arrived";
 import { SignedOut } from "@/components/signed-out/signed-out";
+import { PATH_HEADER } from "@/server/path-header";
 import { getRequestActor, leaveShell } from "@/server/request";
 import { loadShell } from "../_shell/load";
 import { AppShell } from "../_shell/shell";
@@ -24,8 +27,10 @@ export default async function ShellLayout({
   // New members fill in their details before they reach the app.
   if (shell.onboarding) redirect("/welcome");
   const actor = await getRequestActor();
+  const path = (await headers()).get(PATH_HEADER);
   return (
     <AppShell shell={shell}>
+      <NeverArrived atHome={path?.split("?")[0] === "/"} />
       {children}
       {actor && <SignedOut owner={actor.memberId} />}
     </AppShell>

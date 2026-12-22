@@ -1,11 +1,11 @@
 import { PGlite, type PGliteInterface } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Database } from "@/server/db/index.ts";
 import * as schema from "@/server/db/schema.ts";
+import { applyMigrations } from "../../scripts/migrations.ts";
 
 const migrationsFolder = path.join(import.meta.dirname, "../../drizzle");
 
@@ -25,7 +25,7 @@ async function makeTemplate(): Promise<PGlite> {
     compile("initdb.wasm"),
   ]);
   const client = await PGlite.create({ pgliteWasmModule, initdbWasmModule });
-  await migrate(drizzle({ client, schema }), { migrationsFolder });
+  await applyMigrations(drizzle({ client, schema }), migrationsFolder);
   return client;
 }
 

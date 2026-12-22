@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { getActor } from "@/server/actions/actor.ts";
 import { saveTwoStepSettingsAsSystemAdmin } from "@/server/actions/two-step.ts";
-import { accounts, admins, auditLog } from "@/server/db/schema.ts";
+import { accounts, admins, auditLog, sessions } from "@/server/db/schema.ts";
 import { seed, seedAccounts, seedMembers } from "@/server/db/seed.ts";
 import {
   getTwoStepSettings,
@@ -73,7 +73,15 @@ it("gives admins the admins' rule and logs the change", async () => {
 
 it("holds a member back until they set it up, only while it's required", async () => {
   await t.db.delete(admins).where(eq(admins.memberId, member.id));
-  const signedIn = async () => ({ id: member.account });
+  await t.db.insert(sessions).values({
+    id: "session",
+    userId: member.account,
+    token: "token",
+    expiresAt: new Date(Date.now() + 60_000),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  const signedIn = async () => ({ id: member.account, sessionId: "session" });
   await save({
     everyone: "optional",
     admins: "optional",

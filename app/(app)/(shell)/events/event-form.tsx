@@ -1205,7 +1205,9 @@ function FormBody({
                 today={today}
                 className={cn(
                   "md:w-[136px]",
-                  errors.ends === END_DATE_BEFORE && "border-danger-fg",
+                  errors.ends &&
+                    errors.ends !== END_BEFORE_START &&
+                    "border-danger-fg",
                 )}
               />
             </TimeRow>

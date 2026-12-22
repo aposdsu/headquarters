@@ -28,7 +28,14 @@ describe("buildMenu", () => {
       [null, ["Home", "Events", "Requirements", "What I owe"]],
       [
         "Chapter",
-        ["Members", "Leaderboards", "Shared files", "Announcements", "Store"],
+        [
+          "Members",
+          "Leaderboards",
+          "Shared files",
+          "Announcements",
+          "Blog",
+          "Store",
+        ],
       ],
     ]);
   });

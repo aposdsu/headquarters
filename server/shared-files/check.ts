@@ -85,6 +85,33 @@ export async function positionAccountsOf(
 }
 
 /**
+ * Why a permission from Google's file picker can't be used, or null when it
+ * signs in a position account the member holds. Throws `Forbidden` when they
+ * hold none.
+ */
+export async function refusePicker(
+  db: Database,
+  memberId: string,
+  token: string,
+): Promise<
+  | { status: "unreachable" }
+  | { status: "wrong-account"; accounts: string[] }
+  | null
+> {
+  const { positionIds } = await loadAccess(db, memberId);
+  const accounts = await positionAccountsOf(db, positionIds);
+  if (accounts.length === 0) throw new Forbidden();
+  const address = await readSignedInAddress(token);
+  if (!address) return { status: "unreachable" };
+  return accounts.some((a) => a.account.toLowerCase() === address)
+    ? null
+    : {
+        status: "wrong-account",
+        accounts: [...new Set(accounts.map((a) => a.account))],
+      };
+}
+
+/**
  * Checks a link for a member who may add files. `accessToken` is Google's
  * short-lived permission from the file picker, sent only for a file the member
  * chose with it; it's used for these reads and never kept. Throws `Forbidden`
@@ -101,17 +128,8 @@ export async function checkLink(
 
   const token = input.accessToken;
   if (token) {
-    const { positionIds } = await loadAccess(db, memberId);
-    const accounts = await positionAccountsOf(db, positionIds);
-    if (accounts.length === 0) throw new Forbidden();
-    const address = await readSignedInAddress(token);
-    if (!address) return { status: "unreachable" };
-    if (!accounts.some((a) => a.account.toLowerCase() === address)) {
-      return {
-        status: "wrong-account",
-        accounts: [...new Set(accounts.map((a) => a.account))],
-      };
-    }
+    const refused = await refusePicker(db, memberId, token);
+    if (refused) return refused;
   }
 
   const driveId = driveFileId(url);

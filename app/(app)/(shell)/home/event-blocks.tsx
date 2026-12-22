@@ -15,6 +15,7 @@ import {
   type HomeEventList,
 } from "@/server/home-events";
 import { getRequestAccess } from "@/server/request";
+import { reportBlockError } from "@/server/home-block-errors";
 import { Box, MutedRow } from "../groups/parts";
 import { TryAgain } from "../requirements/try-again";
 
@@ -81,7 +82,8 @@ async function EventsBox({
   let loaded: Awaited<ReturnType<typeof loadEvents>>;
   try {
     loaded = await loadEvents();
-  } catch {
+  } catch (error) {
+    reportBlockError(error);
     // Only this box failed: the rest of Home still works.
     return (
       <Box title={title}>
@@ -153,7 +155,7 @@ export function EventRow({
         prefetch={false}
         className="flex items-start gap-2 px-4 py-3 hover:bg-control-hover"
       >
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 wrap-anywhere">
           <span className={cn("block", TYPE.itemTitle)}>{event.title}</span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
             {[when, event.place].filter(Boolean).join(" · ")}

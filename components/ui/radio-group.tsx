@@ -1,7 +1,7 @@
 "use client";
 
 import { RadioGroup as RadioPrimitive } from "radix-ui";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { TYPE } from "./type";
 
@@ -22,7 +22,7 @@ export function RadioGroup<T extends string>({
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: string; hint?: string }[];
+  options: { value: T; label: ReactNode; hint?: string }[];
 }) {
   const id = useId();
   return (

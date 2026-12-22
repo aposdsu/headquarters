@@ -147,7 +147,8 @@ export function Ledger({
     <div>
       <div className="flex flex-wrap items-end gap-2 max-md:hidden">
         {dates(false)}
-        <label className="flex flex-col gap-1">
+        {/* On tablets it gives up width, so Download CSV stays on the row. */}
+        <label className="flex max-w-[200px] min-w-[140px] flex-1 flex-col gap-1 lg:w-[200px] lg:flex-none">
           <span className="font-semibold" id="ledger-category">
             Category
           </span>
@@ -156,7 +157,7 @@ export function Ledger({
             value={v.category || ALL}
             onChange={(c) => go({ category: c === ALL ? null : c })}
             options={categoryOptions}
-            className="w-[200px]"
+            className="w-full"
           />
         </label>
         {canDownload && (

@@ -3,6 +3,7 @@ import { seedGroups } from "../../server/db/seed.ts";
 import { positions } from "../../server/db/schema.ts";
 import { sessionCookies, signIn } from "../support/auth";
 import { test, expect, checkAccessibility } from "../support/test";
+import { sidewaysScroll } from "./layout-helpers";
 import {
   INVITATIONS,
   markBounced,
@@ -891,4 +892,31 @@ test("Confirm an officer who can also invite reaches Invitations from the Member
   await signInAndOpen(page, officer);
   await click(page.getByRole("tab", { name: /^Invitations/ }));
   await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+});
+
+test("Confirm Membership's table scrolls inside its box, never the whole page, on a tablet and a narrow desktop", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  const officer = await officerWith(...ALL);
+  await signIn(page.context(), officer.email);
+  for (const width of [768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openTable(page);
+    expect
+      .soft(await sidewaysScroll(page), `the page at ${width}px`)
+      .toBeLessThanOrEqual(0);
+    const inBox = await main(page)
+      .getByRole("table")
+      .evaluate((table) => {
+        for (let at = table.parentElement; at; at = at.parentElement) {
+          if (at.tagName === "MAIN") break;
+          const scrolls = /auto|scroll/.test(getComputedStyle(at).overflowX);
+          if (scrolls && at.scrollWidth > at.clientWidth) return true;
+        }
+        return false;
+      });
+    expect.soft(inBox, `the table scrolls in its box at ${width}px`).toBe(true);
+    await shot(page, testInfo, `membership-table-${width}`);
+  }
 });

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { getDb } from "@/server/db";
-import { forcedSwitches, switchState } from "@/server/features/check";
+import { isOnForAnyone } from "@/server/features/check";
 import { pickerSetup } from "@/server/google/picker";
 import { uploadSetup } from "@/server/shared-files/uploads";
 import { getUploadSettings } from "@/server/storage/files";
@@ -16,8 +16,7 @@ export default async function UploadsSettingsPage() {
   await connection();
   const db = getDb();
   // Shown from the first testers on, so it's set up before everyone has it.
-  const sharedFilesOn =
-    forcedSwitches() ?? (await switchState(db, "shared-files")) !== "off";
+  const sharedFilesOn = await isOnForAnyone(db, "shared-files");
   return (
     <UploadsForm
       saved={await getUploadSettings(db)}

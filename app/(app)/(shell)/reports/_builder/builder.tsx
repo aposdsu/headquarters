@@ -302,9 +302,14 @@ export function Builder({
       ]}
     />
   );
+  // The first column of the kind a chart needs, or none when this kind of
+  // report has none to add.
+  const numberColumn = data.columns.find((c) => c.type === "number");
   const dateColumn = data.columns.find((c) => c.type === "date");
   const noChart = !hasNumber
-    ? "Add a number column, like Hours, to see a chart."
+    ? numberColumn
+      ? `Add the ${numberColumn.label} column to see a chart.`
+      : `${SUBJECT_LABELS[subject]} reports have no numbers, so there's no chart.`
     : plottable.dates.length === 0
       ? dateColumn
         ? `Add the ${dateColumn.label} column to see a line chart.`
@@ -507,7 +512,7 @@ export function Builder({
         </div>
       )}
       {!wide && (
-        <div className="sticky top-14 z-10 mt-3 bg-canvas py-1">
+        <div className="sticky top-14 z-10 mt-3 bg-canvas py-1 [@media(max-height:499px)]:top-0">
           {viewSwitch}
         </div>
       )}
@@ -537,9 +542,11 @@ export function Builder({
         <section
           aria-labelledby="report-box"
           aria-busy={loading}
-          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24"
+          // On phones a control reached from below stops clear of the two rows
+          // that stick under the app bar, or at the top of a short window.
+          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24 max-md:[&_:is(a,button)]:scroll-mt-24"
         >
-          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[102px] max-md:z-10">
+          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[102px] max-md:z-10 max-md:[@media(max-height:499px)]:top-[46px]">
             <h2
               id="report-box"
               className={cn(TYPE.sectionTitle, "tabular-nums")}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { reportBlockError } from "@/server/home-block-errors";
 import { Box } from "../groups/parts";
 import { TryAgain } from "../requirements/try-again";
 import { ownTaskRows } from "./own-rows";
@@ -14,7 +15,8 @@ export async function MyTasksBox() {
   let tasks: Awaited<ReturnType<typeof ownTaskRows>>;
   try {
     tasks = await ownTaskRows();
-  } catch {
+  } catch (error) {
+    reportBlockError(error);
     // Only this box failed: the rest of Home still works.
     return (
       <Box title="My tasks">

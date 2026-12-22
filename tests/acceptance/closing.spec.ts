@@ -1,8 +1,17 @@
 import { eq } from "drizzle-orm";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { credits, events } from "../../server/db/schema.ts";
+import {
+  credits,
+  eventAttendance,
+  eventCheckIns,
+  events,
+  members,
+  requirements,
+  storedFiles,
+} from "../../server/db/schema.ts";
 import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
+import { submitAttendance } from "../../server/actions/events.ts";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
@@ -13,6 +22,7 @@ import {
   tag,
 } from "./closing-helpers";
 import { makeMember, THIS_TERM } from "./roster-helpers";
+import { seedFile } from "./stored-files-helpers";
 
 // Closing and reopening an event, screens: the event page's "Close event", the Close
 // event page (/events/{id}/close) and "Reopen event...". The rules (once-only credit,
@@ -192,4 +202,275 @@ test("Confirm a member who can't close the event is not offered Close event and 
     0,
   );
   await expect(MAIN(page).getByText(ev.approve.name)).toHaveCount(0);
+});
+
+/** The box that holds the list of people. */
+const attendanceBox = (page: import("@playwright/test").Page) =>
+  MAIN(page)
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Attendance" }) });
+
+/**
+ * Waits for the list itself before anything is measured. The loading screen has
+ * an Attendance box and a table of its own, and can still be up once the page
+ * has loaded; measured as it's swapped for the list, its box is 0 wide. Only
+ * the list has a decision to make, so that comes first: before the loading
+ * screen appears there's no busy box either.
+ */
+async function listLoaded(page: import("@playwright/test").Page) {
+  await expect(MAIN(page).getByRole("radiogroup").first()).toBeVisible();
+  await expect(
+    page.locator('[aria-busy="true"]').filter({ visible: true }),
+  ).toHaveCount(0);
+}
+
+// Measured rather than asked whether it's visible: a button the box cuts off
+// still counts as visible. Nothing is scrolled first, since scrolling would
+// bring a cut-off button back.
+async function expectWhole(
+  page: import("@playwright/test").Page,
+  target: import("@playwright/test").Locator,
+) {
+  const inner = (await target.boundingBox())!;
+  const outer = (await attendanceBox(page).boundingBox())!;
+  const window = page.viewportSize()!;
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(window.width);
+  expect(inner.y).toBeGreaterThanOrEqual(0);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(window.height);
+}
+
+/** How far the page scrolls sideways, in pixels. */
+const sideways = (page: import("@playwright/test").Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+test("Confirm on a small desktop window with the sidebar open, people are listed in rows with every button on screen", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "A desktop width.");
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const page = await sessionFor(browser, organiser.email);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
+  await expect(
+    page.getByRole("button", { name: "Collapse sidebar" }),
+  ).toBeVisible();
+
+  const rows = [ev.approve, ev.reject, ev.excuse].map((p) =>
+    MAIN(page).getByRole("listitem").filter({ hasText: p.name }),
+  );
+  for (const row of rows) await expect(row).toBeVisible();
+  await expect(MAIN(page).getByRole("table")).toHaveCount(0);
+  await shot(page, testInfo, "closing-list-1024-sidebar-open");
+
+  expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+  for (const row of rows) {
+    await expectWhole(page, row.getByRole("button", { name: "More actions" }));
+    const control = row.getByRole("radiogroup");
+    await expectWhole(page, control);
+    const size = (await control.boundingBox())!;
+    expect(Math.round(size.width)).toBe(300);
+    expect(Math.round(size.height)).toBe(32);
+  }
+  for (const row of rows) {
+    await click(row.getByRole("button", { name: "More actions" }));
+    // The menu opened just before can still be in the page, closed and unseen,
+    // so take the item from the open one.
+    await click(
+      page
+        .locator('[role="menu"][data-state="open"]')
+        .getByRole("menuitem", { name: "Change credit…" }),
+    );
+    const sheet = page.getByRole("dialog", { name: "Change credit" });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+  }
+});
+
+test("Confirm on a small desktop window with the sidebar collapsed, people are listed in the table with every button on screen", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "A desktop width.");
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const page = await sessionFor(browser, organiser.email);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
+  await click(page.getByRole("button", { name: "Collapse sidebar" }));
+  // Loaded afresh, so nothing is measured while the sidebar is still moving.
+  await page.reload();
+  await listLoaded(page);
+  await expect(
+    page.getByRole("button", { name: "Expand sidebar" }),
+  ).toBeVisible();
+
+  await expect(MAIN(page).getByRole("table")).toBeVisible();
+  await expect(MAIN(page).getByRole("listitem")).toHaveCount(0);
+  await shot(page, testInfo, "closing-list-1024-sidebar-collapsed");
+
+  expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+  for (const p of [ev.approve, ev.reject, ev.excuse]) {
+    const row = MAIN(page).getByRole("row").filter({ hasText: p.name });
+    await expectWhole(page, row.getByRole("button", { name: "More actions" }));
+  }
+});
+
+/** The list's width from which desktop shows the table instead of rows. */
+const TABLE_FROM = 880;
+
+/**
+ * Gives an ended event what widens the table most: someone who checked in with a
+ * photo and has a long name, a surname of one very long word, long requirement
+ * names, and someone whose sent attendance is one long link. Returns their names,
+ * the link, and how to take away the photo (every stored file is listed on one
+ * page) and what was sent.
+ */
+async function widenList(ev: Awaited<ReturnType<typeof endedEvent>>) {
+  const db = getDb();
+  const rename = async (id: string, firstName: string, lastName: string) => {
+    await db
+      .update(members)
+      .set({ firstName, lastName })
+      .where(eq(members.id, id));
+    return `${firstName} ${lastName}`;
+  };
+  const names = [
+    await rename(ev.approve.id, "Maria", `Montgomery-Featherstonehaugh${ev.t}`),
+    await rename(
+      ev.reject.id,
+      "Reject",
+      `Wolfeschlegelsteinhausenbergerdorff${ev.t}`,
+    ),
+    ev.excuse.name,
+  ];
+  for (const [requirement, name] of [
+    [ev.service, "Community service and environmental stewardship"],
+    [ev.fellowship, "Brotherhood fellowship and leadership development"],
+  ] as const) {
+    await db
+      .update(requirements)
+      .set({ name: `${name} ${ev.t}` })
+      .where(eq(requirements.id, requirement.id));
+  }
+  // The row is enough: the thumbnail keeps its size with no picture behind it.
+  const photo = await seedFile(ev.t, "check-in-photo", {
+    object: false,
+    belongsToId: ev.id,
+  });
+  await db
+    .update(eventCheckIns)
+    .set({ method: "photo", photoFileId: photo.id })
+    .where(eq(eventCheckIns.eventId, ev.id));
+  const link = `https://example.com/${"a".repeat(280)}`;
+  const sent = await submitAttendance(
+    db,
+    { memberId: ev.excuse.id },
+    { id: ev.id, summary: link },
+  );
+  expect(sent.ok, JSON.stringify(sent)).toBe(true);
+  const restore = async () => {
+    await db.delete(eventAttendance).where(eq(eventAttendance.eventId, ev.id));
+    await db
+      .update(eventCheckIns)
+      .set({ method: "hand", photoFileId: null })
+      .where(eq(eventCheckIns.eventId, ev.id));
+    await db.delete(storedFiles).where(eq(storedFiles.id, photo.id));
+  };
+  return { names, link, restore };
+}
+
+test("Confirm at the narrowest window that shows the table, a long name, a check-in photo and a long link leave every button and decision on screen", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "A desktop width.");
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const { names, link, restore } = await widenList(ev);
+  try {
+    const page = await sessionFor(browser, organiser.email);
+    // Tall enough that the long link never puts a row below the window.
+    const height = 1600;
+    await page.setViewportSize({ width: 1280, height });
+    await page.goto(`/events/${ev.id}/close`);
+    await listLoaded(page);
+    await expect(
+      page.getByRole("button", { name: "Collapse sidebar" }),
+    ).toBeVisible();
+    // The width inside the box's border, which is what the page goes by.
+    const listWidth = () =>
+      attendanceBox(page).evaluate((el) => el.clientWidth);
+    // What the sidebar and the margins take from the window.
+    const beside = 1280 - (await listWidth());
+    const narrowest = TABLE_FROM + beside;
+
+    await page.setViewportSize({ width: narrowest, height });
+    await expect.poll(listWidth).toBe(TABLE_FROM);
+    await expect(MAIN(page).getByRole("table")).toBeVisible();
+    await expect(MAIN(page).getByRole("listitem")).toHaveCount(0);
+    await expect(
+      MAIN(page).getByRole("button", { name: /View .* photo/ }),
+    ).toBeVisible();
+    await shot(page, testInfo, "closing-list-narrowest-table");
+    expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+    for (const name of names) {
+      const row = MAIN(page).getByRole("row").filter({ hasText: name });
+      await expectWhole(
+        page,
+        row.getByRole("button", { name: "More actions" }),
+      );
+      await expectWhole(page, row.getByRole("radiogroup"));
+    }
+    await expect(MAIN(page).getByRole("row").getByText(link)).toBeVisible();
+    // A word on two lines is drawn as two boxes.
+    const split = await MAIN(page)
+      .getByRole("row")
+      .getByText("Sent a photo")
+      .evaluate((el) => {
+        const text = el.firstChild!;
+        return [...text.textContent!.matchAll(/\S+/g)]
+          .filter((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            return range.getClientRects().length > 1;
+          })
+          .map((word) => word[0]);
+      });
+    expect(split, "Sent a photo breaks only between words").toEqual([]);
+
+    await page.setViewportSize({ width: narrowest - 1, height });
+    await expect.poll(listWidth).toBe(TABLE_FROM - 1);
+    await expect(MAIN(page).getByRole("table")).toHaveCount(0);
+    await shot(page, testInfo, "closing-list-just-under-table");
+    expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+    for (const name of names) {
+      const row = MAIN(page).getByRole("listitem").filter({ hasText: name });
+      await expectWhole(
+        page,
+        row.getByRole("button", { name: "More actions" }),
+      );
+      await expectWhole(page, row.getByRole("radiogroup"));
+    }
+    // The link wraps in its own part of the row, short of the decision.
+    const linkRow = MAIN(page).getByRole("listitem").filter({ hasText: link });
+    const said = linkRow.getByText(link);
+    expect(
+      await said.evaluate((el) => el.scrollWidth - el.clientWidth),
+      "the link doesn't spill out of its line",
+    ).toBeLessThanOrEqual(0);
+    const saidBox = (await said.boundingBox())!;
+    const decisionBox = (await linkRow.getByRole("radiogroup").boundingBox())!;
+    expect(saidBox.x + saidBox.width).toBeLessThanOrEqual(decisionBox.x);
+  } finally {
+    await restore();
+  }
 });

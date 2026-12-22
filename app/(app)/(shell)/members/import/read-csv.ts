@@ -64,6 +64,18 @@ export function readCsv(text: string, most = MAX_PEOPLE): ReadResult {
   };
 }
 
+/**
+ * A CSV file's text. Excel's plain "CSV" choice on Windows writes the Windows
+ * character set, not UTF-8, and reading that as UTF-8 would spoil every accent.
+ */
+export function decodeCsv(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 /** Reads the chosen file, or says why it can't be used. */
 export async function readFile(
   file: File,
@@ -75,7 +87,7 @@ export async function readFile(
   if (file.size > MAX_BYTES) {
     return { error: "This file is over 5 MB. Choose a smaller one." };
   }
-  return readCsv(await file.text(), most);
+  return readCsv(decodeCsv(await file.arrayBuffer()), most);
 }
 
 /** HQ's field for a column; for an APOonline export, the export's heading. */

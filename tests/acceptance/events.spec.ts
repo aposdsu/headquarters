@@ -141,6 +141,10 @@ async function pickPerson(page: Page, picker: string, name: string) {
 }
 
 const openNew = async (page: Page) => {
+  // The form offers "Create event" only to someone who can edit a calendar,
+  // and "Submit for approval" otherwise. A fresh database gives the seeded
+  // officer none, so make a requirement, whose calendar they then edit.
+  await makeRequirementNamed(`Editable ${tag()}`);
   await page.goto("/events");
   // With no view in the address the page replaces it with the member's
   // remembered one, and a click before that lands is undone by it, so the
@@ -1243,7 +1247,7 @@ const close = (eventId: string) => {
     .where(eq(events.id, eventId));
 };
 
-test("Confirm a member on an ended event's list submits a short summary, sees it waiting for approval, and can edit it", async ({
+test("Confirm a member on an ended event's list submits a short summary, sees it waiting for approval, and can edit it, in a box that grows to show every line", async ({
   browser,
 }, testInfo) => {
   const ev = await makeEndedEvent();
@@ -1266,6 +1270,16 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
       "placeholder",
       "For example, came at 10 and sorted cans until noon.",
     );
+    // The box grows with the text, so six lines show without scrolling in it.
+    await what.fill("One\nTwo\nThree\nFour\nFive\nSix");
+    const heights = await what.evaluate(({ scrollHeight, clientHeight }) => ({
+      scrollHeight,
+      clientHeight,
+    }));
+    expect(
+      heights.scrollHeight,
+      `6 lines take ${heights.scrollHeight}px and the box shows ${heights.clientHeight}px`,
+    ).toBeLessThanOrEqual(heights.clientHeight);
     await what.fill("Came at 2 and sorted cans");
     await expect(sheet.getByRole("button", { name: "Cancel" })).toBeVisible();
     await click(sheet.getByRole("button", { name: "Submit attendance" }));
@@ -2928,4 +2942,105 @@ test.describe("Cancelling and deleting an event", () => {
       await chairContext.close();
     }
   });
+});
+
+test("Confirm in a time field's list, Down and then Enter takes the highlighted time", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const start = page.getByLabel("Start time");
+  await start.fill("2am");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:00 AM");
+  // Leave and come back, so the list opens on the time the field holds.
+  await start.blur();
+  await start.focus();
+  await expect(
+    page.getByRole("option", { name: "2:00 AM", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+
+  await start.press("ArrowDown");
+  await expect(
+    page.getByRole("option", { name: "2:15 AM", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:15 AM");
+  await shot(page, testInfo, "time-chosen-with-the-keyboard");
+});
+
+test("Confirm on a phone an open time list is wholly inside the window and the page doesn't scroll sideways", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Phone width");
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const { width, height } = page.viewportSize()!;
+  // A phone zooms out to fit a page that is too wide, so the page is held
+  // against the screen's width rather than the window's reported one.
+  const pageWidth = () =>
+    page.evaluate(() => document.documentElement.scrollWidth);
+  expect(await pageWidth(), "before the list opens").toBeLessThanOrEqual(width);
+
+  await click(page.getByLabel("Start time"));
+  const list = page
+    .getByRole("listbox")
+    .filter({ has: page.getByRole("option", { name: "2:45 PM" }) });
+  await expect(list).toBeVisible();
+  const box = (await list.boundingBox())!;
+  await shot(page, testInfo, "time-list-on-a-phone");
+  expect.soft(await pageWidth(), "the page's width").toBeLessThanOrEqual(width);
+  expect(box.x, "the list's left edge").toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, "the list's right edge").toBeLessThanOrEqual(width);
+  expect(box.y, "the list's top").toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height, "the list's bottom").toBeLessThanOrEqual(height);
+});
+
+test("Confirm after a typed time, Down and then Enter steps on from the time the field now holds", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const start = page.getByLabel("Start time");
+  await start.fill("5pm");
+  await start.press("Enter");
+  await expect(start).toHaveValue("5:00 PM");
+  await start.press("ArrowDown");
+  await start.press("Enter");
+  await expect(start).toHaveValue("5:15 PM");
+});
+
+test("Confirm from a time between quarter hours, Down and Up take the next and the earlier quarter hour, and Enter alone keeps it", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const start = page.getByLabel("Start time");
+  /** Puts 2:07 PM in the field and comes back to it, so its list opens afresh. */
+  const reopenAtSevenPast = async () => {
+    await start.fill("2:07 PM");
+    await start.press("Enter");
+    await expect(start).toHaveValue("2:07 PM");
+    await start.blur();
+    await start.focus();
+    await expect(start).toHaveAttribute("aria-expanded", "true");
+  };
+
+  await reopenAtSevenPast();
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:07 PM");
+
+  await reopenAtSevenPast();
+  await start.press("ArrowDown");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:15 PM");
+
+  await reopenAtSevenPast();
+  await start.press("ArrowUp");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2:00 PM");
 });

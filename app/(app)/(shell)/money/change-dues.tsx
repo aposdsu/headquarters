@@ -17,9 +17,10 @@ import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import { changeDues, putBackDues } from "./actions";
-import { Confirm } from "./dialogs";
+import { Confirm, duesTaskNote } from "./dialogs";
 
 // Changing one member's dues: a money officer lowers what they owe for a
 // term's dues, with a note only money officers see (the member asked outside
@@ -38,6 +39,8 @@ export type ChangeableDues = {
   usualCents: number;
   amountCents: number;
   paidCents: number;
+  /** Their dues task can still be ticked off or open again. */
+  hasDuesTask: boolean;
 };
 
 type Who = { id: string; name: string; firstName: string };
@@ -69,10 +72,24 @@ export function ChangeDuesDialog({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saving, setSaving] = useState(false);
   const chosen = dues.find((d) => d.termId === f.termId);
+  const typed = readMoney(f.amount, { allowZero: true });
+  // Any other amount is refused, so it says nothing about the task.
+  const taskNote =
+    chosen?.hasDuesTask &&
+    typeof typed === "number" &&
+    typed >= chosen.paidCents &&
+    typed <= chosen.usualCents
+      ? duesTaskNote(
+          member.firstName,
+          chosen.amountCents - chosen.paidCents,
+          typed - chosen.paidCents,
+        )
+      : undefined;
+
+  useOnOpen(open, () => setF(start()));
 
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
   }
 
@@ -191,6 +208,7 @@ export function ChangeDuesDialog({
             label="New amount"
             hint={`What ${member.firstName} owes for these dues from now on. Enter 0.00 for none.`}
             error={errors.amount}
+            below={taskNote}
           >
             {(props) => (
               <MoneyInput
@@ -257,6 +275,7 @@ export function DuesChangeMenu({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const back = money(dues.usualCents);
+  const reopens = dues.hasDuesTask && dues.paidCents >= dues.amountCents;
 
   async function putBack() {
     setBusy(true);
@@ -312,7 +331,8 @@ export function DuesChangeMenu({
         onConfirm={() => void putBack()}
       >
         {member.name} will owe {money(dues.usualCents - dues.amountCents)} more
-        for {dues.name}.
+        for {dues.name}
+        {reopens && ", and their dues task opens again"}.
       </Confirm>
     </>
   );

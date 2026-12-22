@@ -39,6 +39,12 @@ import type {
 } from "@/server/closing";
 import { Page } from "../../../../_shell/page-frame";
 import { approve, close, decide } from "./actions";
+import {
+  ATTENDANCE_BOX,
+  AttendanceHead,
+  ROWS_ONLY,
+  TABLE_ONLY,
+} from "./attendance-head";
 import { ReopenEvent } from "./reopen-event";
 
 // The Close event page: one list of everyone signed up or checked in, each
@@ -305,6 +311,12 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
         </>
       }
     >
+      <noscript>
+        <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+          Closing an event needs JavaScript. Turn it on in your browser to
+          decide who attended.
+        </p>
+      </noscript>
       <div className="flex flex-col gap-6">
         {data.state === "waiting" && data.canApprove && data.closedBy && (
           <Flash variant="info">
@@ -634,7 +646,7 @@ function Attendance({
   );
 
   return (
-    <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+    <section className={ATTENDANCE_BOX}>
       <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
         <h2 className={TYPE.sectionTitle}>Attendance</h2>
         <Counter>{rows.length}</Counter>
@@ -655,16 +667,16 @@ function Attendance({
         </p>
       ) : (
         <>
-          <ul className="lg:hidden">
+          <ul className={ROWS_ONLY}>
             {editable && anyCheckedIn && (
-              <li className="px-4 py-3 md:hidden">
+              <li className="border-b border-border-muted px-4 py-3 md:hidden">
                 {approveAll("w-full", "control")}
               </li>
             )}
             {rows.map((row) => (
               <li
                 key={row.memberId}
-                className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:min-h-16 md:flex-row md:items-center md:gap-3"
+                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:flex-row md:items-center md:gap-3"
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <MemberAvatar
@@ -672,7 +684,7 @@ function Attendance({
                     size={32}
                     photoUrl={row.photoUrl}
                   />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 wrap-anywhere">
                     <span className="block font-semibold">{row.name}</span>
                     <span className={cn("block text-fg-muted", TYPE.small)}>
                       {row.happened}
@@ -689,18 +701,8 @@ function Attendance({
               </li>
             ))}
           </ul>
-          <table className="hidden w-full lg:table">
-            <thead className="bg-canvas-subtle text-left text-fg-muted">
-              <tr className={TYPE.small}>
-                <th className="px-4 py-2 font-semibold">Member</th>
-                <th className="px-4 py-2 font-semibold">What happened</th>
-                <th className="px-4 py-2 font-semibold">Credit</th>
-                <th className="px-4 py-2 font-semibold">Decision</th>
-                <th className="w-12 px-2 py-2">
-                  <span className="sr-only">More actions</span>
-                </th>
-              </tr>
-            </thead>
+          <table className={TABLE_ONLY}>
+            <AttendanceHead />
             <tbody>
               {rows.map((row) => (
                 <tr
@@ -714,7 +716,7 @@ function Attendance({
                         size={32}
                         photoUrl={row.photoUrl}
                       />
-                      <div className="min-w-0">
+                      <div className="min-w-28 wrap-anywhere">
                         <span className="block font-semibold">{row.name}</span>
                         {lines(row)}
                       </div>
@@ -722,15 +724,19 @@ function Attendance({
                   </td>
                   <td className="px-4 py-2 text-fg-muted">
                     <span className="flex items-center gap-2">
-                      {row.happened}
+                      <span className="min-w-24 wrap-anywhere">
+                        {row.happened}
+                      </span>
                       <CheckInPhoto row={row} />
                     </span>
                   </td>
                   <td className="px-4 py-2 tabular-nums">
-                    {creditWords(
-                      amountsFor(row, attending),
-                      data.requirements,
-                    ) || "–"}
+                    <div className="min-w-24 wrap-anywhere">
+                      {creditWords(
+                        amountsFor(row, attending),
+                        data.requirements,
+                      ) || "–"}
+                    </div>
                   </td>
                   <td className="px-4 py-2">
                     <div className="w-[300px]">{decision(row)}</div>

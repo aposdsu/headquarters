@@ -60,7 +60,7 @@ export type FileRowView = {
   uploadedDay: string | null;
   uploadedBy: string | null;
   status: StoredFileStatus;
-  locked: null | "profile-photo" | "logo" | "backup";
+  locked: null | "profile-photo" | "logo" | "blog-public" | "backup";
   /** "Mar 15". */
   deletedOn: string | null;
   deletedBy: string | null;
@@ -97,6 +97,8 @@ const STATUS: Record<
 const LOCKED = {
   "profile-photo": "Remove it from the profile.",
   logo: "Change it in Chapter settings.",
+  // Placeholder copy, not yet worded by the designer.
+  "blog-public": "HQ removes it when its post is no longer public.",
   backup: "Backups delete themselves after 30 days.",
 };
 
@@ -106,6 +108,8 @@ const ICONS: Record<string, LucideIcon> = {
   "description-image": ImageIcon,
   "check-in-photo": ImageIcon,
   "store-photo": ImageIcon,
+  "blog-image": ImageIcon,
+  "blog-public": ImageIcon,
   logo: ImageIcon,
   "event-file": FileText,
   "task-upload": FileText,
@@ -464,7 +468,7 @@ export function FilesTable({
                   />
                 ))}
               </ul>
-              <div className="hidden overflow-x-auto lg:block">
+              <div className="relative hidden overflow-x-auto lg:block">
                 <table className="w-full text-sm leading-5">
                   <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
                     <tr className="h-9 text-left">
