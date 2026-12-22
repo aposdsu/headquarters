@@ -256,6 +256,7 @@ export function CalendarForm({
     try {
       const said = await within15s(
         askAudienceChange({ calendarId: id, audience: audience() }),
+        { read: true },
       );
       if (!said.ok) throw new Error(said.error);
       setSaving(false);
@@ -273,7 +274,7 @@ export function CalendarForm({
 
   async function openDelete() {
     try {
-      const said = await within15s(askDelete({ id }));
+      const said = await within15s(askDelete({ id }), { read: true });
       if (!said.ok) throw new Error(said.error);
       setMoveTo(said.data.everyEventHasRequirement ? "main" : "");
       setErrors((e) => ({ ...e, moveTo: undefined }));
