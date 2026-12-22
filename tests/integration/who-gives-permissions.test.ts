@@ -1,0 +1,506 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { editAccountType } from "@/server/actions/account-types.ts";
+import {
+  addAdminAsSystemAdmin,
+  removeAdminAsSystemAdmin,
+} from "@/server/actions/admins.ts";
+import type { ActionResult, Actor } from "@/server/actions/define.ts";
+import {
+  addHolders,
+  deleteGroup,
+  deletePosition,
+  removeHolder,
+  setPositionHolders,
+} from "@/server/actions/groups.ts";
+import { importPeople } from "@/server/actions/import-people.ts";
+import { inviteMember } from "@/server/actions/invitations.ts";
+import {
+  previewMemberUpdate,
+  updateMembers,
+} from "@/server/actions/member-update.ts";
+import {
+  addMember,
+  deleteAccount,
+  removeMember,
+  restoreMember,
+} from "@/server/actions/members.ts";
+import {
+  saveMemberRows,
+  setMemberPositions,
+  setMemberStatus,
+} from "@/server/actions/officer-table.ts";
+import { changeTermDates } from "@/server/actions/terms.ts";
+import {
+  completeTransition,
+  tickOffTransition,
+} from "@/server/actions/transitions.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import {
+  accountTypes,
+  admins,
+  auditLog,
+  grants,
+  groups,
+  memberAccountTypes,
+  members,
+  positionHolders,
+  positionOverrides,
+  positions,
+  positionTransitions,
+  rolePermissions,
+  roles,
+  terms,
+} from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { can, loadAccess } from "@/server/permissions/check.ts";
+import { createTestDb } from "../support/db.ts";
+
+// Only someone who can change permissions changes who else can: by a position,
+// a status, a grant or the admin role, or by removing them.
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let saved: string | undefined;
+let w: Awaited<ReturnType<typeof world>>;
+beforeEach(async () => {
+  saved = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+  clearSwitchCache();
+  pinClock(new Date("2027-02-10T20:00:00Z"));
+  t = await createTestDb();
+  w = await world();
+});
+afterEach(async () => {
+  unpinClock();
+  if (saved === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = saved;
+  await t.close();
+});
+
+async function member(firstName: string) {
+  const [row] = await t.db
+    .insert(members)
+    .values({ firstName, lastName: "Lee" })
+    .returning();
+  return row!.id;
+}
+
+async function role(name: string, permissions: string[]) {
+  const [row] = await t.db.insert(roles).values({ name }).returning();
+  await t.db
+    .insert(rolePermissions)
+    .values(permissions.map((permission) => ({ roleId: row!.id, permission })));
+  return row!.id;
+}
+
+/**
+ * This term and the next. This term a position and a status change
+ * permissions; another position and status don't. An admin, and an officer with
+ * every permission these actions need but that one.
+ */
+async function world() {
+  const db = t.db;
+  const term = async (name: string, startsOn: string, endsOn: string) =>
+    (
+      await db
+        .insert(terms)
+        .values({ name, startsOn, endsOn, isCurrent: name === "Spring 2027" })
+        .returning()
+    )[0]!.id;
+  const spring = await term("Spring 2027", "2027-01-19", "2027-05-14");
+  const fall = await term("Fall 2027", "2027-08-23", "2027-12-14");
+  const group = async (name: string) =>
+    (await db.insert(groups).values({ name }).returning())[0]!.id;
+  const position = async (groupId: string, name: string) =>
+    (await db.insert(positions).values({ groupId, name }).returning())[0]!.id;
+  const board = await group("Board");
+  const head = await position(board, "Head");
+  const chair = await position(await group("Chairs"), "Service");
+  const type = async (name: string, buildsOnId?: string) =>
+    (
+      await db
+        .insert(accountTypes)
+        .values({ name, pluralName: `${name}s`, buildsOnId, sortOrder: 50 })
+        .returning()
+    )[0]!.id;
+  const steward = await type("Steward");
+  const seniorSteward = await type("Senior steward", steward);
+  const regular = await type("Regular");
+  const plain = await type("Plain");
+
+  const giving = await role("Gives permissions", ["change-permissions"]);
+  await db.insert(grants).values([
+    { roleId: giving, termId: spring, positionId: head },
+    { roleId: giving, termId: spring, accountTypeId: steward },
+  ]);
+
+  const officer = await member("Olive");
+  await db.insert(grants).values({
+    roleId: await role("Runs the roster", [
+      "change-a-members-status",
+      "change-chapter-settings",
+      "change-term-dates",
+      "delete-an-account",
+      "edit-member-details",
+      "invite-and-import-members",
+      "manage-groups-and-positions",
+      "manage-the-roster",
+      "remove-members",
+    ]),
+    termId: spring,
+    memberId: officer,
+  });
+  const admin = await member("Ada");
+  await db.insert(admins).values({ memberId: admin });
+  const status = async (memberId: string, accountTypeId: string) => {
+    await db
+      .insert(memberAccountTypes)
+      .values({ memberId, termId: spring, accountTypeId });
+    return memberId;
+  };
+  const pat = await status(await member("Pat"), regular);
+  const holder = await status(await member("Hana"), regular);
+  await db
+    .insert(positionHolders)
+    .values({ positionId: head, memberId: holder, termId: spring });
+  const sam = await status(await member("Sam"), seniorSteward);
+  return {
+    spring,
+    fall,
+    board,
+    head,
+    chair,
+    giving,
+    steward,
+    seniorSteward,
+    regular,
+    plain,
+    pat,
+    holder,
+    sam,
+    officer: { memberId: officer },
+    admin: { memberId: admin },
+  };
+}
+
+const ONLY_THEY_CAN =
+  "Only someone who can change permissions can do this, because it changes who else can.";
+const refused = {
+  ok: false,
+  error: "invalid-input",
+  fieldErrors: { "": [ONLY_THEY_CAN] },
+};
+
+/** Everything that decides who can change permissions, to see nothing moved. */
+async function decides() {
+  const all = await Promise.all([
+    t.db.select().from(positionHolders),
+    t.db.select().from(memberAccountTypes),
+    t.db.select().from(grants),
+    t.db.select().from(admins),
+    t.db.select().from(accountTypes),
+    t.db.select().from(positions),
+    t.db.select().from(groups),
+    t.db.select({ id: members.id, gone: members.removedAt }).from(members),
+  ]);
+  return all.map((rows) => rows.map((r) => JSON.stringify(r)).sort());
+}
+
+/** Each way of changing who can, by whoever's given. */
+const ways: [string, (a: Actor) => Promise<ActionResult<unknown>>][] = [
+  [
+    "adding someone to a position for next term",
+    (a) =>
+      addHolders(t.db, a, {
+        positionId: w.head,
+        termId: w.fall,
+        memberIds: [w.pat],
+      }),
+  ],
+  [
+    "taking someone off a position",
+    (a) =>
+      removeHolder(t.db, a, {
+        positionId: w.head,
+        termId: w.spring,
+        memberId: w.holder,
+      }),
+  ],
+  [
+    "assigning positions",
+    (a) =>
+      setPositionHolders(t.db, a, {
+        termId: w.spring,
+        positions: [{ positionId: w.head, memberIds: [w.pat] }],
+      }),
+  ],
+  [
+    "a member's positions",
+    (a) =>
+      setMemberPositions(t.db, a, { memberId: w.pat, positionIds: [w.head] }),
+  ],
+  [
+    "giving a status that builds on one that has it",
+    (a) =>
+      setMemberStatus(t.db, a, {
+        memberId: w.pat,
+        accountTypeId: w.seniorSteward,
+      }),
+  ],
+  [
+    "taking a status away",
+    (a) =>
+      setMemberStatus(t.db, a, { memberId: w.sam, accountTypeId: w.regular }),
+  ],
+  [
+    "adding a member with a status",
+    (a) =>
+      addMember(t.db, a, {
+        firstName: "New",
+        lastName: "Lee",
+        email: null,
+        accountTypeId: w.steward,
+      }),
+  ],
+  [
+    "inviting someone with a status",
+    (a) =>
+      inviteMember(t.db, a, {
+        firstName: "New",
+        lastName: "Lee",
+        email: "new@example.test",
+        accountTypeId: w.steward,
+      }),
+  ],
+  [
+    "importing people with a status",
+    (a) =>
+      importPeople(t.db, a, {
+        id: randomUUID(),
+        accountTypeId: w.steward,
+        rows: [{ name: "New Person", email: "" }],
+      }),
+  ],
+  [
+    "what a status builds on",
+    (a) =>
+      editAccountType(t.db, a, {
+        id: w.regular,
+        name: "Regular",
+        pluralName: "Regulars",
+        buildsOnId: w.steward,
+      }),
+  ],
+  [
+    "deleting a position",
+    (a) => deletePosition(t.db, a, { positionId: w.head }),
+  ],
+  ["deleting its group", (a) => deleteGroup(t.db, a, { groupId: w.board })],
+  [
+    "removing someone who can",
+    (a) => removeMember(t.db, a, { memberId: w.holder }),
+  ],
+  [
+    "deleting the account of someone who can",
+    (a) => deleteAccount(t.db, a, { memberId: w.sam }),
+  ],
+];
+
+for (const [name, act] of ways) {
+  it(`takes someone who can change permissions: ${name}`, async () => {
+    const before = await decides();
+    expect(await act(w.officer)).toEqual(refused);
+    expect(await decides()).toEqual(before);
+    expect(await t.db.select().from(auditLog)).toHaveLength(0);
+
+    expect(await act(w.admin)).toMatchObject({ ok: true });
+    expect(await decides()).not.toEqual(before);
+  });
+}
+
+it("takes someone who can to restore or delete an admin who was removed", async () => {
+  const removed = await member("Rey");
+  await t.db.insert(admins).values({ memberId: removed });
+  const input = { memberId: removed };
+  expect(await removeMember(t.db, w.officer, input)).toEqual(refused);
+  expect(await removeMember(t.db, w.admin, input)).toMatchObject({ ok: true });
+  expect(await restoreMember(t.db, w.officer, input)).toEqual(refused);
+  expect(await deleteAccount(t.db, w.officer, input)).toEqual(refused);
+  expect(await restoreMember(t.db, w.admin, input)).toMatchObject({ ok: true });
+});
+
+it("takes someone who can to give a position that takes the permission away", async () => {
+  await t.db.insert(positionOverrides).values({
+    positionId: w.chair,
+    permission: "change-permissions",
+    effect: "take-away",
+  });
+  const input = {
+    positionId: w.chair,
+    termId: w.spring,
+    memberIds: [w.holder],
+  };
+  expect(await addHolders(t.db, w.officer, input)).toEqual(refused);
+  expect(await addHolders(t.db, w.admin, input)).toMatchObject({ ok: true });
+});
+
+it("leaves everything else to the officers who had it", async () => {
+  const ok = { ok: true };
+  expect(
+    await addHolders(t.db, w.officer, {
+      positionId: w.chair,
+      termId: w.spring,
+      memberIds: [w.pat, w.holder],
+    }),
+  ).toMatchObject(ok);
+  // A position that has it, saved with the same holder, changes nothing.
+  expect(
+    await setPositionHolders(t.db, w.officer, {
+      termId: w.spring,
+      positions: [
+        { positionId: w.head, memberIds: [w.holder] },
+        { positionId: w.chair, memberIds: [w.pat] },
+      ],
+    }),
+  ).toMatchObject(ok);
+  expect(
+    await setMemberStatus(t.db, w.officer, {
+      memberId: w.holder,
+      accountTypeId: w.plain,
+    }),
+  ).toMatchObject(ok);
+  expect(
+    await removeMember(t.db, w.officer, { memberId: w.pat }),
+  ).toMatchObject(ok);
+  // Dates decide when a position counts, not who has it.
+  expect(
+    await changeTermDates(t.db, w.officer, {
+      termId: w.spring,
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-21",
+    }),
+  ).toMatchObject(ok);
+});
+
+it("counts only terms that haven't ended", async () => {
+  const [past] = await t.db
+    .insert(terms)
+    .values({
+      name: "Fall 2026",
+      startsOn: "2026-08-24",
+      endsOn: "2026-12-14",
+    })
+    .returning();
+  await t.db
+    .update(grants)
+    .set({ termId: past!.id })
+    .where(eq(grants.positionId, w.head));
+  expect(
+    await addHolders(t.db, w.officer, {
+      positionId: w.head,
+      termId: w.spring,
+      memberIds: [w.pat],
+    }),
+  ).toMatchObject({ ok: true });
+});
+
+it("saves the rest of the Membership table and says why one row wasn't", async () => {
+  const result = await saveMemberRows(t.db, w.officer, [
+    { memberId: w.pat, status: w.steward },
+    { memberId: w.holder, positionIds: [w.head, w.chair] },
+  ]);
+  expect(result).toMatchObject({
+    saved: [w.holder],
+    failed: [{ memberId: w.pat, field: "status", message: ONLY_THEY_CAN }],
+  });
+});
+
+it("leaves only those rows out of an imported member list", async () => {
+  const file = {
+    columns: ["HQ ID", "Status"],
+    rows: [
+      [w.pat, "Steward"],
+      [w.sam, "Regular"],
+      [w.holder, "Plain"],
+    ],
+  };
+  const reason = (first: string) =>
+    `Only someone who can change permissions can change ${first}'s status like this, because it changes who else can.`;
+  expect(await previewMemberUpdate(t.db, w.officer, file)).toMatchObject({
+    data: {
+      members: [{ name: "Hana Lee" }],
+      skipped: [
+        { name: "Pat Lee", label: "Can't change", reason: reason("Pat") },
+        { name: "Sam Lee", label: "Can't change", reason: reason("Sam") },
+      ],
+    },
+  });
+  expect(
+    await updateMembers(t.db, w.officer, { id: randomUUID(), ...file }),
+  ).toMatchObject({ ok: true, data: { updated: 1 } });
+  expect(await previewMemberUpdate(t.db, w.admin, file)).toMatchObject({
+    data: { skipped: [], members: [{ name: "Pat Lee" }, { name: "Sam Lee" }] },
+  });
+});
+
+it("hands a position over once someone who can names who's next, whoever finishes it", async () => {
+  await t.db
+    .update(groups)
+    .set({ isExecutiveBoard: true })
+    .where(eq(groups.id, w.board));
+  const [second] = await t.db
+    .insert(positions)
+    .values({ groupId: w.board, name: "Second" })
+    .returning();
+  const onBoard = await member("Bea");
+  await t.db
+    .insert(positionHolders)
+    .values({ positionId: second!.id, memberId: onBoard, termId: w.spring });
+  const next = await member("Nia");
+  expect(
+    await addHolders(t.db, w.admin, {
+      positionId: w.head,
+      termId: w.fall,
+      memberIds: [next],
+    }),
+  ).toMatchObject({ ok: true, data: { transition: true } });
+  const [made] = await t.db.select().from(positionTransitions);
+  const input = { transitionId: made!.id };
+  const gives = async (id: string) =>
+    can(await loadAccess(t.db, id), "change-permissions");
+
+  expect(
+    await tickOffTransition(t.db, { memberId: w.holder }, input),
+  ).toMatchObject({ ok: true, data: { finished: false } });
+  // Someone on the board finishes it for them without having it themselves.
+  expect(await gives(onBoard)).toBe(false);
+  expect(
+    await completeTransition(t.db, { memberId: onBoard }, input),
+  ).toMatchObject({ ok: true, data: { finished: true } });
+  expect(await gives(next)).toBe(true);
+  expect(await gives(w.holder)).toBe(false);
+});
+
+it("lets whoever has it by a position name who's next", async () => {
+  await t.db.insert(grants).values({
+    roleId: await role("Keeps positions", ["manage-groups-and-positions"]),
+    termId: w.spring,
+    positionId: w.head,
+  });
+  expect(
+    await addHolders(
+      t.db,
+      { memberId: w.holder },
+      { positionId: w.head, termId: w.fall, memberIds: [w.pat] },
+    ),
+  ).toMatchObject({ ok: true });
+});
+
+it("doesn't stop the system admin", async () => {
+  const input = { memberId: w.pat };
+  expect(await addAdminAsSystemAdmin(t.db, input)).toMatchObject({ ok: true });
+  expect(await removeAdminAsSystemAdmin(t.db, input)).toMatchObject({
+    ok: true,
+  });
+});
