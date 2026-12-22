@@ -15,7 +15,7 @@ import {
 import { changeChapterSettings } from "../../server/actions/chapter-settings.ts";
 import { saveDecisions } from "../../server/actions/closing.ts";
 import { saveGoogleConnection } from "../../server/google/tokens.ts";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
   eventCredit,
@@ -36,7 +36,8 @@ import { makeMember } from "./roster-helpers";
 // that needs HQ's own Google account connected, which is chapter-wide too.
 //
 // Assumed markup:
-// - a loading screen's box is marked aria-busy;
+// - a loading screen's box is marked aria-busy, and each of its stand-in rows is a
+//   list item on a phone and a table body row on desktop, as the list's rows are;
 // - the "needs JavaScript" note is a paragraph inside <noscript>.
 
 needsDatabase();
@@ -236,7 +237,7 @@ async function googleAnswersAgain(eventId: string) {
 }
 
 googleTest(
-  "Confirm the closing page shows a loading screen while Google is slow, then the list in its place",
+  "Confirm the closing page shows its title and an empty Attendance box while Google is slow, then the list in its place",
   async ({ context, page }, testInfo) => {
     const { organiser, ev } = await endedEventWithSlowGoogle();
     try {
@@ -255,7 +256,40 @@ googleTest(
         busy(page).first(),
         "a loading screen shows while the page waits",
       ).toBeVisible();
-      await expect(row, "the list isn't there yet").toBeHidden();
+      const main = page.getByRole("main");
+      const title = page.getByRole("heading", { level: 1 });
+      await expect(title).toHaveText("Close event");
+      await expect(
+        main.getByRole("heading", { name: "Attendance", exact: true }),
+      ).toBeVisible();
+      const rows = main
+        .locator(isPhone(page) ? "li" : "tbody tr")
+        .filter({ visible: true });
+      await expect(rows).toHaveCount(isPhone(page) ? 3 : 5);
+      if (!isPhone(page)) {
+        for (const name of ["Member", "What happened", "Credit", "Decision"]) {
+          await expect(
+            main.getByRole("columnheader", { name, exact: true }),
+          ).toBeVisible();
+        }
+      }
+      // Nothing that depends on the list: no counter, and nothing to press.
+      await expect(main.getByText(/^\s*\d+\s*$/)).toHaveCount(0);
+      await expect(main.getByText(/to decide/)).toHaveCount(0);
+      await expect(
+        page.getByRole("button", {
+          name: "Approve everyone who checked in",
+        }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Close event" }),
+      ).toHaveCount(0);
+      // Kept for a wait far longer than this one.
+      await expect(page.getByText("Still loading…")).toBeHidden();
+      await expect(
+        row,
+        "all of that was on screen before the list",
+      ).toBeHidden();
       await shot(page, testInfo, "closing-loading");
 
       await expect(row).toBeVisible({ timeout: 15_000 });
@@ -264,7 +298,10 @@ googleTest(
         "the page really waited for Google",
       ).toBeGreaterThanOrEqual(2_500);
       await expect(busy(page), "the loading screen is gone").toHaveCount(0);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expect(title).toHaveCount(1);
+      await expect(
+        page.getByRole("button", { name: "Close event" }).first(),
+      ).toBeVisible();
       await shot(page, testInfo, "closing-loaded");
     } finally {
       await googleAnswersAgain(ev.id);
@@ -294,13 +331,24 @@ googleTest(
       // Found by tag: text locators skip everything inside <noscript>.
       const note = page.locator("noscript p").filter({ visible: true });
       await expect(note, "one note").toHaveCount(1);
-      await expect(note).toContainText("JavaScript");
+      await expect(note).toHaveText(
+        "Closing an event needs JavaScript. Turn it on in your browser to decide who attended.",
+      );
       await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
       // A loading screen left beside the page would repeat its title.
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       // The page starts at the top, not under the space a loading screen takes.
-      const title = await page.getByRole("heading", { level: 1 }).boundingBox();
-      expect(title!.y).toBeLessThan(page.viewportSize()!.height / 2);
+      // The note sits between the title and the list.
+      const titleBox = (await page
+        .getByRole("heading", { level: 1 })
+        .boundingBox())!;
+      const noteBox = (await note.boundingBox())!;
+      const rowBox = (await personRow(page, ev.approve.name)
+        .first()
+        .boundingBox())!;
+      expect(titleBox.y).toBeLessThan(page.viewportSize()!.height / 2);
+      expect(noteBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+      expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(rowBox.y);
       await shot(page, testInfo, "closing-without-javascript");
     } finally {
       await context.close();
