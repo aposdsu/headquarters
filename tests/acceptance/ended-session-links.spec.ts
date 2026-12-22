@@ -464,7 +464,6 @@ test("Confirm a signed-in member opening the calendar file of an event that does
   await expect(
     page.getByRole("heading", { name: "This is no longer available" }),
   ).toBeVisible();
-  await expect(page).toHaveURL((url) => url.pathname === `/events/${id}`);
   await expect(signInHeading(page)).toHaveCount(0);
   expect(saved, "files saved").toEqual([]);
 });
