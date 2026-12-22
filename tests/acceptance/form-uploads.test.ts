@@ -199,7 +199,7 @@ async function world() {
     over: {
       deleteUploads?: string;
       questions?: unknown[];
-      removesAnswers?: boolean;
+      removesAnswers?: string[];
     } = {},
   ) => {
     const questions = (await questionsOf(task.taskId)).map(
@@ -949,7 +949,7 @@ describe("Deleting files a member's answers no longer use", () => {
         }));
       const r = await w.resave(task, {
         questions: kept,
-        removesAnswers: true,
+        removesAnswers: [task.ids["Photo ID"]!],
       });
       expect(r.ok, messages(r)).toBe(true);
       expect(await w.deleted(transcript, id, elsewhere), change).toEqual([
@@ -988,8 +988,20 @@ describe("Deleting files a member's answers no longer use", () => {
     expect(described.ok, messages(described)).toBe(true);
     expect(described.data).toEqual({
       removed: [
-        { label: "Transcript", change: "removed", answers: 2, files: 1 },
-        { label: "Photo ID", change: "removed", answers: 1, files: 0 },
+        {
+          id: task.ids["Transcript"],
+          label: "Transcript",
+          change: "removed",
+          answers: 2,
+          files: 1,
+        },
+        {
+          id: task.ids["Photo ID"],
+          label: "Photo ID",
+          change: "removed",
+          answers: 1,
+          files: 0,
+        },
       ],
     });
 
