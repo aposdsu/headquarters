@@ -3441,6 +3441,8 @@
 .app-ui .ms-r1 .t { flex: none; margin-left: auto; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .ms-r2 .s { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .ms-row.un .nm, .app-ui .ms-row.un .s { font-weight: 600; color: var(--fg-default); }
+.app-ui .ms-dot { flex: none; width: 8px; height: 8px; margin-right: 4px; border-radius: 9999px; background: var(--accent-emphasis); }
+.app-ui .ms-ps { padding: 12px 16px 4px; }
 .app-ui .ms-ska { flex: none; width: 40px; height: 40px; border-radius: 9999px; }
 .app-ui .ms-note { padding: 8px 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .ms-pad { padding: 16px; }
