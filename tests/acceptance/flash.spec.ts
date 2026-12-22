@@ -1,9 +1,22 @@
+import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { createEvent } from "../../server/actions/events.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
+import { getDb } from "../../server/db/index.ts";
+import { eventSignUps, members, terms } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import {
+  ADDING_SCOPE,
+  SCOPES,
+  connect,
+  makeMember as makeGoogleMember,
+  setGoogle,
+} from "./calendar-helpers";
 import { makeMember } from "./notifications-helpers";
 import { tag } from "./roster-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import {
   PASSWORD,
   makeChanger,
@@ -370,4 +383,117 @@ test("Confirm a flash's two links in the Change sign-in email dialog sit under i
   await expect(flash).toBeVisible();
   await linksUnder(page, flash, /^We sent the link/);
   await shot(page, info, "flash-two-links-dialog");
+});
+
+// A Google calendar's name is often an email address, and this one is longer
+// than any phone or narrow column has room for.
+const LONG_CALENDAR = "jordan.lee.service.committee@student.example.edu";
+
+/**
+ * A member with that calendar connected and two events this term that aren't
+ * in it, so HQ offers to add them.
+ */
+async function memberOfferedTwoEvents() {
+  const member = await makeGoogleMember();
+  await setGoogle(member.address, [
+    { id: member.address, name: LONG_CALENDAR, events: [] },
+  ]);
+  await connect(member.userId, member.address, [...SCOPES, ADDING_SCOPE]);
+
+  const db = getDb();
+  const idOf = async (email: string) => {
+    const [row] = await db
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.email, email));
+    return row!.id;
+  };
+  const officer = { memberId: await idOf(SEEDED.exec) };
+  const requirement = await createRequirement(db, officer, {
+    name: `Service ${randomUUID().slice(0, 6)}`,
+    kind: "hours",
+  });
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const [term] = await db
+    .select({ endsOn: terms.endsOn })
+    .from(terms)
+    .where(eq(terms.isCurrent, true));
+  const memberId = await idOf(member.email);
+  for (let i = 0; i < 2; i++) {
+    const made = await createEvent(db, officer, {
+      title: `Beach cleanup ${randomUUID().slice(0, 6)}`,
+      starts: `${term!.endsOn}T18:00`,
+      ends: `${term!.endsOn}T19:00`,
+      locations: [{ text: "Mission Beach" }],
+      attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made));
+    await db.insert(eventSignUps).values({ eventId: made.data.id, memberId });
+  }
+  return member;
+}
+
+/** Whether some of the control's label is cut off behind an ellipsis. */
+const endsInEllipsis = (control: Locator) =>
+  control.evaluate((el) =>
+    [el, ...el.querySelectorAll("*")].some((part) => {
+      const style = getComputedStyle(part);
+      return (
+        style.textOverflow === "ellipsis" &&
+        style.overflowX !== "visible" &&
+        part.scrollWidth > part.clientWidth
+      );
+    }),
+  );
+
+/** A long button stays inside the flash, under the text, its label cut short. */
+async function isCutShortInside(flash: Locator, message: RegExp) {
+  const text = flash.getByText(message);
+  const button = flash.getByRole("button", {
+    name: `Add 2 events to ${LONG_CALENDAR}`,
+    exact: true,
+  });
+  const outer = await box(flash);
+  const words = await textBox(text);
+  const action = await box(button);
+  near(action.y - words.bottom, GAP, "the space under the text");
+  near(action.x, words.left, "it starts where the text starts");
+  expect(action.right, "it stays inside the flash").toBeLessThanOrEqual(
+    outer.right - EDGE + TOLERANCE,
+  );
+  expect(await endsInEllipsis(button), "the label ends in an ellipsis").toBe(
+    true,
+  );
+  await iconIsLevel(flash, text);
+}
+
+test("Confirm a flash's long button label is cut short with an ellipsis inside the flash, and keeps the whole calendar name for screen readers", async ({
+  context,
+  page,
+}, info) => {
+  const member = await memberOfferedTwoEvents();
+  await signIn(context, member.email);
+  const message = /^You're signed up for 2 events this term/;
+  const flash = flashWith(page.getByRole("main"), "signed up for 2 events");
+
+  for (const width of PHONE_WIDTHS) {
+    await test.step(`${width}px`, async () => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/settings/google-calendar");
+      await expect(flash).toBeVisible();
+      await settles(() => isCutShortInside(flash, message));
+      await noSidewaysScroll(page);
+      await shot(page, info, `flash-long-button-${width}`);
+    });
+  }
+
+  await test.step("a narrow column on a desktop screen", async () => {
+    await page.setViewportSize(DESKTOP);
+    await page.goto("/settings/google-calendar");
+    await expect(flash).toBeVisible();
+    // As narrow as the flash gets on the smallest phone.
+    await narrowTo(flash, 288);
+    await settles(() => isCutShortInside(flash, message));
+    await noSidewaysScroll(page);
+  });
 });

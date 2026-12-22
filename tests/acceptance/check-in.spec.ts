@@ -850,6 +850,13 @@ test("Confirm an online event without the typed code shows no code to type, and 
         "Nobody can scan this over a call. Turn on the typed code in Edit event, or check people in by hand.",
       ),
     ).toBeVisible();
+    await expect(
+      org.page
+        .getByRole("status")
+        .filter({ hasText: "Nobody can scan this over a call." })
+        .getByRole("link", { name: "Edit event" }),
+      "the way to turn the code on is in the notice itself",
+    ).toBeVisible();
     await expect(org.page.getByText(SHARE_LINE)).toHaveCount(0);
     await expect(shownCode(org.page)).toHaveCount(0);
 
