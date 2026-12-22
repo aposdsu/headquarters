@@ -438,8 +438,9 @@ async function byNeed(db: Database, memberId: string, fits: EventRow[]) {
 
 /**
  * Which chapter events a member sees: the calendars they've hidden, every
- * calendar's audience, and `visible`, which keeps the events they may see
- * from calendars they haven't hidden.
+ * calendar's audience, `visible`, which keeps the events they may see, and
+ * `onShown`, whether an event's calendar isn't one they've hidden. Hiding a
+ * calendar tidies the view, so it never hides an event they've signed up for.
  */
 async function whatTheySee(db: Database, memberId: string, access: Access) {
   const hidden = new Set(
@@ -457,10 +458,10 @@ async function whatTheySee(db: Database, memberId: string, access: Access) {
         canSeeEvent(access, audienceOf(e)) &&
         // A declined suggestion stays only on its suggester's calendar.
         (e.suggestionState !== "declined" ||
-          e.suggestedByMemberId === memberId) &&
-        !(e.calendarId && hidden.has(e.calendarId)),
+          e.suggestedByMemberId === memberId),
     );
-  return { hidden, audiences, visible };
+  const onShown = (e: EventRow) => !(e.calendarId && hidden.has(e.calendarId));
+  return { hidden, audiences, visible, onShown };
 }
 
 /** A chapter event on Home: what its rows show. */
@@ -486,7 +487,11 @@ export async function loadUpcomingEvents(
   access: Access,
 ): Promise<{ signedUp: UpcomingEvent[]; open: UpcomingEvent[] }> {
   const at = now();
-  const { visible, audiences } = await whatTheySee(db, memberId, access);
+  const { visible, onShown, audiences } = await whatTheySee(
+    db,
+    memberId,
+    access,
+  );
   const upcoming = visible(await eventsBetween(db, audiences, at, null))
     .filter((e) => !e.cancelledAt && !e.suggestionState)
     .sort(
@@ -515,6 +520,7 @@ export async function loadUpcomingEvents(
       .filter(
         (e) =>
           !signedUp.has(e.id) &&
+          onShown(e) &&
           signUpWindow(
             {
               signUpsOpenAt: e.signUpsOpenAt,
@@ -542,7 +548,7 @@ export async function loadCalendarView(
 ): Promise<CalendarView> {
   const at = now();
   const access = await loadAccess(db, memberId);
-  const { hidden, audiences, visible } = await whatTheySee(
+  const { hidden, audiences, visible, onShown } = await whatTheySee(
     db,
     memberId,
     access,
@@ -601,13 +607,16 @@ export async function loadCalendarView(
     };
   });
 
-  const inPeriod = visible(await eventsBetween(db, audiences, from, to));
+  const allInPeriod = visible(await eventsBetween(db, audiences, from, to));
   const upcoming = visible(await eventsBetween(db, audiences, at, null)).filter(
     (e) => !e.suggestionState,
   );
   const mine = await theirs(db, memberId, [
-    ...new Set([...inPeriod, ...upcoming].map((e) => e.id)),
+    ...new Set([...allInPeriod, ...upcoming].map((e) => e.id)),
   ]);
+  const inPeriod = allInPeriod.filter(
+    (e) => onShown(e) || (show === "signed-up" && mine.signedUp.has(e.id)),
+  );
 
   const attendance = await attendanceAt(db, memberId, inPeriod, mine.signedUp);
 
@@ -622,8 +631,9 @@ export async function loadCalendarView(
   let fits: EventRow[] | null = null;
   let fitsFirst: CalendarView["fitsFirst"] = null;
   if (own.status === "ok") {
+    const couldFit = upcoming.filter(onShown);
     const candidates = fitting(
-      upcoming,
+      couldFit,
       access,
       memberId,
       mine.signedUp,
@@ -643,7 +653,7 @@ export async function loadCalendarView(
     ({ fits, leadsWith: fitsFirst } = await byNeed(
       db,
       memberId,
-      fitting(upcoming, access, memberId, mine.signedUp, busy, at),
+      fitting(couldFit, access, memberId, mine.signedUp, busy, at),
     ));
   }
 
