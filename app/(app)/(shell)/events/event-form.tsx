@@ -387,6 +387,8 @@ type FormProps = {
   requirements: Requirement[];
   /** The calendars it can go on, by name. */
   calendars: CalendarChoice[];
+  /** Whether this member edits a calendar, so what they add needs no approval. */
+  editsCalendars: boolean;
   people: PickableMember[];
   /** How many members "Everyone in the chapter" is. */
   covers: number;
@@ -446,6 +448,7 @@ function FormBody({
   initial,
   requirements,
   calendars,
+  editsCalendars,
   people,
   covers,
   audienceChoices,
@@ -696,7 +699,7 @@ function FormBody({
   // Without edit access to the calendar it goes on, saving a new event, or
   // their own declined one, asks that calendar's editors to approve it.
   const goesOn = calendar === "main" ? mainCalendar : picked;
-  const needsApproval = goesOn?.approved ?? calendars.every((c) => c.approved);
+  const needsApproval = goesOn?.approved ?? !editsCalendars;
   const submits = saved
     ? saved.suggestion?.mine === true && saved.suggestion.state === "declined"
     : needsApproval;

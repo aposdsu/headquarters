@@ -376,6 +376,7 @@ export async function loadFormData(
     chairsCanEdit: access.chairsCanEdit,
     requirements,
     calendars,
+    editsCalendars: editsACalendar(access),
     people,
     covers: people.length,
     audienceChoices,
