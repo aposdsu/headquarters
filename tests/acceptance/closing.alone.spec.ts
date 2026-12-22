@@ -15,6 +15,7 @@ import {
 import { changeChapterSettings } from "../../server/actions/chapter-settings.ts";
 import { saveDecisions } from "../../server/actions/closing.ts";
 import { saveGoogleConnection } from "../../server/google/tokens.ts";
+import { keepEventsSettings } from "./chapter-settings-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
@@ -53,11 +54,12 @@ async function needApproval(on: boolean) {
   expect(r.ok, JSON.stringify(r)).toBe(true);
 }
 
+let restoreSettings: (() => Promise<void>) | undefined;
+test.beforeEach(async () => {
+  restoreSettings = await keepEventsSettings();
+});
 test.afterEach(async () => {
-  await needApproval(false);
-  await getDb()
-    .delete(chapterSettings)
-    .where(eq(chapterSettings.name, "chairCredit"));
+  await restoreSettings?.();
 });
 
 test("Confirm turning on the second approval asks first, then saves it", async ({
@@ -141,7 +143,10 @@ test("Confirm the closing list shows Chair · +1h and Drove · +1h under names",
   await getDb()
     .insert(chapterSettings)
     .values({ name: "chairCredit", value: "true" })
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: chapterSettings.name,
+      set: { value: "true" },
+    });
   const organiser = await officer(`Org${tag()}`);
   const ev = await endedEvent(organiser.id);
   const chair = await makeMember({

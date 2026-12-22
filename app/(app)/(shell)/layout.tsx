@@ -1,8 +1,10 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { SignedOut } from "@/components/signed-out/signed-out";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
+import { getRequestActor } from "@/server/request";
 import { systemAdminVisit } from "@/server/system-admin";
 import { loadShell } from "../_shell/load";
 import { AppShell } from "../_shell/shell";
@@ -35,5 +37,11 @@ export default async function ShellLayout({
   }
   // New members fill in their details before they reach the app.
   if (shell.onboarding) redirect("/welcome");
-  return <AppShell shell={shell}>{children}</AppShell>;
+  const actor = await getRequestActor();
+  return (
+    <AppShell shell={shell}>
+      {children}
+      {actor && <SignedOut owner={actor.memberId} />}
+    </AppShell>
+  );
 }

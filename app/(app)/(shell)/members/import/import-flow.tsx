@@ -222,6 +222,7 @@ export function ImportFlow({
           rows: mappedRows(sheet, mapping, isExport),
           ...kindsInput(),
         }),
+        { read: true },
       );
       if (!result.ok) throw new Error(result.error);
       // A plain file has no members already in HQ and nothing to warn of.

@@ -49,7 +49,9 @@ export function FindCalendar({
     setFinding(true);
     setError(undefined);
     try {
-      const result = await within15s(findCalendar({ idOrLink: typed }));
+      const result = await within15s(findCalendar({ idOrLink: typed }), {
+        read: true,
+      });
       setOpenId(result.openId);
       if (result.ok) setFound(result.data);
       else if (result.error === "invalid-input") {
@@ -124,6 +126,8 @@ export function FindCalendar({
                   }}
                   placeholder="name@group.calendar.google.com"
                   autoComplete="off"
+                  // A private iCal address has a secret in it.
+                  data-never-kept
                   className={fieldClass(fieldError)}
                 />
               )}
