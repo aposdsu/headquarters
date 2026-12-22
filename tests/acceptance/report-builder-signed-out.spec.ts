@@ -432,6 +432,9 @@ test("Confirm a filter added and saved, then changed by another officer, shows t
   await click(button(page, "Download CSV"));
   await expectSignedOut(page, DOWNLOAD_REFUSED_TEXT);
   await goToSignIn(page);
+  // Nothing was unsaved, so nothing is kept. Checked before signing in: the
+  // page shows the saved report for a moment before anything is typed back.
+  expect(await stored(page)).not.toContain("hq:kept-forms:");
   await fillSignIn(page, officer);
   await expect(page).toHaveURL((url) => url.pathname === path);
   await expect(filterChip(page, `Bb${t}`)).toBeVisible();
