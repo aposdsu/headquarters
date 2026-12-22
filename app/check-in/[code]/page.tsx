@@ -22,7 +22,6 @@ import { ScanForm } from "./scan";
 // the page says when it opens or closed.
 
 export const metadata: Metadata = {
-  title: "Check in",
   // The address holds the code, so no page it links to sees it.
   referrer: "no-referrer",
   robots: { index: false },
@@ -30,9 +29,19 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-export default async function ScanPage({
-  params,
-}: PageProps<"/check-in/[code]">) {
+// The title is on the page, not in its metadata: Next.js keeps a page's metadata
+// when it turns out not to exist, next to the not-found page's own title.
+export default async function ScanPage(props: PageProps<"/check-in/[code]">) {
+  const content = await scanContent(props);
+  return (
+    <>
+      <title>Check in</title>
+      {content}
+    </>
+  );
+}
+
+async function scanContent({ params }: PageProps<"/check-in/[code]">) {
   await requireFeature("check-in");
   const [{ code }, actor] = await Promise.all([params, getRequestActor()]);
   if (!actor) redirect(`/?next=${encodeURIComponent(`/check-in/${code}`)}`);
