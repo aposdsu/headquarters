@@ -11,7 +11,7 @@ import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
 import { pushDeviceHeader } from "@/lib/push-device";
 import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
-import { cn } from "@/lib/utils";
+import { cn, saved } from "@/lib/utils";
 import { setFirstPassword } from "./actions";
 
 // Change password. Better Auth checks the current password and, with
@@ -90,9 +90,9 @@ export function ChangePasswordForm({
     }
     setBusy(true);
     if (!hasPassword) {
-      const set = await setFirstPassword(fields.password);
+      const set = await saved(setFirstPassword(fields.password));
       setBusy(false);
-      if (set.ok) {
+      if (set) {
         toast.success("Password set.");
         router.push(BACK);
         router.refresh();

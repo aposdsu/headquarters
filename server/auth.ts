@@ -1,6 +1,5 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { nextCookies } from "better-auth/next-js";
 import {
   APIError,
   createAuthMiddleware,
@@ -32,6 +31,7 @@ import {
   twoStepCodeKey,
 } from "./email/two-step-code.ts";
 import { isOn } from "./features/check.ts";
+import { nextCookiesWhenSignedIn } from "./next-cookies.ts";
 import {
   CALENDAR_PROVIDER,
   CALENDAR_SCOPES,
@@ -267,7 +267,7 @@ export function authOptions(db: Database) {
       }),
       // Last, so cookies set by the plugins' own hooks (two-step sign-in's)
       // reach Next's cookie store too.
-      nextCookies(),
+      nextCookiesWhenSignedIn(),
     ],
   } satisfies BetterAuthOptions;
 }

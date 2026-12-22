@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
 import { dropPushSubscription, pushDeviceHeader } from "@/lib/push-device";
+import { dropKept } from "@/lib/kept-forms";
 import { cn } from "@/lib/utils";
 import { useShell } from "./nav";
 
@@ -40,9 +41,10 @@ export function useSignOut(onFail?: () => void) {
       });
       return;
     }
-    await dropPushSubscription();
     // The next sign-in is a new visit, so the news window may open again.
     sessionStorage.removeItem(POPUPS_SHOWN_KEY);
+    dropKept(sessionStorage);
+    await dropPushSubscription();
     router.replace(systemAdmin ? "/system/sign-in" : "/");
     router.refresh();
   };

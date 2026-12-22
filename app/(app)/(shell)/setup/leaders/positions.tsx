@@ -106,6 +106,7 @@ export function useBudgetAccessConfirm(save: () => Promise<void>) {
         positionId: next.treasurer,
         presidentPositionId: next.president || null,
       }),
+      { read: true },
     );
     if (!result.ok) throw new Error(result.error);
     const { lose, gain } = result.data;

@@ -7,6 +7,7 @@ import { eventWaitlist } from "../../server/db/schema.ts";
 import { eq } from "drizzle-orm";
 import { createEvent, signUpForEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
+import { keepEventsSettings } from "./chapter-settings-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
 import {
@@ -19,11 +20,10 @@ import {
 } from "./shell-helpers";
 
 // The waiting list's chapter setting ("Members can choose Ask me first") and
-// what it adds to the joining dialog. These tests change chapter-wide rows
-// (waitlistAskFirst, waitlistHoldHours, wakingHoursStart, wakingHoursEnd), so
-// they run alone, one at a time after the rest, and put every row back as they
-// found it. The setting's page also holds other tickets' rows, so only the
-// "Ask me first" row is checked here.
+// what it adds to the joining dialog. These tests change chapter-wide rows, so
+// they run alone, one at a time after the rest. Saving the setting's page writes
+// every row on it, not only the waiting list's, so every one is put back as it
+// was found.
 //
 // What the tests expect that the design gives no exact accessible name for:
 // - the setting is a checkbox named `Members can choose "Ask me first"` on
@@ -32,6 +32,14 @@ import {
 //   radios "Move me in at once" and "Ask me first", each with its sentence.
 
 needsDatabase();
+
+let restoreSettings: (() => Promise<void>) | undefined;
+test.beforeEach(async () => {
+  restoreSettings = await keepEventsSettings();
+});
+test.afterEach(async () => {
+  await restoreSettings?.();
+});
 
 const NAMES = [
   "waitlistAskFirst",

@@ -2,14 +2,17 @@ import { format, parseISO } from "date-fns";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import {
+  askedQuestions,
   isDay,
   type Answers,
   type FormQuestion,
+  type FormSection,
 } from "@/server/task-form-model";
 import { Box } from "../../groups/parts";
 
 // A member's answers to a task's form as box rows: the question in small
-// `fg-muted`, then the answer under it.
+// `fg-muted`, then the answer under it. A question in a section the answers
+// skipped was never asked, so it's left out.
 
 // Placeholder copy, not yet worded by the designer.
 const NO_ANSWER = "No answer";
@@ -26,16 +29,21 @@ function written(question: FormQuestion, answers: Answers): string | null {
 
 export function AnswersBox({
   title,
+  sections,
   questions,
   answers,
 }: {
   title: string;
+  sections: FormSection[];
   questions: FormQuestion[];
   answers: Answers;
 }) {
+  const asked = new Set(askedQuestions(sections, questions, answers));
+  // An answer kept from before the form changed still shows.
+  const rows = questions.filter((q) => asked.has(q) || q.id in answers);
   return (
     <Box title={title}>
-      {questions.map((q) => {
+      {rows.map((q) => {
         const answer = written(q, answers);
         return (
           <li
