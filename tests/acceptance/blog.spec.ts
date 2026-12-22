@@ -6,6 +6,7 @@
 import { eq, like } from "drizzle-orm";
 import { draftKey } from "../../lib/drafts.ts";
 import { createAccount } from "../../server/accounts.ts";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
 import { blogPosts, members } from "../../server/db/schema.ts";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -2759,9 +2760,11 @@ test.describe("the tab title while a post loads", () => {
     const title = `Named ${tag()}`;
     const id = await seedPost(publisher, title, "published");
     await signIn(context, publisher.email);
+    // The signed-in app goes by the name the chapter has saved.
+    const name = appName(await getChapterSettings(getDb()));
     // Quiet, so what the app fetches ahead for the cards is already here.
     await page.goto("/blog", { waitUntil: "networkidle" });
-    await expect(page).toHaveTitle("APO HQ");
+    await expect(page).toHaveTitle(name);
 
     // Every title the document has from here on, however briefly.
     await page.evaluate(() => {
@@ -2799,17 +2802,15 @@ test.describe("the tab title while a post loads", () => {
       MAIN(page).locator("[aria-busy]").filter({ visible: true }).first(),
     ).toBeVisible();
     await expect.poll(() => held).toBeGreaterThan(0);
-    expect(await page.title(), "while the post is on its way").toBe("APO HQ");
+    expect(await page.title(), "while the post is on its way").toBe(name);
 
     release();
     await expect(button(page, "More for this post")).toBeVisible();
-    await expect(page).toHaveTitle("APO HQ");
+    await expect(page).toHaveTitle(name);
     const titles = await page.evaluate(
       () => (window as unknown as { titles: string[] }).titles,
     );
-    expect([...new Set(titles)], "every title along the way").toEqual([
-      "APO HQ",
-    ]);
+    expect([...new Set(titles)], "every title along the way").toEqual([name]);
   });
 });
 
