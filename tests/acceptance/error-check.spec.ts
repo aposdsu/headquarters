@@ -331,7 +331,16 @@ test("Confirm signed out, members, admins with either system grant and a system 
         ).toBe(404);
       for (const path of [PATH, `${PATH}/page`]) {
         await page.goto(path);
+        // The page that fails draws its message only after it loads, so wait
+        // to be where the refusal leads before looking for what's missing.
+        await expect(page, path).toHaveURL(/\/system\/sign-in(\?|$)/);
+        await expect(
+          page.getByRole("heading", { name: /^Sign in to / }),
+        ).toBeVisible();
         await expect(page.getByRole("button", { name: /^Cause / })).toHaveCount(
+          0,
+        );
+        await expect(page.getByText(/This page failed on purpose/)).toHaveCount(
           0,
         );
         await expect(
@@ -677,6 +686,12 @@ test("Confirm a form action pressed after the session ended says it couldn't cau
     expect(answered.status()).toBeLessThan(500);
 
     await expectCouldNot(page, handles, "session ended");
+    // A page about to be left can show that alert first. Another round trip to
+    // the server gives it the time to go before looking at where it is.
+    expect(
+      await causeByRoute(page, "Cause a route handler error", "route"),
+    ).toBe(404);
+    await expectCouldNot(page, handles, "session ended, the route");
     await expect(page).toHaveURL(/\/system\/error-check$/);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await shot(page, testInfo, "error-check-session-ended");
