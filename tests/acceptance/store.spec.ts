@@ -300,7 +300,8 @@ test("Confirm a tablet's unpaid orders fit their box, with each row's More butto
   test.skip(isPhone(page), "Sets its own width");
   const t = tag();
   const treasurer = await makeStoreManager(`Treasurer${t}`);
-  const last = `Vanderbilt-Featherstonehaugh${t}`;
+  // The tag is its own word, so it never widens the name's longest one.
+  const last = `Vanderbilt-Featherstonehaugh ${t}`;
   const member = await makeMember({
     firstName: "Anastasia-Gabrielle",
     lastName: last,

@@ -549,7 +549,8 @@ test("Confirm a tablet's leaderboard fits the screen with more requirement tabs 
     signIn: true,
     typeId: type.id,
   });
-  const last = `Vanderbilt-Featherstonehaugh${t}`;
+  // The tag is its own word, so it never widens the name's longest one.
+  const last = `Vanderbilt-Featherstonehaugh ${t}`;
   const long = await makeMember({
     firstName: "Anastasia-Gabrielle",
     lastName: last,

@@ -373,10 +373,12 @@ test("Confirm a tablet page has 24px between it and the rail, and 24px on its ri
     const rail = page.getByRole("navigation", { name: "Main pages" });
     const railBox = (await rail.boundingBox())!;
     const { left, right } = await pageEdges(page);
-    expect(
-      { left: left - (railBox.x + railBox.width), right },
-      `padding at ${width}px`,
-    ).toEqual({ left: 24, right: 24 });
+    expect
+      .soft(
+        { left: left - (railBox.x + railBox.width), right },
+        `padding at ${width}px`,
+      )
+      .toEqual({ left: 24, right: 24 });
     await shot(page, testInfo, `tablet-page-padding-${width}`);
   }
 });
