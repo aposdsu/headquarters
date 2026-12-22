@@ -14,6 +14,7 @@ import {
   terms,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
+import { countsTowardProgress } from "./events.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { can, loadAccess } from "./permissions/check.ts";
 
@@ -100,7 +101,7 @@ export async function listEventTasks(
       and(
         eq(eventSignUps.memberId, memberId),
         isNull(eventSignUps.cancelledAt),
-        isNull(events.cancelledAt),
+        countsTowardProgress,
         isNull(eventCheckIns.memberId),
         lte(events.endsAt, at),
       ),
@@ -137,7 +138,7 @@ export async function listEventTasks(
     .from(events)
     .where(
       and(
-        isNull(events.cancelledAt),
+        countsTowardProgress,
         lte(events.endsAt, startOfToday),
         // Only ones still open, or closed since the term began.
         or(
