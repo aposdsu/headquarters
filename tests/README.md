@@ -89,6 +89,7 @@ The test author reads this file before writing any test and adds a line to the f
 - No fixed waits: wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
 - Role queries skip what a modal dialog hides: while one is open the rest of the page has `aria-hidden`, so a row looks gone at once. Assert that something is gone, and read the database, only after the dialog has closed.
 - Don't run another CI job's command (lint, typecheck, the screenshot suite) inside the e2e suite: check that CI runs it instead.
+- Account types: a type a test makes never starts with a seeded type's name (`server/db/seed.ts`), because made types stay in the shared database and a search for the seeded one by name then finds two.
 
 ## Rules for specific areas
 

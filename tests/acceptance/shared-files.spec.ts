@@ -340,7 +340,7 @@ test("Confirm any member opens the shared file list and sees each file as someth
   page,
 }, testInfo) => {
   const t = tag();
-  const type = await makeAccountType(`Actives ${t}`);
+  const type = await makeAccountType(`Readers ${t}`);
   const reader = await makeMember({
     lastName: `Reader${t}`,
     signIn: true,
