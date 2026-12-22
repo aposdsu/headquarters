@@ -546,8 +546,9 @@ export const viewOwnTasks = defineRead({
 });
 
 /**
- * A term's tasks for Manage requirements: the ones the signed-in officer set,
- * and for someone who approves form answers, every task done by a form.
+ * A term's tasks for Manage requirements: for someone who creates tasks, the
+ * ones they set and the term's dues task, and for someone who approves form
+ * answers, every task done by a form.
  */
 export const viewManagedTasks = defineRead({
   input: z.object({ termId: z.uuid() }),
@@ -562,6 +563,7 @@ export const viewManagedTasks = defineRead({
     if (!sets && !forms) throw new Forbidden();
     return listManagedTasks(db, input.termId, {
       setBy: sets ? actor.memberId : null,
+      dues: sets && (await isOn(db, "dues", access)),
       forms,
     });
   },

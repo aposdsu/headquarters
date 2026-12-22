@@ -26,6 +26,8 @@ import {
   tag,
 } from "./dues-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { sidewaysScroll } from "./layout-helpers";
+import { makeAccountType } from "./roster-helpers";
 
 // Account types, screens. What the actions do (create, edit, move, delete,
 // loops, the member count, permissions) is in account-types.test.ts
@@ -293,20 +295,31 @@ test("Confirm the form refuses a name that's already an account type, and saves 
   await expect(main(page).getByText("Actives again")).toHaveCount(0);
 });
 
-test("Confirm the form refuses a loop with the screen's message, and the type is unchanged", async ({
+test("Confirm the form refuses a loop with the screen's message and the type is unchanged, and a choice that would loop lists nothing the type also gets", async ({
   context,
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   // Active builds on Potential New Member, so Potential New Member can't build on Active.
   await page.goto(`${LIST}/${PNM_ID}`);
-  await page.getByLabel("Builds on").selectOption("Active");
+  const builds = page.getByLabel("Builds on");
+  const alsoGets = page.getByText(/^Also gets /);
+  // A choice that isn't a loop says what comes with it.
+  await builds.selectOption("Alumni");
+  await expect(
+    page.getByText(
+      "Also gets everything set for Alumni: its roles, required amounts, dues amounts, and what's meant for it, like announcements, tasks, events and calendars.",
+    ),
+  ).toBeVisible();
+  await builds.selectOption("Active");
+  await expect(alsoGets).toHaveCount(0);
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(
     page.getByText(
       "Active builds on Potential New Member already, so Potential New Member can't build on Active. Choose another type.",
     ),
   ).toBeVisible({ timeout: 15_000 });
+  await expect(alsoGets).toHaveCount(0);
   await shot(page, testInfo, "account-types-loop");
   await page.goto(`${LIST}/${PNM_ID}`);
   await expect(
@@ -750,4 +763,23 @@ test("Confirm a type nobody has this term, a new type, and a change that leaves 
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
   await shot(page, testInfo, "account-types-saved-without-asking");
+});
+
+test("Confirm a tablet's account types table scrolls inside its box, never the whole page", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const name = `Featherstonehaughvanderbiltworthington ${Date.now().toString(36)}`;
+  const type = await makeAccountType(name);
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto(LIST);
+    await expect(main(page).getByRole("table")).toContainText(name);
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+    await shot(page, testInfo, "tablet-account-types");
+  } finally {
+    await getDb().delete(accountTypes).where(eq(accountTypes.id, type.id));
+  }
 });

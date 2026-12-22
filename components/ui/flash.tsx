@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 // Flash (shadcn's Alert): a bordered notice on the
-// variant's muted background with its icon, and an optional action.
+// variant's muted background with its icon, and an optional action. The action
+// sits on the right while the text beside it keeps 240px (its flex basis), and
+// wraps under the text otherwise, so the flash's own width decides.
 
 const VARIANT: Record<
   "info" | "attention" | "danger" | "success",
@@ -52,14 +54,19 @@ export function Flash({
     <div
       role={variant === "danger" ? "alert" : "status"}
       className={cn(
-        "flex flex-wrap items-center gap-2 rounded-md border px-4 py-3",
+        "flex flex-wrap items-center gap-2 rounded-md border py-3 pr-4 pl-10",
         box,
         className,
       )}
     >
-      <Icon aria-hidden className={cn("size-4 shrink-0", icon)} />
-      <span className="min-w-0 flex-1">{children}</span>
-      {action}
+      <div className="relative min-w-0 flex-[1_1_240px]">
+        {/* One line tall, so the icon is level with the text's first line. */}
+        <span className="absolute top-0 -left-6 flex h-lh items-center">
+          <Icon aria-hidden className={cn("size-4", icon)} />
+        </span>
+        {children}
+      </div>
+      {action && <div className="flex max-w-full gap-2">{action}</div>}
     </div>
   );
 }

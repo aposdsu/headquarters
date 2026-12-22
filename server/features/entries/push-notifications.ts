@@ -4,9 +4,7 @@ export default {
   order: 145,
   name: "push-notifications",
   label: "Push notifications",
-  // Placeholder copy, not yet worded by the designer.
-  covers:
-    "Turning on push for a phone or computer, and the notifications HQ pushes to it",
+  covers: "Notifications on a phone or computer, even while HQ is closed",
   // No pages of its own: parts of Settings, which leaves them out.
   paths: [],
 } as const satisfies FeatureEntry;

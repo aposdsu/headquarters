@@ -11,7 +11,19 @@ import {
   type Audience,
   type Reach,
 } from "../../lib/audience.ts";
-import { loadReach, reachedMembers, type AudienceRow } from "../audience.ts";
+import {
+  canSeeCalendar,
+  loadReach,
+  reachedMembers,
+  type AudienceRow,
+} from "../audience.ts";
+import {
+  CALENDAR_SHARE_KIND,
+  CALENDAR_UNSHARE_KIND,
+  calendarAddresses,
+  calendarSharing,
+  queueCalendarShare,
+} from "../calendar-sharing.ts";
 import {
   calendarOfEvent,
   eventsToMove,
@@ -49,8 +61,9 @@ import {
   positions,
   roles,
 } from "../db/schema.ts";
+import { addingSettings } from "../google/member-copies.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { canEditCalendar, loadAccess } from "../permissions/check.ts";
+import { can, canEditCalendar, loadAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
 import { listRequirements } from "../requirements.ts";
 import { termIncludingToday } from "../terms.ts";
@@ -795,4 +808,111 @@ export const unsubscribeCalendar = defineAction({
     return { id: calendar.id, name: calendar.name };
   },
   audit: audit("Removed a subscribed calendar"),
+});
+
+// Sharing HQ's own calendars in Google.
+
+const SHARING = "calendar-sharing";
+const SHARE = "share-calendars";
+
+const shareInput = z.object({
+  calendarId: z.uuid(),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.email("Not an email address.").max(254)),
+});
+
+/**
+ * One of HQ's own calendars that the member can see. One they can't see
+ * answers as if it didn't exist, so nobody shares it with themselves.
+ */
+async function calendarToShare(db: Database, memberId: string, id: string) {
+  const access = await loadAccess(db, memberId);
+  const calendar = await getCalendar(db, id);
+  if (
+    !calendar ||
+    calendar.subscribed ||
+    !canSeeCalendar(access, { audience: calendar.audience })
+  ) {
+    throw new NotFound("That calendar");
+  }
+  return { access, calendar };
+}
+
+/** Queues a change to who a calendar is shared with, one at a time for each calendar. */
+async function changeSharing(
+  tx: Database,
+  memberId: string,
+  kind: typeof CALENDAR_SHARE_KIND | typeof CALENDAR_UNSHARE_KIND,
+  { calendarId, email }: z.output<typeof shareInput>,
+): Promise<Saved & { queued: boolean }> {
+  await tx
+    .select({ id: calendars.id })
+    .from(calendars)
+    .where(eq(calendars.id, calendarId))
+    .for("update");
+  const { calendar } = await calendarToShare(tx, memberId, calendarId);
+  if (!calendar.googleId) {
+    throw new InvalidInput("", "Google didn't share the calendar. Try again.");
+  }
+  const queued = await queueCalendarShare(tx, kind, calendar.id, email);
+  return { id: calendar.id, name: calendar.name, queued };
+}
+
+/** The audit entry, unless the same request was already waiting. */
+const auditQueued =
+  (summary: string) => (input: unknown, r: Saved & { queued: boolean }) =>
+    r.queued ? audit(summary)(input, r) : null;
+
+/** Shares a calendar with someone by email, in Google, who emails them a link. */
+export const shareCalendar = defineAction({
+  name: "calendars.share",
+  input: shareInput,
+  permission: SHARE,
+  feature: SHARING,
+  run: ({ tx, actor, input }) =>
+    changeSharing(tx, actor.memberId, CALENDAR_SHARE_KIND, input),
+  audit: auditQueued("Shared a calendar"),
+});
+
+/** Stops sharing a calendar with someone in Google. */
+export const unshareCalendar = defineAction({
+  name: "calendars.unshare",
+  input: shareInput,
+  permission: SHARE,
+  feature: SHARING,
+  run: ({ tx, actor, input }) =>
+    changeSharing(tx, actor.memberId, CALENDAR_UNSHARE_KIND, input),
+  audit: auditQueued("Stopped sharing a calendar"),
+});
+
+/**
+ * What the calendar's share screen shows: its public addresses, who it's
+ * shared with for people with "Share calendars", and whether HQ also adds the
+ * member's sign-ups to their Google Calendar. A calendar for some people has
+ * nothing to show anyone else.
+ */
+export const describeCalendarSharing = defineRead({
+  input: z.object({ calendarId: z.uuid() }),
+  permission: "any-member",
+  feature: SHARING,
+  run: async ({ db, actor, input }) => {
+    const { access, calendar } = await calendarToShare(
+      db,
+      actor.memberId,
+      input.calendarId,
+    );
+    const shares = can(access, SHARE);
+    const isPublic = calendar.audience === "everyone";
+    if (!isPublic && !shares) throw new NotFound("That calendar");
+    const adding = await addingSettings(db, actor.memberId);
+    return {
+      public: isPublic,
+      addresses: await calendarAddresses(db, calendar),
+      people: shares ? (await calendarSharing(db, calendar.id)).people : null,
+      adding: adding !== null && adding.on && !adding.stopped,
+    };
+  },
 });

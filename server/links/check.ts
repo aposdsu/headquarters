@@ -94,6 +94,8 @@ export type LinkedFile = {
   /** A Drive file's name, else the page's title, else the file name in the path, else the site. */
   title: string;
   kind: FileKind;
+  /** A Drive file's type as Google gives it; null when Google gave no details, and outside Drive. */
+  mimeType: string | null;
   driveFileId: string | null;
   resourceKey: string | null;
   createdAt: Date | null;
@@ -207,6 +209,7 @@ export async function checkLinkedFile(
           kindOfMimeType(reach.contentType) ??
           kindOfPath(url.pathname) ??
           "page",
+        mimeType: null,
         driveFileId: null,
         resourceKey: null,
         createdAt: null,
@@ -251,6 +254,7 @@ export async function checkLinkedFile(
       (details && kindOfMimeType(details.mimeType)) ??
       kindFromDrivePath(url) ??
       "file",
+    mimeType: details?.mimeType ?? null,
     driveFileId: driveId,
     resourceKey: details?.resourceKey ?? resourceKey,
     createdAt: details?.createdAt ?? null,

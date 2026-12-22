@@ -156,7 +156,7 @@ window.SCR = (function () {
   }
   // The page header (DESIGN.md › Page patterns › Page header, Kingsley 2026-12-07). Tablet and desktop: one 48px row, level with
   // the sidebar's top row: the way back, the title, (desktop) the page's underline tabs right beside it and the search and
-  // filters, then the actions on the right. Tablets and phones keep the tabs on the next line (648px can't hold them all).
+  // filters, then the actions on the right. Tablets and phones keep the tabs on the next line (624px can't hold them all).
   // A banner (p.banner) is a full-width strip under the header, on every size.
   function headerRow(ctx, p, html, back) {
     if (typeof document === 'undefined') return back + html;

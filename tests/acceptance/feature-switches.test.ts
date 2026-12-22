@@ -998,6 +998,39 @@ describe("Every switch forced on except the named ones (test only)", () => {
     expect(() => startup.checkTestSettings(process.env)).toThrow();
   });
 
+  // Work HQ does by itself asks whether a feature is on for anyone at all.
+  it("Confirm a named feature is on for nobody and every other for someone, whatever the switch table says", async () => {
+    const w = await world();
+    await w.setSwitch("everyone", "waiting-list");
+    await w.setSwitch("everyone", "guests");
+    await w.setSwitch("off", "events");
+    process.env.APP_SWITCHES = "on except waiting-list,guests";
+
+    expect(await w.check.isOnForAnyone(w.db, "waiting-list")).toBe(false);
+    expect(await w.check.isOnForAnyone(w.db, "guests")).toBe(false);
+    expect(await w.check.isOnForAnyone(w.db, "events")).toBe(true);
+    // No row at all.
+    expect(await w.check.isOnForAnyone(w.db, "store")).toBe(true);
+  });
+
+  it("Confirm a feature is on for someone unless it's off, and on or off forces every one", async () => {
+    const w = await world();
+    await w.setSwitch("off", "events");
+    await w.setSwitch("some", "guests");
+    await w.setSwitch("everyone", "waiting-list");
+    const forAnyone = async () => [
+      await w.check.isOnForAnyone(w.db, "events"),
+      await w.check.isOnForAnyone(w.db, "guests"),
+      await w.check.isOnForAnyone(w.db, "waiting-list"),
+    ];
+
+    expect(await forAnyone()).toEqual([false, true, true]);
+    process.env.APP_SWITCHES = "on";
+    expect(await forAnyone()).toEqual([true, true, true]);
+    process.env.APP_SWITCHES = "off";
+    expect(await forAnyone()).toEqual([false, false, false]);
+  });
+
   it("Confirm no page shows the Testing label while some switches are forced off", async () => {
     const w = await world();
     await w.setSwitch("some");

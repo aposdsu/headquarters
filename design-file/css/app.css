@@ -409,7 +409,7 @@
 .app-ui .backdrop { position: absolute; inset: 0; background: var(--backdrop); z-index: 40; }
 .app-ui .dialog { position: absolute; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 480px; max-width: calc(100% - 32px); max-height: calc(100% - 64px); display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--border-default); background: var(--canvas); box-shadow: var(--overlay-shadow); overflow: hidden; }
 .app-ui .dialog.wide { width: 640px; }
-.app-ui.sz-tablet .dialog { left: calc(72px + (100% - 72px) / 2); max-width: calc(100% - 72px - 48px); } /* Dialog › Tablet: centred right of the rail, never over it */
+.app-ui.sz-tablet .dialog { left: calc(96px + (100% - 96px) / 2); max-width: calc(100% - 96px - 48px); } /* Dialog › Tablet: centred right of the rail, never over it */
 .app-ui.sz-tablet .segs:not(.ev-bar .segs) { max-width: 320px; } /* Layout › Tablets: a segmented control keeps its desktop width, never the column's */
 .app-ui .desk-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px -4px; font-size: var(--fs-small); line-height: var(--lh-small); } /* The shell › Desktop › The way back */
 .app-ui .dialog.image { width: 960px; }
@@ -517,7 +517,7 @@
 .app-ui .tb-item:hover { text-decoration: none; }
 .app-ui .tb-item.cur { color: var(--fg-default); font-weight: 600; }
 .app-ui .tb-item.cur::before { content: ""; position: absolute; top: -1px; left: 14px; right: 14px; height: 2px; background: var(--tab-indicator); }
-.app-ui .rail { flex: none; width: 72px; border-right: 1px solid var(--border-default); background: var(--canvas); padding: 4px; display: flex; flex-direction: column; gap: 4px; } /* The shell › Tablet: items inset 4px, 4px apart */
+.app-ui .rail { flex: none; width: 96px; border-right: 1px solid var(--border-default); background: var(--canvas); padding: 4px; display: flex; flex-direction: column; gap: 4px; } /* The shell › Tablet: items inset 4px, 4px apart */
 .app-ui .rail-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 64px; border-radius: 6px; color: var(--fg-muted); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 500; cursor: pointer; text-decoration: none; }
 .app-ui .rail-item:hover { background: var(--control-hover); text-decoration: none; }
 .app-ui .rail-item.cur { background: var(--control-hover); color: var(--fg-default); font-weight: 600; }
@@ -1390,7 +1390,7 @@
 .app-ui .searchrow .btn.cm-ib { width: 40px; padding: 0; justify-content: center; flex: none; }
 .app-ui .menu-item.cm-2line { height: auto; padding-top: 6px; padding-bottom: 6px; white-space: normal; }
 .app-ui.sz-desktop .cm-block { max-width: 472px; } /* the home column at 1280: (968 − 24) / 2 */
-.app-ui.sz-tablet .cm-block { max-width: 316px; } /* the tablet home column: (648 − 16) / 2 */
+.app-ui.sz-tablet .cm-block { max-width: 304px; } /* the tablet home column: (624 − 16) / 2 */
 .app-ui .menu-anchor > .popover.cm-r { left: auto; right: 0; }
 .app-ui .menu-anchor.cm-block-a { display: flex; }
 .app-ui .menu-anchor.cm-block-a > .btn { flex: 1; }
@@ -1640,7 +1640,7 @@
 .app-ui .ev-bar-r { flex: none; display: flex; align-items: center; gap: 8px; }
 .app-ui .ev-bar .segs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; } /* segments share the width equally */
 /* In List the tabs take the toolbar's left side; their line runs the page's width under the whole toolbar.
-   Where both don't fit on one line (a tablet's 648px), the tabs drop under the view switch, which stays where the other views have it. */
+   Where both don't fit on one line (a tablet's 624px), the tabs drop under the view switch, which stays where the other views have it. */
 .app-ui .ev-bar.tabbed { padding-top: 8px; padding-bottom: 1px; flex-wrap: wrap-reverse; row-gap: 8px; align-items: stretch; background: linear-gradient(var(--border-default), var(--border-default)) no-repeat center bottom / calc(100% - var(--page-pad) * 2) 1px, var(--canvas); }
 .app-ui .ev-bar.tabbed .ev-bar-l { flex: 1 0 auto; }
 .app-ui .ev-bar.tabbed .tabs { flex: 1; border-bottom: 0; }
@@ -2100,7 +2100,7 @@
 /* Sliding out: the full sidebar over the page, overlay shadow, no backdrop; the page doesn't move */
 /* Search: desktop and tablet dialog, 640px, 15% from the top; phone full screen */
 .app-ui .dialog.srch { width: 640px; top: 15%; transform: translateX(-50%); max-height: 70%; max-width: calc(100% - 48px); }
-.app-ui.sz-tablet .dialog.srch { max-width: calc(100% - 72px - 48px); }
+.app-ui.sz-tablet .dialog.srch { max-width: calc(100% - 96px - 48px); }
 .app-ui .dialog.srch.open-in { animation: app-in-s 200ms var(--ease); }
 @keyframes app-in-s { from { opacity: 0; transform: translate(-50%, 8px); } }
 .app-ui .srch-full { position: absolute; inset: 0; z-index: 41; display: flex; flex-direction: column; background: var(--canvas); }
@@ -2824,7 +2824,7 @@
 .app-ui .tile-prev > .fp-timg { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
 /* The preview dialog: desktop 960px wide and 80% tall; tablet as wide as the area right of the rail allows; phones a full-screen sheet */
 .app-ui .dialog.fp-dlg { width: 960px; max-width: calc(100% - 64px); height: 80%; max-height: 80%; }
-.app-ui.sz-tablet .dialog.fp-dlg { width: calc(100% - 72px - 48px); max-width: calc(100% - 72px - 48px); }
+.app-ui.sz-tablet .dialog.fp-dlg { width: calc(100% - 96px - 48px); max-width: calc(100% - 96px - 48px); }
 .app-ui .sheet.fp-dlg { height: 100%; }
 .app-ui .fp-h { display: flex; align-items: center; gap: 8px; padding: 16px; border-bottom: 1px solid var(--border-default); flex: none; }
 .app-ui .fp-h-t { flex: 1; min-width: 0; }

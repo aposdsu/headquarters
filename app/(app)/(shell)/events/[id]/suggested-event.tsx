@@ -1,6 +1,4 @@
-import { CalendarDays, CalendarX, Pencil, Users } from "lucide-react";
-import Link from "next/link";
-import { buttonClass } from "@/components/ui/button";
+import { CalendarDays, CalendarX, Users } from "lucide-react";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { richTextPreviewLinks } from "@/lib/rich-text";
@@ -31,6 +29,8 @@ import {
   AboutEvent,
   CalendarFact,
   CreditLine,
+  EditEventLink,
+  EVENT_ACTIONS,
   EventPeople,
   eventTimes,
   Fact,
@@ -208,16 +208,8 @@ export async function SuggestedEvent({
             }
           />
           {(deciding || mine) && (
-            <div className="flex flex-col gap-2 lg:order-3">
-              {deciding && (
-                <Link
-                  href={`/events/${event.id}/edit`}
-                  className={buttonClass("default", "control", "w-full")}
-                >
-                  <Pencil aria-hidden />
-                  Edit event
-                </Link>
-              )}
+            <div className={EVENT_ACTIONS}>
+              {deciding && <EditEventLink id={event.id} />}
               {mine && (
                 <MoreActions
                   event={{

@@ -7,6 +7,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { events, eventSeries } from "../db/schema.ts";
 import { timeEventReminders } from "../event-reminders.ts";
+import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { canSeeEvent, getEvent } from "../events.ts";
 import { loadMemberNames } from "../members/name.ts";
 import type { TextPart } from "../notifications/model.ts";
@@ -207,6 +208,7 @@ export const approveSuggestion = defineAction({
     });
     for (const id of ids) await queueEventSync(tx, id);
     await timeEventReminders(tx, ids);
+    await timeGuestAnswerReads(tx, ids);
     await scheduleAttendanceNotices(tx, ids);
     await tellSuggester(tx, actor, deciding, {
       kind: "suggestion-approved",

@@ -4,25 +4,30 @@ import {
   ChevronRight,
   Clock,
   Mail,
-  Pencil,
   Users,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { PickableMember } from "@/components/member-picker";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
-import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { durationInWords } from "@/lib/duration";
-import { ANSWER_WORDS, guestInitials, guestNameShown } from "@/lib/guests";
+import {
+  ANSWER_WORDS,
+  guestAnswersAreFresh,
+  guestInitials,
+  guestNameShown,
+} from "@/lib/guests";
 import { checkInWindow } from "@/lib/check-in-times";
 import { richTextPreviewLinks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { clockWords } from "@/lib/waking-hours";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
+import { publicLinkOf } from "@/server/calendar-sharing";
 import { getCalendar } from "@/server/calendars";
 import {
   droppedBy,
@@ -59,6 +64,8 @@ import {
   type Guest,
   type SignUpWindow,
 } from "@/server/events";
+import { createErrorClient } from "@/server/errors";
+import { canLinkMinutes, getEventMinutes } from "@/server/event-minutes";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { clashWith } from "@/server/free-time";
@@ -66,14 +73,17 @@ import { getCalendarConnection } from "@/server/google/member-calendar";
 import {
   addingSettings,
   eventInGoogleCalendar,
+  eventLink,
   MEMBER_WAIT_MS,
 } from "@/server/google/member-copies";
+import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { nextWaitingDate } from "@/server/suggestions";
+import { positionAccountsOf } from "@/server/shared-files/check";
 import { pickerMembers } from "@/server/groups";
 import { getLinkedSet, type LinkedSet } from "@/server/linked-events";
 import { profileViewer } from "@/server/profile-fields";
@@ -88,6 +98,7 @@ import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
 import { MoreActions } from "../event-lifecycle";
 import { CopyContacts } from "./copy-contacts";
+import { GuestAnswersRefresh } from "./guest-answers";
 import { GuestMenu } from "./guest-menu";
 import {
   AddToCalendarMenu,
@@ -106,6 +117,8 @@ import {
   AboutEvent,
   CalendarFact,
   CreditLine,
+  EditEventLink,
+  EVENT_ACTIONS,
   EventPeople,
   eventTimes,
   Fact,
@@ -114,6 +127,14 @@ import {
   repeatsWords,
 } from "./event-parts";
 import { LinkedEventsFact } from "./linked-events-fact";
+import {
+  LinkMinutesButton,
+  MinutesBox,
+  MinutesFailed,
+  type MinutesLinking,
+  type MinutesShown,
+} from "./minutes";
+import { ShareEvent, type EventLinks } from "./share-event";
 import { SuggestedEvent } from "./suggested-event";
 import { VolunteerButton } from "./volunteer-button";
 
@@ -216,6 +237,17 @@ export default async function EventPage({
   const signedUp = event.signedUpIds.includes(access.memberId);
   const calendar = event.calendarId
     ? await getCalendar(db, event.calendarId)
+    : null;
+  const links: EventLinks | null = (await isOn(db, "calendar-sharing", access))
+    ? {
+        title: event.title,
+        members: eventLink(event.id),
+        public: await publicLinkOf(db, access, event),
+        privateCalendar:
+          event.calendarWhoCanSee === "everyone"
+            ? null
+            : (calendar?.name ?? null),
+      }
     : null;
   // The member's own Google Calendar: whether the event is in it, and how
   // it gets there once they've signed up.
@@ -355,6 +387,25 @@ export default async function EventPage({
     ) : null,
   );
 
+  const minutes = await minutesOf(db, access, event, timeZone);
+  // Under the facts on phones and tablets, before About on desktop.
+  const minutesBox = (className: string) =>
+    minutes === "failed" ? (
+      <MinutesFailed className={className} />
+    ) : (
+      minutes?.shown && (
+        <MinutesBox
+          minutes={minutes.shown}
+          linking={minutes.linking}
+          className={className}
+        />
+      )
+    );
+  // Once minutes are linked, the box's own menu changes them.
+  const linkable =
+    minutes !== "failed" && minutes && !minutes.shown ? minutes.linking : null;
+  const hasMenu = editable || addsGuests;
+
   const reopen = closer && closing !== "open" && (
     <ReopenEvent
       eventId={event.id}
@@ -363,27 +414,38 @@ export default async function EventPage({
     />
   );
   // Under the facts on desktop, as the page's other actions.
-  const actions = (canVolunteer ||
+  const actions = (links ||
+    canVolunteer ||
     editable ||
     addsGuests ||
+    linkable ||
     addButton ||
     addMenu ||
     reopen) && (
-    <div className="flex flex-col gap-2 lg:order-3">
+    <div className={EVENT_ACTIONS}>
       {calendarActions}
       {canVolunteer && <VolunteerButton id={event.id} title={event.title} />}
-      {editable && (
-        <Link
-          href={`/events/${event.id}/edit`}
-          className={buttonClass("default", "control", "w-full")}
-        >
-          <Pencil aria-hidden />
-          Edit event
-        </Link>
-      )}
-      {(editable || addsGuests) && (
+      {editable && <EditEventLink id={event.id} />}
+      {links &&
+        (["default", "invisible"] as const).map((variant) => (
+          <ShareEvent key={variant} links={links} {...look(variant)} />
+        ))}
+      {linkable &&
+        (["default", "invisible"] as const).map(
+          (variant) =>
+            // On phones and tablets it's in the More actions menu when there is one.
+            (variant === "invisible" || !hasMenu) && (
+              <LinkMinutesButton
+                key={variant}
+                linking={linkable}
+                {...look(variant)}
+              />
+            ),
+        )}
+      {hasMenu && (
         <MoreActions
           editable={editable}
+          minutes={linkable}
           event={{
             id: event.id,
             day: time(event.starts, "EEE, MMM d"),
@@ -458,7 +520,7 @@ export default async function EventPage({
 
         <aside
           aria-label="Event details"
-          className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+          className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
         >
           {event.cancelled && (
             <Flash variant="info">
@@ -535,9 +597,11 @@ export default async function EventPage({
             heldUntil={waiting?.heldUntil ?? null}
             linked={linked}
           />
+          {minutesBox("lg:hidden")}
         </aside>
 
         <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-2">
+          {minutesBox("hidden lg:block")}
           <AboutEvent description={description} previews={previews} />
           <SignUpList
             event={event}
@@ -547,7 +611,22 @@ export default async function EventPage({
             editable={manages}
             contacts={contacts}
             guests={guests}
+            answers={
+              guests.some((g) => g.email) &&
+              !event.cancelled &&
+              !event.closedAt &&
+              !guestAnswersAreFresh(event.guestAnswersReadAt, loadedAt) && (
+                <GuestAnswersRefresh
+                  eventId={event.id}
+                  readAt={
+                    event.guestAnswersReadAt &&
+                    time(event.guestAnswersReadAt, "h:mm a EEE, MMM d")
+                  }
+                />
+              )
+            }
             addable={changeable ? addable : null}
+            links={manages ? links : null}
           />
           <FilesSection
             eventId={event.id}
@@ -561,6 +640,57 @@ export default async function EventPage({
       {!event.cancelled && <div aria-hidden className="h-[69px] lg:hidden" />}
     </Page>
   );
+}
+
+/**
+ * The event's minutes as the page shows them, and what linking them needs for
+ * whoever may; null when neither. Minutes that fail to load leave the rest of
+ * the page working.
+ */
+async function minutesOf(
+  db: ReturnType<typeof getDb>,
+  access: Access,
+  event: EventDetail,
+  timeZone: string,
+): Promise<
+  | { shown: MinutesShown | null; linking: MinutesLinking | null }
+  | "failed"
+  | null
+> {
+  if (!(await isOn(db, "minutes", access))) return null;
+  try {
+    const minutes = await getEventMinutes(db, access, event.id);
+    const linking = canLinkMinutes(access, event)
+      ? {
+          eventId: event.id,
+          accounts: await positionAccountsOf(db, access.positionIds),
+          picker: pickerSetup(),
+        }
+      : null;
+    if (!minutes) return { shown: null, linking };
+    const { linkedById, modifiedAt } = minutes;
+    const linker = linkedById
+      ? (await loadMemberNames(db, [linkedById])).get(linkedById)
+      : null;
+    const at = (pattern: string) =>
+      formatChapterTime(modifiedAt!, timeZone, pattern);
+    return {
+      shown: {
+        url: minutes.url,
+        name: minutes.name,
+        unavailable: minutes.unavailable,
+        linkedBy: linker?.name ?? null,
+        updated: modifiedAt && {
+          full: at("EEE, MMM d 'at' h:mm a"),
+          short: at("MMM d"),
+        },
+      },
+      linking,
+    };
+  } catch (error) {
+    createErrorClient(process.env).captureException(error);
+    return "failed";
+  }
 }
 
 /**
@@ -839,11 +969,17 @@ function SignUpList({
   editable,
   contacts,
   guests,
+  answers,
   addable,
+  links,
 }: {
   guests: Guest[];
+  /** Reads old answers again from Google, shown under the guests. */
+  answers: ReactNode;
   /** Who can be added, for someone changing the list; null for everyone else. */
   addable: PickableMember[] | null;
+  /** For the organisers, to share it while nobody has signed up. */
+  links: EventLinks | null;
   event: EventDetail;
   names: Map<string, MemberName>;
   photos: Map<string, string>;
@@ -889,9 +1025,11 @@ function SignUpList({
         {guests.map((g) => (
           <GuestRow key={g.id} guest={g} organiser={editable} />
         ))}
+        {answers}
         {event.signUps.length === 0 && guests.length === 0 && (
-          <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
+          <li className="flex min-h-11 items-center gap-2 px-4 py-3 text-fg-muted">
             No one has signed up yet.
+            {links && <ShareEvent links={links} variant="link" />}
           </li>
         )}
         {event.signUps.map((s) => {

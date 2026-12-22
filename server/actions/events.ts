@@ -91,6 +91,7 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
+import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
   queueEventChanged,
@@ -843,6 +844,7 @@ export const createEvent = withCheckedLinks(
       } else {
         for (const eventId of ids) await queueEventSync(tx, eventId);
         await timeEventReminders(tx, ids);
+        await timeGuestAnswerReads(tx, ids);
         await scheduleAttendanceNotices(tx, ids);
       }
       await attachEventFiles(tx, actor, id, input.files, null);
@@ -1318,6 +1320,12 @@ export const updateEvent = withCheckedLinks(
           ? others.map((o) => o.id)
           : []),
       ]);
+      if (changed.signUpsLock) {
+        await timeGuestAnswerReads(tx, [
+          input.id,
+          ...(anyChange ? others.map((o) => o.id) : []),
+        ]);
+      }
       return saved;
     },
     audit: (_input, event) => ({
@@ -1387,6 +1395,7 @@ export const volunteerToChair = defineAction({
       volunteered: true,
     });
     await scheduleAttendanceNotices(tx, [event.id]);
+    await queueMemberCopy(tx, event.id, actor.memberId);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>
@@ -1725,6 +1734,8 @@ export const cancelEvent = defineAction({
         kind: EVENT_CANCELLED_KIND,
         payload: { eventIds: ids },
       });
+      // Google's copies go too, the chapter's and members' own.
+      for (const id of ids) await queueEventSync(tx, id);
     }
     return {
       id: event.id,
