@@ -5,7 +5,6 @@ import { ServiceWorker } from "./service-worker";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Create Next App",
   // The icon routes send these on to the current look's icons (app/icons).
   icons: {
     icon: [

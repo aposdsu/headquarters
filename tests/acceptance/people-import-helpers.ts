@@ -17,6 +17,7 @@
 //   and desktop, a list of rows in a box on phones.
 import { randomUUID } from "node:crypto";
 import type { Locator, Page, Request } from "@playwright/test";
+import pg from "pg";
 import { getDb } from "../../server/db/index.ts";
 import { expect } from "../support/test";
 import { click } from "./shell-helpers";
@@ -185,6 +186,68 @@ export const expectSameDocument = (page: Page) =>
     "data-same-document",
     "yes",
   );
+
+/** Waits until React has taken over an element, so that using it reaches the page. */
+export async function expectHydrated(target: Locator) {
+  await expect
+    .poll(
+      () =>
+        target.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated the control" },
+    )
+    .toBe(true);
+}
+
+/**
+ * The first step with nothing chosen: its own address, a file field, no file
+ * that was chosen before, a submit button that can be pressed and no button
+ * that would save. Soft, so a test goes on to show what else is wrong.
+ */
+export async function expectEmptyFirstStep(
+  page: Page,
+  {
+    path,
+    steps,
+    submit,
+    oldFile,
+  }: { path: string; steps: number; submit: string; oldFile: string },
+) {
+  await expect.soft(page.getByText(`Step 1 of ${steps}`)).toBeVisible();
+  await expect.soft(page).toHaveURL(new RegExp(`${path}$`));
+  await expect.soft(page.getByLabel("Choose a file")).toHaveCount(1);
+  await expect.soft(main(page).getByText(oldFile)).toHaveCount(0);
+  await expect.soft(page.getByRole("button", { name: submit })).toBeEnabled();
+  await expect
+    .soft(page.getByRole("button", { name: /^(Import|Update) \d/ }))
+    .toHaveCount(0);
+}
+
+/**
+ * Takes the lock an import holds while it saves, from a connection of the
+ * test's own, so previews and imports wait as they would behind one that is
+ * still saving. It is one lock for the whole database, so only a spec that
+ * runs alone may use this. Returns a function that lets go.
+ */
+export async function holdImportLock() {
+  const client = new pg.Client({
+    connectionString: process.env.DATABASE_URL,
+  });
+  // The database drops a forgotten lock by closing the connection, which
+  // mustn't take the test process with it.
+  client.on("error", () => {});
+  await client.connect();
+  await client.query("set idle_in_transaction_session_timeout = '90s'");
+  await client.query("begin");
+  await client.query("select pg_advisory_xact_lock(hashtext('people-import'))");
+  let held = true;
+  return async () => {
+    if (!held) return;
+    held = false;
+    await client.end();
+  };
+}
 
 /**
  * A preview row, found by text it holds: the person's name, or their email.

@@ -7,7 +7,13 @@ export default {
   // Placeholder copy, not yet worded by the designer.
   covers:
     "Tasks done by a form: building its questions, members filling it in, and sending answers",
-  // The editor, the form members fill in and one member's answers; the task's
+  // The editor, the form members fill in, one member's answers and the files in
+  // them; the task's
   // own pages stay with Tasks (the longer path wins).
-  paths: ["/tasks/*/form", "/tasks/*/answer", "/tasks/*/members/*"],
+  paths: [
+    "/tasks/*/form",
+    "/tasks/*/answer",
+    "/tasks/*/members/*",
+    "/tasks/*/files/*",
+  ],
 } as const satisfies FeatureEntry;

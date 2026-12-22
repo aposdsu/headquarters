@@ -2654,8 +2654,6 @@
 .app-ui .ta-opt-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .app-ui .pnm-row { gap: 16px; }
 .app-ui .pnm-row .sw { flex: none; cursor: pointer; }
-.app-ui .fe-prev .field:first-child { margin-top: 0; }
-.app-ui .fe-prev { pointer-events: none; } /* the Preview is read only */
 
 /* Feedback 2026-12-08: inert controls */
 /* Settings › Menu: a page picked up by its handle, ready for the arrow keys */

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -11,10 +12,13 @@ import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
 import { draftKey } from "@/lib/drafts";
 import { useHydrated } from "@/lib/use-media";
+import type { UploadSettings } from "@/lib/uploads";
 import { cn, within15s } from "@/lib/utils";
 import {
   askedQuestions,
+  hasOptions,
   isEmptyAnswer,
+  isFileAnswer,
   pathOf,
   type Answer,
   type Answers,
@@ -23,15 +27,21 @@ import {
 } from "@/server/task-form-model";
 import { FormButtons } from "../../../members/form-buttons";
 import { sendAnswers } from "../../actions";
+import type { PreviewOption } from "../form/draft";
+import { FileQuestion, focusControl } from "./file-question";
 
 // The form a member fills in for a task: each question a field of its own
 // kind, "Send answers" at the end. Sending again replaces what they sent. A form
 // with sections shows one at a time, along the path the answers lead through,
 // and keeps unsent answers on this device as the member moves between them.
+// The editor's preview is this same form, which keeps and sends nothing.
 
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't send your answers. Try again.";
 const EMPTY = "Answer this question.";
+const UNTITLED_QUESTION = "Untitled question";
+const UNTITLED_SECTION = "Untitled section";
+const END_ID = "preview-end";
 
 /** The answers a question holds before anything is typed, or from what was sent. */
 function valuesFor(questions: FormQuestion[], sent: Answers): Answers {
@@ -40,7 +50,9 @@ function valuesFor(questions: FormQuestion[], sent: Answers): Answers {
       const answer = sent[q.id];
       return q.kind === "checkboxes"
         ? [q.id, Array.isArray(answer) ? answer : []]
-        : [q.id, typeof answer === "string" ? answer : ""];
+        : q.kind === "file" && isFileAnswer(answer)
+          ? [q.id, answer]
+          : [q.id, typeof answer === "string" ? answer : ""];
     }),
   );
 }
@@ -83,6 +95,8 @@ type Props = {
   questions: FormQuestion[];
   /** What the member sent before, by question id. */
   initial: Answers;
+  /** Null where nothing uploads, as in the preview. */
+  uploadSettings: UploadSettings | null;
   /** When they sent it, or null when they haven't. */
   sentAt: number | null;
 };
@@ -94,6 +108,26 @@ export function AnswerForm(props: Props) {
   return <Form {...props} />;
 }
 
+/** The form as a member first meets it, for the editor to try out. */
+export function PreviewForm({
+  onClose,
+  ...form
+}: Pick<Props, "taskTitle" | "sections" | "questions"> & {
+  onClose: () => void;
+}) {
+  return (
+    <Form
+      {...form}
+      taskId=""
+      memberId=""
+      initial={{}}
+      uploadSettings={null}
+      sentAt={null}
+      onClosePreview={onClose}
+    />
+  );
+}
+
 function Form({
   taskId,
   memberId,
@@ -101,24 +135,34 @@ function Form({
   sections,
   questions,
   initial,
+  uploadSettings,
   sentAt,
-}: Props) {
+  onClosePreview,
+}: Props & { onClosePreview?: () => void }) {
   const router = useRouter();
   const sectioned = sections.length > 0;
+  const preview = onClosePreview !== undefined;
+  // The preview's title can't share the id of the page's behind it.
+  const titleId = preview ? "preview-title" : "page-title";
   const key = draftKey("task-form-draft", memberId, taskId);
-  const [draft] = useState(() => (sectioned ? readDraft(key, sentAt) : null));
+  const [draft] = useState(() =>
+    sectioned && !preview ? readDraft(key, sentAt) : null,
+  );
   const [values, setValues] = useState<Answers>(() =>
     valuesFor(questions, draft?.values ?? initial),
   );
   const [at, setAt] = useState(draft?.at ?? sections[0]?.id);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
+  const [ended, setEnded] = useState(false);
   // "Next" becomes "Send answers" in the same place, so it rests for a moment
   // after a move: a double tap never sends a section nobody has seen.
   const [resting, setResting] = useState(false);
+  // The questions with a file still on its way.
+  const [uploading, setUploading] = useState<string[]>([]);
   useEffect(() => {
     if (!resting) return;
-    const timer = setTimeout(() => setResting(false), 400);
+    const timer = setTimeout(() => setResting(false), 500);
     return () => clearTimeout(timer);
   }, [resting]);
 
@@ -162,15 +206,19 @@ function Form({
     focusAfter.current = null;
     field?.scrollIntoView({ block: "center" });
     field?.focus();
+    // A question with several controls can't take the focus itself.
+    if (field && document.activeElement !== field) focusControl(field);
   });
 
   /** Opens a section, keeping the answers so far on this device. */
   function goTo(id: string) {
-    writeDraft(key, { values, at: id, sentAt });
+    if (!preview) writeDraft(key, { values, at: id, sentAt });
     setAt(id);
     setErrors({});
+    // Leaving a section stops its uploads.
+    setUploading([]);
     setResting(true);
-    focusAfter.current = "page-title";
+    focusAfter.current = titleId;
   }
 
   const set = (id: string, value: Answer) => {
@@ -190,22 +238,36 @@ function Form({
     return true;
   }
 
+  // In the preview nothing uploads, and a choice with no options can't be
+  // made, so neither stops the officer reaching the end.
+  const answerable = (q: FormQuestion) =>
+    !preview ||
+    (q.kind !== "file" && !(hasOptions(q.kind) && q.options.length === 0));
+
   const emptyIn = (asked: FormQuestion[]) =>
     Object.fromEntries(
       asked
-        .filter((q) => q.required && isEmptyAnswer(values[q.id]))
+        .filter(
+          (q) => q.required && answerable(q) && isEmptyAnswer(values[q.id]),
+        )
         .map((q) => [q.id, EMPTY]),
     );
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (sending || resting || show(emptyIn(shown))) return;
+    if (sending || resting || uploading.length || show(emptyIn(shown))) return;
     if (next) {
       goTo(next.id);
       return;
     }
     // An earlier section can have a new question since the draft was kept.
     if (show(emptyIn(askedQuestions(sections, questions, values)))) return;
+    if (preview) {
+      setEnded(true);
+      setResting(true);
+      focusAfter.current = END_ID;
+      return;
+    }
     setSending(true);
     // The last section's answers survive a send that fails, too.
     if (section) writeDraft(key, { values, at: section.id, sentAt });
@@ -241,41 +303,154 @@ function Form({
   }
 
   const missing = Object.keys(errors).length;
+  const nextLabel = next
+    ? next.title
+      ? `Next: ${next.title}`
+      : "Next"
+    : "Send answers";
+  const back = () => goTo(path[step - 1]!.id);
   const form = (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form
+      onSubmit={submit}
+      noValidate
+      className={preview ? undefined : "pb-[69px] lg:pb-0"}
+    >
       <div className="flex flex-col gap-4">
         {missing > 1 && (
           <Flash variant="danger">
             Answer {missing} questions before sending.
           </Flash>
         )}
-        {shown.map((q) => (
-          <Question
-            key={q.id}
-            q={q}
-            value={values[q.id]}
-            error={errors[q.id]}
-            onChange={(v) => set(q.id, v)}
-          />
-        ))}
+        {shown.map((q) => {
+          const value = values[q.id];
+          const before = initial[q.id];
+          return q.kind === "file" ? (
+            <FileQuestion
+              key={q.id}
+              q={q}
+              taskId={taskId}
+              value={isFileAnswer(value) ? value : null}
+              sent={isFileAnswer(before) ? before.fileId : null}
+              inDraft={(fileId) => {
+                const saved = sectioned && readDraft(key, sentAt)?.values[q.id];
+                return isFileAnswer(saved) && saved.fileId === fileId;
+              }}
+              settings={uploadSettings}
+              error={errors[q.id]}
+              onChange={(file) => set(q.id, file ?? "")}
+              onBusy={(busy) =>
+                setUploading((all) => [
+                  ...all.filter((id) => id !== q.id),
+                  ...(busy ? [q.id] : []),
+                ])
+              }
+            />
+          ) : (
+            <Question
+              key={q.id}
+              q={q}
+              value={value}
+              error={errors[q.id]}
+              onChange={(v) => set(q.id, v)}
+            />
+          );
+        })}
       </div>
-      <FormButtons
-        submit={
-          next ? (next.title ? `Next: ${next.title}` : "Next") : "Send answers"
-        }
-        busy={sending}
-        disabled={resting}
-        busyLabel="Sending…"
-        quiet={step === 0}
-        cancelLabel={step === 0 ? "Cancel" : "Back"}
-        onCancel={() =>
-          step === 0
-            ? router.push(`/tasks/${taskId}`)
-            : goTo(path[step - 1]!.id)
-        }
-      />
+      {preview ? (
+        <PreviewFooter>
+          <Button onClick={step === 0 ? onClosePreview : back}>
+            {step === 0 ? "Close" : "Back"}
+          </Button>
+          <Button type="submit" variant="primary" disabled={resting}>
+            {nextLabel}
+          </Button>
+        </PreviewFooter>
+      ) : (
+        <FormButtons
+          submit={uploading.length ? "Uploading…" : nextLabel}
+          busy={sending}
+          disabled={resting || uploading.length > 0}
+          busyLabel="Sending…"
+          quiet={step === 0}
+          cancelLabel={step === 0 ? "Cancel" : "Back"}
+          onCancel={() =>
+            step === 0 ? router.push(`/tasks/${taskId}`) : back()
+          }
+        />
+      )}
     </form>
   );
+  if (preview) {
+    if (ended) {
+      return (
+        <>
+          <p id={END_ID} tabIndex={-1}>
+            That&apos;s the end of the form. Nothing was sent.
+          </p>
+          <PreviewFooter>
+            <Button
+              disabled={resting}
+              onClick={() => {
+                setValues(valuesFor(questions, {}));
+                setAt(sections[0]?.id);
+                setEnded(false);
+                setResting(true);
+                focusAfter.current = titleId;
+              }}
+            >
+              Start again
+            </Button>
+            <Button disabled={resting} onClick={onClosePreview}>
+              Close
+            </Button>
+          </PreviewFooter>
+        </>
+      );
+    }
+    const note = (
+      <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
+        This is what members see. Nothing you enter here is saved or sent.
+      </p>
+    );
+    if (questions.length === 0) {
+      return (
+        <>
+          {note}
+          <p>No questions yet.</p>
+          <PreviewFooter>
+            <Button onClick={onClosePreview}>Close</Button>
+          </PreviewFooter>
+        </>
+      );
+    }
+    return (
+      <>
+        {note}
+        {section && (
+          <StepIndicator
+            unit="Section"
+            step={step + 1}
+            steps={path.length}
+            className="mb-3"
+          />
+        )}
+        <h2
+          id={titleId}
+          tabIndex={-1}
+          className={cn(
+            TYPE.sectionTitle,
+            section?.description ? "mb-1" : "mb-4",
+            section && !section.title && "text-fg-muted",
+          )}
+        >
+          {section ? section.title || UNTITLED_SECTION : taskTitle}
+        </h2>
+        {section?.description && <Description text={section.description} />}
+        {form}
+      </>
+    );
+  }
+
   if (!section) return form;
   return (
     <>
@@ -286,14 +461,48 @@ function Form({
         className="mb-3"
       />
       <h1
-        id="page-title"
+        id={titleId}
         tabIndex={-1}
-        className="mb-4 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+        className={cn(
+          "text-xl leading-7 font-semibold lg:text-2xl lg:leading-8",
+          section.description ? "mb-1" : "mb-4",
+        )}
       >
         {section.title || taskTitle}
       </h1>
+      {section.description && <Description text={section.description} />}
       {form}
     </>
+  );
+}
+
+/** A section's description, under its title. */
+function Description({ text }: { text: string }) {
+  return (
+    <p className="mb-4 break-words whitespace-pre-line text-fg-muted">{text}</p>
+  );
+}
+
+/** The preview's buttons, held at the foot of its dialog. */
+function PreviewFooter({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 -mx-4 mt-4 flex flex-col-reverse gap-2 border-t border-border-default bg-canvas p-4 md:flex-row md:justify-end">
+      {children}
+    </div>
+  );
+}
+
+/** A question's title, or what stands in for one not typed yet. */
+function questionTitle(q: FormQuestion) {
+  return q.label || <span className="text-fg-muted">{UNTITLED_QUESTION}</span>;
+}
+
+/** An option's words, muted while it only stands in for them. */
+function optionWords(o: PreviewOption) {
+  return o.unfilled ? (
+    <span className="text-fg-muted">{o.label}</span>
+  ) : (
+    o.label
   );
 }
 
@@ -313,12 +522,17 @@ function Question({
   const text = typeof value === "string" ? value : "";
   const ticked = Array.isArray(value) ? value : [];
 
-  if (q.kind === "choice" || q.kind === "checkboxes") {
+  // A list still without options, as the preview can show, says so too.
+  if (
+    q.kind === "choice" ||
+    q.kind === "checkboxes" ||
+    (q.kind === "dropdown" && q.options.length === 0)
+  ) {
     // Several controls share one label, so the question is the group's.
     return (
       <div>
         <p id={`${id}-label`} className="font-semibold">
-          {q.label}
+          {questionTitle(q)}
           {!q.required && (
             <span className="font-normal text-fg-muted"> (Optional)</span>
           )}
@@ -327,20 +541,24 @@ function Question({
           <p className={cn("mt-1 text-fg-muted", TYPE.small)}>{q.help}</p>
         )}
         <div id={id} className="mt-2">
-          {q.kind === "choice" ? (
+          {q.options.length === 0 ? (
+            <p className="text-fg-muted">No options yet.</p>
+          ) : q.kind === "choice" ? (
             <RadioGroup
               hideLabel
-              label={q.label}
+              label={q.label || UNTITLED_QUESTION}
               value={text}
               onChange={onChange}
               options={q.options.map((o) => ({
                 value: o.label,
-                label: o.label,
+                label: optionWords(o),
               }))}
             />
           ) : (
             <fieldset className="flex flex-col">
-              <legend className="sr-only">{q.label}</legend>
+              <legend className="sr-only">
+                {q.label || UNTITLED_QUESTION}
+              </legend>
               {q.options.map((o) => (
                 <CheckboxRow
                   key={o.label}
@@ -353,7 +571,7 @@ function Question({
                     )
                   }
                 >
-                  {o.label}
+                  {optionWords(o)}
                 </CheckboxRow>
               ))}
             </fieldset>
@@ -367,7 +585,7 @@ function Question({
   return (
     <Field
       id={id}
-      label={q.label}
+      label={questionTitle(q)}
       optional={!q.required}
       hint={q.help || undefined}
       error={error}
@@ -380,7 +598,7 @@ function Question({
             maxLength={5000}
             rows={4}
             onChange={(e) => onChange(e.target.value)}
-            className={cn(fieldClass(error), "h-auto py-2")}
+            className={cn(fieldClass(error), "h-auto py-2 md:h-auto lg:h-auto")}
           />
         ) : q.kind === "dropdown" ? (
           <select

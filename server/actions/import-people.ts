@@ -200,16 +200,27 @@ async function apoonlineMembers(db: Database, people: Person[]) {
 const nameKey = (first: string, last: string) =>
   `${first} ${last}`.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 
+type SameName = "in-hq" | "in-file";
+
+// Placeholder copy, not yet worded by the designer.
+const SAME_NAME: Record<SameName, string> = {
+  "in-hq":
+    "Same name as someone already in HQ. Check they aren't the same person.",
+  "in-file": "Same name as another row. Check they aren't the same person.",
+};
+
 /**
- * For each row that would make a member, a warning when someone else has the
- * same name, in HQ or in the file: nothing but their name shows that a second
- * APOonline account, or someone invited by hand, is the same person.
+ * For each row that would make a member, whether someone else has the same
+ * name, in HQ or in the file. Nothing but their name shows that a second
+ * APOonline account, someone invited by hand, or a row without an email from a
+ * file that was already imported is the same person. Two people can share a
+ * name, so the officer decides.
  */
-async function sameNameWarnings(
+async function sameNames(
   db: Database,
   people: Person[],
   results: ImportResult[],
-): Promise<(string | null)[]> {
+): Promise<(SameName | null)[]> {
   const inHq = new Set(
     (
       await db
@@ -234,16 +245,36 @@ async function sameNameWarnings(
   for (const key of keys) {
     if (key) inFile.set(key, (inFile.get(key) ?? 0) + 1);
   }
-  // Placeholder copy, not yet worded by the designer.
   return keys.map((key) => {
     if (!key) return null;
-    if (inHq.has(key)) {
-      return "Same name as someone already in HQ. Check they aren't the same person.";
-    }
-    return inFile.get(key)! > 1
-      ? "Same name as another row. Check they aren't the same person."
-      : null;
+    if (inHq.has(key)) return "in-hq";
+    return inFile.get(key)! > 1 ? "in-file" : null;
   });
+}
+
+/** Postgres's code for giving up on a lock after lock_timeout. */
+const LOCK_NOT_AVAILABLE = "55P03";
+
+/**
+ * Waits for an import that's still saving, then keeps others waiting until
+ * this transaction ends. Without it, the same file chosen again could be
+ * checked before the first import's people can be seen. It gives up before the
+ * page stops waiting for an answer, at 15 seconds.
+ */
+async function takeImportTurn(tx: Database) {
+  await tx.execute(sql`set local lock_timeout = '12s'`);
+  try {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('people-import'))`,
+    );
+  } catch (error) {
+    const { cause } = error as { cause?: { code?: string } };
+    if (cause?.code !== LOCK_NOT_AVAILABLE) throw error;
+    throw new InvalidInput(
+      "saving",
+      "An import is still saving. Try again in a minute.",
+    );
+  }
 }
 
 /** APOonline rows need their own switch on, as well as the import's. */
@@ -280,44 +311,38 @@ export const previewPeopleImport = defineRead({
   feature: "invitations",
   run: async ({ db, actor, input }) => {
     await checkApoonlineSwitch(db, actor, input.rows);
+    await db.transaction(takeImportTurn);
     const people = input.rows.map(readRow);
     const results = await checkRows(db, people, input.kinds);
     const reader = people.some((p) => p.apoonline)
       ? await exportReader(db)
       : null;
-    const sameName = reader ? await sameNameWarnings(db, people, results) : [];
+    const shared = await sameNames(db, people, results);
     const noEmail = results.filter((r) => r === "no-email").length;
     const ready = results.filter(importable).length;
     const existing = results.filter((r) => r === "existing").length;
-    const wontImport = results.length - ready - existing;
-    const invitationsFrom = await heldUntil(db);
-    if (!reader) {
-      return {
-        rows: results.map((result) => ({ result })),
-        ready,
-        noEmail,
-        wontImport,
-        invitationsFrom,
-      };
-    }
     return {
       rows: results.map((result, i) => {
         const row = people[i].apoonline;
         // What of the row HQ can't keep, for a row it imports or updates.
-        const warnings =
-          row && (importable(result) || result === "existing")
-            ? [
-                ...(sameName[i] ? [sameName[i]] : []),
-                ...reader.read(row).dropped,
-              ]
+        const dropped =
+          reader && row && (importable(result) || result === "existing")
+            ? reader.read(row).dropped
             : [];
-        return { result, warnings };
+        const sameName = shared[i];
+        return {
+          result,
+          // The officer has to act on these; the other warnings need nothing.
+          toCheck: sameName !== null,
+          nameInHq: sameName === "in-hq",
+          warnings: [...(sameName ? [SAME_NAME[sameName]] : []), ...dropped],
+        };
       }),
       ready,
       noEmail,
       existing,
-      wontImport,
-      invitationsFrom,
+      wontImport: results.length - ready - existing,
+      invitationsFrom: await heldUntil(db),
     };
   },
 });
@@ -327,7 +352,8 @@ export const previewPeopleImport = defineRead({
  * queues their emails in batches. A person without an email gets a record and
  * an invitation whose link nobody has, so nothing is sent until an officer
  * adds their email. An APOonline row for a member already in HQ fills in only
- * what they don't have yet, and refreshes the APOonline dates.
+ * what they don't have yet, and refreshes the APOonline dates. Nothing is
+ * saved when HQ changed in a way the preview didn't show the officer.
  */
 export const importPeople = defineAction({
   name: "invitations.import",
@@ -337,7 +363,15 @@ export const importPeople = defineAction({
     // Each row's id is made when the page reads the file, so a retry sends the
     // same ids and finds the people already made.
     rows: z
-      .array(z.object({ id: z.uuid(), ...rowShape }))
+      .array(
+        z.object({
+          id: z.uuid(),
+          ...rowShape,
+          // What the preview showed the officer for this row.
+          wouldImport: z.boolean().optional(),
+          nameInHq: z.boolean().optional(),
+        }),
+      )
       .min(1)
       .max(MAX_IMPORT_ROWS),
     // The account type for plain rows.
@@ -348,6 +382,7 @@ export const importPeople = defineAction({
   feature: "invitations",
   run: async ({ tx, actor, input }) => {
     await checkApoonlineSwitch(tx, actor, input.rows);
+    await takeImportTurn(tx);
     const done = await tx
       .select({ id: members.id })
       .from(members)
@@ -358,10 +393,21 @@ export const importPeople = defineAction({
         ),
       );
     const madeBefore = new Set(done.map((d) => d.id));
-    const rows = input.rows
-      .filter((r) => !madeBefore.has(r.id))
-      .map((r) => ({ id: r.id, ...readRow(r) }));
+    const sent = input.rows.filter((r) => !madeBefore.has(r.id));
+    const rows = sent.map((r) => ({ id: r.id, ...readRow(r) }));
     const results = await checkRows(tx, rows, input.kinds);
+    // HQ may have changed since the preview: an earlier import finished late,
+    // or another officer added someone or freed an email address. The officer
+    // looks again before anyone is added or left out unnoticed.
+    const shared = await sameNames(tx, rows, results);
+    const changed = sent.some((r, i) =>
+      importable(results[i])
+        ? r.wouldImport === false || (shared[i] === "in-hq" && !r.nameInHq)
+        : results[i] !== "existing" && r.wouldImport,
+    );
+    if (changed) {
+      throw new InvalidInput("changed", "HQ changed since the preview.");
+    }
     const people = rows.flatMap((row, i) =>
       importable(results[i]) ? [{ ...row, ...row.name! }] : [],
     );
@@ -387,6 +433,7 @@ export const importPeople = defineAction({
         imported: 0,
         withoutEmail: 0,
         skipped,
+        madeBefore: madeBefore.size,
         ...updated(0),
         invitationsOn,
       };
@@ -553,6 +600,7 @@ export const importPeople = defineAction({
       imported: people.length,
       withoutEmail: people.length - withEmail.length,
       skipped,
+      madeBefore: madeBefore.size,
       ...updated(matched.length),
       invitationsOn,
     };

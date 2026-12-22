@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { taskFormSections } from "../../server/db/schema.ts";
@@ -13,6 +13,15 @@ import {
   readSubmissions,
   type Person,
 } from "./task-forms-helpers";
+import {
+  END,
+  FIRST_LINE,
+  closePreview,
+  footerButton,
+  left,
+  openFormPreview,
+  serverActions,
+} from "./task-forms-preview-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   WAYS,
@@ -37,7 +46,11 @@ import {
 //   section based on the answer", which gives each option a select ("Next
 //   section", "Section 2: Tax forms", "Submit form");
 // - a loop is refused with "Section 3 can't go back to section 1. Choose a later
-//   section or Submit form.".
+//   section or Submit form.";
+// - a section's description: the editor's "Description (Optional)" field in each
+//   section box, between "Section title" and "After this section", and on the
+//   member's form under the section's title, keeping its line breaks. A section
+//   without one adds no element there.
 
 needsDatabase();
 
@@ -54,7 +67,12 @@ const send = (page: Page) =>
   page.getByRole("button", { name: "Send answers", exact: true });
 
 /** A three-section form; "Yes" to the transfer question skips the tax forms. */
-async function makeSectionedTask(officer: Person, member: Person, t: string) {
+async function makeSectionedTask(
+  officer: Person,
+  member: Person,
+  t: string,
+  descriptions: (string | undefined)[] = [],
+) {
   const task = await makeFormTask({
     officer,
     members: [member],
@@ -69,9 +87,24 @@ async function makeSectionedTask(officer: Person, member: Person, t: string) {
     {
       taskId: task.id,
       sections: [
-        { id: a, title: TITLES[0], nextSectionId: b },
-        { id: b, title: TITLES[1], nextSectionId: c },
-        { id: c, title: TITLES[2], nextSectionId: null },
+        {
+          id: a,
+          title: TITLES[0],
+          description: descriptions[0],
+          nextSectionId: b,
+        },
+        {
+          id: b,
+          title: TITLES[1],
+          description: descriptions[1],
+          nextSectionId: c,
+        },
+        {
+          id: c,
+          title: TITLES[2],
+          description: descriptions[2],
+          nextSectionId: null,
+        },
       ],
       questions: [
         { sectionId: a, kind: "short", label: "Full name", required: true },
@@ -98,6 +131,7 @@ const readSections = (taskId: string) =>
       id: taskFormSections.id,
       title: taskFormSections.title,
       next: taskFormSections.nextSectionId,
+      description: taskFormSections.description,
     })
     .from(taskFormSections)
     .where(eq(taskFormSections.taskId, taskId))
@@ -327,6 +361,331 @@ test("Confirm saving a section that goes back to an earlier one is refused in th
   ).toBeVisible();
   await shot(page, testInfo, "form-loop-refused");
   expect(await readSections(task.id)).toEqual(before);
+});
+
+/**
+ * The editor's box for one section: the smallest element holding both its
+ * heading and its title field, so nothing is read from another section's box.
+ */
+const sectionBox = (page: Page, n: number) =>
+  page
+    .locator("div, section, fieldset, li")
+    .filter({ has: page.getByText(`Section ${n} of 3`, { exact: true }) })
+    .filter({ has: page.getByRole("textbox", { name: "Section title" }) })
+    .last();
+const descriptionField = (page: Page, n: number) =>
+  sectionBox(page, n).getByRole("textbox", {
+    name: /^Description\s*\(?Optional\)?$/,
+  });
+
+/** Whether a text box is tall enough to show all of its text without scrolling. */
+const allInSight = (field: Locator) =>
+  field.evaluate((el) => el.scrollHeight <= el.clientHeight);
+
+const top = async (target: Locator) => (await target.boundingBox())!.y;
+
+test("Confirm each section's box has an optional Description field, and what an officer saves there is still there when the form is opened again, until they remove it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${task.id}/form`);
+
+  for (const n of [1, 2, 3]) {
+    const box = sectionBox(page, n);
+    const field = descriptionField(page, n);
+    await expect(field).toHaveValue("");
+    await expect(box.getByText("Optional")).toBeVisible();
+    const sectionTitle = box.getByRole("textbox", { name: "Section title" });
+    const after = box.getByRole("combobox", { name: "After this section" });
+    expect(await top(field)).toBeGreaterThan(await top(sectionTitle));
+    expect(await top(field)).toBeLessThan(await top(after));
+  }
+
+  const first = "Bring your passport.\nCopies are fine.";
+  const third = "Sign with your full name.";
+  await descriptionField(page, 1).fill(first);
+  await descriptionField(page, 3).fill(third);
+  expect(await allInSight(descriptionField(page, 1))).toBe(true);
+  await shot(page, testInfo, "form-editor-section-description");
+  const stored = async () =>
+    (await readSections(task.id)).map((s) => s.description);
+  /** Saving leaves for the task, so the editor is opened again once it has. */
+  const saveAndReopen = async () => {
+    await click(page.getByRole("button", { name: "Save form" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    await page.goto(`/tasks/${task.id}/form`);
+  };
+  await saveAndReopen();
+  await expect.poll(stored).toEqual([first, null, third]);
+  await expect(descriptionField(page, 1)).toHaveValue(first);
+  expect(await allInSight(descriptionField(page, 1))).toBe(true);
+  await expect(descriptionField(page, 2)).toHaveValue("");
+  await expect(descriptionField(page, 3)).toHaveValue(third);
+
+  await descriptionField(page, 3).fill("");
+  await saveAndReopen();
+  await expect.poll(stored).toEqual([first, null, null]);
+  await expect(descriptionField(page, 1)).toHaveValue(first);
+  await expect(descriptionField(page, 3)).toHaveValue("");
+});
+
+/** Empty elements between a page's title and a field, which would leave a gap. */
+async function emptyElementsBetween(heading: Locator, field: Locator) {
+  return heading.evaluate(
+    (h, f) =>
+      [...document.querySelectorAll("p, div, span, section")]
+        .filter(
+          (el) =>
+            h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING &&
+            el.compareDocumentPosition(f!) & Node.DOCUMENT_POSITION_FOLLOWING &&
+            !h.contains(el) &&
+            !el.contains(f) &&
+            !el.firstElementChild &&
+            !el.textContent!.trim() &&
+            getComputedStyle(el).position === "static" &&
+            getComputedStyle(el).display !== "none",
+        )
+        .map((el) => el.outerHTML),
+    await field.elementHandle(),
+  );
+}
+
+test("Confirm a member reads a section's description under its title, keeping its line breaks, and a section without one has no space for it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t, [
+    "Bring your passport.\nCopies are fine.",
+    undefined,
+    "Sign with your full name.",
+  ]);
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+  const main = page.getByRole("main");
+  const first = main.getByText(/Bring your passport\.\s*Copies are fine\./);
+  const third = main.getByText("Sign with your full name.", { exact: true });
+  /** The description sits between the section's title and its first question. */
+  const under = async (text: Locator, name: string, field: string) => {
+    await expect(text).toBeVisible();
+    expect(await top(text)).toBeGreaterThan(await top(title(page, name)));
+    expect(await top(text)).toBeLessThan(await top(page.getByLabel(field)));
+  };
+
+  await expect(title(page, "About you")).toBeVisible();
+  await under(first, "About you", "Full name");
+  expect(await first.innerText()).toMatch(/passport\.\n+Copies/);
+  await expect(third).toHaveCount(0);
+  await shot(page, testInfo, "form-section-description");
+  await page.getByLabel("Full name").fill("Alex Kim");
+  await click(page.getByRole("radio", { name: "No", exact: true }));
+  await click(next(page, "Tax forms"));
+
+  await expect(title(page, "Tax forms")).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await expect(third).toHaveCount(0);
+  expect(
+    await emptyElementsBetween(
+      title(page, "Tax forms"),
+      page.getByLabel("Tax ID"),
+    ),
+  ).toEqual([]);
+  await page.getByLabel("Tax ID").fill("123");
+  await click(next(page, "Finish"));
+
+  await expect(title(page, "Finish")).toBeVisible();
+  await under(third, "Finish", "Signature");
+  await expect(first).toHaveCount(0);
+});
+
+// ---- previewing from the editor --------------------------------------------------
+
+test("Confirm answering in the editor's preview goes to the same sections a member would, following branches saved or not and asking for required answers", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  const before = await readSections(task.id);
+  await signIn(context, officer.email);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+
+  let dialog = await openFormPreview(page);
+  const nextTo = (name: string) =>
+    dialog.getByRole("button", { name: `Next: ${name}`, exact: true });
+  const radio = (name: string) =>
+    dialog.getByRole("radio", { name, exact: true });
+  const onSection = async (name: string, n: number, of: number) => {
+    await expect(dialog.getByText(name, { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText(`Section ${n} of ${of}`, { exact: true }),
+    ).toBeVisible();
+  };
+
+  await onSection("About you", 1, 3);
+  await click(nextTo("Tax forms"));
+  await expect(dialog.getByText("Answer this question.")).toHaveCount(2);
+  await onSection("About you", 1, 3);
+
+  await dialog.getByLabel("Full name").fill("Alex Kim");
+  await click(radio("No"));
+  await click(nextTo("Tax forms"));
+  await onSection("Tax forms", 2, 3);
+  await expect(footerButton(dialog, "Close")).toHaveCount(0);
+  await click(dialog.getByRole("button", { name: "Back", exact: true }));
+  await onSection("About you", 1, 3);
+  await expect(dialog.getByLabel("Full name")).toHaveValue("Alex Kim");
+
+  await click(radio("Yes"));
+  await click(nextTo("Finish"));
+  await onSection("Finish", 2, 2);
+  await expect(dialog.getByLabel("Tax ID")).toHaveCount(0);
+  await shot(page, testInfo, "form-preview-branch");
+  // One Back closes it, however far through the form it is.
+  await closePreview(page, "Back");
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/form$`));
+
+  // Not saved: the tax forms now end the form instead of going on to the last.
+  await page
+    .getByRole("combobox", { name: "After this section" })
+    .nth(1)
+    .selectOption({ label: "Submit form" });
+  dialog = await openFormPreview(page);
+  await onSection("About you", 1, 2);
+  await dialog.getByLabel("Full name").fill("Alex Kim");
+  await click(radio("No"));
+  await click(nextTo("Tax forms"));
+  await onSection("Tax forms", 2, 2);
+  await expect(
+    dialog.getByRole("button", { name: "Send answers", exact: true }),
+  ).toBeVisible();
+  await closePreview(page, "Escape");
+
+  expect(calls).toEqual([]);
+  expect(await readSections(task.id)).toEqual(before);
+});
+
+test("Confirm Send answers at the end of the preview sends nothing and says so, Start again clears the answers, and the editor and the member's own form are untouched", async ({
+  context,
+  page,
+}, testInfo) => {
+  // The officer is one of the task's members, so sending would be accepted.
+  const officer = await makeOfficer();
+  const { t } = await newAudience();
+  const task = await makeSectionedTask(officer, officer, t);
+  await signIn(context, officer.email);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+  const titles = page.getByRole("textbox", { name: "Section title" });
+  await titles.nth(2).fill("Sign off");
+
+  const dialog = await openFormPreview(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const send = button("Send answers");
+  await dialog.getByLabel("Full name").fill("Alex Kim");
+  await click(dialog.getByRole("radio", { name: "No", exact: true }));
+  await click(button("Next: Tax forms"));
+  await dialog.getByLabel("Tax ID").fill("123");
+  await click(button("Next: Sign off"));
+  await click(send);
+  await expect(dialog.getByText("Answer this question.")).toBeVisible();
+  await expect(dialog.getByText(END, { exact: true })).toHaveCount(0);
+  await dialog.getByLabel("Signature").fill("AK");
+  await click(send);
+
+  await expect(dialog.getByText(END, { exact: true })).toBeVisible();
+  await expect(dialog.locator(":focus")).toHaveText(END);
+  await expect(dialog.getByText(FIRST_LINE)).toHaveCount(0);
+  await expect(dialog.getByText(/Section \d of \d/)).toHaveCount(0);
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(send).toHaveCount(0);
+  await expect(page.getByText("Sent.", { exact: true })).toHaveCount(0);
+  const again = button("Start again");
+  const close = footerButton(dialog, "Close");
+  if (isPhone(page)) {
+    expect(await top(close)).toBeLessThan(await top(again));
+  } else {
+    expect(await left(close)).toBeGreaterThan(await left(again));
+  }
+  await shot(page, testInfo, "form-preview-end");
+
+  await click(again);
+  await expect(
+    dialog.getByText("Section 1 of 3", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Full name")).toHaveValue("");
+  await expect(
+    dialog.getByRole("radio", { name: "No", exact: true }),
+  ).not.toBeChecked();
+  await closePreview(page, "Close");
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/form$`));
+  await expect(titles).toHaveCount(3);
+  await expect(titles.nth(2)).toHaveValue("Sign off");
+  expect(calls).toEqual([]);
+  expect(await readSubmissions(task.id)).toEqual([]);
+
+  // Their own form starts at the beginning with nothing filled in.
+  await page.goto(`/tasks/${task.id}/answer`);
+  await expect(title(page, "About you")).toBeVisible();
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+  await expect(
+    page.getByRole("radio", { name: "No", exact: true }),
+  ).not.toBeChecked();
+});
+
+test("Confirm a section with no title reads Untitled section in the preview, and the button before it just Next", async ({
+  context,
+  page,
+}) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${task.id}/form`);
+  await page.getByRole("textbox", { name: "Section title" }).nth(1).fill("");
+
+  const dialog = await openFormPreview(page);
+  await dialog.getByLabel("Full name").fill("Alex Kim");
+  await click(dialog.getByRole("radio", { name: "No", exact: true }));
+  await click(dialog.getByRole("button", { name: "Next", exact: true }));
+  await expect(
+    dialog.getByText("Untitled section", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Tax ID")).toBeVisible();
+});
+
+test("Confirm Preview doesn't open while sections loop, and the editor says which, as saving does", async ({
+  context,
+  page,
+}) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, officer.email);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+  await page
+    .getByRole("combobox", { name: "After this section" })
+    .nth(2)
+    .selectOption({ label: "Go to section 1: About you" });
+
+  await click(control(page, /^Preview$/));
+  await expect(
+    page.getByText(
+      "Section 3 can't go back to section 1. Choose a later section or Submit form.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(calls).toEqual([]);
 });
 
 for (const way of WAYS) {
