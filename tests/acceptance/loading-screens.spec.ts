@@ -599,6 +599,21 @@ for (const gone of UNSHOWABLE) {
   });
 }
 
+test("Confirm without JavaScript a page that redirects while loading still arrives, with no note about it", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await withoutJavaScript(browser);
+  await page.goto(`${LATE}?then=redirect`);
+
+  await expect(page).toHaveURL(/\/about$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^About/ }),
+  ).toBeVisible();
+  await expect(pageNote(page)).toHaveCount(0);
+  await shot(page, testInfo, "without javascript redirect while loading");
+  await context.close();
+});
+
 for (const path of [`${LATE}?then=shown`, LATE]) {
   test(`Confirm without JavaScript ${path} shows its late content and no note`, async ({
     browser,
