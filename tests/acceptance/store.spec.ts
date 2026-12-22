@@ -291,3 +291,35 @@ test("Confirm someone with Manage dues and fees but not Manage the store has no 
   await expect(page.getByRole("tab", { name: /^Orders/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "New item" })).toHaveCount(0);
 });
+
+test("Confirm an item with an order says it can't be deleted on its edit page, and one with no orders offers Delete item", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Buyer${t}`, signIn: true });
+  const ordered = await seedItem(treasurer.id, `Ordered hoodie ${t}`);
+  const untouched = await seedItem(treasurer.id, `Untouched hoodie ${t}`);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId: member.id },
+    { itemId: ordered, size: "M", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(`placeOrder: ${JSON.stringify(placed)}`);
+
+  await signIn(context, treasurer.email);
+  const note = page.getByText(
+    "This item has orders, so it can be hidden but not deleted.",
+  );
+  const remove = page.getByRole("button", { name: "Delete item…" });
+
+  await page.goto(`/store/${ordered}/edit`);
+  await expect(note).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await shot(page, testInfo, "store-item-with-orders");
+
+  await page.goto(`/store/${untouched}/edit`);
+  await expect(remove).toBeVisible();
+  await expect(note).toHaveCount(0);
+});
