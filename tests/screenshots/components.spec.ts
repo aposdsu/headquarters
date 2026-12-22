@@ -443,6 +443,8 @@ for (const id of [
   "files-folders-tiles",
   "files-folder-empty",
   "files-folder-search",
+  "files-starred",
+  "files-starred-tiles",
   "files-upload",
   "files-upload-folder",
 ]) {
@@ -473,6 +475,9 @@ test("shared files: Manage shared files' table and the tiles on desktop", async 
   );
   await expect(page.getByTestId("files-folders-manage")).toHaveScreenshot(
     "files-folders-manage-table.png",
+  );
+  await expect(page.getByTestId("files-starred")).toHaveScreenshot(
+    "files-starred-table.png",
   );
 });
 

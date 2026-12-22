@@ -72,7 +72,7 @@ async function officerIn(context: Parameters<typeof signIn>[0], mark: string) {
 
 // ---- who gets the "…" ---------------------------------------------------------------
 
-test("Confirm each file's row and tile on Manage shared files has a More for <name> button whose menu holds Move to…, Rename… and Remove…, and Shared files has none, for an officer or anyone else", async ({
+test("Confirm each file's row and tile on Manage shared files has a More for <name> button whose menu holds Move to…, Rename…, Star for everyone and Remove…, and Shared files has none, for an officer or anyone else", async ({
   context,
   page,
 }, testInfo) => {
@@ -88,6 +88,7 @@ test("Confirm each file's row and tile on Manage shared files has a More for <na
   expect(await itemNames(menu)).toEqual([
     `Move to${ELLIPSIS}`,
     `Rename${ELLIPSIS}`,
+    "Star for everyone",
     `Remove${ELLIPSIS}`,
   ]);
   await shot(page, testInfo, "file-menu");
@@ -426,6 +427,7 @@ test("Confirm on Manage shared files a file that no longer opens says why and wh
     "Open in Google Drive",
     `Move to${ELLIPSIS}`,
     `Rename${ELLIPSIS}`,
+    "Star for everyone",
     `Remove${ELLIPSIS}`,
   ]);
   // It opens the file where it lives, in a new tab, for an owner who can still reach it.

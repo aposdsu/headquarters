@@ -1,10 +1,12 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   members,
   sharedFileFolders,
   sharedFiles,
+  sharedFileStars,
   storedFiles,
 } from "../db/schema.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
@@ -808,4 +810,95 @@ export const removeSharedFolder = defineAction({
     recordId: folder.id,
     recordName: folder.name,
   }),
+});
+
+// ---- stars ---------------------------------------------------------------------------------
+
+const starInput = z
+  .object({
+    fileId: z.uuid().optional(),
+    folderId: z.uuid().optional(),
+    on: z.boolean(),
+  })
+  .refine((i) => Boolean(i.fileId) !== Boolean(i.folderId), {
+    message: "Choose one file or folder to star.",
+  });
+
+/** The file or folder to star, held so it can't be removed meanwhile. */
+async function itemToStar(tx: Database, input: z.infer<typeof starInput>) {
+  const table = input.fileId ? sharedFiles : sharedFileFolders;
+  const [item] = await tx
+    .select({
+      id: table.id,
+      name: table.name,
+      everyoneAt: table.starredForEveryoneAt,
+    })
+    .from(table)
+    .where(eq(table.id, (input.fileId ?? input.folderId)!))
+    .for("update");
+  if (!item) throw new NotFound(input.fileId ? "That file" : "That folder");
+  return { ...item, table };
+}
+
+/** A member's own star, which nobody else sees, the audit log included. */
+export const starSharedItem = defineAction({
+  name: "shared-files.star",
+  input: starInput,
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const { id } = await itemToStar(tx, input);
+    const star = {
+      memberId: actor.memberId,
+      ...(input.fileId ? { fileId: id } : { folderId: id }),
+    };
+    if (input.on) {
+      await tx.insert(sharedFileStars).values(star).onConflictDoNothing();
+    } else {
+      await tx
+        .delete(sharedFileStars)
+        .where(
+          and(
+            eq(sharedFileStars.memberId, actor.memberId),
+            eq(
+              input.fileId ? sharedFileStars.fileId : sharedFileStars.folderId,
+              id,
+            ),
+          ),
+        );
+    }
+    return { id, on: input.on };
+  },
+  audit: () => null,
+});
+
+/** A star every member sees. Nobody is notified. */
+export const starSharedItemForEveryone = defineAction({
+  name: "shared-files.star-for-everyone",
+  input: starInput,
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const { id, name, everyoneAt, table } = await itemToStar(tx, input);
+    const changed = (everyoneAt !== null) !== input.on;
+    if (changed) {
+      await tx
+        .update(table)
+        .set({
+          starredForEveryoneByMemberId: input.on ? actor.memberId : null,
+          starredForEveryoneAt: input.on ? now() : null,
+        })
+        .where(eq(table.id, id));
+    }
+    return { id, name, on: input.on, changed };
+  },
+  audit: (input, item) =>
+    item.changed
+      ? {
+          summary: `${item.on ? "Starred" : "Unstarred"} a shared ${input.fileId ? "file" : "files folder"} for everyone`,
+          recordType: input.fileId ? "shared-file" : "shared-file-folder",
+          recordId: item.id,
+          recordName: item.name,
+        }
+      : null,
 });
