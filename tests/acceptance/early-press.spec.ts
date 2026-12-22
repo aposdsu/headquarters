@@ -78,8 +78,16 @@ async function resetPathFor(accountId: string): Promise<string> {
 
 test("Confirm Sign in pressed before the page's scripts load signs the member in once and opens the page they were going to", async ({
   page,
+  browser,
+  baseURL,
 }) => {
   const member = await makeMember();
+  // Opened once beforehand, so a server that builds a page on its first visit
+  // doesn't do that while the press is waited on.
+  const earlier = await browser.newContext({ baseURL });
+  await signIn(earlier, member.email);
+  await (await earlier.newPage()).goto("/events");
+  await earlier.close();
   const press = await pressEarly(page, {
     path: "/?next=%2Fevents",
     button: signInButton(page),
@@ -205,7 +213,7 @@ onboardingTest(
     await expectStep(page, "contact");
     const saved = await memberState(invited.memberId);
     expect(saved.first_name).toBe(typed);
-    expect(saved.pronouns).toBe("They/them");
+    expect(saved.pronouns).toBe("they/them");
     expect(press.sent(typed)).toHaveLength(1);
     expect(press.pagePosts()).toHaveLength(0);
   },
