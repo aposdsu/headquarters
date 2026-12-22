@@ -12,6 +12,7 @@ import {
   eventSignUps,
   eventWaitlist,
   members,
+  notifications,
   outbox,
   pushSubscriptions,
 } from "@/server/db/schema.ts";
@@ -161,6 +162,18 @@ it("drops a push that is two days old", async () => {
   pinClock(new Date("2027-02-12T20:01:00Z"));
   await run(createPushHandler(send), { notificationId });
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("doesn't push a notification already answered in HQ", async () => {
+  await phone();
+  const notificationId = await notify("event-moved", "/events");
+  await t.db
+    .update(notifications)
+    .set({ actions: ["mark-done"], actionDone: "mark-done" })
+    .where(eq(notifications.id, notificationId));
+  const send = vi.fn(async () => {});
+  await run(createPushHandler(send), { notificationId });
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("pushes a held spot only while it's held and its event is on", async () => {

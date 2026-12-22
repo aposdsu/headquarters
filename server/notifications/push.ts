@@ -56,10 +56,10 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
       .select()
       .from(notifications)
       .where(eq(notifications.id, notificationId));
-    // Deleted since.
-    if (!row) return;
+    // Deleted or answered in HQ since.
+    if (!row || row.actionDone) return;
     if (now().getTime() - row.createdAt.getTime() > STALE_MS) return;
-    // Answered, passed on or cancelled while it waited for the morning.
+    // Passed on or cancelled while it waited for the morning.
     if (
       row.kind === "spot-opened" &&
       !(await offerStands(db, row.href, row.memberId))
