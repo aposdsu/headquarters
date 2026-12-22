@@ -1,25 +1,32 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
+import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
+import { useHydrated } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
 import {
+  askedQuestions,
   isEmptyAnswer,
+  pathOf,
   type Answer,
   type Answers,
   type FormQuestion,
+  type FormSection,
 } from "@/server/task-form-model";
 import { FormButtons } from "../../../members/form-buttons";
 import { sendAnswers } from "../../actions";
 
 // The form a member fills in for a task: each question a field of its own
-// kind, "Send answers" at the end. Sending again replaces what they sent.
+// kind, "Send answers" at the end. Sending again replaces what they sent. A form
+// with sections shows one at a time, along the path the answers lead through,
+// and keeps unsent answers on this device as the member moves between them.
 
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't send your answers. Try again.";
@@ -37,22 +44,84 @@ function valuesFor(questions: FormQuestion[], sent: Answers): Answers {
   );
 }
 
-export function AnswerForm({
-  taskId,
-  questions,
-  initial,
-}: {
+/** Answers not sent yet, and the section the member had reached. */
+type Draft = {
+  values: Answers;
+  at: string;
+  /** When the answers it started from were sent, or null for the first time. */
+  sentAt: number | null;
+};
+
+function readDraft(key: string, sentAt: number | null): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(key) ?? "null");
+    // Answers sent since, from another device say, replace the draft.
+    return d && typeof d.values === "object" && d.values && d.sentAt === sentAt
+      ? d
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(key: string, draft: Draft | null) {
+  try {
+    if (draft) localStorage.setItem(key, JSON.stringify(draft));
+    else localStorage.removeItem(key);
+  } catch {
+    // Storage is full or blocked: the answers still live in the page.
+  }
+}
+
+type Props = {
   taskId: string;
+  memberId: string;
+  taskTitle: string;
+  /** Empty for a form without sections. */
+  sections: FormSection[];
   questions: FormQuestion[];
   /** What the member sent before, by question id. */
   initial: Answers;
-}) {
+  /** When they sent it, or null when they haven't. */
+  sentAt: number | null;
+};
+
+/** A form with sections waits for the browser, which alone holds the draft. */
+export function AnswerForm(props: Props) {
+  const hydrated = useHydrated();
+  if (props.sections.length > 0 && !hydrated) return null;
+  return <Form {...props} />;
+}
+
+function Form({
+  taskId,
+  memberId,
+  taskTitle,
+  sections,
+  questions,
+  initial,
+  sentAt,
+}: Props) {
   const router = useRouter();
-  const [values, setValues] = useState<Answers>(() =>
-    valuesFor(questions, initial),
+  const sectioned = sections.length > 0;
+  const draftKey = `task-form-draft:${memberId}:${taskId}`;
+  const [draft] = useState(() =>
+    sectioned ? readDraft(draftKey, sentAt) : null,
   );
+  const [values, setValues] = useState<Answers>(() =>
+    valuesFor(questions, draft?.values ?? initial),
+  );
+  const [at, setAt] = useState(draft?.at ?? sections[0]?.id);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
+  // "Next" becomes "Send answers" in the same place, so it rests for a moment
+  // after a move: a double tap never sends a section nobody has seen.
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => setResting(false), 400);
+    return () => clearTimeout(timer);
+  }, [resting]);
 
   // Once sent, the page stays in the document, hidden, after the member leaves
   // it, so clear what's typed there: the task page shows the answers. If the
@@ -74,6 +143,37 @@ export function AnswerForm({
     };
   }, [questions, router]);
 
+  const path = pathOf(sections, questions, values);
+  // The section reached may be off the path once the form has changed.
+  const step = Math.max(
+    path.findIndex((s) => s.id === at),
+    0,
+  );
+  const section = path[step];
+  const next = path[step + 1];
+  const shown = section
+    ? questions.filter((q) => q.sectionId === section.id)
+    : questions;
+
+  // The element to focus once the screen has redrawn.
+  const focusAfter = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusAfter.current) return;
+    const field = document.getElementById(focusAfter.current);
+    focusAfter.current = null;
+    field?.scrollIntoView({ block: "center" });
+    field?.focus();
+  });
+
+  /** Opens a section, keeping the answers so far on this device. */
+  function goTo(id: string) {
+    writeDraft(draftKey, { values, at: id, sentAt });
+    setAt(id);
+    setErrors({});
+    setResting(true);
+    focusAfter.current = "page-title";
+  }
+
   const set = (id: string, value: Answer) => {
     setValues((v) => ({ ...v, [id]: value }));
     setErrors((e) =>
@@ -81,35 +181,40 @@ export function AnswerForm({
     );
   };
 
+  /** Shows what's empty, and goes to the first question with an error. */
   function show(found: Record<string, string>): boolean {
-    setErrors(found);
     const first = questions.find((q) => found[q.id]);
     if (!first) return false;
-    const field = document.getElementById(`q-${first.id}`);
-    field?.scrollIntoView({ block: "center" });
-    field?.focus();
+    if (first.sectionId) setAt(first.sectionId);
+    setErrors(found);
+    focusAfter.current = `q-${first.id}`;
     return true;
   }
 
+  const emptyIn = (asked: FormQuestion[]) =>
+    Object.fromEntries(
+      asked
+        .filter((q) => q.required && isEmptyAnswer(values[q.id]))
+        .map((q) => [q.id, EMPTY]),
+    );
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (sending) return;
-    if (
-      show(
-        Object.fromEntries(
-          questions
-            .filter((q) => q.required && isEmptyAnswer(values[q.id]))
-            .map((q) => [q.id, EMPTY]),
-        ),
-      )
-    ) {
+    if (sending || resting || show(emptyIn(shown))) return;
+    if (next) {
+      goTo(next.id);
       return;
     }
+    // An earlier section can have a new question since the draft was kept.
+    if (show(emptyIn(askedQuestions(sections, questions, values)))) return;
     setSending(true);
+    // The last section's answers survive a send that fails, too.
+    if (section) writeDraft(draftKey, { values, at: section.id, sentAt });
     try {
       const result = await within15s(sendAnswers({ taskId, answers: values }));
       if (result.ok) {
         toast.success("Sent.");
+        writeDraft(draftKey, null);
         sentOk.current = true;
         router.push(`/tasks/${taskId}`);
         return;
@@ -125,6 +230,7 @@ export function AnswerForm({
       }
       // The task closed, or the answers were approved, while this was open.
       if (result.error === "closed") {
+        writeDraft(draftKey, null);
         router.push(`/tasks/${taskId}`);
         return;
       }
@@ -136,7 +242,7 @@ export function AnswerForm({
   }
 
   const missing = Object.keys(errors).length;
-  return (
+  const form = (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
       <div className="flex flex-col gap-4">
         {missing > 1 && (
@@ -144,7 +250,7 @@ export function AnswerForm({
             Answer {missing} questions before sending.
           </Flash>
         )}
-        {questions.map((q) => (
+        {shown.map((q) => (
           <Question
             key={q.id}
             q={q}
@@ -155,13 +261,40 @@ export function AnswerForm({
         ))}
       </div>
       <FormButtons
-        submit="Send answers"
+        submit={
+          next ? (next.title ? `Next: ${next.title}` : "Next") : "Send answers"
+        }
         busy={sending}
+        disabled={resting}
         busyLabel="Sending…"
-        quiet
-        onCancel={() => router.push(`/tasks/${taskId}`)}
+        quiet={step === 0}
+        cancelLabel={step === 0 ? "Cancel" : "Back"}
+        onCancel={() =>
+          step === 0
+            ? router.push(`/tasks/${taskId}`)
+            : goTo(path[step - 1]!.id)
+        }
       />
     </form>
+  );
+  if (!section) return form;
+  return (
+    <>
+      <StepIndicator
+        unit="Section"
+        step={step + 1}
+        steps={path.length}
+        className="mb-3"
+      />
+      <h1
+        id="page-title"
+        tabIndex={-1}
+        className="mb-4 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+      >
+        {section.title || taskTitle}
+      </h1>
+      {form}
+    </>
   );
 }
 
