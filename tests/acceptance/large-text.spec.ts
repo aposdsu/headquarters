@@ -1224,3 +1224,89 @@ test("Confirm Settings shows a long email address in full at 200% on a phone and
     await large.close();
   }
 });
+
+/**
+ * A row of the Settings list: how far its icon sits from level with its name,
+ * and the words broken across two lines.
+ */
+const settingsRow = (row: Locator) =>
+  row.evaluate((el) => {
+    const icon = el.querySelector("svg")!.getBoundingClientRect();
+    const broken: string[] = [];
+    let name: DOMRect | undefined;
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      for (const word of node.textContent!.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const rects = [...range.getClientRects()];
+        name ??= rects[0];
+        if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 8)) {
+          broken.push(word[0]);
+        }
+      }
+    }
+    return {
+      offLevel: Math.abs(
+        icon.top + icon.height / 2 - (name!.top + name!.height / 2),
+      ),
+      broken,
+    };
+  });
+
+test("Confirm a phone's Settings list shows the line under each group's name in full at normal size and 200%, wrapping between words and breaking only a long email address, with each icon level with its name", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  const email = `alexandria.montgomery-fitzgerald.${tag()}@students.department-of-community-service.example.test`;
+  await makeMember({
+    lastName: `Settingslist${tag()}`,
+    email,
+    signIn: true,
+  });
+
+  const check = async (on: Page, size: string) => {
+    const groups = on.getByRole("region", { name: "You", exact: true });
+    const account = groups.getByRole("link", { name: /^Account/ });
+    await expect(account).toContainText(email);
+    await expect(
+      groups.getByRole("link", { name: /^Notifications/ }),
+    ).toBeVisible();
+    await shot(on, testInfo, `settings-list-lines-${size}`);
+    for (const row of await groups.getByRole("link").all()) {
+      const what = `${size}, ${(await row.innerText()).split("\n")[0]}`;
+      expect.soft(await cutShort(row), `${what}: cut off`).toEqual([]);
+      expect
+        .soft((await seen(row, "text"))!.right, `${what}: on screen`)
+        .toBeLessThanOrEqual(on.viewportSize()!.width);
+      const at = await settingsRow(row);
+      expect.soft(at.offLevel, `${what}: the icon`).toBeLessThanOrEqual(4);
+      expect
+        .soft(
+          at.broken.filter((word) => word !== email),
+          `${what}: words broken across lines`,
+        )
+        .toEqual([]);
+    }
+    const address = account.getByText(email, { exact: true });
+    expect
+      .soft(await lineCount(address), `${size}: the address's lines`)
+      .toBeGreaterThan(1);
+    expect.soft(await sidewaysScroll(on), size).toBeLessThanOrEqual(0);
+  };
+
+  await signIn(context, email);
+  await page.goto("/settings");
+  await check(page, "normal");
+
+  const large = await largePhone(email);
+  try {
+    await large.page.goto("/settings");
+    await enlarge(large.page, "browser");
+    await check(large.page, "large");
+  } finally {
+    await large.close();
+  }
+});
