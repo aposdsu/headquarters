@@ -288,7 +288,7 @@ test("Confirm in a break, removing next term's holder on the position's page aft
   await shot(page, testInfo, "remove-next-holder-in-a-break");
 });
 
-test("Confirm the question names someone who has left the chapter like anyone else", async ({
+test("Confirm the question names someone who has left the chapter, or has no HQ account, like anyone else", async ({
   context,
   page,
 }) => {
@@ -296,7 +296,9 @@ test("Confirm the question names someone who has left the chapter like anyone el
   const envoyName = `Envoy ${t}`;
   const envoy = await position(seedGroups.executiveBoard.id, envoyName);
   const gone = await person(`Lf${t}`);
+  const noAccount = await makeMember({ lastName: `Na${t}` });
   await hold(envoy, gone.id, LAST_TERM);
+  await hold(envoy, noAccount.id, LAST_TERM);
   await getDb().$client.query(
     "update members set removed_at = now() where id = $1",
     [gone.id],
@@ -305,8 +307,10 @@ test("Confirm the question names someone who has left the chapter like anyone el
   await signIn(context, SEEDED.admin);
   await page.goto(`/groups/assign?term=${LAST_TERM}`);
   await takeOff(page, gone.lastName);
+  await takeOff(page, noAccount.lastName);
   const confirm = await save(page);
   await expect(row(page, gone.lastName, envoyName)).toBeVisible();
+  await expect(row(page, noAccount.lastName, envoyName)).toBeVisible();
   await expect(confirm).not.toContainText("Someone who has left the chapter");
 });
 
