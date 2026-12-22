@@ -864,6 +864,30 @@ async function showsWholeChoice(page: Page, choice: string) {
     .toEqual([true]);
 }
 
+/** The page scrolls up and down only: it's no wider than the screen. */
+async function fitsScreen(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+/**
+ * A saved line chart, opened on a 320px screen, fits it with either choice.
+ * The page is loaded again at that width, because narrowing an open page can
+ * leave the chart at its old width.
+ */
+async function fitsNarrowScreen(page: Page, choices: string[]) {
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: size.height });
+  await page.reload();
+  for (const choice of choices) {
+    await choose(page, "For each", choice);
+    await expect(columnHeaders(page).first()).toHaveText(choice);
+    await fitsScreen(page);
+  }
+  await page.setViewportSize(size);
+}
+
 const rowHeaders = (page: Page) =>
   main(page).getByRole("table").getByRole("rowheader");
 const columnHeaders = (page: Page) =>
@@ -1022,6 +1046,7 @@ test("Confirm a report switches to a line chart of its numbers by week or by mon
   await chart(page).focus();
   for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
   await expect(tooltip(page, "Oct 4")).toHaveText(/^1\s*Oct 4 – 10$/);
+  await fitsScreen(page);
   await shot(page, testInfo, "line chart by week");
 
   await choose(page, "For each", "Month");
@@ -1033,7 +1058,12 @@ test("Confirm a report switches to a line chart of its numbers by week or by mon
   await expect(value(page, "Sep")).toHaveText("5");
   await expect(value(page, "Oct")).toHaveText("1");
   await expect(chart(page)).toContainText("Oct");
+  await fitsScreen(page);
   await shot(page, testInfo, "line chart by month");
+
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await fitsNarrowScreen(page, ["Week", "Month"]);
 });
 
 test("Confirm a line chart over two years gives every label its year, with the tooltip inside the box", async ({
@@ -1112,6 +1142,7 @@ test("Confirm a money report's line chart names Next due in its week and month c
   // Named, because the drawing inside the chart is an unnamed image too.
   const drawing = main(page).getByRole("img", { name: /^Owes by / });
   await expect(drawing).toHaveAccessibleName(/^Owes by week \(Next due\), /);
+  await fitsScreen(page);
   await shot(page, testInfo, "money by week of next due");
 
   await choose(page, "For each", "Month (Next due)");
@@ -1119,7 +1150,19 @@ test("Confirm a money report's line chart names Next due in its week and month c
   await expect(columnHeaders(page)).toHaveText(["Month (Next due)", "Owes"]);
   await expect(rowHeaders(page)).toHaveText(["Mar"]);
   await expect(drawing).toHaveAccessibleName(/^Owes by month \(Next due\), /);
+  await fitsScreen(page);
   await shot(page, testInfo, "money by month of next due");
+
+  // Saved, so it can be opened again on a narrower screen.
+  await click(page.getByRole("button", { name: "Save", exact: true }));
+  await click(
+    page
+      .getByRole("dialog", { name: "Save report" })
+      .getByRole("button", { name: "Save report" }),
+  );
+  await expect(page).toHaveURL(SAVED_URL);
+  await expect(columnHeaders(page)).toHaveText(["Month (Next due)", "Owes"]);
+  await fitsNarrowScreen(page, ["Week (Next due)", "Month (Next due)"]);
 
   // With no row that has a date, a line says so where the chart would be.
   await page.goto(NEW);
