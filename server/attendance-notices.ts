@@ -13,7 +13,7 @@ import {
 } from "./db/schema.ts";
 import { notSuggested } from "./events.ts";
 import { isOn } from "./features/check.ts";
-import type { Handlers } from "./jobs/outbox.ts";
+import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { slotFor } from "./jobs/slots.ts";
@@ -141,7 +141,11 @@ export function attendanceNoticeHandlers(): Handlers {
   return {
     [ATTENDANCE_NOTICE_KIND]: async ({ payload, db }) => {
       const { eventId } = Payload.parse(payload);
-      await db.transaction((tx) => sendAttendanceNotices(tx, eventId));
+      const queued = await db.transaction(async (tx) => {
+        await sendAttendanceNotices(tx, eventId);
+        return queuedWorkIn(tx);
+      });
+      if (queued) await deliverSoon();
     },
   };
 }

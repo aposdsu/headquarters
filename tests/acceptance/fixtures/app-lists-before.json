@@ -87,6 +87,12 @@
       "paths": ["/notifications", "/settings/notifications"]
     },
     {
+      "name": "push-notifications",
+      "label": "Push notifications",
+      "covers": "Turning on push for a phone or computer, and the notifications HQ pushes to it",
+      "paths": []
+    },
+    {
       "name": "invitations",
       "label": "Invitations",
       "covers": "Inviting by email, importing a spreadsheet, and accepting an invitation",
