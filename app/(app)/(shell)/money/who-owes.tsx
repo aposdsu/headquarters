@@ -18,6 +18,7 @@ import {
 import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
+import { dueLabel } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import {
   filterOwes,
@@ -26,7 +27,7 @@ import {
 } from "@/lib/report-filters";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
-import { dueLabel, type OwesRow } from "@/server/dues";
+import type { OwesRow } from "@/server/dues";
 import { copyEmails, downloadWhoOwes } from "./actions";
 
 // Who owes what: every member with what they owe, the figures right after
