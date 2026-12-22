@@ -89,7 +89,9 @@ export function AddToCalendarMenu({
           </a>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <a href={fileUrl} download>
+          {/* The answer itself says to save the file. With `download` here,
+              the browser would also save the sign-in page as one. */}
+          <a href={fileUrl}>
             <Download aria-hidden />
             Apple, Outlook or another app
           </a>
