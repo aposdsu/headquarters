@@ -274,11 +274,26 @@ export const updateTask = defineAction({
       });
     if (!task) throw new NotFound("That task");
     await saveAudience(tx, task.id, input.audience);
-    // A form task is done by approval alone, so earlier ticks don't count.
+    // A form task is done by approval alone, so earlier ticks don't count,
+    // except for members approved when it was a form before.
     if (task.how === "form" && before.how !== "form") {
+      const approved = tx
+        .select({ memberId: taskSubmissions.memberId })
+        .from(taskSubmissions)
+        .where(
+          and(
+            eq(taskSubmissions.taskId, task.id),
+            eq(taskSubmissions.state, "approved"),
+          ),
+        );
       await tx
         .delete(taskCompletions)
-        .where(eq(taskCompletions.taskId, task.id));
+        .where(
+          and(
+            eq(taskCompletions.taskId, task.id),
+            notInArray(taskCompletions.memberId, approved),
+          ),
+        );
     }
     // Only the members the change adds are told; the rest were told before.
     await notifyTaskAdded(
