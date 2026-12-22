@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { ElementHandle, Page, Request, Route } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
-import { accounts } from "../../server/db/schema.ts";
+import { accounts, sessions } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { baseURL } from "../support/ports";
 import { expect } from "../support/test";
@@ -27,8 +27,10 @@ import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 //   background one 202. Any other answer, a lost connection or 15 seconds
 //   without an answer shows an alert starting "Couldn't cause the error"
 //   instead, and the page raises no uncaught error of its own. A refused form
-//   action never says "Thrown." either: its answer renders the page again, and
-//   a login without two-step done is sent back to sign in.
+//   action never says "Thrown." either. With the session ended no cookie is
+//   rewritten, so the page stays and shows that alert. A refusal that does
+//   rewrite the cookies, as for a login without two-step done, renders the page
+//   again in its answer, which sends the login back to sign in.
 //   Without JavaScript a line starting "These buttons need JavaScript." shows.
 //   /system/error-check/page throws while rendering, after checking access, and
 //   shows an error flash with a link "Back to Error check".
@@ -94,6 +96,16 @@ async function setTwoStepDone(done: boolean) {
     .update(accounts)
     .set({ twoFactorEnabled: done })
     .where(eq(accounts.isSystemAdmin, true));
+}
+
+/** Ends every session the system admin has, as the recovery command does. */
+async function endSystemAdminSessions() {
+  const db = getDb();
+  const [login] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.isSystemAdmin, true));
+  await db.delete(sessions).where(eq(sessions.userId, login!.id));
 }
 
 test.beforeEach(() => {
@@ -604,6 +616,35 @@ test("Confirm a form action the server refuses sends the login back to sign in, 
     } finally {
       await setTwoStepDone(true);
     }
+  });
+});
+
+test("Confirm a form action pressed after the session ended says it couldn't cause the error, on the same page, and takes the earlier Thrown away", async ({
+  page,
+}, testInfo) => {
+  await onErrorCheck(page, async () => {
+    const errors = uncaught(page);
+    const handles = await serverButtons(page);
+    await click(button(page, "Throw in a form action"));
+    await thrown(page, "form action");
+    await expectIdle(handles);
+
+    // The page is still open and the browser still sends its cookie, but the
+    // session behind it is gone.
+    await endSystemAdminSessions();
+    const sent = page.waitForResponse((r) => actionPost(r.request()));
+    await click(button(page, "Throw in a form action"));
+    const answered = await sent;
+    expect((await answered.request().allHeaders()).cookie).toContain(
+      "session_token",
+    );
+    expect(answered.status()).toBeLessThan(500);
+
+    await expectCouldNot(page, handles, "session ended");
+    await expect(page).toHaveURL(/\/system\/error-check$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await shot(page, testInfo, "error-check-session-ended");
+    expect(errors).toEqual([]);
   });
 });
 
