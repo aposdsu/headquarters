@@ -2489,14 +2489,11 @@ test.describe("deleting a post with its editor open", () => {
     });
     await searchPosts(page).fill(t);
     await answered;
-    // The list is redrawn as the search lands, which can swallow a click. The
-    // card has the post's heading too, so wait for its address.
-    await expect(async () => {
-      await titleLink(page, title).click({ timeout: 2_000 });
-      await expect(page).toHaveURL(new RegExp(`/blog/${id}$`), {
-        timeout: 4_000,
-      });
-    }).toPass({ timeout: 20_000 });
+    await click(titleLink(page, title));
+    // The card has the post's heading too, so wait for its address.
+    await expect(page).toHaveURL(new RegExp(`/blog/${id}$`), {
+      timeout: 15_000,
+    });
     await fromMore(page, "Delete…");
     const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
     await click(confirm.getByRole("button", { name: "Delete post" }));
@@ -2528,6 +2525,73 @@ test.describe("deleting a post with its editor open", () => {
     await shot(page, testInfo, "back-after-delete");
     expect(await postsWithId(id)).toHaveLength(0);
   });
+});
+
+test.describe("following a link right after typing in Search posts", () => {
+  // A service worker's requests can't be held back by the test.
+  test.use({ serviceWorkers: "block" });
+
+  for (const target of ["a post card", "Notifications"] as const) {
+    test(`Confirm ${target} opens when it's followed right after typing in Search posts`, async ({
+      context,
+      page,
+    }) => {
+      const publisher = await makePublisher();
+      const t = tag();
+      const title = `Followed ${t}`;
+      const id = await seedPost(publisher, title, "published");
+      await signIn(context, publisher.email);
+      await page.goto("/blog");
+      const link =
+        target === "a post card"
+          ? titleLink(page, title)
+          : page
+              .getByRole("link", { name: /^Notifications/ })
+              .filter({ visible: true })
+              .first();
+      const href = target === "a post card" ? `/blog/${id}` : "/notifications";
+      await expect(link).toHaveAttribute("href", href);
+      await clickReady(searchPosts(page));
+      await link.scrollIntoViewIfNeeded();
+
+      // The page takes longer to arrive than the search waits after typing.
+      let held = 0;
+      await page.route(
+        (url) => url.pathname === href,
+        async (route) => {
+          held++;
+          await new Promise((done) => setTimeout(done, 1500));
+          await route.continue().catch(() => {});
+        },
+      );
+      // Typed and followed in one script, so the link is always followed
+      // before the search has run. The text matches the card, which stays.
+      await searchPosts(page).evaluate(
+        (input, [text, to]) => {
+          const set = Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )!.set!;
+          (input as HTMLInputElement).focus();
+          set.call(input, text);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          const anchor = [
+            ...document.querySelectorAll<HTMLAnchorElement>(`a[href="${to}"]`),
+          ].find((a) => a.checkVisibility())!;
+          setTimeout(() => anchor.click(), 100);
+        },
+        [t, href] as const,
+      );
+
+      await expect(page).toHaveURL((url) => url.pathname === href, {
+        timeout: 15_000,
+      });
+      expect(held, "the page's answer was held back").toBeGreaterThan(0);
+      // The search's own change of address mustn't bring the Blog back.
+      await page.waitForTimeout(1000);
+      expect(new URL(page.url()).pathname).toBe(href);
+    });
+  }
 });
 
 test.describe("signed out while writing a new post", () => {
