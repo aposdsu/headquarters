@@ -134,13 +134,21 @@ it("counts only pending work waiting on that account, and reports it when it's r
 it("words the warning for one broken account, both, or none", () => {
   const ok = { state: "connected", waiting: 0 } as const;
   expect(
-    googleWarning({ sending: { state: "broken", waiting: 37 }, calendar: ok }),
+    googleWarning({
+      sending: { state: "broken", waiting: 37 },
+      calendar: ok,
+      files: ok,
+    }),
   ).toEqual({
     lead: "HQ can't send email.",
     text: "Google ended its access to the sending account. 37 emails are waiting.",
   });
   expect(
-    googleWarning({ sending: ok, calendar: { state: "broken", waiting: 1 } }),
+    googleWarning({
+      sending: ok,
+      calendar: { state: "broken", waiting: 1 },
+      files: ok,
+    }),
   ).toEqual({
     lead: "HQ can't update calendars.",
     text: "Google ended its access to the calendar account. 1 change is waiting.",
@@ -149,9 +157,10 @@ it("words the warning for one broken account, both, or none", () => {
     googleWarning({
       sending: { state: "broken", waiting: 0 },
       calendar: { state: "broken", waiting: 0 },
+      files: ok,
     })?.lead,
   ).toBe("HQ lost its Google connection.");
-  expect(googleWarning({ sending: ok, calendar: ok })).toBeNull();
+  expect(googleWarning({ sending: ok, calendar: ok, files: ok })).toBeNull();
 });
 
 it("asks Google for the account's own permissions, as a hint of who to sign in as", async () => {

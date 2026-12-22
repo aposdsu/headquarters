@@ -443,6 +443,8 @@ for (const id of [
   "files-folders-tiles",
   "files-folder-empty",
   "files-folder-search",
+  "files-upload",
+  "files-upload-folder",
 ]) {
   test(`shared files: ${id}`, async ({ page }) => {
     await page.goto("/test/components/shared-files");

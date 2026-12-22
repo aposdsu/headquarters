@@ -11,6 +11,7 @@ import {
   WRONG_ACCOUNT_COOKIE,
 } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
+import { isGoogleAccount } from "@/server/google/tokens";
 import { deliverSoon } from "@/server/jobs/outbox";
 import { appUrl } from "@/server/jobs/qstash";
 import { getRequestActor, getRequestAccess } from "@/server/request";
@@ -40,11 +41,7 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const [nonce, account] =
     (await cookies()).get(CONNECT_COOKIE)?.value.split(".") ?? [];
-  if (
-    !nonce ||
-    query.get("state") !== nonce ||
-    (account !== "sending" && account !== "calendar")
-  ) {
+  if (!nonce || query.get("state") !== nonce || !isGoogleAccount(account)) {
     return back("failed");
   }
   if (query.get("error") === "access_denied") return back("cancelled");
