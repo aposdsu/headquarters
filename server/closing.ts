@@ -32,7 +32,7 @@ import {
   requirementTerms,
   storedFiles,
 } from "./db/schema.ts";
-import { requirementsById } from "./events.ts";
+import { countsTowardProgress, requirementsById } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import { PAGE_WAIT, readGuestAnswers } from "./guest-answers.ts";
 import { loadMemberNames } from "./members/name.ts";
@@ -138,7 +138,7 @@ export async function listEventsToClose(
     .where(
       and(
         isNull(events.closedAt),
-        isNull(events.cancelledAt),
+        countsTowardProgress,
         lt(events.endsAt, now()),
         can(access, "close-events")
           ? undefined
@@ -170,7 +170,7 @@ export async function listEventsToClose(
       and(
         isNotNull(events.closedAt),
         isNull(events.closeApprovedAt),
-        isNull(events.cancelledAt),
+        countsTowardProgress,
       ),
     )
     .orderBy(asc(events.closedAt));
@@ -361,7 +361,8 @@ export async function getClosingList(
   eventId: string,
 ): Promise<ClosingList | "forbidden" | null> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
-  if (!event) return null;
+  // A suggested event isn't on the calendar, so there's nothing to close.
+  if (!event || event.suggestionState) return null;
   // One after another: inside a transaction they share one connection.
   const chairIds = (
     await db
