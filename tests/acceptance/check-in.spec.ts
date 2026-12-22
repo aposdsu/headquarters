@@ -906,11 +906,21 @@ test("Confirm full screen at an online event fits the QR code, the typed code an
     }
 
     await test.step("a window too short for everything", async () => {
-      await page.setViewportSize({ width: 844, height: 300 });
+      await page.setViewportSize({ width: 844, height: 200 });
       const close = view.getByRole("button", { name: "Close" });
+      // Without this the step would pass with nothing to scroll.
+      await expect
+        .poll(
+          async () => {
+            const box = (await close.boundingBox())!;
+            return box.y + box.height;
+          },
+          { message: "Close starts below the window" },
+        )
+        .toBeGreaterThan(200);
       // Scrolls as a person would, so content that only a script could bring
       // into view doesn't count.
-      await page.mouse.move(422, 150);
+      await page.mouse.move(422, 100);
       await expect(async () => {
         await page.mouse.wheel(0, 2_000);
         await expectInWindow(close, "Close");
@@ -986,6 +996,26 @@ test("Confirm at an online event the organiser's screen shows the code to type, 
     await expect(org.page.getByText(SHARE_LINE)).toBeVisible();
     await expect(shownCode(org.page)).toBeVisible();
     await shot(org.page, testInfo, "organiser-typed-code");
+
+    // Loaded from the server, not reached from the event page, the browser has
+    // to take over the server's page without complaint.
+    const problems: string[] = [];
+    org.page.on("pageerror", (error) => problems.push(error.message));
+    org.page.on("console", (message) => {
+      if (
+        message.type() === "error" &&
+        /hydrat|Minified React error #(418|419|422|423|425)/i.test(
+          message.text(),
+        )
+      )
+        problems.push(message.text());
+    });
+    await org.page.goto(`/events/${ev.id}/check-in`);
+    await expect(org.page.getByRole("img", { name: "QR code" })).toBeVisible();
+    // Only the browser knows the address, so this shows it has taken over.
+    const { host } = new URL(org.page.url());
+    await expect(org.page.getByText(`at ${host}/check-in`)).toBeVisible();
+    expect(problems, "errors while the page loaded").toEqual([]);
 
     const sheet = await openSheet(m.page, ev.id);
     await expect(
