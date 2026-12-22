@@ -1,4 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { grants } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -375,4 +378,57 @@ test("Confirm minutes that no longer open say so, with what to do shown only to 
   await expect(box(page).getByText("No longer available")).toBeVisible();
   await expect(docLink(page, doc.name)).toHaveCount(0);
   await expect(box(page).getByText(help)).toHaveCount(0);
+});
+
+test("Confirm a save that fails keeps the link and says so in the dialog, and someone who lost the right since the page loaded can only close it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const manager = await makeOfficer(`Manager${tag()}`);
+  const eventId = await makeAudienceEvent({ title: `Open meeting ${tag()}` });
+  const doc = await driveDoc();
+  await signIn(context, manager.email);
+  await page.goto(`/events/${eventId}`);
+  await click(linkButton(page));
+  const dialog = dialogNamed(page, "Link minutes");
+  const submit = dialog.getByRole("button", {
+    name: "Link minutes",
+    exact: true,
+  });
+  await enter(dialog, doc.url);
+  await expect(submit).toBeEnabled();
+
+  // The save never reaches HQ.
+  await page.route("**/*", (route) =>
+    route.request().headers()["next-action"] ? route.abort() : route.fallback(),
+  );
+  await click(submit);
+  const failed = "Couldn't link the minutes. Try again.";
+  await expect(dialog.getByText(failed)).toBeVisible();
+  // Once on the page, in the dialog: no toast repeats it.
+  await expect(page.getByText(failed)).toHaveCount(1);
+  await expect(
+    dialog.getByRole("textbox", { name: "Link", exact: true }),
+  ).toHaveValue(doc.url);
+  expect(await minutesDoc(eventId)).toBeNull();
+  await lightAndDark(page, testInfo, "link-minutes-not-saved");
+  await page.unroute("**/*");
+
+  // Their permission is taken away while the dialog is open.
+  await getDb().delete(grants).where(eq(grants.memberId, manager.id));
+  await expect(submit).toBeEnabled();
+  await click(submit);
+  await expect(
+    dialog.getByText("You can't link minutes right now."),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Ask an admin if you think you should."),
+  ).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await shot(page, testInfo, "link-minutes-no-longer-allowed");
+  // The last one: the dialog's own button, after any close icon in its header.
+  await click(dialog.getByRole("button", { name: "Close" }).last());
+  await expect(dialog).toBeHidden();
+  expect(await minutesDoc(eventId)).toBeNull();
 });

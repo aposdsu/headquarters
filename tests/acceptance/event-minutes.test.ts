@@ -901,6 +901,72 @@ describe("The daily check of minutes", () => {
     expect((await w.notices()).map((n) => n.memberId)).toEqual([seeing.id]);
   });
 
+  it("Confirm the notice that a Doc stopped opening names it in bold, says to fix its sharing or change the minutes, opens the event's page and is emailed with its name", async () => {
+    const w = await world();
+    const eventId = await w.meeting();
+    const doc = await driveDoc();
+    await w.linked(eventId, doc, w.chair);
+    await doc.change({ trashed: true });
+    await w.morning();
+
+    const notices = await w.notices();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({
+      memberId: w.chair.id,
+      kind: "file-stopped-opening",
+      icon: "circle-alert",
+      href: `/events/${eventId}`,
+    });
+    expect(sentence(notices[0].parts)).toBe(
+      `${doc.name} stopped opening. Fix its sharing in Drive, or change the minutes.`,
+    );
+    expect(bold(notices[0].parts)).toEqual([doc.name]);
+    expect((await w.emails()).map((e) => e.payload.subject)).toEqual([
+      `${doc.name} stopped opening`,
+    ]);
+  });
+
+  it("Confirm when whoever linked it is still in the chapter but can no longer link that event's minutes, those who manage shared files and can see the event are told instead", async () => {
+    const w = await world();
+    const { eventChairs, grants } = w.s;
+    /** Marks one meeting's Doc as stopped opening and answers who was told. */
+    const toldAbout = async (eventId: string, linker: Person) => {
+      const doc = await driveDoc();
+      await w.linked(eventId, doc, linker);
+      await doc.change({ trashed: true });
+      await w.morning();
+      return (await w.notices("file-stopped-opening"))
+        .filter((n) => n.href === `/events/${eventId}`)
+        .map((n) => n.memberId)
+        .sort();
+    };
+
+    // No longer a chair of the event, which they can still see.
+    const unchaired = await w.meeting();
+    await w.db.delete(eventChairs).where(eq(eventChairs.eventId, unchaired));
+    expect(await toldAbout(unchaired, w.chair)).toEqual([w.manager.id]);
+
+    // No longer someone who manages shared files.
+    const former = await w.grantedOnly("manage-shared-files");
+    await w.db.delete(grants).where(eq(grants.memberId, former.id));
+    expect(await toldAbout(await w.meeting(), former)).toEqual([w.manager.id]);
+
+    // Still manages shared files, but the meeting isn't for them.
+    const restricted = await w.meeting({ restricted: true });
+    const seeing = await w.brother();
+    const role = await w.insert(w.s.roles, { name: "Minutes files" });
+    await w.insert(w.s.rolePermissions, {
+      roleId: role.id,
+      permission: "manage-shared-files",
+    });
+    await w.insert(grants, {
+      roleId: role.id,
+      termId: w.term.id,
+      memberId: seeing.id,
+    });
+    expect(await toldAbout(restricted, w.manager)).toEqual([seeing.id]);
+  });
+
   it("Confirm Google not answering changes nothing and tells nobody", async () => {
     const w = await world();
     const eventId = await w.meeting();
@@ -1008,5 +1074,43 @@ describe("The minutes feature switch", () => {
     expect(await shown()).not.toContain("minutes");
     await w.setSwitch("minutes", "everyone");
     expect(await shown()).toContain("minutes");
+  });
+
+  it("Confirm someone who doesn't manage shared files gets the 'A file you shared stopped opening' setting, and can turn it off, only while minutes they linked are on an event and minutes are on", async () => {
+    const w = await world();
+    const { shownKinds } = await load("server/notifications/preferences.ts");
+    const shown = async (who: Person) =>
+      shownKinds(w.db, await w.access(who)) as Promise<string[]>;
+    const eventId = await w.meeting();
+    const doc = await driveDoc();
+    expect(await shown(w.chair)).not.toContain("file-broken");
+    expect(await shown(w.manager)).toContain("file-broken");
+
+    data(await w.link(w.chair, { eventId, url: doc.url }));
+    expect(await shown(w.chair)).toContain("file-broken");
+    expect(await shown(w.organiser)).not.toContain("file-broken");
+
+    await w.setSwitch("minutes", "off");
+    expect(await shown(w.chair)).not.toContain("file-broken");
+    expect(await shown(w.manager)).toContain("file-broken");
+    await w.setSwitch("minutes", "everyone");
+
+    const { setNotificationChoice } = await load(
+      "server/actions/notification-settings.ts",
+    );
+    data(
+      await setNotificationChoice(w.db, w.chair, {
+        kind: "file-broken",
+        channel: "email",
+        on: false,
+      }),
+    );
+    await doc.change({ trashed: true });
+    await w.morning();
+    expect(await w.notices("file-stopped-opening")).toHaveLength(1);
+    expect(await w.emails()).toEqual([]);
+
+    data(await w.unlink(w.chair, { eventId }));
+    expect(await shown(w.chair)).not.toContain("file-broken");
   });
 });
