@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { StatusLabel } from "@/components/ui/status-label";
 import { cn } from "@/lib/utils";
+import { showWholeRing } from "@/lib/whole-ring";
 import {
   ACTION_DONE_TEXT,
   ACTION_LABELS,
@@ -134,6 +135,7 @@ export function NotificationRow({
       // The row shows the ring. The app's own focus style is outside
       // Tailwind's layers, so it takes the "!" to turn it off here.
       className="after:absolute after:inset-0 focus-visible:outline-none!"
+      onFocus={(e) => showWholeRing(e, "li")}
     >
       {text}
     </Link>
