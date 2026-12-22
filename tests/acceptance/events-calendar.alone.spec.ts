@@ -11,6 +11,7 @@ import {
   clickMenu,
   holdPage,
   lockTable,
+  markLoading,
   noPopups,
   twoFrames,
 } from "./held-navigation-helpers";
@@ -36,19 +37,13 @@ test("Confirm a menu item clicked while the calendar loads is where the member s
       page.getByRole("heading", { name: "Events", level: 1 }),
     ).toBeVisible();
 
-    // The loading list is marked, to tell when Events' content has taken its
-    // place.
-    const list = page.locator("main [aria-busy]").filter({ visible: true });
-    await expect(list.first()).toBeVisible();
-    await list.evaluateAll((found) =>
-      found.forEach((el) => el.setAttribute("data-held-list", "")),
-    );
-    const loading = page.locator("[data-held-list]");
-
-    await clickMenu(page, "Announcements");
+    const loading = await markLoading(page);
+    const before = await clickMenu(page, "Announcements", announcements.asked);
     await expect
-      .poll(announcements.asked, { message: "Announcements is asked for" })
-      .toBeGreaterThan(0);
+      .poll(announcements.asked, {
+        message: "the click asks for Announcements",
+      })
+      .toBeGreaterThan(before);
     await expect(
       loading,
       "the calendar is still loading at the click",

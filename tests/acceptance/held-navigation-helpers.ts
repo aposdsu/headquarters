@@ -56,8 +56,16 @@ export async function holdPage(page: Page, path: string) {
   return { release, asked: () => asked };
 }
 
-/** Clicks a page in the menu: in the sidebar or tab bar, or else the drawer. */
-export async function clickMenu(page: Page, name: string) {
+/**
+ * Clicks a page in the menu: in the sidebar or tab bar, or else the drawer.
+ * Returns what `asked` read just before the click, since the menu may already
+ * have asked for the page ahead of it.
+ */
+export async function clickMenu(
+  page: Page,
+  name: string,
+  asked: () => number = () => 0,
+) {
   const named = new RegExp(`^${name}\\b`);
   const shown = page
     .getByRole("navigation")
@@ -66,9 +74,28 @@ export async function clickMenu(page: Page, name: string) {
     .first();
   const drawer = page.getByRole("button", { name: "Open menu" });
   await expect(shown.or(drawer).first()).toBeVisible();
-  if (await shown.count()) return clickReady(shown);
-  await clickReady(drawer);
-  await clickReady(page.getByRole("dialog").getByRole("link", { name: named }));
+  let link = shown;
+  if (!(await shown.count())) {
+    await clickReady(drawer);
+    link = page.getByRole("dialog").getByRole("link", { name: named });
+    await expect(link).toBeVisible();
+  }
+  const before = asked();
+  await clickReady(link);
+  return before;
+}
+
+/**
+ * Marks the loading list on screen, and returns the marked elements: there
+ * until the page's content takes their place.
+ */
+export async function markLoading(page: Page) {
+  const list = page.locator("main [aria-busy]").filter({ visible: true });
+  await expect(list.first()).toBeVisible();
+  await list.evaluateAll((found) =>
+    found.forEach((el) => el.setAttribute("data-held-list", "")),
+  );
+  return page.locator("[data-held-list]");
 }
 
 /** Waits until what the page just drew has been on screen, effects and all. */
