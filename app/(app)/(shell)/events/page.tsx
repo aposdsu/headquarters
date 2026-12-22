@@ -57,6 +57,10 @@ export default async function EventsPage({ searchParams }: Props) {
   // Without calendar reading the column has no free time box.
   const reading =
     !!access && column && (await isOn(getDb(), "calendar-reading", access));
+  // Without month views there is only the list; with them, an address that
+  // names no view waits for the browser to open the member's last one.
+  const params = column ? await searchParams : null;
+  const asked = params ? VIEWS.find((v) => v === params.view) : "list";
   return (
     <SummaryProvider hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}>
       <Page
@@ -84,6 +88,24 @@ export default async function EventsPage({ searchParams }: Props) {
           )
         }
       >
+        {/* Outside the Suspense: what streams in needs a script to appear. */}
+        <noscript>
+          <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+            {asked === "list" ? (
+              "Changing the view or date, filtering and showing earlier days need JavaScript. Turn it on in your browser to use them."
+            ) : (
+              <>
+                {asked
+                  ? "Changing the view or date and filtering need JavaScript. Turn it on in your browser to use them, or"
+                  : "The calendar needs JavaScript. Turn it on in your browser, or"}{" "}
+                <Link href="/events?view=list" className="text-link underline">
+                  see events in a list
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        </noscript>
         <Suspense fallback={<ListSkeleton />}>
           <EventsBody searchParams={searchParams} />
         </Suspense>
