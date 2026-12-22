@@ -22,6 +22,7 @@ import {
   otherBrowser,
   pickerLog,
   rowFor,
+  searchBox,
   setPicker,
   tag,
 } from "./shared-files-helpers";
@@ -75,7 +76,7 @@ async function addArticle(
   await expect(dialog).toBeHidden();
 }
 
-test("Confirm a member with 'manage shared files' sees one Add file button on Manage shared files that opens the Add file dialog, with no Add from Google Drive button, and a member without the permission has no Add file button", async ({
+test("Confirm a member with 'manage shared files' sees one Add file button on Manage shared files that opens the Add file dialog on Upload with Link beside it, with no Add from Google Drive button, and a member without the permission has no Add file button", async ({
   context,
   page,
 }, testInfo) => {
@@ -94,8 +95,10 @@ test("Confirm a member with 'manage shared files' sees one Add file button on Ma
   const dialog = page.getByRole("dialog", { name: "Add file" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
-  const side = dialog.getByRole("radio", { name: "Link" });
-  if ((await side.count()) > 0) await click(side);
+  await expect(
+    dialog.getByRole("radio", { name: "Upload", exact: true }),
+  ).toBeChecked();
+  await click(dialog.getByRole("radio", { name: "Link", exact: true }));
   await expect(dialog.getByRole("textbox", { name: "Link" })).toBeVisible();
   await expectNotPassed(dialog);
   await shot(page, testInfo, "add-file-dialog");
@@ -317,6 +320,7 @@ test("Confirm adding a checked link closes the dialog with the toast, lists the 
   const name = `Rush week schedule ${t}`;
   await addArticle(page, name, t);
 
+  await searchBox(page).fill(t);
   const row = rowFor(page, name);
   await expect(row).toBeVisible();
   await expect(row).toContainText("Web page");
@@ -355,6 +359,7 @@ test("Confirm any member opens the shared file list and sees each file as someth
   try {
     const mine = await theirs.newPage();
     await mine.goto("/files");
+    await searchBox(mine).fill(t);
     await expect(rowFor(mine, name)).toBeVisible();
     // Opening it shows a preview over the list; nothing in the list opens a new tab.
     await expect(opener(mine, name)).toBeVisible();

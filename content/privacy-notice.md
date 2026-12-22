@@ -87,7 +87,7 @@ When you scan an event's check-in code, HQ asks your phone for its location to c
 
 HQ sends email from `notifications@app.aposdsu.org`: your invitation, password resets, reminders, notifications you've chosen to get by email, and emails officers send to groups of members. Replies go to the officer who sent the email, or to the chapter's contact address. If an email to you bounces, HQ marks your address as not working so an officer can fix it.
 
-When you sign up for an event, HQ adds you to that event in Google Calendar, and Google sends you an invitation from `calendar@app.aposdsu.org`. That's how the event gets into your own calendar. You can turn these invitations off with the "Send me Google Calendar invitations" switch on your notification settings page.
+HQ doesn't send members Google Calendar invitations when they sign up for an event. To get an event into your own calendar, use "Add to calendar" on the event's page. Guests do get an invitation from `calendar@app.aposdsu.org`, as the section on guests explains.
 
 The chapter's calendars are public Google calendars, so anyone can see an event's title, time, place and description there.
 
@@ -167,7 +167,7 @@ HQ runs on these services, which handle your information only to run HQ:
 | Neon | Stores HQ's database |
 | Cloudflare R2 | Stores uploaded files and the nightly backups |
 | Upstash | Tells HQ when a timed job is due, such as a reminder |
-| Google (Gmail, Google Calendar, Google Drive, Google sign-in) | Sends HQ's email and calendar invitations, holds the chapter's calendars and the shared files officers upload, and handles Sign in with Google and calendar connections |
+| Google (Gmail, Google Calendar, Google Drive, Google sign-in) | Sends HQ's email and guests' calendar invitations, holds the chapter's calendars and the shared files officers upload, and handles Sign in with Google and calendar connections |
 | PostHog (hosted in the United States) | Recordings of visits and error reports |
 | GitHub | Holds bug reports, which are public |
 
@@ -191,7 +191,7 @@ HQ may also share information if the law requires it.
 ## Your choices
 
 - See and correct most of your details on your profile.
-- Turn off recordings, email or push notifications, and Google Calendar invitations in your settings.
+- Turn off recordings, and email or push notifications, in your settings.
 - Disconnect Sign in with Google or your Google Calendar at any time.
 - Ask what HQ holds about you, or for a copy of it.
 - Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to, the credit you earned and the record of changes.

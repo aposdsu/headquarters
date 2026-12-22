@@ -13,6 +13,7 @@ import {
   GOOGLE_PAGE,
 } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
+import { GOOGLE_ACCOUNT_IDS } from "@/server/google/tokens";
 import { getRequestAccess } from "@/server/request";
 import { appUrl } from "@/server/jobs/qstash";
 
@@ -22,9 +23,7 @@ import { appUrl } from "@/server/jobs/qstash";
  * way back is checked against a one-time value kept in this browser.
  */
 export async function startGoogleConnect(formData: FormData): Promise<void> {
-  const account = z
-    .enum(["sending", "calendar"])
-    .safeParse(formData.get("account"));
+  const account = z.enum(GOOGLE_ACCOUNT_IDS).safeParse(formData.get("account"));
   const db = getDb();
   if (
     !account.success ||

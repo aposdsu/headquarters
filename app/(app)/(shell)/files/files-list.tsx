@@ -45,6 +45,7 @@ import {
 import { FilePreview } from "./file-preview";
 import { Rows, Table, Tiles } from "./file-views";
 import { MoveDialog, moveTo, placesFor } from "./move-dialog";
+import { useNewVersion } from "./new-version";
 
 // One folder of the shared files, or the top level, the same for everyone;
 // Manage shared files draws it too, with the "…" menu on each file and folder
@@ -120,6 +121,11 @@ export function FilesList({
 
   const [panel, setPanel] = useState(false);
   const [action, setAction] = useState<FileAction | null>(null);
+  const newVersion = useNewVersion();
+  function act(next: FileAction) {
+    if (next.kind === "new-version") newVersion.choose(next.item);
+    else setAction(next);
+  }
   // The preview a member just closed hides at once, before the address catches up.
   const [dismissed, setDismissed] = useState("");
   const openedSlug = opened?.file.slug ?? "";
@@ -293,7 +299,7 @@ export function FilesList({
       opener.current = slug;
       takeTyped();
     },
-    onAction: setAction,
+    onAction: act,
   };
   const searchBox = (
     <form
@@ -482,10 +488,11 @@ export function FilesList({
           onMove={(file) => go({ file })}
           onClose={closePreview}
           onClosed={focusOpener}
-          onAction={setAction}
+          onAction={act}
         />
       )}
       {drag.chip}
+      {newVersion.dialog}
       <MoveDialog
         item={action?.kind === "move" ? action.item : null}
         places={places}

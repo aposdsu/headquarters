@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { TYPE } from "@/components/ui/type";
 import { UPLOAD_DEFAULTS, type UploadSettings } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,14 @@ import { saveSettings } from "../save";
 
 const MB = 1024 * 1024;
 
+/** A titled part of the Uploads settings. */
+export const section = (title: string, children: ReactNode) => (
+  <section aria-label={title} className="flex flex-col gap-4">
+    <h3 className="font-semibold">{title}</h3>
+    {children}
+  </section>
+);
+
 const asFields = (s: UploadSettings) => ({
   "photo.quality": String(s.photo.quality),
   "photo.longestSide": s.photo.longestSide.toLocaleString("en-US"),
@@ -21,7 +29,14 @@ const asFields = (s: UploadSettings) => ({
   documentCapBytes: String(s.documentCapBytes / MB),
 });
 
-export function UploadsForm({ saved }: { saved: UploadSettings }) {
+export function UploadsForm({
+  saved,
+  sharedFiles,
+}: {
+  saved: UploadSettings;
+  /** The "Shared file uploads" section, which saves on its own. */
+  sharedFiles?: ReactNode;
+}) {
   const router = useRouter();
   const [fields, setFields] = useState(() => asFields(saved));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -40,12 +55,6 @@ export function UploadsForm({ saved }: { saved: UploadSettings }) {
       error={errors[name]}
       {...more}
     />
-  );
-  const section = (title: string, children: React.ReactNode) => (
-    <section aria-label={title} className="flex flex-col gap-4">
-      <h3 className="font-semibold">{title}</h3>
-      {children}
-    </section>
   );
 
   async function submit(event: FormEvent) {
@@ -115,6 +124,7 @@ export function UploadsForm({ saved }: { saved: UploadSettings }) {
           })}
         </>,
       )}
+      {sharedFiles}
       <div className={cn("text-fg-muted", TYPE.small)}>
         <p>
           Changes apply to new uploads. Files already stored don&apos;t change.

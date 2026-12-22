@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Mail } from "lucide-react";
+import { Calendar, Folder, Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
@@ -12,18 +12,20 @@ import { cn } from "@/lib/utils";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { startGoogleConnect } from "./actions";
 
-// Google connection: HQ's two Google accounts, each with its
-// state (never connected, connecting, connected, broken), and the flashes
-// for Google's return.
+// Google connection: HQ's Google accounts, each with its state (never
+// connected, connecting, connected, broken, connected as the wrong account),
+// and the flashes for Google's return.
 
-type Account = "sending" | "calendar";
+type Account = "sending" | "calendar" | "files";
 
 export type AccountRow = {
   account: Account;
   /** The address the account must be signed in as. */
   /** Null until the chapter has set the account's address. */
   address: string | null;
-  state: "never" | "connected" | "broken";
+  state: "never" | "connected" | "broken" | "wrong-account";
+  /** The address it's connected as; null while it never was. */
+  connectedAs?: string | null;
   /** Connected, but without a permission HQ asks for now. */
   reconnect?: boolean;
   connectedOn: string | null;
@@ -57,13 +59,20 @@ const ABOUT = {
     does: "Keeps the chapter's calendars and shares them.",
     Icon: Calendar,
   },
+  files: {
+    label: "Files account",
+    does: "Uploads files to the chapter's shared files.",
+    Icon: Folder,
+  },
 };
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-/** "37 emails are waiting to go out." / "5 calendar changes are waiting." */
-function waitingLine(account: Account, n: number) {
+/** What stops while an account can't be used; null when nothing is waiting on it. */
+function stopped({ account, waiting: n }: AccountRow): string | null {
+  if (account === "files") return "Uploads to shared files are off.";
+  if (n === 0) return null;
   return account === "sending"
     ? `${plural(n, "email is", "emails are")} waiting to go out.`
     : `${plural(n, "calendar change is", "calendar changes are")} waiting.`;
@@ -97,8 +106,9 @@ export function GoogleConnection({
   return (
     <div className="flex flex-col gap-4">
       <p className={cn(SMALL, "text-fg-muted")}>
-        HQ sends email and keeps calendars as two of the chapter&apos;s Google
-        accounts. Connect each one by signing in as it on Google&apos;s screen.
+        HQ sends email, keeps calendars and uploads files as three of the
+        chapter&apos;s Google accounts. Connect each one by signing in as it on
+        Google&apos;s screen.
       </p>
       {cameBack?.kind === "wrong-account" && (
         <Flash
@@ -111,7 +121,7 @@ export function GoogleConnection({
         >
           You signed in as {cameBack.signedInAs}. Sign in as{" "}
           {rows.find((r) => r.account === cameBack.account)?.address} to connect
-          the {cameBack.account === "sending" ? "sending" : "calendar"} account.
+          the {cameBack.account} account.
         </Flash>
       )}
       {cameBack?.kind === "cancelled" && (
@@ -147,6 +157,7 @@ export function GoogleConnection({
 
 function AccountItem({ row }: { row: AccountRow }) {
   const { label, does, Icon } = ABOUT[row.account];
+  const stops = stopped(row);
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-b border-border-muted px-4 py-3 last:border-b-0 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-start">
       <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
@@ -163,15 +174,15 @@ function AccountItem({ row }: { row: AccountRow }) {
             {row.connectedBy ? ` by ${row.connectedBy}` : ""}
           </p>
         )}
-        {row.state === "broken" && (
+        {(row.state === "broken" || row.state === "wrong-account") && (
           <p className={cn(SMALL, "mt-1 text-fg-muted")}>
-            Google ended HQ&apos;s access on {row.endedAt}.
-            {row.waiting > 0 && (
+            {row.state === "broken"
+              ? `Google ended HQ's access on ${row.endedAt}.`
+              : `Connected as ${row.connectedAs}, not ${row.address}.`}
+            {stops && (
               <>
                 {" "}
-                <span className="font-semibold text-danger-fg">
-                  {waitingLine(row.account, row.waiting)}
-                </span>
+                <span className="font-semibold text-danger-fg">{stops}</span>
               </>
             )}
           </p>
@@ -191,6 +202,8 @@ function AccountItem({ row }: { row: AccountRow }) {
           <StatusLabel variant="success">Connected</StatusLabel>
         ) : row.state === "broken" ? (
           <StatusLabel variant="danger">Disconnected</StatusLabel>
+        ) : row.state === "wrong-account" ? (
+          <StatusLabel variant="danger">Wrong account</StatusLabel>
         ) : (
           <StatusLabel>Not connected</StatusLabel>
         )}
