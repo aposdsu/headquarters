@@ -168,16 +168,12 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       result = await within15s(
         decide({
           eventId: data.eventId,
+          requirements: Object.fromEntries(
+            data.credits.map((c) => [c.key, c.requirementId]),
+          ),
           decisions: changes.map(({ row, ...part }) => ({
             memberId: row.memberId,
             ...part,
-            ...(part.amounts && {
-              requirements: Object.fromEntries(
-                attending
-                  .filter((c) => part.amounts?.[c.key] !== undefined)
-                  .map((c) => [c.key, c.requirementId]),
-              ),
-            }),
             ...(keepNewer && { seen: row.decision }),
           })),
         }),

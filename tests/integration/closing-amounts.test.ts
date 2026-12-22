@@ -115,7 +115,7 @@ async function world(repeat?: object) {
       }),
     );
   };
-  return { ids, dates, decide, give, closed };
+  return { as, ana, ids, dates, decide, give, closed };
 }
 
 it.each<[string, Name[], Partial<Record<Name, number>>]>([
@@ -181,16 +181,30 @@ it("refuses an amount from a page that shows another requirement in that place",
   const w = await world();
   await w.give(["Service", "Leadership"]);
   const [before] = await t.db.select().from(eventAttendanceDecisions);
-  const r = await w.decide(w.dates[0]!.id, {
-    amounts: { "attending:1": 20 },
-    requirements: { "attending:1": w.ids.Fellowship },
-  });
-  expect(r).toMatchObject({
+  const refused = {
     ok: false,
     fieldErrors: {
       "": ["This has changed since you opened it. Reload the page to see it."],
     },
-  });
+  };
+  expect(
+    await w.decide(w.dates[0]!.id, {
+      amounts: { "attending:1": 20 },
+      requirements: { "attending:1": w.ids.Fellowship },
+    }),
+  ).toMatchObject(refused);
+  // Any other save too: its answer's amounts would show under the old names.
+  expect(
+    await saveDecisions(t.db, w.as, {
+      eventId: w.dates[0]!.id,
+      requirements: {
+        "attending:0": w.ids.Service,
+        "attending:1": w.ids.Fellowship,
+        "attending:2": w.ids.Leadership,
+      },
+      decisions: [{ memberId: w.ana.id, decision: "excused" }],
+    }),
+  ).toMatchObject(refused);
   expect((await t.db.select().from(eventAttendanceDecisions))[0]).toEqual(
     before,
   );

@@ -48,6 +48,7 @@ import {
   type Audience,
   type Reach,
 } from "@/lib/audience";
+import { ALREADY_LISTED, requirementTwice } from "@/lib/event-credit";
 import {
   CHANGED_SINCE,
   changedParts,
@@ -372,6 +373,8 @@ function check(v: {
   end: When;
   allDay: boolean;
   lists: Record<ListKey, Row[]>;
+  /** What the event had when the form opened. */
+  shown: EventValues;
   /** Extra credit for chairs, while the chapter gives it. */
   chairCredit: { rows: ChairRow[]; choices: ChairCreditChoices } | null;
   volunteer: boolean;
@@ -405,6 +408,10 @@ function check(v: {
         errors[`${key}.${i}.requirementId`] = NO_REQUIREMENT;
       if (!row.credit.trim()) errors[`${key}.${i}.credit`] = NO_CREDIT;
     });
+    const twice = requirementTwice(v.lists[key], v.shown[key]);
+    if (twice !== null) {
+      errors[`${key}.${twice}.requirementId`] = ALREADY_LISTED;
+    }
   }
   if (v.chairCredit) {
     const { requirements, terms } = v.chairCredit.choices;
@@ -859,6 +866,7 @@ function FormBody({
     end,
     allDay,
     lists,
+    shown: loaded.values,
     chairCredit: chairCredit && { rows: chairRows, choices: chairCredit },
     volunteer,
     volunteerChairs,

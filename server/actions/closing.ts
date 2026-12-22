@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { RELOAD_TO_SEE } from "../../lib/event-changes.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
   attendanceCredit,
@@ -165,6 +166,11 @@ export const saveDecisions = defineAction({
   name: "events.save-decisions",
   input: z.object({
     eventId: z.uuid(),
+    /**
+     * The requirement of each credit on the page, by key. The answer's amounts
+     * are by the same keys, so a page showing other credits has to reload.
+     */
+    requirements: z.record(z.string().max(40), z.uuid()).optional(),
     decisions: z
       .array(
         z.object({
@@ -176,10 +182,7 @@ export const saveDecisions = defineAction({
           amounts: z
             .record(z.string().max(40), z.number().int().min(0).max(MAX_AMOUNT))
             .nullish(),
-          /**
-           * The requirement each changed credit was for on the page, by the
-           * same keys, since a page can be older than the event's credits.
-           */
+          /** The same for its own amounts, from a page opened earlier. */
           requirements: z.record(z.string().max(40), z.uuid()).optional(),
           drove: z.boolean().optional(),
           /**
@@ -221,16 +224,13 @@ export const saveDecisions = defineAction({
       rows.map((r) => [creditKey(r.kind, r.position), r.requirementId]),
     );
     if (
-      input.decisions.some((d) =>
-        Object.entries(d.requirements ?? {}).some(
+      [input, ...input.decisions].some((shown) =>
+        Object.entries(shown.requirements ?? {}).some(
           ([key, id]) => requirementOf.get(key) !== id,
         ),
       )
     ) {
-      throw new InvalidInput(
-        "",
-        "This has changed since you opened it. Reload the page to see it.",
-      );
+      throw new InvalidInput("", RELOAD_TO_SEE);
     }
     // The event is locked, so nobody changes these before they're saved.
     const before = new Map(

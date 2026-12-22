@@ -26,6 +26,7 @@ import {
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import { CHANGED_SINCE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
+import { ALREADY_LISTED, requirementTwice } from "../../lib/event-credit.ts";
 import { EVENT_REMINDERS } from "../../lib/event-reminder.ts";
 import {
   addDays,
@@ -270,7 +271,14 @@ async function prepareParts(
   tx: Database,
   input: Core,
   organiserId: string,
+  saved?: Pick<EventDetail, List>,
 ): Promise<Parts> {
+  for (const list of Object.keys(LISTS) as List[]) {
+    const twice = requirementTwice(input[list], saved?.[list]);
+    if (twice !== null) {
+      throw new InvalidInput(`${list}.${twice}.requirementId`, ALREADY_LISTED);
+    }
+  }
   const requirementIds = (Object.keys(LISTS) as List[]).flatMap((list) =>
     input[list].map((r) => r.requirementId),
   );
@@ -1104,7 +1112,7 @@ export const updateEvent = withCheckedLinks(
       const input = { ...sent, ...merged?.fields };
       const organiserId =
         input.organiserId ?? event.organiserId ?? actor.memberId;
-      const parts = await prepareParts(tx, input, organiserId);
+      const parts = await prepareParts(tx, input, organiserId, event);
       const submitted = {
         ...columns(timeZone, input, organiserId, event),
         // To the letter, rather than read back from what the form shows.
