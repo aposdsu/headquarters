@@ -375,7 +375,8 @@ async function pageEdges(
   ).toHaveCount(0);
   const title = scope.getByRole("heading", { level: 1 });
   await expect(title).toBeVisible();
-  const box = (await title.locator("..").boundingBox())!;
+  const header = title.locator("xpath=ancestor::header[1]");
+  const box = (await header.boundingBox())!;
   return {
     left: box.x,
     right: (await clientWidth(page)) - (box.x + box.width),
