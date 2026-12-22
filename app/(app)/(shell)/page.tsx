@@ -18,6 +18,7 @@ import { MyProgressBox } from "./my-progress-box";
 import { WhatIOweBox } from "./owe/home-box";
 import { SetupBox } from "./setup/home-box";
 import { MyTasksBox } from "./tasks/home-box";
+import { NeedsJavaScript } from "./tasks/needs-javascript";
 
 // A signed-in member's home. Signed out, the layout shows sign-in here instead.
 // It is the member's blocks, in their order (see home/home-blocks.tsx).
@@ -25,6 +26,8 @@ export const instant = false;
 export default function Home() {
   return (
     <Page title="Home" width="full">
+      {/* Outside the Suspense: what streams in needs a script to appear. */}
+      <NeedsJavaScript />
       <Suspense fallback={<HomeLoading />}>
         <HomeBody />
       </Suspense>

@@ -37,7 +37,7 @@ export async function MyTasksBox() {
         </Link>
       }
     >
-      <TaskItems rows={tasks.todo.slice(0, SHOWN)} />
+      <TaskItems rows={tasks.todo.slice(0, SHOWN)} halfWidth />
     </Box>
   );
 }

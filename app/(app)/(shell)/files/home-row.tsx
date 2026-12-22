@@ -10,7 +10,17 @@ export function HomeFileRow({
   file,
   href,
 }: {
-  file: SharedFileRow;
+  file: Pick<
+    SharedFileRow,
+    | "id"
+    | "kind"
+    | "name"
+    | "addedBy"
+    | "addedOn"
+    | "unavailable"
+    | "driveFileId"
+    | "hasPicture"
+  >;
   /** Opens the file's preview. */
   href: string;
 }) {

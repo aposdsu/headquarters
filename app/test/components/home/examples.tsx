@@ -5,7 +5,6 @@ import { HomeBlocks } from "@/app/(app)/(shell)/home/home-blocks";
 import { TaskItems } from "@/app/(app)/(shell)/tasks/task-list";
 import type { HomeEvent } from "@/server/home-events";
 import type { HomeBlock } from "@/server/home-blocks";
-import type { SharedFileRow } from "@/server/shared-files/list";
 
 const TIME_ZONE = "America/New_York";
 
@@ -32,24 +31,16 @@ const BLOCKS: HomeBlock[] = [
   { id: "shared-files", name: "Recently shared files", shown: true },
 ];
 
-const file: SharedFileRow = {
+const file = {
   id: "1",
-  slug: "rush-week-schedule",
-  name: "Rush week schedule",
-  title: "Rush week schedule",
-  url: "https://example.org/rush",
   kind: "page",
-  site: "example.org",
-  addedById: "1",
+  name: "Rush week schedule",
   addedBy: "Priya Raman",
-  addedByInitials: "PR",
   addedOn: "Mar 2",
-  updatedOn: null,
   unavailable: false,
   driveFileId: null,
-  resourceKey: null,
   hasPicture: false,
-};
+} as const;
 
 /** Home's term line and blocks with Customize home, and the event rows. */
 export function HomeExamples() {
@@ -93,6 +84,7 @@ export function HomeExamples() {
             "my-tasks": (
               <Box title="My tasks" count={2}>
                 <TaskItems
+                  halfWidth
                   rows={[
                     {
                       id: "1",
