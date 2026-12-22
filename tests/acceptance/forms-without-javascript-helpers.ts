@@ -1,6 +1,7 @@
 // The sign-in, password, invitation and two-step setup forms post from scripts,
 // so without JavaScript each says it needs it, in a paragraph inside <noscript>
-// above the form. With JavaScript there's no such note.
+// above the form. With JavaScript there's no such note. The check-in pages do
+// the same, under their heading.
 import type { Browser, Locator, Page } from "@playwright/test";
 import { expect } from "../support/test";
 
@@ -18,6 +19,14 @@ export const NOTES = {
     "Creating your account needs JavaScript. Turn it on in your browser to set a password.",
   twoStepSetup:
     "Setting up two-step sign-in needs JavaScript. Turn it on in your browser to continue.",
+  typedCode:
+    "Checking in needs JavaScript. Turn it on in your browser to type the code.",
+  scannedCode:
+    "Checking in needs JavaScript. Turn it on in your browser, then scan the code again.",
+  checkInPhoto:
+    "Sending a photo needs JavaScript. Turn it on in your browser to check in with one.",
+  checkInScreen:
+    "The check-in screen needs JavaScript. Turn it on in your browser to show the code and check people in.",
 };
 
 /** A browser with JavaScript off, at this screen size. */
@@ -52,6 +61,31 @@ export async function expectNoteAboveForm(
     .boundingBox())!;
   expect(noteBox.y + noteBox.height, "above the form").toBeLessThanOrEqual(
     formBox.y,
+  );
+}
+
+/** Expects one note with these words, under `above` and over `below`. */
+export async function expectNoteUnder(
+  page: Page,
+  text: string,
+  above: Locator,
+  below?: Locator,
+) {
+  await expect(above).toBeVisible();
+  // Found by tag: text locators skip everything inside <noscript>.
+  const note = page.locator("noscript p").filter({ visible: true });
+  await expect(note, "one note").toHaveCount(1);
+  await expect(note).toHaveText(text);
+  const noteBox = (await note.boundingBox())!;
+  const aboveBox = (await above.boundingBox())!;
+  expect(noteBox.y, "under it").toBeGreaterThanOrEqual(
+    aboveBox.y + aboveBox.height,
+  );
+  if (!below) return;
+  await expect(below).toBeVisible();
+  const belowBox = (await below.boundingBox())!;
+  expect(noteBox.y + noteBox.height, "over what follows").toBeLessThanOrEqual(
+    belowBox.y,
   );
 }
 

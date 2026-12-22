@@ -28,6 +28,12 @@ import {
 import { openList, optionTexts } from "./select-helpers";
 import { makeMember } from "./roster-helpers";
 import { personRow } from "./closing-helpers";
+import {
+  NOTES,
+  expectNoNote,
+  expectNoteUnder,
+  withoutJavaScript,
+} from "./forms-without-javascript-helpers";
 
 // Check-in, screens: the event form's two check-in fields, /events/{id}/check-in
 // (the organiser's screen), the member's "Check in" sheet on the event page and
@@ -1447,5 +1453,219 @@ test("Confirm the Close event page shows a photo check-in as Sent a photo with a
   } finally {
     await m.context.close();
     await context.close();
+  }
+});
+
+// ---- without JavaScript -----------------------------------------------------
+
+/** A signed-in browser with JavaScript off. */
+async function scriptless(
+  browser: Browser,
+  baseURL: string | undefined,
+  viewport: { width: number; height: number } | null,
+  email: string,
+) {
+  const off = await withoutJavaScript(browser, baseURL, viewport);
+  await signIn(off.context, email);
+  return off;
+}
+
+const heading1 = (page: Page, name: string | RegExp) =>
+  page.getByRole("heading", { name, level: 1 });
+const TYPE_LINE = "Type the code from the organiser's screen.";
+const PHOTO_LINE = /^Take a photo that shows you're there/;
+const PLACE_LINE = /^HQ checks that you're at the event\./;
+
+test("Confirm without JavaScript the typed-code page says under its heading that checking in needs it", async ({
+  browser,
+  baseURL,
+  viewport,
+}, testInfo) => {
+  const member = await makeMember({ lastName: `Nojs${tag()}`, signIn: true });
+  const off = await scriptless(browser, baseURL, viewport, member.email);
+  try {
+    await off.page.goto("/check-in");
+    await expectNoteUnder(
+      off.page,
+      NOTES.typedCode,
+      heading1(off.page, "Check in"),
+      off.page.getByText(TYPE_LINE),
+    );
+    await shot(off.page, testInfo, "without javascript typed code");
+  } finally {
+    await off.context.close();
+  }
+});
+
+test("Confirm without JavaScript the page a scan opens says under its heading to turn it on and scan again", async ({
+  browser,
+  baseURL,
+  viewport,
+}, testInfo) => {
+  const ev = await OPEN();
+  const member = await makeMember({ lastName: `Nojs${ev.t}`, signIn: true });
+  await signUp(ev.id, member.id);
+  const org = await organiserScreen(browser, ev);
+  const off = await scriptless(browser, baseURL, viewport, member.email);
+  try {
+    await off.page.goto(await currentPath(org.page));
+    await expectNoteUnder(
+      off.page,
+      NOTES.scannedCode,
+      heading1(off.page, `Check in to ${ev.title} at Mission Bay`),
+      off.page.getByText(PLACE_LINE),
+    );
+    await shot(off.page, testInfo, "without javascript scan");
+  } finally {
+    await off.context.close();
+    await org.context.close();
+  }
+});
+
+test("Confirm without JavaScript a scan at an online event says it needs JavaScript and shows no Checking button", async ({
+  browser,
+  baseURL,
+  viewport,
+}, testInfo) => {
+  const ev = await onlineEvent(true);
+  const member = await makeMember({ lastName: `Nojs${ev.t}`, signIn: true });
+  await signUp(ev.id, member.id);
+  const org = await onlineScreen(browser, ev);
+  const off = await scriptless(browser, baseURL, viewport, member.email);
+  try {
+    await off.page.goto(await currentPath(org.page));
+    await expectNoteUnder(
+      off.page,
+      NOTES.scannedCode,
+      heading1(off.page, `Check in to ${ev.title}`),
+    );
+    await expect(
+      off.page.getByRole("button", { name: /Checking/ }),
+    ).toHaveCount(0);
+    await shot(off.page, testInfo, "without javascript online scan");
+  } finally {
+    await off.context.close();
+    await org.context.close();
+  }
+});
+
+test("Confirm without JavaScript the photo check-in page says under its heading that sending a photo needs it", async ({
+  browser,
+  baseURL,
+  viewport,
+}, testInfo) => {
+  const ev = await OPEN();
+  const member = await makeMember({ lastName: `Nojs${ev.t}`, signIn: true });
+  await signUp(ev.id, member.id);
+  const off = await scriptless(browser, baseURL, viewport, member.email);
+  try {
+    await off.page.goto(`/check-in/${ev.id}/photo`);
+    await expectNoteUnder(
+      off.page,
+      NOTES.checkInPhoto,
+      heading1(off.page, "Check in with a photo"),
+      off.page.getByText(PHOTO_LINE),
+    );
+    await shot(off.page, testInfo, "without javascript photo");
+  } finally {
+    await off.context.close();
+  }
+});
+
+test("Confirm without JavaScript the organiser's check-in screen says it needs JavaScript, hides the code and its buttons, and still lists who checked in", async ({
+  browser,
+  baseURL,
+  viewport,
+}, testInfo) => {
+  const off = await scriptless(browser, baseURL, viewport, SEEDED.exec);
+  try {
+    const { page } = off;
+    // An in-person event's box waits for the phone's location; an online one
+    // with the typed code holds the code and its countdown.
+    for (const [ev, kind] of [
+      [await OPEN(), "in person"],
+      [await onlineEvent(true), "online"],
+    ] as const) {
+      await test.step(kind, async () => {
+        const lastName = `Listed${ev.t}`;
+        const member = await makeMember({ lastName });
+        await signUp(ev.id, member.id);
+        await getDb()
+          .insert(eventCheckIns)
+          .values({ eventId: ev.id, memberId: member.id, method: "hand" });
+
+        await page.goto(`/events/${ev.id}/check-in`);
+        const list = page.getByRole("heading", { name: /^Checked in/ });
+        await expectNoteUnder(
+          page,
+          NOTES.checkInScreen,
+          page.getByText(/^Check-in closes at /),
+          list,
+        );
+        await expect(
+          MAIN(page).getByRole("listitem").filter({ hasText: lastName }),
+        ).toBeVisible();
+        for (const hidden of [
+          page.getByRole("heading", { name: /this phone's location/ }),
+          page.getByText(/^[A-Z0-9]{6}$/),
+          page.getByText(/^New code in /),
+          page.getByText(SHARE_LINE),
+          page.getByRole("button", { name: "Full screen" }),
+          page.getByRole("button", { name: "Check someone in" }),
+        ]) {
+          await expect(hidden.filter({ visible: true })).toHaveCount(0);
+        }
+        await shot(page, testInfo, `without javascript screen ${kind}`);
+      });
+    }
+  } finally {
+    await off.context.close();
+  }
+});
+
+test("Confirm without JavaScript the screen for an expired code shows no note about it", async ({
+  browser,
+  baseURL,
+  viewport,
+}, testInfo) => {
+  const member = await makeMember({ lastName: `Nojs${tag()}`, signIn: true });
+  const off = await scriptless(browser, baseURL, viewport, member.email);
+  try {
+    await off.page.goto("/check-in/not-a-real-code");
+    await expect(
+      off.page.getByRole("heading", { name: "This code has expired" }),
+    ).toBeVisible();
+    await expect(
+      off.page.locator("noscript p").filter({ visible: true }),
+    ).toHaveCount(0);
+    await shot(off.page, testInfo, "without javascript expired code");
+  } finally {
+    await off.context.close();
+  }
+});
+
+test("Confirm with JavaScript the check-in pages and the organiser's screen show no note about it", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const m = await memberIn(browser, NEAR, `Scripted${ev.t}`, ev);
+  const org = await organiserScreen(browser, ev);
+  try {
+    await expect(org.page.getByRole("img", { name: "QR code" })).toBeVisible();
+    await expectNoNote(org.page);
+    await shot(org.page, testInfo, "with javascript check-in screen");
+
+    for (const [path, shown] of [
+      ["/check-in", m.page.getByText(TYPE_LINE)],
+      [await currentPath(org.page), m.page.getByText(PLACE_LINE)],
+      [`/check-in/${ev.id}/photo`, m.page.getByText(PHOTO_LINE)],
+    ] as const) {
+      await m.page.goto(path);
+      await expect(shown).toBeVisible();
+      await expectNoNote(m.page);
+    }
+  } finally {
+    await m.context.close();
+    await org.context.close();
   }
 });
