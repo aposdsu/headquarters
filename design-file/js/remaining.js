@@ -561,7 +561,7 @@
         var lbls = on.slice(0, 3).map(function (k) { return U.reqLbl(k); }).join('') + (on.length > 3 ? '<span class="lbl" title="' + esc(on.slice(3).join(', ')) + '">+' + (on.length - 3) + '</span>' : '');
         return U.row({ link: true, go: 'profile:' + r.m.id, lead: U.av(r.m, 32), title: esc(U.name(r.m)), meta: esc(r.m.type) + ' · Behind on ' + r.behind, extra: '<div class="labels row-labels">' + lbls + '</div>' });
       }).join('') + rcLinkRow('See all ' + num(c.behind) + ' in Member progress', 'rsm:reports:tab=progress|show=behind') });
-      var Wc = { phone: 326, tablet: 616, desktop: 656 }[ctx.size];
+      var Wc = { phone: 326, tablet: 592, desktop: 656 }[ctx.size];
       var weekBox = noReqs ? '' : U.box({ title: 'Credit by week', aside: esc(c.weekTotal), body: '<div class="rp-pick rc-pick">' + U.field({ label: 'Requirement', inp: { value: 'Service', select: true } }) + '</div>' + lineChart(ctx, null, { data: c.weeks, W: Wc, max: c.weekMax, unit: 'h', name: 'Service hours by week' }) });
       var standing = rcSum(c.term, [['Members', num(c.members)], ['Behind on something', num(c.behind), c.behind ? 'danger-text strong' : ''], ['On pace', num(c.pace)], ['Met everything', num(c.met)]]);
       var events = rcSum('Events', c.events);
