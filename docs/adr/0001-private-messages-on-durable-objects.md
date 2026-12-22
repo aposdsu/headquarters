@@ -58,7 +58,7 @@ What each part costs is its share of the free plan's daily requests on a busy da
 | In the first version | Cost |
 |---|---|
 | One to one, groups, a list with unread counts, block, mute, report | About 5%, mostly delivering messages |
-| Groups of more than 20, up to the whole chapter | About 5% for one busy chapter-wide group (9% of rows written) |
+| Groups of more than 20, up to the whole chapter | About 6% for one busy chapter-wide group (10% of rows written) |
 | Seen | About 6%, together with opening conversations |
 | "Typing…" | About 5%, the first thing to drop if usage runs high |
 | Reactions, editing for 5 minutes, deleting | About 1% |
@@ -103,19 +103,25 @@ Every change to a conversation (a message, an edit, a deletion, a reaction, a pe
 
 There's no Cloudflare limit on a group's size. What matters is the daily allowance: delivered the way small groups are, one message to 150 people would write about 450 rows, so about 220 messages would use up the day for everyone. So a group of more than 20 people is **large**, and works like this:
 
-- **People with it on screen** get each message at once. Their `Inbox` passes it to their tabs and writes nothing.
-- **Everyone else is told once** that there's something new. The `Conversation` keeps `told_at` for each person and doesn't tell them again until they've opened the group, or 3 hours have passed. Closing the group clears `told_at`, so the next message tells them again. Being told is what can start a push, so a large group also sends far fewer of those.
+- **On screen means a visible tab** with the group open. The browser says it left when the tab is hidden, and that it opened the group again when the tab is back, with the last revision it has.
+- **People with it on screen** get each message at once (`pass`). Their `Inbox` hands it to those tabs and doesn't touch its list.
+- **Everyone else is told once** that there's something new (`tell`). The `Conversation` keeps a mark for each person, the message's number and the time, and doesn't tell them again until they've opened the group, or 3 hours have passed. Leaving the group clears the mark, so the next message tells them again. Being told is what can start a push, so a large group also sends far fewer of those.
+- **Nobody misses the last message.**
+  - A `pass` that fails, or finds no visible tab, becomes a `tell` for that person straight away.
+  - Leaving, a closed connection included, tells the `Conversation` how far they read. If there's something newer, it tells them then.
+  - A phone that loses signal may not close its connection. So after a `pass` the `Inbox` sets its alarm for 2 minutes later, one for however many messages come in between. If the tab hasn't sent its `ping` since the message, the `Inbox` closes that connection and leaves the group for it, as above.
+- **Late or repeated calls do no harm.** `tell` carries the message's number, and the `Inbox` ignores one the member has already read past. The mark is saved before the call. The answer changes the mark only if it's still the same one, so an old answer can't silence a newer message. A restore clears every mark, because it brings old ones back.
+- **Someone they blocked** doesn't cause a "New messages". `tell` carries who wrote since the member last read, and the `Inbox` ignores it if they blocked all of them. Then the mark is cleared, so the next person's message tells them.
+- **A `tell` that fails** is tried again from the alarm, like any delivery.
 - **The list never shows a large group's words,** only "New messages" or its size. So an edit or a deletion of the last message has no lists to correct. A new name reaches people with the group on screen at once, and others when they're next told or open it.
-- **No Seen and no typing.** The browser doesn't report either, and the `Conversation` drops them. How far a member has read is kept in their own `Inbox`, saved when they leave the group and at most once a minute while they're in it, with no call to the `Conversation`.
-- **Someone they blocked** doesn't cause a "New messages": the call that tells an `Inbox` carries the sender, and the `Inbox` answers that it ignored it, so the person isn't marked as told.
-- **A call that fails:** telling is tried again from the alarm, like any delivery. A live message that fails isn't: the browser sees the gap in revisions with the next one and asks for what it missed.
-- **Crossing 20,** either way, takes effect with the state HQ sends. The `Conversation` tells every `Inbox` once, which drops the last message's words, or gets them again.
+- **No Seen and no typing.** The browser doesn't report either, and the `Conversation` drops them. How far a member has read is kept in their own `Inbox`, at most once a minute while they're in the group, and goes to the `Conversation` only with the call that says they left.
+- **Crossing 20,** either way, takes effect with the state HQ sends. The `Conversation` tells every `Inbox` once. Going above, the list entry drops the last message's words. Going back to 20 or fewer, each entry gets its unread count, worked out from how far that person had read when they last left, and the last message's words only if they were in the group when it was written. Seen starts from the same numbers.
 
 20 is fixed in the code. It's where the cost changes, not a choice for the chapter.
 
-**The limit on a group's size** is a system setting, "Everyone in the chapter" to start, or a number from 3 to 500. HQ checks it when people are added. Lowering it removes nobody. 500 is a ceiling in any case: a call on the free plan can make 1,000 calls to Cloudflare's own services, and telling a group takes one for each person. The ticket proves on the preview copy that calls between objects count under that 1,000 and not under the 50 for outside addresses. If they don't, the `Conversation` tells 40 people at a time from its alarm.
+**The limit on a group's size** is a system setting, "Everyone in the chapter" to start, or a number from 3 to 500. HQ checks it when people are added. Lowering it removes nobody. 500 is a ceiling in any case: a call on the free plan can make 1,000 calls to Cloudflare's own services, and telling a group takes one for each person. The ticket proves on the preview copy that calls between objects count under that 1,000 and not under the 50 for outside addresses. If they don't, the `Conversation` tells and passes to 40 people at a time from its alarm, so a message takes a second or two to reach everyone looking.
 
-**Everyone in the chapter** can be chosen in one step. HQ works out who that is and leaves out, without naming them, people who can't be messaged, who have a block either way with whoever is adding, or who were in the group and left or were removed. People who join the chapter later aren't added on their own: that would be a channel.
+**Everyone in the chapter** can be chosen in one step. HQ works out who that is and leaves out, without naming them, people who can't be messaged, who have a block either way with whoever is adding, or who were in the group and left or were removed. A group made this way without a name is saved with the name "Everyone in the chapter". People who join the chapter later aren't added on their own: that would be a channel.
 
 ### Signing in to the Worker
 
@@ -184,7 +190,7 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 | Messages a member can send | 30 a minute, 500 a day | `Inbox` |
 | Reactions, edits and deletions | 30 a minute, 500 a day | `Inbox` |
 | People reached by anything a member does (messages, changes, Seen, typing), added up | past 2,500 a day typing and Seen stop; everything stops at 5,000 a day (250 messages in a group of 20, or 33 in a group of 150 with everyone looking) | `Inbox`; the `Conversation` answers with how many it reached |
-| People reached by one group, added up over everyone in it | 25,000 a day, a quarter of the allowance (about 170 messages to 150 people all looking, far more when few are). Then nobody can write in that group until 00:00 UTC, and everything else goes on | `Conversation` |
+| What one conversation uses, over everyone in it | a quarter of the day's requests or of its rows written, 25,000 of either, whichever comes first. That's about 380 messages in a group of 20 (65 rows each), about 160 in a group of 150 with everyone looking, and far more when few are. Then nobody can write there until 00:00 UTC, and everything else goes on | `Conversation`, which counts its own rows and 3 for each delivery or 7 for each `tell` |
 | Length of a message | 2,000 characters | Browser, `Inbox` |
 | Size of anything sent over the connection | 16 KB | `Inbox`, which closes the connection |
 | Anything sent over the connection | 120 a minute, then it's closed | `Inbox` |
@@ -195,7 +201,7 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 
 A busy group of 20, all looking at it, costs about 60 requests a message: 1 to send, 19 to deliver, 19 reads, and 19 to tell the sender.
 
-Together these keep any one member to about 15% of the day's requests and 30% of its rows written, and any one group to about 25% of requests. They're there for mistakes, broken code and ordinary abuse. They don't stop a deliberate flood by several people, or by someone outside who calls the Worker's public address over and over. That would pause messages until the reset, and nothing else in HQ. The answer is to turn off sending for those members, or turn the switch off.
+Together these keep any one member to about 15% of the day's requests and 35% of its rows written, and any one conversation to 25% of either. They're there for mistakes, broken code and ordinary abuse. They don't stop a deliberate flood by several people, or by someone outside who calls the Worker's public address over and over. That would pause messages until the reset, and nothing else in HQ. The answer is to turn off sending for those members, or turn the switch off.
 
 ### Staying inside the free plan
 
@@ -211,12 +217,12 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 | Alarms for push and clean-up | 800 | 800 |
 | HQ's calls and the daily check | 600 | 400 |
 | Deleting messages after 12 months | few | 4,800 |
-| The group of 150 | 4,900 | 9,300 |
-| **Total** | **about 24,000 (24%)** | **about 45,000 (45%)** |
+| The group of 150 | 5,900 | 10,300 |
+| **Total** | **about 25,000 (25%)** | **about 47,000 (47%)** |
 
 - **Rows for one message,** about 12: 4 in the `Conversation` (the message, its two indexes, the revision), 3 in each of 2.5 inboxes (the conversation's row, its index, the revision), and 1 for the sender's count.
 
-- **The group of 150:** 100 messages sent (100 requests, 500 rows); 2,000 passed to people looking; each person told about 6 times (900 requests, 900 more for push alarms, 7 rows each); 500 visits (1,000 requests, 5 rows each). A second group as busy adds the same again, so about 5 more fit.
+- **The group of 150:** 100 messages sent (100 requests, 500 rows); 2,000 passed to people looking; each person told about 6 times (900 requests, 900 more for push alarms, 7 rows each); 500 visits (1,000 requests, 5 rows each); 1,000 alarms that check a tab is still there (1 row each). A second group as busy adds the same again, so about 4 more fit.
 - Rows read: about 200,000 (4%). Run time: under 5%, at about 50 ms a request.
 - The Worker itself: about 2,500 requests a day (3%).
 - Stored: about 300 MB a year with every conversation's and inbox's own overhead (6% of 5 GB). It stops growing after 12 months.
