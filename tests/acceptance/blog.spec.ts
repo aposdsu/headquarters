@@ -5,7 +5,7 @@
 // blog.alone.spec.ts.
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { members } from "../../server/db/schema.ts";
+import { blogPosts, members } from "../../server/db/schema.ts";
 import type { Browser, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -1010,6 +1010,107 @@ test.describe("leaving the editor while its last save is still on the way", () =
     }
   }
 
+  // The editor's message that the post was changed somewhere else.
+  const NEWER =
+    /This post was changed somewhere else, so you['’]re seeing the newer copy\. What you wrote is in Version history\./;
+  // The second line, which only something the member asked for adds.
+  const STOPPED =
+    /It hasn['’]t been|Your changes haven['’]t been|The time hasn['’]t been|The older version hasn['’]t been/;
+  const newerFlash = (page: Page) => MAIN(page).getByText(NEWER);
+  const historyDialog = (page: Page) =>
+    page.getByRole("dialog", { name: "Version history" });
+
+  /** Whether focus is on the message, or on something that holds only it. */
+  const flashFocused = (page: Page) =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return (
+        !!el &&
+        !["BODY", "MAIN"].includes(el.tagName) &&
+        /changed somewhere else/.test(el.textContent ?? "") &&
+        !el.querySelector('[role="textbox"]')
+      );
+    });
+
+  /** Opens Version history from the message: the editor's copy is Current, and
+   * what the member wrote is the row under it. */
+  async function openVersionHistory(page: Page) {
+    await click(button(page, "Version history"));
+    const rows = historyDialog(page).getByRole("listitem");
+    await expect(rows.nth(0)).toContainText("Current");
+    await expect(
+      rows.nth(0).getByRole("button", { name: "Restore" }),
+    ).toHaveCount(0);
+    await expect(
+      rows.nth(1).getByRole("button", { name: "Restore" }),
+    ).toBeVisible();
+    return rows;
+  }
+
+  /** Puts the member's own words back, which closes the message. */
+  async function restoreOwnWords(page: Page, own: string) {
+    await expect(newerFlash(page)).toBeVisible();
+    await expect(MAIN(page).getByText(STOPPED)).toHaveCount(0);
+    const rows = await openVersionHistory(page);
+    await click(rows.nth(1).getByRole("button", { name: "Restore" }));
+    await expect(titleField(page)).toHaveValue(own);
+    await expect(titleField(page)).toBeFocused();
+    await expect(newerFlash(page)).toHaveCount(0);
+  }
+
+  test("Confirm Publish from an older copy publishes nothing and says so, and the message stays until Close", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const publisher = await makePublisher();
+    const t = tag();
+    const id = await seedPost(publisher, `Ready ${t}`, "draft");
+    await signIn(context, publisher.email);
+    await page.goto(`/blog/${id}/edit`);
+    await clickReady(titleField(page));
+
+    const newer = `Changed elsewhere ${t}`;
+    const other = await openAs(browser, publisher.email, `/blog/${id}/edit`);
+    try {
+      await clickReady(titleField(other.page));
+      const savedThere = takenSave(other.page, newer);
+      await titleField(other.page).fill(newer);
+      await savedThere;
+    } finally {
+      await other.context.close();
+    }
+
+    await titleField(page).fill(`Written here ${t}`);
+    await click(button(page, "Publish"));
+    await expect(newerFlash(page)).toBeVisible();
+    await expect(
+      MAIN(page).getByText(/It hasn['’]t been published\./),
+    ).toBeVisible();
+    await expect.poll(() => flashFocused(page)).toBe(true);
+    await expect(titleField(page)).toHaveValue(newer);
+    await shot(page, testInfo, "publish-stopped");
+    const [post] = await getDb()
+      .select({ state: blogPosts.state, title: blogPosts.title })
+      .from(blogPosts)
+      .where(eq(blogPosts.id, id));
+    expect(post).toEqual({ state: "draft", title: newer });
+
+    await openVersionHistory(page);
+    await page.keyboard.press("Escape");
+    await expect(historyDialog(page)).toBeHidden();
+    await expect(button(page, "Version history")).toBeFocused();
+    await expect(newerFlash(page)).toBeVisible();
+
+    const taken = takenSave(page, "Typed on.");
+    await postField(page).fill("Typed on.");
+    await taken;
+    await expect(newerFlash(page)).toBeVisible();
+
+    await click(button(page, "Close"));
+    await expect(newerFlash(page)).toHaveCount(0);
+  });
+
   test("Confirm reloading just after changing a draft's title keeps the new title, and typing on saves it with the new words", async ({
     context,
     page,
@@ -1144,6 +1245,178 @@ test.describe("leaving the editor while its last save is still on the way", () =
       newer,
       "We picked up litter at Mission Bay.",
     );
+    await restoreOwnWords(page, `Never saved ${t}`);
+  });
+
+  test("Confirm a newer save from somewhere else still wins after leaving the draft by its address with a failed save", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const t = tag();
+    const id = await seedPost(writer, `Addressed ${t}`, "draft");
+    await signIn(context, writer.email);
+    await page.goto(`/blog/${id}/edit`);
+    await clickReady(titleField(page));
+
+    let failing = true;
+    let refused = 0;
+    await page.route("**/api/blog/draft", async (route) => {
+      if (!failing) return route.continue();
+      refused += 1;
+      // The page that sent it may be gone, and the request with it.
+      await route.fulfill({ status: 503, body: "" }).catch(() => {});
+    });
+    await titleField(page).fill(`Never saved ${t}`);
+    await page.goto("/blog");
+    await expect.poll(() => refused).toBeGreaterThan(0);
+
+    const newer = `Saved elsewhere ${t}`;
+    const other = await openAs(browser, writer.email, `/blog/${id}/edit`);
+    try {
+      await clickReady(titleField(other.page));
+      const savedThere = takenSave(other.page, newer);
+      await titleField(other.page).fill(newer);
+      await savedThere;
+    } finally {
+      await other.context.close();
+    }
+
+    failing = false;
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/blog/${id}/edit$`));
+    await clickReady(titleField(page));
+    await expect(titleField(page)).toHaveValue(newer);
+    // Nothing is typed, so nothing here may write over it.
+    await page.waitForTimeout(4_000);
+    await expect(titleField(page)).toHaveValue(newer);
+    await shot(page, testInfo, "newer-save-after-address");
+    await expectServerHas(
+      browser,
+      writer.email,
+      id,
+      newer,
+      "We picked up litter at Mission Bay.",
+    );
+    await restoreOwnWords(page, `Never saved ${t}`);
+  });
+
+  test("Confirm a title typed after Restore is still there when the draft is opened again before its save lands", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const t = tag();
+    const first = `Original ${t}`;
+    const third = `Rewritten ${t}`;
+    const words = "We stacked the chairs.";
+    await signIn(context, writer.email);
+    await page.goto("/blog/new");
+    await clickReady(postField(page));
+    for (const title of [first, `Middle ${t}`]) {
+      const taken = takenSave(page, title);
+      await titleField(page).fill(title);
+      await taken;
+      await expectSaved(page);
+    }
+    if (isPhone(page)) await click(button(page, /More/));
+    await click(
+      page
+        .getByRole("button", { name: "History" })
+        .or(page.getByRole("menuitem", { name: /History/ }))
+        .first(),
+    );
+    const history = page.getByRole("dialog", { name: "Version history" });
+    await click(history.getByRole("button", { name: "Restore" }).last());
+    await expect(page.getByText(/^Restored the version from/)).toBeVisible();
+    await expect(titleField(page)).toHaveValue(first);
+
+    let held = 0;
+    let letThrough = () => {};
+    const released = new Promise<void>((resolve) => (letThrough = resolve));
+    await page.route("**/api/blog/draft", async (route) => {
+      held += 1;
+      await released;
+      await route.continue();
+    });
+    await titleField(page).fill(third);
+    await throughBlogLink(page);
+    await click(tab(page, /Your drafts/));
+    // The new title hasn't landed, so the row still has the restored one.
+    await click(titleLink(page, first));
+    // The new post's editor is still in the document, hidden, under the same
+    // ids, so this field's label can be read twice over.
+    const reopened = page.getByRole("textbox", { name: /^Title( Title)?$/ });
+    await expect(reopened).toHaveValue(third);
+    expect(held, "the save sent on leaving is being held").toBeGreaterThan(0);
+    letThrough();
+
+    const taken = takenSave(page, words);
+    await postField(page).fill(words);
+    await taken;
+    await expect(reopened).toHaveValue(third);
+    await shot(page, testInfo, "title-after-restore");
+    const id = page.url().match(/\/blog\/([0-9a-f-]{36})/)![1]!;
+    await expectServerHas(browser, writer.email, id, third, words);
+  });
+
+  test("Confirm going Back to a draft's editor after reading other posts shows the saved title, and typing on keeps it", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const publisher = await makePublisher();
+    const t = tag();
+    const before = `Long ago ${t}`;
+    const after = `Just now ${t}`;
+    const words = "We washed the vans.";
+    const id = await seedPost(writer, before, "draft");
+    const others = [1, 2, 3, 4, 5, 6].map((n) => `Reading ${n} ${t}`);
+    for (const title of others) await seedPost(publisher, title, "published");
+    const editor = new RegExp(`/blog/${id}/edit$`);
+    await signIn(context, writer.email);
+    await page.goto("/blog?tab=drafts");
+    await click(titleLink(page, before));
+    await expect(page).toHaveURL(editor);
+    const saved = takenSave(page, after);
+    await titleField(page).fill(after);
+    await saved;
+    // Lost if the editor is built again.
+    await titleField(page).evaluate((el) =>
+      Object.assign(el, { sameEditor: true }),
+    );
+
+    for (const title of others) {
+      await throughBlogLink(page);
+      await click(titleLink(page, title));
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    }
+    for (let i = 0; i < 20 && !editor.test(page.url()); i++) {
+      const from = page.url();
+      // Not page.goBack, which checks the page at once: Back restores the
+      // feed's scroll, with labels under the top bar. The end of the test
+      // checks it from the top.
+      await page.evaluate(() => history.back());
+      await expect(page).not.toHaveURL(from);
+    }
+    await expect(page).toHaveURL(editor);
+    await expect(titleField(page)).toBeVisible();
+    expect(
+      await titleField(page).evaluate((el) => "sameEditor" in el),
+      "enough posts were read for the editor to be built again",
+    ).toBe(false);
+    await expect(titleField(page)).toHaveValue(after);
+
+    const taken = takenSave(page, words);
+    await clickReady(postField(page));
+    await postField(page).fill(words);
+    await taken;
+    await expect(titleField(page)).toHaveValue(after);
+    await shot(page, testInfo, "editor-built-again");
+    await expectServerHas(browser, writer.email, id, after, words);
   });
 });
 
