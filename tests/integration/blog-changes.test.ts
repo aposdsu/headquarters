@@ -13,6 +13,7 @@ import {
   findBlogPosts,
   getBlogPost,
   getEditorPost,
+  listVersions,
 } from "../../server/blog/read.ts";
 import type { BlogFields } from "../../lib/blog.ts";
 import { loadAccess } from "../../server/permissions/check.ts";
@@ -247,6 +248,21 @@ describe("one post open on two devices", () => {
       const now = await read();
       expect(now.fields.title).toBe(one);
       expect((await titles()).sort()).toEqual(["First", one, two].sort());
+
+      // The post's own copy leads, and the refused words are under it.
+      const listed = (await listVersions(
+        w.db,
+        (await loadAccess(w.db, as.memberId))!,
+        id,
+      ))!;
+      const byId = new Map(
+        (
+          await w.rows(
+            "select id, fields->>'title' as title from blog_post_versions",
+          )
+        ).map((r) => [r.id, r.title]),
+      );
+      expect(listed.map((v) => byId.get(v.id))).toEqual([one, two, "First"]);
 
       const [mine] = await w.rows(
         `select id from blog_post_versions where fields->>'title' = '${two}'`,

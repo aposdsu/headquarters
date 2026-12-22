@@ -71,7 +71,7 @@ export function useAutosave(
 
   /** Shows what the server has: `fields`, saved at `savedAt`. */
   const adopt = useCallback(
-    (fields: BlogFields, savedAt: string) => {
+    (fields: BlogFields, savedAt: string, refused = false) => {
       window.clearTimeout(timer.current);
       latest.current = fields;
       kept.current = JSON.stringify(fields);
@@ -82,6 +82,7 @@ export function useAutosave(
         landed: savedAt,
         base: { savedAt, saves: [] },
         saveId: "",
+        refused,
       });
       setState({ savedAt, now: "idle" });
     },
@@ -161,8 +162,9 @@ export function useAutosave(
           fields = typed;
           continue;
         }
-        adopt(newer.fields, newer.savedAt);
-        if (JSON.stringify(newer.fields) === fields) return "saved";
+        const same = JSON.stringify(newer.fields) === fields;
+        adopt(newer.fields, newer.savedAt, leaving && !same);
+        if (same) return "saved";
         showNewer.current(newer);
         return "newer";
       }
@@ -257,14 +259,19 @@ export function useAutosave(
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void saveNow(), PAUSE);
     },
-    /** This tab's words, when the editor opened on others. */
+    /**
+     * This tab's words, when the editor opened on others, and whether a save
+     * sent on leaving was refused since.
+     */
     takeBack: useCallback(() => {
       const words = readWords(member, id);
       if (!words || !confirmed.current) return null;
       if (words.landed) {
-        if (confirmed.current >= words.landed) return null;
-        adopt(words.fields, words.landed);
-        return words.fields;
+        const { refused = false } = words;
+        if (refused) keepWords(member, id, { ...words, refused: false });
+        const older = confirmed.current < words.landed;
+        if (older) adopt(words.fields, words.landed);
+        return { fields: older ? words.fields : null, refused };
       }
       const fields = JSON.stringify(words.fields);
       if (fields === JSON.stringify(latest.current)) {
@@ -285,7 +292,7 @@ export function useAutosave(
       latest.current = words.fields;
       kept.current = null;
       void saveNow();
-      return words.fields;
+      return { fields: words.fields, refused: false };
     }, [id, member, adopt, saveNow]),
     adopt,
     /** The server has these fields already, or no longer wants them. */

@@ -1,12 +1,12 @@
 "use client";
 
-import { ChevronDown, Ellipsis, History } from "lucide-react";
+import { ChevronDown, Ellipsis, History, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ScheduleDialog } from "@/components/schedule-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -131,22 +131,39 @@ function Editor({ data, post }: Props) {
   const [busy, setBusy] = useState<
     "publish" | "save" | "delete" | "restore" | null
   >(null);
-  const [changedElsewhere, setChangedElsewhere] = useState(false);
+  /** The post was changed somewhere else; `stopped` is what that prevented. */
+  const [elsewhere, setElsewhere] = useState<{ stopped?: string } | null>(null);
+  const elsewhereFlash = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!elsewhere) return;
+    // After a dialog that just closed has given its focus back.
+    const focus = window.setTimeout(() => {
+      elsewhereFlash.current?.scrollIntoView({ block: "center" });
+      elsewhereFlash.current?.focus();
+    });
+    return () => window.clearTimeout(focus);
+  }, [elsewhere]);
+  function closeElsewhere() {
+    setElsewhere(null);
+    window.setTimeout(() => document.getElementById(PLACES.title!.id)?.focus());
+  }
   const [open, setOpen] = useState<"schedule" | "history" | "delete" | null>(
     null,
   );
   useOnLeave(() => {
     setBusy(null);
     setOpen(null);
+    setElsewhere(null);
   });
   // The text area keeps its own copy, so a restored version opens a new one.
   const [bodyVersion, setBodyVersion] = useState(0);
   const { takeBack } = autosave;
   useEffect(() => {
     const words = takeBack();
-    if (!words) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the tab's storage can't be read while the page renders on the server
-    setFields(words);
+    if (words?.refused) setElsewhere({});
+    if (!words?.fields) return;
+    setFields(words.fields);
     setBodyVersion((n) => n + 1);
   }, [takeBack]);
   const planned =
@@ -171,11 +188,10 @@ function Editor({ data, post }: Props) {
   function showNewer(copy: Newer) {
     show(copy);
     setOpen(null);
-    setChangedElsewhere(true);
+    setElsewhere({});
   }
 
   const change = (next: Partial<BlogFields>) => {
-    setChangedElsewhere(false);
     const all = { ...fields, ...next };
     setFields(all);
     autosave.changed(all);
@@ -214,9 +230,21 @@ function Editor({ data, post }: Props) {
   async function finish(when: When | null) {
     if (busy) return;
     setBusy("publish");
+    const stop = () => {
+      const approved = live || state === "scheduled";
+      setElsewhere({
+        stopped:
+          publisher && when
+            ? approved
+              ? "The time hasn't been changed."
+              : "It hasn't been scheduled."
+            : `${approved ? "Your changes haven't" : "It hasn't"} been ${publisher ? "published" : "submitted"}.`,
+      });
+      setBusy(null);
+    };
     try {
       // The last save finishes first, so it never lands on top of this.
-      if ((await autosave.saveNow()) === "newer") return setBusy(null);
+      if ((await autosave.saveNow()) === "newer") return stop();
       const input = {
         id,
         fields,
@@ -229,7 +257,7 @@ function Editor({ data, post }: Props) {
       if (result.ok && result.newer) {
         autosave.adopt(result.newer.fields, result.newer.savedAt);
         showNewer(result.newer);
-        return setBusy(null);
+        return stop();
       }
       if (result.ok) {
         autosave.settled(fields);
@@ -291,8 +319,12 @@ function Editor({ data, post }: Props) {
 
   async function putBack(versionId: string, done: (previous: string) => void) {
     setBusy("restore");
+    const stop = () => {
+      setElsewhere({ stopped: "The older version hasn't been restored." });
+      setBusy(null);
+    };
     try {
-      if ((await autosave.saveNow()) === "newer") return setBusy(null);
+      if ((await autosave.saveNow()) === "newer") return stop();
       const version = await within15s(
         restore({ postId: id, versionId, base: autosave.base() }),
       );
@@ -300,11 +332,11 @@ function Editor({ data, post }: Props) {
       autosave.adopt(version.fields, version.savedAt);
       if (version.newer) {
         showNewer(version);
-        return setBusy(null);
+        return stop();
       }
       show(version);
-      setChangedElsewhere(false);
       setOpen(null);
+      if (elsewhere) closeElsewhere();
       done(version.previousVersionId);
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -402,20 +434,39 @@ function Editor({ data, post }: Props) {
           <span className="block">Make your changes and submit it again.</span>
         </Flash>
       )}
-      {changedElsewhere && (
-        <Flash
-          variant="attention"
-          className="mb-4"
-          action={
-            <Button onClick={() => void openHistory()} className={barButton}>
-              Version history
-            </Button>
-          }
+      {elsewhere && (
+        <div
+          ref={elsewhereFlash}
+          tabIndex={-1}
+          className="mb-4 scroll-mt-20 outline-none"
         >
-          {/* Placeholder copy, not yet worded by the designer. */}
-          This post was changed somewhere else, so this is the newer copy. Your
-          words are in Version history.
-        </Flash>
+          <Flash
+            variant="attention"
+            action={
+              <>
+                <Button size="small" onClick={() => void openHistory()}>
+                  Version history
+                </Button>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={closeElsewhere}
+                  className={buttonClass("invisible", "icon")}
+                >
+                  <X aria-hidden />
+                </button>
+              </>
+            }
+          >
+            <span className="block">
+              This post was changed somewhere else, so you&apos;re seeing the
+              newer copy. What you wrote is in Version history.
+            </span>
+            {elsewhere.stopped && (
+              <span className="block">{elsewhere.stopped}</span>
+            )}
+          </Flash>
+        </div>
       )}
       {count > 0 && (
         <div ref={problems} tabIndex={-1} className="mb-4 outline-none">

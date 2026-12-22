@@ -20,6 +20,8 @@ export type Words = {
   landed: string | null;
   base: Base;
   saveId: string;
+  /** The save sent on leaving was refused, which the editor hasn't said yet. */
+  refused?: boolean;
 };
 
 const PREFIX = "blog-words:";
