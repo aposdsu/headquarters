@@ -108,7 +108,8 @@ function withPath(request: NextRequest): Headers {
 export const config = {
   // Every page, for the content security policy and the route rules (every
   // feature's paths included; a test checks they all reach the proxy). Built
-  // files, images and Better Auth's API need neither. Next reads the matcher
+  // files, images and Better Auth's API need neither, and the blog's public files
+  // are read by people and websites that never sign in. Next reads the matcher
   // without running this file, so it stays a written-out constant.
-  matcher: ["/((?!_next/static|_next/image|api/|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|api/|blog-public/|favicon.ico).*)"],
 };

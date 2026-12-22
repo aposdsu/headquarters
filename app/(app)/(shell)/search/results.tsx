@@ -50,6 +50,7 @@ const NOUNS: Record<SearchType, string> = {
   events: "events",
   pages: "pages",
   announcements: "announcements",
+  "blog-posts": "blog posts",
 };
 
 /** Rows in a box while several types are on, and per step with one. */

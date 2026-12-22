@@ -104,6 +104,7 @@ const EXEC_PERMISSIONS = [
   "manage-calendars",
   "manage-families",
   "manage-shared-files",
+  "publish-blog-posts",
   "set-requirements",
   "view-reports",
 ];
@@ -633,7 +634,6 @@ describe("finishing", () => {
       "manage-the-store",
       "share-calendars",
       "change-the-menu",
-      "publish-blog-posts",
       "change-permissions",
     ]) {
       expect(await w.has(boardMember.id, permission), permission).toBe(false);

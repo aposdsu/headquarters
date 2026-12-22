@@ -3,9 +3,11 @@
 import { Camera } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { CropPhoto } from "@/components/photo-crop-dialog";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { openPhoto, PHOTO_ACCEPT } from "@/lib/open-photo";
 import {
   PHOTO_LARGE,
   PHOTO_SMALL,
@@ -14,21 +16,10 @@ import {
 } from "@/lib/photo-crop";
 import { within15s } from "@/lib/utils";
 import { removePhoto, savePhoto, startPhotoUpload } from "../../actions";
-import { CropPhoto } from "./photo-crop";
 
 // The profile photo on Edit profile: the avatar with Add photo, or Change
 // photo and Remove photo. A photo saves or goes at once, not with the form.
 
-const MAX_BYTES = 20 * 1024 * 1024;
-const TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "image/heif",
-];
-const EXTENSIONS = /\.(jpe?g|png|webp|heic|heif)$/i;
-const NOT_A_PHOTO = "Choose a photo: a JPG, PNG, HEIC or WebP file.";
 const NOT_SAVED = "Your photo didn't save. Try again.";
 
 export function PhotoField({
@@ -69,22 +60,9 @@ export function PhotoField({
   async function choose(file: File) {
     setPhoto(null);
     setOpen(true);
-    if (!TYPES.includes(file.type) && !EXTENSIONS.test(file.name)) {
-      setProblem(NOT_A_PHOTO);
-      return;
-    }
-    if (file.size > MAX_BYTES) {
-      const mb = Math.round(file.size / (1024 * 1024));
-      setProblem(`That photo is ${mb} MB. Choose one up to 20 MB.`);
-      return;
-    }
-    try {
-      const bitmap = await createImageBitmap(file);
-      setProblem(null);
-      setPhoto({ bitmap, url: URL.createObjectURL(file) });
-    } catch {
-      setProblem(NOT_A_PHOTO);
-    }
+    const opened = await openPhoto(file);
+    setProblem(opened.ok ? null : opened.problem);
+    if (opened.ok) setPhoto(opened.photo);
   }
 
   async function save(crop: Crop, circle: number) {
@@ -167,7 +145,7 @@ export function PhotoField({
       <input
         ref={input}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+        accept={PHOTO_ACCEPT}
         aria-label="Photo file"
         tabIndex={-1}
         className="sr-only"

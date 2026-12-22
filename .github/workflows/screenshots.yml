@@ -1,0 +1,143 @@
+name: screenshots
+
+# Component pictures can only be taken on Linux with a database, so adding the
+# `screenshots` label to a pull request takes them here: it commits the ones
+# that changed to the pull request's branch and runs ci on that commit. Check
+# the new pictures in the pull request's diff.
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+
+jobs:
+  # Runs the pull request's code, so it can't write to the repository.
+  take:
+    if: >-
+      github.event.label.name == 'screenshots' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+    services:
+      postgres:
+        # Google's copy of Docker Hub: anonymous Docker Hub pulls get refused.
+        image: mirror.gcr.io/library/postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://app:app@localhost:5432/app
+      DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
+      # The same made-up chapter as in ci.yml.
+      CHAPTER_NAME: APO
+      CHAPTER_CONTACT_EMAIL: contact@example.org
+    steps:
+      # The branch itself, not its merge into main: the pictures go on it.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+          next-cache: true
+      - name: Build the app
+        run: pnpm build
+      - name: Take the pictures
+        run: |
+          pnpm exec playwright install --only-shell chromium
+          pnpm exec playwright test -c playwright.screenshots.config.ts --update-snapshots
+      - name: Collect the pictures that changed
+        id: collect
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pictures"
+          git ls-files -z --modified --others --exclude-standard -- 'tests/screenshots/*.png' > "$RUNNER_TEMP/changed"
+          if [ ! -s "$RUNNER_TEMP/changed" ]; then
+            echo "No picture changed, so there is nothing to commit." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          xargs -0 cp --parents -t "$RUNNER_TEMP/pictures" < "$RUNNER_TEMP/changed"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.collect.outputs.changed == 'true'
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures/
+          retention-days: 1
+
+  # Can write, so it runs nothing from the pull request: it only commits the
+  # pictures the job above took.
+  commit:
+    needs: take
+    if: >-
+      needs.take.outputs.changed == 'true' &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+      - name: Commit the pictures to the pull request's branch
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/pictures" && find tests/screenshots -type f -name '*.png' -print0) > "$RUNNER_TEMP/changed"
+          (cd "$RUNNER_TEMP/pictures" && xargs -0 cp --parents -t "$GITHUB_WORKSPACE" < "$RUNNER_TEMP/changed")
+          git add -- 'tests/screenshots/*.png'
+          if git diff --cached --quiet; then
+            echo "The branch already has these pictures." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the component screenshots"
+          # Refused when the branch has moved on since the label was added.
+          if ! git push origin "HEAD:refs/heads/$BRANCH"; then
+            echo "::error::The branch has commits newer than $SHA, so these pictures may be out of date. Add the screenshots label again."
+            exit 1
+          fi
+          # GitHub starts no checks for a push made with the workflow's own
+          # token, but it does run a workflow started by hand.
+          gh workflow run ci.yml --ref "$BRANCH"
+
+  # The label is a button: taking it off lets it be added again.
+  unlabel:
+    needs: [take, commit]
+    if: always() && needs.take.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/screenshots" > /dev/null

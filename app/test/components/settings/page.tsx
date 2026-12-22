@@ -150,6 +150,7 @@ export default async function SettingsExamplePage({
         profileOn: true,
         bugReports: false,
         announcements: false,
+        blog: false,
         testing: [],
         collapsed: false,
         googleWarning:

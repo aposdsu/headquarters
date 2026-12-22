@@ -2,7 +2,15 @@ import type { Database } from "../db/index.ts";
 import type { LinkPreview } from "../links/preview.ts";
 import { previewFor } from "../links/previews.ts";
 import { readableUrl } from "../links/reader.ts";
-import type { FilesAddress } from "./address.ts";
+import { narrowed, type FilesAddress } from "./address.ts";
+import {
+  foldersIn,
+  foldersInOrder,
+  loadFolderTree,
+  type FolderChoice,
+  type FolderStep,
+  type SharedFolderRow,
+} from "./folders.ts";
 import {
   listSharedFiles,
   sharedFileAdders,
@@ -13,8 +21,8 @@ import { pictureSrc } from "./picture-src.ts";
 import { viewerUrl } from "./viewer.ts";
 
 // Everything the Shared files and Manage shared files pages need for one
-// address: the rows the list holds so far, how many files match, who added
-// them, and the file open in the preview with its neighbours.
+// address: the folders and rows the list holds so far, how many files match,
+// who added them, and the file open in the preview with its neighbours.
 
 /** A row with the address its picture comes from (null: show the kind's icon). */
 export type ScreenRow = SharedFileRow & { picture: string | null };
@@ -36,13 +44,22 @@ export type Opened = {
   next: string | null;
 };
 
+/** The folder a page shows, with the path from the top level down to it. */
+export type OpenFolder = FolderStep & { path: FolderStep[] };
+
 export type FilesScreen = {
+  /** The folder the page is for; null at the top level. */
+  folder: OpenFolder | null;
+  /** The folders in it, before the files; none while a search or filter is on. */
+  folders: SharedFolderRow[];
+  /** Everywhere a file or folder can move to, each folder after the one it sits in. */
+  places: FolderChoice[];
   /** How many files match the search and filters. */
   total: number;
   /** The first rows of the list: as many as the address asks to show, up to the page it is on. */
   rows: ScreenRow[];
   adders: { id: string; name: string }[];
-  /** The chapter has shared at least one file, whatever the search and filters say. */
+  /** The chapter has at least one shared file or folder, whatever the search and filters say. */
   anyFiles: boolean;
   opened: Opened | null;
 };
@@ -93,19 +110,25 @@ export async function loadFilesScreen(
   db: Database,
   memberId: string,
   address: FilesAddress,
+  folder: OpenFolder | null = null,
 ): Promise<FilesScreen> {
-  const [all, adders] = await Promise.all([
-    listSharedFiles(db, address),
+  const folderId = folder?.id ?? null;
+  const [all, adders, tree] = await Promise.all([
+    listSharedFiles(db, { ...address, folderId }),
     sharedFileAdders(db),
+    loadFolderTree(db),
   ]);
   const held = Math.max(address.show, address.page * address.size);
   return {
+    folder,
+    folders: narrowed(address) ? [] : foldersIn(tree, folderId, address),
+    places: foldersInOrder(tree),
     total: all.length,
     rows: all
       .slice(0, held)
       .map((f) => ({ ...f, picture: pictureSrc(f, "thumbnail") })),
     adders,
-    anyFiles: adders.length > 0,
+    anyFiles: adders.length > 0 || tree.byId.size > 0,
     opened: address.file
       ? await openedFor(db, memberId, all, address.file)
       : null,

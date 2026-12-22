@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowDown, ArrowUp, CircleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleAlert, Folder } from "lucide-react";
 import Link from "next/link";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
@@ -13,19 +13,40 @@ import {
   type FilesAddress,
   type Sort,
 } from "@/server/shared-files/address";
+import type { SharedFolderRow } from "@/server/shared-files/folders";
 import { KIND_WORDS } from "@/server/shared-files/kinds";
 import type { ScreenRow } from "@/server/shared-files/screen";
-import { FileMenu, managed, type FileAction } from "./file-actions";
+import { DragHandle, DROP_TARGET } from "./drag-to-move";
+import {
+  FileMenu,
+  managed,
+  managedFolder,
+  type FileAction,
+  type ManagedItem,
+} from "./file-actions";
 import { FilePicture } from "./file-picture";
 import { KindIcon } from "./kind-icon";
 
-// The three ways the list shows its files: rows on phones and tablets, a table
-// on desktop, and tiles (Large icons) at every width. Opening a file is a
-// link to the same page with the file's address, so it works as any link does
-// and Back closes the preview.
+// The three ways the list shows its folders and files: rows on phones and
+// tablets, a table on desktop, and tiles (Large icons) at every width. Folders
+// always come first. Opening a file is a link to the same page with the file's
+// address, so it works as any link does and Back closes the preview; a folder
+// has a page of its own.
+
+/** Dragging a row by its handle; null where there's none (members, phones, tablets). */
+export type Dragging = {
+  start: (e: PointerEvent, item: ManagedItem) => void;
+  draggedId: string | null;
+} | null;
 
 export type ViewProps = {
+  folders: SharedFolderRow[];
   files: ScreenRow[];
+  /** A folder's own page. */
+  folderHref: (slug: string) => string;
+  /** The list looks inside folders, so each file says which one it's in. */
+  saysFolder: boolean;
+  drag: Dragging;
   path: string;
   address: FilesAddress;
   manage: boolean;
@@ -40,6 +61,42 @@ function details(file: ScreenRow) {
     ? `${KIND_WORDS[file.kind]} · Updated ${file.updatedOn}`
     : `${KIND_WORDS[file.kind]} · ${file.site}`;
 }
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** "1 folder, 6 files · Updated Mar 14", or "Empty". */
+function contents(folder: SharedFolderRow) {
+  const held = [
+    folder.folderCount ? count(folder.folderCount, "folder") : "",
+    folder.fileCount ? count(folder.fileCount, "file") : "",
+  ].filter(Boolean);
+  if (!held.length) return "Empty";
+  return (
+    held.join(", ") + (folder.updatedOn ? ` · Updated ${folder.updatedOn}` : "")
+  );
+}
+
+/** Which folder a file is in, where the list holds more than one folder's. */
+function InFolder({
+  file,
+  saysFolder,
+}: {
+  file: ScreenRow;
+  saysFolder: boolean;
+}) {
+  if (!saysFolder || !file.folderName) return null;
+  return (
+    <span className={cn("block text-fg-muted", TYPE.small)}>
+      In {file.folderName}
+    </span>
+  );
+}
+
+/** What a folder's row or tile carries, so a dragged row can be dropped on it. */
+const dropOn = (folder: SharedFolderRow, drag: Dragging) =>
+  drag ? { "data-drop": folder.id } : {};
+const faded = (id: string, drag: Dragging) =>
+  drag?.draggedId === id && "opacity-40";
 
 const NO_LONGER = "No longer available";
 
@@ -94,28 +151,65 @@ function OpenLink({
 }
 
 function Menu({
-  file,
+  item,
   onAction,
   className,
 }: {
-  file: ScreenRow;
+  item: ManagedItem;
   onAction: (action: FileAction) => void;
   className?: string;
 }) {
-  return (
-    <FileMenu file={managed(file)} onChoose={onAction} className={className} />
-  );
+  return <FileMenu item={item} onChoose={onAction} className={className} />;
 }
 
 // ---- rows: phones and tablets ---------------------------------------------------------
 
 export function Rows(props: ViewProps) {
-  const { files, manage } = props;
+  const { folders, files, folderHref, manage } = props;
+  const row = cn("flex items-start gap-3 px-4 py-3", manage && "pr-14");
+  // The button's middle is level with the middle of the name's first line.
+  const menuAt = "absolute top-[3px] right-2";
   // The server draws rows before it knows the screen is a desktop's, which
   // shows a table with no pictures: its page would ask for every thumbnail.
   const hydrated = useHydrated();
   return (
     <ul>
+      {folders.map((folder) => (
+        <li
+          key={folder.id}
+          className="relative border-t border-border-muted first:border-t-0"
+        >
+          <Link
+            href={folderHref(folder.slug)}
+            prefetch={false}
+            className={cn(row, "hover:bg-control-hover")}
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
+              <Folder aria-hidden className="size-4 text-fg-muted" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span
+                className={cn(
+                  "line-clamp-2 break-words text-fg-default",
+                  TYPE.itemTitle,
+                )}
+              >
+                {folder.name}
+              </span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {contents(folder)}
+              </span>
+            </span>
+          </Link>
+          {manage && (
+            <Menu
+              item={managedFolder(folder)}
+              onAction={props.onAction}
+              className={menuAt}
+            />
+          )}
+        </li>
+      ))}
       {files.map((file, i) => {
         const body = (
           <>
@@ -158,10 +252,10 @@ export function Rows(props: ViewProps) {
                   {adviceFor(file)}
                 </span>
               )}
+              <InFolder file={file} saysFolder={props.saysFolder} />
             </span>
           </>
         );
-        const row = cn("flex items-start gap-3 px-4 py-3", manage && "pr-14");
         return (
           <li
             key={file.id}
@@ -181,9 +275,9 @@ export function Rows(props: ViewProps) {
             )}
             {manage && (
               <Menu
-                file={file}
+                item={managed(file)}
                 onAction={props.onAction}
-                className="absolute top-1/2 right-2 -translate-y-1/2"
+                className={menuAt}
               />
             )}
           </li>
@@ -234,16 +328,34 @@ function SortHeader({
   );
 }
 
+function NotKnown() {
+  return (
+    <>
+      <span aria-hidden className="text-fg-muted">
+        –
+      </span>
+      <span className="sr-only">Not known</span>
+    </>
+  );
+}
+
 export function Table({
   onSort,
   ...props
 }: ViewProps & { onSort: (sort: Sort) => void }) {
-  const { files, address, manage } = props;
+  const { folders, files, folderHref, address, manage, drag } = props;
+  const handle = (item: ManagedItem) =>
+    drag && (
+      <td className="p-0">
+        <DragHandle item={item} onStart={drag.start} className="h-11 w-8" />
+      </td>
+    );
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse">
         <thead className="bg-canvas-subtle">
           <tr className="border-b border-border-default">
+            {drag && <td className="w-8" />}
             <SortHeader sort="name" address={address} onSort={onSort}>
               Name
             </SortHeader>
@@ -267,12 +379,67 @@ export function Table({
           </tr>
         </thead>
         <tbody>
+          {folders.map((folder) => (
+            <tr
+              key={folder.id}
+              {...dropOn(folder, drag)}
+              className={cn(
+                "h-11 border-b border-border-muted last:border-b-0",
+                DROP_TARGET,
+                faded(folder.id, drag),
+              )}
+            >
+              {handle(managedFolder(folder))}
+              <td className="px-4 py-2">
+                <span className="flex items-center gap-2">
+                  <Folder
+                    aria-hidden
+                    className="size-4 shrink-0 text-fg-muted"
+                  />
+                  <Link
+                    href={folderHref(folder.slug)}
+                    prefetch={false}
+                    className={cn("text-link", TYPE.itemTitle)}
+                  >
+                    {folder.name}
+                  </Link>
+                </span>
+              </td>
+              <td className="px-4 py-2 whitespace-nowrap">Folder</td>
+              <td className="px-4 py-2 whitespace-nowrap">
+                {folder.addedBy ? (
+                  <span className="flex items-center gap-2">
+                    <MemberAvatar initials={folder.addedByInitials} size={24} />
+                    {folder.addedBy}
+                  </span>
+                ) : (
+                  <NotKnown />
+                )}
+              </td>
+              <td className="px-4 py-2 whitespace-nowrap">{folder.addedOn}</td>
+              <td className="px-4 py-2 whitespace-nowrap">
+                {folder.updatedOn ?? <NotKnown />}
+              </td>
+              {manage && (
+                <td className="px-2">
+                  <Menu
+                    item={managedFolder(folder)}
+                    onAction={props.onAction}
+                  />
+                </td>
+              )}
+            </tr>
+          ))}
           {files.map((file, i) => (
             <tr
               key={file.id}
               data-index={i}
-              className="h-11 border-b border-border-muted last:border-b-0"
+              className={cn(
+                "h-11 border-b border-border-muted last:border-b-0",
+                faded(file.id, drag),
+              )}
             >
+              {handle(managed(file))}
               <td className="px-4 py-2">
                 <span className="flex items-center gap-2">
                   {file.unavailable ? (
@@ -297,6 +464,9 @@ export function Table({
                     </>
                   )}
                 </span>
+                <span className="block pl-6">
+                  <InFolder file={file} saysFolder={props.saysFolder} />
+                </span>
               </td>
               <td className="px-4 py-2 whitespace-nowrap">
                 {KIND_WORDS[file.kind]}
@@ -312,14 +482,7 @@ export function Table({
                 {file.unavailable ? (
                   <StatusLabel variant="danger">{NO_LONGER}</StatusLabel>
                 ) : (
-                  (file.updatedOn ?? (
-                    <>
-                      <span aria-hidden className="text-fg-muted">
-                        –
-                      </span>
-                      <span className="sr-only">Not known</span>
-                    </>
-                  ))
+                  (file.updatedOn ?? <NotKnown />)
                 )}
                 {manage && file.unavailable && (
                   <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
@@ -329,7 +492,7 @@ export function Table({
               </td>
               {manage && (
                 <td className="px-2">
-                  <Menu file={file} onAction={props.onAction} />
+                  <Menu item={managed(file)} onAction={props.onAction} />
                 </td>
               )}
             </tr>
@@ -342,10 +505,82 @@ export function Table({
 
 // ---- tiles: Large icons ------------------------------------------------------------------
 
+const GRID = "grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4";
+/** A tile's handle shows while the pointer or the keyboard is on the tile. */
+const TILE_HANDLE =
+  "size-6 rounded-md bg-canvas opacity-0 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100";
+
 export function Tiles(props: ViewProps) {
-  const { files, manage } = props;
   return (
-    <ul className="grid grid-cols-2 gap-3 p-3 md:grid-cols-3 lg:grid-cols-4">
+    <div className="flex flex-col gap-3 p-3">
+      {props.folders.length > 0 && <FolderTiles {...props} />}
+      {props.files.length > 0 && <FileTiles {...props} />}
+    </div>
+  );
+}
+
+function FolderTiles({
+  folders,
+  folderHref,
+  manage,
+  drag,
+  onAction,
+}: ViewProps) {
+  return (
+    <ul className={GRID}>
+      {folders.map((folder) => (
+        <li
+          key={folder.id}
+          {...dropOn(folder, drag)}
+          className={cn(
+            "group/tile relative flex h-12 items-center overflow-hidden rounded-md border border-border-muted",
+            DROP_TARGET,
+            faded(folder.id, drag),
+          )}
+        >
+          <Link
+            href={folderHref(folder.slug)}
+            prefetch={false}
+            className={cn(
+              "flex h-full min-w-0 flex-1 items-center gap-2 px-3 hover:bg-control-hover",
+              manage && "pr-11",
+            )}
+          >
+            <Folder aria-hidden className="size-5 shrink-0 text-fg-muted" />
+            <span
+              className={cn(
+                "truncate text-fg-default",
+                TYPE.small,
+                "font-semibold",
+              )}
+            >
+              {folder.name}
+            </span>
+          </Link>
+          {drag && (
+            <DragHandle
+              item={managedFolder(folder)}
+              onStart={drag.start}
+              className={cn(TILE_HANDLE, "absolute top-0 left-0")}
+            />
+          )}
+          {manage && (
+            <Menu
+              item={managedFolder(folder)}
+              onAction={onAction}
+              className="absolute right-1"
+            />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FileTiles(props: ViewProps) {
+  const { files, manage, drag } = props;
+  return (
+    <ul className={GRID}>
       {files.map((file, i) => {
         const picture = (
           <FilePicture
@@ -382,13 +617,17 @@ export function Tiles(props: ViewProps) {
                 `${KIND_WORDS[file.kind]} · ${file.site}`
               )}
             </span>
+            <InFolder file={file} saysFolder={props.saysFolder} />
           </span>
         );
         return (
           <li
             key={file.id}
             data-index={i}
-            className="relative overflow-hidden rounded-md border border-border-muted"
+            className={cn(
+              "group/tile relative overflow-hidden rounded-md border border-border-muted",
+              faded(file.id, drag),
+            )}
           >
             {file.unavailable ? (
               <div>
@@ -401,9 +640,16 @@ export function Tiles(props: ViewProps) {
                 {text}
               </OpenLink>
             )}
+            {drag && (
+              <DragHandle
+                item={managed(file)}
+                onStart={drag.start}
+                className={cn(TILE_HANDLE, "absolute top-1 left-1")}
+              />
+            )}
             {manage && (
               <Menu
-                file={file}
+                item={managed(file)}
                 onAction={props.onAction}
                 className="absolute right-1 bottom-1"
               />

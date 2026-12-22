@@ -1,0 +1,278 @@
+{
+  "app/(app)/(shell)/.": [
+    "announcements",
+    "announcements-banners",
+    "announcements-popups",
+    "bug-reports",
+    "home-blocks",
+    "notifications-bell-and-opening",
+    "search",
+    "setup-checklist",
+    "shell-appearance",
+    "shell-navigation",
+    "toast-errors",
+    "toast-position"
+  ],
+  "app/(app)/(shell)/admin": ["audit-log", "audit-log-actor"],
+  "app/(app)/(shell)/announcements": [
+    "announcements",
+    "announcements-banners",
+    "announcements-popups",
+    "announcements-popups-onboarding"
+  ],
+  "app/(app)/(shell)/blog": ["blog"],
+  "app/(app)/(shell)/calendar": ["events-calendar"],
+  "app/(app)/(shell)/closing-queue": ["closing", "closing-queue"],
+  "app/(app)/(shell)/events": [
+    "calendar-connection",
+    "carpools",
+    "chair-credit",
+    "check-in",
+    "clash-and-suggestions",
+    "closing",
+    "event-files",
+    "events",
+    "events-calendar",
+    "find-a-time",
+    "guests",
+    "home-blocks",
+    "hq-tasks",
+    "link-previews",
+    "linked-events",
+    "member-calendar-copies",
+    "reminders-and-behind-notices",
+    "stored-files",
+    "subscribed-calendars",
+    "waiting-list"
+  ],
+  "app/(app)/(shell)/files": [
+    "shared-files",
+    "shared-files-folders",
+    "shared-files-list",
+    "shared-files-manage",
+    "shared-files-preview"
+  ],
+  "app/(app)/(shell)/free-time": ["find-a-time", "free-time"],
+  "app/(app)/(shell)/group-email": ["group-email"],
+  "app/(app)/(shell)/groups": [
+    "groups-and-positions",
+    "position-overrides",
+    "transitions"
+  ],
+  "app/(app)/(shell)/help": ["help-page"],
+  "app/(app)/(shell)/home": ["home-blocks"],
+  "app/(app)/(shell)/leaderboards": ["leaderboards"],
+  "app/(app)/(shell)/members": [
+    "delete-account",
+    "family-tree",
+    "graduation",
+    "groups-and-positions",
+    "invitations",
+    "member-filters",
+    "member-progress",
+    "member-timeline",
+    "member-update",
+    "officer-table",
+    "people-import",
+    "permission-sources",
+    "profile-photo",
+    "remove-members",
+    "roster",
+    "sign-in-email-change",
+    "toast-position"
+  ],
+  "app/(app)/(shell)/members/family-tree": ["family-tree"],
+  "app/(app)/(shell)/members/import": ["apoonline-import", "people-import"],
+  "app/(app)/(shell)/members/invitations": ["invitations"],
+  "app/(app)/(shell)/members/update": ["member-update"],
+  "app/(app)/(shell)/menu": ["shell-navigation"],
+  "app/(app)/(shell)/money": [
+    "budgets",
+    "dues",
+    "dues-changes",
+    "late-fees",
+    "ledger",
+    "reports",
+    "store"
+  ],
+  "app/(app)/(shell)/notifications": [
+    "events",
+    "notifications",
+    "notifications-bell-and-opening",
+    "notifications-filter",
+    "notifications-list",
+    "notifications-live",
+    "shared-files",
+    "store"
+  ],
+  "app/(app)/(shell)/owe": ["dues", "dues-changes", "store"],
+  "app/(app)/(shell)/permissions": [
+    "admin-role",
+    "feature-switches-page",
+    "permission-sources",
+    "roles-and-grants"
+  ],
+  "app/(app)/(shell)/profile": [
+    "groups-and-positions",
+    "permission-sources",
+    "profile-fields",
+    "profile-photo",
+    "toast-errors"
+  ],
+  "app/(app)/(shell)/reports": [
+    "attendance-report",
+    "report-builder",
+    "reports",
+    "whos-done"
+  ],
+  "app/(app)/(shell)/requirements": [
+    "credit",
+    "delete-account",
+    "percentage-progress",
+    "progress-details",
+    "requirement-progress",
+    "requirement-targets",
+    "requirements",
+    "requirements-behind-count",
+    "tasks"
+  ],
+  "app/(app)/(shell)/search": [
+    "announcements",
+    "search",
+    "search-long-lists",
+    "search-page"
+  ],
+  "app/(app)/(shell)/settings": ["chapter-settings", "system-settings"],
+  "app/(app)/(shell)/settings/.": [
+    "account-types",
+    "bug-reports",
+    "chair-credit",
+    "chapter-settings",
+    "google-connection",
+    "hq-tasks",
+    "notifications",
+    "notifications-filter",
+    "notifications-settings",
+    "posthog",
+    "profile-fields",
+    "system-settings",
+    "terms"
+  ],
+  "app/(app)/(shell)/settings/account": [
+    "google-sign-in",
+    "sign-in",
+    "sign-in-email-change",
+    "two-step-sign-in"
+  ],
+  "app/(app)/(shell)/settings/chapter": ["chapter-settings"],
+  "app/(app)/(shell)/settings/chapter/account-types": [
+    "account-types",
+    "graduation"
+  ],
+  "app/(app)/(shell)/settings/chapter/blog": ["blog"],
+  "app/(app)/(shell)/settings/chapter/calendars": [
+    "calendar-edit-access",
+    "calendar-settings",
+    "subscribed-calendars"
+  ],
+  "app/(app)/(shell)/settings/chapter/events": [
+    "calendar-edit-access",
+    "chair-credit",
+    "chapter-settings",
+    "closing",
+    "hq-tasks",
+    "waiting-list"
+  ],
+  "app/(app)/(shell)/settings/chapter/general": [
+    "chapter-settings",
+    "percentage-progress",
+    "workspace-domain"
+  ],
+  "app/(app)/(shell)/settings/chapter/google": [
+    "google-connection",
+    "workspace-domain"
+  ],
+  "app/(app)/(shell)/settings/chapter/money": ["chapter-settings", "late-fees"],
+  "app/(app)/(shell)/settings/chapter/profile-fields": ["profile-fields"],
+  "app/(app)/(shell)/settings/chapter/terms": ["terms"],
+  "app/(app)/(shell)/settings/google-calendar": [
+    "calendar-connection",
+    "free-time",
+    "google-sign-in",
+    "member-calendar-copies"
+  ],
+  "app/(app)/(shell)/settings/notifications": [
+    "notifications",
+    "notifications-settings",
+    "notifications-unsubscribe"
+  ],
+  "app/(app)/(shell)/settings/privacy": [
+    "delete-account",
+    "notifications",
+    "posthog"
+  ],
+  "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
+  "app/(app)/(shell)/store": ["store"],
+  "app/(app)/(shell)/tasks": [
+    "hq-tasks",
+    "member-progress",
+    "percentage-progress",
+    "progress-details",
+    "task-forms",
+    "tasks",
+    "transitions",
+    "whos-done"
+  ],
+  "app/(app)/.": ["onboarding", "shell-navigation", "two-step-sign-in"],
+  "app/(app)/_shell": ["bug-reports", "search", "shell-navigation"],
+  "app/(app)/system": [
+    "feature-switches-page",
+    "stored-files",
+    "system-admin-login",
+    "system-page",
+    "system-page-access",
+    "system-settings"
+  ],
+  "app/(app)/welcome": ["onboarding"],
+  "app/.": ["about-privacy", "installable-app", "shell-navigation", "sign-in"],
+  "app/about": ["about-privacy", "help-page", "installable-app"],
+  "app/announcements": ["announcements"],
+  "app/api/auth": ["google-sign-in", "sign-in"],
+  "app/api/blog": ["blog"],
+  "app/api/google": ["calendar-connection", "google-connection"],
+  "app/api/google-sign-in": ["google-sign-in"],
+  "app/api/jobs": [],
+  "app/api/link-preview": ["link-previews"],
+  "app/api/notifications": ["notifications-live"],
+  "app/api/search": ["search"],
+  "app/api/shared-files": ["shared-files", "shared-files-preview"],
+  "app/blog-public": ["blog"],
+  "app/check-in": ["check-in"],
+  "app/confirm-email": ["sign-in-email-change"],
+  "app/design": [],
+  "app/forgot-password": ["sign-in"],
+  "app/health": [],
+  "app/help": ["help-page"],
+  "app/icons": ["installable-app"],
+  "app/invite": ["invitations", "onboarding"],
+  "app/notifications": ["notifications", "notifications-bell-and-opening"],
+  "app/offline": ["installable-app"],
+  "app/privacy": ["about-privacy"],
+  "app/reset-password": ["force-password-reset", "sign-in"],
+  "app/reset-required": ["force-password-reset"],
+  "app/session-ended": ["sign-in"],
+  "app/sign-in": ["google-sign-in", "sign-in"],
+  "app/system": ["system-admin-login"],
+  "app/test": [
+    "accounts-and-sessions",
+    "component-screenshots",
+    "feature-switches",
+    "system-settings",
+    "testing-label",
+    "tooltips",
+    "uploads",
+    "waits-for-switch"
+  ],
+  "app/two-step": ["two-step-sign-in"],
+  "app/unsubscribe": ["notifications", "notifications-unsubscribe"]
+}

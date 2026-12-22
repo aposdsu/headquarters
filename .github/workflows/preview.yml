@@ -6,8 +6,8 @@ name: preview
 # Actions tab. QA runs against a local build, so most pull requests need none.
 # It needs the VERCEL_TOKEN repository secret.
 #
-# All previews share one test database. When a renumbered migration leaves it
-# out of step ("relation already exists"), run this by hand with "Wipe the
+# All previews share one test database. When a closed pull request's or a
+# regenerated migration leaves it out of step ("relation already exists"), run this by hand with "Wipe the
 # preview database first" ticked; the build's migration step then wipes it,
 # recreates every table from the pull request's migrations and seeds the
 # made-up chapter. Local development uses the same database, so its data goes
