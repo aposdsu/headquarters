@@ -828,6 +828,77 @@ test("Confirm Tags turns words into lower-case chips and suggests tags already u
   await expect(page.getByRole("option", { name: used })).toBeVisible();
 });
 
+test("Confirm removing a tag by keyboard moves the focus to the Tags text field, and a click or tap doesn't", async ({
+  context,
+  page,
+}) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  const tags = page.getByLabel("Tags", { exact: true });
+  const chip = (name: string) =>
+    page.getByRole("button", { name: `Remove tag ${name}` });
+  for (const name of ["one", "two", "three"]) {
+    await tags.fill(name);
+    await tags.press("Enter");
+  }
+
+  for (const [name, key] of [
+    ["one", "Enter"],
+    ["two", "Space"],
+  ] as const) {
+    await reachByKeyboard(page, chip(name));
+    await page.keyboard.press(key);
+    await expect(chip(name)).toHaveCount(0);
+    await expect(tags).toBeFocused();
+  }
+
+  // A phone's keyboard would open by itself if the field took the focus.
+  await titleField(page).focus();
+  if (isPhone(page)) await chip("three").tap();
+  else await click(chip("three"));
+  await expect(chip("three")).toHaveCount(0);
+  await expect(tags).not.toBeFocused();
+});
+
+test("Confirm the eighth tag leaves the Tags field read-only with the focus still in it, and Backspace removes the last tag so it takes text again", async ({
+  context,
+  page,
+}) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  const tags = page.getByLabel("Tags", { exact: true });
+  const chips = page.getByRole("button", { name: /^Remove tag / });
+  for (let n = 1; n <= 8; n++) {
+    await tags.fill(`tag${n}`);
+    await tags.press("Enter");
+  }
+  await expect(chips).toHaveCount(8);
+
+  // Read-only, not disabled, which would drop the focus.
+  await expect(tags).not.toBeEditable();
+  await expect(tags).toBeEnabled();
+  await expect(tags).toBeFocused();
+  await page.keyboard.type("more,");
+  await page.keyboard.press("Enter");
+  await expect(tags).toHaveValue("");
+  await expect(chips).toHaveCount(8);
+
+  await page.keyboard.press("Backspace");
+  await expect(chips).toHaveCount(7);
+  await expect(
+    page.getByRole("button", { name: "Remove tag tag8" }),
+  ).toHaveCount(0);
+  await expect(tags).toBeEditable();
+  await expect(tags).toBeFocused();
+  await page.keyboard.type("last");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Remove tag last" }),
+  ).toBeVisible();
+});
+
 test("Confirm a published post that was changed says Edited in its byline", async ({
   context,
   page,
