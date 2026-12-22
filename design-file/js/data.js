@@ -171,7 +171,7 @@ window.DATA = (function () {
     ],
 
     announcements: [
-      { who: 'df', when: '2h ago', aud: 'PNMs, Actives and 4 more', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
+      { who: 'df', when: '2h ago', aud: 'PNMs, Actives, Associates and 3 more', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
       { who: 'hp', when: 'Yesterday', aud: 'Everyone', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer' } },
       { who: 'mc', when: 'Mon, Mar 8', aud: 'Actives', text: 'Spring dues are $85.00 and due Fri, Mar 19. Need a payment plan? Fill this in and I’ll get back to you:', links: [{ url: 'https://docs.google.com/forms/d/payment-plan' }] },
       // Link preview cards for readers (DESIGN.md › Components › Link preview card): an X post, and a page with no preview (a plain link).
@@ -187,7 +187,7 @@ window.DATA = (function () {
       { id: 'n-ann', icon: 'megaphone', html: '<b>Diego Flores</b> posted an urgent announcement: Sunday’s chapter meeting moves to Room 220.', when: '2h ago', day: 'Today', unread: true, go: 'announcements', prio: 'urgent' },
       { id: 'n-task', icon: 'list-checks', html: 'New task: <b>Read the chapter bylaws</b>, due Fri, Apr 2.', when: '5h ago', day: 'Today', unread: true, go: 'task', action: 'task', task: 't-bylaws' },
       { id: 'n-close', icon: 'inbox', html: '<b>Blood drive volunteers</b> is waiting for you to close it.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'closing' },
-      { id: 'n-ann2', icon: 'megaphone', html: '<b>Hannah Park</b> posted an important announcement: Spring formal tickets go on sale Monday.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', prio: 'important' },
+      { id: 'n-ann2', icon: 'megaphone', html: '<b>Hannah Park</b> posted an important announcement: Spring formal tickets are on sale until Fri, Mar 26.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', prio: 'important' },
       { id: 'n-ann3', icon: 'megaphone', html: '<b>Priya Raman</b> posted an announcement: The new PNM handbook is in Shared files.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements' },
       // 2026-12-08: one with a pop-up ("Pop-up" label), and one for the executive board only with a Warning banner (styled by its tone).
       { id: 'n-must', icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement: Everyone driving to a service event needs their license on file by Fri, Mar 19.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', popup: true },
@@ -301,20 +301,20 @@ window.DATA = (function () {
     // popup: the pop-up's title (shown in one window on opening HQ). Live banners page "1 of 3", latest first.
     annMore: [
       { key: 'exec', who: 'pr', when: '5h ago', aud: 'Executive board', exec: true, banner: 'warning', after: 0, text: 'Tonight’s exec meeting moves to 8:00 PM, on Zoom. The link is in the exec chat.' },
-      { key: 'pop2', who: 'pr', when: 'Mon, Mar 15, 9:41 AM', aud: 'Everyone', important: true, popup: 'Only pay dues on What I owe', after: 0, text: 'The chapter’s bank card was reported lost. Don’t pay anyone who asks for dues outside HQ: dues are only paid on What I owe.' },
-      { key: 'notice', who: 'am', when: 'Sun, Mar 14, 8:45 PM', aud: 'PNMs, Actives and 4 more', banner: 'notice', after: 1, text: 'Leadership workshop sign-ups close Thursday. Six spots left.' },
+      { key: 'pop2', who: 'pr', when: '7h ago', aud: 'Everyone', important: true, popup: 'Only pay dues on What I owe', after: 0, text: 'The chapter’s bank card was reported lost. Don’t pay anyone who asks for dues outside HQ: dues are only paid on What I owe.' },
+      { key: 'notice', who: 'am', when: 'Sun, Mar 14, 8:45 PM', aud: 'PNMs, Actives, Associates and 3 more', banner: 'notice', after: 1, text: 'Leadership workshop sign-ups close Thursday. Six spots left.' },
       { key: 'pop1', who: 'df', when: 'Sun, Mar 14, 8:30 PM', aud: 'Everyone', popup: 'License and insurance by Fri, Mar 19', after: 1, text: 'Everyone driving to a service event needs their license and insurance on file by Fri, Mar 19. Add them on your profile, or you can’t drive in a carpool after that.', img: { h: 180, alt: 'A driver’s license and an insurance card on a table' } }
     ],
     // Scheduled announcements (the Scheduled tab, for people with Post announcements).
     annScheduled: [
-      { who: 'ak', when: 'Posts Fri, Mar 19, 9:00 AM', aud: 'Everyone', banner: 'notice', text: 'Spring formal tickets go on sale today at noon. Pay for yours on What I owe.' }
+      { key: 'lastweek', who: 'ak', when: 'Posts Fri, Mar 19, 9:00 AM', aud: 'Everyone', banner: 'notice', text: 'Last week for spring formal tickets. They’re on sale until Fri, Mar 26.' }
     ],
 
     // The chapter blog (built in milestone 4; DESIGN.md › The chapter blog). Newest first. cats: category keys; pub: Public; reads: members
     // who opened it (Most read); st: published | waiting | draft | sent (sent back) ; cover: a placeholder picture's tone, or none.
     blogCats: [['recap', 'Recap', 12], ['service', 'Service', 9], ['fellowship', 'Fellowship', 6], ['spotlight', 'Spotlight', 4]],
     blog: [
-      { id: 'b1', title: 'Beach cleanup recap: 412 pounds off Mission Bay', by: 'jl', date: 'Mar 12', full: 'Fri, Mar 12, 2027', min: 4, cats: ['recap', 'service'], pub: true, reads: 48, cover: 'sea', st: 'published',
+      { id: 'b1', title: 'Beach cleanup recap: 412 pounds off Mission Bay', by: 'jl', date: 'Mar 12', full: 'Fri, Mar 12, 2027', min: 4, cats: ['recap', 'service'], pub: true, reads: 212, cover: 'sea', st: 'published',
         excerpt: 'Thirty-one of us met at De Anza Cove at 8 AM with gloves, buckets and far too much coffee. By noon we’d filled 26 bags, and the conservancy weighed them on the spot.' },
       { id: 'b2', title: 'Spotlight: Maya Chen keeps the chapter’s books', by: 'hp', date: 'Mar 9', full: 'Tue, Mar 9, 2027', min: 3, cats: ['spotlight'], pub: false, reads: 61, cover: 'warm', st: 'published',
         excerpt: 'Our treasurer has run dues, the store and three budgets this year. We asked her how she does it, and what she wants every new member to know about money in the chapter.' },

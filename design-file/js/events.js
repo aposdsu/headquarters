@@ -259,10 +259,20 @@
   /* ---------- Description (Components › Rich-text editor) ---------- */
   var TOOLS = [['bold', 'Bold', 'bold'], ['italic', 'Italic', 'italic'], ['underline', 'Underline', 'underline'], '|', ['heading', 'Heading', 'heading'], ['list', 'Bulleted list', 'insertUnorderedList'], ['list-ordered', 'Numbered list', 'insertOrderedList'], '|',
     ['link', 'Link', 'link'], ['image', 'Image', 'image'], ['table', 'Table', 'table'], '|', ['remove-formatting', 'Clear formatting', 'clear']];
-  function rte(ctx, f) {
+  // step: what a toolbar button opened, drawn for the frames: link | linkedit | image | table (the demo adds a sample at once).
+  function rte(ctx, f, step) {
+    var phone = ctx.size === 'phone', sz = isD(ctx) ? 'md' : 'lg', TOG = { bold: 1, italic: 1, underline: 1, heading: 1, insertUnorderedList: 1, insertOrderedList: 1 };
+    var it = function (icon, t, bad) { return '<a href="#" class="menu-item' + (bad ? ' danger' : '') + '" role="menuitem">' + I(icon, 16) + t + '</a>'; };
+    var STEP = !step ? null
+      : step === 'table' ? ['table', '<div class="popover menu open-in rte-pop" role="menu" aria-label="Table">' + it('plus', 'Add row') + it('plus', 'Add column') + '<div class="menu-div"></div>' + it('x', 'Delete row') + it('x', 'Delete column') + it('trash-2', 'Delete table', true) + '</div>']
+      : step === 'image' ? ['image', U.field({ label: 'Image description', hint: 'For members who use a screen reader.', inp: { value: 'Members holding full bags on the shore', state: 'focus' } }) + U.field({ label: 'Caption', opt: true, inp: {} }) + '<div class="btn-row">' + U.btn('Add image', { size: sz }) + '</div>']
+      : ['link', U.field({ label: 'Address', inp: { value: step === 'linkedit' ? 'https://missionbayconservancy.org/volunteer' : '', state: 'focus' } }) + '<div class="btn-row">' + (step === 'linkedit' ? U.btn('Save', { size: sz }) + U.btn('Remove link', { v: 'invisible', size: sz }) : U.btn('Add link', { size: sz })) + '</div>'];
+    var pop = STEP && !phone ? (step === 'table' ? STEP[1] : '<div class="popover menu open-in rte-pop rte-step" role="dialog" aria-label="' + (STEP[0] === 'image' ? 'Image' : 'Link') + '">' + STEP[1] + '</div>') : '';
     var bar = '<div class="rte-bar" role="toolbar" aria-label="Formatting">' + TOOLS.map(function (t) {
-      return t === '|' ? '<span class="rte-sep" aria-hidden="true"></span>' : '<button type="button" class="btn icon ' + (isD(ctx) ? 'md' : 'lg') + ' rte-btn" data-rte="' + t[2] + '" data-act="rte:' + t[2] + '" aria-label="' + t[1] + '" title="' + t[1] + '">' + I(t[0], 16) + '</button>';
-    }).join('') + '</div>';
+      if (t === '|') return '<span class="rte-sep" aria-hidden="true"></span>';
+      var on = STEP && STEP[0] === t[2], b = '<button type="button" class="btn icon ' + sz + ' rte-btn" data-rte="' + t[2] + '" data-act="rte:' + t[2] + '" aria-label="' + t[1] + '" title="' + t[1] + '"' + (TOG[t[2]] ? ' aria-pressed="' + (step === 'link' && t[2] === 'bold') + '"' : on ? ' aria-expanded="true"' : '') + '>' + I(t[0], 16) + '</button>';
+      return on && pop ? '<span class="menu-anchor">' + b + pop + '</span>' : b;
+    }).join('') + '</div>' + (STEP && phone ? '<div class="rte-row">' + STEP[1] + '</div>' : '');
     return fld('Description', '<div class="rte">' + bar + '<div class="rte-b" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Description" id="evf-desc" data-evf="desc" data-ph="What to bring, where to meet, who to ask.">' + typed('desc', f.desc) + '</div></div>', { opt: true });
   }
 
@@ -466,7 +476,7 @@
     var calCtl = fld('Calendar', selCtl(ctx, st, 'cal', [[mainReq + ' (the main requirement’s)', 'Service']].concat(chapCals.map(function (c) { return [c, c]; })), onChap ? f.cal : 'Service', { aria: 'Calendar', err: calErr,
       help: calErr ? null : !onChap ? 'Shows on the ' + mainReq + ' calendar.' : calLimit ? 'Shows on ' + f.cal + '. Only the executive board can see it.' : 'Shows on ' + f.cal + '. Everyone in the chapter can see it.' }),
       { err: calErr ? 'You can’t add events to the ' + mainReq + ' calendar. Choose another calendar, or a main requirement whose calendar you can edit.' : null });
-    var details = locField(ctx, st, f) + rte(ctx, f) + files +
+    var details = locField(ctx, st, f) + rte(ctx, f, st.rteStep) + files +
       sec('Credit', credRows(ctx, st, f, 'credit', 'Credit for attending', onChap ? f.cal + ' isn’t a requirement’s calendar, so credit is optional. The first row is the main requirement.' : 'The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.') +
         (st.carpools === 'off' ? '' : credRows(ctx, st, f, 'drivers', 'Credit for drivers', 'Members who drive in a carpool get this on top. Shown only while carpools are on.')) +
         (st.chairSet ? chairRows(ctx, st, f) : '')) +
@@ -769,6 +779,9 @@
     // their events" is off) keeps Add guests but gets no Edit, Cancel or Delete.
     var noEdit = !!st.noEdit;
     if (noEdit) moreItems = moreItems.filter(function (x) { return x !== '-' && !x.danger; });
+    // Minutes not linked yet: phones and tablets have "Link minutes" first in More actions; desktop, after Share (Meeting minutes).
+    var linkMin = { t: 'Link minutes', icon: 'file-text', act: 'rsm:meeting:overlay=mcheck|mcheck=' };
+    if (st.linkMin && !d) moreItems = [linkMin].concat(moreItems.length && moreItems[0].danger ? ['-'] : [], moreItems);
     var moreOpen = st.overlay === 'more';
     var phoneRow, sideBtns;
     if (sug) {
@@ -782,7 +795,7 @@
     } else if (org) {
       phoneRow = (noEdit ? '' : U.btn('Edit', { icon: 'pencil', go: 'event-form', act: 'ev:edit' })) + U.btn('Share', { icon: 'share', act: 'ev:ov:share' }) + (noEdit && !moreItems.length ? '' : anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More actions', size: 'lg', act: 'ev:ov:more' }), moreOpen, moreItems));
       sideBtns = (d && (my === 'none' || my === 'signed') ? U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'ev:ov:note' }) : '') +
-        (noEdit ? '' : U.btn('Edit event', { v: 'invisible', icon: 'pencil', act: 'ev:edit' })) + U.btn('Share', { v: 'invisible', icon: 'share', act: 'ev:ov:share' }) +
+        (noEdit ? '' : U.btn('Edit event', { v: 'invisible', icon: 'pencil', act: 'ev:edit' })) + U.btn('Share', { v: 'invisible', icon: 'share', act: 'ev:ov:share' }) + (st.linkMin ? U.btn(linkMin.t, { v: 'invisible', icon: linkMin.icon, act: linkMin.act }) : '') +
         (my === 'cancelled' || past ? '' : U.btn('Add guests', { v: 'invisible', icon: 'user-plus', act: 'ev:ov:guests' })) +
         (noEdit ? '' : anchor(U.btn('More actions', { v: 'invisible', icon: 'ellipsis', act: 'ev:ov:more' }), moreOpen, my === 'cancelled' || past ? moreItems : moreItems.slice(2)));
     } else {

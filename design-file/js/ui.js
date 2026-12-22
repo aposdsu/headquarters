@@ -370,7 +370,7 @@ window.U = (function () {
   function linkMetaOf(u, h) {
     if (!h || /(^|\.)example\.(com|org)$/.test(h) || /nopreview/.test(u)) return null; // a page with no preview: the link stays plain
     if (h === 'drive.google.com') return /private/.test(u)
-      ? { kind: 'drive', min: true, site: 'Google Drive', fav: 'D', title: 'Pledge retreat photos' } // a private file: the minimal card
+      ? { kind: 'drive', min: true, site: 'Google Drive', fav: 'D', title: 'Rush week sign-in sheet', priv: true } // a private file: the minimal card, for the writer only
       : { kind: 'drive', site: 'Google Drive', fav: 'D', title: /waiver/.test(u) ? 'Conservancy waiver.pdf' : 'Spring 2027 service log.pdf', desc: 'PDF', img: 'right', alt: 'The PDF’s first page' };
     if (h === 'docs.google.com') {
       if (/\/forms\//.test(u)) return { kind: 'drive', site: 'Google Forms', fav: 'F', title: 'Dues payment plan request', desc: 'Google Form', img: 'right', alt: 'The form’s header' };
@@ -400,7 +400,7 @@ window.U = (function () {
     var im = function (p) { return '<span class="lp-im ' + p + '" role="img" aria-label="' + esc((m.alt || 'Preview image') + ' (placeholder image)') + '">' + (m.kind === 'video' ? '<span class="lp-play" aria-hidden="true">' + I('play', 24) + '</span>' : I('image', 24)) + '</span>'; };
     var body = m.kind === 'x'
       ? site + '<div class="lp-auth"><span class="lp-an">' + esc(m.author) + '</span> <span class="lp-ah">' + esc(m.handle) + '</span></div><div class="lp-post">' + esc(m.text) + '</div>'
-      : site + '<div class="lp-title">' + esc(m.title) + '</div>' + (m.desc && !m.min ? '<div class="lp-desc">' + esc(m.desc) + '</div>' : '');
+      : site + '<div class="lp-title">' + esc(m.title) + '</div>' + (m.desc && !m.min ? '<div class="lp-desc">' + esc(m.desc) + '</div>' : '') + (m.priv && o.edit ? '<div class="lp-warn">' + I('circle-alert', 16) + '<span>Only people given access can open this. Share it so anyone with the link can view.</span></div>' : '');
     var inner = (pos === 'top' ? im('top') : '') + '<div class="lp-txt">' + body + (pos === 'post' ? im('post') : '') + '</div>' + (pos === 'right' ? im('right') : '');
     var cls = 'lp lp-' + (m.kind || 'web') + (pos ? ' lp-i' + pos : '') + (m.min ? ' lp-min' : '') + (o.edit ? ' lp-edit' : '');
     var label = (m.kind === 'x' ? m.author + ', ' + m.handle : m.title) + ', ' + m.site + ', opens in a new tab';
@@ -412,7 +412,7 @@ window.U = (function () {
   function linkText(parts) {
     return parts.map(function (p) {
       if (typeof p === 'string') return '<p class="measure">' + esc(p) + '</p>';
-      var m = p.card === false ? null : linkMeta(p.url);
+      var m = p.card === false ? null : linkMeta(p.url); if (m && m.priv) m = null; // readers never see a private file's name
       return '<p class="measure lp-p"><a class="ul" href="' + esc(/^https?:/.test(p.url) ? p.url : 'https://' + p.url) + '" target="_blank" rel="noopener" data-act="toast:Opens in a new tab.">' + esc(p.url.replace(/^https?:\/\//, '')) + '</a></p>' + (m ? linkCard(m) : '');
     }).join('');
   }

@@ -287,7 +287,7 @@
       lanes: [{ label: 'The usual way', steps: [
         st('email-new', {}, 'New email', 'Audience, subject, message.', 'Taps <b>Preview</b>', 'Preview', { size: 'desktop', scroll: 346 }),
         st('email-new', { overlay: 'preview' }, 'Preview', 'As one member sees it.', 'Closes the preview, taps <b>Send</b>', 'Close', { size: 'desktop', hitLast: true }),
-        st('email-new', { overlay: 'confirm' }, 'Send to 70?', '2 are skipped and say why.', 'Taps <b>Send email</b>', 'Send email', { size: 'desktop' }),
+        st('email-new', { overlay: 'confirm' }, 'Send to 82?', '2 are skipped and say why.', 'Taps <b>Send email</b>', 'Send email', { size: 'desktop' }),
         st('email-sent', {}, 'Sent', 'Delivery counts as they arrive.', null, null, { size: 'desktop' })] }] },
     { page: 'Messages and settings', id: 'settings', title: 'Changing my sign-in email', who: ['Member'], ref: 'Layout › Member settings › Account',
       intro: 'The sign-in email is also the contact email. With Google sign-in connected, it has to be disconnected first.',

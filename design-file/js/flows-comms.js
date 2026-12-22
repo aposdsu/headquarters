@@ -16,8 +16,8 @@
       lanes: [
         { label: 'An officer posts one', steps: [
           st('ann-manage', {}, 'Manage announcements', 'Each says when it was posted and who it’s for. It’s in the Officer group.', 'Taps <b>New announcement</b>', 'New announcement', DK),
-          st('announcement-form', { noFile: true }, 'New announcement', 'The text first. The image is optional.', 'Chooses a flyer', 'choose files', DK),
-          st('announcement-form', {}, 'Ready to post', 'An image needs a description for screen readers. The audience says “Covers 70 members”.', 'Taps <b>Post announcement</b>', 'Post announcement', DK),
+          st('announcement-form', { noFile: true }, 'New announcement', 'The text first. The image is optional.', 'Chooses a flyer', 'choose one', DK),
+          st('announcement-form', {}, 'Ready to post', 'An image needs a description for screen readers. The audience says “Covers all 615 members.”', 'Taps <b>Post</b>', 'Post', DK),
           st('ann-manage', { posted: true }, 'Posted', 'Back on Manage announcements with the toast “Posted.”, the new one at the top. The members it’s for are notified.', null, null, DK)] },
         { label: 'A member reads it', steps: [
           st('notifications', {}, 'Notifications', 'The bell opens this page: “Diego Flores posted an announcement.”', 'Taps the notification', 'Diego Flores', M),
@@ -27,7 +27,7 @@
         { label: 'For some account types only', steps: [
           st('announcement-form', { audOpen: true }, 'Who it’s for', 'Everyone is the start. The list offers Some account types and Something else….', 'Chooses <b>Some account types</b>', 'Some account types', DK),
           st('announcement-form', { aud: 'types' }, 'Some account types', 'A checkbox per account type, Actives ticked to start. Half actives, Leave of absence and Bad standing build on Actives, so they show ticked and locked: “Covers 63 members”.', 'Ticks <b>PNMs</b>', 'PNMs', DK),
-          st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'PNMs, and everyone who builds on them', 'Actives shows “Included with PNMs”, and Half actives, Leave of absence and Bad standing, which are under both ticked types, show “Included with Actives and PNMs”: “Covers 84 members”. The row will say “PNMs and the types that build on them”. To leave a type out, Something else… offers groups, positions, members and saved filters.', null, null, DK)] },
+          st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'PNMs, and everyone who builds on them', 'Actives shows “Included with PNMs”, and Half actives, Leave of absence and Bad standing, which are under both ticked types, show “Included with Actives and PNMs”: “Covers 84 members”. The row will say “PNMs, Actives, Associates and 3 more”. To leave a type out, Something else… offers groups, positions and single members.', null, null, DK)] },
         { label: 'Pasting a link', steps: [
           st('announcement-form', { lp: 'loading' }, 'A link pasted on its own line', 'A skeleton card under the text while HQ reads the page. Pasted inside a sentence, or with Shift held, it would stay a plain link.', null, null, DK),
           st('announcement-form', { lp: 'drive' }, 'Its preview card', 'The file’s name, kind and thumbnail.', 'Presses <b>Backspace</b> straight away', null, DK),
@@ -116,19 +116,19 @@
           st('meeting', { overlay: 'mcheck', mcheck: 'checking' }, 'Checking the Doc', 'Usually under 2 seconds. The buttons wait.'),
           st('meeting', { overlay: 'mcheck', mcheck: 'ok' }, 'Every check passed', 'A Google Doc, owned by aposdsu.org, open to anyone with the link.', 'Taps <b>Link minutes</b>'),
           st('meeting', { overlay: 'mcheck', mcheck: 'linking' }, 'Linking…'),
-          st('meeting', { minutes: 'linked-linker', toastText: 'Minutes linked. 52 members were notified.' }, 'Linked', 'The Minutes box is on the event page.', null, null, { id: 'lk' })] },
+          st('meeting', { minutes: 'linked-linker', toastText: 'Minutes linked. 615 members were notified.' }, 'Linked', 'The Minutes box is on the event page.', null, null, { id: 'lk' })] },
         { label: 'Not a Google Doc', from: 'ml', act: 'Picks a PDF', steps: [
           st('meeting', { overlay: 'mcheck', mcheck: 'doc' }, 'Minutes have to be a Google Doc', null, 'Taps <b>Pick another file</b>', 'Pick another file', { next: 'Google’s picker opens again.' })] },
         { label: 'Not open to anyone with the link', from: 'ml', act: 'Picks the Doc', steps: [
           st('meeting', { overlay: 'mcheck', mcheck: 'link' }, 'Only people given access can open it', 'HQ can turn it on, as for shared files.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
           st('meeting', { overlay: 'mcheck', mcheck: 'turning' }, 'Turning on…', null, 'Google says yes'),
-          st('meeting', { overlay: 'mcheck', mcheck: 'turned' }, 'Turned on by HQ', 'The check turns green, and Link minutes appears.', 'Taps <b>Link minutes</b>', 'Link minutes')] },
+          st('meeting', { overlay: 'mcheck', mcheck: 'turned' }, 'Link sharing is on', 'The check turns green, and says it stays on if they cancel. Link minutes appears.', 'Taps <b>Link minutes</b>', 'Link minutes')] },
         { label: 'A member opens them', steps: [
           st('meeting', { minutes: 'linked' }, 'Minutes', 'Linked by Alex Kim, with when the Doc was last updated.', 'Taps the minutes', 'Chapter meeting minutes', { role: 'member', next: 'The Doc opens in Google, in a new tab.' })] },
         { label: 'Changing them', from: 'lk', act: 'Taps the minutes’ “…”', steps: [
           st('meeting', { minutes: 'linked-linker', overlay: 'mmenu' }, 'Their menu', null, 'Taps <b>Change minutes…</b>, picks another Doc', 'Change minutes'),
           st('meeting', { minutes: 'linked-linker', overlay: 'mcheck', mcheck: 'ok' }, 'Change minutes', 'The same checks, and a line naming the minutes it replaces.', 'Taps <b>Link these minutes</b>', 'Link these minutes'),
-          st('meeting', { minutes: 'linked-linker', toastText: 'Minutes changed. 52 members were notified.' }, 'Changed')] },
+          st('meeting', { minutes: 'linked-linker', toastText: 'Minutes changed. 615 members were notified.' }, 'Changed')] },
         { label: 'Unlinking them', from: 'lk', act: 'Opens the menu, taps <b>Unlink…</b>', steps: [
           st('meeting', { minutes: 'linked-linker', overlay: 'munlink' }, 'Unlink the minutes?', 'The Doc stays in Google Drive, and nobody is notified.', 'Taps <b>Unlink</b>', 'Unlink'),
           st('meeting', {}, 'Not linked', 'Toast: “Minutes unlinked.”')] },
@@ -157,9 +157,9 @@
         { label: 'It asks people to sign in', from: 'fc', act: 'A sign-in page answers', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'signin', afurl: 'https://onedrive.live.com/private/budget.xlsx' }, 'It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again. Add file stays disabled.')] },
         { label: 'Their own Drive file, not shared', from: 'fc', act: 'Only people given access can open it', steps: [
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'private', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Only people given access can open it.', 'HQ can turn on link sharing.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'private', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Only people given access can open it.', 'Turning on link sharing lets anyone with the link view it, in the chapter or not.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'linking', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turning on…', 'HQ sets it to “Anyone with the link can view”.', 'Google says yes'),
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'linked', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turned on by HQ', 'The row turns green; the name field and Add file appear.', 'Taps <b>Add file</b>', 'Add file')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'linked', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Link sharing is on', 'The row turns green, and says it stays on if they cancel. The name field and Add file appear.', 'Taps <b>Add file</b>', 'Add file')] },
         { label: 'Nothing there', from: 'fc', act: 'The page answers 404', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'missing', afurl: 'https://www.dropbox.com/s/404/agenda.pdf' }, 'That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.')] },
         { label: 'No answer', from: 'fc', act: 'The site doesn’t answer', steps: [
@@ -190,7 +190,7 @@
           st('files-manage', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add' }, 'Add file, on Upload', 'The drop area (on phones, Choose file).', 'Chooses a file on the device', null, { id: 'fu' }),
           st('files-manage', { overlay: 'add', afu: 'progress', afp: 45 }, 'Uploading… 45%', 'Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
-          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” is also its name in Drive.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” starts as the file’s name.', 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add', afu: 'adding' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
         { label: 'Switching to Link', from: 'fp', act: 'Taps <b>Link</b>', steps: [
@@ -210,7 +210,7 @@
           st('files-manage', { uploaded: 'earlier', overlay: 'upload', ver: true, up: 'done' }, 'New version of Spring formal flyer', 'No name field. Members aren’t notified again.', 'Taps <b>Update file</b>', 'Update file'),
           st('files-manage', { uploaded: 'earlier', newver: true, upToast: 'updated' }, 'Updated', '“Updated. The link stays the same.” The row says Updated Mar 15.')] },
         { label: 'Removing an uploaded file', steps: [
-          st('files-manage', { uploaded: 'earlier', overlay: 'removeup' }, 'Remove Spring formal flyer?', 'It stays in HQ shared files in the chapter’s Drive.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] }
+          st('files-manage', { uploaded: 'earlier', overlay: 'removeup' }, 'Remove Spring formal flyer?', 'It stays in the chapter’s Drive, where anyone with its link can still open it.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] }
       ] },
 
     /* ---------- Shared files: previewing ---------- */
@@ -243,7 +243,7 @@
         { label: 'The name is left empty', from: 'rn', act: 'Empties the name, taps <b>Save</b>', steps: [
           st('files-manage', { overlay: 'rename', renameErr: true }, 'Give the file a name')] },
         { label: 'Removing a file', from: 'rm', act: 'Taps <b>Remove…</b>', steps: [
-          st('files-manage', { overlay: 'remove' }, 'Remove Rush week schedule?', 'It stays in Google Drive, and nobody is notified.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] },
+          st('files-manage', { overlay: 'remove' }, 'Remove Rush week schedule?', 'It stays in Google Drive, where anyone with its link can still open it.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] },
         { label: 'A file stops opening', steps: [
           st('files-manage', { filter: true }, 'Files that no longer open', 'From the notification, or the filter.', 'Taps the file’s “…”', 'More for Service partner contacts'),
           st('files-manage', { overlay: 'gonemenu' }, 'Its menu', '“Open in Google Drive” comes first, to fix its sharing.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive', { next: 'Once it opens again, the next check clears the mark. Or “Remove…” takes it off the list.' })] },
@@ -270,12 +270,12 @@
       intro: 'The email’s page shows delivery as copies go out. Sending carries on if the officer leaves. Addresses that bounce are skipped and listed.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('email-sent', { state: 'sending', toast: 'sending' }, 'Still sending', '40 of 68 sent, with a bar.', 'The copies finish going out', null, { id: 'es' }),
+          st('email-sent', { state: 'sending', toast: 'sending' }, 'Still sending', '40 of 82 sent, with a bar.', 'The copies finish going out', null, { id: 'es' }),
           st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them in Membership</b>', 'Correct them in Membership', { scroll: SKIPPED }),
           st('members', { qBounce: true }, 'The officer table: Email bounces', 'The link opens the officer table filtered to Email bounces, with Noah and Grace, the two skipped. Their addresses are corrected in its cells.', null, null, { next: 'Then the officer emails them directly.' })] },
         { label: 'Nobody skipped', steps: [st('email-sent', { noskip: true }, 'Sent to everyone')] },
         { label: 'Gmail’s daily limit is reached', from: 'es', act: 'Gmail stops for the day', steps: [
-          st('email-sent', { state: 'limit' }, 'Daily limit reached', 'HQ sends the other 28 tomorrow from 8:00 AM. Nobody gets a second copy.')] },
+          st('email-sent', { state: 'limit' }, 'Daily limit reached', 'HQ sends the other 42 on Tue, Mar 16 from 8:00 AM. Nobody gets a second copy.')] },
         { label: 'Gmail can’t be reached', from: 'es', act: 'The Google connection breaks', steps: [
           st('email-sent', { state: 'nogmail' }, 'HQ can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
         { label: 'Coming back later', steps: [

@@ -149,7 +149,8 @@ window.SCR = (function () {
   // width right of the sidebar or rail (p.width 'full'); everything else stops at 1280px, on the same left edge; forms at 640px.
   function contentWrap(ctx, p) {
     // The shell › Desktop › The way back: a page with a back button on phones and tablets gets the same link, at the start of its header row.
-    var back = isD(ctx) && p.back && p.deskBack !== false ? '<a class="desk-back" href="#" data-act="back">' + I('chevron-left', 16) + '<span>' + esc(p.back) + '</span></a>' : '';
+    // p.deskPath: two or more levels down, every page above is a link in the way back's place ([name, go, folder]).
+    var back = isD(ctx) && p.deskPath ? p.deskPath.map(function (x, i) { return '<a class="desk-back" href="#" data-go="' + x[1] + '" data-fdrop="' + x[2] + '">' + (i ? '' : I('chevron-left', 16)) + '<span>' + esc(x[0]) + '</span></a>'; }).join('') : isD(ctx) && p.back && p.deskBack !== false ? '<a class="desk-back" href="#" data-act="back">' + I('chevron-left', 16) + '<span>' + esc(p.back) + '</span></a>' : '';
     var html = p.width === 'form' ? '<div class="form-w">' + p.body + '</div>' : p.body;
     // An urgent announcement (p.urgent, Components › Banner, 2026-12-08) sits at the very top of the content, above the page's header.
     return '<div class="content' + (p.width === 'full' ? ' full' : '') + '">' + (p.urgent ? '<div class="bn-top bn-urgent">' + p.urgent + '</div>' : '') + headerRow(ctx, p, html, back) + '</div>';
@@ -470,10 +471,12 @@ window.SCR = (function () {
   // Pinned first (Kingsley, 2026-12-09): up to 3, newest pinned first, on Announcements, Manage announcements and home. extra: just posted, on top.
   var ANN_PINS = ['springformalticketsar'];
   function annKey(a) { return a.key || String(a.text).slice(0, 24).replace(/[^A-Za-z]+/g, '').toLowerCase(); }
-  function annAll(ctx, extra) {
+  // byDate: a banner or a pop-up takes the latest first, whatever is pinned.
+  function annAll(ctx, extra, byDate) {
     var out = (extra || []).slice();
     D.announcements.forEach(function (a, i) { out.push(a); (D.annMore || []).forEach(function (x) { if (x.after === i) out.push(x); }); });
     out = out.filter(function (a) { return !(a.exec && ((ctx && ctx.role === 'member') || D.viewerOffExec)); });
+    if (byDate) return out;
     var pin = function (a) { var i = ANN_PINS.indexOf(annKey(a)); return i < 0 ? 1e3 : ANN_PINS.length - i; };
     return out.map(function (a, i) { return [a, i]; }).sort(function (x, y) { return pin(x[0]) - pin(y[0]) || x[1] - y[1]; }).map(function (x) { return x[0]; });
   }
@@ -593,7 +596,7 @@ window.SCR = (function () {
   function urgentKey(a) { return a.who + '|' + a.when; }
   var BN_VARIANT = { urgent: 'danger', warning: 'attention', notice: 'info' };
   function urgentBanner(off, ctx, at) {
-    var left = annAll(ctx).filter(function (x) { return toneOf(x) && (off || []).indexOf(urgentKey(x)) < 0; });
+    var left = annAll(ctx, null, true).filter(function (x) { return toneOf(x) && (off || []).indexOf(urgentKey(x)) < 0; });
     if (!left.length) return '';
     var i = Math.max(0, Math.min(left.length - 1, +at || 0)), a = left[i], ph = ctx && ctx.size === 'phone';
     var pager = left.length > 1 ? '<span class="bn-pg">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous banner', size: ph ? 'lg' : 'md', act: 'bn-page:' + (i - 1), disabled: i === 0 }) +
@@ -973,17 +976,22 @@ window.SCR = (function () {
   // st.postedBn: a banner tone ; st.postedPop ; st.q: Search announcements (text, who posted, who it's for: only what the member may read) ; st.empty
   // Manage only: st.tab posted | scheduled ; st.amenu (a row's "…" open: its key) ; st.overlay delete | delsched (st.del: its key) ;
   // st.gone (keys deleted) ; st.edited (a key just edited: "· Edited") ; st.pins (pinned keys, comma-separated)
-  // The ticked account types on a posted row: short plural names, leaving out any a ticked type already includes, and "and the types that build on them" after one others build on (DESIGN.md › Announcements › Who it's for, on the row)
-  function postedTypes(list) {
-    var ids = String(list == null ? 'act' : list).split(',').filter(Boolean);
-    var names = U.ATYPES.map(function (t) { return t[0]; }).filter(function (id) { return ids.indexOf(id) >= 0; }).filter(function (id) { return !ids.some(function (o) { return o !== id && U.atAbove(id).indexOf(o) >= 0; }); }).map(function (id) { return U.atype(id)[2] + (U.atInclude(id).length ? ' and the types that build on them' : ''); });
+  // Who a posted announcement reached, on its row: what was chosen first, then the account types a chosen one brings with it, up to
+  // three names, then "and 3 more" (DESIGN.md › Announcements › Who it's for, on the row). others: groups and so on, by name.
+  function postedTypes(list, others) {
+    var ids = String(list == null ? 'act' : list).split(',').filter(Boolean), out = [], add = function (id) { if (out.indexOf(id) < 0) out.push(id); };
+    var own = U.ATYPES.map(function (t) { return t[0]; }).filter(function (id) { return ids.indexOf(id) >= 0 && !U.atAbove(id).some(function (o) { return ids.indexOf(o) >= 0; }); });
+    var more = []; own.forEach(function (id) { U.atInclude(id).forEach(function (t) { if (more.indexOf(t[0]) < 0) more.push(t[0]); }); });
+    own.forEach(add);
+    var names = out.map(function (id) { return U.atype(id)[2]; }).concat(others || [], more.map(function (id) { return U.atype(id)[2]; }));
     return names.length > 3 ? names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more' : names.join(', ');
   }
   function annPage(ctx, st, manage) {
     st = st || {};
     var R = manage ? 'ann-manage' : 'announcements', d = isD(ctx);
-    if (manage && st.pins != null) ANN_PINS = String(st.pins).split(',').filter(Boolean);
-    var mine = { key: 'mine', who: D.me, when: 'Just now', aud: st.postedAud === 'exec' ? 'Executive board' : st.postedAud === 'types' ? postedTypes(st.postedTypes) : st.postedAud === 'other' ? (st.postedEx === 'types' ? 'PNMs and the types that build on them, Executive Board' : 'Spring 2027 PNM class, Executive Board') : 'Everyone', exec: st.postedAud === 'exec', banner: st.postedBn || null, popup: st.postedPop ? 'Spring formal tickets' : null, important: st.postedPrio === 'important', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } };
+    // In a frame, st.pins is for that frame alone; in the demo, pinning carries to Announcements and home.
+    if (manage) ANN_PINS = st.pins != null ? String(st.pins).split(',').filter(Boolean) : ctx.demo ? ANN_PINS : ['springformalticketsar'];
+    var mine = { key: 'mine', who: D.me, when: 'Just now', aud: st.postedAud === 'exec' ? 'Executive board' : st.postedAud === 'types' ? postedTypes(st.postedTypes) : st.postedAud === 'other' ? (st.postedEx === 'types' ? postedTypes('pnm', ['Executive Board']) : 'Service committee, Executive Board') : 'Everyone', exec: st.postedAud === 'exec', banner: st.postedBn || null, popup: st.postedPop ? 'Spring formal tickets' : null, important: st.postedPrio === 'important', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } };
     var gone = String(st.gone || '').split(',');
     var list = annAll(ctx, st.posted ? [mine] : null).filter(function (a) { return gone.indexOf(annKey(a)) < 0; });
     var tab = manage && st.tab === 'scheduled' ? 'scheduled' : 'posted';
@@ -998,7 +1006,7 @@ window.SCR = (function () {
       var del = '<a href="#" class="menu-item danger" role="menuitem" data-act="rsm:ann-manage:amenu=|overlay=' + (sch ? 'delsched' : 'delete') + '|del=' + k + '">' + I('trash-2', 16) + 'Delete…</a>';
       if (sch) return del;
       var pinAct = 'rsm:ann-manage:amenu=|pins=' + (pinned ? ANN_PINS.filter(function (x) { return x !== k; }) : ANN_PINS.concat([k])).join(',') + '|toast=' + (pinned ? 'Unpinned.' : 'Pinned.');
-      return '<a href="#" class="menu-item" role="menuitem" data-act="rsm:announcement-form:edit=' + k + '">' + I('pencil', 16) + 'Edit…</a>' +
+      return '<a href="#" class="menu-item" role="menuitem" data-act="rsm:announcement-form:overlay=|edit=' + k + '">' + I('pencil', 16) + 'Edit…</a>' +
         (full ? '<div class="menu-item disabled" role="menuitem" aria-disabled="true">' + I('pin', 16) + '<span>Pin to top<span class="t-small muted" style="display:block;font-weight:400">Up to 3 can be pinned. Unpin one first.</span></span></div>'
           : '<a href="#" class="menu-item" role="menuitem" data-act="' + pinAct + '">' + I('pin', 16) + (pinned ? 'Unpin' : 'Pin to top') + '</a>') +
         '<div class="menu-div"></div>' + del;
@@ -1007,17 +1015,17 @@ window.SCR = (function () {
       if (!manage) return '';
       var k = annKey(a), open = st.amenu === k, nm2 = U.name(D.member(a.who));
       var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm2 + '’s announcement', size: d ? 'md' : 'lg', act: 'rsm:ann-manage:amenu=' + (open ? '' : k) });
-      return open && ctx.size !== 'phone' ? '<span class="menu-anchor">' + b + '<div class="popover menu open-in cm-r ann-menu" role="menu">' + menuItems(a, sch) + '</div></span>' : b;
+      return open ? '<span class="menu-anchor">' + b + '<div class="popover menu open-in cm-r ann-menu" role="menu">' + menuItems(a, sch) + '</div></span>' : b;
     };
     var rows;
-    if (tab === 'scheduled') rows = sched.length ? sched.map(function (a) { return annRow(a, { more: more(a, true), live: manage }).replace(/<\/div><\/div>$/, '<div class="btn-row ann-sbtns">' + U.btn('Edit', { size: 'sm', act: 'rsm:announcement-form:edit=' + annKey(a) }) + U.btn('Post now', { size: 'sm', act: 'rsm:ann-manage:schedPosted=true|tab=posted|toast=Posted.' }) + '</div></div></div>'); }).join('') : U.emptyRow('Nothing scheduled.');
+    if (tab === 'scheduled') rows = sched.length ? sched.map(function (a) { return annRow(a, { more: more(a, true), live: manage }).replace(/<\/div><\/div>$/, '<div class="btn-row ann-sbtns">' + U.btn('Edit', { size: 'sm', act: 'rsm:announcement-form:overlay=|edit=' + annKey(a) }) + U.btn('Post now', { size: 'sm', act: 'rsm:ann-manage:schedPosted=true|tab=posted|toast=Posted.' }) + '</div></div></div>'); }).join('') : U.emptyRow('Nothing scheduled.');
     else rows = st.empty ? U.empty({ icon: 'megaphone', title: manage ? 'No announcements yet.' : 'No announcements.' })
       : !list.length ? U.empty({ icon: 'search', title: 'No announcements match “' + String(st.q) + '”.', btn: U.btn('Clear search', { size: d ? 'md' : 'lg', act: 'rsm:' + R + ':q=' }) })
       : list.map(function (a) { var k = annKey(a); return annRow(st.edited === k ? Object.assign({}, a, { when: a.when + ' · Edited' }) : a, { more: more(a), live: manage }); }).join('');
     // Manage's header: a green New announcement on the title line; on phones a green large button at full width under the title.
-    var NEW = 'rsm:announcement-form:edit=';
+    var NEW = 'rsm:announcement-form:overlay=|edit=';
     var header = manage ? (ctx.size === 'phone' ? pageHead(ctx, 'Manage announcements') + U.btn('New announcement', { v: 'primary', size: 'lg', full: true, icon: 'plus', act: NEW, attrs: { style: 'margin:-4px 0 16px' } }) : pageHead(ctx, 'Manage announcements', { action: { text: 'New announcement', icon: 'plus', act: NEW } })) : pageHead(ctx, 'Announcements');
-    var body = header + tabs + (tab === 'posted' && !st.empty ? search : '') + U.box({ cls: st.amenu && ctx.size !== 'phone' ? 'cm-open' : '', body: rows });
+    var body = header + tabs + (!st.empty ? search : '') + U.box({ cls: st.amenu ? 'cm-open' : '', body: rows });
     // Tablets get the desktop's dialog (as wide as the area right of the rail allows), never a full-screen sheet over the rail.
     var overlay = st.overlay === 'image' ? (ctx.size !== 'phone' ? dialog(ctx, { title: 'Spring formal flyer', cls: 'image', body: '<div class="ann-img" style="height:' + (d ? 420 : 360) + 'px;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder image</span></div>' }) : '<div class="backdrop"></div><div class="sheet full open-in" role="dialog" aria-label="Image"><div class="dlg-h"><h2 class="t-section">Spring formal flyer</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div><div class="dlg-b" style="display:grid;place-items:center"><div class="ann-img" style="height:480px;width:100%;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder image</span></div></div></div>') : '';
     if (manage && (st.overlay === 'delete' || st.overlay === 'delsched')) {
@@ -1025,11 +1033,8 @@ window.SCR = (function () {
       var fb = function (sz) { return U.btn('Delete announcement', { v: 'danger', size: sz, act: 'rsm:ann-manage:overlay=|del=|gone=' + (st.gone ? st.gone + ',' : '') + dk + '|toast=Deleted.' }); };
       var cb = function (sz) { return U.btn('Cancel', { size: sz, act: 'rsm:ann-manage:overlay=|del=' }); };
       overlay = modal(ctx, { title: sch2 ? 'Delete this scheduled announcement?' : 'Delete this announcement?', body: '<p>' + (sch2 ? 'It won’t post, and nobody is notified.' : 'Members won’t see it anymore, and its banner and pop-up stop showing. Nobody is notified.') + '</p>', foot: d ? cb('md') + fb('md') : fb('lg') + cb('lg'), stack: true });
-    } else if (manage && st.amenu && ctx.size === 'phone') {
-      var ma = list.concat(sched).filter(function (a) { return annKey(a) === st.amenu; })[0];
-      if (ma) overlay = sheet(ctx, { title: U.name(D.member(ma.who)) + '’s announcement', body: '<div class="menu">' + menuItems(ma, sched.indexOf(ma) >= 0) + '</div>' });
     }
-    return { nav: R, body: body, overlay: overlay, toast: st.posted && !ctx.demo ? U.toast('Posted.') : st.toast }; // the demo shows its own toast, which goes
+    return { nav: R, body: body, overlay: overlay, toast: st.toast || (st.posted && !ctx.demo ? U.toast('Posted.') : null) }; // the demo shows its own toast, which goes
   }
   S.announcements = function (ctx, st) { return annPage(ctx, st, false); };
   S['ann-manage'] = function (ctx, st) { return annPage(ctx, st, true); };
@@ -1062,14 +1067,15 @@ window.SCR = (function () {
       U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · ' + U.atMembers(U.atCount('act')), meta2: 'Included with PNMs' }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Executive Board', meta: 'Group · 9 members' }) +
       '</div><div class="t-small muted ann-cover">Covers ' + U.atCovers(['pnm']) + ' members. To leave a type out, choose groups or members instead.</div></div>';
     else if (aud === 'other') after = '<div class="ann-other">' + U.input({ icon: 'search', ph: 'Search people, groups and positions' }) +
-      '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'bookmark' }), name: 'Spring 2027 PNM class', meta: 'Saved filter · 14 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Executive Board', meta: 'Group · 9 members' }) +
-      '</div><div class="t-small muted ann-cover">Covers 23 members</div></div>';
-    return U.descSelect({ label: 'Who it’s for', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Groups, positions, single members or a saved filter.']],
+      '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Service committee', meta: 'Group · 6 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Executive Board', meta: 'Group · 9 members' }) +
+      '</div><div class="t-small muted ann-cover">Covers 13 members</div></div>';
+    return U.descSelect({ label: 'Who it’s for', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Groups, positions or single members.']],
       cur: aud, open: !!st.audOpen, act: 'rs:' + R + ':audOpen:' + !st.audOpen, pick: 'rsm:' + R + ':audOpen=false|aud=', w: isD(ctx) ? 320 : 0, after: after });
   }
   var ANN_TEXT = 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.';
   var ANN_LP = { drive: 'https://drive.google.com/file/d/1aB2/view', min: 'https://drive.google.com/file/d/private-9xQ/view', x: 'https://x.com/sdsuvolunteer/status/1897', web: 'https://missionbayconservancy.org/volunteer', video: 'https://www.youtube.com/watch?v=food-bank-101', none: 'https://example.org/spring-formal' };
   function annLinks(ctx, st) {
+    if (st.txt != null) return { text: st.txt, cards: [], limit: false }; // editing: the announcement's own text
     if (!st.lp) return ctx.demo ? (window.HQ_ANN || (window.HQ_ANN = { text: ANN_TEXT, cards: [], limit: false })) : { text: ANN_TEXT, cards: [], limit: false };
     var urls = st.lp === 'four' ? [ANN_LP.drive, ANN_LP.web, ANN_LP.x, 'https://docs.google.com/spreadsheets/d/carpools'] : [ANN_LP[st.lp] || ANN_LP.drive];
     var A = { text: ANN_TEXT + '\n' + urls.join('\n'), cards: [], limit: st.lp === 'four' };
@@ -1084,33 +1090,50 @@ window.SCR = (function () {
     return '<div class="field"><div class="f-label"><span>Text</span></div><textarea class="ta lp-ta" id="ann-text" data-lp-ta aria-label="Text" rows="' + Math.max(3, A.text.split('\n').length + 1) + '">' + esc(A.text) + '</textarea>' +
       '<div class="lp-list">' + U.annCards(A, true) + '</div>' + (A.limit ? '<div class="lp-note">Only the first 3 links get a preview.</div>' : '') + '</div>';
   }
+  // Editing fills the form in from the announcement (st.edit: its key). st.isSched: one that hasn't posted yet, which keeps its time.
+  function annFill(st) {
+    var a = !st.edit ? null : annAll({}, null, true).concat(D.annScheduled || []).filter(function (x) { return annKey(x) === st.edit; })[0];
+    if (!a) return st;
+    var sch = /^Posts /.test(a.when), at = sch ? a.when.slice(6).split(', ') : [], tone = toneOf(a), from = sch ? at.slice(0, 2).join(', ') : a.when.split(', ').length > 2 ? a.when.split(', ').slice(0, 2).join(', ') : 'Today', ft = sch ? at[2] : a.when.split(', ')[2] || '2:15 PM';
+    var f = { txt: a.text, noFile: !a.img, imgAlt: a.img && a.img.alt, prio: a.important ? 'important' : 'standard', aud: a.aud === 'Everyone' ? 'all' : a.exec ? 'exec' : 'types', types: /^PNMs/.test(a.aud) ? 'pnm' : 'act',
+      bn: tone ? 'true' : '', bnTone: tone || 'warning', bnFromD: from, bnFromT: ft, bnUntilD: sch ? 'Tue, Mar 23' : 'Thu, Mar 18', pop: a.popup ? 'true' : '', popTitle: a.popup || undefined, popFromD: from, popFromT: ft, isSched: sch, by: a.who };
+    if (sch) { f.sched = true; f.schedD = from; f.schedT = ft; }
+    for (var k in st) if (st[k] !== undefined) f[k] = st[k];
+    return f;
+  }
   S.announcementForm = function (ctx, st) {
-    st = st || {};
+    st = annFill(st || {});
     var upload = isD(ctx)
-      ? '<div class="drop' + (st.over ? ' over' : '') + '">' + I('upload', 24) + (st.over ? '<div class="lead">Drop to upload</div>' : '<div class="lead">Drag files here or <a href="#" data-act="rs:announcement-form:noFile:">choose files</a></div><div class="t-small">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div>') + '</div>'
+      ? '<div class="drop' + (st.over ? ' over' : '') + '">' + I('upload', 24) + (st.over ? '<div class="lead">Drop to upload</div>' : '<div class="lead">Drag an image here or <a href="#" data-act="rs:announcement-form:noFile:">choose one</a></div><div class="t-small">One image, PNG or JPG. It shows under the text.</div>') + '</div>'
       : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'rs:announcement-form:noFile:' });
     var files = U.box({ cls: '', body: U.fileRow({ name: 'Spring formal flyer.png', meta: 'PNG · 820 KB', icon: 'image', one: true, saved: true }) });
     var form = annText(ctx, st) +
-      '<div class="field"><div class="f-label">Image<span class="opt">Optional</span></div>' + (isD(ctx) ? '' : '<div class="f-hint">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div>') + (st.noFile ? upload : files) + '</div>' +
-      U.field({ label: 'Image description', hint: 'For members who use a screen reader.', inp: { value: 'Spring formal flyer with the date and ticket price' } }) +
+      '<div class="field"><div class="f-label">Image<span class="opt">Optional</span></div>' + (isD(ctx) || !st.noFile ? '' : '<div class="f-hint">One image, PNG or JPG. It shows under the text.</div>') + (st.noFile ? upload : files) + '</div>' +
+      (st.noFile ? '' : U.field({ label: 'Image description', hint: 'For members who use a screen reader.', inp: { value: st.imgAlt || 'Spring formal flyer with the date and ticket price' } })) +
       annAudience(ctx, st) +
       // Priority: a select with the chosen one's description under it (Components › Fields › Which control to use, Kingsley 2026-12-08).
       U.descSelect({ label: 'Priority', id: 'ann-prio', options: ANN_PRIO, cur: st.prio || 'standard', open: !!st.prioOpen, act: 'rs:announcement-form:prioOpen:' + !st.prioOpen, pick: 'rsm:announcement-form:prioOpen=false|prio=', w: isD(ctx) ? 320 : 0 }) +
       // The optional Banner and Pop-up sections, each with its live preview (blog.js › annExtras, Kingsley 2026-12-08).
       (window.ANN_X ? window.ANN_X.sections(ctx, st) : '');
     // Post: a green split button, "Post" with Post now or Schedule… (blog.js › annExtras).
-    var px = window.ANN_X ? window.ANN_X.post(ctx, st) : { desk: '', bar: '', overlay: '' };
+    var px = window.ANN_X ? window.ANN_X.post(ctx, st) : { desk: '', bar: '', overlay: '' }, LEAVE = 'rsm:announcement-form:overlay=leave';
     // Editing a posted one (Manage announcements' Edit…): "Edit announcement", a plain green "Save changes", back to Manage announcements.
     var ed = st.edit || '', SAVE = 'rsm:ann-manage:edited=' + ed + '|toast=Saved. Nobody is notified again.';
-    if (ed) px = { desk: U.btn('Save changes', { v: 'primary', act: SAVE }), bar: U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: SAVE }), overlay: '' };
-    var buttons = isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + px.desk + U.btn('Cancel', { v: 'invisible', go: 'ann-manage' }) + '</div>' : '';
+    if (ed && !st.isSched) px = { desk: U.btn('Save changes', { v: 'primary', act: SAVE }), bar: U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: SAVE }), overlay: '' };
+    var buttons = isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + px.desk + U.btn('Cancel', { v: 'invisible', act: LEAVE }) + '</div>' : '';
     // st.errs: Post with every problem at once (Forms: two or more errors get a danger flash at the top listing each, linked to its field).
     var probs = !st.errs ? [] : [['#ann-text', 'Write the announcement before posting it.'], st.aud === 'types' && !String(st.types == null ? 'act' : st.types).split(',').filter(Boolean).length ? ['#ann-types', 'Choose at least one account type.'] : null,
-      st.bn && st.bnText == null ? ['#ax-bntext', 'Keep the banner to 120 characters.'] : null, st.bn ? ['#ax-bnuntil', 'Choose when the banner ends.'] : null,
+      st.bn && st.bnText == null ? ['#ax-bntext', 'Keep the banner text to 120 characters or fewer.'] : null, st.bn ? ['#ax-bnuntil', 'Choose when the banner ends.'] : null,
       st.pop && !st.popTitle ? ['#ax-poptitle', 'Give the pop-up a title.'] : null].filter(Boolean);
     var errFlash = probs.length > 1 ? U.flash('danger', 'Fix ' + probs.length + ' problems before posting.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
-    return { nav: 'ann-manage', back: 'Manage announcements', width: 'form', body: pageHead(ctx, ed ? 'Edit announcement' : 'New announcement') + errFlash + '<div class="form">' + form + buttons + '</div>', overlay: px.overlay,
-      actionBar: px.bar + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'ann-manage' }) };
+    // Nobody hears about an edit, so the form says it before the change is made, not in the toast after it.
+    var edFlash = ed && !st.isSched ? U.flash('info', 'Nobody is notified when you save.', 'For a change members have to see, post a new announcement.') + '<div style="height:16px"></div>' : '';
+    if (st.overlay === 'leave') { // Form page › Leaving with changes
+      var lv = function (sz) { return U.btn('Leave', { v: 'danger', size: sz, act: 'rsm:ann-manage:tab=posted' }); }, kp = function (sz) { return U.btn('Keep editing', { size: sz, act: 'rsm:announcement-form:overlay=' }); };
+      px.overlay = modal(ctx, { title: 'Leave without saving?', body: '<p>Your changes won’t be saved.</p>', foot: isD(ctx) ? kp('md') + lv('md') : lv('lg') + kp('lg'), stack: true });
+    }
+    return { nav: 'ann-manage', back: 'Manage announcements', width: 'form', body: pageHead(ctx, ed ? 'Edit announcement' : 'New announcement') + errFlash + edFlash + '<div class="form">' + form + buttons + '</div>', overlay: px.overlay,
+      actionBar: px.bar + (ctx.size === 'phone' ? '' : U.btn('Cancel', { v: 'invisible', size: 'bar', act: LEAVE })) }; // phones: the app bar's back leaves
   };
   // Priority: two levels (Kingsley, 2026-12-08), each described under the select. Banners and pop-ups are the form's optional sections.
   var ANN_PRIO = [['standard', 'Standard', 'Shows in Announcements and on home, and members are notified as they chose.'], ['important', 'Important', 'Marked Important in Announcements and in members’ notifications.']];

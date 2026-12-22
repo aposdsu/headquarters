@@ -163,18 +163,19 @@
     var tab = st.tab || 'feed', pub = canPublish(ctx), drafts = myDrafts(ctx), wait = waiting(ctx);
     var head = SCR.pageHead(ctx, 'Blog', { action: { text: 'New post', icon: 'plus', go: 'blog-editor' } });
     var tabs = U.tabs([{ t: 'Feed', cur: tab === 'feed', act: 'rsm:blog:tab=feed|overlay=' }, { t: 'Your drafts', n: drafts.length, cur: tab === 'drafts', act: 'rsm:blog:tab=drafts|overlay=' }].concat(pub ? [{ t: 'Waiting for approval', n: wait.length, cur: tab === 'approve', act: 'rsm:blog:tab=approve|overlay=' }] : []));
-    if (st.failed) return { nav: 'blog', body: head + tabs + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:blog:failed:false' }) + '</div>' }) };
+    var GAP = isD(ctx) ? '' : '<div style="height:16px"></div>'; // phones and tablets: no search row under these tabs, so the space it would give
+    if (st.failed) return { nav: 'blog', body: head + tabs + GAP + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:blog:failed:false' }) + '</div>' }) };
     if (tab === 'drafts') {
       var rows = drafts.map(function (p) {
         var s = status(p, ctx), lab = s === 'sent' ? U.lbl('danger', 'Sent back') : s === 'waiting' ? U.lbl('attention', 'Waiting for approval') : s === 'scheduled' ? U.lbl('', 'Scheduled') : U.lbl('', 'Draft');
         var meta = s === 'sent' || s === 'scheduled' ? p.edited : s === 'waiting' ? 'Submitted just now' : dm(ctx).unpub[p.id] ? 'Unpublished just now' : p.edited || 'Edited 2h ago';
         return U.row({ title: p.title ? esc(p.title) : '<span class="muted">Untitled post</span>', meta: esc(meta), right: lab, link: true, go: s === 'waiting' ? 'blog-post:' + p.id : 'blog-editor:' + p.id });
       }).join('');
-      return { nav: 'blog', body: head + tabs + U.box({ body: rows || U.emptyRow('No drafts.') }), toast: st.toast };
+      return { nav: 'blog', body: head + tabs + GAP + U.box({ body: rows || U.emptyRow('No drafts.') }), toast: st.toast };
     }
     if (tab === 'approve' && pub) {
       var arows = wait.map(function (p) { return U.row({ lead: U.av(p.by, 32), title: esc(p.title), meta: esc(nm(p.by) + ' · submitted Sat, Mar 13'), link: true, go: 'blog-post:' + p.id }); }).join('');
-      return { nav: 'blog', body: head + tabs + U.box({ body: arows || U.emptyRow('Nothing is waiting for approval.') }), toast: st.toast };
+      return { nav: 'blog', body: head + tabs + GAP + U.box({ body: arows || U.emptyRow('Nothing is waiting for approval.') }), toast: st.toast };
     }
     // The Feed: search, Filter and Sort, chips, then the cards in one endless column.
     var list = feedList(ctx, st), n = nFilters(st), ph = isP(ctx), inl = !ph;
@@ -233,12 +234,13 @@
     var back = { nav: 'blog', back: 'Blog' };
     if (!p || st.notfound || status(p, ctx) === 'deleted') return { nav: 'blog', back: 'Blog', body: '<h1 class="t-page">Post not found</h1>' + U.box({ body: U.empty({ icon: 'newspaper', title: 'This post doesn’t exist or was deleted.', btn: U.btn('Back to Blog', { size: bsz(ctx), go: 'blog' }) }) }) };
     if (st.loading) return { nav: 'blog', back: 'Blog', body: '<article class="bl-post" aria-busy="true"><div class="bl-pcover skel-block"></div><span class="skel" style="width:60%;height:20px;margin-top:20px"></span><span class="skel" style="width:35%;margin-top:16px"></span>' + [90, 95, 80, 92, 70].map(function (w) { return '<span class="skel" style="width:' + w + '%;margin-top:16px"></span>'; }).join('') + '</article>' };
+    if (st.toPublic) p = Object.assign({}, p, { pub: true }); // the same post, written for the chapter website
     var s = status(p, ctx), pub = canPublish(ctx), author = st.as === 'author' || p.by === D.me, d = isD(ctx);
     var flash = '', bar = null;
     if (s === 'waiting' && pub && st.as !== 'author') {
       var approve = U.btn('Approve and publish', { v: 'primary', size: d ? 'md' : 'bar', cls: d ? '' : 'grow', loading: !!st.approving, loadingText: 'Publishing…', act: 'blog:approve:' + p.id });
       var sendBack = U.btn('Send back…', { size: d ? 'md' : 'bar', act: 'rsm:blog-post:overlay=sendback|sbErr=' });
-      flash = U.flash('attention', '<b>' + esc(nm(p.by)) + '</b> submitted this for approval on Sat, Mar 13.', null, { extra: d ? '<div class="btn-row" style="margin-top:8px">' + approve + sendBack + '</div>' : '' });
+      flash = U.flash('attention', '<b>' + esc(nm(p.by)) + '</b> submitted this for approval on Sat, Mar 13.', p.pub ? 'It’s public: anyone can read it on the chapter website once it’s published.' : 'Only members can read it.', { extra: d ? '<div class="btn-row" style="margin-top:8px">' + approve + sendBack + '</div>' : '' });
       if (!d) bar = approve + sendBack;
     } else if (s === 'waiting') flash = U.flash('info', 'Waiting for approval. You’ll get a notification when it’s published or sent back.');
     var acts = (pub || author) && s !== 'waiting' ? '<div class="bl-acts">' + U.btn('Edit', { icon: 'pencil', size: bsz(ctx), go: 'blog-editor:' + p.id }) +
@@ -261,7 +263,7 @@
       var sb = U.btn('Send back', { v: 'primary', size: bsz(ctx), act: 'blog:sendback:' + p.id }), cc = U.btn('Cancel', { size: bsz(ctx), act: 'rsm:blog-post:overlay=|sbErr=' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Send back ' + p.title, body: ta, foot: sb + cc, stack: true }) : SCR.dialog(ctx, { title: 'Send back ' + p.title, body: ta, foot: cc + sb });
     }
-    if (st.overlay === 'cdel') overlay = confirmDlg(ctx, { title: 'Delete this comment?', text: 'Its replies go with it.', btn: 'Delete comment', act: 'rsm:blog-post:overlay=|cgone=' + (st.cmt || '') + '|toast=Comment deleted.', cancel: 'rsm:blog-post:overlay=' });
+    if (st.overlay === 'cdel') overlay = confirmDlg(ctx, { title: 'Delete this comment?', text: cmtHas(p, st.cmt) ? 'Its replies go with it.' : 'It’s gone for good.', btn: 'Delete comment', act: 'rsm:blog-post:overlay=|cgone=' + (st.cmt || '') + '|toast=Comment deleted.', cancel: 'rsm:blog-post:overlay=' });
     var live = s === 'published';
     var html = '<article class="bl-post">' + (flash ? '<div class="bl-pflash">' + flash + '</div>' : '') + (p.cover ? cover(p, 'bl-pcover') : '') + cats + '<h1 class="t-page bl-ptitle">' + esc(p.title) + '</h1>' + byline + acts + body +
       (live ? tagsLine(p) + actionRow(ctx, st, p) + comments(ctx, st, p, pub || author) + prevNext(ctx, p) + related(ctx, p) : '') + '</article>';
@@ -281,6 +283,7 @@
       : '<span class="menu-anchor bl-anchor">' + U.btn('Share', { icon: 'share-2', size: bs, act: 'rsm:blog-post:share=' + (st.share ? '' : 'true') }) + (st.share ? '<div class="popover menu open-in bl-smenu" role="menu" aria-label="Share"><a href="#" class="menu-item" role="menuitem" data-act="rsm:blog-post:share=|toast=Link copied.">' + I('copy', 16) + 'Copy link</a></div>' : '') + '</span>';
     return '<div class="bl-arow">' + like + cm + share + '</div>';
   }
+  function cmtHas(p, id) { return cmtsOf(p).concat(FORMER_CMTS).some(function (c) { return c.id === id && (c.replies || []).length > 0; }); }
   function cmt(c, reply, canDel, st) {
     if (st.cgone === c.id) return '';
     var del = canDel || c.by === D.me ? '<span class="menu-anchor bl-anchor bl-cmore">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(c.by) + '’s comment', size: 'md', act: 'rsm:blog-post:cmenu=' + (st.cmenu === c.id ? '' : c.id) }) +
@@ -407,7 +410,7 @@
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">' + (p ? 'Edit post' : 'New post') + '</h1><div class="ph-sub bl-saverow"><span class="bl-save" aria-live="polite">' + save + '</span>' + hist + '</div></div></div>';
     var flash = sent ? '<div class="bl-eflash">' + U.flash('attention', '<b>Diego Flores</b> sent this back on Mon, Mar 15: “' + esc(p.note) + '”', 'Make your changes and submit it again.') + '</div>' : '';
     var nErr = (eTitle ? 1 : 0) + (eCats ? 1 : 0) + (eText ? 1 : 0);
-    var errFlash = nErr ? '<div class="bl-eflash">' + U.flash('danger', 'Fix ' + nErr + ' problem' + (nErr > 1 ? 's' : '') + ' before you ' + (pub ? 'publish' : 'submit') + ':', null, { extra: '<ul class="flash-list">' + (eTitle ? '<li><a href="#bl-title-f">Title: Give the post a title.</a></li>' : '') + (eCats ? '<li><a href="#bl-cats-f">Categories: Choose at least one category.</a></li>' : '') + (eText ? '<li><a href="#bl-text-f">Post: Write the post.</a></li>' : '') + '</ul>' }) + '</div>' : '';
+    var errFlash = nErr ? '<div class="bl-eflash">' + U.flash('danger', 'Fix ' + nErr + ' problem' + (nErr > 1 ? 's' : '') + ' before ' + (pub ? 'publishing' : 'submitting') + '.', null, { extra: '<ul class="flash-list">' + (eTitle ? '<li><a href="#bl-title-f">Title: Give the post a title.</a></li>' : '') + (eCats ? '<li><a href="#bl-cats-f">Categories: Choose at least one category.</a></li>' : '') + (eText ? '<li><a href="#bl-text-f">Post: Write the post.</a></li>' : '') + '</ul>' }) + '</div>' : '';
     var titleF = '<div class="field" id="bl-title-f"><div class="f-label"><label for="bl-title">Title</label></div><div class="inp' + (eTitle ? ' error' : '') + '"><input type="text" id="bl-title" class="bl-in" value="' + esc(title) + '" aria-label="Title"></div>' + (eTitle ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Give the post a title.</span></div>' : '') + '</div>';
     // Cover image: the one-file upload field; choosing one opens "Crop the cover" (the Profile photo's crop, with a 16:9 frame).
     var coverF = '<div class="field"><div class="f-label">Cover image<span class="opt">Optional</span></div>' + (d ? '' : '<div class="f-hint">JPG, PNG, HEIC or WebP, up to 20 MB.</div>') +
@@ -442,7 +445,7 @@
       '<div class="field"><div class="f-label"><label for="bl-meta">Description for search and sharing</label><span class="right t-small muted tnum">118 / 160</span></div><textarea class="ta" id="bl-meta" rows="2" aria-label="Description for search and sharing">' + esc((p && p.excerpt ? p.excerpt : 'A recap from the chapter.').slice(0, 118)) + '</textarea></div>' +
       '<div class="field"><div class="f-label"><span>Sharing image</span></div>' + U.box({ body: '<div class="file-row"><span class="bl-cthumb" aria-hidden="true">' + I('image', 16) + '</span><div class="row-main"><div class="fn">' + (hasCover ? 'The cover' : 'No image yet') + '</div><div class="row-meta">' + (hasCover ? 'Uses the cover until you replace it' : 'Add a cover, or replace this') + '</div></div>' + U.btn('Replace', { size: 'sm', act: 'rsm:' + R + ':overlay=crop' }) + '</div>' }) + '</div></fieldset>' : '';
     var mainText = pub ? (published ? 'Publish changes' : 'Publish') : (published ? 'Submit changes for approval' : 'Submit for approval');
-    if (st.sched && !published) mainText = (pub ? 'Schedule for ' : 'Submit for ') + (st.schedD || 'Fri, Mar 19') + ', ' + (st.schedT || '9:00 AM');
+    if (st.sched && !published) mainText = (pub ? 'Schedule for ' : 'Submit for ') + (isP(ctx) ? (st.schedD || 'Fri, Mar 19').replace(/^\w+, /, '') : st.schedD || 'Fri, Mar 19') + ', ' + (st.schedT || '9:00 AM');
     var mainAct = 'blog:try:' + (pub ? 'publish' : 'submit') + ':' + (st.id || 'new'); // checks the fields, then publishes or submits
     if (st.sched && !published) mainAct = 'blog:draft:sched';
     // A green split button (Scheduled publishing): Publish now or Schedule… (a date and a quarter-hour).
@@ -461,7 +464,7 @@
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Crop the cover', body: stage, foot: saveC + other + cancelC, stack: true, cls: 'tall' }) : SCR.dialog(ctx, { title: 'Crop the cover', cls: 'bl-crop', body: stage, foot: '<span class="bl-other">' + other + '</span>' + cancelC + saveC });
     }
     if (st.overlay === 'sched') {
-      var sbody = '<div class="ax-dt">' + U.input({ value: 'Fri, Mar 19', icon: 'calendar', cls: 'ax-date' }) + tpick(R, st, 'schedT', 'Time', '9:00 AM') + '</div><p class="f-hint" style="margin-top:8px">Posts at the time you pick.</p>';
+      var sbody = '<div class="ax-dt">' + U.input({ value: 'Fri, Mar 19', icon: 'calendar', cls: 'ax-date' }) + tpick(R, st, 'schedT', 'Time', '9:00 AM') + '</div><p class="f-hint" style="margin-top:8px">Publishes at the time you pick.</p>';
       var sok = U.btn('Schedule', { v: 'primary', size: bsz(ctx), act: 'rsm:' + R + ':overlay=|tp=|sched=true|schedD=Fri, Mar 19' }), scc = U.btn('Cancel', { size: bsz(ctx), act: 'rsm:' + R + ':overlay=|tp=' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Schedule the post', body: sbody, foot: sok + scc, stack: true }) : SCR.dialog(ctx, { title: 'Schedule the post', cls: 'ax-sdlg', body: sbody, foot: scc + sok });
     }
@@ -474,7 +477,7 @@
     if (st.overlay === 'del') overlay = confirmDlg(ctx, { title: 'Delete this draft?', text: 'It’s gone for good.', btn: 'Delete draft', act: 'blog:deldraft:' + st.id, cancel: 'rsm:' + R + ':overlay=' });
     if (st.catOpen && isP(ctx)) overlay = SCR.sheet(ctx, { title: 'Categories', body: '<div class="bl-catsheet">' + catItems + '</div>', foot: U.btn('Done', { v: 'primary', size: 'lg', act: 'rsm:' + R + ':catOpen=' }), stack: true });
     return { nav: 'blog', back: 'Blog', width: 'form', body: head + flash + errFlash + '<div class="form bl-ed" data-post="' + esc(st.id || '') + '">' + titleF + coverF + catsF + tagsF + textF + exF + whoF + webF + '</div>' + foot + del, overlay: overlay,
-      form: true, actionBar: mk('bar', 'grow') + draft('bar'), toast: st.toast };
+      form: true, actionBar: mk('bar', 'grow') + (isP(ctx) && st.sched ? '' : draft('bar')), toast: st.toast };
   };
 
   /* ================= Chapter settings › Blog ================= */
@@ -521,7 +524,7 @@
 
   /* ================= Announcement pop-ups (Components › Announcement pop-ups, Kingsley 2026-12-08) ================= */
   // Modelled on Steam's news window: every pop-up this member hasn't seen, latest first, in one window. i: the one showing.
-  function mustList(ctx) { return SCR.annAll(ctx).filter(function (a) { return a.popup && !a.popEnded; }); } // an expired pop-up never shows
+  function mustList(ctx) { return SCR.annAll(ctx, null, true).filter(function (a) { return a.popup && !a.popEnded; }); } // an expired pop-up never shows
   function mustRead(ctx, i) {
     var list = mustList(ctx); i = Math.max(0, Math.min(list.length - 1, +i || 0)); var a = list[i]; if (!a) return '';
     var ph = isP(ctx), bs = bsz(ctx);
@@ -553,8 +556,15 @@
     return '<div class="field ax-when' + (err ? ' has-err" id="ax-' + key.toLowerCase() : '') + '"><div class="f-label"><span>' + label + '</span></div><div class="ax-dt">' + U.input({ value: err ? '' : st[key + 'D'] || date, ph: err ? 'Choose a date' : '', icon: 'calendar', cls: 'ax-date', state: err ? 'error' : null }) + tpick(R, st, key + 'T', label + ' time', time) + '</div>' +
       (err ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>' + esc(err) + '</span></div>' : '') + '</div>';
   }
+  // An announcement's first line: its first sentence or line, whichever ends sooner, cut at a word to 120 characters.
+  function firstLine(t) {
+    var l = String(t).split('\n')[0], x = /^.*?[.!?](?=\s|$)/.exec(l); l = x ? x[0] : l;
+    return l.length <= 120 ? l : l.slice(0, 119).replace(/\s+\S*$/, '') + '…';
+  }
+  // What each tone does, under the segments: Urgent reaches phones whatever members chose, so it says so before it's posted.
+  var TONE_LINE = { urgent: 'Also goes to every phone with HQ installed, whatever members chose. Use it when it can’t wait.', warning: 'For a change members need to know about.', notice: 'For news that’s good to know.' };
   function annSections(ctx, st) {
-    var R = 'announcement-form', first = 'Spring formal tickets are on sale until Fri, Mar 26.', tone = st.bnTone || 'warning';
+    var R = 'announcement-form', full = st.txt || 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', first = firstLine(full), tone = st.bnTone || 'warning';
     var TONES = [['urgent', 'Urgent', 'danger'], ['warning', 'Warning', 'attention'], ['notice', 'Notice', 'info']];
     var row = function (key, title, on) {
       return '<button type="button" class="ax-row" aria-expanded="' + on + '" data-act="rsm:' + R + ':' + key + '=' + (on ? '' : 'true') + '|tp=">' + I(on ? 'chevron-down' : 'chevron-right', 16) + '<span class="ax-rt"><span class="ax-t">' + title + '</span>' + (on ? '' : '<span class="t-small muted">Off</span>') + '</span></button>';
@@ -565,21 +575,21 @@
       // st.errs (every error at once, the QA page's Edge case): a banner text over 120 characters and no Until date.
       var bt = st.bnText != null ? st.bnText : st.errs ? 'Sunday’s chapter meeting moves to Room 220 in the student union, same time 6:00 PM, and dinner is provided once it ends tonight.' : first, bOver = bt.length > 120;
       var segs = '<div class="segs ax-tones" role="radiogroup" aria-label="Tone">' + TONES.map(function (t) { var on = t[0] === tone; return '<button type="button" role="radio" aria-checked="' + on + '" class="seg ax-tone t-' + t[2] + (on ? ' sel' : '') + '" data-act="rsm:' + R + ':bnTone=' + t[0] + '"><span class="lt">' + t[1] + '</span></button>'; }).join('') + '</div>';
-      var prev = '<div class="ax-prev"><div class="ax-ph">What members see</div><div class="ax-page">' + U.banner({ urgent: 'danger', warning: 'attention', notice: 'info' }[tone], '<b>' + esc(nm(D.me)) + ':</b> ' + esc(bt) + ' <a href="#" data-act="toast:The preview’s link does nothing.">Read it</a>', { icon: 'megaphone', dismiss: true, dismissAct: 'toast:The preview’s x does nothing.' }) + '<div class="ax-ghost" aria-hidden="true"><span class="skel" style="width:30%"></span><span class="skel" style="width:70%"></span></div></div></div>';
+      var prev = '<div class="ax-prev"><div class="ax-ph">What members see</div><div class="ax-page">' + U.banner({ urgent: 'danger', warning: 'attention', notice: 'info' }[tone], '<b>' + esc(nm(st.by || D.me)) + ':</b> ' + esc(bt) + ' <a href="#" data-act="toast:The preview’s link does nothing.">Read it</a>', { icon: 'megaphone', dismiss: true, dismissAct: 'toast:The preview’s x does nothing.' }) + '<div class="ax-ghost" aria-hidden="true"><span class="skel" style="width:30%"></span><span class="skel" style="width:70%"></span></div></div></div>';
       bn = '<div class="ax-body">' + '<div class="field' + (bOver ? ' has-err' : '') + '"><div class="f-label"><span>Banner text</span><span class="right t-small muted tnum">' + bt.length + ' / 120</span></div><div class="inp' + (bOver ? ' error' : '') + '"><input type="text" id="ax-bntext"' + (bOver ? '' : ' maxlength="120"') + ' value="' + esc(bt) + '" aria-label="Banner text"></div>' +
-          (bOver ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Keep the banner to 120 characters.</span></div>' : '') + '</div>' +
-        '<div class="field"><div class="f-label"><span>Tone</span></div>' + segs + '</div>' +
-        '<div class="ax-pair">' + when(R, st, 'bnFrom', 'Show from', 'Today', '9:00 AM') + when(R, st, 'bnUntil', 'Until', 'Fri, Mar 19', '5:00 PM', st.errs ? 'Choose when the banner ends.' : null) + '</div>' + prev + '</div>';
+          (bOver ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Keep the banner text to 120 characters or fewer.</span></div>' : '') + '</div>' +
+        '<div class="field"><div class="f-label"><span>Tone</span></div>' + segs + '<div class="t-small muted" style="margin-top:4px">' + TONE_LINE[tone] + '</div></div>' +
+        '<div class="ax-pair">' + when(R, st, 'bnFrom', 'Show from', 'Today', '4:15 PM') + when(R, st, 'bnUntil', 'Until', 'Fri, Mar 19', '5:00 PM', st.errs ? 'Choose when the banner ends.' : null) + '</div>' + prev + '</div>';
     }
     // The pop-up: title, text, Show from and Until, and a small rendition of its window.
     var pp = '';
     if (st.pop) {
       var ptitle = st.popTitle != null ? st.popTitle : st.errs ? '' : 'Spring formal tickets are on sale';
-      var mini = '<div class="ax-prev"><div class="ax-ph">What members see</div><div class="ax-stage"><div class="ax-mini" aria-hidden="true"><div class="ax-mh">' + I('megaphone', 16) + '<span>News from the chapter</span>' + I('x', 16) + '</div><div class="ax-mb"><div class="ax-mt">' + esc(ptitle) + '</div><div class="t-small muted">' + esc(nm(D.me)) + ' · Today</div><p>' + esc(first) + ' Pay for yours on What I owe.</p></div><div class="ax-mf"><span class="btn sm">Close</span></div></div></div></div>';
+      var mini = '<div class="ax-prev"><div class="ax-ph">What members see</div><div class="ax-stage"><div class="ax-mini" aria-hidden="true"><div class="ax-mh">' + I('megaphone', 16) + '<span>News from the chapter</span>' + I('x', 16) + '</div><div class="ax-mb"><div class="ax-mt">' + esc(ptitle) + '</div><div class="t-small muted">' + esc(nm(st.by || D.me)) + ' · Today</div><p>' + esc(full) + '</p></div><div class="ax-mf"><span class="btn sm">Close</span></div></div></div></div>';
       pp = '<div class="ax-body">' + '<div class="field' + (st.errs && !ptitle ? ' has-err' : '') + '"><div class="f-label"><span>Title</span></div><div class="inp' + (st.errs && !ptitle ? ' error' : '') + '"><input type="text" id="ax-poptitle" value="' + esc(ptitle) + '" aria-label="Title"></div>' +
           (st.errs && !ptitle ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Give the pop-up a title.</span></div>' : '') + '</div>' +
-        '<div class="field"><div class="f-label"><span>Text</span></div><textarea class="ta" rows="3" aria-label="Pop-up text">' + esc(first + ' Pay for yours on What I owe.') + '</textarea></div>' +
-        '<div class="ax-pair">' + when(R, st, 'popFrom', 'Show from', 'Today', '9:00 AM') + when(R, st, 'popUntil', 'Until', 'Fri, Mar 19', '5:00 PM') + '</div>' + mini + '</div>';
+        '<div class="field"><div class="f-label"><span>Text</span></div><textarea class="ta" rows="3" aria-label="Pop-up text">' + esc(full) + '</textarea></div>' +
+        '<div class="ax-pair">' + when(R, st, 'popFrom', 'Show from', 'Today', '4:15 PM') + when(R, st, 'popUntil', 'Until', 'Fri, Mar 19', '5:00 PM') + '</div>' + mini + '</div>';
     }
     return '<div class="ax-sec' + (st.bn ? ' open' : '') + '">' + row('bn', 'Show a banner', !!st.bn) + bn + '</div><div class="ax-sec' + (st.pop ? ' open' : '') + '">' + row('pop', 'Show a pop-up when members open HQ', !!st.pop) + pp + '</div>';
   }
@@ -589,7 +599,7 @@
     var posted = 'rsm:ann-manage:posted=true|tab=posted|postedPrio=' + (st.prio || 'standard') + '|postedAud=' + (st.aud || 'all') + (st.aud === 'types' ? '|postedTypes=' + (st.types == null ? 'act' : st.types) : st.aud === 'other' ? '|postedEx=' + (st.ex || '') : '') + '|postedBn=' + (st.bn ? st.bnTone || 'warning' : '') + '|postedPop=' + (st.pop ? 'true' : '') + '|toast=Posted.';
     var go = sch ? 'rsm:ann-manage:tab=scheduled|toast=Scheduled for ' + sch + ', ' + at + '.' : posted;
     var split = function (size, cls) {
-      var label = sch ? 'Schedule for ' + sch + ', ' + at : 'Post';
+      var label = sch ? 'Schedule for ' + (isP(ctx) ? sch.replace(/^\w+, /, '') : sch) + ', ' + at : 'Post'; // phones leave out the weekday, so the button fits 320px
       var menu = st.postMenu ? '<div class="popover menu open-in ax-pmenu" role="menu" aria-label="More ways to post"><a href="#" class="menu-item" role="menuitemradio" aria-checked="' + !sch + '" data-act="rsm:' + R + ':postMenu=|sched="><span class="bl-ck">' + (!sch ? I('check', 16) : '') + '</span>Post now</a><a href="#" class="menu-item" role="menuitemradio" aria-checked="' + !!sch + '" data-act="rsm:' + R + ':postMenu=|overlay=sched"><span class="bl-ck">' + (sch ? I('check', 16) : '') + '</span>Schedule…</a></div>' : '';
       return '<span class="split' + (cls ? ' ' + cls : '') + '">' + U.btn(label, { v: 'primary', size: size, act: go }) + U.btn('', { v: 'primary', icon: 'chevron-down', size: size, aria: 'More ways to post', cls: 'split-c', act: 'rsm:' + R + ':postMenu=' + (st.postMenu ? '' : 'true') }) + menu + '</span>';
     };
@@ -662,6 +672,7 @@
     cbRef = cb;
     if (io) { io.disconnect(); io = null; }
     var s = device.querySelector('[data-blog-more]'), root = device.querySelector('.main-scroll');
+    var on = device.querySelector('.tp-list .tp-on'); if (on) on.parentNode.scrollTop = Math.max(0, on.offsetTop - 80); // the time list opens at the chosen time
     if (s && root && window.IntersectionObserver) { io = new IntersectionObserver(function (en) { if (en.some(function (e) { return e.isIntersecting; })) { io.disconnect(); io = null; cbRef('blog:more'); } }, { root: root, rootMargin: '0px 0px 300px 0px' }); io.observe(s); }
   }
   document.addEventListener('input', function (e) {
