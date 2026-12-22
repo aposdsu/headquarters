@@ -6,7 +6,7 @@ import { getGraduationOrder, loadOpenStatuses } from "../graduation.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { loadStatuses } from "../members/roster.ts";
-import { graduationStep } from "../members/table-view.ts";
+import { graduationStep, type GraduationSkips } from "../members/table-view.ts";
 import { termForToday } from "../terms.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { recordStatuses } from "./officer-table.ts";
@@ -98,6 +98,7 @@ export const graduateMembers = defineAction({
     const typeNames = new Map(
       (await loadStatuses(tx)).map((t) => [t.id, t.name]),
     );
+    const skipped: GraduationSkips = { statusChanged: 0, orderChanged: 0 };
     const moves = found.flatMap((m) => {
       const step = graduationStep(
         { order, terms, statuses },
@@ -105,7 +106,14 @@ export const graduateMembers = defineAction({
         input.termId,
       );
       const { from, to } = shown.get(m.id)!;
-      if (step.from !== from || step.to !== to) return [];
+      if (step.from !== from) {
+        skipped.statusChanged++;
+        return [];
+      }
+      if (step.to !== to) {
+        skipped.orderChanged++;
+        return [];
+      }
       return {
         id: m.id,
         name: memberName(m),
@@ -121,7 +129,7 @@ export const graduateMembers = defineAction({
       );
       await followAccountTypes(tx, changed);
     }
-    return { graduated: moves.map((m) => m.id), moves };
+    return { graduated: moves.map((m) => m.id), skipped, moves };
   },
   audit: (_input, { moves }) =>
     moves.map((m) => ({

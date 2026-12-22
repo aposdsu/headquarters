@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  graduatedMessage,
   graduationMoves,
   graduationRows,
   graduationStep,
   keepPositions,
+  laterStatus,
   stayReason,
   type Graduation,
   type TableMember,
@@ -95,6 +97,57 @@ describe("graduating along the order", () => {
       "Associate, not in the graduation order",
       "No status in Spring 2027",
     ]);
+  });
+
+  it("warns about a different status already recorded for a later term", () => {
+    const note = (id: string, termId: string) =>
+      laterStatus(
+        { id, ...graduationStep(withLater, id, termId) },
+        withLater,
+        termId,
+      );
+    const withLater = {
+      ...graduation,
+      statuses: {
+        spring: { ben: "active", cam: "pnm", dee: "pnm", gus: "active" },
+        fall: { ben: "active", cam: "active", dee: "pnm" },
+        next: { dee: "alumni" },
+      },
+    };
+    expect(note("ben", "spring")).toBe(
+      "Already set to Active for Fall 2027. That doesn't change.",
+    );
+    // The same as the step they're about to take.
+    expect(note("cam", "spring")).toBeNull();
+    expect(note("dee", "spring")).toBe(
+      "Already set to Potential New Member for Fall 2027, Alumni for Spring 2028. That doesn't change.",
+    );
+    // Only terms after the one chosen count.
+    expect(note("dee", "fall")).toBe(
+      "Already set to Alumni for Spring 2028. That doesn't change.",
+    );
+    expect(note("gus", "spring")).toBeNull();
+  });
+
+  it("says what really changed when someone was left as they are", () => {
+    const said = (moved: number, statusChanged: number, orderChanged: number) =>
+      graduatedMessage(moved, { statusChanged, orderChanged });
+    expect(said(3, 0, 0)).toBe("Graduated 3 members.");
+    expect(said(1, 1, 0)).toBe(
+      "Graduated 1 member. 1 member had already changed, so they stay as they are.",
+    );
+    expect(said(2, 0, 1)).toBe(
+      "Graduated 2 members. The graduation order has changed, so 1 member stays as they are.",
+    );
+    expect(said(0, 2, 0)).toBe(
+      "Nobody was graduated. Their statuses had already changed.",
+    );
+    expect(said(0, 0, 2)).toBe(
+      "Nobody was graduated. The graduation order has changed.",
+    );
+    expect(said(0, 1, 1)).toBe(
+      "Nobody was graduated. Their statuses or the graduation order had changed.",
+    );
   });
 
   it("names up to three people who keep a position", () => {

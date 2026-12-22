@@ -119,6 +119,21 @@ it("records the day someone graduated part way through the term, as any other st
   ]);
 });
 
+it("tells a changed order apart from a changed status when it leaves someone as they are", async () => {
+  const w = await world();
+  const [first, second, third] = w.types;
+  await w.setOrder([first!, third!, second!]);
+  expect(await w.graduate(w.now)).toMatchObject({
+    data: { graduated: [], skipped: { statusChanged: 0, orderChanged: 1 } },
+  });
+
+  await w.setOrder(w.types);
+  await w.graduate(w.now);
+  expect(await w.graduate(w.now)).toMatchObject({
+    data: { graduated: [], skipped: { statusChanged: 1, orderChanged: 0 } },
+  });
+});
+
 it("shows the officer each open term's statuses and who holds a position in it, with or without an order", async () => {
   const w = await world();
   expect(await w.graduation()).toMatchObject({ order: [], canSetOrder: true });

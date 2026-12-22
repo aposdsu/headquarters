@@ -11,9 +11,11 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import {
+  graduatedMessage,
   graduationMoves,
   graduationRows,
   keepPositions,
+  laterStatus,
   stayReason,
   type Graduation,
   type GraduationRow,
@@ -68,22 +70,12 @@ export function GraduateDialog({
     try {
       const result = await within15s(graduate({ termId, members: steps }));
       if (!result.ok) throw new Error(result.error);
-      const moved = result.data.graduated.length;
-      const left = steps.length - moved;
-      // Placeholder copy for people who had changed, not yet worded by the
+      const { graduated, skipped } = result.data;
+      // Placeholder copy for people left as they are, not yet worded by the
       // designer.
-      if (!moved) {
-        toast.error(
-          "Nobody was graduated. Their statuses had already changed.",
-        );
-      } else {
-        toast.success(
-          `Graduated ${count(moved)}.` +
-            (left
-              ? ` ${count(left)} had already changed, so they stay as they are.`
-              : ""),
-        );
-      }
+      const message = graduatedMessage(graduated.length, skipped);
+      if (graduated.length) toast.success(message);
+      else toast.error(message);
       onDone();
     } catch {
       setFailed(true);
@@ -151,7 +143,7 @@ export function GraduateDialog({
                   id={`graduate-${m.from}`}
                   heading={m.heading}
                   rows={m.rows}
-                  shown={SHOWN}
+                  noteOf={(r) => laterStatus(r, graduation, termId)}
                 />
               ))}
               {staying.length > 0 && (
@@ -163,7 +155,7 @@ export function GraduateDialog({
                       : `${staying.length} people don't change`
                   }
                   rows={staying}
-                  reasonOf={(r) => stayReason(r, graduation, termName)}
+                  noteOf={(r) => stayReason(r, graduation, termName)}
                 />
               )}
               {steps.length > 0 && (
@@ -202,22 +194,26 @@ function NoOrder({ canSet }: { canSet: boolean }) {
   );
 }
 
-/** A group of people under what happens to them, the first few until asked. */
+/**
+ * A group of people under what happens to them, the first few until asked.
+ * Whoever has a note comes first and always shows, so it's read before saving.
+ */
 function PeopleBox({
   id,
   heading,
   rows,
-  shown = rows.length,
-  reasonOf,
+  noteOf,
 }: {
   id: string;
   heading: string;
   rows: GraduationRow[];
-  shown?: number;
-  reasonOf?: (row: GraduationRow) => string;
+  noteOf: (row: GraduationRow) => string | null;
 }) {
   const [all, setAll] = useState(false);
-  const visible = all ? rows : rows.slice(0, shown);
+  const people = rows.map((row) => ({ ...row, note: noteOf(row) }));
+  const noted = people.filter((p) => p.note);
+  const listed = [...noted, ...people.filter((p) => !p.note)];
+  const visible = all ? listed : listed.slice(0, Math.max(SHOWN, noted.length));
   return (
     <section
       aria-labelledby={id}
@@ -247,9 +243,9 @@ function PeopleBox({
               <span className={cn("block truncate", TYPE.itemTitle)}>
                 {r.name}
               </span>
-              {reasonOf && (
+              {r.note && (
                 <span className={cn("block text-fg-muted", TYPE.small)}>
-                  {reasonOf(r)}
+                  {r.note}
                 </span>
               )}
             </span>

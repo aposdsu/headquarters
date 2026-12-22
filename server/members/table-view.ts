@@ -163,6 +163,63 @@ export function stayReason(
     : `${type.name}, not in the graduation order`;
 }
 
+/**
+ * A different status already recorded for someone in a term after this one,
+ * which graduating leaves alone; null when there's none.
+ */
+export function laterStatus(
+  { id, to }: Pick<GraduationRow, "id" | "to">,
+  { terms, types, statuses }: Pick<Graduation, "terms" | "types" | "statuses">,
+  termId: string,
+): string | null {
+  const later = terms
+    .slice(terms.findIndex((t) => t.id === termId) + 1)
+    .flatMap((term) => {
+      const status = statuses[term.id]?.[id];
+      const type = status !== to && types.find((t) => t.id === status);
+      return type ? `${type.name} for ${term.name}` : [];
+    });
+  return later.length
+    ? `Already set to ${later.join(", ")}. That doesn't change.`
+    : null;
+}
+
+/** Why people an officer tried to graduate were left as they are. */
+export type GraduationSkips = {
+  /** Their status was no longer the one shown. */
+  statusChanged: number;
+  /** Their status was, but the order no longer led to the step shown. */
+  orderChanged: number;
+};
+
+/** What the officer is told once it's saved. */
+export function graduatedMessage(
+  moved: number,
+  { statusChanged, orderChanged }: GraduationSkips,
+): string {
+  const members = (n: number) => (n === 1 ? "1 member" : `${n} members`);
+  if (!moved) {
+    const why = !orderChanged
+      ? "Their statuses had already changed."
+      : !statusChanged
+        ? "The graduation order has changed."
+        : "Their statuses or the graduation order had changed.";
+    return `Nobody was graduated. ${why}`;
+  }
+  const said = [`Graduated ${members(moved)}.`];
+  if (statusChanged) {
+    said.push(
+      `${members(statusChanged)} had already changed, so they stay as they are.`,
+    );
+  }
+  if (orderChanged) {
+    said.push(
+      `The graduation order has changed, so ${members(orderChanged)} ${orderChanged === 1 ? "stays as they are" : "stay as they are"}.`,
+    );
+  }
+  return said.join(" ");
+}
+
 /** Who keeps a position, from first names; "" for nobody. */
 export function keepPositions(names: readonly string[]): string {
   if (!names.length) return "";
