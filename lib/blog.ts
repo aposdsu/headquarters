@@ -23,8 +23,7 @@ export const COVER = { width: 1600, height: 900 } as const;
 export const READERS = ["members", "public"] as const;
 export type Readers = (typeof READERS)[number];
 
-const POST_STATES = ["draft", "submitted", "scheduled", "published"] as const;
-export type PostState = (typeof POST_STATES)[number];
+export type PostState = "draft" | "submitted" | "scheduled" | "published";
 
 export const SORTS = ["newest", "oldest", "most-read"] as const;
 export type Sort = (typeof SORTS)[number];
