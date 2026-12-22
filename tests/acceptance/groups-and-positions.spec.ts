@@ -229,7 +229,7 @@ test("Confirm positions with nobody this term get a warning on Groups and positi
   await signIn(context, SEEDED.admin);
   const t = tag();
   const holder = await makeMember({ lastName: `Dd${t}`, signIn: true });
-  const position = `Treasurer ${t}`;
+  const position = `Bookkeeper ${t}`;
   const url = await groupWith(page, `Warn ${t}`, [position]);
 
   await page.goto("/groups");
