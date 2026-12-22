@@ -1,10 +1,11 @@
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { getDb } from "../../server/db/index.ts";
+import { keepEventsSettings } from "./chapter-settings-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 
 // Chapter settings › Events, screen. It changes a chapter-wide setting that
-// event editing reads, so it runs alone and puts the setting back.
+// event editing reads, so it runs alone and puts back every setting the page
+// saves.
 
 needsDatabase();
 
@@ -12,12 +13,7 @@ test("Confirm someone who can change chapter settings turns on Chairs can edit t
   context,
   page,
 }, testInfo) => {
-  const { $client } = getDb();
-  const kept = (
-    await $client.query(
-      "select value from chapter_settings where name = 'chairsCanEditEvents'",
-    )
-  ).rows[0]?.value as string | undefined;
+  const restore = await keepEventsSettings();
   try {
     await signIn(context, SEEDED.admin);
     await page.goto("/settings/chapter/events");
@@ -43,13 +39,6 @@ test("Confirm someone who can change chapter settings turns on Chairs can edit t
         .getByRole("checkbox", { name: "Chairs can edit their events" }),
     ).toBeChecked();
   } finally {
-    await $client.query(
-      "delete from chapter_settings where name = 'chairsCanEditEvents'",
-    );
-    if (kept !== undefined)
-      await $client.query(
-        "insert into chapter_settings (name, value) values ('chairsCanEditEvents', $1)",
-        [kept],
-      );
+    await restore();
   }
 });

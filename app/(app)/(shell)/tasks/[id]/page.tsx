@@ -32,7 +32,7 @@ import {
   sideButton,
 } from "../../groups/parts";
 import { STATE_LABEL, taskDay } from "../state-label";
-import { doneDay } from "../words";
+import { decidedLine, doneDay } from "../words";
 import { AnswersBox } from "./answers-box";
 import { TransitionTask } from "./transition";
 import { MarkDone } from "./mark-done";
@@ -40,8 +40,8 @@ import { NeedsJavaScript } from "../needs-javascript";
 
 // A task: what to do and by when, and for the member it's for, marking it
 // done, or for a task done by a form, filling it in and seeing its answers go
-// through. Officers who manage tasks also reach Who's done and Edit task. A
-// position's transition task has its own body, for the people in it and those
+// through. Officers who manage tasks also reach Who's done and Edit task, and
+// people who approve form answers reach a form task's Who's done. A position's transition task has its own body, for the people in it and those
 // who can complete it for them.
 export const instant = false;
 
@@ -81,18 +81,22 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
     );
   }
   const manages = can(access, "create-tasks");
-  const forMe = await isTaskFor(db, task.id, actor.memberId);
-  // A task is shown to the members it's for and to the officers who manage tasks.
-  if (!forMe && !manages) notFound();
-
   const byForm = task.how === "form";
-  const [done, today, from, { timeZone }, own, formOn] = await Promise.all([
+  const [forMe, formOn] = await Promise.all([
+    isTaskFor(db, task.id, actor.memberId),
+    byForm ? isOn(db, "form-builder", access) : false,
+  ]);
+  const reviews = formOn && can(access, "approve-form-answers");
+  // A task is shown to the members it's for, the officers who manage tasks
+  // and, for a form, the people who approve its answers.
+  if (!forMe && !manages && !reviews) notFound();
+
+  const [done, today, from, { timeZone }, own] = await Promise.all([
     doneAt(db, task.id, actor.memberId),
     taskToday(db),
     taskFrom(db, task),
     getChapterSettings(db),
     byForm && forMe ? getOwnSubmission(db, access, task.id) : null,
-    byForm ? isOn(db, "form-builder", access) : false,
   ]);
   const form = own ? await getTaskForm(db, access, task.id) : null;
   const auto = task.how === "dues";
@@ -126,7 +130,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
     byForm && forMe && formOn && !closed && own?.state !== "approved";
   const answerLink = `/tasks/${task.id}/answer`;
 
-  const officerButtons = manages && (
+  const officerButtons = (manages || reviews) && (
     <div className="flex gap-2 md:flex-col md:gap-0 max-md:[&>*]:flex-1">
       <Link
         href={`/tasks/${task.id}/members`}
@@ -135,7 +139,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         <Users aria-hidden />
         Who&apos;s done
       </Link>
-      {byForm && formOn && (
+      {manages && byForm && formOn && (
         <Link
           href={`/tasks/${task.id}/form`}
           className={buttonClass("default", "control", sideButton)}
@@ -145,7 +149,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
           Edit form
         </Link>
       )}
-      {!auto && (
+      {manages && !auto && (
         <Link
           href={`/tasks/${task.id}/edit`}
           className={buttonClass("default", "control", sideButton)}
@@ -183,8 +187,13 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         head={
           <>
             {label && (
-              <span>
+              <span className="flex flex-wrap items-center gap-2">
                 <StatusLabel variant={label.variant}>{label.text}</StatusLabel>
+                {own?.state === "approved" && (
+                  <span className={cn("text-fg-muted", TYPE.small)}>
+                    {decidedLine(own, actor.memberId, timeZone)}
+                  </span>
+                )}
               </span>
             )}
             <p className={cn("text-fg-muted", TYPE.small)}>
@@ -283,6 +292,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
             {own && form && (
               <AnswersBox
                 title="Your answers"
+                sections={form.sections}
                 questions={form.questions}
                 answers={own.answers}
               />

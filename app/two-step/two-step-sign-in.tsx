@@ -65,6 +65,19 @@ export function TwoStepSignIn() {
           : undefined
       }
     >
+      {state.name === "loading" && (
+        <noscript>
+          <p
+            className={cn(
+              "mt-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2",
+              TYPE.body,
+            )}
+          >
+            Two-step sign-in needs JavaScript. Turn it on in your browser to
+            enter your code.
+          </p>
+        </noscript>
+      )}
       {(flash ?? state.name === "ended") && (
         <Flash variant="danger" className="mt-4">
           {flash ?? (state.name === "ended" ? state.message : null)}

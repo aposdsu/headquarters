@@ -4,10 +4,12 @@ import { refresh } from "next/cache";
 import {
   acceptSpot,
   addToEventList,
+  approveSuggestion,
   cancelEvent,
   cancelEventSignUp,
   createEvent,
   declineSpot,
+  declineSuggestion,
   deleteEvent,
   describeEventCancel,
   describeEventDelete,
@@ -38,8 +40,8 @@ import { previewLink } from "@/server/links/previews";
 import { getRequestActor } from "@/server/request";
 import type { Action } from "@/server/actions/define";
 
-/** Runs a sign-up list change for the signed-in member; the page's list and status come back with the answer. */
-async function changeList<T>(action: Action<T>, input: unknown) {
+/** Runs a change made on an event's page for the signed-in member; the page's fresh data comes back with the answer. */
+async function changeEvent<T>(action: Action<T>, input: unknown) {
   const result = await action(getDb(), await getRequestActor(), input);
   if (result.ok) refresh();
   return result;
@@ -47,27 +49,35 @@ async function changeList<T>(action: Action<T>, input: unknown) {
 
 /** Puts the member on a full event's waiting list. */
 export const joinWaitingList = async (input: unknown) =>
-  changeList(joinWaitlist, input);
+  changeEvent(joinWaitlist, input);
 
 /** Takes the member off the waiting list. */
 export const leaveWaitingList = async (input: unknown) =>
-  changeList(leaveWaitlist, input);
+  changeEvent(leaveWaitlist, input);
 
 /** Takes the spot held for the member. */
 export const acceptHeldSpot = async (input: unknown) =>
-  changeList(acceptSpot, input);
+  changeEvent(acceptSpot, input);
 
 /** Turns down the spot held for the member; it goes to the next person. */
 export const declineHeldSpot = async (input: unknown) =>
-  changeList(declineSpot, input);
+  changeEvent(declineSpot, input);
+
+/** Puts a suggested event on its calendar. */
+export const approveSuggested = async (input: unknown) =>
+  changeEvent(approveSuggestion, input);
+
+/** Declines a suggested event, with a reason if there is one. */
+export const declineSuggested = async (input: unknown) =>
+  changeEvent(declineSuggestion, input);
 
 /** Signs chosen members up, past the limit if need be. */
 export const addPeople = async (input: unknown) =>
-  changeList(addToEventList, input);
+  changeEvent(addToEventList, input);
 
 /** Takes someone off the sign-up list; their spot goes to the next person waiting. */
 export const takeOffList = async (input: unknown) =>
-  changeList(removeFromEventList, input);
+  changeEvent(removeFromEventList, input);
 
 /** Shows or hides one of the member's Google calendars in HQ. */
 export async function showGoogleCalendar(input: unknown) {

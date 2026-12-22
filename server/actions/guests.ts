@@ -11,6 +11,7 @@ import {
   isFull,
   runsEvent,
   type EventDetail,
+  NOT_ON_CALENDAR,
 } from "../events.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { fillSpot, lockEvent } from "../waitlist.ts";
@@ -51,6 +52,7 @@ async function editable(
   if (!runsEvent(access, event) && !canEditEvent(access, event)) {
     throw new Forbidden();
   }
+  if (event.suggestion) throw new InvalidInput("", NOT_ON_CALENDAR);
   return event;
 }
 

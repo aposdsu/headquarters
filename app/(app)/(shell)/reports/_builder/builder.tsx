@@ -139,7 +139,9 @@ export function Builder({
     setDefinition(next);
     startLoading(async () => {
       try {
-        const result = await within15s(load(next.subject, next.term));
+        const result = await within15s(load(next.subject, next.term), {
+          read: true,
+        });
         if (!result.ok) throw new Error(result.error);
         setData(result.data);
         setDefinition(

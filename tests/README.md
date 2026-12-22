@@ -18,7 +18,21 @@ Nothing from the worktree is mounted into Docker. Keep it that way: Docker Deskt
 
 ## CI
 
-`.github/workflows/ci.yml` runs different end-to-end jobs on a pull request and in the merge queue. On a pull request, `quick` (lint, typecheck, Vitest and the migration check), `screenshots` and `e2e (changed specs)` run side by side. `e2e (changed specs)` runs on one runner with `--only-changed` against the pull request's base: the specs the branch adds or changes and the specs that import a changed helper, at both widths, with the `-alone` projects run with `--no-deps`. If that picks more than 20 spec files, it leaves them to the merge queue. In the merge queue, the full `e2e` runs on the combined change, split across six runners (two desktop, two phone, and one each for `desktop-alone` and `phone-alone`). It retries a failed test once and lists a test that passes on the retry as flaky; pull request runs have no retries. Each job has its own throwaway Postgres. The required check, `ci`, passes a skipped end-to-end job only when that job belongs to the other event or the change is docs only. A failed run keeps its traces in the `playwright-traces-*` artifacts.
+`.github/workflows/ci.yml` runs different end-to-end jobs on a pull request and in the merge queue. The required check, `ci`, passes a skipped end-to-end job only when that job belongs to the other event, the pull request has no specs to run, or the change is docs only. Each job has its own throwaway Postgres. A failed run keeps its traces in the `playwright-traces-*` artifacts.
+
+**On a pull request,** `quick` (lint, typecheck and the migration check), `tests` (Vitest, split over two runners), `screenshots` and `e2e (changed specs)` run side by side. `e2e (pick specs)` runs `scripts/e2e-specs.ts` first, which picks, at both widths:
+
+- the specs the branch adds or changes;
+- the specs of every app folder it changes, from the map in `.github/e2e-map.json`;
+- the specs that import a file it changes, such as a test helper.
+
+They're split over one to four runners, up to 300 tests each. When four can't finish them, the importing specs are left to the merge queue, then the mapped ones; a notice on the run lists what was left.
+
+**The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning.
+
+**In the merge queue,** `quick`, `tests` and `screenshots` run again, and the full `e2e` runs on the combined change, split across nine runners (four desktop, three phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed Playwright or Vitest test once; pull request runs have no retries.
+
+**Flaky tests.** A test that failed and then passed on the retry is listed in the job's summary as flaky. Fix it, or if that takes longer, file a ticket named after the test, with the `bug` label, and tag the test `test("Confirm ...", { tag: "@quarantine" }, ...)`. A quarantined test (Playwright only) still runs and is listed in the summary when it fails, but doesn't fail the run. Take the tag off with the fix.
 
 `pnpm db:check` fails when a branch's migrations clash with main's: two with one number, a number main already uses, or a new one dated before main's newest. It compares with main only: two open pull requests that each add the same number both pass until one merges, so the second pull request has to be stacked on the first. CI runs it, and Vercel's preview build runs it before migrating the shared development database. To fix a clash, update the branch from main, delete the branch's own new migration (its `.sql` file, snapshot and journal entry) and run `pnpm db:generate` again.
 
@@ -42,14 +56,21 @@ Pictures depend on the operating system's fonts, so they're only taken on Linux.
    });
    ```
 
-3. Run `pnpm screenshots:update` to save its pictures.
-4. Commit the new `.png` files in `tests/screenshots/*-snapshots/` with the change.
+3. Push, and add the `screenshots` label to the pull request. CI takes the pictures and commits them to the branch (below).
 
 ### Change a picture on purpose
 
 1. Make the change.
-2. Run `pnpm screenshots:update`.
-3. Check the changed `.png` files in the pull request's diff, and commit them.
+2. Push, and add the `screenshots` label to the pull request.
+3. Check the changed `.png` files in the pull request's diff.
+
+### The `screenshots` label
+
+Adding it runs `.github/workflows/screenshots.yml`: it takes every picture on the branch, commits the ones that changed to the branch, starts `ci` on that commit, and takes the label off. GitHub also holds a second `ci` run for approval on that commit: leave it, because approving it cancels the one already running. Pull the commit before you push again. If the branch got a newer commit meanwhile, it commits nothing and says so: add the label again. It works only for branches in this repository.
+
+### Take the pictures on your computer
+
+`pnpm screenshots:update` does the same without a push, and leaves the changed `.png` files for you to commit.
 
 On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On Windows and macOS `scripts/on-linux.ts` runs the same command inside Playwright's Linux image, so Docker must be running. It copies the worktree's files into the container instead of mounting the folder (see the file sharing rule above) and copies `tests/screenshots/` back, so only the pictures that changed are rewritten. It also starts a throwaway Postgres beside the container (the same image as `pnpm e2e:local`), migrates and seeds it, and gives the container made-up values for the variables CI sets (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CHAPTER_NAME`, `CHAPTER_CONTACT_EMAIL`); nothing from your environment or `.env` files reaches it. The database is removed when the run ends, failed or not, and a crashed run's leftovers are removed at the next start. If Docker isn't running it says so and stops before packing anything.
 

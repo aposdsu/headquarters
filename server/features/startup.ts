@@ -52,6 +52,11 @@ export function checkTestSettings(
       "LINK_TEST_ADDRESS is a test-only setting. HQ won't start with it in production.",
     );
   }
+  if (env.APP_TEST_PAGES) {
+    throw new Error(
+      "APP_TEST_PAGES is a test-only setting. HQ won't start with it in production.",
+    );
+  }
   if (env.APP_SWITCHES) {
     throw new Error(
       "APP_SWITCHES is a test-only setting. HQ won't start with it in production.",
