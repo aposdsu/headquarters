@@ -74,6 +74,8 @@ async function makeSectionedTask(
   member: Person,
   t: string,
   descriptions: (string | undefined)[] = [],
+  /** An optional question under "Tax ID" in the second section. */
+  alsoAsked?: string,
 ) {
   const task = await makeFormTask({
     officer,
@@ -118,6 +120,9 @@ async function makeSectionedTask(
           options: [{ label: "Yes", goTo: c }, { label: "No" }],
         },
         { sectionId: b, kind: "short", label: "Tax ID", required: true },
+        ...(alsoAsked
+          ? [{ sectionId: b, kind: "short" as const, label: alsoAsked }]
+          : []),
         { sectionId: c, kind: "short", label: "Signature", required: true },
       ],
     },
@@ -780,14 +785,14 @@ test("Confirm a form with sections brings everything typed back on the section t
   expect(asked, "the browser asked before leaving").toEqual([]);
 });
 
-test("Confirm What you typed leaves out a section the answers skipped, in the box and in what Copy copies", async ({
+test("Confirm What you typed keeps an answer typed in a section later skipped, and leaves out that section's unanswered question, in the box and in what Copy copies", async ({
   context,
   page,
 }, testInfo) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const a = await newAudience();
   const officer = await makeOfficer();
-  const task = await makeSectionedTask(officer, a.member, a.t);
+  const task = await makeSectionedTask(officer, a.member, a.t, [], "Employer");
   await signIn(context, a.member.email);
   await page.goto(`/tasks/${task.id}/answer`);
 
@@ -816,13 +821,18 @@ test("Confirm What you typed leaves out a section the answers skipped, in the bo
   ).toBeVisible();
   await expect(shown("A. Kim", true)).toBeVisible();
   await expect(shown("Alex Kim", true)).toBeVisible();
-  await expect(shown("Tax ID")).toHaveCount(0);
-  await expect(shown("123-45")).toHaveCount(0);
+  // Nothing they wrote is lost, though its section is skipped now.
+  await expect(shown("Tax ID", true)).toBeVisible();
+  await expect(shown("123-45", true)).toBeVisible();
+  await expect(shown("Employer")).toHaveCount(0);
+  await expect(shown("No answer")).toHaveCount(0);
   await shot(page, testInfo, "typed-without-skipped-section");
   await click(main.getByRole("button", { name: "Copy" }));
   await expect(page.getByText("Copied.")).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain("A. Kim");
-  expect(copied).not.toContain("Tax ID");
-  expect(copied).not.toContain("123-45");
+  expect(copied).toContain("Tax ID");
+  expect(copied).toContain("123-45");
+  expect(copied).not.toContain("Employer");
+  expect(copied).not.toContain("No answer");
 });
