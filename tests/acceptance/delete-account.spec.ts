@@ -276,7 +276,7 @@ test("Confirm a deleted account's profile is headed Former member with only the 
   await shot(page, testInfo, "deleted-profile");
 });
 
-test("Confirm a deleted account's name still shows on the credit it earned", async ({
+test("Confirm a deleted account's credit keeps the name and amount, without the note an officer wrote beside it", async ({
   context,
   page,
 }) => {
@@ -300,18 +300,30 @@ test("Confirm a deleted account's name still shows on the credit it earned", asy
     note: `Beach cleanup ${t}`,
   });
 
-  await signIn(context, officer.email);
-  await page.goto(profile(target.id));
-  await deleteAccountOf(page, `Pat Credited${t}`);
+  /** Opens the Credit tab and checks the member's row and its amount. */
+  const openCredit = async () => {
+    await page.goto(`/requirements/${req!.id}`);
+    await click(page.getByRole("tab", { name: "Credit" }));
+    const row = main(page)
+      .getByRole("row")
+      .filter({ hasText: `Pat Credited${t}` });
+    await expect(row).toBeVisible();
+    await expect(
+      row.getByRole("cell", { name: "2h", exact: true }),
+    ).toBeVisible();
+  };
 
-  await page.goto(`/requirements/${req!.id}`);
-  await click(page.getByRole("tab", { name: "Credit" }));
-  await expect(
-    page.getByText(`Pat Credited${t}`).filter({ visible: true }).first(),
-  ).toBeVisible();
+  await signIn(context, officer.email);
+  await openCredit();
   await expect(
     page.getByText(`Beach cleanup ${t}`).filter({ visible: true }).first(),
   ).toBeVisible();
+
+  await page.goto(profile(target.id));
+  await deleteAccountOf(page, `Pat Credited${t}`);
+
+  await openCredit();
+  await expect(page.locator("body")).not.toContainText(`Beach cleanup ${t}`);
 });
 
 test("Confirm a deleted account's name still shows on the sign-up list of an event that has ended", async ({
