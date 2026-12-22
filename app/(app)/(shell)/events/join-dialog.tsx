@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ export function JoinDialog({
 }) {
   const [askFirst, setAskFirst] = useState(false);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
   const submit = async () => {
     if (busy) return;
@@ -37,12 +39,19 @@ export function JoinDialog({
     if (result?.ok) {
       toast.success(`You're ${ordinal(result.data.place)} in line.`);
       onClose();
-    } else {
-      toast.error(
-        (result?.error === "invalid-input" && result.fieldErrors[""]?.[0]) ||
-          // Placeholder copy, not yet worded by the designer.
-          "Couldn't put you on the waiting list. Check your connection and try again.",
-      );
+      return;
+    }
+    const refused = result?.error === "invalid-input" ? result : null;
+    toast.error(
+      refused?.fieldErrors[""]?.[0] ??
+        // Placeholder copy, not yet worded by the designer.
+        "Couldn't put you on the waiting list. Check your connection and try again.",
+    );
+    if (refused) {
+      // Something changed since the page loaded, such as a spot opening: back
+      // to the event, showing what they can do now.
+      onClose();
+      router.refresh();
     }
   };
 
