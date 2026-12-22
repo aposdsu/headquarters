@@ -1310,3 +1310,187 @@ test("Confirm a phone's Settings list shows the line under each group's name in 
     await large.close();
   }
 });
+
+/**
+ * Scrolls to the very end of a form page and measures it against the bar of
+ * actions fixed over its foot: how far the page's last words or field reach
+ * under the bar, and how much taller the bar is than it is with one line.
+ */
+const atTheEnd = (submit: Locator) =>
+  submit.evaluate((button) => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const fixed = (from: Element | null) => {
+      for (let at = from; at; at = at.parentElement) {
+        if (getComputedStyle(at).position === "fixed") return at;
+      }
+      return null;
+    };
+    const bar = fixed(button)!;
+    let end = 0;
+    const add = (rect: DOMRect, from: Element) => {
+      if (fixed(from) || rect.width <= 1 || rect.height <= 1) return;
+      if (getComputedStyle(from).visibility === "hidden") return;
+      end = Math.max(end, rect.bottom);
+    };
+    const main = button.closest("main")!;
+    for (const field of main.querySelectorAll("input, textarea, select")) {
+      add(field.getBoundingClientRect(), field);
+    }
+    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const parent = node.parentElement!;
+      // Text for screen readers alone sits in a box a pixel wide.
+      if (!node.textContent!.trim() || parent.clientWidth === 1) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) add(rect, parent);
+    }
+    const box = bar.getBoundingClientRect();
+    return {
+      covered: Math.max(0, end - box.top),
+      taller: box.height - parseFloat(getComputedStyle(bar).minHeight),
+    };
+  });
+
+/** The room for a bar that wraps is made after the page loads, so it's waited for. */
+const expectEndClear = (submit: Locator, what: string) =>
+  expect
+    .configure({ soft: true })
+    .poll(async () => (await atTheEnd(submit)).covered, {
+      message: `${what}: pixels of the form's end under the bar`,
+    })
+    .toBeLessThanOrEqual(1);
+
+type BarForm = {
+  path: string;
+  submit: string;
+  /** A field near the end, to know the form is there. */
+  field: (page: Page) => Locator;
+  /** Sending it empty puts an error at the end of the form. */
+  errorAtEnd?: boolean;
+};
+
+const EMAIL_FORM: BarForm = {
+  path: "/settings/account/email",
+  submit: "Send link",
+  field: (page) => page.getByLabel("Password", { exact: true }),
+  errorAtEnd: true,
+};
+const NEW_EVENT: BarForm = {
+  path: "/events/new",
+  submit: "Create event",
+  field: (page) =>
+    page.getByRole("combobox", { name: "Reminder", exact: true }),
+};
+const NEW_REQUIREMENT: BarForm = {
+  path: "/requirements/new",
+  submit: "Create requirement",
+  field: (page) => page.getByRole("checkbox", { name: /Block credit added/ }),
+};
+// Someone who may only suggest events sends the same form with a longer label.
+const SUGGEST_EVENT: BarForm = {
+  ...NEW_EVENT,
+  submit: "Submit for approval",
+};
+
+test("Confirm a phone's forms can be scrolled until their last field and its error are above the bar of actions, at normal size and at 200% where the bar wraps", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(180_000);
+  const suggester = await makeMember({
+    lastName: `Suggester${tag()}`,
+    signIn: true,
+  });
+  await grantOnly(suggester.id, "suggest-events");
+
+  const check = async (on: Page, form: BarForm, size: string) => {
+    const what = `${size}, ${form.path}, "${form.submit}"`;
+    const submit = main(on).getByRole("button", {
+      name: form.submit,
+      exact: true,
+    });
+    await expect(form.field(on)).toBeVisible();
+    await expect(submit).toBeVisible();
+    await expectEndClear(submit, what);
+    const name = `bar-${size}-${form.submit.replaceAll(" ", "-")}`;
+    await shot(on, testInfo, name);
+    if (!form.errorAtEnd) return;
+    await click(submit);
+    await expect(form.field(on)).toHaveAttribute("aria-invalid", "true");
+    await expectEndClear(submit, `${what}, with its error`);
+    await shot(on, testInfo, `${name}-error`);
+  };
+
+  for (const [email, forms] of [
+    [SEEDED.exec, [EMAIL_FORM, NEW_EVENT, NEW_REQUIREMENT]],
+    [suggester.email, [SUGGEST_EVENT]],
+  ] as const) {
+    await context.clearCookies();
+    await signIn(context, email);
+    await page.setViewportSize(PHONE.viewport);
+    for (const form of forms) {
+      await page.goto(form.path);
+      await check(page, form, "normal");
+    }
+
+    const large = await largePhone(email);
+    try {
+      for (const form of forms) {
+        await large.page.goto(form.path);
+        await enlarge(large.page, "browser");
+        await check(large.page, form, "large");
+        if (form !== SUGGEST_EVENT) continue;
+        // Without a bar that wraps, the room a one-line bar needs would do.
+        const submit = main(large.page).getByRole("button", {
+          name: form.submit,
+          exact: true,
+        });
+        expect(
+          (await atTheEnd(submit)).taller,
+          "the bar is taller than with one line",
+        ).toBeGreaterThan(2);
+      }
+    } finally {
+      await large.close();
+    }
+  }
+});
+
+test("Confirm tapping the right-hand end of the word Push on a phone at 200% changes Push and leaves Email", async ({
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  const member = await makeNotified();
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await on.goto("/settings/notifications");
+    await enlarge(on, "browser");
+    const kind = BOTH_CHANNELS[0]!;
+    const push = choiceBox(on, kind, "Push");
+    const email = choiceBox(on, kind, "Email");
+    await expect(push).toBeChecked();
+    await expect(email).toBeChecked();
+    // In the middle of the screen, clear of the bars at its top and foot.
+    await push.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const box = await boxOf(push);
+    const word = (await channelWords(on, "Push")).find(
+      (w) => Math.abs(middle(w) - middle(box)) <= 8 && w.left >= box.right - 1,
+    );
+    expect(word, "the word Push beside its checkbox").toBeTruthy();
+    await shot(on, testInfo, "tap-the-end-of-push");
+
+    await on.touchscreen.tap(word!.right - 2, middle(word!));
+
+    await expect(on.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(push).not.toBeChecked();
+    await expect(email).toBeChecked();
+    await on.reload();
+    await expect(push).not.toBeChecked();
+    await expect(email).toBeChecked();
+  } finally {
+    await large.close();
+  }
+});
