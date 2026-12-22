@@ -28,6 +28,7 @@ import {
   seedStar,
   seedStarForEveryone,
   showView,
+  sortButton,
   starButton,
   starredBox,
   starredForEveryoneBy,
@@ -585,3 +586,43 @@ for (const view of ["list", "icons"] as const)
     ).toBeFocused();
     await expect.poll(() => ownStars(officer.id)).toEqual([]);
   });
+
+test("Confirm focus that has left a Starred box star for the Sort menu isn't pulled back to it when the list is next drawn again", async ({
+  context,
+  page,
+}) => {
+  // Sort is a menu only where the window is wider than a phone's.
+  test.skip(isPhone(page), "Phones have a Sort sheet");
+  const t = tag();
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  const file = await seedFile({ name: `Handbook ${t}`, addedBy: reader.id });
+  await seedStar(reader.id, { fileId: file.id });
+  await signIn(context, reader.email);
+  await page.goto("/files");
+  const star = starButton(boxEntry(starredBox(page), file.name), file.name);
+  await star.focus();
+  await expect(star).toBeFocused();
+
+  await click(sortButton(page));
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(sortButton(page)).toBeFocused();
+
+  // The page's right-hand margin, where there's nothing to focus.
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.click(width - 4, height / 2);
+  const onBody = () =>
+    page.evaluate(() => document.activeElement === document.body);
+  expect(await onBody(), "focus is on nothing").toBe(true);
+
+  // Turning a tablet, or narrowing the window, draws the list another way
+  // without focusing anything.
+  const table = page.getByRole("main").getByRole("table");
+  await page.setViewportSize({ width: 820, height });
+  await expect(table).toHaveCount(0);
+  expect(await onBody(), "after the list is drawn as rows").toBe(true);
+  await page.setViewportSize({ width, height });
+  await expect(table.first()).toBeVisible();
+  expect(await onBody(), "after it is a table again").toBe(true);
+});
