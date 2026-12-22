@@ -36,26 +36,30 @@ test("Confirm a menu item clicked while the calendar loads is where the member s
       page.getByRole("heading", { name: "Events", level: 1 }),
     ).toBeVisible();
 
+    // The loading list is marked, to tell when Events' content has taken its
+    // place.
+    const list = page.locator("main [aria-busy]").filter({ visible: true });
+    await expect(list.first()).toBeVisible();
+    await list.evaluateAll((found) =>
+      found.forEach((el) => el.setAttribute("data-held-list", "")),
+    );
+    const loading = page.locator("[data-held-list]");
+
     await clickMenu(page, "Announcements");
     await expect
       .poll(announcements.asked, { message: "Announcements is asked for" })
       .toBeGreaterThan(0);
-    // Found even behind a menu that's still closing.
-    const calendar = page.getByRole("region", {
-      name: "Calendar",
-      includeHidden: true,
-    });
     await expect(
-      calendar,
+      loading,
       "the calendar is still loading at the click",
-    ).toHaveCount(0);
+    ).not.toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe("/events");
 
     await views.release();
     await expect(
-      calendar,
-      "the calendar arrives before Announcements does",
-    ).toBeVisible();
+      loading,
+      "Events' content arrives before Announcements does",
+    ).toHaveCount(0);
     await twoFrames(page);
     announcements.release();
 
