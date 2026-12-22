@@ -31,7 +31,7 @@ beforeEach(async () => {
   t = await createTestDb();
   pinClock(new Date("2027-02-10T20:00:00Z"));
   await t.db.insert(featureSwitches).values(
-    ["events", "month-calendar"].map((name) => ({
+    ["events", "month-calendar", "waiting-list"].map((name) => ({
       name,
       state: "everyone" as const,
     })),
@@ -138,5 +138,8 @@ it("doesn't offer anyone else a spot that's held for someone", async () => {
     from: new Date("2027-02-01T08:00:00Z"),
     to: new Date("2027-03-01T08:00:00Z"),
   });
-  expect(view.entries).toMatchObject([{ title: "Trivia night", action: null }]);
+  // The one spot is spoken for, so there's only the line behind it.
+  expect(view.entries).toMatchObject([
+    { title: "Trivia night", action: "join" },
+  ]);
 });
