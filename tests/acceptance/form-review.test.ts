@@ -677,7 +677,7 @@ describe("What is kept of a decision", () => {
 // ---- changing how a task is done ----------------------------------------------
 
 describe("Changing how a task is done", () => {
-  it("Confirm a ticked task changed to a form task has nobody done until approved, and saving a form task again keeps who was approved", async () => {
+  it("Confirm a ticked task changed to a form task has nobody done until approved, and keeps who was approved through later saves, even a change to a tick task and back", async () => {
     const w = await world();
     const fields = {
       title: "Risk waiver",
@@ -732,6 +732,21 @@ describe("Changing how a task is done", () => {
     expect((await w.approve(task, w.ana)).ok).toBe(true);
     await save({ title: "Risk waiver, new title" });
     expect(await w.completions(task)).toEqual([w.ana.id]);
+
+    // Ticked off by hand while it's a tick task, then a form again: only the
+    // approval counts.
+    await save({ how: "tick", approverMemberId: null });
+    const ticked = await w.actions.markTaskDone(w.db, w.who(w.ben), {
+      id: task.taskId,
+    });
+    expect(ticked.ok, messages(ticked)).toBe(true);
+    expect(await w.completions(task)).toContain(w.ben.id);
+    await save();
+    expect(await w.completions(task)).toEqual([w.ana.id]);
+    expect(await w.states(task)).toEqual([
+      ["Ana Adams", "done"],
+      ["Ben Brown", "not-yet-due"],
+    ]);
   });
 });
 
