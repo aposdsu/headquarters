@@ -118,6 +118,8 @@ export function CalendarForm({
   const [change, setChange] = useState<Change | null>(null);
   const [allLosing, setAllLosing] = useState(false);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
+  /** The delete dialog's details are loading. */
+  const [asking, setAsking] = useState(false);
   const [moveTo, setMoveTo] = useState("");
   const [removing, setRemoving] = useState(false);
 
@@ -251,6 +253,9 @@ export function CalendarForm({
   }
 
   async function openDelete() {
+    // A second answer would open the dialog again after it was closed.
+    if (asking) return;
+    setAsking(true);
     try {
       const said = await within15s(askDelete({ id }), { read: true });
       if (!said.ok) throw new Error(said.error);
@@ -261,6 +266,7 @@ export function CalendarForm({
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't open that. Try again.");
     }
+    setAsking(false);
   }
 
   async function remove() {
@@ -461,7 +467,11 @@ export function CalendarForm({
 
       {!create && !subscribed && (
         <div className="mt-8">
-          <Button variant="danger-outline" onClick={() => void openDelete()}>
+          <Button
+            variant="danger-outline"
+            busy={asking}
+            onClick={() => void openDelete()}
+          >
             Delete calendar…
           </Button>
         </div>
