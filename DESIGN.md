@@ -4591,7 +4591,6 @@ Five kinds (the fourth, a suggested event, and the fifth, an event from a subscr
 | danger | `#FF818266` | `#F8514966` | circle-alert | Errors and failures |
 | success | `#4AC26B66` | `#2EA04366` | check | Rare. Prefer a toast |
 
-- **A flash with a button** (2026-12-22): the button sits right of the text, centred on it, 8px away, while the text keeps at least 160px. When it can't, the button drops under the text, 8px below it and level with the text's left edge, and the text takes the full width. So on a 390px phone "Try again" stays beside a message, and "Back to Error check" goes under it. The icon is always level with the first line.
 - **A flash that can be dismissed** has an x icon button on the right.
 - **Admin-wide warnings** (Google disconnected, empty positions) are banners now (see Banner), under the page header, until fixed.
 
