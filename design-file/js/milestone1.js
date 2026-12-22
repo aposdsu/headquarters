@@ -181,6 +181,21 @@
     return U.box({ title: 'Set up APO HQ', aside: done + ' of ' + req.length + ' done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:' + Math.round(done / req.length * 100) + '%"></i></div></div>' +
       U.fact('circle', '<span class="row-title">Next: ' + esc(next[0]) + '</span>', esc(next[1]), { link: true, act: 'go:' + go }) + '<a class="row row-link" href="#" style="color:var(--link)" data-go="setup">See all steps</a>' });
   };
+  // Getting a term ready (DESIGN.md › Setup checklist › Getting a term ready): the same place, once setup is finished.
+  // st.ready: officers | review | next | now
+  S.readyHome = function (ctx, st) {
+    var k = (st && st.ready) || 'officers', assign = 'rsm:groups-assign:term=' + (k === 'now' ? '' : 'next');
+    var rows = { officers: [['Nobody is on the executive board yet', 'Name someone in Assign positions', assign], ['The Treasurer can’t manage dues and fees, manage the ledger or manage the store', 'Give them roles in Permissions, under Grants', 'go:permissions']],
+      review: [['Nobody has reviewed what carries over', 'It starts by itself, with last term’s officers', 'go:ch-start']],
+      next: [['There’s no term after Spring 2027', 'Only admins have their permissions until the next one starts', 'rs:ch-term:mode:new']],
+      now: [['Nobody on the executive board can post announcements', 'Give them roles in Permissions, under Grants', 'go:permissions'], ['3 positions have nobody', 'Mentorship Lead, Sponsorship Lead and Publicity', assign]] }[k];
+    var box = U.box({ title: k === 'next' ? 'Add the next term' : k === 'now' ? 'Get Spring 2027 ready' : 'Get Fall 2027 ready', aside: k === 'next' ? 'Spring 2027 ends May 14' : k === 'now' ? 'Started Jan 26' : 'Starts Aug 24',
+      body: rows.map(function (r) { return U.row({ lead: '<span class="su-need">' + I('circle-alert', 16) + '</span>', title: esc(r[0]), meta: esc(r[1]), link: true, act: r[2] }); }).join('') });
+    var r = S.home(ctx, {});
+    r.body = r.body.replace(/(<div class="home-term">[\s\S]*?<\/div>)/, '$1<div class="su-home">' + box + '</div>');
+    return r;
+  };
+  S['ready-home'] = S.readyHome;
   S.setupHome = function (ctx) {
     if (D.inSetup) return S.home(ctx, {}); // home already shows the box while setup isn't finished (test data: New chapter)
     var box = S.setupBox(ctx);

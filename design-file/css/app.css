@@ -1362,6 +1362,7 @@
 .app-ui .ad-pop { position: absolute; z-index: 41; max-width: 280px; padding: 12px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-default); }
 .app-ui .ad-dlgform .field + .field { margin-top: 16px; }
 .app-ui .ad-del { margin-top: 32px; }
+.app-ui .su-need { flex: none; color: var(--attention-fg); display: inline-flex; margin-top: calc((var(--lh-body) - 16px) / 2); }
 /* Start a new term: a checkbox (or its icon) and two lines a row, notes above and below the rows */
 .app-ui .ts-row { align-items: flex-start; gap: 8px; }
 .app-ui label.ts-row { cursor: pointer; }
