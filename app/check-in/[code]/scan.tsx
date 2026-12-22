@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
+import { isSignedOut } from "@/lib/signed-out";
 import { within15s } from "@/lib/utils";
 import { checkInHere } from "./actions";
 import { ScanResult, type Result } from "./results";
@@ -62,6 +63,7 @@ export function ScanForm({
       answer = null;
     }
     setBusy(false);
+    if (isSignedOut(answer)) return;
     if (!answer?.ok) {
       // Placeholder copy, not yet worded by the designer: a failed
       // request reads as an old code, since scanning again fixes both.

@@ -4,12 +4,12 @@ import type { ReactNode } from "react";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
+import { dueLabel } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import {
   chargeKey,
-  dueLabel,
   unpaid,
   type Account,
   type Charge,

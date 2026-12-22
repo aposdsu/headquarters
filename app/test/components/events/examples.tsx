@@ -6,6 +6,7 @@ import {
   PickerBox,
   type PickerData,
 } from "@/components/heat-map-picker";
+import { EmailAddressesField } from "@/components/email-addresses-field";
 import { LocationField, type LocationValue } from "@/components/location-field";
 import { CheckInFields } from "@/app/(app)/(shell)/events/check-in-fields";
 import { RichTextEditor } from "@/components/rich-text-editor";
@@ -49,6 +50,8 @@ const WEEK: PickerData = {
 export function EventsExamples() {
   const [start, setStart] = useState<number | null>(14 * 60);
   const [locations, setLocations] = useState(LOCATIONS);
+  const [email, setEmail] = useState("");
+  const [emails, setEmails] = useState(["sam@example.com", "jordan@example"]);
   const [when, setWhen] = useState({
     start: { date: "2027-03-09", time: (19 * 60) as number | null },
     end: { date: "2027-03-09", time: (21 * 60) as number | null },
@@ -160,6 +163,20 @@ export function EventsExamples() {
           id="location"
           value={locations}
           onChange={setLocations}
+        />
+      </section>
+      <section
+        data-testid="email-addresses"
+        aria-label="Several email addresses"
+        className="max-w-[640px] p-4"
+      >
+        <EmailAddressesField
+          label="Email addresses"
+          hint="They can see all event details. Google emails them a link."
+          text={email}
+          onText={setEmail}
+          addresses={emails}
+          onAddresses={setEmails}
         />
       </section>
       <section

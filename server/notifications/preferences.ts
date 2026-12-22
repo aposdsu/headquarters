@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { eventChairs, events, notificationChoices } from "../db/schema.ts";
@@ -94,15 +94,17 @@ export async function shownKinds(
   db: Database,
   access: Access,
 ): Promise<SettingKind[]> {
-  const [eventsOn, requirementsOn, subscribedOn] = await Promise.all([
+  const [eventsOn, requirementsOn, subscribedOn, duesOn] = await Promise.all([
     isOn(db, "events", access),
     isOn(db, "requirements", access),
     isOn(db, "subscribed-calendars", access),
+    isOn(db, "dues", access),
   ]);
   const featureOn = {
     events: eventsOn,
     requirements: requirementsOn,
     "subscribed-calendars": subscribedOn,
+    dues: duesOn,
   };
   const runs = eventsOn ? await organisesOrChairs(db, access) : null;
   // Closes wait for approval only while the chapter asks for a second one.
@@ -117,6 +119,8 @@ export async function shownKinds(
     if (k.id === "event-to-close") {
       return runs !== null || editsACalendar(access);
     }
+    // Every editor of a calendar approves what's suggested for it.
+    if (k.id === "event-suggested") return editsACalendar(access);
     return k.id === "event-to-approve" && runs === "organiser";
   }).map((k) => k.id);
 }
@@ -129,7 +133,12 @@ async function organisesOrChairs(
   const [organised] = await db
     .select({ id: events.id })
     .from(events)
-    .where(eq(events.organiserMemberId, memberId))
+    .where(
+      and(
+        eq(events.organiserMemberId, memberId),
+        isNull(events.suggestionState),
+      ),
+    )
     .limit(1);
   if (organised) return "organiser";
   const [chaired] = await db

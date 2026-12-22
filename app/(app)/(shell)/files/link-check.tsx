@@ -81,6 +81,7 @@ export function useLinkCheck<R extends { status: string }>({
     try {
       const result = await within15s(
         check({ url: value, accessToken: accessToken ?? undefined }),
+        { read: true },
       );
       if (mine !== latest.current) return;
       if (result.ok) {
@@ -129,7 +130,10 @@ export function useLinkCheck<R extends { status: string }>({
     if (!token) return;
     setTurningOn(true);
     try {
-      const result = await within15s(share({ url: link, accessToken: token }));
+      const result = await within15s(
+        share({ url: link, accessToken: token }),
+        { read: true },
+      );
       if (result.ok) {
         onFound?.(result.data);
         setShown({ state: "done", result: result.data });

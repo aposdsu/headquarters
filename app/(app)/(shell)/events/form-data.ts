@@ -29,7 +29,8 @@ import { getLinkedSet, linkChoices } from "@/server/linked-events";
 import { loadMemberNames } from "@/server/members/name";
 import { weekRange } from "@/server/free-time";
 import { calendarsToEdit, listCalendars } from "@/server/calendars";
-import { editsACalendar, type Access } from "@/server/permissions/check";
+import { can, editsACalendar, type Access } from "@/server/permissions/check";
+import { canSeeCalendar } from "@/server/audience";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
@@ -188,8 +189,9 @@ export async function loadFormData(
   );
   const kinds = new Map(requirements.map((r) => [r.id, r.kind]));
 
-  // The calendars it can go on: the ones the member can edit, and, when
-  // editing, the one it's on.
+  // The calendars it can go on: the ones the member can edit, when editing
+  // the one it's on, and, for someone who may suggest events, the others they
+  // can see, whose editors approve it.
   const summaries = await listCalendars(db);
   const seenBy = await audienceWords(
     db,
@@ -198,10 +200,15 @@ export async function loadFormData(
   const editable = new Set(
     (await calendarsToEdit(db, access)).map((c) => c.id),
   );
+  const suggests =
+    can(access, "suggest-events") && (!event || event.suggestion !== null);
   const calendars: CalendarChoice[] = summaries
     .filter(
       (c) =>
-        !c.subscribed && (editable.has(c.id) || c.id === event?.calendarId),
+        !c.subscribed &&
+        (editable.has(c.id) ||
+          c.id === event?.calendarId ||
+          (suggests && canSeeCalendar(access, c))),
     )
     .map((c) => {
       const who = c.audience === "everyone" ? null : seenBy(c);
@@ -211,6 +218,7 @@ export async function loadFormData(
         color: c.color,
         requirementId: c.requirementId,
         seenBy: who === "Executive board" ? "the executive board" : who,
+        approved: !editable.has(c.id),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -341,9 +349,13 @@ export async function loadFormData(
     reading && editsACalendar(access) ? { firstWeek, lastWeek } : null;
 
   // Linking needs the event saved first, so only the edit form has it; a
-  // cancelled event is no longer a part of anything.
+  // cancelled event is no longer a part of anything, and a suggested one isn't
+  // yet.
   const linked =
-    event && !event.cancelled && (await isOn(db, "linked-events", access))
+    event &&
+    !event.cancelled &&
+    !event.suggestion &&
+    (await isOn(db, "linked-events", access))
       ? {
           here: {
             id: event.id,

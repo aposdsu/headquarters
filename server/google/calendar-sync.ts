@@ -321,9 +321,9 @@ const Answers = z.object({
 });
 
 /** What each guest has answered in Google's copy of the event, by email. */
-async function answersOnGoogle(
+export async function answersOnGoogle(
   db: Database,
-  deps: Deps,
+  deps: GoogleDeps,
   googleCalendarId: string,
   googleId: string,
 ) {

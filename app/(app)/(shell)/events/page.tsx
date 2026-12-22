@@ -49,7 +49,7 @@ export default async function EventsPage({ searchParams }: Props) {
   const [access, jar] = await Promise.all([getRequestAccess(), cookies()]);
   const canCreate =
     !!access &&
-    editsACalendar(access) &&
+    (editsACalendar(access) || can(access, "suggest-events")) &&
     (await isOn(getDb(), "events", access));
   // Desktop's column of sign-ups and free time comes with the calendar views;
   // its Hide button is one of the page header's buttons.
@@ -165,6 +165,8 @@ async function EventsBody({ searchParams }: Props) {
     });
   }
 
+  const sharingOn = await isOn(db, "calendar-sharing", access);
+  const canShare = can(access, "share-calendars");
   const colorable = (requirementId: boolean) =>
     months &&
     can(access, requirementId ? "set-requirements" : "manage-calendars");
@@ -201,6 +203,12 @@ async function EventsBody({ searchParams }: Props) {
         color: c.color,
         hidden: c.hidden,
         canColor: colorable(requirementCalendars.has(c.id)),
+        // One for some people has no public address, so its share screen has
+        // something only for people who can share it.
+        sharing:
+          sharingOn && !c.subscribed && (c.forEveryone || canShare)
+            ? { canShare }
+            : null,
         subscribed: c.subscribed,
       }))}
       google={data.google}
