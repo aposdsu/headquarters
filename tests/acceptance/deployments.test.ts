@@ -56,6 +56,12 @@ describe("Production start-up check", () => {
     ).rejects.toThrow(/APP_SWITCHES/);
   });
 
+  it("Confirm HQ refuses to start in production with APP_TEST_PAGES set, and names it", async () => {
+    await expect(
+      check({ VERCEL_ENV: "production", ...complete, APP_TEST_PAGES: "1" }),
+    ).rejects.toThrow(/APP_TEST_PAGES/);
+  });
+
   it("Confirm previews and local runs don't need the production variables", async () => {
     await expect(check({ VERCEL_ENV: "preview" })).resolves.toBeUndefined();
     await expect(check({ VERCEL_ENV: "development" })).resolves.toBeUndefined();
