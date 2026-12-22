@@ -23,6 +23,17 @@ describe("a save's answer", () => {
     expect(signedOut).toHaveBeenCalledOnce();
   });
 
+  it("says when what was refused is a file to download, which isn't a save", async () => {
+    await within15s(Promise.resolve(signedOutAnswer), { download: true });
+    expect(signedOut).toHaveBeenLastCalledWith("download");
+    await within15s(Promise.resolve(signedOutAnswer), { read: true });
+    expect(signedOut).toHaveBeenLastCalledWith("save");
+    await within15s(Promise.resolve(signedOutAnswer));
+    expect(signedOut).toHaveBeenLastCalledWith("save");
+    await within15s(Promise.resolve({ ok: true }), { download: true });
+    expect(heardSaved).not.toHaveBeenCalled();
+  });
+
   it("tells the page when nobody is signed in, and still reaches the form", async () => {
     expect(await within15s(Promise.resolve(signedOutAnswer))).toBe(
       signedOutAnswer,
