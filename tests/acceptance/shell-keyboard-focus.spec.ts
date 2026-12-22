@@ -207,8 +207,13 @@ const scrolls = (page: Page) =>
 async function longList(page: Page, mark: string) {
   await page.goto("/files/manage");
   await searchBox(page).fill(mark);
+  // The unsearched list can hold forty files too. The address changes when the
+  // searched one is on screen, which is also when the page scrolls to the top.
+  await expect(page).toHaveURL(new RegExp(`[?&]q=${mark}`));
   await expect(
-    page.getByRole("main").getByRole("button", { name: /^More for / }),
+    page
+      .getByRole("main")
+      .getByRole("button", { name: new RegExp(`^More for .* ${mark}$`) }),
   ).toHaveCount(40);
 }
 
@@ -354,6 +359,8 @@ test("Confirm tabbing through a long report on a phone never leaves the focused 
 
 /** Tabs out of a field whose list is open and long enough to scroll. */
 async function tabOutOfList(page: Page, field: Locator, next: Locator) {
+  // Until the page's script runs, a field can be a plain one with no list.
+  await expect(field).toHaveAttribute("aria-expanded", "false");
   await field.focus();
   await expect(field).toHaveAttribute("aria-expanded", "true");
   const list = page.locator(
