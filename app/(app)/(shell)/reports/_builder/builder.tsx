@@ -516,7 +516,9 @@ export function Builder({
         <section
           aria-labelledby="report-box"
           aria-busy={loading}
-          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24"
+          // On phones a control reached from below stops clear of the two rows
+          // that stick under the app bar.
+          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24 max-md:[&_:is(a,button)]:scroll-mt-24"
         >
           <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[102px] max-md:z-10">
             <h2
