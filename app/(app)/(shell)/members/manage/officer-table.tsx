@@ -703,8 +703,6 @@ export function OfficerTableView({
             )}
           </div>
         ) : (
-          // Positioned, so the hidden "Actions" heading scrolls with the table
-          // instead of widening the page.
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead className="bg-canvas-subtle">
