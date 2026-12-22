@@ -585,7 +585,7 @@ window.SCR = (function () {
     var menu = st.pmenu ? '<div class="popover menu open-in pg-sort-menu" role="menu" aria-label="Sort requirements"><div class="menu-h">Sort</div>' + PSORTS.map(function (s) {
       return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + (s[0] === cur) + '" data-act="rsm:' + route + ':psort=' + s[0] + '|pmenu=false"><span class="sel-ck">' + (s[0] === cur ? I('check', 16) : '') + '</span><span>' + s[1] + '</span></a>';
     }).join('') + '</div>' : '';
-    return '<span>' + pace + ' on pace · <span class="danger-text strong">' + behind + ' behind</span></span>' +
+    return '<span>' + [pace ? pace + ' on pace' : '', behind ? '<span class="danger-text strong">' + behind + ' behind</span>' : ''].filter(Boolean).join(' · ') + '</span>' +
       '<span class="menu-anchor pg-sort">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for My progress', size: 'sm', act: 'rs:' + route + ':pmenu:' + !st.pmenu }) + menu + '</span>';
   }
   // The home blocks in their starting order, with the icon each shows in Customize home.
