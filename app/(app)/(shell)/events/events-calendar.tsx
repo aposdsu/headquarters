@@ -37,12 +37,14 @@ import { ordinal } from "@/lib/leaderboard";
 import { mayCorrectAddress, onRestored } from "@/lib/navigation";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { useReturnFocus } from "@/components/ui/return-focus";
-import { cn, saved } from "@/lib/utils";
+import { cn, saved, within15s } from "@/lib/utils";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
 import type { GoogleCalendar } from "@/server/google/member-calendar";
 import {
+  acceptHeldSpot,
   cancelSignUp,
+  leaveWaitingList,
   saveView,
   setColor,
   setHidden,
@@ -2372,6 +2374,34 @@ function SubscribedPopover({
   );
 }
 
+/** The popover's button for each thing the member can do, as on the event page. */
+const ACTIONS = {
+  "sign-up": {
+    words: "Sign up",
+    run: (id: string) => signUp({ id }),
+    failed: "Couldn't save. Try again.",
+  },
+  cancel: {
+    words: "Cancel sign-up",
+    run: (id: string) => cancelSignUp({ id }),
+    failed: "Couldn't save. Try again.",
+  },
+  accept: {
+    words: "Accept spot",
+    run: (id: string) => acceptHeldSpot({ eventId: id }),
+    done: "You're signed up.",
+    // Placeholder copy, not yet worded by the designer.
+    failed: "Couldn't accept the spot. Check your connection and try again.",
+  },
+  leave: {
+    words: "Leave waiting list",
+    run: (id: string) => leaveWaitingList({ eventId: id }),
+    // Placeholder copy, not yet worded by the designer.
+    failed:
+      "Couldn't take you off the waiting list. Check your connection and try again.",
+  },
+} as const;
+
 function EventPopover({
   entry,
   anchor,
@@ -2382,12 +2412,21 @@ function EventPopover({
   onClose: () => void;
 }) {
   const [busy, start] = useTransition();
+  const action = entry.action && ACTIONS[entry.action];
   const act = () =>
+    action &&
     start(async () => {
-      const result = await (entry.action === "cancel" ? cancelSignUp : signUp)({
-        id: entry.eventId,
-      });
-      if (!result.ok) toast.error("Couldn't save. Try again.");
+      let result: Awaited<ReturnType<typeof action.run>> | null = null;
+      try {
+        result = await within15s(action.run(entry.eventId!));
+      } catch {
+        // A dropped or slow request: trying again is safe.
+      }
+      if (!result?.ok) {
+        const refusal =
+          result && "fieldErrors" in result && result.fieldErrors?.[""]?.[0];
+        toast.error(refusal || action.failed);
+      } else if ("done" in action) toast.success(action.done);
     });
   const status = entry.suggestion
     ? entry.suggestion === "waiting"
@@ -2460,9 +2499,9 @@ function EventPopover({
             >
               Open event
             </Link>
-            {entry.action && (
+            {action && (
               <Button busy={busy} onClick={act}>
-                {entry.action === "cancel" ? "Cancel sign-up" : "Sign up"}
+                {action.words}
               </Button>
             )}
           </div>

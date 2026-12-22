@@ -86,7 +86,7 @@ export type ChapterEntry = {
   spotsTaken: number;
   attendanceLimit: number | null;
   /** What the member can do from the popover, as on the event page. */
-  action: "sign-up" | "cancel" | null;
+  action: "sign-up" | "cancel" | "accept" | "leave" | null;
   window: "open" | "not-open" | "locked";
 };
 
@@ -762,12 +762,15 @@ export async function loadCalendarView(
       calendarName: e.calendarName,
       spotsTaken: e.spotsTaken,
       attendanceLimit: e.attendanceLimit,
-      action:
-        e.cancelledAt || e.suggestionState || window !== "open"
+      action: waiting
+        ? waiting.kind === "held"
+          ? "accept"
+          : "leave"
+        : e.cancelledAt || e.suggestionState || window !== "open"
           ? null
           : signedUp
             ? "cancel"
-            : !waiting && !isFull(e) && mayJoinEvent(access, audienceOf(e))
+            : !isFull(e) && mayJoinEvent(access, audienceOf(e))
               ? "sign-up"
               : null,
       window,
