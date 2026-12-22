@@ -40,8 +40,10 @@
 //                       this one included, in the terms' order, of the members
 //                       who had the type then) }
 //
-// "This term" for a member count and for the delete check: a term whose dates
-// include today in the chapter's time zone, or the term marked current.
+// "This term" for a member count: the term whose dates include today in the
+// chapter's time zone, or between terms the term marked current. The delete
+// check refuses a type members have this term, and also one they have in the
+// term marked current, which it then names.
 //
 // Manual checks left out (not automatable here):
 //   - The "See them on the roster" link in the delete refusal dialog (the roster
@@ -805,9 +807,9 @@ describe("Deleting account types", () => {
     });
   });
 
-  it("Confirm 'this term' is any term whose dates include today, or the term marked current, whichever it is", async () => {
-    // Today is 2027-02-10. A term of its own that includes today but isn't
-    // current, and a current term that doesn't include today: each counts.
+  it("Confirm 'this term' is the term today is in, whichever is marked current, and a type members have in the marked term is still refused, naming it", async () => {
+    // Today is 2027-02-10. A term that includes today but isn't current, and
+    // a current term that doesn't include today: only the first is counted.
     const w = await world();
     const sql = (text: string, values: unknown[] = []) =>
       w.client.query(text, values);
@@ -842,7 +844,7 @@ describe("Deleting account types", () => {
       id: b.id,
     });
     expect(second.fieldErrors?.id).toEqual([
-      "1 member has it this term. Give them another account type first.",
+      "1 member has it in Fall 2026. Give them another account type first.",
     ]);
     expect(
       (await w.actions.deleteAccountType(w.db, w.actor, { id: c.id })).ok,
@@ -850,7 +852,7 @@ describe("Deleting account types", () => {
     const counts = Object.fromEntries(
       (await w.list()).map((t) => [t.name, t.memberCount]),
     );
-    expect(counts).toEqual({ "Includes today": 1, "Marked current": 1 });
+    expect(counts).toEqual({ "Includes today": 1, "Marked current": 0 });
   });
 
   it("Confirm 'today' is the day in the chapter's time zone: a term that ended yesterday in Los Angeles still counts late that evening", async () => {
