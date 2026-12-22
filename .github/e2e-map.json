@@ -88,6 +88,7 @@
     "remove-members",
     "roster",
     "sign-in-email-change",
+    "signed-out-forms",
     "toast-position"
   ],
   "app/(app)/(shell)/members/family-tree": ["family-tree"],
@@ -131,7 +132,6 @@
     "permission-sources",
     "profile-fields",
     "profile-photo",
-    "signed-out-forms",
     "toast-errors"
   ],
   "app/(app)/(shell)/reports": [
@@ -170,6 +170,7 @@
     "notifications-settings",
     "posthog",
     "profile-fields",
+    "push-notifications",
     "system-settings",
     "terms"
   ],
@@ -298,6 +299,6 @@
     "uploads",
     "waits-for-switch"
   ],
-  "app/two-step": ["two-step-sign-in"],
+  "app/two-step": ["sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"]
 }
