@@ -489,8 +489,6 @@ export const removeMember = defineAction({
   run: async ({ tx, actor, input }) => {
     // Nobody removes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
-    // Waits for anyone else removing them, so what's read next is what they left.
-    await leaveUpcomingEvents(tx, input.memberId);
     const [member] = await tx
       .select({
         ...memberNameColumns,
@@ -500,10 +498,10 @@ export const removeMember = defineAction({
       .from(members)
       .where(eq(members.id, input.memberId));
     if (!member) throw new NotFound("That member");
-    // Already removed (a second tab, or another officer a moment ago): who
-    // removed them stays as it was.
+    // Already removed (a second tab, say): nothing changes.
     if (member.removedAt)
       return { id: member.id, name: memberName(member), changed: false };
+    await leaveUpcomingEvents(tx, member.id);
     await removeFromChapter(tx, member, actor.memberId);
     return { id: member.id, name: memberName(member), changed: true };
   },
