@@ -131,8 +131,10 @@ export function FileQuestion({
       if (!prepared.ok) return fail(prepared.reason);
       const { blob, type } = prepared;
       patch({ total: blob.size, contentType: type });
+      // The form isn't saved by an upload, only by sending it.
       const link = await within15s(
         startUpload({ taskId, contentType: type, size: blob.size }),
+        { read: true },
       );
       if (link.ok) fileId = link.data.fileId;
       if (!live()) return discard(fileId);
@@ -152,7 +154,9 @@ export function FileQuestion({
         },
       );
       if (!live()) return;
-      const done = put && (await within15s(finishUpload(link.data.fileId)));
+      const done =
+        put &&
+        (await within15s(finishUpload(link.data.fileId), { read: true }));
       if (!live()) return;
       if (!done || !done.ok) {
         discard(fileId);
