@@ -4,6 +4,7 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import { eventChairs, events } from "../db/schema.ts";
+import { countsTowardProgress } from "../events.ts";
 import { isOn } from "../features/check.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 import { deliverSoon, queuedWorkIn } from "../jobs/outbox.ts";
@@ -43,7 +44,7 @@ export function createCloseReminderTask(): DailyTask {
       .where(
         and(
           isNull(events.closedAt),
-          isNull(events.cancelledAt),
+          countsTowardProgress,
           lt(events.endsAt, now()),
           gt(events.endsAt, oldest),
         ),

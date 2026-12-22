@@ -33,7 +33,12 @@ import {
 } from "../../lib/repeat.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
 import { scheduleAttendanceNotices } from "../attendance-notices.ts";
-import { eventsWithCalendar, queueEventSync } from "../calendars.ts";
+import {
+  eventsWithCalendar,
+  loadCalendarAudiences,
+  queueEventSync,
+  whoCanSeeCalendar,
+} from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { recomputeLinkedCredit } from "../closing.ts";
@@ -62,7 +67,7 @@ import {
   type EventAudience,
 } from "../db/schema.ts";
 import { audienceKeys, outsideWhoCanSee } from "../../lib/audience.ts";
-import { loadReach } from "../audience.ts";
+import { canSeeCalendar, loadReach } from "../audience.ts";
 import {
   EVENT_CANCELLED_KIND,
   eventCancelledKey,
@@ -75,7 +80,11 @@ import {
   getEvent,
   hasRoomToVolunteer,
   isFull,
+  NOT_ON_CALENDAR,
+  notSuggested,
   signUpWindow,
+  suggestionColumns,
+  suggestionOf,
   type CreditKind,
   type EventDetail,
 } from "../events.ts";
@@ -89,8 +98,14 @@ import {
 } from "../notifications/event-changed.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { canEditCalendar, loadAccess } from "../permissions/check.ts";
+import {
+  can,
+  canEditCalendar,
+  loadAccess,
+  type Access,
+} from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
+import { tellEditors } from "../suggestions.ts";
 import { termForToday, termOnDay } from "../terms.ts";
 import { fillSpot, leaveForSignUpList } from "../waitlist.ts";
 import {
@@ -102,6 +117,7 @@ import {
   type Actor,
 } from "./define.ts";
 import { withCheckedLinks } from "./event-files.ts";
+import { lockSeries, withCalendars } from "./event-suggestions.ts";
 import { takeOffSignUpList } from "./waitlist.ts";
 
 // The waiting list and changing the sign-up list have their own file; they
@@ -114,6 +130,8 @@ export {
   leaveWaitlist,
   removeFromEventList,
 } from "./waitlist.ts";
+
+export { approveSuggestion, declineSuggestion } from "./event-suggestions.ts";
 
 // Creating and changing events. Times come in as wall-clock times in the
 // chapter's time zone ("2027-03-02T14:00"); credit as typed in the form
@@ -691,6 +709,20 @@ async function pickedCalendar(
     : calendar.id;
 }
 
+/** Refuses someone who may not suggest events for this calendar: they need the permission, and to see it. */
+async function requireSuggesting(
+  tx: Database,
+  access: Access,
+  calendarId: string | null,
+) {
+  if (!can(access, "suggest-events") || !calendarId) throw new Forbidden();
+  const audience = whoCanSeeCalendar(
+    await loadCalendarAudiences(tx),
+    calendarId,
+  );
+  if (!canSeeCalendar(access, { audience })) throw new Forbidden();
+}
+
 export const createEvent = withCheckedLinks(
   defineAction({
     name: "events.create",
@@ -716,16 +748,24 @@ export const createEvent = withCheckedLinks(
       const goesOn =
         input.calendarId ??
         (await requirementCalendarId(tx, input.attendCredit[0]?.requirementId));
-      if (!canEditCalendar(await loadAccess(tx, actor.memberId), goesOn)) {
-        throw new Forbidden();
-      }
+      const access = await loadAccess(tx, actor.memberId);
+      // Without edit access, someone who may suggest events saves one that
+      // waits for the calendar's editors.
+      const suggesting = !canEditCalendar(access, goesOn);
+      if (suggesting) await requireSuggesting(tx, access, goesOn);
       const id = input.id ?? randomUUID();
       const [existing] = await tx
         .select({ id: events.id })
         .from(events)
         .where(eq(events.id, id));
       if (existing)
-        return { id, title: input.title, created: false, events: 0 };
+        return {
+          id,
+          title: input.title,
+          created: false,
+          events: 0,
+          suggested: suggesting,
+        };
       const organiserId = input.organiserId ?? actor.memberId;
       const { timeZone } = await getChapterSettings(tx);
       const parts = await prepareParts(tx, input, organiserId);
@@ -766,6 +806,10 @@ export const createEvent = withCheckedLinks(
           calendarId,
           createdByMemberId: actor.memberId,
           seriesId,
+          ...(suggesting && {
+            suggestionState: "waiting",
+            suggestedByMemberId: actor.memberId,
+          }),
         };
       });
       const chairCredits = await checkChairCredits(
@@ -779,18 +823,29 @@ export const createEvent = withCheckedLinks(
       await writeCredits(tx, ids, parts.credits, ALL_KINDS);
       if (parts.chairIds.length) await writeChairs(tx, ids, parts.chairIds);
       if (chairCredits?.length) await writeChairCredits(tx, ids, chairCredits);
-      for (const eventId of ids) await queueEventSync(tx, eventId);
-      await timeEventReminders(tx, ids);
-      await timeGuestAnswerReads(tx, ids);
-      await scheduleAttendanceNotices(tx, ids);
+      if (suggesting) {
+        await tellEditors(tx, rows[0]!, goesOn, actor.memberId);
+      } else {
+        for (const eventId of ids) await queueEventSync(tx, eventId);
+        await timeEventReminders(tx, ids);
+        await timeGuestAnswerReads(tx, ids);
+        await scheduleAttendanceNotices(tx, ids);
+      }
       await attachEventFiles(tx, actor, id, input.files, null);
-      return { id, title: input.title, created: true, events: ids.length };
+      return {
+        id,
+        title: input.title,
+        created: true,
+        events: ids.length,
+        suggested: suggesting,
+      };
     },
     audit: (_input, event) =>
       event.created
         ? {
-            summary:
-              event.events > 1
+            summary: event.suggested
+              ? "Suggested an event"
+              : event.events > 1
                 ? "Created a repeating event"
                 : "Created an event",
             recordType: "event",
@@ -821,26 +876,11 @@ const applyTo = z.enum(["this", "following", "all"]).default("this");
 type ApplyTo = z.output<typeof applyTo>;
 
 /**
- * Locks the series an event belongs to, if any, so two changes to it can't
- * each rewrite the dates.
- */
-async function lockSeries(tx: Database, eventId: string) {
-  const [head] = await tx
-    .select({ seriesId: events.seriesId })
-    .from(events)
-    .where(eq(events.id, eventId));
-  if (!head?.seriesId) return;
-  await tx
-    .select({ id: eventSeries.id })
-    .from(eventSeries)
-    .where(eq(eventSeries.id, head.seriesId))
-    .for("update");
-}
-
-/**
  * The other dates of the event's series that a change reaches, locked. Each
  * must be one the actor may edit, or the whole change is refused. An event
- * that doesn't repeat, or a change to "this" date, reaches no others.
+ * that doesn't repeat, or a change to "this" date, reaches no others. A
+ * change to a suggested date reaches only those still suggested, and one to a
+ * date on the calendar only those on it.
  */
 async function otherDates(
   tx: Database,
@@ -856,12 +896,14 @@ async function otherDates(
       startsAt: events.startsAt,
       cancelledAt: events.cancelledAt,
       organiserId: events.organiserMemberId,
+      ...suggestionColumns,
     })
     .from(events)
     .where(
       and(
         eq(events.seriesId, event.seriesId),
         ne(events.id, event.id),
+        event.suggestion ? isNotNull(events.suggestionState) : notSuggested,
         scope === "following" ? gte(events.startsAt, event.starts) : undefined,
       ),
     )
@@ -895,6 +937,7 @@ async function otherDates(
         calendarId,
         organiserId: other.organiserId,
         chairIds,
+        suggestion: suggestionOf(other),
       })
     ) {
       throw new Forbidden();
@@ -975,8 +1018,13 @@ export const updateEvent = withCheckedLinks(
       const movesTo =
         picked ??
         (await requirementCalendarId(tx, input.attendCredit[0]?.requirementId));
-      if (movesTo !== event.calendarId) {
-        const access = await loadAccess(tx, actor.memberId);
+      const access = await loadAccess(tx, actor.memberId);
+      const theirs = event.suggestion?.byId === actor.memberId;
+      // Its suggester changing a declined one submits it again.
+      const resubmits = theirs && event.suggestion?.state === "declined";
+      if (theirs && !canEditCalendar(access, movesTo)) {
+        await requireSuggesting(tx, access, movesTo);
+      } else if (movesTo !== event.calendarId && !theirs) {
         if (
           !canEditCalendar(access, event.calendarId) ||
           !canEditCalendar(access, movesTo)
@@ -1182,6 +1230,59 @@ export const updateEvent = withCheckedLinks(
         ]);
       }
       await attachEventFiles(tx, actor, input.id, input.files, null);
+      let submittedAgain: { id: string; startsAt: Date }[] = [];
+      if (resubmits) {
+        submittedAgain = await tx
+          .update(events)
+          .set({
+            suggestionState: "waiting",
+            suggestionDecidedByMemberId: null,
+            suggestionDecidedAt: null,
+            suggestionDeclineReason: null,
+          })
+          .where(
+            and(
+              event.seriesId
+                ? eq(events.seriesId, event.seriesId)
+                : eq(events.id, event.id),
+              eq(events.suggestionState, "declined"),
+            ),
+          )
+          .returning({ id: events.id, startsAt: events.startsAt });
+      }
+      const saved = {
+        id: input.id,
+        title: input.title,
+        events: 1 + (anyChange ? others.length : 0),
+        resubmitted: resubmits,
+      };
+      if (event.suggestion) {
+        // Moved to another calendar, it waits for that one's editors.
+        const moved = movesTo !== event.calendarId;
+        if (theirs && (resubmits || moved)) {
+          const startsAt = submitted.startsAt;
+          await tellEditors(
+            tx,
+            { ...saved, startsAt },
+            movesTo,
+            actor.memberId,
+          );
+          // A date moved on its own is on another calendar than the rest.
+          const told = new Set([movesTo]);
+          for (const date of await withCalendars(tx, submittedAgain)) {
+            if (told.has(date.calendarId)) continue;
+            told.add(date.calendarId);
+            await tellEditors(
+              tx,
+              { ...date, title: input.title },
+              date.calendarId,
+              actor.memberId,
+            );
+          }
+        }
+        // Nothing else hears of it until it's approved.
+        return saved;
+      }
       await queueEventChanged(tx, input.id, before, submitted.updatedAt);
       await queueEventSync(tx, input.id);
       if (anyChange) {
@@ -1203,15 +1304,14 @@ export const updateEvent = withCheckedLinks(
           ...(anyChange ? others.map((o) => o.id) : []),
         ]);
       }
-      return {
-        id: input.id,
-        title: input.title,
-        events: 1 + (anyChange ? others.length : 0),
-      };
+      return saved;
     },
     audit: (_input, event) => ({
-      summary:
-        event.events > 1 ? "Changed a repeating event" : "Changed an event",
+      summary: event.resubmitted
+        ? "Submitted a suggested event again"
+        : event.events > 1
+          ? "Changed a repeating event"
+          : "Changed an event",
       recordType: "event",
       recordId: event.id,
       recordName: event.title,
@@ -1571,6 +1671,8 @@ export const cancelEvent = defineAction({
       input.id,
       input.applyTo,
     );
+    // Nobody could sign up for it, so there's nobody to tell: it's deleted.
+    if (event.suggestion) throw new InvalidInput("", NOT_ON_CALENDAR);
     // A date already cancelled keeps who, when and what was said.
     // Once a date has started it can be cancelled only while the chapter
     // allows it; a series' started dates are left as they are otherwise.
@@ -1811,7 +1913,10 @@ async function setsOf(tx: Database, ids: string[]): Promise<string[]> {
  */
 async function forLinking(tx: Database, actor: Actor, ids: string[]) {
   const sorted = [...new Set(ids)].sort();
-  for (const id of sorted) await forEditing(tx, actor, id);
+  for (const id of sorted) {
+    const event = await forEditing(tx, actor, id);
+    if (event.suggestion) throw new InvalidInput("", NOT_ON_CALENDAR);
+  }
   const parts = await tx
     .select({ id: events.id, linkId: events.linkId, closedAt: events.closedAt })
     .from(events)
