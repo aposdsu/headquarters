@@ -116,13 +116,13 @@
       h += '<div class="ms-m' + side + (sel ? ' sel' : '') + '"><span class="sr">' + esc(me ? 'You' : nm(x[0])) + ', ' + esc(x[2]) + ': </span>' + inner + '</div>';
       if (!hid && !o.del) h += reacts(o.re, side, sel);
       // Someone else's deleted message can still be reported for 14 days, so its one option is Report.
-      if (sel && o.del) h += '<div class="ms-acts' + side + '"><span class="t">' + esc(x[2]) + '</span>' + U.btn('Report', { v: 'invisible', size: 'sm', icon: 'flag', act: act + 'overlay=report' }) + '</div>';
+      if (sel && o.del) h += '<div class="ms-acts' + side + '"><span class="t">' + esc(x[2]) + '</span>' + U.btn('Report', { v: 'invisible', size: 'sm', icon: 'flag', act: act + 'repdel=1|overlay=report' }) + '</div>';
       else if (sel) h += '<div class="ms-pick' + side + '" role="group" aria-label="React">' + REACT.map(function (r) { return '<button type="button" class="ms-e" aria-label="' + r[1] + '" title="' + r[1] + '" data-act="toast:Reaction added.">' + r[0] + '</button>'; }).join('') + '</div><div class="ms-acts' + side + '"><span class="t">' + esc(x[2]) + (o.edited ? ' · Edited' : '') + '</span>' + (me && st.canedit ? U.btn('Edit', { v: 'invisible', size: 'sm', icon: 'pencil', act: act + 'sel=|editing=' + i }) : '') + U.btn('Copy', { v: 'invisible', size: 'sm', icon: 'copy', act: 'toast:Copied.' }) +
         (me ? U.btn('Delete', { v: 'invisible', size: 'sm', icon: 'trash-2', act: act + 'overlay=delete' }) : U.btn('Report', { v: 'invisible', size: 'sm', icon: 'flag', act: act + 'overlay=report' })) + '</div>';
       else if (o.st) h += stateLine(o, act);
-      else if (lastOf) h += '<div class="ms-st' + side + '">' + esc(x[2]) + (o.edited ? ' · Edited' : '') + (me && i === mineLast && !st.noseen && (o.seen || st.seen) ? ' · ' + esc(st.seen && st.seen !== '1' ? st.seen : 'Seen') : '') + '</div>';
+      else if (lastOf) h += '<div class="ms-st' + side + '">' + esc(x[2]) + (o.edited ? ' · Edited' : '') + (me && i === mineLast && !st.noseen && (o.seen || st.seen) ? '<span aria-live="off"> · ' + (st.seen && st.seen !== '1' ? '<button type="button" class="linkbtn" aria-expanded="' + (st.seenby ? 'true' : 'false') + '" data-act="' + act + 'seenby=' + (st.seenby ? '' : 1) + '">' + esc(st.seen) + '</button>' : 'Seen') + '</span>' : '') + '</div>' + (me && i === mineLast && st.seenby ? '<div class="ms-rw me" aria-live="off">Seen by ' + esc(others(c).slice(0, 3).map(nm).join(', ')) + '</div>' : '');
     });
-    return h + '<div class="ms-typ" role="status">' + (st.typing ? esc(typingText(st.typing)) : '') + '</div>';
+    return h;
   }
   function menuItem(icon, label, act, danger) { return '<a href="#" class="menu-item' + (danger ? ' danger' : '') + '" role="menuitem" data-act="' + act + '">' + I(icon, 16) + '<span>' + esc(label) + '</span></a>'; }
   function convMenu(ctx, id, st) {
@@ -160,8 +160,8 @@
     var body;
     if (st.conv === 'loading') body = '<div class="ms-sks" aria-busy="true" aria-label="Loading messages"><span class="skel blk"></span><span class="skel blk me"></span><span class="skel blk"></span><span class="skel blk me s"></span></div>';
     else if (st.conv === 'failed') body = '<div class="ms-pad">' + U.flash('danger', 'Couldn’t load this conversation.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:messages:conv=' }) + '</div>' }) + '</div>';
-    else if (st.conv === 'new') body = '<div class="ms-start">' + cav(c, 64) + '<div class="nm">' + esc(title(c, st)) + '</div><p>' + (isGroup(c) ? 'Only the ' + c.people.length + ' people in this group can read it.' : 'Only the two of you can read this.') + ' Messages are deleted after 12 months.</p></div>';
-    else body = (st.older ? '<div class="ms-sks older" aria-busy="true"><span class="skel blk"></span><span class="skel blk me s"></span></div>' : '') + (st.start ? '<p class="ms-sys">Messages older than 12 months are deleted.</p>' : '') + '<div class="ms-th" role="log" aria-label="Messages in ' + esc(title(c, st)) + '">' + thread(ctx, id, st) + '</div>';
+    else if (st.conv === 'new') body = '<div class="ms-start">' + cav(c, 48) + '<div class="nm">' + esc(title(c, st)) + '</div><p>' + (isGroup(c) ? 'Only the people in this group can read it.' : 'Only the two of you can read this.') + ' Messages are deleted after 12 months.</p></div>';
+    else body = (st.older ? '<div class="ms-sks older" aria-busy="true"><span class="skel blk"></span><span class="skel blk me s"></span></div>' : '') + (st.start ? '<p class="ms-sys">Messages older than 12 months are deleted.</p>' : '') + '<div class="ms-th" role="log" aria-label="Messages in ' + esc(title(c, st)) + '">' + thread(ctx, id, st) + '</div><div class="ms-typ">' + (st.typing ? esc(typingText(st.typing)) : '') + '</div>';
     return '<section class="ms-conv">' + convHead(ctx, id, st, pop) + (st.offline ? U.banner('attention', 'You’re offline. Messages send when you reconnect.', { icon: 'wifi-off' }) : st.recon ? U.banner('info', 'Reconnecting…') : '') +
       '<div class="ms-cs main-scroll">' + body + '</div>' + (st.pill ? '<button type="button" class="ms-pill" data-act="rsm:messages:pill=">' + I('arrow-down', 16) + '<span>' + esc(st.pill) + '</span></button>' : '') + (st.conv === 'loading' || st.conv === 'failed' ? '' : composer(ctx, id, st)) + '</section>';
   }
@@ -174,6 +174,7 @@
   function overlay(ctx, st) {
     var ov = st.overlay, R = 'rsm:messages:', id = st.id || 'jl', c = CONV[id] || CONV.jl;
     if (!ov) return '';
+    if (ov === 'new' && st.stopped) return two(ctx, { title: 'New message', body: '<p>Sending messages is turned off for you. Talk to the executive board if you have questions.</p>', main: '', cancel: U.btn('Close', { size: bsz(ctx), act: R + 'overlay=' }) });
     if (ov === 'new' || ov === 'add') {
       var got = String(st.pick || '').split('.').filter(Boolean), q = (st.pq || '').toLowerCase(), add = ov === 'add';
       var pool = D.members.map(function (x) { return x.id; }).filter(function (x) { return x !== D.me && nm(x).toLowerCase().indexOf(q) >= 0; }).slice(0, 8);
@@ -200,7 +201,7 @@
     if (ov === 'report') {
       var rs = [['harass', 'Harassment or bullying'], ['unsafe', 'Someone may be unsafe'], ['spam', 'Spam or a scam'], ['other', 'Something else']];
       var who = isGroup(c) ? 'gl' : c.with;
-      return two(ctx, { title: 'Report this message?', body: '<blockquote class="ms-q"><b>' + esc(nm(who)) + '</b><span>' + esc(isGroup(c) ? 'Thanks! There are 11 left.' : last(ctx, id)[1]) + '</span></blockquote>' +
+      return two(ctx, { title: 'Report this message?', body: '<blockquote class="ms-q"><b>' + esc(nm(who)) + '</b><span>' + esc(st.repdel ? 'This message was deleted. HQ can still send it with your report.' : isGroup(c) ? 'Thanks! There are 11 left.' : last(ctx, id)[1]) + '</span></blockquote>' +
         '<div class="field" role="radiogroup" aria-label="What’s wrong?" style="margin-top:16px"><div class="f-label"><span>What’s wrong?</span></div>' + rs.map(function (r) { return U.radio(st.why === r[0], r[1], null, R + 'why=' + r[0]); }).join('') + (st.needwhy ? err('Choose what’s wrong.') : '') + '</div>' +
         '<div style="margin-top:16px">' + U.field({ label: 'Anything they should know', opt: true, input: '<textarea class="ta" rows="2" aria-label="Anything they should know"></textarea>' }) + '</div>' +
         '<p class="ms-fine">The executive board and admins get this message, the 10 before it (yours included) and your name. ' + esc(first(who)) + ' isn’t told. If someone is in danger, call 911.</p>',
