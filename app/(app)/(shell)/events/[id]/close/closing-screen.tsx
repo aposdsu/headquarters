@@ -722,7 +722,7 @@ function Attendance({
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-2 wrap-anywhere text-fg-muted">
+                  <td className="px-4 py-2 text-fg-muted">
                     <span className="flex items-center gap-2">
                       {row.happened}
                       <CheckInPhoto row={row} />
