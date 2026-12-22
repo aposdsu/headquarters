@@ -2,7 +2,11 @@ import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
-import { bodyText, makeOfficer } from "./roster-helpers";
+import {
+  bodyText,
+  makeMember as makeRosterMember,
+  makeOfficer,
+} from "./roster-helpers";
 import {
   INVITATIONS,
   invitationRow,
@@ -692,6 +696,116 @@ test("Confirm Forward to a preview that a changed column match has made out of d
       exact: true,
     }),
   ).toBeVisible();
+});
+
+test("Confirm importing after HQ changed since the preview saves nothing, says so on the reloaded preview with the rows to look through, and imports them when the officer presses Import again", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  const nia = { first: "Nia", last: `Late${t}` };
+  const pat = { name: `Pat Late${t}`, email: `pat-late-${t}@example.test` };
+  const flash = main(page)
+    .getByRole("status")
+    .filter({ hasText: "Nothing was imported." });
+  const expectFlash = async (secondLine: string) => {
+    await expect(flash).toContainText(
+      "Nothing was imported. HQ's members changed after you opened this preview.",
+    );
+    await expect(flash).toContainText(secondLine);
+    await expect(flash).toBeInViewport();
+    // Focus is on the flash, or on something that holds only it.
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.textContent))
+      .toMatch(/^\s*Nothing was imported\./);
+    await expect(
+      page.getByText(
+        "Nothing is saved until you import, and HQ doesn't keep the file.",
+      ),
+    ).toHaveCount(0);
+  };
+  const tab = (name: RegExp) => page.getByRole("tab", { name });
+
+  await signIn(context, officer.email);
+  await openImport(page);
+  await toPreview(
+    page,
+    csvFile(
+      csv([
+        ["Name", "Email"],
+        [`${nia.first} ${nia.last}`, ""],
+        [pat.name, pat.email],
+      ]),
+    ),
+  );
+  await expect(summary(page)).toContainText("2 ready");
+  await expect(tab(/^To check/)).toHaveCount(0);
+
+  // Someone else adds a person with the first row's name meanwhile.
+  await makeRosterMember({
+    firstName: nia.first,
+    lastName: nia.last,
+    email: null,
+  });
+  await next(page, "Import 2 people");
+
+  await expectFlash("Look through To check, then import again.");
+  await expect(summary(page)).toContainText("2 ready, 1 to check");
+  await expect(tab(/^To check/)).toHaveAttribute("aria-selected", "true");
+  await expect(tab(/^To check/)).toContainText("1");
+  await expect(
+    previewRow(page, `${nia.first} ${nia.last}`).getByText(
+      "Same name as someone already in HQ. Check they aren't the same person.",
+    ),
+  ).toBeVisible();
+  await expect(previewRow(page, pat.name)).toHaveCount(0);
+  expect(await memberRow(pat.email), "nothing was saved").toHaveLength(0);
+  expect(await memberWithName(nia.first, nia.last)).toHaveLength(1);
+  await shot(page, testInfo, "nothing-imported-to-check");
+
+  // Now that it has been shown, pressing again adds them.
+  await next(page, "Import 2 people");
+  await expect(page.getByText("2 people imported")).toBeVisible();
+  expect(await memberRow(pat.email)).toHaveLength(1);
+  expect(await memberWithName(nia.first, nia.last)).toHaveLength(2);
+
+  // With nothing left to import: the only row's address is taken meanwhile.
+  const quin = { last: `Taken${t}`, email: `quin-${t}@example.test` };
+  await openImport(page);
+  await toPreview(
+    page,
+    csvFile(
+      csv([
+        ["Name", "Email"],
+        [`Quin ${quin.last}`, quin.email],
+      ]),
+    ),
+  );
+  await makeRosterMember({
+    firstName: "Other",
+    lastName: quin.last,
+    email: quin.email,
+  });
+  await next(page, "Import 1 person");
+
+  await expectFlash(
+    "Everyone in this file is already in HQ or can't be imported.",
+  );
+  await expect(tab(/^Won.t import/)).toHaveAttribute("aria-selected", "true");
+  await expect(
+    previewRow(page, `Quin ${quin.last}`).getByText("Duplicate", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: /^Import [1-9]/ })
+      .and(page.locator(":enabled")),
+  ).toHaveCount(0);
+  expect(await memberWithName("Quin", quin.last)).toHaveLength(0);
+  await shot(page, testInfo, "nothing-left-to-import");
 });
 
 test("Confirm a file over 1,000 rows, a file that isn't a CSV and an empty file each show an error on the first step and don't move on", async ({

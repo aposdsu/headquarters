@@ -17,6 +17,7 @@
 //   and desktop, a list of rows in a box on phones.
 import { randomUUID } from "node:crypto";
 import type { Locator, Page, Request } from "@playwright/test";
+import pg from "pg";
 import { getDb } from "../../server/db/index.ts";
 import { expect } from "../support/test";
 import { click } from "./shell-helpers";
@@ -221,6 +222,31 @@ export async function expectEmptyFirstStep(
   await expect
     .soft(page.getByRole("button", { name: /^(Import|Update) \d/ }))
     .toHaveCount(0);
+}
+
+/**
+ * Takes the lock an import holds while it saves, from a connection of the
+ * test's own, so previews and imports wait as they would behind one that is
+ * still saving. It is one lock for the whole database, so only a spec that
+ * runs alone may use this. Returns a function that lets go.
+ */
+export async function holdImportLock() {
+  const client = new pg.Client({
+    connectionString: process.env.DATABASE_URL,
+  });
+  // The database drops a forgotten lock by closing the connection, which
+  // mustn't take the test process with it.
+  client.on("error", () => {});
+  await client.connect();
+  await client.query("set idle_in_transaction_session_timeout = '90s'");
+  await client.query("begin");
+  await client.query("select pg_advisory_xact_lock(hashtext('people-import'))");
+  let held = true;
+  return async () => {
+    if (!held) return;
+    held = false;
+    await client.end();
+  };
 }
 
 /**
