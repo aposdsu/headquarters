@@ -11,7 +11,12 @@ import {
 } from "./announcements-helpers";
 import { officer } from "./closing-helpers";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
-import { officerWith, openTable } from "./officer-table-helpers";
+import {
+  closePanel,
+  officerWith,
+  openPanel,
+  openTable,
+} from "./officer-table-helpers";
 import { openSearch } from "./search-helpers";
 import {
   makeRequirement,
@@ -25,7 +30,7 @@ import {
   makeMember,
   searchField,
 } from "./roster-helpers";
-import { SEEDED, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import { makeOfficer, searchBox, seedMany, tag } from "./shared-files-helpers";
 
 // Someone using a keyboard must always see where they are: the browser scrolls a
@@ -1000,4 +1005,82 @@ test("Confirm moving along the text editor's toolbar with the arrow keys on a ph
   }
   await shot(page, testInfo, "toolbar-in-sight");
   expect(failures, failures.join("\n")).toEqual([]);
+});
+
+/**
+ * Scrolls the table sideways until the field is cut off at `side`, the window's
+ * right edge or the column of names, with 48px of it showing. Answers where the
+ * middle of that part is and how far the table has been scrolled.
+ */
+const cutFieldAt = (field: Locator, side: "right" | "left") =>
+  field.evaluate((el, side) => {
+    el.scrollIntoView({ block: "center" });
+    const box = el.closest("table")!.parentElement!;
+    const column = [...el.closest("tr")!.children].find(
+      (c) => getComputedStyle(c).position === "sticky",
+    )!;
+    const start = column.getBoundingClientRect().right;
+    const end =
+      box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+    const now = el.getBoundingClientRect();
+    box.scrollLeft +=
+      side === "right" ? now.left - (end - 48) : now.right - (start + 48);
+    const at = el.getBoundingClientRect();
+    return {
+      x: side === "right" ? (at.left + end) / 2 : (start + at.right) / 2,
+      y: at.top + at.height / 2,
+      showing: side === "right" ? end - at.left : at.right - start,
+      cut: side === "right" ? at.right - end : start - at.left,
+      scrollLeft: box.scrollLeft,
+    };
+  }, side);
+
+test("Confirm clicking a text field cut off at either edge of the members table being edited never scrolls it, and Tab then brings the next field wholly into sight", async ({
+  context,
+  page,
+}, testInfo) => {
+  // A mouse, at a tablet's width, where the table is widest for its window.
+  onlyIn("desktop");
+  await page.setViewportSize(TABLET);
+  const mark = tag();
+  const roster = await officerWith("manage-the-roster", "edit-member-details");
+  for (let i = 0; i < 2; i++) await makeMember({ lastName: `Edit${i}${mark}` });
+  await signIn(context, roster.email);
+  await openTable(page, mark);
+  // Columns past Email and Phone, so they can be scrolled under the names.
+  const panel = await openPanel(page, "Columns");
+  for (const name of ["Pronouns", "Birthday"])
+    await panel.getByRole("checkbox", { name, exact: true }).check();
+  await closePanel(page);
+  await click(page.getByRole("button", { name: "Edit table" }));
+
+  for (const [i, side] of (["right", "left"] as const).entries()) {
+    const fieldFor = (column: string) =>
+      page.getByRole("textbox", {
+        name: new RegExp(`^${column} for .*Edit${i}${mark}$`),
+      });
+    const email = fieldFor("Email");
+    const at = await cutFieldAt(email, side);
+    expect(at.cut, `the field is cut off on the ${side}`).toBeGreaterThan(1);
+    expect(at.showing, "enough shows to press").toBeGreaterThan(32);
+
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 1, at.y);
+    await page.mouse.up();
+    await expect(email).toBeFocused();
+    await settle(page);
+    expect(
+      await email.evaluate(
+        (el) => el.closest("table")!.parentElement!.scrollLeft,
+      ),
+      `a click on the ${side} leaves the table where it was`,
+    ).toBe(at.scrollLeft);
+
+    await page.keyboard.press("Tab");
+    await expect(fieldFor("Phone")).toBeFocused();
+    await settle(page);
+    expect(await cutOff(page), `after a click on the ${side}`).toBeNull();
+  }
+  await shot(page, testInfo, "clicked-field-stays");
 });
