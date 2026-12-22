@@ -188,7 +188,17 @@ Naming someone in a **Group conversation** with @, which notifies them at once.
 _Avoid_: Tag
 
 **Pinned message**:
-The one message a **Conversation** keeps at its top.
+The one message a **Conversation** keeps at its top. Everyone in it sees it.
+
+**Pinned conversation**:
+A **Conversation** a **Member** keeps at the top of their own list, up to 5. Nobody else can tell. On screen it's "Pin to top", never only "Pin", which is for a **Pinned message**.
+
+**Poll**:
+A message that asks a question with 2 to 10 options. Everyone in the **Conversation** can see who voted for what.
+_Avoid_: Survey, form (a form belongs to HQ's forms)
+
+**Event card**:
+What an HQ event's address shows as in a message: the event as it is now, for those who may see it.
 
 **Message report**:
 A message someone in the **Conversation** reported, with up to 10 messages before it and their photos and files. Only the executive board and admins open one.

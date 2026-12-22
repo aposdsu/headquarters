@@ -167,9 +167,9 @@ A member is online while HQ is open in a tab that's on their screen, on any page
 
 - **Knowing it:** the `Inbox` already knows which tabs are visible. It tells `Presence` when the first one appears and when the last one goes. Each visible tab says it's still there every 10 minutes, and `Presence` leaves out anyone not confirmed for 15, so a phone that lost its signal doesn't stay green. There's no timer or alarm, so everything can sleep.
 - **Showing it:** nobody is sent a change. The browser asks when Messages or its window opens, then once a minute while it's visible. So the cost follows the people looking, not the number of people times their friends, and a dot can be a minute behind.
-- **Who can see it:** any member with Messages, because any two can message each other. Never between two people when either blocked the other, and one setting turns it off both ways, as with Seen. Groups of more than 20 don't show it.
+- **Who can see it:** any member with Messages, because any two can message each other. Never between two people when either blocked the other, and one setting turns it off both ways, as with Seen. Hiding always goes through: taking someone off, or passing on a new block, isn't stopped by the daily limits and is tried again from the `Inbox`'s alarm if it fails. The `Inbox` remembers whether it put them there, so it takes them off once and not over and over. Groups of more than 20 don't show it.
 - **Nothing is kept:** `Presence` holds only who's online now, and the row goes when they leave (a dropped connection's row is cleared the next time anyone asks). No history, and none of it in logs or reports.
-- **If it fails,** there are no dots and everything else works. On a very busy day it stops with typing and Seen.
+- **If it fails,** there are no dots and everything else works. On a very busy day, showing who's online stops with typing and Seen; taking someone off never does.
 
 ### Photos and files
 
@@ -202,16 +202,17 @@ The picker on computers, and for reactions, is `frimousse`: 0 dependencies, MIT,
 
 ### Event cards
 
-A message with an HQ event's address holds only the address. The browser sees that it's an event's and asks HQ about it (`GET /api/messages/events`), and HQ answers with what that member may see now. So the Worker never learns about events, a card is never out of date for long, and someone who can't see the event gets nothing but the link.
+A message with an HQ event's address holds only the address. The browser sees that it's an event's and asks HQ about it (`GET /api/messages/events`), and HQ answers with what that member may see now. So the Worker never learns about events, a card shows the event and not a copy of it, and someone who can't see the event gets nothing but the link.
 
-- **This is an exception to "reading messages never wakes the database".** It's asked only while a card is on a member's screen: all the cards on screen in one request, and again after 5 minutes. The alternative, a copy of the event kept in the message, would show old times and spots, and would show it to people who may not see it.
+- **This is an exception to "reading messages never wakes the database".** A card is read when it comes on screen (all of those on screen in one request), when the member comes back to the tab after 5 minutes or more, and after they try to sign up. Nothing repeats on a timer, so 0004's third rule holds and a window left open doesn't keep the database awake. The spots can be a little behind, and signing up checks again. The alternative, a copy of the event kept in the message, would show old times and spots, and would show it to people who may not see it.
 - Signing up is the event page's own action, with all its checks.
 
 ### Polls
 
 A poll is a message whose text is the question, with its options beside it.
 
-- **Votes** are rows in the `Conversation`, one for each option a person chose. A vote sends everything the member now chooses, not a change, so one that's repeated or arrives late does no harm.
+- **Votes** are rows in the `Conversation`, one for each option a person chose. A vote sends everything the member now chooses, not a change, so one that's repeated does no harm. A browser has one vote for a poll on its way at a time and then sends only the newest choice, so an old one tried again can't undo a newer one. From two tabs, the last to arrive counts, and both show it.
+- **Voting and seeing who voted** make the same check as loading a message: the member is in the conversation, the poll isn't from before they were added, and it isn't deleted.
 - **Who sees them:** everyone in the conversation, names included, and the screen for making a poll says so. A secret vote would still be readable by whoever runs the Worker, so HQ doesn't offer one.
 - **Delivery** is like a reaction's: only to people with the conversation on screen. In a group of more than 20 people, votes are passed on together, at most once every 5 seconds, from the alarm. Otherwise 100 votes with 20 people looking would take 2,000 calls.
 - A poll and its votes are deleted with the message, and a person's votes with their account. A report has the question and options, not the votes.
@@ -226,7 +227,7 @@ A poll is a message whose text is the question, with its options beside it.
 
 ### Notifications
 
-**Muting** is a time in the member's `Inbox` (or "for good"), compared with the clock when a message arrives. Nothing has to run when it ends. "Until tomorrow" is 8:00 AM in the chapter's time zone, worked out by the browser with HQ's own date functions.
+**Muting** is a time in the member's `Inbox` (or "for good"), compared with the clock when a message arrives. Nothing has to run when it ends. "Until tomorrow" is 8:00 AM in the chapter's time zone, worked out by the browser with HQ's own date functions. A group of more than 20 people tells each person only once in 3 hours, so being told while muted would use that up. So a muted `Inbox` answers a `tell` with when the mute ends, and the `Conversation` tells them again from then on, or after 3 hours, whichever is first. Unmuting by hand clears the mark.
 
 HQ's `sendNotification` isn't used for each message: it writes to the database, so every message would wake it (0004), and messages have their own list and count.
 
@@ -265,7 +266,7 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 | Limit | Value | Kept by |
 |---|---|---|
 | Messages a member can send | 30 a minute, 500 a day | `Inbox` |
-| Reactions, votes, edits, deletions and pins | 30 a minute, 500 a day | `Inbox` |
+| Reactions, votes, edits, deletions, pins, muting, and pinning a conversation to the top | 30 a minute, 500 a day | `Inbox` |
 | Photos and files | 10 in a message, 30 a day, 10 MB each | `Inbox`, `Conversation` |
 | Space for all photos and files | the system setting, 5 GB to start | `Space` |
 | Link previews | 100 a day | `Inbox` |
@@ -277,7 +278,7 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 | Length of a message | 2,000 characters | Browser, `Inbox` |
 | Size of anything sent over the connection | 16 KB | `Inbox`, which closes the connection |
 | Anything sent over the connection | 120 a minute, then it's closed | `Inbox` |
-| Calls one member's `Inbox` makes to conversations and `Presence` | past 2,000 a day it drops typing, Seen and who's online; past 4,000 it stops until 00:00 UTC | `Inbox` |
+| Calls one member's `Inbox` makes to conversations and `Presence` | past 2,000 a day it drops typing, Seen and who's online; past 4,000 it stops until 00:00 UTC. Taking the member off who's online, or passing on a block, always goes through | `Inbox` |
 | Connections per member | 10; the oldest is closed | `Inbox` |
 | Conversations pinned to the top | 5 | `Inbox` |
 | New conversations a member can start | 20 an hour | HQ |
