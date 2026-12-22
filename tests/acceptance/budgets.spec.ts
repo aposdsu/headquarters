@@ -242,7 +242,7 @@ test("Confirm a member a budget covers sees only that budget, read only, and is 
   expect(sent).not.toContain("$123.00");
 });
 
-test("Confirm someone with Manage the ledger changes who can see a budget from its page, and it's saved", async ({
+test("Confirm someone with Manage the ledger changes who can see a budget and its amount from its page, both are saved, and reopening either dialog shows the saved values", async ({
   context,
   page,
 }, testInfo) => {
@@ -268,6 +268,40 @@ test("Confirm someone with Manage the ledger changes who can see a budget from i
   await board.check();
   await click(dialog.getByRole("button", { name: /^Save/ }));
   await expect(dialog).toBeHidden();
+
+  // Reopened on the same page, each dialog starts from what was just saved,
+  // or saving again would put the old values back.
+  await expect(
+    main(page)
+      .getByText(/executive board/i)
+      .filter({ visible: true }),
+  ).toBeVisible();
+  dialog = await openSetting();
+  await expect(
+    dialog.getByRole("checkbox", { name: "The executive board" }),
+  ).toBeChecked();
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toBeHidden();
+
+  const openEdit = async () => {
+    await click(
+      page
+        .getByRole("button", { name: /^Edit budget/ })
+        .filter({ visible: true })
+        .first(),
+    );
+    return page.getByRole("dialog", { name: "Edit budget" });
+  };
+  const edit = await openEdit();
+  const amount = edit.getByRole("textbox", { name: "Amount" });
+  await expect(amount).toHaveValue("500.00");
+  await amount.fill("650");
+  await click(edit.getByRole("button", { name: "Save budget" }));
+  await expect(edit).toBeHidden();
+  await expect(main(page)).toContainText("$0.00 of $650.00 spent");
+  await openEdit();
+  await expect(amount).toHaveValue("650.00");
+  await shot(page, testInfo, "edit budget reopened with the saved amount");
 
   await page.reload();
   dialog = await openSetting();

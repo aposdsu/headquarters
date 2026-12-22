@@ -1115,7 +1115,7 @@ test("Confirm Remove payment says the dues task opens again for the payment that
   await shot(page, testInfo, "remove payment on dues paid past what's owed");
 });
 
-test("Confirm Edit payment says when the new amount ticks off or opens the member's dues task, and says nothing when it doesn't move the task or the payment is toward a fee", async ({
+test("Confirm Edit payment says when the new amount ticks off or opens the member's dues task, and says nothing when it doesn't move the task or the payment is toward a fee, and reopening it after a save starts from the saved amount", async ({
   context,
   page,
 }, testInfo) => {
@@ -1140,8 +1140,8 @@ test("Confirm Edit payment says when the new amount ticks off or opens the membe
   );
   expect(feePaid.ok, JSON.stringify(feePaid)).toBe(true);
 
-  const openEdit = async (toward: string) => {
-    await page.goto(`/money/members/${member.id}`);
+  // Opens a payment's dialog on the account page as it is now, unloaded.
+  const reopenEdit = async (toward: string) => {
     const payment = page.getByRole("listitem", {
       name: new RegExp(`^Payment toward ${toward}, `),
     });
@@ -1150,6 +1150,10 @@ test("Confirm Edit payment says when the new amount ticks off or opens the membe
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     return dialog;
+  };
+  const openEdit = async (toward: string) => {
+    await page.goto(`/money/members/${member.id}`);
+    return reopenEdit(toward);
   };
   const save = async (dialog: ReturnType<Page["getByRole"]>) => {
     await click(dialog.getByRole("button", { name: "Save payment" }));
@@ -1170,9 +1174,16 @@ test("Confirm Edit payment says when the new amount ticks off or opens the membe
   await shot(page, testInfo, "edit payment says it ticks off the dues task");
   await save(dialog);
 
-  // Paid in full now, so the task is done.
-  dialog = await openEdit("Fall 2026 dues");
+  // Paid in full now, so the task is done. Reopened on the same page, the
+  // dialog starts from what was just saved, or saving would undo it.
+  await expect(
+    page.getByRole("listitem", {
+      name: /^Payment toward Fall 2026 dues, .*\$85\.00$/,
+    }),
+  ).toBeVisible();
+  dialog = await reopenEdit("Fall 2026 dues");
   amount = dialog.getByRole("textbox", { name: "Amount" });
+  await expect(amount).toHaveValue("85.00");
   await expect(dialog.getByText(/dues task/)).toHaveCount(0);
   await amount.fill("30.00");
   await expect(dialog.getByText(opens, { exact: true })).toBeVisible();
