@@ -275,6 +275,77 @@ test.describe("following a link right after typing on the Search page", () => {
     await expect(queryField(page)).toHaveValue(`Followed ${t}`);
   });
 
+  /**
+   * Turns Pages off and returns once the page has asked for that and is still
+   * waiting. `stillLoading` says whether it has had no answer yet, so a test
+   * can't pass by making its next choice after the first one arrived.
+   */
+  async function turnPagesOff(page: Page) {
+    await ready(page, queryField(page));
+    const without = "members,groups,events";
+    const hold = await holdNavigation(
+      page,
+      (url) => url.searchParams.get("types") === without,
+    );
+    const asked = page.waitForRequest((request) => {
+      const headers = request.headers();
+      return (
+        new URL(request.url()).searchParams.get("types") === without &&
+        !!headers["rsc"] &&
+        !headers["next-router-prefetch"] &&
+        !headers["next-router-segment-prefetch"]
+      );
+    });
+    await click(typeChoice(page, "Pages"));
+    const first = await asked;
+    let answered = false;
+    page.on("response", (response) => {
+      if (response.request() === first) answered = true;
+    });
+    return { hold, stillLoading: () => !answered };
+  }
+
+  const typeChoice = (page: Page, label: string) =>
+    page
+      .getByRole("main")
+      .getByRole("button", { name: new RegExp(`^${label} \\d+$`) });
+
+  test("Confirm turning off a second type on the Search page right after the first, while it's still loading, leaves both off", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "The type choices work the same at any width.");
+    await onResults(context, page);
+    const { hold, stillLoading } = await turnPagesOff(page);
+
+    await click(typeChoice(page, "Events"));
+    expect(stillLoading(), "the first choice had no answer yet").toBe(true);
+
+    await hold.passed();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get("types") === "members,groups",
+    );
+  });
+
+  test("Confirm typing on the Search page right after turning a type off, while it's still loading, keeps the type off and the words", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "The type choices work the same at any width.");
+    const { t } = await onResults(context, page);
+    const { hold, stillLoading } = await turnPagesOff(page);
+
+    await queryField(page).fill(`Followed ${t}`);
+    expect(stillLoading(), "the first choice had no answer yet").toBe(true);
+
+    await hold.passed();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("q") === `Followed ${t}` &&
+        url.searchParams.get("types") === "members,groups,events",
+    );
+  });
+
   test("Confirm a Ctrl-click right after typing on the Search page opens the result elsewhere and the search still runs", async ({
     context,
     page,
