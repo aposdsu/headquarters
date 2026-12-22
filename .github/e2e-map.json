@@ -81,6 +81,7 @@
     "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/groups": [
+    "ended-session-links",
     "groups-and-positions",
     "loading-screens",
     "position-overrides",
@@ -92,6 +93,7 @@
   "app/(app)/(shell)/members": [
     "buttons-and-dialogs",
     "delete-account",
+    "ended-session-links",
     "family-tree",
     "flash",
     "graduation",
@@ -108,6 +110,7 @@
     "profile-photo",
     "remove-members",
     "roster",
+    "shell-keyboard-focus",
     "sign-in-email-change",
     "signed-out-forms",
     "toast-position"
@@ -267,6 +270,7 @@
   "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
   "app/(app)/(shell)/store": ["store"],
   "app/(app)/(shell)/tasks": [
+    "ended-session-links",
     "form-review",
     "form-sections",
     "hq-tasks",
@@ -281,6 +285,7 @@
   "app/(app)/.": ["onboarding", "shell-navigation", "two-step-sign-in"],
   "app/(app)/_shell": [
     "bug-reports",
+    "buttons-and-dialogs",
     "ended-session-links",
     "push-notifications",
     "search",
@@ -312,6 +317,7 @@
   "app/api/auth": ["google-sign-in", "sign-in"],
   "app/api/blog": ["blog"],
   "app/api/error-check": ["error-check"],
+  "app/api/event-minutes": ["event-minutes"],
   "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
   "app/api/invitations-from": ["member-update", "people-import"],
