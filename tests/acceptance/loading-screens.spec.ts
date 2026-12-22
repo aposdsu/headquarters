@@ -236,13 +236,17 @@ const notes = (page: Page) =>
 /**
  * What is drawn in the page's content below the note: text, controls, pictures
  * and boxes with a border or a fill, which is what a toolbar, a list, a
- * calendar or a skeleton is made of.
+ * calendar or a skeleton is made of. Without JavaScript, content that streams
+ * in stays in a hidden box after <main>, so what CSS shows from there counts
+ * too.
  */
 const drawnBelow = (note: Locator) =>
   note.evaluate((el) => {
     const bottom = el.getBoundingClientRect().bottom;
     const found: string[] = [];
-    for (const node of el.closest("main")!.querySelectorAll("*")) {
+    for (const node of document.querySelectorAll(
+      'main *, body > div[id^="S:"], body > div[id^="S:"] *',
+    )) {
       const box = node.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 0 || box.top < bottom - 1) continue;
       if (!node.checkVisibility({ visibilityProperty: true })) continue;
@@ -328,11 +332,9 @@ test("Confirm without JavaScript the events list still shows, under a note", asy
 
   await expectNoteUnderTitle(page, "Events", LIST_NOTE);
   await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
-  const listed = page
-    .getByRole("main")
-    .getByText(event.title)
-    .filter({ visible: true })
-    .first();
+  // Looked for on the whole page: without JavaScript a list that streams in is
+  // shown from outside <main>.
+  const listed = page.getByText(event.title).filter({ visible: true }).first();
   await expect(listed).toBeVisible();
   const noteBox = await boxOf(notes(page));
   expect(
