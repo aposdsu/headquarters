@@ -26,7 +26,6 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { NoLongerAvailable } from "@/components/no-longer-available";
 import { LogoMark } from "@/components/logo-mark";
 import {
   Sheet,
@@ -102,16 +101,6 @@ export function AppShell({
               >
                 <AnnouncementBanners />
                 <GoogleWarningBanner />
-                {/* A record that's gone is only found out after the loading
-                    screen is sent, and the browser then draws this itself. */}
-                <noscript>
-                  <div
-                    data-missing-record
-                    className="flex-col items-center gap-2 p-8 text-center"
-                  >
-                    <NoLongerAvailable />
-                  </div>
-                </noscript>
                 {children}
               </main>
               <AnnouncementPopups />

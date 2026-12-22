@@ -89,26 +89,23 @@ export default async function EventsPage({ searchParams }: Props) {
         }
       >
         {/* Outside the Suspense: what streams in needs a script to appear. */}
-        {(!asked || asked === "list") && (
-          <noscript>
-            <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-              {asked ? (
-                "Filtering and showing earlier days need JavaScript. Turn it on in your browser to use them."
-              ) : (
-                <>
-                  The calendar needs JavaScript. Turn it on in your browser, or{" "}
-                  <Link
-                    href="/events?view=list"
-                    className="text-link underline"
-                  >
-                    see events in a list
-                  </Link>
-                  .
-                </>
-              )}
-            </p>
-          </noscript>
-        )}
+        <noscript>
+          <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+            {asked === "list" ? (
+              "Filtering and showing earlier days need JavaScript. Turn it on in your browser to use them."
+            ) : (
+              <>
+                {asked
+                  ? "Changing the view or date and filtering need JavaScript. Turn it on in your browser to use them, or"
+                  : "The calendar needs JavaScript. Turn it on in your browser, or"}{" "}
+                <Link href="/events?view=list" className="text-link underline">
+                  see events in a list
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        </noscript>
         <Suspense fallback={<ListSkeleton />}>
           <EventsBody searchParams={searchParams} />
         </Suspense>

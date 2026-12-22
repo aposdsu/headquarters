@@ -526,11 +526,6 @@ body {
     div[hidden][id^="S:"] {
       display: block !important;
     }
-
-    /* The loading screen of a record that turned out to be gone. */
-    template[data-dgst="NEXT_HTTP_ERROR_FALLBACK;404"] + * {
-      display: none !important;
-    }
   }
 }
 
@@ -551,14 +546,6 @@ body {
     @media (min-width: 768px) {
       padding-bottom: 24px;
     }
-  }
-
-  [data-missing-record] {
-    display: none;
-  }
-  body:has(template[data-dgst="NEXT_HTTP_ERROR_FALLBACK;404"])
-    [data-missing-record] {
-    display: flex;
   }
 
   /* <main>'s side padding and type, on each piece that landed after it. */
