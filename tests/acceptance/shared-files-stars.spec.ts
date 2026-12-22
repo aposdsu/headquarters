@@ -12,6 +12,7 @@ import { checkAccessibility, expect, test } from "../support/test";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import {
   boxEntry,
+  focusForTooltip,
   mainBox,
   makeMember,
   makeOfficer,
@@ -84,13 +85,30 @@ test("Confirm a member's star on a file and on a folder turns on at once with no
   await page.reload();
   await expect(fileStar).toHaveAttribute("aria-pressed", "true");
   await expect(folderStar).toHaveAttribute("aria-pressed", "true");
-  await fileStar.focus();
+  await focusForTooltip(fileStar);
   await expect(page.getByRole("tooltip")).toContainText("Starred by you");
   await expect(
     boxEntry(starredBox(page), file.name).getByText("For everyone"),
   ).toHaveCount(0);
   await shot(page, testInfo, "starred-by-me");
   await checkAccessibility(page);
+
+  // From the keyboard, off and on again, focus stays on the star that was pressed.
+  // Keys go to the page: pressing through the locator would focus it again first.
+  await fileStar.focus();
+  for (const [key, pressed, starred] of [
+    ["Enter", "false", [folder.id]],
+    ["Space", "true", [file.id, folder.id].sort()],
+  ] as const) {
+    const saved = page.waitForResponse(
+      (response) => response.request().method() === "POST",
+    );
+    await page.keyboard.press(key);
+    await expect(fileStar).toHaveAttribute("aria-pressed", pressed);
+    await (await saved).finished();
+    await expect.poll(() => ownStars(reader.id)).toEqual(starred);
+    await expect(fileStar).toBeFocused();
+  }
 
   const theirs = await otherBrowser(context, other.email);
   const view = await theirs.newPage();

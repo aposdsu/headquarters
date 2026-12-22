@@ -953,6 +953,22 @@ export const boxEntry = (
 export const starButton = (scope: Page | Locator, name: string) =>
   scope.getByRole("button", { name: `Star ${name}`, exact: true });
 
+/**
+ * Focuses something to open its tooltip. A tooltip closes when the page scrolls,
+ * and a focus that scrolls the page does that to its own, so it is scrolled into
+ * view first, and the scroll's event let pass.
+ */
+export async function focusForTooltip(target: Locator) {
+  await target.evaluate(
+    (el) =>
+      new Promise<void>((settled) => {
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+        requestAnimationFrame(() => requestAnimationFrame(() => settled()));
+      }),
+  );
+  await target.focus();
+}
+
 /** The toasts showing now. */
 export const toasts = (page: Page) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");

@@ -9,6 +9,7 @@ import {
   boxEntry,
   clearStarsForEveryone,
   entries,
+  focusForTooltip,
   mainBox,
   makeMember,
   makeOfficer,
@@ -124,9 +125,9 @@ test("Confirm a member without 'manage shared files' sees something starred for 
       await expect(row.getByRole("button", { name: /star/i })).toHaveCount(0);
     }
   }
-  await boxEntry(mainBox(page), file.name)
-    .getByRole("img", { name: who })
-    .focus();
+  await focusForTooltip(
+    boxEntry(mainBox(page), file.name).getByRole("img", { name: who }),
+  );
   await expect(page.getByRole("tooltip")).toContainText(who);
   await shot(page, testInfo, "plain-star");
   await checkAccessibility(page);
