@@ -32,7 +32,6 @@ import { getMenuSettings } from "@/server/menu-settings";
 import { invitationsOpen } from "@/server/onboarding";
 import { newCount } from "@/server/notifications/read";
 import { can, editsACalendar } from "@/server/permissions/check";
-import { getPreference } from "@/server/preferences";
 import { setupFinished } from "@/server/setup";
 import {
   memberChangesSwitches,
@@ -76,11 +75,8 @@ export type Shell = {
   googleWarning: GoogleWarning | null;
   /** Announcement banners live for this member now, latest first. */
   banners: BannerView[];
-  /**
-   * Whether the member hides the totals beside each of Money's dues tabs, so its
-   * loading screen has the page's shape; absent for someone without those tabs.
-   */
-  moneyTotals?: Record<"who-owes" | "dues-and-fees", "shown" | "hidden">;
+  /** Whether Money has its dues tabs for the member, for its loading screen's shape. */
+  seesDues?: boolean;
   /** Announcement pop-ups this member hasn't seen whose window includes now, latest first. */
   popups: PopupView[];
 };
@@ -125,18 +121,12 @@ export async function loadShell(): Promise<Shell | null> {
     ? await Promise.all([liveBanners(db, access), unseenPopups(db, access)])
     : [[], []];
   const color = shellColor(settings.color);
-  const seesDues = on.has("dues") && can(access, "manage-dues-and-fees");
   return {
     appName: appName(settings),
     chapterColor: color,
     onChapterColor: onChapterColor(color),
     logoUrl: await chapterLogoUrl(settings.logoFileKey),
-    ...(seesDues && {
-      moneyTotals: {
-        "who-owes": await getPreference(db, actor, "who-owes-totals"),
-        "dues-and-fees": await getPreference(db, actor, "dues-and-fees-totals"),
-      },
-    }),
+    seesDues: on.has("dues") && can(access, "manage-dues-and-fees"),
     menu: buildMenu(
       {
         isAdmin: access.isAdmin,

@@ -1,7 +1,13 @@
 "use client";
 
 import { PanelRightClose, PanelRightOpen } from "lucide-react";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
@@ -19,8 +25,11 @@ import { saveTotals } from "./actions";
 export type TotalsTab = "who-owes" | "dues-and-fees";
 export type TotalsChoice = "shown" | "hidden";
 
-/** Choices made since the app loaded, newer than the ones it came with. */
-export const chosenHere = new Map<TotalsTab, TotalsChoice>();
+/**
+ * Each tab's choice as the page last showed it, for the loading screen before
+ * its next visit. Kept here so no other page has to read it.
+ */
+export const lastSeen = new Map<TotalsTab, TotalsChoice>();
 
 const TotalsContext = createContext<{
   hidden: boolean;
@@ -38,10 +47,12 @@ export function TotalsProvider({
   children: ReactNode;
 }) {
   const [hidden, setHidden] = useState(initiallyHidden);
+  useEffect(() => {
+    lastSeen.set(tab, hidden ? "hidden" : "shown");
+  }, [tab, hidden]);
   const toggle = () => {
     const choice = hidden ? "shown" : "hidden";
     setHidden(!hidden);
-    chosenHere.set(tab, choice);
     // The page already shows the choice; a failed save only loses it for the
     // next visit.
     saveTotals(tab, choice).catch(() => {});

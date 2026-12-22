@@ -655,12 +655,11 @@ export function OfficerTableView({
 
       {failures.length > 0 && (
         <Flash variant="danger" className="mt-4">
-          {failures.length === 1
-            ? "1 row wasn't saved."
-            : `${failures.length} rows weren't saved.`}{" "}
-          {othersSaved
-            ? "Everything else was."
-            : "Your other changes are still here."}
+          {!othersSaved
+            ? "Nothing was saved."
+            : failures.length === 1
+              ? "1 row wasn't saved. Everything else was."
+              : `${failures.length} rows weren't saved. Everything else was.`}
           {failures.map((f) => (
             <a
               key={f.memberId}

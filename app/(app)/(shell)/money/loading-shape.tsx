@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { useShell } from "../../_shell/nav";
-import { chosenHere, TotalsGrid } from "./totals";
+import { lastSeen, TotalsGrid } from "./totals";
 
 function Shape({ rows }: { rows: number }) {
   return (
@@ -32,11 +32,11 @@ export function TotalsShapes() {
 export function WithTotalsShapes({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const asked = useSearchParams().get("tab");
-  const { moneyTotals } = useShell();
+  const { seesDues } = useShell();
   // The ledger, budgets and the pages below Money have no totals beside them,
   // and someone who sees no dues opens on one of those.
   if (
-    !moneyTotals ||
+    !seesDues ||
     pathname !== "/money" ||
     asked === "ledger" ||
     asked === "budgets"
@@ -44,9 +44,11 @@ export function WithTotalsShapes({ children }: { children: ReactNode }) {
     return children;
   }
   const tab = asked === "dues-and-fees" ? asked : "who-owes";
-  const choice = chosenHere.get(tab) ?? moneyTotals[tab];
   return (
-    <TotalsGrid hidden={choice === "hidden"} boxes={<TotalsShapes />}>
+    <TotalsGrid
+      hidden={lastSeen.get(tab) === "hidden"}
+      boxes={<TotalsShapes />}
+    >
       {children}
     </TotalsGrid>
   );
