@@ -248,8 +248,9 @@
     // Taking someone off this term asks first; so does changing the term with unsaved changes.
     // A past term asks too (st.term 'past'): it changes someone's record, though not what they can do now.
     var pastT = st.term === 'past';
-    var saveAsk = confirm(ctx, 'Save positions?', pastT ? 'Their profile no longer shows they held it in Fall 2026. What they can do now doesn’t change.' : 'They lose what the position gives them now, and their profile no longer shows they held it in ' + TERM + '.',
-      U.box({ body: U.row({ lead: U.av('mc', 32), title: 'Maya Chen comes off Treasurer', meta: pastT ? '' : 'Stops being an officer' }) }), function (sz) { return U.btn('Save positions', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|toast=Saved.' }); });
+    // st.some: two come off, and only one of them loses anything
+    var saveAsk = confirm(ctx, 'Save positions?', st.some ? 'Their profile no longer shows they held it in ' + TERM + '.' : pastT ? 'Their profile no longer shows they held it in Fall 2026. What they can do now doesn’t change.' : 'They lose what the position gives them now, and their profile no longer shows they held it in ' + TERM + '.',
+      U.box({ body: U.row({ lead: U.av('mc', 32), title: 'Maya Chen comes off Treasurer', meta: pastT || st.some ? '' : 'Stops being an officer' }) + (st.some ? U.row({ lead: U.av('sg', 32), title: 'Sofia Garcia comes off Service Chair', meta: 'Loses what Service Chair gives them now' }) : '') }), function (sz) { return U.btn('Save positions', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|toast=Saved.' }); });
     var leaveB = function (sz) { return U.btn('Leave', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|term=next' }); }, keepB = function (sz) { return U.btn('Keep editing', { size: sz, act: 'close-overlay' }); };
     var leaveAsk = SCR.modal(ctx, { title: 'Leave without saving?', body: '<p>Your changes won’t be saved.</p>', foot: d ? keepB('md') + leaveB('md') : leaveB('lg') + keepB('lg'), stack: true });
     var pmSheet = ctx.size === 'phone' && st.pmenu ? SCR.sheet(ctx, { title: st.pmenu.split(':').slice(1).join(':'), body: '<a href="#" class="menu-item" data-act="rsm:groups-assign:pmenu=|overlay=move|mvp=' + st.pmenu + '|mvto=">' + I('folder-input', 16) + 'Move to another group…</a>' }) : '';
