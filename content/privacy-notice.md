@@ -210,7 +210,7 @@ HQ removes:
 - notes you wrote when you signed up for an event or sent your attendance, and notes officers wrote about you
 - your notifications, settings and private reports
 - your seats in other people's cars and, if you drove, where and when you left from
-- your email address in HQ's records of the emails it sent
+- your current email address in HQ's records of the emails it sent
 
 You also come off the sign-up and waiting lists of upcoming events, and out of any position or role you have this term or later.
 
@@ -227,10 +227,13 @@ HQ keeps these too, but shows "Former member" instead of your name:
 - your profile page
 - your place in the family tree, linked to your bigs and littles
 - reports you shared
+- a calendar set up for only you to see
 
 Some copies last longer:
 
 - Notifications other members already have can still say your name until they're 12 months old.
+- An email address you used before can stay in HQ's records of the emails it sent until they're 12 months old.
+- Your name can stay in things other people typed, such as an announcement, a guest list or a ledger note.
 - Emails already sent stay with the people who got them, and in the chapter account that HQ sends email from.
 - Push notifications already sent can't be taken back.
 - Nightly backups are deleted after 30 days.
