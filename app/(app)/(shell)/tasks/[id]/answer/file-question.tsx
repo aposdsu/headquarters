@@ -192,9 +192,7 @@ export function FileQuestion({
       aria-describedby={describedBy}
     >
       <p id={`${id}-label`} className="font-semibold">
-        {q.label || (
-          <span className="text-fg-muted">Untitled question</span>
-        )}
+        {q.label || <span className="text-fg-muted">Untitled question</span>}
         {!q.required && (
           <span className="font-normal text-fg-muted"> (Optional)</span>
         )}

@@ -97,7 +97,12 @@ export function FormEditor({
   answered: number;
 }) {
   const router = useRouter();
-  const preview = usePreview();
+  const {
+    open: previewing,
+    link: previewLink,
+    show: showPreview,
+    close: closePreview,
+  } = usePreview();
   const [items, setItems] = useState(() => itemsOf(form));
   const questions = questionsOf(items);
   const sections = sectionsOf(items);
@@ -236,7 +241,7 @@ export function FormEditor({
       loop ? [[key, { loop }] as const] : [],
     );
     if (loops.length) show(Object.fromEntries(loops));
-    else preview.show();
+    else showPreview();
   }
 
   async function save(event: React.FormEvent) {
@@ -285,7 +290,7 @@ export function FormEditor({
   const sectionAt = (index: number) =>
     sectionsOf(items.slice(0, index + 1)).length - 1;
 
-  const seen = preview.open ? previewOf(items) : null;
+  const seen = previewing ? previewOf(items) : null;
 
   return (
     <Page
@@ -295,7 +300,7 @@ export function FormEditor({
         <span className={TYPE.small}>
           Members fill this in from the task.{" "}
           <button
-            ref={preview.link}
+            ref={previewLink}
             type="button"
             aria-haspopup="dialog"
             onClick={openPreview}
@@ -322,9 +327,9 @@ export function FormEditor({
           ))}
           {answered > 0 && (
             <Flash variant="attention">
-              {answered === 1 ? "1 member has" : `${answered} members have`} sent
-              answers. Changing a question changes it for them too, and removing
-              one removes their answers to it.
+              {answered === 1 ? "1 member has" : `${answered} members have`}{" "}
+              sent answers. Changing a question changes it for them too, and
+              removing one removes their answers to it.
             </Flash>
           )}
           {items.map((x, i) =>
@@ -410,14 +415,14 @@ export function FormEditor({
         />
       </form>
       {/* Outside the editor's form, so nothing in the preview can save it. */}
-      <Dialog open={preview.open} onOpenChange={(on) => !on && preview.close()}>
+      <Dialog open={previewing} onOpenChange={(on) => !on && closePreview()}>
         {seen && (
           <DialogContent
             title="Preview"
             footer={null}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
-              preview.link.current?.focus();
+              previewLink.current?.focus();
             }}
             className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
           >
@@ -425,7 +430,7 @@ export function FormEditor({
               taskTitle={taskTitle}
               sections={seen.sections}
               questions={seen.questions}
-              onClose={preview.close}
+              onClose={closePreview}
             />
           </DialogContent>
         )}

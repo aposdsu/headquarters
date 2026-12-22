@@ -494,7 +494,11 @@ function questionTitle(q: FormQuestion) {
 
 /** An option's words, muted while it only stands in for them. */
 function optionWords(o: PreviewOption) {
-  return o.unfilled ? <span className="text-fg-muted">{o.label}</span> : o.label;
+  return o.unfilled ? (
+    <span className="text-fg-muted">{o.label}</span>
+  ) : (
+    o.label
+  );
 }
 
 /** One question as the field its kind calls for. */
