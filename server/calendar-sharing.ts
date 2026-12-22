@@ -149,8 +149,8 @@ async function readersInGoogle(
 
 /**
  * Who the calendar is shared with by email: what Google says, with requests
- * still on their way counted as done. HQ keeps trying a share Google refused,
- * so that person stays on the list, where sharing can be stopped. Someone
+ * still on their way counted as done, unless a newer one about the same person
+ * replaces them. HQ keeps trying a share Google refused, so that person stays on the list, where sharing can be stopped. Someone
  * Google wouldn't stop sharing with is still shared with. While Google can't
  * be read, HQ's own requests say who it was last shared with.
  */
@@ -161,7 +161,10 @@ async function sharedWith(
 ): Promise<string[]> {
   const inGoogle = await readersInGoogle(db, calendar.googleId, deps);
   const people = new Set(inGoogle ?? []);
-  for (const r of await shareRequests(db, calendar.id)) {
+  const requests = await shareRequests(db, calendar.id);
+  for (const r of requests) {
+    const newest = requests.findLast((n) => n.email === r.email) === r;
+    if (!r.done && !newest) continue;
     const stops = r.kind === CALENDAR_UNSHARE_KIND;
     if (r.done ? inGoogle !== null : r.failed && stops) continue;
     if (!stops) people.add(r.email);

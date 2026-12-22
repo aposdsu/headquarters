@@ -82,7 +82,8 @@ const deps = () => ({
   sleep: async () => {},
   env: { ...process.env, ...env },
 });
-const deliver = () => processOutbox(t.db, calendarShareHandlers(deps()));
+const deliver = (options?: { maxAttempts: number }) =>
+  processOutbox(t.db, calendarShareHandlers(deps()), options);
 const share = (email = EMAIL) =>
   shareCalendar(t.db, actor, { calendarId, email });
 const unshare = () =>
@@ -204,6 +205,19 @@ it("someone Google refused stays listed while HQ keeps trying, and can be stoppe
   await deliver();
   expect(await people()).toEqual([]);
   expect(asked).toBe(1);
+});
+
+it("stopping takes someone off the list while the refused share still waits for the daily sweep", async () => {
+  await share();
+  refuse = 400;
+  await deliver();
+  refuse = null;
+  await unshare();
+  expect(await deliver({ maxAttempts: 1 })).toEqual({
+    processed: 1,
+    failed: 0,
+  });
+  expect(await people()).toEqual([]);
 });
 
 it("someone Google wouldn't stop sharing with is still listed", async () => {
