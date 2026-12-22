@@ -1542,7 +1542,7 @@ test("Confirm on a small desktop with the sidebar and sign-ups column showing, t
         page.getByRole("button", { name: "Collapse sidebar" }),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Hide sign-ups and free time" }),
+        page.getByRole("button", { name: `Hide ${column()}` }),
       ).toBeVisible();
       await expect(period(page)).toHaveText("September 2026");
       await page.evaluate(() => document.fonts.ready);

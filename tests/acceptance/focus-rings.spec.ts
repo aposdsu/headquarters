@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { MAIN, makePublisher, seedPost, tag } from "./blog-helpers";
 import { expectWholeRingInside, reachByKeyboard } from "./focus-ring-helpers";
@@ -34,6 +35,7 @@ test("Confirm the blog feed's current tab and, on a desktop, each month in Archi
   context,
   page,
 }, testInfo) => {
+  test.skip(!switchOn("blog"), "The blog is switched off in this run");
   const publisher = await makePublisher();
   const mark = tag();
   await seedPost(publisher, `Ringed ${mark}`, "published");
@@ -68,11 +70,14 @@ test("Confirm New event's tabs, Reports' tabs and the chosen segment of the Add 
   await signIn(context, SEEDED.admin);
   await page.goto("/events/new");
 
-  await expectTabRing(
-    page,
-    page.getByRole("tab", { name: "Event details" }),
-    "the Event details tab",
-  );
+  // Without calendar reading there is no Find a time, so New event has no tabs.
+  if (switchOn("calendar-reading")) {
+    await expectTabRing(
+      page,
+      page.getByRole("tab", { name: "Event details" }),
+      "the Event details tab",
+    );
+  }
 
   await click(page.getByRole("button", { name: "Add file" }).first());
   const dialog = page.getByRole("dialog", { name: "Add file" });
