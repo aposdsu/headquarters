@@ -19,6 +19,13 @@ export type TreePerson = {
   pnmClass: string | null;
   /** When that term started, for ordering oldest first. */
   classStart: string | null;
+  /**
+   * Set for someone removed from the chapter, or whose account was deleted.
+   * They keep their place, so nobody's line breaks, but by name only: they
+   * aren't counted, found or suggested. `profile` is whether the viewer may
+   * open theirs.
+   */
+  gone?: { profile: boolean };
 };
 
 export type TreeLink = { bigId: string; littleId: string; official: boolean };
@@ -51,6 +58,13 @@ export const familyName = (family: { name: string } | null | undefined) =>
 
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
+
+/** In place of the PNM class of someone who's gone, whatever the reason. */
+export const NOT_IN_CHAPTER = "Not in the chapter";
+
+/** "Fall 2025", or that they aren't in the chapter; null with no class yet. */
+export const classOrGone = (p: TreePerson) =>
+  p.gone ? NOT_IN_CHAPTER : p.pnmClass;
 
 /** "Fall 2025 PNM class", or nothing for someone with no class yet. */
 export const classLabel = (p: TreePerson) =>
@@ -157,6 +171,10 @@ export function indexTree(data: TreeData) {
     ...new Set(linesOf(scope).flatMap((l) => l.memberIds)),
   ];
 
+  /** How many of these are in the chapter. */
+  const count = (ids: string[]) =>
+    ids.filter((id) => !people.get(id)!.gone).length;
+
   /** Every family a member is drawn in, their own first. */
   const familiesOf = (id: string) => [
     ...new Set([
@@ -198,6 +216,7 @@ export function indexTree(data: TreeData) {
     line,
     linesOf,
     membersOf,
+    count,
     isBelow,
   };
 }

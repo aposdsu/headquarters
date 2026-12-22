@@ -7,6 +7,7 @@ import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import {
+  classOrGone,
   familyName,
   lineName,
   plural,
@@ -218,7 +219,7 @@ export function MemberRows({
           const littles = index.littlesOf(row.id).length;
           const under = [
             row.relation,
-            p.pnmClass,
+            classOrGone(p),
             littles > 0 && plural(littles, "little"),
           ].filter(Boolean);
           const inner = (
@@ -229,7 +230,13 @@ export function MemberRows({
                 photoUrl={p.photoUrl}
               />
               <span className="min-w-0 flex-1">
-                <span className={cn("block", TYPE.itemTitle)}>
+                <span
+                  className={cn(
+                    "block",
+                    TYPE.itemTitle,
+                    p.gone && "text-fg-muted",
+                  )}
+                >
                   {p.name}
                   {p.pronouns && (
                     <span
@@ -352,7 +359,7 @@ export function FamilyLines({
                   <span className={cn("block text-fg-muted", TYPE.small)}>
                     Starts with {p.name}
                     {p.pnmClass && `, ${p.pnmClass}`} ·{" "}
-                    {plural(line.memberIds.length, "member")}
+                    {plural(index.count(line.memberIds), "member")}
                   </span>
                 </span>
               </a>
@@ -395,7 +402,7 @@ export function Families({ index, go }: { index: TreeIndex; go: Go }) {
                 </span>
                 <span className={cn("block text-fg-muted", TYPE.small)}>
                   {plural(index.linesOf(scope).length, "line")} ·{" "}
-                  {plural(index.membersOf(scope).length, "member")}
+                  {plural(index.count(index.membersOf(scope)), "member")}
                 </span>
               </span>
             </a>

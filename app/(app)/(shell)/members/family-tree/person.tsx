@@ -10,6 +10,7 @@ import {
   classLabel,
   familyName,
   lineName,
+  NOT_IN_CHAPTER,
   plural,
   type TreeIndex,
 } from "@/lib/family-tree";
@@ -38,7 +39,13 @@ export function PersonCard({
       <div className="flex items-center gap-3">
         <MemberAvatar initials={p.initials} size={40} photoUrl={p.photoUrl} />
         <div className="min-w-0">
-          <p className={cn(TYPE.itemTitle, "break-words")}>
+          <p
+            className={cn(
+              TYPE.itemTitle,
+              "break-words",
+              p.gone && "text-fg-muted",
+            )}
+          >
             {p.name}
             {p.pronouns && (
               <span
@@ -52,17 +59,21 @@ export function PersonCard({
             )}
           </p>
           <p className={cn("text-fg-muted", TYPE.small)}>
-            {[p.status, classLabel(p)].filter(Boolean).join(" · ")}
+            {p.gone
+              ? NOT_IN_CHAPTER
+              : [p.status, classLabel(p)].filter(Boolean).join(" · ")}
           </p>
         </div>
       </div>
-      <Link
-        href={`/members/${id}`}
-        className={buttonClass("default", "control", "mt-3 w-full")}
-      >
-        <User aria-hidden />
-        View profile
-      </Link>
+      {(!p.gone || p.gone.profile) && (
+        <Link
+          href={`/members/${id}`}
+          className={buttonClass("default", "control", "mt-3 w-full")}
+        >
+          <User aria-hidden />
+          View profile
+        </Link>
+      )}
     </section>
   );
 }
@@ -212,7 +223,7 @@ export function FamilyFacts({
             {lineName(root)}
             {under(
               [
-                plural(line.memberIds.length, "member"),
+                plural(index.count(line.memberIds), "member"),
                 root.pnmClass && `started ${root.pnmClass}`,
                 plural(line.generations, "generation"),
               ]
@@ -227,7 +238,7 @@ export function FamilyFacts({
               <Users aria-hidden />
               <span>
                 {plural(lines.length, "line")} ·{" "}
-                {plural(members.length, "member")}
+                {plural(index.count(members), "member")}
                 {statuses && under(statuses)}
               </span>
             </li>

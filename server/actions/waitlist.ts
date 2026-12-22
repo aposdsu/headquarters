@@ -20,6 +20,7 @@ import {
   mayJoinEvent,
   signUpWindow,
   type EventDetail,
+  upcomingPlaces,
   NOT_ON_CALENDAR,
 } from "../events.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
@@ -110,6 +111,20 @@ export async function takeOffSignUpList(
     );
   await queueMemberCopy(tx, event.id, memberId);
   return true;
+}
+
+/**
+ * Gives up the member's places at every event still to come, as cancelling
+ * each one does: their spot goes to the next person waiting, and they leave
+ * the waiting lists. It's for someone leaving the chapter, so locked sign-ups
+ * don't keep them on.
+ */
+export async function leaveUpcomingEvents(tx: Database, memberId: string) {
+  for (const { id } of await upcomingPlaces(tx, memberId)) {
+    const event = await lockedEvent(tx, id);
+    await giveUpPlace(tx, id, memberId, "event-page");
+    if (await takeOffSignUpList(tx, event, memberId)) await fillSpot(tx, id);
+  }
 }
 
 export const joinWaitlist = defineAction({
