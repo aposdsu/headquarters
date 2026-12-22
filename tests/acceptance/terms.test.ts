@@ -5,9 +5,12 @@
 //
 // The interface these tests build to (server/actions/terms.ts, all behind the
 // "chapter-setup" switch; off: "not-found"; called as action(db, {memberId}, input)):
-//   createTerm       { name, startsOn, endsOn, isCurrent? }  "change-chapter-settings"; data { id, name }
-//   updateTerm       { termId, name?, isCurrent? }           "change-chapter-settings"
-//                    (making a term current switches the old one off)
+//   createTerm       { name, startsOn, endsOn, isCurrent?, replaces? }  "change-chapter-settings"; data { id, name }
+//   updateTerm       { termId, name?, isCurrent?, replaces? }  "change-chapter-settings"
+//                    (making a term current switches the old one off, and
+//                    takes `replaces`, the id of that old one, so the mark is
+//                    never taken from a term the caller didn't know had it;
+//                    not needed when no term is current, or this one already is)
 //                    (the current term can't be switched off: another is made
 //                    current instead)
 //   changeTermDates  { termId, startsOn, endsOn, confirmed? } "change-term-dates"
@@ -25,8 +28,9 @@
 //   overlap          fieldErrors.endsOn  "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it."
 //   used by records  fieldErrors.termId  one message naming each kind with its count
 //   current term     fieldErrors.termId  "The current term can't be deleted."
-//   current unmarked fieldErrors.isCurrent
+//   current switched off  fieldErrors.isCurrent
 //   leaves today     fieldErrors.confirmed
+//   replaces wrong   fieldErrors.replaces  (isCurrent: true without the current term's id)
 // Terms are read straight from the terms table; dates are "YYYY-MM-DD".
 //
 // Manual checks left out: none.
@@ -214,7 +218,11 @@ describe("creating terms", () => {
 
   it("Confirm creating a term as current makes it the only current term", async () => {
     const w = await adminWorld();
-    const r = await w.createTerm(w.db, w.actor, { ...summer, isCurrent: true });
+    const r = await w.createTerm(w.db, w.actor, {
+      ...summer,
+      isCurrent: true,
+      replaces: w.spring.id,
+    });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     const current = (await w.terms()).filter((x) => x.isCurrent);
     expect(current.map((x) => x.name)).toEqual(["Summer 2027"]);
@@ -227,6 +235,7 @@ describe("the current term", () => {
     const r = await w.updateTerm(w.db, w.actor, {
       termId: w.fall.id,
       isCurrent: true,
+      replaces: w.spring.id,
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     const terms = await w.terms();
@@ -236,6 +245,59 @@ describe("the current term", () => {
     expect(
       (await w.auditRows()).filter((a) => /^terms\./.test(a.action)),
     ).toHaveLength(1);
+  });
+});
+
+describe("taking the current mark from another term", () => {
+  it("Confirm creating or marking a term as current is refused without naming the term that's current now, or naming one that no longer is, and nothing is saved", async () => {
+    const w = await adminWorld();
+    const before = await w.terms();
+    // Left out, then a term that isn't the current one.
+    for (const replaces of [undefined, w.fall.id]) {
+      for (const r of [
+        await w.createTerm(w.db, w.actor, {
+          ...summer,
+          isCurrent: true,
+          replaces,
+        }),
+        await w.updateTerm(w.db, w.actor, {
+          termId: w.fall.id,
+          isCurrent: true,
+          replaces,
+        }),
+      ]) {
+        expect(r.ok).toBe(false);
+        expect(r.error).toBe("invalid-input");
+        expect(r.fieldErrors.replaces?.length).toBeGreaterThan(0);
+      }
+    }
+    expect(await w.terms()).toEqual(before);
+    expect(await w.auditRows()).toEqual([]);
+  });
+
+  it("Confirm no term has to be named when the term is already the current one, or when none is current", async () => {
+    const w = await adminWorld();
+    const same = await w.updateTerm(w.db, w.actor, {
+      termId: w.spring.id,
+      isCurrent: true,
+    });
+    expect(same.ok, JSON.stringify(same)).toBe(true);
+
+    await w.db.update(w.s.terms).set({ isCurrent: false });
+    const marked = await w.updateTerm(w.db, w.actor, {
+      termId: w.fall.id,
+      isCurrent: true,
+    });
+    expect(marked.ok, JSON.stringify(marked)).toBe(true);
+
+    await w.db.update(w.s.terms).set({ isCurrent: false });
+    const made = await w.createTerm(w.db, w.actor, {
+      ...summer,
+      isCurrent: true,
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const current = (await w.terms()).filter((x) => x.isCurrent);
+    expect(current.map((x) => x.name)).toEqual(["Summer 2027"]);
   });
 });
 
@@ -287,6 +349,7 @@ describe("dates that would leave today outside its term", () => {
         const marked = await w.updateTerm(w.db, w.actor, {
           termId: w.fall.id,
           isCurrent: true,
+          replaces: w.spring.id,
         });
         expect(marked.ok, JSON.stringify(marked)).toBe(true);
       }
@@ -664,20 +727,17 @@ describe("deleting a term that only money records belong to", () => {
     what: string;
     add: (w: World) => Promise<unknown>;
     usage?: { label: string; count?: number };
-    text?: string;
   }[] = [
     {
       what: "dues amounts",
       add: (w) =>
         w.insert(w.s.duesTerms, { termId: w.fall.id, dueOn: "2026-10-01" }),
       usage: { label: "dues amounts" },
-      text: "dues amounts",
     },
     {
       what: "one fee",
       add: (w) => fee(w, w.fall.id),
       usage: { label: "fee", count: 1 },
-      text: "1 fee",
     },
     {
       what: "two fees",
@@ -686,13 +746,11 @@ describe("deleting a term that only money records belong to", () => {
         await fee(w, w.fall.id);
       },
       usage: { label: "fees", count: 2 },
-      text: "2 fees",
     },
     {
       what: "a budget",
       add: (w) => budget(w, w.fall.id),
       usage: { label: "budget", count: 1 },
-      text: "1 budget",
     },
     {
       what: "a member's changed dues",
@@ -751,7 +809,7 @@ describe("deleting a term that only money records belong to", () => {
 
   it.each(records)(
     "Confirm deleting a term with only $what is refused naming it, and the term stays",
-    async ({ add, usage, text }) => {
+    async ({ add, usage }) => {
       const w = await adminWorld();
       await add(w);
 
@@ -762,8 +820,11 @@ describe("deleting a term that only money records belong to", () => {
       const r = await w.deleteTerm(w.db, w.actor, { termId: w.fall.id });
       expect(r.ok).toBe(false);
       expect(r.error).toBe("invalid-input");
-      const message = JSON.stringify(r.fieldErrors.termId);
-      expect(message).toContain(text ?? found[0].label);
+      // Named as the list names it, with its count when it has one.
+      const { label, count } = found[0];
+      expect(JSON.stringify(r.fieldErrors.termId)).toContain(
+        count === undefined ? label : `${count} ${label}`,
+      );
       expect(await w.byName("Fall 2026")).toBeDefined();
       expect(await w.auditRows()).toEqual([]);
     },

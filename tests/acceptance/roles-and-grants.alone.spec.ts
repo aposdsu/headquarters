@@ -4,7 +4,13 @@ import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
-import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  click,
+  isPhone,
+  needsDatabase,
+  requireLocalDatabase,
+  shot,
+} from "./shell-helpers";
 
 // What each screen shows when HQ refuses a change that would leave nobody who
 // can change permissions. Which actions refuse is tested server side.
@@ -12,8 +18,10 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // SHARED STATE: the refusal needs a chapter whose only way to "Change
 // permissions" is one position's role. So each test takes every admin away,
 // and "Change permissions" from every other role and position override, and
-// puts it all back afterwards, however it ends. That takes the seeded admin's
-// power from every other spec, so this file runs apart from all of them.
+// puts it all back afterwards, whether it passes or fails. A run that's killed
+// doesn't, so these only run on a database on this computer. That takes the
+// seeded admin's power from every other spec, so this file runs apart from all
+// of them.
 
 needsDatabase();
 
@@ -30,7 +38,6 @@ const TAKEN = [
 type Chapter = {
   email: string;
   name: string;
-  memberId: string;
   groupId: string;
   positionId: string;
   position: string;
@@ -49,7 +56,7 @@ async function insert(sql: string, values: unknown[]) {
 }
 
 test.beforeEach(async ({}, testInfo) => {
-  if (!process.env.DATABASE_URL) return;
+  requireLocalDatabase();
   testInfo.setTimeout(180_000);
   lock = await getDb().$client.connect();
   await lock.query("select pg_advisory_lock($1)", [ADMINS_LOCK]);
@@ -81,7 +88,6 @@ test.beforeEach(async ({}, testInfo) => {
   chapter = {
     email: member.email,
     name: `Pat ${member.lastName}`,
-    memberId: member.id,
     groupId,
     positionId,
     position,

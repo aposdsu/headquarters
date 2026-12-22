@@ -315,12 +315,7 @@ test("Confirm deleting a term that records belong to is refused with a dialog sa
   await expect(refusal.getByText("Spring 2027 can't be deleted")).toBeVisible();
   await expect(refusal.getByText("These records belong to it:")).toBeVisible();
   // Rows with counts, such as "14 positions held".
-  await expect(
-    refusal
-      .getByRole("listitem")
-      .filter({ hasText: /^\d+ \S+/ })
-      .first(),
-  ).toBeVisible();
+  await expect(refusal.getByRole("listitem").first()).toHaveText(/^\d+ \S+/);
   await shot(page, testInfo, "terms-delete-refused");
   await click(refusal.getByRole("button", { name: "Close" }));
   await expect(refusal).toBeHidden();

@@ -7,7 +7,12 @@ import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { terms } from "../db/schema.ts";
 import { termUsage } from "../term-records.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  defineAction,
+  InvalidInput,
+  lockLastAdminCheck,
+  NotFound,
+} from "./define.ts";
 
 // Terms. Naming a term and making
 // it current need "change chapter settings"; its dates need "change term
@@ -24,6 +29,9 @@ const termName = z
   .trim()
   .min(1, "Enter the term's name.")
   .max(40, "Keep the name to 40 characters or fewer.");
+
+/** The term they were told stops being current, and said yes to. */
+const replaces = z.uuid().optional();
 
 const NAME_TAKEN = (name: string) => `There's already a term called ${name}.`;
 
@@ -69,14 +77,37 @@ async function checkNameFree(tx: Database, name: string, ignoreId?: string) {
   if (taken) throw new InvalidInput("name", NAME_TAKEN(name));
 }
 
-/** Only one term is current: the others are switched off first. */
-async function makeCurrent(tx: Database, termId: string) {
+/**
+ * Only one term is current: the one that is now is switched off first. That
+ * empties its requirements page and fills this one's, so `replaces` has to
+ * name it: whoever saves a page opened before it was current hasn't said yes.
+ * Call lockTerms first.
+ */
+async function makeCurrent(tx: Database, termId: string, replaces?: string) {
+  const [current] = await tx
+    .select({ id: terms.id, name: terms.name })
+    .from(terms)
+    .where(and(eq(terms.isCurrent, true), ne(terms.id, termId)));
+  if (current && current.id !== replaces) {
+    throw new InvalidInput(
+      "replaces",
+      `${current.name} is the current term, and would stop being current.`,
+    );
+  }
   await tx
     .update(terms)
     .set({ isCurrent: false })
     .where(and(eq(terms.isCurrent, true), ne(terms.id, termId)));
   await tx.update(terms).set({ isCurrent: true }).where(eq(terms.id, termId));
 }
+
+/**
+ * One change of the current mark at a time, so two people can't each replace
+ * the term the other just made current. It's the lock a change of dates takes,
+ * and comes before any term's row as it does there, so they never wait for
+ * each other.
+ */
+const lockTerms = lockLastAdminCheck;
 
 const audit = (summary: string) => (_: unknown, term: TermRow) => ({
   summary,
@@ -93,10 +124,12 @@ export const createTerm = defineAction({
     startsOn: day,
     endsOn: day,
     isCurrent: z.boolean().optional(),
+    replaces,
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   run: async ({ tx, input }) => {
+    if (input.isCurrent) await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
     const [term] = await tx
@@ -107,7 +140,7 @@ export const createTerm = defineAction({
         endsOn: input.endsOn,
       })
       .returning({ id: terms.id, name: terms.name });
-    if (input.isCurrent) await makeCurrent(tx, term.id);
+    if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
     return term;
   },
   audit: audit("Created a term"),
@@ -119,10 +152,12 @@ export const updateTerm = defineAction({
     termId: z.uuid(),
     name: termName.optional(),
     isCurrent: z.boolean().optional(),
+    replaces,
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   run: async ({ tx, input }) => {
+    if (input.isCurrent) await lockTerms(tx);
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })
       .from(terms)
@@ -138,7 +173,9 @@ export const updateTerm = defineAction({
     }
     // The current term stays current until another is made current: with
     // none, requirements would be empty.
-    if (input.isCurrent === true) await makeCurrent(tx, term.id);
+    if (input.isCurrent === true) {
+      await makeCurrent(tx, term.id, input.replaces);
+    }
     if (input.isCurrent === false && term.isCurrent) {
       throw new InvalidInput(
         "isCurrent",

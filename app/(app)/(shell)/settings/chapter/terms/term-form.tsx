@@ -37,6 +37,13 @@ type Fields = {
   endsOn: string;
   isCurrent: boolean;
 };
+/** What they've said yes to so far: the server refuses each without it. */
+type Agreed = {
+  /** Taking officers' permissions away today. */
+  confirmed?: boolean;
+  /** The term that stops being current. */
+  replaces?: string;
+};
 type Errors = Partial<Record<"name" | "startsOn" | "endsOn", string>>;
 
 const LIST = "/settings/chapter/terms";
@@ -85,6 +92,7 @@ export function TermForm({
   const [asking, setAsking] = useState<{
     questions: TermQuestion[];
     at: number;
+    agreed: Agreed;
   } | null>(null);
   const [deleting, setDeleting] = useState<"confirm" | "refused" | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -95,10 +103,17 @@ export function TermForm({
     if (checked) setErrors(check(next));
   };
 
-  const ask = (questions: TermQuestion[]) => setAsking({ questions, at: 0 });
+  const ask = (questions: TermQuestion[], agreed: Agreed = {}) =>
+    setAsking({ questions, at: 0, agreed });
+  const asked = (terms: Term[]) =>
+    termQuestions({
+      saved: term,
+      next: { ...fields, name: fields.name.trim() },
+      others: terms,
+      today,
+    });
 
-  /** `confirmed`: they said yes to taking officers' permissions away today. */
-  async function save(confirmed = false) {
+  async function save(agreed: Agreed = {}) {
     setAsking(null);
     setSaving(true);
     try {
@@ -113,7 +128,7 @@ export function TermForm({
           ...((!term || (fields.isCurrent && !term.isCurrent)) && {
             isCurrent: fields.isCurrent,
           }),
-          ...(confirmed && { confirmed }),
+          ...agreed,
         }),
       );
       if (result.ok) {
@@ -123,7 +138,14 @@ export function TermForm({
         const f: Record<string, string[]> = result.fieldErrors;
         if (term && f.confirmed) {
           // The page was open past midnight, or someone else moved the dates.
-          ask([outsideToday(term.name)]);
+          ask([outsideToday(term.name)], agreed);
+        } else if ("terms" in result && result.terms) {
+          // Someone else made a term current since the page opened.
+          const now = result.terms.filter((t) => t.id !== term?.id);
+          ask(
+            asked(now).filter((q) => q.replaces),
+            agreed,
+          );
         } else if (refusalOf(result)) {
           toastRefusal(result, "");
         } else {
@@ -158,12 +180,7 @@ export function TermForm({
       document.getElementById(`term-${first}`)?.focus();
       return;
     }
-    const questions = termQuestions({
-      saved: term,
-      next: { ...fields, name: fields.name.trim() },
-      others,
-      today,
-    });
+    const questions = asked(others);
     if (questions.length) ask(questions);
     else void save();
   }
@@ -336,9 +353,14 @@ export function TermForm({
                   variant={question.takesAway ? "danger" : "primary"}
                   onClick={() => {
                     const { questions, at } = asking;
+                    const agreed = {
+                      ...asking.agreed,
+                      ...(question.takesAway && { confirmed: true }),
+                      ...(question.replaces && { replaces: question.replaces }),
+                    };
                     if (at + 1 < questions.length) {
-                      setAsking({ questions, at: at + 1 });
-                    } else void save(questions.some((q) => q.takesAway));
+                      setAsking({ questions, at: at + 1, agreed });
+                    } else void save(agreed);
                   }}
                 >
                   {question.button}
