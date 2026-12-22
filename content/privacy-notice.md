@@ -220,11 +220,11 @@ HQ keeps these as part of the chapter's history, with your name:
 
 - **Taking part:** past events you signed up for, went to or drove to, events you ran, the credit you earned, any requirement an officer adjusted for you, your account type for each term, and the positions and roles you had in past terms.
 - **Money:** your dues, fees, payments and store orders.
-- **What you did or shared for the chapter:** files and photos you added to events, shared files, events you suggested, tasks you finished, and your work as an officer, such as posting announcements or approving forms.
-- **Records officers see:** the list of removed members, and the record of changes.
+- **What you did or shared for the chapter:** files and photos you added to events, shared files, events you suggested, tasks you finished, and your work as an officer, such as posting announcements or approving forms. The record of changes keeps your name too.
 
 HQ keeps these too, but shows "Former member" instead of your name:
 
+- your profile page
 - your place in the family tree, linked to your bigs and littles
 - reports you shared
 
