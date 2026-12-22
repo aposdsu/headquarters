@@ -1,3 +1,4 @@
 # Signed in shell
 
 - Signed-in shell: the tests use the menu names "Requirements" (route `/tasks`), "Manage requirements" and "Membership", and there is no More tab on phones (the app bar's "Open menu" opens the drawer). Shared helpers are in `acceptance/shell-helpers.ts`.
+- Keyboard focus: no fixed or sticky bar may cover a focused control (`acceptance/shell-keyboard-focus.spec.ts` measures what is painted), since a keyboard user would lose their place; a new bar or sticky row on a long page gets a case there.

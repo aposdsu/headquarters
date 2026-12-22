@@ -1,0 +1,379 @@
+import type { Locator, Page } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { expect, test } from "../support/test";
+import {
+  makeAudience,
+  makePoster,
+  seedAnnouncement,
+  toAccountTypes,
+} from "./announcements-helpers";
+import { SEEDED, needsDatabase, shot } from "./shell-helpers";
+import { makeOfficer, searchBox, seedMany, tag } from "./shared-files-helpers";
+
+// Someone using a keyboard must always see where they are: the browser scrolls a
+// focused control into view, and it must not stop behind the app bar at the top,
+// the tab bar or a form's action bar at the bottom, or a heading row that sticks.
+// Only what is painted is measured, so these tests don't care how the room for
+// the bars is made.
+//
+// The sizes are set here rather than taken from the two Playwright projects, so
+// each case names the one project it runs in.
+
+needsDatabase();
+
+const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 820, height: 1180 };
+const DESKTOP = { width: 1280, height: 800 };
+/** A phone on its side or a small window: too short for the bar to stick. */
+const SHORT = { width: 390, height: 480 };
+
+const onlyIn = (project: "phone" | "desktop") =>
+  test.skip(test.info().project.name !== project, `Runs once, in ${project}`);
+
+/** Resolves once the page has stopped scrolling for a few frames. */
+const settle = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let last = window.scrollY;
+        let still = 0;
+        const tick = () => {
+          still = window.scrollY === last ? still + 1 : 0;
+          last = window.scrollY;
+          if (still >= 3) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+
+/** The focused control, and every bar painted over part of it. */
+const focusedStop = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    const w = window as unknown as { lastStop?: Element | null };
+    const repeated = w.lastStop === el;
+    w.lastStop = el;
+    const none = { inMain: false, repeated, covered: [] as string[] };
+    if (!el || el === document.body || !el.closest("main")) return none;
+
+    const pinned = [...document.querySelectorAll<HTMLElement>("body *")].filter(
+      (node) => {
+        const style = getComputedStyle(node);
+        if (style.position !== "fixed" && style.position !== "sticky")
+          return false;
+        const box = node.getBoundingClientRect();
+        return (
+          style.visibility === "visible" && box.width > 0 && box.height > 0
+        );
+      },
+    );
+    // A control that is part of a bar moves with it, so it can't be behind it.
+    if (pinned.some((bar) => bar.contains(el)))
+      return { ...none, inMain: true };
+
+    // A visually hidden input shows its focus on its label.
+    let box = el.getBoundingClientRect();
+    const label = (el as HTMLInputElement).labels?.[0];
+    if ((box.width < 2 || box.height < 2) && label)
+      box = label.getBoundingClientRect();
+
+    // The room left between the bars that are stuck to the top and bottom now.
+    let top = 0;
+    let bottom = window.innerHeight;
+    for (const bar of pinned) {
+      const style = getComputedStyle(bar);
+      const at = bar.getBoundingClientRect();
+      if (at.width < window.innerWidth / 2) continue;
+      if (style.position === "sticky" && at.top > parseFloat(style.top) + 1)
+        continue;
+      if (at.top < window.innerHeight / 2) top = Math.max(top, at.bottom);
+      else bottom = Math.min(bottom, at.top);
+    }
+    const fits = box.height <= bottom - top + 1;
+
+    const rect = (r: DOMRect) =>
+      `x ${Math.round(r.left)}, y ${Math.round(r.top)} to ${Math.round(r.bottom)}, ${Math.round(r.width)}x${Math.round(r.height)}`;
+    const name = (
+      el.getAttribute("aria-label") ||
+      el.innerText ||
+      label?.innerText ||
+      el.getAttribute("name") ||
+      el.tagName
+    )
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+
+    const covered: string[] = [];
+    for (const bar of fits ? pinned : []) {
+      const at = bar.getBoundingClientRect();
+      const left = Math.max(box.left, at.left);
+      const right = Math.min(box.right, at.right);
+      const upper = Math.max(box.top, at.top);
+      const lower = Math.min(box.bottom, at.bottom);
+      // 1px is rounding.
+      if (right - left <= 1 || lower - upper <= 1) continue;
+      // Only if the bar is what's painted there, not something under the control.
+      const hit = document.elementFromPoint(
+        (left + right) / 2,
+        (upper + lower) / 2,
+      );
+      if (!hit || !bar.contains(hit)) continue;
+      covered.push(
+        `"${name}" (${rect(box)}) is behind <${bar.tagName.toLowerCase()}> "${bar.innerText.replace(/\s+/g, " ").trim().slice(0, 40)}" (${rect(at)})`,
+      );
+    }
+    return { inMain: true, repeated, covered };
+  });
+
+/**
+ * Presses the key until focus has been through the page's content and left it,
+ * and returns how many stops it made there and each one a bar covered.
+ */
+async function walk(page: Page, key: "Tab" | "Shift+Tab", where: string) {
+  const failures = new Set<string>();
+  let stops = 0;
+  let stuck = 0;
+  for (let press = 0; press < 600; press++) {
+    await page.keyboard.press(key);
+    await settle(page);
+    const stop = await focusedStop(page);
+    if (!stop.inMain) {
+      if (stops > 0) return { stops, failures: [...failures] };
+      continue;
+    }
+    stops++;
+    // A date field takes several presses; a control that keeps focus never ends.
+    stuck = stop.repeated ? stuck + 1 : 0;
+    expect(stuck, `${where}: ${key} moves on from each control`).toBeLessThan(
+      15,
+    );
+    for (const found of stop.covered)
+      failures.add(`${where}, ${key}: ${found}`);
+  }
+  throw new Error(`${where}: ${key} never left the page's content.`);
+}
+
+/** Tabs from the title to the end of the content, then back to its start. */
+async function thereAndBack(page: Page, where: string, atLeast: number) {
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.getElementById("page-title")!.focus({ preventScroll: true });
+  });
+  const down = await walk(page, "Tab", where);
+  const up = await walk(page, "Shift+Tab", where);
+  expect(down.stops, `${where}: controls reached`).toBeGreaterThanOrEqual(
+    atLeast,
+  );
+  expect(up.stops, `${where}: controls reached going back`).toBeGreaterThan(
+    atLeast - 1,
+  );
+  return [...down.failures, ...up.failures];
+}
+
+const scrolls = (page: Page) =>
+  page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+
+/** Manage shared files showing only forty files of the test's own. */
+async function longList(page: Page, mark: string) {
+  await page.goto("/files/manage");
+  await searchBox(page).fill(mark);
+  await expect(
+    page.getByRole("main").getByRole("button", { name: /^More for / }),
+  ).toHaveCount(40);
+}
+
+async function officerWithFiles(mark: string) {
+  const officer = await makeOfficer(`Keys${mark}`);
+  await seedMany(40, officer.id, "Minutes", mark);
+  return officer;
+}
+
+test("Confirm tabbing down and back up a long file list on a phone and a tablet never leaves the focused control behind a bar", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  test.slow();
+  const mark = tag();
+  await signIn(context, (await officerWithFiles(mark)).email);
+
+  const failures: string[] = [];
+  for (const size of [PHONE, TABLET]) {
+    await page.setViewportSize(size);
+    await longList(page, mark);
+    expect(await scrolls(page), "the list is long").toBeGreaterThan(500);
+    const where = `Manage shared files at ${size.width}x${size.height}`;
+    failures.push(...(await thereAndBack(page, where, 40)));
+  }
+  await shot(page, testInfo, "focus-file-list");
+  expect(failures, failures.join("\n")).toEqual([]);
+});
+
+test("Confirm tabbing through the notification settings on a phone and a tablet never leaves the focused checkbox behind a bar or a sticky heading row", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  test.slow();
+  const officer = await makeOfficer(`Keys${tag()}`);
+  await signIn(context, officer.email);
+
+  const failures: string[] = [];
+  for (const size of [PHONE, TABLET]) {
+    await page.setViewportSize(size);
+    await page.goto("/settings/notifications");
+    await expect(
+      page.getByRole("main").getByRole("checkbox").first(),
+    ).toBeVisible();
+    const where = `Notification settings at ${size.width}x${size.height}`;
+    failures.push(...(await thereAndBack(page, where, 6)));
+  }
+  await shot(page, testInfo, "focus-notification-settings");
+  expect(failures, failures.join("\n")).toEqual([]);
+});
+
+test("Confirm tabbing through the new event form on a phone and a tablet never leaves the focused field behind the app bar, the action bar or the tab bar", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  test.slow();
+  await signIn(context, SEEDED.exec);
+
+  const failures: string[] = [];
+  for (const size of [PHONE, TABLET]) {
+    await page.setViewportSize(size);
+    await page.goto("/events/new");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "New event" }),
+    ).toBeVisible();
+    expect(await scrolls(page), "the form is long").toBeGreaterThan(0);
+    const where = `New event at ${size.width}x${size.height}`;
+    failures.push(...(await thereAndBack(page, where, 10)));
+  }
+  await shot(page, testInfo, "focus-new-event");
+  expect(failures, failures.join("\n")).toEqual([]);
+});
+
+/** The top of the element settles this far below the top of the window. */
+async function expectTopAt(target: Locator, y: number, message: string) {
+  await expect
+    .poll(
+      () =>
+        target.evaluate(
+          (el, y) => Math.abs(el.getBoundingClientRect().top - y) <= 2,
+          y,
+        ),
+      { message: `${message}: its top is ${y}px down the window` },
+    )
+    .toBe(true);
+}
+
+test("Confirm a link to a section of the Help page puts its heading clear of the app bar with no extra gap", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, (await makeOfficer(`Keys${tag()}`)).email);
+  const sizes = testInfo.project.name === "phone" ? [PHONE, TABLET] : [DESKTOP];
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    // Leave first: the same address again would only move within the page.
+    await page.goto("/about");
+    await page.goto("/help#progress");
+    const heading = page.getByRole("heading", {
+      level: 2,
+      name: "Checking your progress",
+      exact: true,
+    });
+    await expectTopAt(heading, 72, `Help at ${size.width}x${size.height}`);
+  }
+  await shot(page, testInfo, "help-section-clear-of-bar");
+});
+
+test("Confirm a link to one announcement puts it clear of the app bar", async ({
+  context,
+  page,
+}, testInfo) => {
+  const mark = tag();
+  const poster = await makePoster();
+  // Readers of their own, so no other test sees these.
+  const { type, readers } = await makeAudience("Keys");
+  const post = (title: string) =>
+    seedAnnouncement(poster, {
+      text: [title, mark, "Bring", "your", "pin", "and", "badge."].join("\n"),
+      audience: toAccountTypes(type),
+    });
+  // Newest first: older ones below the linked one so it can reach the top, and
+  // newer ones above so it has to be scrolled to.
+  for (let i = 0; i < 8; i++) await post(`Older ${i}`);
+  const linked = await post("Linked");
+  for (let i = 0; i < 3; i++) await post(`Newer ${i}`);
+  await signIn(context, readers[0]!.email);
+
+  const sizes = testInfo.project.name === "phone" ? [PHONE, TABLET] : [DESKTOP];
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await page.goto("/about");
+    await page.goto(`/announcements#announcement-${linked}`);
+    const row = page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: "Linked" })
+      .filter({ hasText: mark });
+    await expectTopAt(row, 64, `Announcement at ${size.width}x${size.height}`);
+  }
+  await shot(page, testInfo, "announcement-clear-of-bar");
+});
+
+test("Confirm where the app bar doesn't stick, on desktop and in a short window, going back with Shift+Tab leaves no room for a bar at the top", async ({
+  context,
+  page,
+}, testInfo) => {
+  const mark = tag();
+  await signIn(context, (await officerWithFiles(mark)).email);
+  await page.setViewportSize(
+    testInfo.project.name === "phone" ? SHORT : DESKTOP,
+  );
+  await longList(page, mark);
+
+  const target = page
+    .getByRole("main")
+    .getByRole("button", { name: `More for Minutes020 ${mark}`, exact: true });
+  const top = () => target.evaluate((el) => el.getBoundingClientRect().top);
+  /** Focus moves past the control, then the window moves so its top is at `y`. */
+  const leaveItAt = async (y: number) => {
+    await target.focus();
+    await page.keyboard.press("Tab");
+    await settle(page);
+    await target.evaluate(
+      (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
+      y,
+    );
+  };
+
+  // Half above the window: it is scrolled to the very top.
+  await leaveItAt(-(await target.boundingBox())!.height / 2);
+  await page.keyboard.press("Shift+Tab");
+  await expect(target).toBeFocused();
+  await settle(page);
+  expect(
+    Math.abs(await top()),
+    "the control stops at the top of the window",
+  ).toBeLessThanOrEqual(1);
+
+  // Already in view just under the top: nothing moves.
+  await leaveItAt(4);
+  const before = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press("Shift+Tab");
+  await expect(target).toBeFocused();
+  await settle(page);
+  expect(
+    await page.evaluate(() => window.scrollY),
+    "a control already in view doesn't move the page",
+  ).toBe(before);
+  await shot(page, testInfo, "no-room-for-a-bar");
+});
