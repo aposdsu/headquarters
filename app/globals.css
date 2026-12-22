@@ -349,6 +349,11 @@
     --app-bar: 3.5rem;
   }
 }
+/* The bar's own controls are always in view, inside that room: without this,
+   reaching one by keyboard scrolls the page to its top. */
+[data-app-bar] * {
+  scroll-margin-top: calc(-1 * var(--app-bar));
+}
 
 body {
   background: var(--background);
