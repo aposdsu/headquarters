@@ -9,7 +9,8 @@ import {
   toAccountTypes,
 } from "./announcements-helpers";
 import { officer } from "./closing-helpers";
-import { makeAccountType, makeMany } from "./roster-helpers";
+import { makeRequirement } from "./reports-helpers";
+import { makeAccountType, makeMany, makeMember } from "./roster-helpers";
 import { SEEDED, needsDatabase, shot } from "./shell-helpers";
 import { makeOfficer, searchBox, seedMany, tag } from "./shared-files-helpers";
 
@@ -57,8 +58,26 @@ const focusedStop = (page: Page) =>
     const w = window as unknown as { lastStop?: Element | null };
     const repeated = w.lastStop === el;
     w.lastStop = el;
-    const none = { inMain: false, repeated, covered: [] as string[] };
-    if (!el || el === document.body || !el.closest("main")) return none;
+    const atBody = !el || el === document.body;
+    const name = (
+      el?.getAttribute("aria-label") ||
+      el?.innerText ||
+      (el as HTMLInputElement | null)?.labels?.[0]?.innerText ||
+      el?.getAttribute("name") ||
+      el?.tagName ||
+      ""
+    )
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+    const none = {
+      inMain: false,
+      atBody,
+      name,
+      repeated,
+      covered: [] as string[],
+    };
+    if (!el || atBody || !el.closest("main")) return none;
 
     const pinned = [...document.querySelectorAll<HTMLElement>("body *")].filter(
       (node) => {
@@ -97,17 +116,6 @@ const focusedStop = (page: Page) =>
 
     const rect = (r: DOMRect) =>
       `x ${Math.round(r.left)}, y ${Math.round(r.top)} to ${Math.round(r.bottom)}, ${Math.round(r.width)}x${Math.round(r.height)}`;
-    const name = (
-      el.getAttribute("aria-label") ||
-      el.innerText ||
-      label?.innerText ||
-      el.getAttribute("name") ||
-      el.tagName
-    )
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 60);
-
     const covered: string[] = [];
     for (const bar of fits ? pinned : []) {
       const at = bar.getBoundingClientRect();
@@ -127,7 +135,7 @@ const focusedStop = (page: Page) =>
         `"${name}" (${rect(box)}) is behind <${bar.tagName.toLowerCase()}> "${bar.innerText.replace(/\s+/g, " ").trim().slice(0, 40)}" (${rect(at)})`,
       );
     }
-    return { inMain: true, repeated, covered };
+    return { ...none, inMain: true, covered };
   });
 
 /**
@@ -138,15 +146,30 @@ async function walk(page: Page, key: "Tab" | "Shift+Tab", where: string) {
   const failures = new Set<string>();
   let stops = 0;
   let stuck = 0;
-  for (let press = 0; press < 600; press++) {
+  let last = "";
+  const next = async () => {
     await page.keyboard.press(key);
     await settle(page);
-    const stop = await focusedStop(page);
+    return focusedStop(page);
+  };
+  for (let press = 0; press < 600; press++) {
+    let stop = await next();
+    // Past the browser's last control focus rests on <body> too, but the next
+    // press then starts the page again, outside the content. Landing back in the
+    // content means focus was dropped in the middle of it.
+    if (stop.atBody && stops > 0) {
+      stop = await next();
+      if (stop.inMain)
+        failures.add(
+          `${where}, ${key}: focus dropped to <body> after "${last}", in the middle of the page`,
+        );
+    }
     if (!stop.inMain) {
       if (stops > 0) return { stops, failures: [...failures] };
       continue;
     }
     stops++;
+    last = stop.name;
     // A date field takes several presses; a control that keeps focus never ends.
     stuck = stop.repeated ? stuck + 1 : 0;
     expect(stuck, `${where}: ${key} moves on from each control`).toBeLessThan(
@@ -327,6 +350,71 @@ test("Confirm tabbing through a long report on a phone never leaves the focused 
   }
   await shot(page, testInfo, "focus-report");
   expect(failures, failures.join("\n")).toEqual([]);
+});
+
+/** Tabs out of a field whose list is open and long enough to scroll. */
+async function tabOutOfList(page: Page, field: Locator, next: Locator) {
+  await field.focus();
+  await expect(field).toHaveAttribute("aria-expanded", "true");
+  const list = page.locator(
+    `[id="${await field.getAttribute("aria-controls")}"]`,
+  );
+  await expect
+    .poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight), {
+      message: "the list is long enough to scroll",
+    })
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Tab");
+  // The list is gone before focus is read: a list that had taken focus would
+  // leave it on <body> as it closed.
+  await expect(list).toBeHidden();
+  await expect(next, "Tab lands on the next control").toBeFocused();
+}
+
+test("Confirm Tab from a field with a long list open moves to the next control, never to nowhere", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("desktop");
+  await page.setViewportSize(DESKTOP);
+  const mark = tag();
+  // Enough people and classes that both lists have to scroll.
+  for (let i = 0; i < 8; i++) {
+    const member = await makeMember({ lastName: `List${i}${mark}` });
+    // Years nobody's class falls in, so no other test's class list is touched.
+    await getDb().$client.query(
+      "update members set imported_pnm_class = $2 where id = $1",
+      [member.id, `Fall ${1900 + i}`],
+    );
+  }
+  await makeRequirement(`Keys ${mark}`, "hours");
+  const main = page.getByRole("main");
+
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events/new");
+  await tabOutOfList(
+    page,
+    main.getByRole("combobox", { name: "Start time", exact: true }),
+    main.getByRole("combobox", { name: "End time", exact: true }),
+  );
+
+  await context.clearCookies();
+  await signIn(context, SEEDED.admin);
+  await page.goto("/admin/audit");
+  await tabOutOfList(
+    page,
+    main.getByRole("combobox", { name: "Person", exact: true }),
+    main.getByRole("combobox", { name: "Kind of change", exact: true }),
+  );
+
+  await page.goto("/leaderboards");
+  await main.getByRole("button", { name: /^Filter/ }).click();
+  await tabOutOfList(
+    page,
+    page.getByRole("combobox", { name: "PNM class", exact: true }),
+    page.getByRole("checkbox", { name: "Group by PNM class" }),
+  );
+  await shot(page, testInfo, "tab-out-of-a-list");
 });
 
 /** The top of the element settles this far below the top of the window. */
