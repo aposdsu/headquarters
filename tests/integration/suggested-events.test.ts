@@ -13,7 +13,11 @@ import * as s from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { getEvent } from "@/server/events.ts";
-import { eventsAtSameTime, listSuggestions } from "@/server/suggestions.ts";
+import {
+  eventsAtSameTime,
+  listSuggestions,
+  nextWaitingDate,
+} from "@/server/suggestions.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -260,14 +264,11 @@ it("refuses to cancel a suggestion or put people on its list", async () => {
   expect(await w.db.select().from(s.eventSignUps)).toEqual([]);
 });
 
-it("leaves a date on a calendar the officer can't edit waiting for its own editors", async () => {
-  const w = await world();
-  const { id: social } = ok(
-    await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
-  );
-  const id = await w.suggestWeekly();
-  // Whoever creates a requirement edits its calendar, and the one member set
-  // both up, so they're taken off the first.
+/**
+ * Whoever creates a requirement edits its calendar, and the one member set
+ * both up, so they're taken off the first.
+ */
+async function editsOnlySocial(w: Awaited<ReturnType<typeof world>>) {
   const [service] = await w.db
     .select({ id: s.calendars.id })
     .from(s.calendars)
@@ -275,6 +276,15 @@ it("leaves a date on a calendar the officer can't edit waiting for its own edito
   await w.db
     .delete(s.calendarEditors)
     .where(eq(s.calendarEditors.calendarId, service!.id));
+}
+
+it("leaves a date on a calendar the officer can't edit waiting for its own editors", async () => {
+  const w = await world();
+  const { id: social } = ok(
+    await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
+  );
+  const id = await w.suggestWeekly();
+  await editsOnlySocial(w);
   ok(
     await updateEvent(w.db, w.suggester, {
       ...w.input,
@@ -322,4 +332,43 @@ it("changes only the dates still suggested from a suggested one, and only those 
     }),
   );
   expect(await titles()).toEqual(["Old one", "Live ones", "Live ones"]);
+});
+
+it("leads each officer from a passed date to the next one they can approve, and nobody else", async () => {
+  const w = await world();
+  const { id: social } = ok(
+    await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
+  );
+  const id = await w.suggestWeekly();
+  await editsOnlySocial(w);
+  const [first, second, third] = await w.dates(id);
+  for (const [date, day] of [
+    [first!, "2027-03-02"],
+    [third!, "2027-03-16"],
+  ] as const) {
+    ok(
+      await updateEvent(w.db, w.suggester, {
+        ...w.input,
+        starts: `${day}T19:00`,
+        ends: `${day}T21:00`,
+        attendCredit: [{ requirementId: social, credit: "2h" }],
+        id: date.id,
+      }),
+    );
+  }
+  const next = async (who: { memberId: string }) =>
+    nextWaitingDate(
+      w.db,
+      await loadAccess(w.db, who.memberId),
+      (await getEvent(w.db, id))!,
+    );
+  expect(await next(w.officer)).toBeNull();
+
+  pinClock(new Date("2027-03-05T20:00:00Z"));
+  expect(await next(w.officer)).toBe(second!.id);
+  expect(await next(w.setter)).toBe(third!.id);
+  expect(await next(w.suggester)).toBeNull();
+
+  ok(await approveSuggestion(w.db, w.officer, { eventId: second!.id }));
+  expect(await next(w.officer)).toBeNull();
 });
