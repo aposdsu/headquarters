@@ -111,6 +111,11 @@ export function addressHref(
   return q.size ? `${path}?${q}` : path;
 }
 
+/** A search or a filter is on, so the list looks inside folders and shows files only. */
+export const narrowed = (
+  a: Pick<FilesAddress, "q" | "kind" | "by" | "status">,
+) => a.q !== "" || filtersOn(a) > 0;
+
 /** How many of the list's filters are on, for the Filter button's counter. */
 export function filtersOn(a: Pick<FilesAddress, "kind" | "by" | "status">) {
   return Number(!!a.kind) + Number(!!a.by) + Number(!!a.status);

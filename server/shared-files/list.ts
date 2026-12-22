@@ -14,15 +14,18 @@ import {
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
-import { members, sharedFiles } from "../db/schema.ts";
+import { members, sharedFileFolders, sharedFiles } from "../db/schema.ts";
 import {
   memberInitials,
   memberName,
   memberNameColumns,
   memberNameSql,
 } from "../members/name.ts";
-import type { FilesAddress } from "./address.ts";
+import { narrowed, type FilesAddress } from "./address.ts";
+import { loadFolderTree, withFoldersInside } from "./folders.ts";
 import { isFileKind, type FileKind } from "./kinds.ts";
+
+export { folderBySlug, listSharedFolders } from "./folders.ts";
 
 /** One file as the list shows it. Dates are already worded in the chapter's time zone. */
 export type SharedFileRow = {
@@ -46,14 +49,26 @@ export type SharedFileRow = {
   unavailable: boolean;
   driveFileId: string | null;
   resourceKey: string | null;
+  /** It was uploaded from HQ, so HQ can replace its content in Drive. */
+  uploaded: boolean;
   /** HQ made a picture of its first page. */
   hasPicture: boolean;
+  /** The folder it's in; null at the top level. */
+  folderId: string | null;
+  folderName: string | null;
 };
 
 export type FilesQuery = Pick<
   FilesAddress,
   "q" | "kind" | "by" | "status" | "sort" | "dir"
->;
+> & {
+  /**
+   * The folder to list, or null for the top level: the files directly in it,
+   * or with a search or filter, the matching files in it and in every folder
+   * inside it. Left out, every file, whatever folder it's in.
+   */
+  folderId?: string | null;
+};
 
 const columns = {
   id: sharedFiles.id,
@@ -68,7 +83,10 @@ const columns = {
   unavailableAt: sharedFiles.unavailableAt,
   driveFileId: sharedFiles.driveFileId,
   resourceKey: sharedFiles.resourceKey,
+  uploaded: sharedFiles.uploaded,
   thumbnailFileId: sharedFiles.thumbnailFileId,
+  folderId: sharedFiles.folderId,
+  folderName: sharedFileFolders.name,
   addedById: members.id,
   firstName: members.firstName,
   preferredFirstName: members.preferredFirstName,
@@ -79,7 +97,11 @@ const selectRows = (db: Database) =>
   db
     .select(columns)
     .from(sharedFiles)
-    .innerJoin(members, eq(members.id, sharedFiles.addedByMemberId));
+    .innerJoin(members, eq(members.id, sharedFiles.addedByMemberId))
+    .leftJoin(
+      sharedFileFolders,
+      eq(sharedFileFolders.id, sharedFiles.folderId),
+    );
 type Row = Awaited<ReturnType<typeof selectRows>>[number];
 
 function toRow(r: Row, timeZone: string): SharedFileRow {
@@ -101,7 +123,10 @@ function toRow(r: Row, timeZone: string): SharedFileRow {
     unavailable: r.unavailableAt !== null,
     driveFileId: r.driveFileId,
     resourceKey: r.resourceKey,
+    uploaded: r.uploaded,
     hasPicture: r.thumbnailFileId !== null,
+    folderId: r.folderId,
+    folderName: r.folderName,
   };
 }
 
@@ -127,13 +152,33 @@ function order(query: Pick<FilesQuery, "sort" | "dir">): SQL[] {
   }
 }
 
-/** Every shared file that matches the search and filters, in the sort's order. */
+/** Which folders a list's files may be in. */
+async function inPlace(
+  db: Database,
+  query: FilesQuery,
+): Promise<SQL | undefined> {
+  const { folderId } = query;
+  if (folderId === undefined) return undefined;
+  if (!narrowed(query)) {
+    return folderId === null
+      ? isNull(sharedFiles.folderId)
+      : eq(sharedFiles.folderId, folderId);
+  }
+  if (folderId === null) return undefined;
+  return inArray(
+    sharedFiles.folderId,
+    withFoldersInside(await loadFolderTree(db), folderId),
+  );
+}
+
+/** The shared files in the query's place that match its search and filters, in the sort's order. */
 export async function listSharedFiles(
   db: Database,
   query: FilesQuery,
 ): Promise<SharedFileRow[]> {
   const { timeZone } = await getChapterSettings(db);
   const where: (SQL | undefined)[] = [
+    await inPlace(db, query),
     query.q
       ? or(
           ilike(sharedFiles.name, containing(query.q)),

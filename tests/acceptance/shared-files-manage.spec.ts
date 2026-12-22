@@ -11,7 +11,7 @@ import {
   makeMember,
   makeOfficer,
   nameOfFile,
-  notificationCount,
+  notificationsNaming,
   opener,
   openedByAClick,
   previewOf,
@@ -72,7 +72,7 @@ async function officerIn(context: Parameters<typeof signIn>[0], mark: string) {
 
 // ---- who gets the "…" ---------------------------------------------------------------
 
-test("Confirm each file's row and tile on Manage shared files has a More for <name> button whose menu holds Rename… and Remove…, and Shared files has none, for an officer or anyone else", async ({
+test("Confirm each file's row and tile on Manage shared files has a More for <name> button whose menu holds Move to…, Rename… and Remove…, and Shared files has none, for an officer or anyone else", async ({
   context,
   page,
 }, testInfo) => {
@@ -86,6 +86,7 @@ test("Confirm each file's row and tile on Manage shared files has a More for <na
 
   const menu = await openRowMenu(page, doc.name);
   expect(await itemNames(menu)).toEqual([
+    `Move to${ELLIPSIS}`,
     `Rename${ELLIPSIS}`,
     `Remove${ELLIPSIS}`,
   ]);
@@ -270,14 +271,13 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
 }, testInfo) => {
   const t = tag();
   const officer = await officerIn(context, t);
-  const member = await makeMember({ lastName: `Member${t}` });
+  // Someone who would be told.
+  await makeMember({ lastName: `Member${t}` });
   const doc = await seedFile({
     name: `Rush week schedule ${t}`,
     addedBy: officer.id,
   });
   const keep = await seedFile({ name: `Handbook ${t}`, addedBy: officer.id });
-  const before = await notificationCount(member.id);
-  const officersBefore = await notificationCount(officer.id);
   await openManage(page, t, 2);
 
   const menu = await openRowMenu(page, doc.name);
@@ -319,8 +319,8 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
     await driveWrites(doc.driveId!),
     "nothing was written to Drive",
   ).toEqual([]);
-  expect(await notificationCount(member.id), "nobody is notified").toBe(before);
-  expect(await notificationCount(officer.id)).toBe(officersBefore);
+  // Every name here carries the tag, so anything said about them would too.
+  expect(await notificationsNaming(t), "nobody is notified").toBe(0);
 
   // The address of a file that's gone opens nothing.
   await page.goto(`/files?file=${doc.slug}`);
@@ -424,6 +424,7 @@ test("Confirm on Manage shared files a file that no longer opens says why and wh
   const driveMenu = await openRowMenu(page, drive.name);
   expect(await itemNames(driveMenu)).toEqual([
     "Open in Google Drive",
+    `Move to${ELLIPSIS}`,
     `Rename${ELLIPSIS}`,
     `Remove${ELLIPSIS}`,
   ]);

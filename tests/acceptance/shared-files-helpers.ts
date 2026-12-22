@@ -9,8 +9,7 @@
 // - Add file is on the page "Manage shared files" (/files/manage); the Shared files
 //   page (/files) has no buttons that change anything;
 // - the Add file dialog is a dialog named "Add file". Its Upload | Link switch is a
-//   radio group, so a side is a radio named "Link"; until uploading exists the dialog
-//   may show only the Link side, with no switch;
+//   radio group, so a side is a radio named "Upload" or "Link"; it opens on Upload;
 // - the link field is the textbox named "Link", the title field the textbox named
 //   "Name in HQ", and the dialog's buttons "Add file", "Cancel" and, for a Drive file
 //   anyone can't open yet, "Turn on link sharing" in place of "Add file";
@@ -53,6 +52,7 @@ import {
   positions,
   rolePermissions,
   roles,
+  sharedFileFolders,
   sharedFiles,
 } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
@@ -256,14 +256,16 @@ export async function holdChapterDomain(testInfo: TestInfo) {
   return release;
 }
 
-/** Opens the Add file dialog from Manage shared files and shows its Link side. */
-export async function openAddLink(page: Page) {
-  await page.goto("/files/manage");
+/**
+ * Opens the Add file dialog from Manage shared files, or from a folder's page
+ * there, and shows its Link side.
+ */
+export async function openAddLink(page: Page, path = "/files/manage") {
+  await page.goto(path);
   await click(page.getByRole("button", { name: "Add file", exact: true }));
   const dialog = page.getByRole("dialog", { name: "Add file" });
   await expect(dialog).toBeVisible();
-  const side = dialog.getByRole("radio", { name: "Link" });
-  if ((await side.count()) > 0) await click(side);
+  await click(dialog.getByRole("radio", { name: "Link", exact: true }));
   await expect(dialog.getByRole("textbox", { name: "Link" })).toBeVisible();
   return dialog;
 }
@@ -368,6 +370,8 @@ export type SeedFile = {
   site?: string;
   /** A file in the fake Drive, with these settings (true: the defaults). Docs, sheets and slides always are. */
   drive?: Partial<DriveFileSettings> | true;
+  /** The id of the folder it sits in; left out, the top level. */
+  folderId?: string;
 };
 
 export type Seeded = {
@@ -380,6 +384,12 @@ export type Seeded = {
   /** The file's id in the fake Drive. */
   driveId: string | null;
 };
+
+/**
+ * An `addedAt` for a test that reads the list without searching it: dated ahead,
+ * so the file stays on the first page however many others are added meanwhile.
+ */
+export const aheadOfTheRest = () => new Date(Date.now() + 86_400_000);
 
 export async function seedFile(f: SeedFile): Promise<Seeded> {
   const kind = f.kind ?? "doc";
@@ -426,6 +436,7 @@ export async function seedFile(f: SeedFile): Promise<Seeded> {
       site,
       driveFileId: driveId,
       addedByMemberId: f.addedBy,
+      folderId: f.folderId ?? null,
       ...(f.addedAt ? { addedAt: f.addedAt } : {}),
       fileModifiedAt: driveId ? (f.modifiedAt ?? null) : null,
       unavailableAt: f.unavailable ? new Date() : null,
@@ -469,6 +480,54 @@ export async function seedMany(
   return names;
 }
 
+// ---- folders ---------------------------------------------------------------------
+// Specs share one database, so every folder a test makes carries its tag.
+
+export type SeededFolder = { id: string; name: string; slug: string };
+
+/** A folder put straight into the table, at the top level or inside another. */
+export async function seedFolder(f: {
+  name: string;
+  createdBy: string;
+  parentId?: string;
+  createdAt?: Date;
+}): Promise<SeededFolder> {
+  const slug = slugOf(f.name);
+  const [row] = await getDb()
+    .insert(sharedFileFolders)
+    .values({
+      name: f.name,
+      slug,
+      parentId: f.parentId ?? null,
+      createdByMemberId: f.createdBy,
+      ...(f.createdAt ? { createdAt: f.createdAt } : {}),
+    })
+    .returning({ id: sharedFileFolders.id });
+  return { id: row!.id, name: f.name, slug };
+}
+
+/** The folder with this name as the table holds it now, or null. */
+export async function folderNamed(name: string) {
+  const [row] = await getDb()
+    .select({
+      id: sharedFileFolders.id,
+      slug: sharedFileFolders.slug,
+      parentId: sharedFileFolders.parentId,
+    })
+    .from(sharedFileFolders)
+    .where(eq(sharedFileFolders.name, name));
+  return row ?? null;
+}
+
+/** The folder the file is in now (null: the top level). */
+export async function folderOfFile(id: string) {
+  const [row] = await getDb()
+    .select({ folderId: sharedFiles.folderId })
+    .from(sharedFiles)
+    .where(eq(sharedFiles.id, id));
+  return row?.folderId ?? null;
+}
+
 /** The slug a file has in the table now. */
 export async function slugOfFile(id: string) {
   const [row] = await getDb()
@@ -501,6 +560,19 @@ export async function notificationCount(memberId: string) {
   const { rows } = await getDb().$client.query(
     "select count(*)::int as n from notifications where member_id = $1",
     [memberId],
+  );
+  return (rows[0] as { n: number }).n;
+}
+
+/**
+ * How many notifications, to anyone, name or link to something carrying `mark`.
+ * For "nobody is told" in a spec that runs beside others: every file anyone adds
+ * notifies every member, so a member's own count rises on its own.
+ */
+export async function notificationsNaming(mark: string) {
+  const { rows } = await getDb().$client.query(
+    "select count(*)::int as n from notifications where strpos(lower(parts::text || coalesce(href, '')), lower($1)) > 0",
+    [mark],
   );
   return (rows[0] as { n: number }).n;
 }

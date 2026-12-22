@@ -108,7 +108,10 @@ export type Account = {
   charges: Charge[];
   changes: DuesChange[];
   payments: Payment[];
-  /** Everything charged less everything paid: what Record payment can take. */
+  /**
+   * What's left on every charge: what Record payment can take. Paying more
+   * than one charge comes to never covers another.
+   */
   owedCents: number;
 };
 
@@ -386,23 +389,30 @@ export async function loadAccounts(
 
   return new Map(
     [...accounts].map(([memberId, a]) => {
-      const charged = a.charges.reduce((s, c) => s + c.amountCents, 0);
-      const paid = a.payments.reduce((s, p) => s + p.amountCents, 0);
       const payments = a.payments.sort(
         (x, y) =>
           y.paidOn.localeCompare(x.paidOn) ||
           y.recordedAt.getTime() - x.recordedAt.getTime(),
       );
+      const charges = applyPayments(a.charges, payments);
+      const left = charges.reduce(
+        (s, c) => s + Math.max(0, c.amountCents - c.paidCents),
+        0,
+      );
+      // Payments from before payments had a charge count toward all of them.
+      const unassigned = payments
+        .filter((p) => !p.charge)
+        .reduce((s, p) => s + p.amountCents, 0);
       return [
         memberId,
         {
           memberId,
-          charges: applyPayments(a.charges, payments),
+          charges,
           payments,
           changes: a.changes.sort((x, y) =>
             y.changedOn.localeCompare(x.changedOn),
           ),
-          owedCents: charged - paid,
+          owedCents: left - unassigned,
         },
       ];
     }),
@@ -436,6 +446,42 @@ export async function listWhoOwes(
     .filter((a) => a.owedCents > 0)
     .map(({ memberId, owedCents }) => ({ memberId, owedCents }))
     .sort((a, b) => b.owedCents - a.owedCents);
+}
+
+/** What's been paid toward each charge, whether or not the member still has it. */
+export function paidByCharge(account: Account): Map<string, number> {
+  const paid = new Map<string, number>();
+  for (const { charge, amountCents } of account.payments) {
+    if (!charge) continue;
+    const key = chargeKey(charge);
+    paid.set(key, (paid.get(key) ?? 0) + amountCents);
+  }
+  return paid;
+}
+
+/**
+ * The terms' dues a member has paid more toward than they owe, after their
+ * account type, or what it builds on, changed: how much more, in the order
+ * they first paid toward them. Dues their type no longer pays count as none
+ * owed.
+ */
+export function duesOverpaid(
+  account: Account,
+): { termId: string; name: string; cents: number }[] {
+  const owed = new Map(account.charges.map((c) => [chargeKey(c), c]));
+  const names = new Map(
+    [...account.payments]
+      .reverse()
+      .flatMap((p) =>
+        p.charge?.kind === "dues" ? [[p.charge.id, p.charge.name]] : [],
+      ),
+  );
+  const paid = paidByCharge(account);
+  return [...names].flatMap(([termId, name]) => {
+    const key = chargeKey({ kind: "dues", id: termId });
+    const cents = paid.get(key)! - (owed.get(key)?.amountCents ?? 0);
+    return cents > 0 ? [{ termId, name, cents }] : [];
+  });
 }
 
 /** Charges with something still to pay, oldest due first. */
@@ -688,7 +734,7 @@ export async function whoOwesReport(
             name: c.name,
             amountCents: c.amountCents,
             paidCents: c.paidCents,
-            leftCents: c.amountCents - c.paidCents,
+            leftCents: Math.max(0, c.amountCents - c.paidCents),
             dueOn: c.dueOn,
             payments: toward[i]!,
           })),
