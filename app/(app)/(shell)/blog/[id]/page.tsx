@@ -67,6 +67,7 @@ export default async function BlogPostPage({
           <Approval
             post={post}
             submitted={weekday(post.waiting.at, timeZone)}
+            timeZone={timeZone}
           />
         )}
         {post.coverUrl && (

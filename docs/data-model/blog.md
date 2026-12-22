@@ -27,7 +27,7 @@ erDiagram
 
 ### Tables
 
-**`blog_posts`**: one row per post, from its first autosave. `author_member_id` (not null), `title`, `slug` (unique among published posts; null follows the title), `cover_file_id` and `cover_description`, `excerpt` (empty uses the first 30 words), `body` (checked rich text), `tags` (text array, up to 8, GIN index), `readers` (members, public), `state` (draft, submitted, scheduled, published), `meta_description` and `sharing_image_file_id` (null follows the excerpt and the cover), `publish_at`, `submitted_at`, `published_at` (set exactly when published), `edited_at`, `featured_at` (one post at a time), `comments_off`, `sent_back_at`/`sent_back_by_member_id`/`sent_back_note` (all or none), `pending_edit` (jsonb: changes to a scheduled or published post that aren't live) and `pending_submitted_at`, `public_images` (jsonb: each image's id and the name of its public copy), `saved_at`. Delete: hard, with everything below.
+**`blog_posts`**: one row per post, from its first autosave. `author_member_id` (not null), `title`, `slug` (unique among published posts; null follows the title), `cover_file_id` and `cover_description`, `excerpt` (empty uses the first 30 words), `body` (checked rich text), `tags` (text array, up to 8, GIN index), `readers` (members, public), `state` (draft, submitted, scheduled, published), `meta_description` and `sharing_image_file_id` (null follows the excerpt and the cover), `publish_at`, `submitted_at`, `published_at` (set exactly when published), `edited_at`, `featured_at` (one post at a time), `comments_off`, `sent_back_at`/`sent_back_by_member_id`/`sent_back_note` (all or none), `pending_edit` (jsonb: changes to a scheduled or published post that aren't live; asking for another time puts the whole post back to submitted instead) and `pending_submitted_at`, `public_images` (jsonb: each image's id and the name of its public copy), `saved_at`. Delete: hard, with everything below.
 
 **`blog_post_versions`**: the post's fields at each save, and who saved them. Delete: the daily sweep deletes a published post's versions after 90 days.
 
@@ -45,7 +45,7 @@ Deleting a member's account deletes their posts that aren't published, their lik
 
 ### Public files
 
-Public posts reach the chapter website as files, never from the database: `docs/adr/0019-public-blog-images.md`. Their `stored_files` kinds are `blog-image` (an upload) and `blog-public` (a public copy, the RSS feed or the post list).
+Public posts reach the chapter website as files, never from the database: `docs/adr/0019-public-blog-images.md`. Their `stored_files` kinds are `blog-image` (an upload) and `blog-public` (a public copy, the RSS feed or the post list). Deleting an upload from Stored files takes it out of its post and deletes its public copy.
 
 ### Actions
 

@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { getObject, getStorage } from "../storage/client.ts";
 
 // Answers for the blog's public files, read from storage alone: no sign-in,
@@ -9,6 +10,8 @@ export async function publicFile(
   contentType: string,
   empty: string,
 ): Promise<Response> {
+  // Read on each visit, never while the app is built.
+  await io();
   const bytes = await getObject(getStorage().bucket, key);
   return new Response(bytes ? new Uint8Array(bytes) : empty, {
     headers: {

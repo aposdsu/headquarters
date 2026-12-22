@@ -243,6 +243,8 @@ describe("What the Stored files page lists", () => {
       "Store photos",
       "Logo",
       "Shared file pictures",
+      "Blog images",
+      "Public blog files",
       "Backups",
     ]);
     const kind = (label: string) => r.byKind.find((k) => k.label === label)!;

@@ -11,6 +11,7 @@ import {
   canEditPost,
   canReadPost,
   isPublisher,
+  isWaiting,
 } from "../blog/access.ts";
 import {
   checkReady,
@@ -94,9 +95,6 @@ async function readable(tx: Database, actor: Actor, id: string) {
   if (!post || !canReadPost(access, post)) throw new NotFound("That post");
   return { post, access };
 }
-
-const isWaiting = (post: BlogPost) =>
-  post.state === "submitted" || post.pendingSubmittedAt !== null;
 
 /**
  * The post to write to, locked, made if it's new. While it waits for approval
@@ -283,8 +281,19 @@ export const submitBlogPost = defineAction({
     const fields = await savedFields(tx, post.id, input.fields);
     await checkReady(tx, post.id, fields);
     const at = await publishTime(tx, input.publishAt);
-    await saveFields(tx, actor, post, fields);
-    const approved = post.state === "scheduled" || post.state === "published";
+    // Asking for another time asks for the whole post to be approved again,
+    // so it doesn't publish at the old one.
+    const retimed =
+      post.state === "scheduled" && at?.getTime() !== post.publishAt!.getTime();
+    if (retimed) await timePost(tx, post.id, null);
+    await saveFields(
+      tx,
+      actor,
+      retimed ? { ...post, state: "submitted" } : post,
+      fields,
+    );
+    const approved =
+      post.state === "published" || (post.state === "scheduled" && !retimed);
     await tx
       .update(blogPosts)
       .set({
@@ -349,7 +358,12 @@ export const approveBlogPost = defineAction({
       if (post.state === "published") {
         await tellAuthorPublished(tx, { ...post, title: changes.title });
       }
-      return { id: post.id, title: changes.title, scheduled: false };
+      return {
+        id: post.id,
+        title: changes.title,
+        state: post.state === "published" ? "changed" : "scheduled",
+        publishAt: post.publishAt,
+      } as const;
     }
     const at = post.publishAt;
     if (at && at > now()) {
@@ -358,10 +372,20 @@ export const approveBlogPost = defineAction({
         .set({ state: "scheduled", submittedAt: null })
         .where(eq(blogPosts.id, post.id));
       await timePost(tx, post.id, at);
-      return { id: post.id, title: post.title, scheduled: true };
+      return {
+        id: post.id,
+        title: post.title,
+        state: "scheduled",
+        publishAt: at,
+      } as const;
     }
     await publishNow(tx, post.id, actor.memberId);
-    return { id: post.id, title: post.title, scheduled: false };
+    return {
+      id: post.id,
+      title: post.title,
+      state: "published",
+      publishAt: null,
+    } as const;
   },
   audit: (_input, post) => entry("Approved a blog post", post),
 });

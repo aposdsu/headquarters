@@ -40,6 +40,13 @@ export async function liveFields(
 export const editableFields = async (db: Database, post: BlogPost) =>
   post.pendingEdit ? inOrder(post.pendingEdit) : await liveFields(db, post);
 
+/** The words without the images that `keep` refuses. */
+export const keepImages = (body: string, keep: (id: string) => boolean) =>
+  body.replace(
+    /<img data-file-id="([0-9a-f-]{36})"[^>]*>/g,
+    (tag, id: string) => (keep(id) ? tag : ""),
+  );
+
 /** Every stored image the fields show. */
 export const imageIds = (
   f: Pick<BlogFields, "body" | "coverFileId" | "sharingImageFileId">,
