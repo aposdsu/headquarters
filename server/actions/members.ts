@@ -442,11 +442,7 @@ export const changeMemberEmail = defineAction({
         newEmail: input.email,
       });
       if (invited) await sendAgain(tx, pending.id, actor.memberId);
-      else if (
-        target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
-      ) {
-        await replaceSentLink(tx, pending);
-      }
+      else if (changed) await replaceSentLink(tx, pending);
     }
     return {
       id: member.id,
