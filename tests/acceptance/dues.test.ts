@@ -1444,13 +1444,12 @@ async function membership() {
       ok(
         await graduation.setGraduationOrder(w.db, as, {
           accountTypeIds: [from.id, to.id],
-          graduatingTypeId: to.id,
         }),
       );
       return ok(
         await graduation.graduateMembers(w.db, as, {
-          memberIds,
           termId: w.term.id,
+          members: memberIds.map((id) => ({ id, from: from.id, to: to.id })),
         }),
       );
     },
