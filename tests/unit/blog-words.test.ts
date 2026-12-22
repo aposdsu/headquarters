@@ -23,6 +23,9 @@ const land = (
 const title = () => readWords("me", "post")?.fields.title;
 
 // Signing out is remembered until the page closes, so each test opens afresh.
+let dropNewPost: typeof import("../../lib/blog-words.ts").dropNewPost;
+let finishPost: typeof import("../../lib/blog-words.ts").finishPost;
+let isFinished: typeof import("../../lib/blog-words.ts").isFinished;
 let keepNewPost: typeof import("../../lib/blog-words.ts").keepNewPost;
 let keepWords: typeof import("../../lib/blog-words.ts").keepWords;
 let readWords: typeof import("../../lib/blog-words.ts").readWords;
@@ -31,8 +34,16 @@ let wordsLanded: typeof import("../../lib/blog-words.ts").wordsLanded;
 let forgetTyped: typeof import("../../lib/leave.ts").forgetTyped;
 beforeEach(async () => {
   vi.resetModules();
-  ({ keepNewPost, keepWords, readWords, takeNewPost, wordsLanded } =
-    await import("../../lib/blog-words.ts"));
+  ({
+    dropNewPost,
+    finishPost,
+    isFinished,
+    keepNewPost,
+    keepWords,
+    readWords,
+    takeNewPost,
+    wordsLanded,
+  } = await import("../../lib/blog-words.ts"));
   ({ forgetTyped } = await import("../../lib/leave.ts"));
   const hidden = (value: unknown) => ({ value });
   type Store = Record<string, string>;
@@ -108,6 +119,22 @@ it("someone else signing in clears a member's words, and signing out clears them
   expect(title()).toBeUndefined();
   expect(takeNewPost("me")).toBeNull();
   expect(sessionStorage.getItem("other")).toBe("kept");
+});
+
+it("the next new post only takes up one that's still being written", () => {
+  keepNewPost("me", "post");
+  dropNewPost("me", "another");
+  expect(takeNewPost("me")).toBe("post");
+
+  keepNewPost("me", "post");
+  leave("mine", "a");
+  finishPost("me", "post");
+  expect(takeNewPost("me")).toBeNull();
+  expect(isFinished("me", "post")).toBe(true);
+  expect(isFinished("me", "another")).toBe(false);
+  expect(title()).toBe("mine");
+  finishPost("me", "post", true);
+  expect(title()).toBeUndefined();
 });
 
 it("a browser without storage is fine", () => {

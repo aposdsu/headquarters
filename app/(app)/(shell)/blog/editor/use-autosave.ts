@@ -133,7 +133,7 @@ export function useAutosave(
           confirmed.current = savedAt;
           setState({ savedAt, now: "idle" });
         }
-        if (!startSavedAt) dropNewPost(member);
+        dropNewPost(member, id);
         wordsLanded(member, id, {
           fields: words,
           landed: savedAt,
@@ -315,11 +315,19 @@ export function useAutosave(
       return { fields: words.fields, refused: false };
     }, [id, member, adopt, saveNow]),
     adopt,
-    /** The server has these fields already, or no longer wants them. */
+    /**
+     * The server has these fields already, or no longer wants them. Returns
+     * what to do if it does after all.
+     */
     settled: (fields: BlogFields) => {
       window.clearTimeout(timer.current);
+      const before = kept.current;
       latest.current = fields;
       kept.current = JSON.stringify(fields);
+      return () => {
+        kept.current = before;
+        void saveNow();
+      };
     },
   };
 }

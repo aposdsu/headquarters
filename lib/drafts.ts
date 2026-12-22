@@ -9,6 +9,7 @@ const KINDS = [
   "task-form-draft",
   "blog-words",
   "blog-new-post",
+  "blog-finished",
 ] as const;
 
 type Store = Pick<Storage, "removeItem" | "key" | "length">;

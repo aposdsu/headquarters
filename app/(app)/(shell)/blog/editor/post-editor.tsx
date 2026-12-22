@@ -25,7 +25,13 @@ import {
   type BlogFields,
   type Readers,
 } from "@/lib/blog";
-import { dropNewPost, keepNewPost, takeNewPost } from "@/lib/blog-words";
+import {
+  dropNewPost,
+  finishPost,
+  isFinished,
+  keepNewPost,
+  takeNewPost,
+} from "@/lib/blog-words";
 import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
 import { PHOTO_ACCEPT } from "@/lib/open-photo";
 import { prepareUpload } from "@/lib/prepare-upload";
@@ -131,33 +137,58 @@ export function PostEditor(props: Props) {
 function NewPost(props: Props) {
   const member = props.data.memberId;
   const [id, setId] = useState(() => crypto.randomUUID());
+  const placed = useRef(false);
   // Before anything can be typed, or it would be saved as a second post.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- every time, since the app can write the entry again without the id
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every time, since going back shows this page again as it was
   useLayoutEffect(() => {
-    const entry = window.history.state as {
-      blogPost?: { member: string; id: string };
-    } | null;
-    if (entry?.blogPost?.member === member) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser's history can't be read while the page renders on the server
-      setId(entry.blogPost.id);
-    } else {
-      const post = takeNewPost(member) ?? id;
-      window.history.replaceState(
-        { ...entry, blogPost: { member, id: post } },
-        "",
-      );
-      setId(post);
-    }
+    const entry = entryPost(member);
+    let post = entry ?? (placed.current ? id : (takeNewPost(member) ?? id));
+    if (isFinished(member, post)) post = crypto.randomUUID();
+    placed.current = true;
+    if (post !== entry) writeEntry(member, post);
+    setId(post);
   });
+  // Refreshing the page writes its history entry again without the id, and the
+  // editor may not render again for a while. A reload then would lose the words.
+  useLayoutEffect(() => {
+    let here = true;
+    const put = (event: Event) => {
+      const { navigationType } = event as Event & { navigationType?: string };
+      if (navigationType !== "replace") return;
+      // By then the app has taken this editor away if the entry is now another page's.
+      queueMicrotask(() => {
+        if (here && entryPost(member) === null) writeEntry(member, id);
+      });
+    };
+    // Browsers without it put the id back when the editor next renders.
+    const { navigation } = window as { navigation?: EventTarget };
+    navigation?.addEventListener("currententrychange", put);
+    return () => {
+      here = false;
+      navigation?.removeEventListener("currententrychange", put);
+    };
+  }, [member, id]);
   useEffect(
     () =>
       onSaveAnswers({
         signedOut: () => keepNewPost(member, id),
-        saved: () => dropNewPost(member),
+        saved: () => dropNewPost(member, id),
       }),
     [member, id],
   );
   return <Editor key={id} id={id} {...props} />;
+}
+
+type Entry = { blogPost?: { member: string; id: string } } | null;
+
+/** The new post written at this place in the browser's history. */
+function entryPost(member: string): string | null {
+  const post = (window.history.state as Entry)?.blogPost;
+  return post?.member === member ? post.id : null;
+}
+function writeEntry(member: string, id: string) {
+  const entry = window.history.state as Entry;
+  window.history.replaceState({ ...entry, blogPost: { member, id } }, "");
 }
 
 function Editor({ data, post, id }: Props & { id: string }) {
@@ -179,6 +210,10 @@ function Editor({ data, post, id }: Props & { id: string }) {
     showNewer,
   );
   const exists = autosave.state.savedAt !== null;
+  const editing = post !== undefined;
+  useEffect(() => {
+    if (editing) dropNewPost(data.memberId, id);
+  }, [editing, data.memberId, id]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const problems = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<
@@ -360,6 +395,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
                 : "Published. Members were notified.",
         );
         // Going back must not find this post as the draft it no longer is.
+        finishPost(data.memberId, id);
         router.replace(publisher && !when ? `/blog/${id}` : "/blog?tab=drafts");
         return;
       }
@@ -393,14 +429,17 @@ function Editor({ data, post, id }: Props & { id: string }) {
 
   async function remove() {
     setBusy("delete");
-    // A save on its way would make the draft again.
-    autosave.settled(fields);
+    // A save after this one would make the draft again, so the last finishes.
+    const unsettle = autosave.settled(fields);
+    await autosave.saveNow();
     if (await saved(removePost({ postId: id, draft: true }))) {
+      finishPost(data.memberId, id, true);
       toast.success("Draft deleted.");
       router.replace("/blog");
       return;
     }
     setBusy(null);
+    unsettle();
     // Placeholder copy, not yet worded by the designer.
     toast.error("Couldn't delete the draft. Try again.");
   }

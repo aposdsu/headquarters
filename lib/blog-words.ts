@@ -85,19 +85,47 @@ export function keepNewPost(member: string, post: string) {
   }
 }
 
-/** It was saved after all, so the next new post is a new one. */
-export function dropNewPost(member: string) {
+/** `post` was saved after all, or opened to edit: the next new post is a new one. */
+export function dropNewPost(member: string, post: string) {
   try {
-    sessionStorage.removeItem(newPost(member));
+    if (sessionStorage.getItem(newPost(member)) === post) {
+      sessionStorage.removeItem(newPost(member));
+    }
   } catch {}
 }
 
 export function takeNewPost(member: string): string | null {
   try {
     const post = sessionStorage.getItem(newPost(member));
-    dropNewPost(member);
+    sessionStorage.removeItem(newPost(member));
     return post;
   } catch {
     return null;
+  }
+}
+
+const finished = (member: string, post: string) =>
+  draftKey("blog-finished", member, post);
+
+/**
+ * The post was published, submitted or deleted in this tab. Going back to the
+ * New post page it was written on starts another, instead of writing over it.
+ */
+export function finishPost(member: string, post: string, deleted = false) {
+  dropNewPost(member, post);
+  if (hasSignedOut()) return;
+  try {
+    if (deleted) sessionStorage.removeItem(key(member, post));
+    sessionStorage.setItem(finished(member, post), "1");
+  } catch {
+    // No storage: the page opens on the post's id, as an empty new post.
+  }
+}
+
+export function isFinished(member: string, post: string): boolean {
+  try {
+    return sessionStorage.getItem(finished(member, post)) !== null;
+  } catch {
+    return false;
   }
 }
