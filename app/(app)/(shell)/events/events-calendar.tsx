@@ -380,7 +380,7 @@ export function EventsCalendar(props: Props) {
   const column = months && !phone && !summaryHidden;
 
   // Until the browser has opened the member's last view, nothing to read.
-  if (chooseView) return <div aria-busy className="min-h-40" />;
+  if (chooseView) return <div aria-busy className="min-h-40 noscript:hidden" />;
 
   // The toolbar and the view are one region; desktop's column sits beside
   // them, level with the toolbar.
@@ -1777,7 +1777,12 @@ function TimeGrid({
           ))}
         </div>
       )}
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+      {/* Focusable, so the hours scroll by keyboard when no event is in them. */}
+      <div
+        ref={scroller}
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto focus-visible:-outline-offset-2"
+      >
         <div className="relative flex" style={{ height: 24 * HOUR_PX }}>
           <div className={cn(gutter, "relative shrink-0")}>
             {Array.from({ length: 24 }, (_, h) => (

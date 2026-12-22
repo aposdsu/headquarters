@@ -14,10 +14,11 @@ export default [
     label: "Manage requirements",
     href: "/requirements",
     icon: "clipboard-list",
-    // "approve-form-answers" joins for the Tasks tab when form tasks are
-    // built, so nobody is shown a page they can't use until then.
     anyOf: ["set-requirements", "add-credit-by-hand"],
-    orWith: { anyOf: ["create-tasks"], feature: "tasks" },
+    orWith: [
+      { anyOf: ["create-tasks"], feature: "tasks" },
+      { anyOf: ["approve-form-answers"], feature: "form-builder" },
+    ],
     feature: "requirements",
   },
 ] satisfies MenuEntry[];

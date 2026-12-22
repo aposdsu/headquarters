@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -935,4 +935,163 @@ describe("An unknown feature name fails the type check", () => {
     expect(errors[0]).toContain(`(${badLine},`);
     expect(errors[0]).toContain("not-a-feature");
   }, 120_000);
+});
+
+describe("Every switch forced on except the named ones (test only)", () => {
+  const EXCEPT = "on except calendar-reading,calendar-adding";
+
+  it("Confirm the named switches are off and every other is on, whatever the switch table says", async () => {
+    const w = await world();
+    await w.setSwitch("everyone", "calendar-reading");
+    await w.setSwitch("everyone", "calendar-adding");
+    await w.setSwitch("off", "events");
+    const m = await w.member();
+    process.env.APP_SWITCHES = EXCEPT;
+
+    for (const who of [m.id, null]) {
+      expect(await w.isOn(who, "calendar-reading")).toBe(false);
+      expect(await w.isOn(who, "calendar-adding")).toBe(false);
+      expect(await w.isOn(who, "events")).toBe(true);
+      // No row at all.
+      expect(await w.isOn(who, "store")).toBe(true);
+    }
+  });
+
+  it("Confirm forcedSwitch answers for each feature, and nothing when nothing is forced", async () => {
+    const check = await load("@root/server/features/check.ts");
+    expect(check.forcedSwitch("events")).toBeNull();
+    process.env.APP_SWITCHES = "on";
+    expect(check.forcedSwitch("events")).toBe(true);
+    process.env.APP_SWITCHES = "off";
+    expect(check.forcedSwitch("events")).toBe(false);
+    process.env.APP_SWITCHES = EXCEPT;
+    expect(check.forcedSwitch("calendar-reading")).toBe(false);
+    expect(check.forcedSwitch("calendar-adding")).toBe(false);
+    expect(check.forcedSwitch("events")).toBe(true);
+  });
+
+  it("Confirm an unknown name or an empty list is refused with an error that names it", async () => {
+    const w = await world();
+    process.env.APP_SWITCHES = "on except calendar-reading";
+    expect(await w.isOn(null, "events")).toBe(true);
+
+    process.env.APP_SWITCHES = "on except calendar-reading,not-a-feature";
+    // Refused whichever feature is asked about, a listed one included.
+    for (const feature of ["events", "calendar-reading"]) {
+      await expect(w.isOn(null, feature)).rejects.toThrow(/not-a-feature/);
+    }
+    for (const empty of ["on except", "on except "]) {
+      process.env.APP_SWITCHES = empty;
+      await expect(w.isOn(null, "events")).rejects.toThrow(/APP_SWITCHES/);
+      // The message says the list is what's wrong, not only "on" or "off".
+      await expect(w.isOn(null, "events")).rejects.toThrow(/except/);
+    }
+  });
+
+  it("Confirm production refuses the except form like any other forced switches", async () => {
+    const check = await load("@root/server/features/check.ts");
+    process.env.APP_SWITCHES = EXCEPT;
+    expect(check.forcedSwitch("events")).toBe(true);
+    process.env.VERCEL_ENV = "production";
+    expect(() => check.forcedSwitch("events")).toThrow(/APP_SWITCHES/);
+    const startup = await load("@root/server/features/startup.ts");
+    expect(() => startup.checkTestSettings(process.env)).toThrow();
+  });
+
+  it("Confirm no page shows the Testing label while some switches are forced off", async () => {
+    const w = await world();
+    await w.setSwitch("some");
+    const m = await w.member();
+    await w.audience({ memberId: m.id });
+    const permissions = await load("@root/server/permissions/check.ts");
+    const access = await permissions.loadAccess(w.db, m.id);
+    expect(await w.check.testingFeatures(w.db, access)).toEqual([FEATURE]);
+
+    process.env.APP_SWITCHES = "on except events";
+    expect(await w.check.testingFeatures(w.db, access)).toEqual([]);
+  });
+
+  it("Confirm a named feature's pages answer not found before they render, and other features' pages open", async () => {
+    const { featureGate } = await load("@root/server/features/gate.ts");
+    process.env.APP_SWITCHES = EXCEPT;
+    const noDatabase = () => {
+      throw new Error("read the database");
+    };
+    // The test page stands in for the calendar-reading feature's pages.
+    for (const headers of [
+      new Headers(),
+      new Headers({ cookie: "better-auth.session_token=any" }),
+    ]) {
+      process.env.APP_TEST_PAGES = "1";
+      try {
+        expect(
+          await featureGate("/test/feature-switch", headers, noDatabase),
+        ).toBe("not-found");
+        process.env.APP_SWITCHES = "on except events";
+        expect(
+          await featureGate("/test/feature-switch", headers, noDatabase),
+        ).toBe("pass");
+        process.env.APP_SWITCHES = EXCEPT;
+      } finally {
+        delete process.env.APP_TEST_PAGES;
+      }
+    }
+  });
+
+  it("Confirm a page's own switch check shows not found for a named feature only", async () => {
+    vi.resetModules();
+    vi.doMock("next/server", () => ({ connection: async () => {} }));
+    vi.doMock("next/navigation", () => ({
+      notFound: () => {
+        throw new Error("not found");
+      },
+    }));
+    try {
+      const { requireFeature } = await load("@root/server/features/page.ts");
+      process.env.APP_SWITCHES = EXCEPT;
+      await expect(requireFeature("calendar-reading")).rejects.toThrow(
+        "not found",
+      );
+      await expect(requireFeature("events")).resolves.toBeUndefined();
+    } finally {
+      vi.doUnmock("next/server");
+      vi.doUnmock("next/navigation");
+      vi.resetModules();
+    }
+  });
+
+  it("Confirm Google sign-in, invitations, notifications and the waiting list treat a named switch as off", async () => {
+    const w = await world();
+    const { signInAvailable } = await load("@root/server/google/sign-in.ts");
+    const { invitationsOpen } = await load("@root/server/onboarding.ts");
+    const { withNotificationsOn } = await load(
+      "@root/server/notifications/switch.ts",
+    );
+    const { fillSpot } = await load("@root/server/waitlist.ts");
+    for (const name of ["google-sign-in", "invitations", "notifications"]) {
+      await w.setSwitch("everyone", name);
+    }
+    const m = await w.member();
+
+    process.env.APP_SWITCHES =
+      "on except google-sign-in,invitations,notifications,waiting-list";
+    expect(await signInAvailable(w.db)).toBe(false);
+    expect(await invitationsOpen(w.db)).toBe(false);
+    expect(await withNotificationsOn(w.db, [m.id])).toEqual([]);
+    // Switched off, the waiting list moves nobody and reads nothing.
+    const untouchable = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error("the waiting list read the database");
+        },
+      },
+    );
+    await expect(fillSpot(untouchable, "any-event")).resolves.toBeUndefined();
+
+    process.env.APP_SWITCHES = "on except events";
+    expect(await signInAvailable(w.db)).toBe(true);
+    expect(await invitationsOpen(w.db)).toBe(true);
+    expect(await withNotificationsOn(w.db, [m.id])).toEqual([m.id]);
+  });
 });

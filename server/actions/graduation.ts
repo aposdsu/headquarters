@@ -1,7 +1,9 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { accountTypes, memberAccountTypes, members } from "../db/schema.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { getGraduationOrder } from "../graduation.ts";
+import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { termForToday, termsFrom } from "../terms.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
@@ -82,6 +84,7 @@ export const graduateMembers = defineAction({
     }
 
     const ids = [...new Set(input.memberIds)];
+    await lockMembers(tx, ids);
     const found = await tx
       .select({ ...memberNameColumns, id: members.id })
       .from(members)
@@ -120,6 +123,10 @@ export const graduateMembers = defineAction({
           target: [memberAccountTypes.memberId, memberAccountTypes.termId],
           set: { accountTypeId: graduatingTypeId },
         });
+      await followAccountTypes(
+        tx,
+        changing.map((m) => m.id),
+      );
     }
     return {
       graduated: changing.map((m) => m.id),

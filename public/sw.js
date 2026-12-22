@@ -1,7 +1,8 @@
-// HQ's service worker (#52). It does one thing: when a page can't load for
-// lack of a connection, it shows HQ's offline page instead of the browser's
-// error. It never calls HQ on its own (docs/adr/0004): it fetches only when
-// installed and when the browser asks it for a page.
+// HQ's service worker. It does two things: when a page can't load for lack of
+// a connection, it shows HQ's offline page instead of the browser's error; and
+// it shows the push notifications HQ sends. It never calls HQ on its own, which
+// would keep the database awake: it fetches only when installed and when the
+// browser asks it for a page.
 
 // Each deploy registers sw.js?v=<deploy>, which installs a fresh copy of the
 // offline page under its own cache.
@@ -58,4 +59,24 @@ self.addEventListener("fetch", (event) => {
       caches.match(request).then((saved) => saved ?? fetch(request)),
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  const { title, body, url, tag } = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      // One already showing is replaced if the same push comes twice.
+      tag,
+      icon: "/icons/any-192.png",
+      badge: "/icons/monochrome-512.png",
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // Its own window: one already open may hold a half-filled form.
+  event.waitUntil(self.clients.openWindow(event.notification.data.url));
 });
