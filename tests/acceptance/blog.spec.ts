@@ -2403,6 +2403,133 @@ test.describe("after a new post is finished somewhere else", () => {
   }
 });
 
+const postsWithId = (id: string) =>
+  getDb().select().from(blogPosts).where(eq(blogPosts.id, id));
+
+test.describe("deleting a post with its editor open", () => {
+  // A service worker's requests can't be failed from the test.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm a draft whose delete fails keeps its unsaved words, which save once requests work again", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const t = tag();
+    const id = await seedPost(writer, `Kept ${t}`, "draft");
+    const changed = `Kept ${t} with more`;
+    const editPath = `/blog/${id}/edit`;
+    await signIn(context, writer.email);
+    await page.goto(editPath);
+    await expect(titleField(page)).toHaveValue(`Kept ${t}`);
+    await clickReady(titleField(page));
+    await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
+    await titleField(page).fill(changed);
+    await expect(
+      page.getByText("Couldn't save. HQ keeps trying."),
+    ).toBeVisible();
+
+    // The delete is a Server Action: a POST to the page with its own header.
+    let refused = 0;
+    const isEditPage = (url: URL) => url.pathname === editPath;
+    await page.route(isEditPage, async (route) => {
+      const request = route.request();
+      if (request.method() === "POST" && request.headers()["next-action"]) {
+        refused++;
+        await route.abort("failed");
+      } else {
+        await route.fallback();
+      }
+    });
+    await click(button(page, "Delete draft…"));
+    const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    await click(
+      confirm.getByRole("button", { name: "Delete draft", exact: true }),
+    );
+    await expect(
+      page.getByText("Couldn't delete the draft. Try again."),
+    ).toBeVisible();
+    expect(refused, "the delete request was failed").toBeGreaterThan(0);
+    // The dialog may still be open over the fields.
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(titleField(page)).toHaveValue(changed);
+    await shot(page, testInfo, "delete-failed");
+
+    // A failed save is tried again every 10 seconds, with nothing more typed.
+    const taken = takenSave(page, changed);
+    await page.unroute(isEditPage);
+    await page.unroute(DRAFT_SAVE);
+    await taken;
+    const [post] = await postsWithId(id);
+    expect(post?.title).toBe(changed);
+  });
+
+  test("Confirm Back to the edit page of a post deleted from its own page doesn't bring the post back", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const publisher = await makePublisher();
+    const t = tag();
+    const title = `Gone ${t}`;
+    const id = await seedPost(publisher, title, "published");
+    await signIn(context, publisher.email);
+    await page.goto(`/blog/${id}/edit`);
+    await expect(titleField(page)).toHaveValue(title);
+
+    // Through HQ's links, so the editor is still held when Back returns to it.
+    await throughBlogLink(page);
+    await clickReady(searchPosts(page));
+    // The unsearched list stays up until the search answers.
+    const answered = page.waitForResponse((r) => {
+      const url = new URL(r.url());
+      return (
+        url.pathname === "/api/blog/posts" && url.searchParams.get("q") === t
+      );
+    });
+    await searchPosts(page).fill(t);
+    await answered;
+    // The list is redrawn as the search lands, which can swallow a click. The
+    // card has the post's heading too, so wait for its address.
+    await expect(async () => {
+      await titleLink(page, title).click({ timeout: 2_000 });
+      await expect(page).toHaveURL(new RegExp(`/blog/${id}$`), {
+        timeout: 4_000,
+      });
+    }).toPass({ timeout: 20_000 });
+    await fromMore(page, "Delete…");
+    const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    await click(confirm.getByRole("button", { name: "Delete post" }));
+    await expect(page.getByText("Deleted.")).toBeVisible();
+    expect(await postsWithId(id)).toHaveLength(0);
+
+    for (let i = 0; i < 5 && !page.url().endsWith(`/blog/${id}/edit`); i++) {
+      await page.evaluate(() => {
+        history.back();
+      });
+      await page.waitForTimeout(700);
+    }
+    await expect(page).toHaveURL(new RegExp(`/blog/${id}/edit$`));
+    const editor = titleField(page).filter({ visible: true });
+    const notFound = page
+      .getByText("This post doesn't exist or was deleted.")
+      .filter({ visible: true });
+    await expect(editor.or(notFound).first()).toBeVisible();
+    // A held editor can show for a moment before the page is read again.
+    await page.waitForTimeout(1500);
+    if (await editor.isVisible()) {
+      await editor.fill(`${title} typed after`);
+      await expect(
+        page.getByText("Couldn't save.").filter({ visible: true }),
+      ).toBeVisible({ timeout: 15_000 });
+    } else {
+      await expect(notFound).toBeVisible();
+    }
+    await shot(page, testInfo, "back-after-delete");
+    expect(await postsWithId(id)).toHaveLength(0);
+  });
+});
+
 test.describe("signed out while writing a new post", () => {
   const PASSWORD = "a-long-made-up-password-for-tests";
 
