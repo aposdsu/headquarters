@@ -23,7 +23,6 @@ export async function SharedFilesBox() {
       <Box title="Recently shared files">
         <li className="p-4">
           <Flash variant="danger" action={<TryAgain />}>
-            {/* Placeholder copy, not yet worded by the designer. */}
             Couldn&rsquo;t load shared files.
           </Flash>
         </li>
