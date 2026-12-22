@@ -16,8 +16,11 @@ import {
   expectStep,
   firstName,
   invitePerson,
+  lastName,
   memberState,
+  middleName,
   passwordField,
+  preferredName,
   pronouns,
   test as onboardingTest,
 } from "./onboarding-helpers";
@@ -213,6 +216,74 @@ onboardingTest(
     await expectStep(page, "contact");
     const saved = await memberState(invited.memberId);
     expect(saved.first_name).toBe(typed);
+    expect(saved.pronouns).toBe("they/them");
+    expect(press.sent(typed)).toHaveLength(1);
+    expect(press.pagePosts()).toHaveLength(0);
+  },
+);
+
+onboardingTest(
+  "Confirm saved names emptied before the page's scripts load are saved empty by an early press",
+  async ({ page }) => {
+    const invited = await invitePerson();
+    await acceptInvitation(page, invited.link);
+    await getDb().$client.query(
+      "update members set middle_name = 'Quinn', preferred_first_name = 'Lex', pronouns = 'they/them' where id = $1",
+      [invited.memberId],
+    );
+    const press = await pressEarly(page, {
+      path: "/welcome/about",
+      button: page.getByRole("button", { name: "Add contact details" }),
+      fill: async () => {
+        await expect(middleName(page)).toHaveValue("Quinn");
+        await middleName(page).fill("");
+        await expect(preferredName(page)).toHaveValue("Lex");
+        await preferredName(page).fill("");
+      },
+    });
+    await expectStep(page, "contact");
+    const saved = await memberState(invited.memberId);
+    expect(saved.middle_name || null).toBeNull();
+    expect(saved.preferred_first_name || null).toBeNull();
+    expect(press.sent(invited.lastName)).toHaveLength(1);
+    expect(press.pagePosts()).toHaveLength(0);
+  },
+);
+
+onboardingTest(
+  "Confirm an early press that's refused keeps the pronouns chosen, and they're saved once the last name is filled in",
+  async ({ page }) => {
+    const invited = await invitePerson();
+    await acceptInvitation(page, invited.link);
+    const button = page.getByRole("button", { name: "Add contact details" });
+    const press = await pressEarly(page, {
+      path: "/welcome/about",
+      button,
+      fill: async () => {
+        await pronouns(page).selectOption("they/them");
+        await lastName(page).fill("");
+      },
+    });
+    await expect(
+      page.getByText("Enter your last name.", { exact: true }),
+    ).toBeVisible();
+    // The choice must also stay, so it's read on each of the next frames.
+    const shown = await pronouns(page).evaluate(async (select) => {
+      const values = new Set<string>();
+      for (let frame = 0; frame < 30; frame++) {
+        await new Promise(requestAnimationFrame);
+        values.add((select as HTMLSelectElement).value);
+      }
+      return [...values];
+    });
+    expect(shown).toEqual(["they/them"]);
+
+    const typed = `Early${randomUUID().slice(0, 8)}`;
+    await lastName(page).fill(typed);
+    await click(button);
+    await expectStep(page, "contact");
+    const saved = await memberState(invited.memberId);
+    expect(saved.last_name).toBe(typed);
     expect(saved.pronouns).toBe("they/them");
     expect(press.sent(typed)).toHaveLength(1);
     expect(press.pagePosts()).toHaveLength(0);

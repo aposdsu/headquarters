@@ -17,6 +17,7 @@ import {
 } from "./two-step-sign-in-helpers";
 
 needsDatabase();
+test.use({ serviceWorkers: "block" });
 test.setTimeout(120_000);
 
 test("Confirm Verify on the two-step setup, pressed before the page's scripts load, checks the code once", async ({
