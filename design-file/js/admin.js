@@ -295,11 +295,12 @@
   var TS_START = ['p5', 'p14', 'r3']; // unticked to start
   // st.unnamed: nobody is named for Treasurer yet, so last term's two are listed (t0, t1)
   // st.off: what's unticked, as "p5,p14" ; st.reviewed ; st.ro: parts that are read only, "positions,roles,requirements" ; st.err: conflict | started ; st.wait ; st.loading ; st.saving ; st.nostatus
-  // st.done: reviewed | unreviewed | current | late (the term has started: a record)
+  // st.moved: the requirements went early, when the term was made current ; st.handed: Treasurer's hand-over is done and nobody is left
+  // st.done: reviewed | unreviewed | current | late | dates (the term has started: a record)
   S.chStart = function (ctx, st) {
     st = st || {};
     var POS = !st.unnamed ? TS_POS : TS_POS.reduce(function (l, p) { return l.concat(p[0] ? [p] : [['t0', p[1], p[2], 'Maya Chen'], ['t1', p[1], p[2], 'Ethan Nguyen']]); }, []);
-    var done = st.done, ro = st.err === 'started' ? ['positions', 'roles', 'requirements'] : String(st.ro || '').split(','), off = st.off != null ? String(st.off).split(',').filter(Boolean) : TS_START;
+    var done = st.done, ro = st.err === 'started' ? ['positions', 'roles', 'requirements'] : String(st.moved ? 'requirements' : st.ro || '').split(','), off = st.off != null ? String(st.off).split(',').filter(Boolean) : TS_START;
     var who = function (x) { return x.length === 2 ? U.name(D.member(x)) : x; };
     var sm = isD(ctx) ? 'sm' : 'md';
     var note = function (t) { return '<p class="ts-note t-small muted">' + t + '</p>'; };
@@ -311,17 +312,17 @@
       var to = on ? off.concat([key]) : off.filter(function (k) { return k !== key; });
       return '<label class="row ts-row" data-act="rs:ch-start:off:' + to.join(',') + '"><span class="cb' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(title + ', ' + meta) + '">' + (on ? I('check', 16) : '') + '</span><div class="row-main"><div class="row-title">' + esc(title) + '</div><div class="row-meta">' + esc(meta) + '</div></div></label>';
     };
-    var lead = done ? { reviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM, with the choices Priya Raman saved on Mar 15.', unreviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM.', current: 'It started when Priya Raman made it the current term, on Fri, May 21 at 10:02 AM.', late: 'It started when Priya Raman created it, on Wed, Aug 25 at 9:30 AM.' }[done]
-      : st.err === 'started' ? '' : 'HQ carries these over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing changes until then.' + (st.reviewed ? ' Priya Raman reviewed this on Mar 15 at 4:12 PM.' : '');
+    var lead = done ? { reviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM, with the choices Priya Raman saved on Mar 15.', unreviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM.', current: 'It started when Priya Raman made it the current term, on Fri, May 21 at 10:02 AM.', late: 'It started when Priya Raman created it, on Wed, Aug 25 at 9:30 AM.', dates: 'It started when Priya Raman changed its dates, on Fri, Aug 20 at 9:30 AM.' }[done]
+      : st.err === 'started' ? '' : st.moved ? 'HQ carries the rest over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing else changes until then.' : 'HQ carries these over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing changes until then.' + (st.reviewed ? ' Priya Raman reviewed this on Mar 15 at 4:12 PM.' : '');
     var title = st.wait ? 'What carries over to Spring 2028' : done ? 'What carried over to Fall 2027' : 'What carries over to Fall 2027';
     if (st.wait) return frame(ctx, CH, 'terms', title, U.box({ body: U.empty({ icon: 'calendar-range', title: 'Fall 2027 starts first', text: 'What carries over to Spring 2028 shows here once Fall 2027 has started, on Aug 24.' }) }), { back: 'Terms' });
     var gap = '<div style="height:24px"></div>', smallBtn = function (t, act) { return { extra: '<div style="margin-top:8px">' + U.btn(t, { size: sm, act: act }) + '</div>' }; };
     if (st.loading) return frame(ctx, CH, 'terms', title, ['Positions', 'Roles given', 'Requirements', 'Statuses'].map(function (t) { return U.box({ title: t, body: U.skelRows(3) }); }).join(gap), { back: 'Terms', lead: lead });
     var allow = { positions: 'manage groups and positions', roles: 'change permissions', requirements: 'set requirements' };
-    var intro = function (part, t) { return done || st.err === 'started' ? '' : note(ro.indexOf(part) >= 0 ? 'People who can ' + allow[part] + ' choose these.' : t); };
+    var intro = function (part, t) { return part === 'requirements' && st.moved ? note('These carried over on Mar 15, when Priya Raman made Fall 2027 current. Change them in <a href="#" data-go="requirements">Manage requirements</a>.') : done || st.err === 'started' ? '' : note(ro.indexOf(part) >= 0 ? 'People who can ' + allow[part] + ' choose these.' : t); };
     // Rows under group headings; in the record, what was left out comes last under its own heading.
     var kept = function (k) { return !done || !k || off.indexOf(k) < 0; }, head2 = function (t) { return '<div class="pick-h">' + esc(t) + '</div>'; };
-    var posRow = function (p) { return p[0] ? item('positions', p[0], p[2], who(p[3]) + (p[4] ? ' · ' + p[4] : '')) : line('user-check', '', p[2], p[3]); };
+    var posRow = function (p) { return p[0] ? item('positions', p[0], p[2], who(p[3]) + (p[4] ? ' · ' + p[4] : '')) : st.handed ? line('minus', '', p[2], 'Nobody. The hand-over to Fall 2027 is done.') : line('user-check', '', p[2], p[3]); };
     var g0 = '', posRows = POS.filter(function (p) { return kept(p[0]); }).map(function (p) { var h = p[1] !== g0 ? head2(p[1]) : ''; g0 = p[1]; return h + posRow(p); }).join('');
     var cut = function (list, fn) { var l = done ? list.filter(function (x) { return !kept(x[0]); }) : []; return l.length ? head2('Left out') + l.map(fn).join('') : ''; };
     var roleRow = function (r) { return item('roles', r[0], r[1], r[2] + (r[3] && !done ? '. ' + r[3] : '')); }, reqRow = function (q) { return item('requirements', q[0], q[1], q[2]); };
@@ -340,7 +341,7 @@
     var flash = done === 'unreviewed' ? U.flash('attention', 'Nobody reviewed this, so last term’s officers carried on.', 'Someone who should have left may still have a position.', smallBtn('Assign positions', 'rsm:groups-assign:term=')) :
       st.err === 'conflict' ? U.flash('danger', 'Priya Raman saved this at 4:12 PM, after you opened it. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|off=|reviewed=true')) :
       st.err === 'started' ? U.flash('danger', 'Fall 2027 has started, so this can’t change anymore.', null, smallBtn('See what carried over', 'rsm:ch-start:err=|done=reviewed')) : null;
-    var b = done || st.err === 'started' ? {} : saveBtns(ctx, 'Save choices', 'Saving…', !!st.saving, 'ch-terms', 'rst:ch-terms:reviewed:true|Saved. Fall 2027 starts with these on Aug 24.');
+    var b = done || st.err === 'started' ? {} : saveBtns(ctx, 'Save choices', 'Saving…', !!st.saving, 'ch-terms', 'rst:ch-terms:reviewed:true|' + (st.moved ? 'Saved. The rest starts on Aug 24.' : 'Saved. Fall 2027 starts with these on Aug 24.'));
     var after = done ? '' : '<p class="t-small muted" style="margin-top:16px">Dues, fees, budgets, tasks and credit don’t carry over. What someone still owes stays on their account.</p>';
     return frame(ctx, CH, 'terms', title, todo + pos + gap + roles + gap + reqs + gap + stat + after, { back: 'Terms', lead: lead, flash: flash, bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
@@ -368,7 +369,7 @@
     var isNew = st.mode === 'new', cur = !!st.cur || st.mode === 'current', e = st.err, dis = st.datesOnly ? 'disabled' : '';
     var spring = cur || !!st.notcur;
     var title = isNew ? 'New term' : spring ? 'Spring 2027' : 'Fall 2027';
-    var first = isNew ? (e ? 'Aug 24, 2027' : '') : spring ? (st.overlay === 'outside' ? 'Mar 22, 2027' : 'Jan 26, 2027') : 'Aug 24, 2027';
+    var first = isNew ? (e ? 'Aug 24, 2027' : '') : spring ? (st.overlay === 'outside' ? 'Mar 22, 2027' : 'Jan 26, 2027') : st.overlay === 'startdates' ? 'Aug 20, 2027' : 'Aug 24, 2027';
     var last = isNew ? (e === 'dates' ? 'Aug 20, 2027' : e === 'overlap' ? 'Dec 17, 2027' : e ? 'Dec 17, 2027' : '') : spring ? (st.overlay === 'lastday' ? 'May 8, 2027' : 'May 14, 2027') : 'Dec 17, 2027';
     if (e === 'overlap') first = 'May 10, 2027';
     var lastErr = e === 'dates' ? 'Enter a last day after the first day.' : e === 'overlap' ? 'These dates overlap Spring 2027 (Jan 26 – May 14, 2027). Choose dates outside it.' : null;
@@ -385,9 +386,11 @@
     var b = saveBtns(ctx, isNew ? 'Create term' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-terms', isNew ? 'rst:ch-start:err:|Created Fall 2027.' : cur ? 'rs:ch-term:overlay:lastday' : 'toast:Saved.');
     var del = isNew || st.datesOnly ? '' : cur ? '<p class="t-small muted ad-del">The current term can’t be deleted.</p>' : '<div class="ad-del">' + U.btn('Delete term…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-term:overlay:refuse' }) + '</div>';
     var overlay = '';
-    if (st.overlay === 'current') overlay = confirmIt(ctx, { title: 'Make Fall 2027 the current term?', text: 'Spring 2027 stops being current. Requirements switch to Fall 2027 now. The ones ticked in What carries over come with it. Everything else follows the dates, so it switches on Aug 24.', extra: st.reviewed ? '' : '<p style="margin-top:12px">Nobody has reviewed what carries over. <a href="#" data-go="ch-start">Review it first</a></p>', go: 'Make current', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'current') overlay = confirmIt(ctx, { title: 'Make Fall 2027 the current term?', text: st.between ? 'Spring 2027 stops being current. Fall 2027 starts now, with what’s ticked in What carries over. Officers get their permissions on Aug 24, its first day.' : 'Spring 2027 stops being current. Requirements switch to Fall 2027 now. The ones ticked in What carries over come with it. Everything else follows the dates, so it switches on Aug 24.', extra: st.reviewed ? '' : '<p style="margin-top:12px">Nobody has reviewed what carries over. <a href="#" data-go="ch-start">Review it first</a></p>', go: 'Make current', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'lastday') overlay = confirmIt(ctx, { title: 'Change Spring 2027’s last day to May 8?', text: 'Officers whose position has no hand-over lose their permissions at the end of May 8, not May 14. After that, only admins have theirs until Fall 2027 starts on Aug 24.', go: 'Change last day', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'startnow') overlay = confirmIt(ctx, { title: 'Start Fall 2027 now?', text: 'Its first day was Aug 24. Last term’s officers, roles, requirements and statuses carry over as soon as you save.', go: 'Create and start', green: true, act: 'rs:ch-start:done:late' });
+    // New dates that include today start a later term. Someone who can change only the dates can't open the review.
+    if (st.overlay === 'startdates') overlay = confirmIt(ctx, { title: 'Start Fall 2027 now?', text: 'With these dates it includes today, so what’s ticked in What carries over takes effect as soon as you save.', extra: '<p style="margin-top:12px">' + (st.datesOnly ? 'Nobody has reviewed what carries over, so last term’s officers carry on.' : 'Nobody has reviewed what carries over. <a href="#" data-go="ch-start">Review it first</a>') + '</p>', go: 'Save and start', green: true, act: st.datesOnly ? 'rst:ch-terms:reviewed:|Saved. Fall 2027 has started.' : 'rs:ch-start:done:dates' });
     // Dates that leave today out take every officer's permissions away at once, so the button is red.
     if (st.overlay === 'outside') overlay = confirmIt(ctx, { title: 'Spring 2027 won’t include today', text: 'Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.', go: 'Change dates', act: 'toast:Saved.' });
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Fall 2027?', text: 'It has no records yet.', go: 'Delete term', act: 'toast:Deleted.' });
