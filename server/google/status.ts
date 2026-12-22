@@ -8,19 +8,22 @@ import { addressIn, GOOGLE_ACCOUNTS } from "./connect.ts";
 import type { GoogleAccount } from "./tokens.ts";
 
 // What the Google connection screen and the admins' warning show about each
-// of HQ's two accounts.
+// of HQ's accounts.
 
 export type AccountStatus = {
   account: GoogleAccount;
   /** The address the account must be signed in as; null until the chapter sets it. */
   address: string | null;
-  state: "never" | "connected" | "broken";
+  /** "wrong-account": connected, but not as `address`. */
+  state: "never" | "connected" | "broken" | "wrong-account";
+  /** The address it's connected as; null while it never was. */
+  connectedAs: string | null;
   connectedAt: Date | null;
   /** The member who signed in as it, as their name. */
   connectedBy: string | null;
   brokenAt: Date | null;
   missingAccess: boolean;
-  /** Email or calendar changes held back until the account is connected again. */
+  /** Work held back until the account is connected again. */
   waiting: number;
 };
 
@@ -72,6 +75,7 @@ export async function loadGoogleStatus(
   const rows = await db
     .select({
       account: googleConnections.account,
+      email: googleConnections.email,
       connectedAt: googleConnections.connectedAt,
       brokenAt: googleConnections.brokenAt,
       scopes: googleConnections.scopes,
@@ -81,15 +85,25 @@ export async function loadGoogleStatus(
     })
     .from(googleConnections)
     .leftJoin(members, eq(members.id, googleConnections.connectedBy));
-  // Read once for both accounts.
+  // Read once for every account.
   const settings = await getChapterSettings(db);
   const status = async (account: GoogleAccount): Promise<AccountStatus> => {
     const row = rows.find((r) => r.account === account);
     const waiting = row?.brokenAt ? await countWaiting(db, account) : 0;
+    const address = addressIn(settings, account);
+    const wrong =
+      row && address && row.email.toLowerCase() !== address.toLowerCase();
     return {
       account,
-      address: addressIn(settings, account),
-      state: !row ? "never" : row.brokenAt ? "broken" : "connected",
+      address,
+      state: !row
+        ? "never"
+        : row.brokenAt
+          ? "broken"
+          : wrong
+            ? "wrong-account"
+            : "connected",
+      connectedAs: row?.email ?? null,
       connectedAt: row?.connectedAt ?? null,
       connectedBy:
         row?.firstName != null && row.lastName != null
@@ -107,9 +121,10 @@ export async function loadGoogleStatus(
       waiting,
     };
   };
-  const [sending, calendar] = await Promise.all([
+  const [sending, calendar, files] = await Promise.all([
     status("sending"),
     status("calendar"),
+    status("files"),
   ]);
-  return { sending, calendar };
+  return { sending, calendar, files };
 }

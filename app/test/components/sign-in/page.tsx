@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
+import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { Field, fieldClass } from "@/components/ui/field";
 import { SignInForm } from "@/app/sign-in/sign-in-form";
@@ -111,6 +112,23 @@ export default async function SignInExamplesPage() {
           Your password is set. Sign in with it now.
         </Flash>
         <Flash variant="danger">Incorrect email or password.</Flash>
+        <Flash
+          variant="danger"
+          action={<Button size="small">Try again</Button>}
+        >
+          HQ couldn&rsquo;t load this page. Check your connection and try again.
+        </Flash>
+        <Flash
+          variant="info"
+          action={
+            <>
+              <Button size="small">Try again</Button>
+              <Button size="small">Discard draft</Button>
+            </>
+          }
+        >
+          Picking up where you left off.
+        </Flash>
       </section>
       <section
         data-testid="codes"

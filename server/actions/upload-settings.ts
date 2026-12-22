@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { chapterSettings } from "../db/schema.ts";
+import { isUsableFolder, uploadSetup } from "../shared-files/uploads.ts";
 import { storeUploadSettings } from "../storage/files.ts";
-import { defineSystemAction } from "./define.ts";
+import { defineSystemAction, InvalidInput } from "./define.ts";
 
 // How much uploads are compressed. Only the system admin changes it (the
 // Settings page's Server Action checks the visit first).
@@ -73,5 +75,38 @@ export const saveUploadSettings = defineSystemAction({
     recordType: "upload-settings",
     recordId: "uploads",
     recordName: "Uploads",
+  }),
+});
+
+/**
+ * Saves the Drive folder uploaded shared files go in, which the system admin
+ * picked signed in to Google as HQ's files account.
+ */
+export const chooseSharedFileUploadFolder = defineSystemAction({
+  name: "system.shared-file-upload-folder",
+  input: z.object({ folderId: z.string().regex(/^[\w-]{10,200}$/) }),
+  run: async ({ tx, input }) => {
+    const { state } = await uploadSetup(tx);
+    const usable =
+      (state === "ready" || state === "no-folder") &&
+      (await isUsableFolder(tx, input.folderId));
+    if (usable !== true) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("folderId", "HQ can't use that folder.");
+    }
+    const row = {
+      name: "sharedFileUploadFolderId" as const,
+      value: input.folderId,
+    };
+    await tx
+      .insert(chapterSettings)
+      .values(row)
+      .onConflictDoUpdate({ target: chapterSettings.name, set: row });
+  },
+  audit: () => ({
+    summary: "Chose the folder for shared file uploads",
+    recordType: "upload-settings",
+    recordId: "shared-file-uploads",
+    recordName: "Shared file uploads",
   }),
 });
