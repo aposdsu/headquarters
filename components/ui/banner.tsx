@@ -53,7 +53,7 @@ export function Banner({
     <div
       role="status"
       className={cn(
-        "-mx-4 flex min-h-10 flex-wrap items-start gap-x-2 gap-y-1 border-b px-3 py-3 md:-mx-6 md:items-center md:px-6 md:py-1 lg:-mx-4 lg:px-4",
+        "-mx-4 flex min-h-10 flex-wrap items-start gap-x-2 gap-y-1 border-b px-3 py-3 md:-mx-6 md:flex-nowrap md:items-center md:px-6 md:py-1 lg:-mx-4 lg:px-4",
         VARIANT[variant].box,
         className,
       )}
@@ -65,16 +65,16 @@ export function Banner({
           VARIANT[variant].icon,
         )}
       />
-      <span className="order-2 min-w-0 flex-1 md:flex-none [&_strong]:font-semibold">
+      <span className="order-2 min-w-0 flex-1 wrap-anywhere md:flex-initial [&_strong]:font-semibold">
         {children}
       </span>
       {action && (
-        <span className="order-4 basis-full pl-6 md:order-3 md:basis-auto md:pl-0">
+        <span className="order-4 basis-full pl-6 md:order-3 md:shrink-0 md:basis-auto md:pl-0">
           {action}
         </span>
       )}
       {paging && (
-        <span className="order-5 flex basis-full items-center gap-2 pl-6 md:order-4 md:ml-auto md:basis-auto md:pl-0">
+        <span className="order-5 flex basis-full items-center gap-2 pl-6 md:order-4 md:ml-auto md:shrink-0 md:basis-auto md:pl-0">
           {paging}
         </span>
       )}
@@ -85,7 +85,7 @@ export function Banner({
           aria-label="Dismiss"
           onClick={onDismiss}
           className={cn(
-            "order-3 -my-2 -mr-2 md:order-5 md:-my-1 md:mr-0 lg:size-8",
+            "order-3 -my-2 -mr-2 shrink-0 md:order-5 md:-my-1 md:mr-0 lg:size-8",
             !paging && "md:ml-auto",
           )}
         >
