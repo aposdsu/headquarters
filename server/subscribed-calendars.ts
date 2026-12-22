@@ -15,7 +15,12 @@ import {
 } from "./google/client.ts";
 import { googleUrl } from "./google/urls.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
-import { deliverSoon, queueSideEffect, type Handler } from "./jobs/outbox.ts";
+import {
+  deliverSoon,
+  queuedWorkIn,
+  queueSideEffect,
+  type Handler,
+} from "./jobs/outbox.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { holdersOf } from "./permissions/last-admin.ts";
 
@@ -339,13 +344,13 @@ async function markUnreadable(
   open: boolean | null,
 ) {
   const { timeZone } = await getChapterSettings(db);
-  await db.transaction(async (tx) => {
+  const queued = await db.transaction(async (tx) => {
     const [calendar] = await tx
       .select()
       .from(calendars)
       .where(eq(calendars.id, calendarId))
       .for("update");
-    if (!calendar) return;
+    if (!calendar) return false;
     const at = now();
     await tx
       .update(calendars)
@@ -355,7 +360,7 @@ async function markUnreadable(
         ...(open === null ? {} : { subscribedPublic: open }),
       })
       .where(eq(calendars.id, calendarId));
-    if (calendar.readFailedAt) return;
+    if (calendar.readFailedAt) return false;
     const read = calendar.readAt
       ? formatChapterTime(calendar.readAt, timeZone, "EEE, MMM d")
       : null;
@@ -382,7 +387,9 @@ async function markUnreadable(
         },
       },
     );
+    return queuedWorkIn(tx);
   });
+  if (queued) await deliverSoon();
 }
 
 /** The daily sweep reads every subscribed calendar in full. */
