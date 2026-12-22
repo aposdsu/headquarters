@@ -25,10 +25,11 @@
 //     done), a live group is the executive board and a live position is chosen
 //     as Treasurer; roles, someone added or changed a role or grant (the audit
 //     log); invitations, there is one.
-//     While the term marked current is still ahead and no term includes today,
-//     officers' permissions haven't started: `startsLater` is that term, and
-//     the terms step, still done, has a `note` saying so. Otherwise
-//     `startsLater` is null and there's no `note`.
+//     While no term includes today and one is still to start, officers'
+//     permissions haven't started: `startsLater` is the next to start,
+//     whichever term is marked current. When the term marked current is the one
+//     ahead, the terms step, still done, has a `note` saying so. Once a term
+//     includes today, `startsLater` is null and there's no `note`.
 //
 //   server/actions/setup.ts, called as action(db, { memberId }, input), both
 //   needing "change-permissions" and behind the "chapter-setup" switch (off:
@@ -41,7 +42,11 @@
 //     choosePositions { positionId (the Treasurer's), presidentPositionId:
 //                   id or null }: the two positions only, for Settings.
 //     finishSetup   {}: "invalid-input" until the five required steps are
-//                   done. Calling it again changes nothing.
+//                   done. It gives the starting roles for the term officers
+//                   will be in: the one that includes today, else the next to
+//                   start, whichever term is marked current. With every term
+//                   over it's "invalid-input" under fieldErrors[""]. Calling it
+//                   again changes nothing.
 //
 // Two settings rows other tests and the seed rely on:
 //   chapter_settings "treasurerPositionId": the chosen position's id.
@@ -760,6 +765,58 @@ describe("finishing", () => {
       `Executive board: group ${board.id}`,
     );
     expect(await w.grantedTo(next.id)).toEqual([]);
+  });
+
+  it("Confirm with the marked term over and the next still to start, finishing gives the starting roles for the next term and none for the marked one", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const { term, board, money } = await w.ready();
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: false })
+      .where(eq(w.s.terms.id, term.id));
+    const over = await w.insert(w.s.terms, {
+      name: "Fall 2026",
+      startsOn: "2026-08-24",
+      endsOn: "2026-12-18",
+      isCurrent: true,
+    });
+    // Between the two: Spring 2027 starts on Jan 19.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-01-05T20:00:00Z"),
+    );
+    expect((await w.progress()).startsLater).toEqual({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+    });
+
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    expect(await w.grantedTo(term.id)).toEqual(
+      [
+        `Announcements: group ${board.id}`,
+        `Executive board: group ${board.id}`,
+        `Treasurer: position ${money.id}`,
+      ].sort(),
+    );
+    expect(await w.grantedTo(over.id)).toEqual([]);
+  });
+
+  it("Confirm with every term over, finishing is refused, nothing is given and setup stays unfinished", async () => {
+    const w = await world();
+    await w.ready();
+    // Spring 2027, still marked current, ended on May 14.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-06-01T20:00:00Z"),
+    );
+    const before = await w.permissionsState();
+
+    const r = await w.actions.finishSetup(w.db, w.actor, {});
+
+    expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(r.fieldErrors[""]?.length).toBeGreaterThan(0);
+    expect((await w.progress()).finished).toBeNull();
+    expect(await w.permissionsState()).toEqual(before);
   });
 
   it("Confirm a chapter that already has roles with those names keeps them as they are and gets its own numbered 2", async () => {

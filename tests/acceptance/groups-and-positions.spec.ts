@@ -929,3 +929,54 @@ test("Confirm Assign positions asks before an unsaved choice is left behind by c
   expect(rows).toEqual([]);
   await deleteGroup(page, url);
 });
+
+test("Confirm following a link in the app with an unsaved choice on Assign positions asks first, and Leave opens that page", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const person = await makeMember({ lastName: `Ln${t}` });
+  const position = `Courier ${t}`;
+  const url = await groupWith(page, `Linked ${t}`, [position]);
+  const id = await positionId(position);
+  await page.goto("/groups/assign");
+  await pick(page, position, person.lastName);
+
+  // Phones have the app bar's way back; desktop has the sidebar.
+  const [away, address] = isPhone(page)
+    ? [
+        page
+          .getByRole("banner")
+          .getByRole("link", { name: "Groups and positions" }),
+        /\/groups$/,
+      ]
+    : [
+        page.getByRole("link", { name: "Members", exact: true }).first(),
+        /\/members$/,
+      ];
+  const leave = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: "Leave without saving?" });
+
+  await click(away);
+  await expect(leave).toContainText("Your changes won't be saved.");
+  await shot(page, testInfo, "leave-by-a-link");
+  await click(leave.getByRole("button", { name: "Keep editing" }));
+  await expect(leave).toBeHidden();
+  await expect(page).toHaveURL(/\/groups\/assign/);
+  await expect(
+    main(page).getByRole("button", { name: `Remove Pat ${person.lastName}` }),
+  ).toBeVisible();
+
+  await click(away);
+  await click(leave.getByRole("button", { name: "Leave" }));
+  await expect(page).toHaveURL(address);
+  const { rows } = await getDb().$client.query(
+    "select 1 from position_holders where position_id = $1",
+    [id],
+  );
+  expect(rows).toEqual([]);
+  await deleteGroup(page, url);
+});

@@ -31,6 +31,29 @@ export function needsDatabase() {
   });
 }
 
+const THIS_COMPUTER = ["localhost", "127.0.0.1", "::1", "[::1]"];
+
+/**
+ * Stops a test before it wipes rows it didn't make, unless DATABASE_URL is a
+ * database on this computer: anywhere else, other people use those rows. The
+ * address is never printed, since it holds a password.
+ */
+export function requireLocalDatabase() {
+  let host = "";
+  try {
+    const url = new URL(process.env.DATABASE_URL ?? "");
+    // A "host" parameter wins over the address's own host when connecting.
+    host = url.searchParams.get("host") ?? url.hostname;
+  } catch {
+    // Not passed on: the parser's error quotes the address.
+  }
+  if (!THIS_COMPUTER.includes(host)) {
+    throw new Error(
+      "DATABASE_URL isn't a database on this computer, and this test deletes rows it didn't make. Nothing was deleted. Run it with pnpm e2e:local, which starts a throwaway database.",
+    );
+  }
+}
+
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
 /** The desktop sidebar is 280px wide, on the left. */
