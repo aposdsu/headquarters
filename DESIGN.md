@@ -1560,7 +1560,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   - **Columns:** each channel column is 52px on phones and tablets (each checkbox keeps a 44px tap target) and 72px on desktop. The kind takes the rest. It fits from 360px wide. Narrower, it scrolls sideways with the kind column sticky, as tables do.
   - **Saving:** each checkbox saves when it changes, like a switch. One toast, "Saved.", which restarts its 4 seconds while changes keep coming. Failure: the checkbox goes back, with the error toast "Couldn't save. Try again."
   - **Every push and email checkbox is the member's choice,** with one exception: an announcement with an Urgent banner always comes as push to installed phones, whatever they chose (the brief: urgent announcements always go to phones). Its row says so in small `fg-muted`: "Urgent banners always come as push."
-  - **For officers** shows only the kinds the member's permissions can receive. So does "A file you shared stopped opening", only for people who add shared files.
+  - **For officers** shows only the kinds the member's permissions can receive. "A file you shared stopped opening" shows only to people who add shared files and to anyone whose linked minutes are on an event now, so everyone who can get it can turn it off.
 - **The kinds and their starting values** (Push, Email):
 
   | Group | Kind | Second line | Push | Email |
@@ -3820,6 +3820,7 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 | A file stopped opening | `circle-alert` | **Rush week schedule** stopped opening. Fix its sharing in Drive, or remove it. | Rush week schedule stopped opening | Shared files, filtered to files that no longer open |
 | Minutes were linked | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 are posted. | Minutes are posted: Chapter meeting, Sun, Mar 14 | The event page |
 | Minutes changed in Drive | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 were updated. | Minutes were updated: Chapter meeting, Sun, Mar 14 | The event page |
+| Minutes stopped opening (to whoever linked them; once that person has left or can't link that event's minutes anymore, to the people who manage shared files and can see the event) | `circle-alert` | **Chapter meeting minutes, Mar 14** stopped opening. Fix its sharing in Drive, or change the minutes. | Chapter meeting minutes, Mar 14 stopped opening | The event page |
 
 **Don't**
 - Don't add a link HQ hasn't checked (Kingsley, 2026-12-08: this replaces "Don't offer a field for pasting a link"). Links are welcome, but "Add file" waits until anyone can open it.
@@ -3841,7 +3842,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Members see nothing about minutes.
 - People who can link them get a secondary action, "Link minutes" (`file-text` icon):
   - **Someone who manages shared files but doesn't run the event:** on phones and tablets a default button after "Share" in the row under the title (the row wraps, 8px apart); on desktop an invisible button after "Share" in the right column.
-  - **The organiser, chairs and anyone else who can edit the event,** whose page has the organiser's actions (Edit, Share, More actions; see The event page for organisers): on phones and tablets "Link minutes" is the first item of the More actions menu, above "Add guests"; on desktop it's an invisible button after "Share" in the right column. Once minutes are linked, the item goes and the Minutes box's "…" takes over.
+  - **The organiser, chairs and anyone else who can edit the event,** whose page has the organiser's actions (Edit, Share, More actions; see The event page for organisers): on phones and tablets "Link minutes" is the first item of the More actions menu, above "Add guests"; on desktop it's an invisible button after "Share" in the right column. When their page has no More actions menu (they can't edit the event, and guests are off), phones and tablets show the default "Link minutes" button after "Share" instead, never a menu with one item. Once minutes are linked, the item or button goes and the Minutes box's "…" takes over.
 
 **Linked** (everyone who can see the event)
 - **Where:** a box titled "Minutes", 16px under the facts box on phones and tablets. On desktop, at the top of the main column's content: after the title, labels and any flash, before About.
@@ -3866,10 +3867,12 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **The owner's address never shows,** to anyone: whoever pastes a link may not know its owner, and the address doesn't help fix it.
 - Buttons: green "Link minutes" and default "Cancel". While it saves: "Linking…".
 - **Linked:** the toast "Minutes linked. 52 members were notified.", and the Minutes box appears.
+- **It didn't save:** a danger flash at the top of the dialog, "Couldn't link the minutes. Try again." The link stays in the field.
+- **They can't link minutes anymore** (their position or permission changed since the page loaded): the danger flash "You can't link minutes right now.", second line "Ask an admin if you think you should.", and only a "Close" button. Changing and unlinking say the same, with "change" or "unlink" in place of "link".
 
-**Changing:** "Change minutes…" opens the same dialog with the field empty, titled "Change minutes", its button "Link these minutes". Once the check passes, a small `fg-muted` line names what goes, "Replaces Chapter meeting minutes, Mar 14.", before the line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified."
+**Changing:** "Change minutes…" opens the same dialog with the field empty, titled "Change minutes", its button "Link these minutes". Once the check passes, a small `fg-muted` line names what goes, "Replaces Chapter meeting minutes, Mar 14.", before the line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified." If it fails: "Couldn't change the minutes. Try again."
 
-**Unlinking:** the confirmation pattern, without the affected box: "Unlink the minutes?", "They leave this event's page. The Doc stays in Google Drive, and nobody is notified.", red "Unlink". Done: the toast "Minutes unlinked."
+**Unlinking:** the confirmation pattern, without the affected box: "Unlink the minutes?", "They leave this event's page. The Doc stays in Google Drive, and nobody is notified.", red "Unlink" ("Unlinking…" while it saves). Done: the toast "Minutes unlinked." If it fails, a danger flash in the dialog: "Couldn't unlink the minutes. Try again."
 
 **Updated in Drive:** the daily check reads the Doc's last change. When it's newer, the "Updated" line changes and the people who can see the event are notified (see Shared files › Notifications).
 
