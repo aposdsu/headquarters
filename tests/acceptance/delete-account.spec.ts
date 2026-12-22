@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Browser, Page, TestInfo } from "@playwright/test";
 import type { PoolClient } from "pg";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
@@ -6,12 +6,23 @@ import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   accounts,
+  calendarAudiences,
   credits,
+  groups,
   members,
   requirements,
   requirementTerms,
+  savedReports,
 } from "../../server/db/schema.ts";
+import {
+  removeCalendar,
+  seedCalendar,
+  seedEvent,
+} from "./calendar-sharing-helpers";
+import { deleteAccountByOfficer, withSwitches } from "./delete-account-helpers";
+import { openFilter } from "./events-calendar-helpers";
 import { grantOnly } from "./invitations-helpers";
+import { savedReport } from "./report-builder-helpers";
 import {
   grantRoster,
   main,
@@ -19,14 +30,24 @@ import {
   tag,
   THIS_TERM,
 } from "./roster-helpers";
-import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import { seedFile } from "./stored-files-helpers";
+import {
+  byId,
+  makeFormTask,
+  makeOfficer,
+  newAudience,
+  sendAnswers,
+} from "./task-forms-helpers";
 
 // Deleting a member's account, screens: the "..." menu entry, the "What
 // changes" confirmation with its typed-name guard, the Removed tab entry, a
 // deleted account's profile, the name staying on credit, and the refusal for
 // the chapter's only admin. The action's rules (what is deleted, who may, the
 // audit entry) are in delete-account.test.ts; the switched-off server is in
-// delete-account.switches-off.spec.ts.
+// delete-account.switches-off.spec.ts. The last tests here cover what becomes of
+// things the member left in other features: form answers, saved reports and
+// calendars only they could see.
 //
 // SHARED STATE: every test makes its own officer and member. The one that opens
 // the seeded admin's menu holds the same database lock as the other last-admin
@@ -304,4 +325,230 @@ test("Confirm an officer without any member permission sees no Delete account en
   await expect(page.getByRole("heading", { name: /Plain/ })).toBeVisible();
   if (await moreButton(page).count()) await click(moreButton(page));
   await expect(deleteItem(page)).toHaveCount(0);
+});
+
+/** A form task whose member typed an answer, uploaded a file and sent both. */
+async function sentAnswers() {
+  const a = await newAudience("Answerer");
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: [
+      { kind: "short", label: "Emergency contact", required: true },
+      { kind: "file", label: "Transcript", required: true },
+    ],
+    title: `Paperwork ${a.t}`,
+  });
+  const typed = `Call Aunt ${a.t}`;
+  const fileName = `transcript-${a.t}.pdf`;
+  const file = await seedFile(a.t, "task-upload", {
+    belongsToType: "task-submission",
+    belongsToId: `${task.id}:${a.member.id}`,
+    uploadedBy: a.member.id,
+    contentType: "application/pdf",
+  });
+  const fileQuestion = task.questions.find((q) => q.label === "Transcript")!;
+  await sendAnswers(task.id, a.member, {
+    ...byId(task.questions, { "Emergency contact": typed }),
+    [fileQuestion.id]: { fileId: file.id, name: fileName },
+  });
+  const path = `/tasks/${task.id}/members/${a.member.id}`;
+  /** Takes the upload records away again, which every Stored files test sees. */
+  const tidy = () =>
+    getDb().$client.query(
+      "delete from stored_files where belongs_to_type = 'task-submission' and belongs_to_id like $1",
+      [`${task.id}:%`],
+    );
+  return { a, officer, task, typed, fileName, path, tidy };
+}
+
+test("Confirm after an account is deleted, its approved answers page still says who approved, says the answers were deleted, and shows neither the typed answer nor the file, with no way to reopen or approve", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await sentAnswers();
+  try {
+    const { approveSubmission } = await import("../../server/actions/tasks.ts");
+    const approved = await withSwitches(() =>
+      approveSubmission(
+        getDb(),
+        { memberId: s.officer.id },
+        { taskId: s.task.id, memberId: s.a.member.id },
+      ),
+    );
+    expect(approved.ok, JSON.stringify(approved)).toBe(true);
+
+    // Someone other than the approver, who would read "by you".
+    const viewer = await makeOfficer();
+    await signIn(context, viewer.email);
+    await page.goto(s.path);
+    await expect(main(page).getByText(s.typed)).toBeVisible();
+    await expect(main(page).getByText(s.fileName)).toBeVisible();
+
+    await deleteAccountByOfficer(s.a.member.id);
+    await page.goto(s.path);
+
+    await expect(
+      main(page).getByText("Approved", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      main(page).getByText(new RegExp(`by Olive ${s.officer.lastName}`)),
+    ).toBeVisible();
+    await expect(
+      main(page).getByText("Their answers were deleted with their account."),
+    ).toBeVisible();
+    await expect(page.getByText(s.typed)).toHaveCount(0);
+    await expect(page.getByText(s.fileName)).toHaveCount(0);
+    await expect(control(page, /^Reopen/)).toHaveCount(0);
+    await expect(control(page, /^Approve/)).toHaveCount(0);
+    await shot(page, testInfo, "deleted-account-approved-answers");
+  } finally {
+    await s.tidy();
+  }
+});
+
+test("Confirm after an account is deleted, the page for answers it sent that were never approved answers not found", async ({
+  context,
+  page,
+}) => {
+  const s = await sentAnswers();
+  try {
+    await signIn(context, s.officer.email);
+    await page.goto(s.path);
+    await expect(main(page).getByText(s.typed)).toBeVisible();
+
+    await deleteAccountByOfficer(s.a.member.id);
+    await page.goto(s.path);
+
+    await expect(
+      page.getByRole("heading", { name: "This is no longer available" }),
+    ).toBeVisible();
+    await expect(page.getByText(s.typed)).toHaveCount(0);
+    await expect(page.getByText(s.fileName)).toHaveCount(0);
+  } finally {
+    await s.tidy();
+  }
+});
+
+test("Confirm after an account is deleted, a report it shared stays listed as shared by Former member, and its private report is gone", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const owner = await makeMember({ lastName: `Reporter${t}`, signIn: true });
+  await grantOnly(owner.id, "view-reports");
+  const viewer = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  await grantOnly(viewer.id, "view-reports");
+  const shared = `Shared list ${t}`;
+  await savedReport(owner, { name: shared, search: t, shared: true });
+  const privateId = await savedReport(owner, {
+    name: `Private list ${t}`,
+    search: t,
+  });
+
+  await deleteAccountByOfficer(owner.id);
+
+  await signIn(context, viewer.email);
+  await page.goto("/reports/custom");
+  const row = main(page).getByRole("listitem").filter({ hasText: shared });
+  await expect(row).toContainText("Shared by Former member");
+  await expect(page.getByText(`Pat Reporter${t}`)).toHaveCount(0);
+  await shot(page, testInfo, "deleted-account-shared-report");
+  expect(
+    await getDb()
+      .select({ id: savedReports.id })
+      .from(savedReports)
+      .where(eq(savedReports.id, privateId)),
+  ).toEqual([]);
+});
+
+/** A page of its own for someone signed in, at this run's screen width. */
+async function asViewer(browser: Browser, testInfo: TestInfo, email: string) {
+  const context = await browser.newContext(testInfo.project.use);
+  await signIn(context, email);
+  return { context, page: await context.newPage() };
+}
+
+test("Confirm a calendar only a deleted account could see stays private: an ordinary member sees neither it nor its events, and Settings lists it as Former member", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const only = await makeMember({ lastName: `Solo${t}`, signIn: true });
+  const ordinary = await makeMember({ lastName: `Ordinary${t}`, signIn: true });
+  const manager = await makeMember({ lastName: `Manager${t}`, signIn: true });
+  await grantOnly(manager.id, "manage-calendars");
+  const hidden = await seedCalendar({ only: [only.id] });
+  // One everyone sees, to show the ordinary member's filter has loaded.
+  const open = await seedCalendar();
+  try {
+    const event = await seedEvent(hidden);
+    await deleteAccountByOfficer(only.id);
+
+    const other = await asViewer(browser, testInfo, ordinary.email);
+    try {
+      await other.page.goto("/events?view=list");
+      const filter = await openFilter(other.page);
+      await expect(
+        filter.getByRole("checkbox", { name: new RegExp(open.name) }),
+      ).toBeVisible();
+      await expect(
+        filter.getByRole("checkbox", { name: new RegExp(hidden.name) }),
+      ).toHaveCount(0);
+      const res = await other.page.goto(`/events/${event.id}`);
+      expect(res?.status()).toBe(404);
+      await expect(other.page.getByText(event.title)).toHaveCount(0);
+    } finally {
+      await other.context.close();
+    }
+
+    await signIn(context, manager.email);
+    await page.goto("/settings/chapter/calendars");
+    const row = main(page)
+      .getByRole("listitem")
+      .filter({ hasText: hidden.name });
+    await expect(row).toContainText("Former member");
+    await expect(row).not.toContainText("Everyone in the chapter");
+    await expect(page.getByText(`Pat Solo${t}`)).toHaveCount(0);
+    await shot(page, testInfo, "deleted-account-private-calendar");
+  } finally {
+    await removeCalendar(hidden.id);
+    await removeCalendar(open.id);
+  }
+});
+
+test("Confirm a calendar that a group and a deleted account could see is listed with just the group", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const gone = await makeMember({ lastName: `Paired${t}`, signIn: true });
+  const manager = await makeMember({ lastName: `Keeper${t}`, signIn: true });
+  await grantOnly(manager.id, "manage-calendars");
+  const [group] = await getDb()
+    .insert(groups)
+    .values({ name: `Crew ${t}` })
+    .returning({ id: groups.id });
+  const calendar = await seedCalendar({ only: [gone.id] });
+  try {
+    await getDb()
+      .insert(calendarAudiences)
+      .values({ calendarId: calendar.id, groupId: group!.id });
+    await deleteAccountByOfficer(gone.id);
+
+    await signIn(context, manager.email);
+    await page.goto("/settings/chapter/calendars");
+    const row = main(page)
+      .getByRole("listitem")
+      .filter({ hasText: calendar.name });
+    await expect(row).toContainText(`Crew ${t}`);
+    await expect(row).not.toContainText("Former member");
+    await expect(row).not.toContainText("Everyone in the chapter");
+    await expect(page.getByText(`Pat Paired${t}`)).toHaveCount(0);
+    await shot(page, testInfo, "deleted-account-group-calendar");
+  } finally {
+    await removeCalendar(calendar.id);
+  }
 });

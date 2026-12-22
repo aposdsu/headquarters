@@ -60,6 +60,7 @@ import {
   titleField,
   titleLink,
 } from "./blog-helpers";
+import { deleteAccountByOfficer, withSwitches } from "./delete-account-helpers";
 
 needsDatabase();
 
@@ -774,6 +775,33 @@ test("Confirm a deleted member's post shows Former member with no link, and thei
   await page.goto(`/blog/authors/${writer.id}`);
   await expect(page.getByText("This author's page is gone")).toBeVisible();
   await expect(page.getByText(writer.name)).toHaveCount(0);
+});
+
+test("Confirm after a published post's author deletes their account, another member's notification names them as Former member", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makePublisher();
+  const reader = await makeWriter("Rae");
+  const title = `Told ${tag()}`;
+  // Publishing tells everyone who has the Blog at that moment.
+  await withSwitches(() => seedPost(writer, title, "published"));
+
+  await signIn(context, reader.email);
+  await page.goto("/notifications");
+  const notice = MAIN(page).getByRole("listitem").filter({ hasText: title });
+  await expect(notice).toContainText(
+    `New blog post: ${title} by ${writer.name}.`,
+  );
+
+  await deleteAccountByOfficer(writer.id);
+  await page.reload();
+
+  await expect(notice).toContainText(
+    `New blog post: ${title} by Former member.`,
+  );
+  await expect(page.getByText(writer.name)).toHaveCount(0);
+  await shot(page, testInfo, "former-member-notification");
 });
 
 test("Confirm Waiting for approval lists the oldest submission first", async ({

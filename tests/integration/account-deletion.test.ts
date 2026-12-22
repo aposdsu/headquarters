@@ -1,0 +1,960 @@
+import { and, eq, is, sql } from "drizzle-orm";
+import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { approveSubmission, reopenSubmission } from "@/server/actions/tasks.ts";
+import { deleteAccount } from "@/server/actions/members.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
+import * as schema from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { resetStorage, setStorage } from "@/server/storage/client.ts";
+import { DELETE_OBJECT_KIND } from "@/server/storage/files.ts";
+import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
+import { createTestDb } from "../support/db.ts";
+
+// What deleting an account leaves in the database. Every column that points at
+// a member, holds an address or phone number, or holds JSON is listed below,
+// so a new one fails here until someone decides what deleting does to it.
+
+const CLEARED = "cleared";
+const did = "What they did as an officer, under the name they had.";
+const event = "Part of an event's record.";
+const nobody = "Names no member.";
+const google = "One of HQ's own accounts.";
+
+/** "cleared", or why it's kept. */
+const COLUMNS: Record<string, string> = {
+  // The person's own record: emptied, not deleted, so history has a name.
+  "members.email": "Emptied on their row; the row keeps the name.",
+  "members.phone": "Emptied on their row; the row keeps the name.",
+  "members.account_id": "Emptied on their row; the row keeps the name.",
+  "members.removed_by_member_id": did,
+  "members.deleted_by_member_id": did,
+  // Signing in.
+  "user.email": "Goes with the account's row.",
+  "session.user_id": CLEARED,
+  "session.ip_address": "Goes with the session's row.",
+  "account.user_id": CLEARED,
+  "two_factor.user_id": CLEARED,
+  "invitations.member_id": CLEARED,
+  "invitations.invited_by_member_id": did,
+  // What they may do.
+  "admins.member_id": CLEARED,
+  "admins.added_by_member_id": did,
+  "system_grants.member_id": CLEARED,
+  "grants.member_id":
+    "Roles from terms that have ended, with the positions they held then. This term's and later ones go.",
+  "grants.approver_member_id": "Never set: approval of grants isn't built.",
+  "position_overrides.set_by_member_id": did,
+  "position_holders.member_id": "Positions they held in terms that have ended.",
+  "position_transitions.completed_by_member_id": did,
+  "position_transition_steps.done_by_member_id": did,
+  "positions.account_email": google,
+  // Their profile and history.
+  "profile_answers.member_id": CLEARED,
+  "profile_fields.options": nobody,
+  "profile_fields.audience": nobody,
+  "member_notes.member_id": CLEARED,
+  "member_notes.author_id": did,
+  "member_account_types.member_id": "Their account type in each term.",
+  "member_account_type_changes.member_id":
+    "The date their account type changed in a term.",
+  "family_links.big_id": "Their place in the family tree, as Former member.",
+  "family_links.little_id": "Their place in the family tree, as Former member.",
+  "line_families.root_id": "Their place in the family tree, as Former member.",
+  // Their choices and what HQ kept for them alone.
+  "notifications.member_id": CLEARED,
+  "notifications.parts":
+    "Other members' notifications say the name until they're 12 months old, except the blog's and a driver's.",
+  "notification_choices.member_id": CLEARED,
+  "notification_seen.member_id": CLEARED,
+  "push_subscriptions.member_id": CLEARED,
+  "member_preferences.member_id": CLEARED,
+  "member_preferences.value": "Goes with the row.",
+  "officer_table_views.member_id": CLEARED,
+  "officer_table_views.columns": nobody,
+  "saved_filters.member_id": CLEARED,
+  "saved_filters.filter": "Other officers' own filters: no member is picked.",
+  "saved_reports.member_id":
+    "Only a report they shared stays, as Former member's. Private ones go.",
+  "saved_reports.columns": nobody,
+  "saved_reports.filters": nobody,
+  "saved_reports.chart": nobody,
+  "member_calendar_views.member_id": CLEARED,
+  "hidden_chapter_calendars.member_id": CLEARED,
+  "hidden_calendars.member_id": CLEARED,
+  "member_calendar_adding.member_id": CLEARED,
+  "member_event_copies.member_id": CLEARED,
+  "member_busy_sync.member_id": CLEARED,
+  "member_busy_times.member_id": CLEARED,
+  "announcement_dismissals.member_id": CLEARED,
+  "shared_file_stars.member_id": CLEARED,
+  "link_reads.member_id": CLEARED,
+  // Settings that chose people by name.
+  "feature_switch_audience.member_id": CLEARED,
+  "calendar_audiences.member_id": CLEARED,
+  "calendar_editors.member_id": CLEARED,
+  "task_audiences.member_id": CLEARED,
+  "budget_audiences.member_id": CLEARED,
+  "group_email_audiences.member_id": CLEARED,
+  "announcements.audience": "Their id is taken out of it.",
+  "tasks.approver_member_id": CLEARED,
+  "feature_switch.changed_by_member_id": did,
+  // Events.
+  "event_sign_ups.member_id":
+    "Events they went to, cancelled or missed. Their note goes.",
+  "event_waitlist.member_id": CLEARED,
+  "event_check_ins.member_id": event,
+  "event_check_ins.by_member_id": did,
+  "event_attendance.member_id":
+    "Only the times credit was worked out from. A summary they wrote goes.",
+  "event_attendance_decisions.member_id": event,
+  "event_attendance_decisions.amounts": nobody,
+  "event_attendance_decisions.decided_by_member_id": did,
+  "event_cars.driver_id":
+    "That they drove, for driving credit. Where and when they left from goes.",
+  "event_car_riders.member_id": CLEARED,
+  "event_car_riders.driver_id": "Other members' seats in a car they drove.",
+  "event_car_riders.dropped_by_id":
+    "Why another member lost a seat; it reads Your driver.",
+  "event_chairs.member_id": "Events they ran.",
+  "event_chair_credits.member_id": "Credit for events they ran.",
+  "event_files.added_by": "Files and photos they added to events.",
+  "event_guests.email":
+    "A guest is kept with the event and isn't matched to a member.",
+  "event_guests.added_by_member_id": did,
+  "event_links.created_by_member_id": did,
+  "event_minutes.linked_by_member_id": did,
+  "event_series.repeat": nobody,
+  "events.locations": nobody,
+  "events.who_can_see": nobody,
+  "events.who_can_sign_up": nobody,
+  "events.organiser_member_id": "Events they ran.",
+  "events.closed_by_member_id": did,
+  "events.close_approved_by_member_id": did,
+  "events.created_by_member_id": did,
+  "events.cancelled_by_member_id": did,
+  "events.suggested_by_member_id": "Events they suggested.",
+  "events.suggestion_decided_by_member_id": did,
+  // Requirements, credit and tasks.
+  "credits.member_id": "Credit they earned. An officer's note about it goes.",
+  "credits.added_by_member_id": did,
+  "requirement_overrides.member_id":
+    "The amount they owed, for past progress. The reason goes.",
+  "requirement_overrides.set_by_member_id": did,
+  "task_completions.member_id": "Tasks they did.",
+  "task_submissions.member_id":
+    "Only that an answer was approved, and by whom.",
+  "task_submissions.answers": "Emptied for an approved answer.",
+  "task_submissions.decided_by_member_id": did,
+  "tasks.created_by_member_id": did,
+  "task_questions.options": nobody,
+  // Money. Officers' notes about them go.
+  "dues_payments.member_id": "Payments they made. The note goes.",
+  "dues_payments.recorded_by_member_id": did,
+  "member_dues.member_id": "Dues changed for them. The note goes.",
+  "member_dues.changed_by_member_id": did,
+  "member_fees.member_id": "Fees they were charged.",
+  "late_fees.member_id": "Late fees they were charged.",
+  "store_orders.member_id": "Store orders they placed.",
+  "ledger_entries.recorded_by_member_id": did,
+  "budgets.created_by_member_id": did,
+  // Announcements, group email and files.
+  "announcements.posted_by": did,
+  "group_emails.sent_by_member_id": did,
+  "shared_files.added_by_member_id": did,
+  "shared_files.starred_for_everyone_by_member_id": did,
+  "shared_file_folders.created_by_member_id": did,
+  "shared_file_folders.starred_for_everyone_by_member_id": did,
+  "stored_files.uploaded_by":
+    "Who uploaded a file. Their photo and form uploads are deleted.",
+  "stored_files.deleted_by": did,
+  "link_previews.preview": nobody,
+  // The blog, where they read as Former member.
+  "blog_posts.author_member_id": "Published posts, as Former member.",
+  "blog_posts.sent_back_by_member_id": "Reads Former member.",
+  "blog_posts.pending_edit": "Goes when its author's account does.",
+  "blog_posts.public_images": nobody,
+  "blog_post_versions.saved_by_member_id": "Reads Former member.",
+  "blog_post_versions.fields": nobody,
+  "blog_comments.author_member_id": "Comments, as Former member.",
+  "blog_likes.member_id": CLEARED,
+  "blog_comment_likes.member_id": CLEARED,
+  "blog_post_views.member_id": CLEARED,
+  // Records of what HQ did.
+  "audit_log.actor_member_id": "The record of changes.",
+  "email_sends.address": "Their address is replaced, so totals still count it.",
+  "outbox.payload":
+    "Work for them goes, and their address and id come out of the rest.",
+  "scheduled_job.payload": "Work for them goes.",
+  "google_connections.email": google,
+  "google_connections.connected_by": did,
+};
+
+const tables = Object.values(schema)
+  .filter((t) => is(t, PgTable))
+  .map((t) => getTableConfig(t));
+
+/** Every "table.column" that could hold something of a member's. */
+const holding = tables.flatMap((t) => {
+  const linked = new Set(
+    t.foreignKeys.flatMap((f) => {
+      const { columns, foreignTable } = f.reference();
+      const to = getTableConfig(foreignTable).name;
+      return to === "members" || to === "user"
+        ? columns.map((c) => c.name)
+        : [];
+    }),
+  );
+  return t.columns
+    .filter(
+      (c) =>
+        linked.has(c.name) ||
+        c.columnType === "PgJsonb" ||
+        /(^|_)(member_id|driver_id|email|address|phone)$/.test(c.name),
+    )
+    .map((c) => `${t.name}.${c.name}`);
+});
+
+it("says what deleting an account does to every column that points at a member, holds an address or holds JSON", () => {
+  const listed = Object.keys(COLUMNS);
+  expect(
+    holding.filter((c) => !listed.includes(c)),
+    "new columns: list each as cleared, and clear it, or say why it's kept",
+  ).toEqual([]);
+  expect(
+    listed.filter((c) => !holding.includes(c)),
+    "columns that are gone",
+  ).toEqual([]);
+});
+
+// The person, with words no other row uses.
+const ADDRESS = "Jordan.Quillfeather@example.test";
+const OLD_ADDRESS = "jordy.before@example.test";
+const NEW_ADDRESS = "jordan.pending@example.test";
+const GOOGLE_ADDRESS = "jordan.calendar@example.test";
+const PHONE = "619-555-0177";
+const SECRET = "zxsecret";
+const secret = (what: string) => `${SECRET} ${what}`;
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let r2: ReturnType<typeof createFakeR2>;
+let saved: string | undefined;
+let maya: string;
+let jordan: string;
+let sam: string;
+let ids: Record<
+  "past" | "term" | "event" | "calendar" | "task" | "post",
+  string
+>;
+
+const s = schema;
+const AT = new Date("2027-02-10T20:00:00Z");
+
+/** Inserts one row and gives it back. */
+async function add<T extends PgTable>(
+  table: T,
+  values: T["$inferInsert"],
+): Promise<T["$inferSelect"]> {
+  const [row] = (await t.db
+    .insert(table)
+    .values(values as never)
+    .returning()) as T["$inferSelect"][];
+  return row!;
+}
+
+const remove = async () => {
+  const r = await deleteAccount(t.db, { memberId: maya }, { memberId: jordan });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+};
+
+beforeEach(async () => {
+  saved = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+  t = await createTestDb();
+  r2 = createFakeR2({ now });
+  setStorage(r2.storage);
+  pinClock(AT);
+  for (const name of [
+    "remove-members",
+    "roster",
+    "events",
+    "tasks",
+    "form-builder",
+    "waiting-list",
+  ]) {
+    await add(s.featureSwitches, { name, state: "everyone" });
+  }
+  clearSwitchCache();
+  const past = await add(s.terms, {
+    name: "Fall 2026",
+    startsOn: "2026-08-24",
+    endsOn: "2026-12-11",
+  });
+  const term = await add(s.terms, {
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: true,
+  });
+  maya = (await add(s.members, { firstName: "Maya", lastName: "Chen" })).id;
+  sam = (await add(s.members, { firstName: "Sam", lastName: "Ortiz" })).id;
+  await add(s.admins, { memberId: maya });
+  await add(s.accounts, {
+    id: "jordan-account",
+    name: "Jordan Quillfeather",
+    email: ADDRESS,
+  });
+  jordan = (
+    await add(s.members, {
+      firstName: "Jordana",
+      preferredFirstName: "Jordan",
+      lastName: "Quillfeather",
+      email: ADDRESS,
+      phone: PHONE,
+      accountId: "jordan-account",
+      apoonlineId: secret("apo id"),
+      importedPnmClass: secret("Fall 1987"),
+      progressSort: "name",
+    })
+  ).id;
+  const calendar = await add(s.calendars, { name: "Meetings", color: "blue" });
+  const task = await add(s.tasks, {
+    title: "Paperwork",
+    termId: term.id,
+    dueOn: "2027-03-01",
+    how: "form",
+    approverMemberId: jordan,
+  });
+  const past1 = await add(s.events, {
+    title: "Beach cleanup",
+    startsAt: new Date("2027-02-03T18:00:00Z"),
+    endsAt: new Date("2027-02-03T20:00:00Z"),
+  });
+  const post = await add(s.blogPosts, {
+    authorMemberId: jordan,
+    title: "Our retreat",
+    slug: "our-retreat",
+    state: "published",
+    publishedAt: AT,
+  });
+  ids = {
+    past: past.id,
+    term: term.id,
+    event: past1.id,
+    calendar: calendar.id,
+    task: task.id,
+    post: post.id,
+  };
+});
+
+afterEach(async () => {
+  resetStorage();
+  unpinClock();
+  clearSwitchCache();
+  if (saved === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = saved;
+  await t.close();
+});
+
+/** A row for Jordan in every column that's cleared, and their words in the rest. */
+async function fillEverything() {
+  const memberId = jordan;
+  const eventId = ids.event;
+  const later = new Date("2027-03-01T00:00:00Z");
+  // Signing in, and what they may do.
+  await add(s.admins, { memberId });
+  await add(s.systemGrants, { memberId, permission: "change-permissions" });
+  await add(s.sessions, {
+    id: "session",
+    userId: "jordan-account",
+    token: "token",
+    expiresAt: later,
+    createdAt: AT,
+    updatedAt: AT,
+    ipAddress: secret("ip"),
+  });
+  await add(s.signInMethods, {
+    id: "google-calendar",
+    accountId: GOOGLE_ADDRESS,
+    providerId: "google-calendar",
+    userId: "jordan-account",
+    createdAt: AT,
+    updatedAt: AT,
+  });
+  await add(s.twoFactors, {
+    id: "two-factor",
+    secret: secret("two-step"),
+    backupCodes: secret("codes"),
+    userId: "jordan-account",
+  });
+  await add(s.verifications, {
+    id: "reset",
+    identifier: "reset-password:token",
+    value: "jordan-account",
+    expiresAt: later,
+  });
+  await add(s.verifications, {
+    id: "change",
+    identifier: `email-change:${memberId}`,
+    value: JSON.stringify({
+      email: NEW_ADDRESS,
+      tokenHash: "hash",
+      requestedByMemberId: maya,
+      sentAt: AT.toISOString(),
+    }),
+    expiresAt: later,
+  });
+  const invitation = await add(s.invitations, {
+    memberId,
+    tokenHash: "hash",
+    sentAt: AT,
+    expiresAt: later,
+  });
+  // Profile, notes and choices.
+  const [field] = await t.db.select().from(s.profileFields).limit(1);
+  await add(s.profileAnswers, {
+    memberId,
+    fieldId: field!.id,
+    value: secret("answer"),
+  });
+  await add(s.memberNotes, {
+    id: crypto.randomUUID(),
+    memberId,
+    authorId: maya,
+    notedOn: "2027-02-01",
+    body: secret("officer's note"),
+  });
+  const notice = await add(s.notifications, {
+    key: "their-notification",
+    memberId,
+    category: "events",
+    kind: "credit-added",
+    icon: "circle-check",
+    parts: [{ text: secret("their notification") }],
+  });
+  await add(s.notificationChoices, {
+    memberId,
+    kind: "credit",
+    channel: "push",
+    enabled: false,
+  });
+  await add(s.notificationSeen, { memberId, seenAt: AT });
+  await add(s.pushSubscriptions, {
+    memberId,
+    endpoint: secret("endpoint"),
+    p256dh: "k",
+    auth: "a",
+  });
+  await add(s.memberPreferences, {
+    memberId,
+    name: "home",
+    value: secret("preference"),
+  });
+  await add(s.officerTableViews, { memberId, columns: [secret("column")] });
+  await add(s.savedFilters, {
+    memberId,
+    name: secret("filter"),
+    filter: {},
+  });
+  for (const shared of [true, false]) {
+    await add(s.savedReports, {
+      memberId,
+      name: shared ? "Shared report" : secret("private report"),
+      subject: "members",
+      columns: [],
+      filters: {},
+      shared,
+    });
+  }
+  // Calendars.
+  await add(s.memberCalendarViews, { memberId, screen: "phone", view: "day" });
+  await add(s.hiddenChapterCalendars, { memberId, calendarId: ids.calendar });
+  await add(s.hiddenGoogleCalendars, { memberId, calendarId: secret("cal") });
+  await add(s.memberCalendarAdding, {
+    memberId,
+    googleCalendarId: GOOGLE_ADDRESS,
+  });
+  await add(s.memberEventCopies, {
+    memberId,
+    eventId,
+    googleCalendarId: GOOGLE_ADDRESS,
+  });
+  await add(s.memberBusySync, { memberId });
+  await add(s.memberBusyTimes, {
+    memberId,
+    calendarId: GOOGLE_ADDRESS,
+    startsAt: AT,
+    endsAt: later,
+  });
+  // Settings that chose them.
+  const group = await add(s.groups, { name: "Service" });
+  await add(s.featureSwitches, { name: "store", state: "some" });
+  await add(s.featureSwitchAudience, { switchName: "store", memberId });
+  await add(s.calendarAudiences, { calendarId: ids.calendar, memberId });
+  await add(s.calendarAudiences, {
+    calendarId: ids.calendar,
+    groupId: group.id,
+  });
+  await add(s.calendarEditors, { calendarId: ids.calendar, memberId });
+  await add(s.taskAudiences, { taskId: ids.task, memberId });
+  const budget = await add(s.budgets, {
+    termId: ids.term,
+    groupId: group.id,
+    name: "Service",
+    cents: 1000,
+  });
+  await add(s.budgetAudiences, { budgetId: budget.id, memberId });
+  const groupEmail = await add(s.groupEmails, {
+    id: crypto.randomUUID(),
+    sentByMemberId: maya,
+    subject: "Hello",
+    body: "<p>Hi</p>",
+    recipientCount: 2,
+    skippedBounced: 0,
+  });
+  await add(s.groupEmailAudiences, { groupEmailId: groupEmail.id, memberId });
+  const announcement = await add(s.announcements, {
+    postedBy: maya,
+    text: "News",
+    postedAt: AT,
+    audience: {
+      kind: "custom",
+      accountTypeIds: [],
+      groupIds: [],
+      positionIds: [],
+      memberIds: [memberId, sam],
+    },
+  });
+  await add(s.announcementDismissals, {
+    announcementId: announcement.id,
+    memberId,
+  });
+  // Events: their words, their car, a seat and a place in line.
+  await add(s.eventSignUps, {
+    eventId,
+    memberId,
+    note: secret("sign-up note"),
+    noteForEveryone: true,
+  });
+  await add(s.eventAttendance, {
+    eventId,
+    memberId,
+    summary: secret("what they did"),
+  });
+  await add(s.eventCars, {
+    eventId,
+    driverId: memberId,
+    seats: 3,
+    leavingFrom: secret("their street"),
+    leavingAt: 600,
+  });
+  const other = await add(s.events, {
+    title: "Retreat",
+    startsAt: new Date("2027-02-05T18:00:00Z"),
+    endsAt: new Date("2027-02-05T20:00:00Z"),
+  });
+  await add(s.eventCars, { eventId: other.id, driverId: sam, seats: 3 });
+  await add(s.eventCarRiders, { eventId: other.id, memberId, driverId: sam });
+  await add(s.eventWaitlist, { eventId: other.id, memberId });
+  await add(s.eventAttendance, {
+    eventId: other.id,
+    memberId,
+    arrived: "18:00",
+    left: "20:00",
+  });
+  // What officers wrote beside amounts.
+  const requirement = await add(s.requirements, {
+    name: "Service",
+    color: "blue",
+    kind: "hours",
+  });
+  const inTerm = { requirementId: requirement.id, termId: ids.term, memberId };
+  await add(s.requirementTerms, {
+    requirementId: requirement.id,
+    termId: ids.term,
+  });
+  await add(s.requirementOverrides, {
+    ...inTerm,
+    amount: 60,
+    reason: secret("reason"),
+  });
+  await add(s.credits, { ...inTerm, amount: 30, note: secret("credit note") });
+  await add(s.duesTerms, { termId: ids.term, dueOn: "2027-03-19" });
+  await add(s.memberDues, {
+    memberId,
+    termId: ids.term,
+    cents: 4000,
+    note: secret("dues note"),
+  });
+  await add(s.duesPayments, {
+    id: crypto.randomUUID(),
+    memberId,
+    cents: 1000,
+    paidOn: "2027-02-01",
+    duesTermId: ids.term,
+    note: secret("payment note"),
+  });
+  await add(s.taskSubmissions, {
+    taskId: ids.task,
+    memberId,
+    answers: { question: secret("form answer") },
+    state: "approved",
+    decidedByMemberId: maya,
+    decidedAt: AT,
+  });
+  // The blog and files.
+  await add(s.blogLikes, { postId: ids.post, memberId });
+  await add(s.blogPostViews, { postId: ids.post, memberId });
+  const comment = await add(s.blogComments, {
+    postId: ids.post,
+    authorMemberId: sam,
+    text: "Nice",
+  });
+  await add(s.blogCommentLikes, { commentId: comment.id, memberId });
+  const folder = await add(s.sharedFileFolders, {
+    name: "Forms",
+    slug: "forms",
+  });
+  await add(s.sharedFileStars, { memberId, folderId: folder.id });
+  await add(s.linkReads, { memberId });
+  // Email: the records, and work done and waiting.
+  for (const [i, address] of [
+    ADDRESS.toLowerCase(),
+    OLD_ADDRESS,
+    NEW_ADDRESS,
+  ].entries()) {
+    await add(s.emailSends, {
+      jobKey: `group-email:${i}`,
+      address,
+      kind: "group-email",
+      sentAt: AT,
+    });
+  }
+  const work = (
+    key: string,
+    kind: string,
+    payload: unknown,
+    more: Partial<typeof s.outbox.$inferInsert> = { doneAt: AT },
+  ) => add(s.outbox, { key, kind, payload, ...more });
+  await work("changed", "email-changed", {
+    memberId,
+    confirmId: crypto.randomUUID(),
+    oldEmail: OLD_ADDRESS,
+    newEmail: ADDRESS,
+  });
+  await work(
+    "code",
+    "two-step-code-email",
+    { requestId: "r", accountId: "jordan-account", to: ADDRESS, code: "1" },
+    {},
+  );
+  await work(
+    "notice",
+    "notification-email",
+    { notificationId: notice.id, subject: secret("subject") },
+    {},
+  );
+  await work("invite", "invite-email", {
+    invitationId: invitation.id,
+    sendId: "s",
+  });
+  await work("group", "group-email", {
+    id: groupEmail.id,
+    memberIds: [memberId, sam],
+  });
+  await work("alert", "usage-alert", {
+    jobKey: "alert",
+    emails: [
+      { address: ADDRESS, subject: "s", text: "t", html: "h" },
+      { address: "maya@example.test", subject: "s", text: "t", html: "h" },
+    ],
+  });
+  await work("share", "calendar-share", {
+    calendarId: ids.calendar,
+    email: ADDRESS,
+    number: 1,
+  });
+  await work("theirs", "notification-email", {
+    notificationId: crypto.randomUUID(),
+    subject: "Jordan Quillfeather paid more than they owe",
+  });
+  await work(
+    "failed",
+    "backup-overdue-email",
+    { jobKey: "k", emails: [] },
+    { lastError: `Couldn't send to ${ADDRESS}`, attempts: 1 },
+  );
+  await add(s.scheduledJob, {
+    key: "hold",
+    kind: "spot-opened",
+    payload: { eventId, memberId, offeredAt: AT.toISOString() },
+    runAt: later,
+  });
+}
+
+/** Every table's rows as text. */
+async function everything(): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  for (const { name } of tables) {
+    const { rows } = (await t.db.execute(
+      sql`select coalesce(string_agg(r::text, ' | '), '') as text from ${sql.identifier(name)} r`,
+    )) as unknown as { rows: { text: string }[] };
+    found.set(name, rows[0]!.text);
+  }
+  return found;
+}
+
+const rowsOf = async (column: string) => {
+  const [table, name] = column.split(".") as [string, string];
+  const id = name === "user_id" ? "jordan-account" : jordan;
+  const { rows } = (await t.db.execute(
+    sql`select count(*)::int as n from ${sql.identifier(table)} where ${sql.identifier(name)}::text = ${id}`,
+  )) as unknown as { rows: { n: number }[] };
+  return rows[0]!.n;
+};
+
+describe("deleting an account", () => {
+  it("empties every column listed as cleared, and leaves no address, phone number or free text of theirs anywhere", async () => {
+    await fillEverything();
+    const cleared = Object.keys(COLUMNS).filter((c) => COLUMNS[c] === CLEARED);
+    for (const column of cleared) {
+      expect(await rowsOf(column), `${column} has a row to clear`).not.toBe(0);
+    }
+
+    await remove();
+
+    for (const column of cleared) {
+      expect(await rowsOf(column), column).toBe(0);
+    }
+    const tellsOnThem = new RegExp(
+      [
+        SECRET,
+        ...[ADDRESS, OLD_ADDRESS, NEW_ADDRESS, GOOGLE_ADDRESS, PHONE],
+      ].join("|"),
+      "i",
+    );
+    const left = await everything();
+    for (const [table, text] of left) {
+      expect(tellsOnThem.exec(text)?.[0], table).toBeUndefined();
+    }
+    // The name is only on their own row and in the record of changes.
+    expect(
+      [...left].flatMap(([table, text]) =>
+        /Quillfeather/.test(text) ? [table] : [],
+      ),
+    ).toEqual(["members", "audit_log"]);
+  });
+
+  it("keeps the amounts, times and approvals that the words were beside", async () => {
+    await fillEverything();
+    await remove();
+    const theirs = async <T extends PgTable>(table: T) =>
+      (await t.db
+        .select()
+        .from(table as PgTable)
+        .where(sql`member_id = ${jordan}`)) as T["$inferSelect"][];
+    expect(await theirs(s.credits)).toMatchObject([{ amount: 30, note: null }]);
+    expect(await theirs(s.duesPayments)).toMatchObject([
+      { cents: 1000, note: null },
+    ]);
+    expect(await theirs(s.memberDues)).toMatchObject([
+      { cents: 4000, note: "" },
+    ]);
+    expect(await theirs(s.requirementOverrides)).toMatchObject([
+      { amount: 60, reason: "" },
+    ]);
+    expect(await theirs(s.eventAttendance)).toMatchObject([
+      { summary: null, arrived: "18:00", left: "20:00" },
+    ]);
+    expect(await theirs(s.eventSignUps)).toHaveLength(1);
+    expect(await theirs(s.taskSubmissions)).toMatchObject([
+      { state: "approved", decidedByMemberId: maya, answers: {} },
+    ]);
+    expect(await theirs(s.savedReports)).toMatchObject([
+      { name: "Shared report", shared: true },
+    ]);
+    expect(
+      await t.db
+        .select()
+        .from(s.eventCars)
+        .where(eq(s.eventCars.driverId, jordan)),
+    ).toMatchObject([{ seats: 3, leavingFrom: null, leavingAt: null }]);
+    // The totals of what was sent still count.
+    const sends = await t.db.select().from(s.emailSends);
+    expect(sends).toHaveLength(3);
+    expect(sends.every((e) => e.sentAt)).toBe(true);
+  });
+
+  it("keeps work and lists for other people", async () => {
+    await fillEverything();
+    await remove();
+    const [announcement] = await t.db.select().from(s.announcements);
+    expect(announcement!.audience).toMatchObject({ memberIds: [sam] });
+    const work = new Map(
+      (await t.db.select().from(s.outbox)).map((o) => [o.key, o.payload]),
+    );
+    expect(work.get("group")).toMatchObject({ memberIds: [sam] });
+    expect(work.get("alert")).toMatchObject({
+      emails: [{ address: "maya@example.test" }],
+    });
+  });
+
+  it("deletes answers that weren't approved, and every file sent with a form through the queue", async () => {
+    await add(s.taskSubmissions, {
+      taskId: ids.task,
+      memberId: jordan,
+      answers: {},
+      state: "submitted",
+    });
+    r2.put("upload", "pdf");
+    await add(s.storedFiles, {
+      key: "upload",
+      bucket: r2.storage.bucket,
+      kind: "task-upload",
+      size: 3,
+      contentType: "application/pdf",
+      uploadedBy: jordan,
+      belongsToType: "task-submission",
+      belongsToId: `${ids.task}:${jordan}`,
+      confirmedAt: AT,
+    });
+    await remove();
+    expect(await t.db.select().from(s.taskSubmissions)).toEqual([]);
+    const [file] = await t.db.select().from(s.storedFiles);
+    expect(file).toMatchObject({ deleteReason: "Account deleted" });
+    expect(r2.keys()).toEqual(["upload"]);
+    expect((await t.db.select().from(s.outbox)).map((o) => o.kind)).toEqual([
+      DELETE_OBJECT_KIND,
+    ]);
+  });
+
+  it("refuses to reopen or approve an answer once its account is deleted", async () => {
+    await add(s.taskSubmissions, {
+      taskId: ids.task,
+      memberId: jordan,
+      answers: {},
+      state: "approved",
+      decidedByMemberId: maya,
+      decidedAt: AT,
+    });
+    await remove();
+    const input = { taskId: ids.task, memberId: jordan };
+    for (const action of [reopenSubmission, approveSubmission]) {
+      expect((await action(t.db, { memberId: maya }, input)).ok).toBe(false);
+    }
+  });
+
+  it("keeps a calendar private when they were the only one it was for", async () => {
+    await add(s.calendarAudiences, {
+      calendarId: ids.calendar,
+      memberId: jordan,
+    });
+    await remove();
+    expect(await t.db.select().from(s.calendarAudiences)).toMatchObject([
+      { calendarId: ids.calendar, memberId: jordan },
+    ]);
+  });
+
+  it("sends a usage alert that was for them alone to the system admin", async () => {
+    const alert = (more: object) => ({
+      on: true,
+      first: 80,
+      second: null,
+      pace: false,
+      me: false,
+      advisor: false,
+      memberIds: [jordan],
+      ...more,
+    });
+    await add(s.chapterSettings, {
+      name: "alert:emails",
+      value: JSON.stringify(alert({})),
+    });
+    await add(s.chapterSettings, {
+      name: "alert:jobs",
+      value: JSON.stringify(alert({ memberIds: [jordan, sam] })),
+    });
+    await remove();
+    const { getAlertSettings } = await import("@/server/meter-alerts.ts");
+    const settings = await getAlertSettings(t.db);
+    expect(settings.emails).toMatchObject({ me: true, memberIds: [] });
+    expect(settings.jobs).toMatchObject({ me: false, memberIds: [sam] });
+  });
+
+  it("leaves alone an address someone else has, and an alert still to go to the chapter's advisor", async () => {
+    await add(s.chapterSettings, { name: "advisorEmail", value: ADDRESS });
+    await add(s.outbox, {
+      key: "waiting",
+      kind: "backup-overdue-email",
+      payload: {
+        jobKey: "waiting",
+        emails: [{ address: ADDRESS, subject: "s", text: "t", html: "h" }],
+      },
+    });
+    // The change they were asked about was to Sam's address, by mistake.
+    await t.db
+      .update(s.members)
+      .set({ email: NEW_ADDRESS })
+      .where(eq(s.members.id, sam));
+    await add(s.outbox, {
+      key: "typo",
+      kind: "email-change-confirm",
+      payload: { memberId: jordan, sendId: "s", email: NEW_ADDRESS },
+      doneAt: AT,
+    });
+    await add(s.emailSends, {
+      jobKey: "to-sam",
+      address: NEW_ADDRESS,
+      kind: "invite",
+      sentAt: AT,
+    });
+    await remove();
+    const [waiting] = await t.db
+      .select()
+      .from(s.outbox)
+      .where(eq(s.outbox.key, "waiting"));
+    expect(waiting!.payload).toMatchObject({ emails: [{ address: ADDRESS }] });
+    expect(await t.db.select().from(s.emailSends)).toMatchObject([
+      { address: NEW_ADDRESS },
+    ]);
+  });
+
+  it("names them Former member in the notifications others have about their posts", async () => {
+    const tell = (key: string, kind: string, parts: { text: string }[]) =>
+      add(s.notifications, {
+        key,
+        memberId: sam,
+        category: "blog",
+        kind,
+        icon: "newspaper",
+        parts,
+      });
+    await tell(`blog-published:${ids.post}:${sam}`, "blog-post-published", [
+      { text: "New blog post: " },
+      { text: "Our retreat" },
+      { text: " by Jordan Quillfeather." },
+    ]);
+    await tell(
+      `blog-submitted:${ids.post}:${crypto.randomUUID()}`,
+      "blog-post-to-approve",
+      [
+        { text: "Jordan Quillfeather" },
+        { text: " submitted " },
+        { text: "Our retreat" },
+        { text: " for approval." },
+      ],
+    );
+    await remove();
+    const said = (
+      await t.db
+        .select()
+        .from(s.notifications)
+        .where(and(eq(s.notifications.memberId, sam)))
+        .orderBy(s.notifications.key)
+    ).map((n) => (n.parts as { text: string }[]).map((p) => p.text).join(""));
+    expect(said).toEqual([
+      "New blog post: Our retreat by Former member.",
+      "Former member submitted Our retreat for approval.",
+    ]);
+  });
+});
