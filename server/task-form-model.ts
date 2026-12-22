@@ -48,6 +48,8 @@ export type FormSection = {
   id: string;
   /** Empty when it has none. */
   title: string;
+  /** Shown under the title; empty when it has none. */
+  description: string;
   /** The section after this one, or null to submit the form. */
   nextSectionId: string | null;
 };

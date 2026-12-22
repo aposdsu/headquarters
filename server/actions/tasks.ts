@@ -633,6 +633,7 @@ const sectionInput = z.object({
   // Chosen by the editor, so questions and branches can name a new section.
   id: z.uuid(),
   title: z.string().trim().max(200, TOO_LONG_TITLE).default(""),
+  description: z.string().trim().max(500, TOO_LONG).default(""),
   // Null submits the form after it.
   nextSectionId: z.uuid().nullable(),
 });
@@ -708,6 +709,7 @@ async function saveSections(
     const row = {
       position,
       title: s.title || null,
+      description: s.description || null,
       nextSectionId: s.nextSectionId,
     };
     await tx

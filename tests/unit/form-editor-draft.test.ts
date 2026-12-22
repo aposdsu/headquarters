@@ -29,9 +29,14 @@ const choice = (
 
 const FORM = {
   sections: [
-    { id: "a", title: "Start", nextSectionId: "b" },
-    { id: "b", title: "Fall", nextSectionId: null },
-    { id: "c", title: "Spring", nextSectionId: null },
+    {
+      id: "a",
+      title: "Start",
+      description: "Read this first.",
+      nextSectionId: "b",
+    },
+    { id: "b", title: "Fall", description: "", nextSectionId: null },
+    { id: "c", title: "Spring", description: "", nextSectionId: null },
   ],
   questions: [choice("q", "a", ["b", "c", "submit"]), choice("r", "c", [])],
 };

@@ -414,7 +414,7 @@ function GoToSelect({
   );
 }
 
-/** A section: its title and what comes after it. */
+/** A section: its title, its description and what comes after it. */
 function SectionBox({
   section,
   at,
@@ -479,6 +479,18 @@ function SectionBox({
               maxLength={200}
               onChange={(e) => change({ title: e.target.value })}
               className={fieldClass()}
+            />
+          )}
+        </Field>
+        <Field id={`${section.key}-description`} label="Description" optional>
+          {(props) => (
+            <textarea
+              {...props}
+              value={section.description}
+              maxLength={500}
+              rows={3}
+              onChange={(e) => change({ description: e.target.value })}
+              className={cn(fieldClass(), "h-auto py-2")}
             />
           )}
         </Field>

@@ -2880,6 +2880,7 @@ export const taskFormSections = pgTable(
       .references(() => tasks.id, { onDelete: "cascade" }),
     position: smallint("position").notNull(),
     title: text("title"),
+    description: text("description"),
     nextSectionId: uuid("next_section_id").references(
       (): AnyPgColumn => taskFormSections.id,
       { onDelete: "set null" },

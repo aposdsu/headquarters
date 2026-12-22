@@ -327,10 +327,18 @@ function Form({
       <h1
         id="page-title"
         tabIndex={-1}
-        className="mb-4 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+        className={cn(
+          "text-xl leading-7 font-semibold lg:text-2xl lg:leading-8",
+          section.description ? "mb-1" : "mb-4",
+        )}
       >
         {section.title || taskTitle}
       </h1>
+      {section.description && (
+        <p className="mb-4 break-words whitespace-pre-line text-fg-muted">
+          {section.description}
+        </p>
+      )}
       {form}
     </>
   );

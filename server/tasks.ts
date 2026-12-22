@@ -621,6 +621,7 @@ export async function loadForm(
     sections: sections.map((s) => ({
       id: s.id,
       title: s.title ?? "",
+      description: s.description ?? "",
       nextSectionId: s.nextSectionId,
     })),
     questions: questions.map((q) => ({
