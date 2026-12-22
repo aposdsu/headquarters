@@ -247,6 +247,7 @@ function IconButton({
       {href ? (
         <Link
           href={href}
+          aria-haspopup={onClick && "dialog"}
           onClick={
             onClick &&
             ((e) => {
@@ -637,6 +638,7 @@ function AppBar() {
               e.preventDefault();
               openSearch();
             }}
+            aria-haspopup="dialog"
             aria-label="Search"
             className="hidden size-11 items-center justify-center md:flex"
           >
@@ -792,6 +794,7 @@ function MenuDrawer({
           ) : (
             <Link
               href="/search"
+              aria-haspopup="dialog"
               onClick={(e) => {
                 e.preventDefault();
                 toSearch.current = true;

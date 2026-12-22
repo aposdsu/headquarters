@@ -21,6 +21,9 @@ export function useLeaving(onLeave: () => void) {
         e.target instanceof Element &&
         e.target.closest<HTMLAnchorElement>("a[href]");
       if (!link || link.hasAttribute("download")) return;
+      // These open a menu or a window over the page; the address is for
+      // when JavaScript is off.
+      if (link.hasAttribute("aria-haspopup")) return;
       if (link.target && link.target !== "_self") return;
       // An email or phone link opens an app, and the page stays.
       if (!link.protocol.startsWith("http")) return;
