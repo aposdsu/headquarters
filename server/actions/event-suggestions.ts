@@ -12,7 +12,7 @@ import { loadMemberNames } from "../members/name.ts";
 import type { TextPart } from "../notifications/model.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { canEditCalendar, loadAccess } from "../permissions/check.ts";
-import { SUBJECT_MAX } from "../suggestions.ts";
+import { SUBJECT_MAX, suggesterToTell } from "../suggestions.ts";
 import {
   defineAction,
   Forbidden,
@@ -84,8 +84,9 @@ async function forDeciding(tx: Database, actor: Actor, eventId: string) {
 type Deciding = Awaited<ReturnType<typeof forDeciding>>;
 
 /**
- * Saves the decision on every waiting date that hasn't passed, less any moved
- * to a calendar this member can't edit; the ids decided.
+ * Saves the decision on every waiting date, less any moved to a calendar this
+ * member can't edit; the ids decided. A date that has passed can only be
+ * declined.
  */
 async function decide(
   tx: Database,
@@ -103,7 +104,7 @@ async function decide(
           ? eq(events.seriesId, event.seriesId)
           : eq(events.id, event.id),
         eq(events.suggestionState, "waiting"),
-        gt(events.endsAt, at),
+        values.suggestionState === null ? gt(events.endsAt, at) : undefined,
       ),
     )
     .for("update");
@@ -123,7 +124,7 @@ async function decide(
   return ids;
 }
 
-/** Tells whoever suggested the event, unless they decided it themselves. */
+/** Tells whoever suggested the event, if there is anyone to tell. */
 async function tellSuggester(
   tx: Database,
   actor: Actor,
@@ -135,8 +136,12 @@ async function tellSuggester(
     subject: string;
   },
 ) {
-  const memberId = event.suggestion?.byId;
-  if (!memberId || memberId === actor.memberId) return;
+  const memberId = await suggesterToTell(
+    tx,
+    event.suggestion?.byId ?? null,
+    actor.memberId,
+  );
+  if (!memberId) return;
   const by =
     (await loadMemberNames(tx, [actor.memberId])).get(actor.memberId)?.name ??
     "";
@@ -174,7 +179,10 @@ const audited = (summary: string) =>
       : null;
   };
 
-/** Puts a suggested event on its calendar, like any event from then on. */
+/**
+ * Puts a suggested event on its calendar, like any event from then on.
+ * `dates` is how many went on.
+ */
 export const approveSuggestion = defineAction({
   name: "events.approve-suggestion",
   input: z.object({ eventId: z.uuid() }),
@@ -186,9 +194,8 @@ export const approveSuggestion = defineAction({
     const { event } = deciding;
     const done = { id: event.id, title: event.title };
     // Approved already, or never a suggestion.
-    if (!event.suggestion) return { ...done, decided: false };
+    if (!event.suggestion) return { ...done, decided: false, dates: 0 };
     if (event.suggestion.state === "declined") {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "This event was declined.");
     }
     if (event.ends <= now()) {
@@ -207,7 +214,7 @@ export const approveSuggestion = defineAction({
       after: ". It's on the calendar.",
       subject: "approved",
     });
-    return { ...done, decided: true };
+    return { ...done, decided: true, dates: ids.length };
   },
   audit: audited("Approved a suggested event"),
 });
@@ -230,14 +237,10 @@ export const declineSuggestion = defineAction({
     const { event } = deciding;
     const done = { id: event.id, title: event.title };
     if (!event.suggestion) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "This event is already on the calendar.");
     }
     if (event.suggestion.state === "declined") {
       return { ...done, decided: false };
-    }
-    if (event.ends <= now()) {
-      throw new InvalidInput("", "This event's date has passed.");
     }
     const reason = input.reason || null;
     await decide(tx, actor, deciding, { suggestionState: "declined", reason });

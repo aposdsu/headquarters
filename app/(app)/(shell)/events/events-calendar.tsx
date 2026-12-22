@@ -221,7 +221,6 @@ const STRUCK = "text-fg-muted line-through";
 function spokenAfter(e: ViewEntry) {
   const words = [
     e.signedUp ? ", signed up" : "",
-    // Placeholder copy, not yet worded by the designer.
     e.suggestion === "waiting" ? ", waiting for approval" : "",
     e.suggestion === "declined" ? ", declined" : "",
     e.clash ? ". Clashes with your calendar" : "",
@@ -410,8 +409,9 @@ export function EventsCalendar(props: Props) {
           )}
         </div>
 
-        {/* Tablet and desktop: the toolbar, one row. */}
-        <div className="hidden items-center gap-2 md:flex">
+        {/* Tablet and desktop: the toolbar, one row. Where it can't hold
+            everything, the view switch and Filter take a second. */}
+        <div className="hidden flex-wrap items-center gap-2 md:flex">
           <Button className="lg:h-8" onClick={() => go(today)}>
             Today
           </Button>
@@ -421,14 +421,17 @@ export function EventsCalendar(props: Props) {
           <IconNav label="Next" onClick={() => go(steps.next)}>
             <ChevronRight aria-hidden />
           </IconNav>
-          <h2 className={cn(SECTION_TITLE, "truncate")}>{period.title}</h2>
-          <span className="flex-1" />
-          {months && (
-            <ViewSwitch views={views} view={shownView} onChange={pick} />
-          )}
-          {filterable && (
-            <FilterPopover count={filters}>{panel(false)}</FilterPopover>
-          )}
+          <h2 className={cn(SECTION_TITLE, "shrink-0 grow whitespace-nowrap")}>
+            <ToolbarTitle period={period} />
+          </h2>
+          <div className="flex max-w-full flex-wrap gap-2">
+            {months && (
+              <ViewSwitch views={views} view={shownView} onChange={pick} />
+            )}
+            {filterable && (
+              <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+            )}
+          </div>
         </div>
 
         {shownShow !== "all" && (
@@ -588,6 +591,25 @@ function IconNav({
   );
 }
 
+/**
+ * The period in the toolbar. A week, "Sep 27 – Oct 3, 2026", is too long for
+ * tablets, where its year is only read aloud.
+ */
+function ToolbarTitle({
+  period: { title, days },
+}: {
+  period: { title: string; days: string[] };
+}) {
+  if (days.length !== 7) return title;
+  const year = title.lastIndexOf(", ");
+  return (
+    <>
+      {title.slice(0, year)}
+      <span className="md:max-lg:sr-only">{title.slice(year)}</span>
+    </>
+  );
+}
+
 /** The segmented control: List, Day, Week, Month. */
 function ViewSwitch({
   views,
@@ -608,7 +630,7 @@ function ViewSwitch({
     <div
       role="radiogroup"
       aria-label="View"
-      className="flex h-10 items-center rounded-md border border-border-default bg-canvas-subtle p-0.5 lg:h-8"
+      className="flex max-w-full flex-wrap items-center rounded-md border border-border-default bg-canvas-subtle p-0.5"
     >
       {views.map((v, i) => (
         <button
@@ -620,7 +642,9 @@ function ViewSwitch({
           onClick={() => onChange(v)}
           onKeyDown={(e) => move(e, i)}
           className={cn(
-            "h-full rounded-[5px] px-3 text-sm leading-5 font-medium",
+            // Fills the row's 40px, 32px on desktop, inside the border and
+            // padding.
+            "h-[calc(2.5rem-6px)] rounded-[5px] px-2 text-sm leading-5 font-medium lg:h-[calc(2rem-6px)] lg:px-3",
             v === view
               ? "border border-border-default bg-canvas"
               : "text-fg-muted hover:text-fg-default",
@@ -1090,17 +1114,18 @@ const ATTENDANCE = {
 } as const;
 
 /** Where a suggested event stands; only its suggester and officers see it. */
-function SuggestionLabel({ state }: { state: "waiting" | "declined" }) {
-  if (state === "declined") return <Label tone="danger">Declined</Label>;
+function SuggestionLabel({ entry }: { entry: ViewEntry }) {
+  if (entry.suggestion === "declined")
+    return <Label tone="danger">Declined</Label>;
   return (
     <>
       <Label tone="attention">Waiting for approval</Label>
       {/* Above the row's link, so pressing it doesn't open the event. */}
       <span className="relative z-10 -my-0.5 inline-flex">
         <InfoButton term="Waiting for approval">
-          {
-            "An officer hasn't approved it yet, so only you and officers can see it."
-          }
+          {entry.suggestedByMe
+            ? "An officer hasn't approved it yet, so only you and officers can see it."
+            : "It isn't on the calendar yet. Only officers and whoever suggested it can see it."}
         </InfoButton>
       </span>
     </>
@@ -1112,7 +1137,7 @@ const CancelledLabel = () => <Label tone="danger">Cancelled</Label>;
 function Labels({ entry }: { entry: ViewEntry }) {
   const attendance = entry.attendance && ATTENDANCE[entry.attendance];
   const labels = [
-    entry.suggestion && <SuggestionLabel key="w" state={entry.suggestion} />,
+    entry.suggestion && <SuggestionLabel key="w" entry={entry} />,
     entry.cancelled && <CancelledLabel key="c" />,
     // Once the event is closed, what happened takes "Signed up"'s place.
     attendance ? (
@@ -1338,7 +1363,7 @@ function ListRow({
       <span className="mt-1.5 flex">
         <Dot entry={entry} />
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 break-words">
         <span
           className={cn(
             ITEM_TITLE,
@@ -1359,11 +1384,12 @@ function ListRow({
             entry.title
           )}
         </span>
-        <span className={cn(SMALL, "flex items-center gap-1 text-fg-muted")}>
-          <span
-            className={cn("flex items-center gap-1", !dated && "md:hidden")}
-          >
-            {entry.inGoogleCalendar && <InGoogle size="size-3.5" />}
+        {/* Text in one run, so a long place wraps under the time. */}
+        <span className={cn(SMALL, "block text-fg-muted")}>
+          <span className={cn(!dated && "md:hidden")}>
+            {entry.inGoogleCalendar && (
+              <InGoogle size="mr-1 inline size-3.5 align-[-2px]" />
+            )}
             {time}
             {where && " · "}
           </span>
@@ -1847,6 +1873,12 @@ function TimeGrid({
   );
 }
 
+/**
+ * A block narrower than 28px shows no words, though screen readers still read
+ * them. Its padding and borders take 14 of those.
+ */
+const NO_ROOM = "@max-[14px]:sr-only";
+
 function Block({
   entry,
   day,
@@ -1872,6 +1904,7 @@ function Block({
       <span
         className={cn(
           "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
+          NO_ROOM,
           entry.kind !== "google" && !entry.suggestion && "font-semibold",
         )}
       >
@@ -1886,18 +1919,23 @@ function Block({
         </span>
       </span>
       {tall && detail && (
-        <span className="flex items-center gap-0.5 truncate text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]">
+        <span
+          className={cn(
+            "flex items-center gap-0.5 text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]",
+            NO_ROOM,
+          )}
+        >
           {entry.inGoogleCalendar && (
             <CalendarCheck aria-hidden className="size-3 shrink-0" />
           )}
-          {detail}
+          <span className="truncate">{detail}</span>
         </span>
       )}
       {spokenAfter(entry)}
     </>
   );
   const box = cn(
-    "absolute flex flex-col overflow-hidden rounded-md border border-l-[3px] py-0.5 pr-1 pl-1.5 text-left",
+    "@container absolute flex flex-col overflow-hidden rounded-md border border-l-[3px] py-0.5 pr-1 pl-1.5 text-left",
     entry.kind === "google"
       ? "border-border-field bg-canvas-subtle text-fg-muted"
       : "hover:bg-control-hover",
@@ -2286,8 +2324,7 @@ function EventPopover({
   const status = entry.suggestion
     ? entry.suggestion === "waiting"
       ? "Waiting for approval."
-      : // Placeholder copy, not yet worded by the designer.
-        "Declined."
+      : "Declined."
     : entry.cancelled
       ? "Cancelled."
       : entry.signedUp

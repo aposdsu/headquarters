@@ -58,6 +58,8 @@ export type ChapterEntry = {
   cancelledAt: Date | null;
   /** Set while the event is only suggested. */
   suggestion: "waiting" | "declined" | null;
+  /** Whether the member suggested it themselves. */
+  suggestedByMe: boolean;
   /**
    * What closing said of a past sign-up; null until the event is closed, which
    * a close waiting for its second approval isn't yet.
@@ -673,6 +675,7 @@ export async function loadCalendarView(
       signedUp,
       cancelledAt: e.cancelledAt,
       suggestion: suggestionOf(e)?.state ?? null,
+      suggestedByMe: e.suggestedByMemberId === memberId,
       attendance: attendance.get(e.id) ?? null,
       inGoogleCalendar: own.length > 0,
       clash: !!clashing,

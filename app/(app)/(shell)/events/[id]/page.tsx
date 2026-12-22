@@ -8,7 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { PickableMember } from "@/components/member-picker";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
@@ -73,6 +73,7 @@ import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { nextWaitingDate } from "@/server/suggestions";
 import { pickerMembers } from "@/server/groups";
 import { getLinkedSet, type LinkedSet } from "@/server/linked-events";
 import { profileViewer } from "@/server/profile-fields";
@@ -127,7 +128,10 @@ export const instant = false;
 
 const GOOGLE_CALENDAR_SETTINGS = "/settings/google-calendar";
 
-export default async function EventPage({ params }: PageProps<"/events/[id]">) {
+export default async function EventPage({
+  params,
+  searchParams,
+}: PageProps<"/events/[id]">) {
   await requireFeature("events");
   const [{ id }, access] = await Promise.all([params, getRequestAccess()]);
   if (!/^[0-9a-f-]{36}$/i.test(id) || !access) notFound();
@@ -135,7 +139,13 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   const event = await getEvent(db, id);
   // An event the member may not see answers as if it didn't exist.
   if (!event || !canSeeEvent(access, event)) notFound();
-  if (event.suggestion) return <SuggestedEvent event={event} access={access} />;
+  if (event.suggestion) {
+    const next =
+      (await searchParams).suggestion === "next" &&
+      (await nextWaitingDate(db, access, event));
+    if (next) redirect(`/events/${next}`);
+    return <SuggestedEvent event={event} access={access} />;
+  }
   const credits = [...event.attendCredit, ...event.driverCredit];
   const listed = event.signUps.map((s) => s.memberId);
   // Editing (Edit event, Cancel, Delete) follows the calendar; the organiser
