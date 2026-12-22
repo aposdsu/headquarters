@@ -757,6 +757,11 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
     - Accepting an invitation (`/invite/{token}`): "Creating your account needs JavaScript. Turn it on in your browser to set a password."
     - Setting up two-step sign-in when an account needs it (`/two-step/setup`): "Setting up two-step sign-in needs JavaScript. Turn it on in your browser to continue."
   - Onboarding (`/welcome`), on every step, between the step's title and its first field: "Joining HQ needs JavaScript. Turn it on in your browser to continue."
+  - Checking in (2026-12-22), each in the 340px column, between the heading and the text under it, 16px from each. A result ("This code has expired", "You're checked in") has no note.
+    - The typed-code page (`/check-in`): "Checking in needs JavaScript. Turn it on in your browser to type the code."
+    - A scanned code (`/check-in/{code}`): "Checking in needs JavaScript. Turn it on in your browser, then scan the code again." The code on this page is too old by the time the browser's setting is changed. At an event that's only on a call, which checks in with no button to press, the note takes the place of "Checking…", which would never finish.
+    - Sending a photo (`/check-in/{event}/photo`): "Sending a photo needs JavaScript. Turn it on in your browser to check in with one."
+  - The organiser's check-in screen (`/events/{id}/check-in`), under the page header: "The check-in screen needs JavaScript. Turn it on in your browser to show the code and check people in." It takes the code box's place, since a code that never changes stops working after 30 seconds. The checked-in box still shows.
 
 ### Page patterns
 
