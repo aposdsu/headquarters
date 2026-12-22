@@ -47,6 +47,7 @@
   ],
   "app/(app)/(shell)/files": [
     "shared-files",
+    "shared-files-folders",
     "shared-files-list",
     "shared-files-manage",
     "shared-files-preview"
