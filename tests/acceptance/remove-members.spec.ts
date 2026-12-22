@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   accounts,
+  auditLog,
   events,
   eventSignUps,
   groups,
@@ -878,4 +879,45 @@ test("Confirm removing a member at the very moment their sign-up is being saved 
     .from(eventSignUps)
     .where(eq(eventSignUps.memberId, target.id));
   expect(rows).toEqual([{ cancelledAt: expect.any(Date) }]);
+});
+
+test("Confirm when two officers remove the same member at once the second changes nothing, leaving the first as who removed them", async () => {
+  const t = tag();
+  const first = await makeRemover(`First${t}`);
+  const second = await makeRemover(`Second${t}`);
+  const target = await makeMember({ lastName: `Twice${t}` });
+
+  const result = await whileUncommitted(
+    async (connection) => {
+      await connection.query(
+        "update members set removed_at = now(), removed_by_member_id = $1 where id = $2",
+        [first.id, target.id],
+      );
+    },
+    () =>
+      removeMember(getDb(), { memberId: second.id }, { memberId: target.id }),
+  );
+
+  // The same answer as for a member who was already removed.
+  expect(result).toMatchObject({
+    ok: true,
+    data: { id: target.id, changed: false },
+  });
+  const [member] = await getDb()
+    .select({ removedBy: members.removedByMemberId })
+    .from(members)
+    .where(eq(members.id, target.id));
+  expect(member!.removedBy).toBe(first.id);
+  // The first removal was written straight to the table, so an entry here
+  // could only be the second officer's.
+  const entries = await getDb()
+    .select({ actor: auditLog.actorMemberId })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.action, "members.remove"),
+        eq(auditLog.recordId, target.id),
+      ),
+    );
+  expect(entries).toEqual([]);
 });
