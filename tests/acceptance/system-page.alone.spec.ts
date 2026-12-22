@@ -1,4 +1,7 @@
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { chapterSettings, googleConnections } from "../../server/db/schema.ts";
 import { checkAccessibility, expect } from "../support/test";
 import {
   BROKEN_TEXT,
@@ -8,8 +11,8 @@ import {
 import { setBackups, signInMember, test } from "./system-page-helpers";
 import { shot } from "./shell-helpers";
 
-// The System page while HQ's Google accounts are disconnected. A broken account
-// puts a warning on every admin's pages, so this runs apart from all other
+// The System page while HQ's Google accounts are disconnected or connected as
+// the wrong account. Either a warning on every admin's pages, so this runs apart from all other
 // specs. The rest of the page is in system-page.spec.ts.
 
 const box = (page: Page, title: string) =>
@@ -51,4 +54,56 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
     await expect(page.getByRole("link", { name })).toBeVisible();
   await checkAccessibility(page);
   await shot(page, testInfo, "google-disconnected");
+});
+
+test("Confirm Google accounts connected as the wrong account are listed in what needs a look as something to act on, each linking to its row", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  const db = getDb();
+  const files = eq(chapterSettings.name, "filesEmail");
+  const before = await db.select().from(chapterSettings).where(files);
+  try {
+    await setBackups([30]);
+    await db
+      .insert(chapterSettings)
+      .values({ name: "filesEmail", value: "files@example.test" })
+      .onConflictDoUpdate({
+        target: chapterSettings.name,
+        set: { value: "files@example.test" },
+      });
+    await db.insert(googleConnections).values(
+      (["sending", "calendar", "files"] as const).map((account) => ({
+        account,
+        email: `someone-else-${account}@example.test`,
+        refreshToken: "v1.AAAA.AAAA.AAAA",
+        scopes: [],
+      })),
+    );
+    await signInMember(context, { admin: true, grant: true });
+    await page.goto("/system");
+
+    await expect(
+      box(page, "Google connection").getByText("Wrong account", {
+        exact: true,
+      }),
+    ).toHaveCount(3);
+    // Only a summary with something to act on now is announced as an alert.
+    const summary = page.getByRole("alert").filter({ hasText: /need/ });
+    for (const [name, row] of [
+      ["Sending account connected as the wrong account", "sending"],
+      ["Calendar account connected as the wrong account", "calendar"],
+      ["Files account connected as the wrong account", "files"],
+    ] as const)
+      await expect(
+        summary.getByRole("link", { name, exact: true }),
+      ).toHaveAttribute("href", `#google-${row}`);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "google-wrong-account");
+  } finally {
+    await db.delete(chapterSettings).where(files);
+    if (before.length) await db.insert(chapterSettings).values(before);
+  }
 });
