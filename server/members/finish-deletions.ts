@@ -34,13 +34,14 @@ export async function finishDeletions(db: Database): Promise<number> {
           ...memberNameColumns,
           accountId: members.accountId,
           apoonlineId: members.apoonlineId,
+          deletedAt: members.deletedAt,
           deletedBy: members.deletedByMemberId,
         })
         .from(members)
         .where(eq(members.id, id))
         .for("update");
       await forgetStoppedDriver(tx, id);
-      await forgetMember(tx, member!, member!.deletedBy);
+      await forgetMember(tx, member!, member!.deletedBy, member!.deletedAt!);
       await forgetAuthor(tx, id, member!.deletedBy);
       await recordAudit(tx, "developer", {
         action: "members.finish-deletion",

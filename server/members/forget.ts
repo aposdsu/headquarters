@@ -2,6 +2,7 @@ import {
   and,
   eq,
   exists,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -16,6 +17,7 @@ import {
   CALENDAR_UNSHARE_KIND,
   stopSharingWith,
 } from "../calendar-sharing.ts";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accounts,
@@ -25,12 +27,11 @@ import {
   calendarAudiences,
   calendarEditors,
   chapterSettings,
-  credits,
-  duesPayments,
   emailSends,
   eventAttendance,
   eventCarRiders,
   eventCars,
+  events,
   eventSignUps,
   eventWaitlist,
   featureSwitchAudience,
@@ -83,12 +84,15 @@ export async function forgetMember(
   tx: Database,
   member: Leaving,
   by: string | null,
+  /** When the account was deleted. */
+  at: Date = now(),
 ): Promise<void> {
   // First, while what says which addresses are theirs is still there.
   const addresses = await addressesOf(tx, member);
   await stopSharingWith(tx, addresses);
   await forgetEmail(tx, member, addresses);
   await forgetFormAnswers(tx, member.id, by);
+  await forgetEventsToCome(tx, member.id, at);
   await forgetWords(tx, member.id);
   await forgetPicks(tx, member.id);
   await forgetOwnThings(tx, member);
@@ -114,7 +118,36 @@ async function forgetFormAnswers(
     .where(theirs);
 }
 
-/** What they wrote on events, and what officers wrote about them. Amounts and times stay. */
+/**
+ * Their places at events that hadn't started when the account was deleted, a
+ * cancelled one included, so they're never listed at an event they didn't
+ * reach. The caller has given the places on already (leaveUpcomingEvents).
+ */
+async function forgetEventsToCome(tx: Database, memberId: string, at: Date) {
+  const toCome = tx
+    .select({ id: events.id })
+    .from(events)
+    .where(gt(events.startsAt, at));
+  await tx
+    .delete(eventSignUps)
+    .where(
+      and(
+        eq(eventSignUps.memberId, memberId),
+        inArray(eventSignUps.eventId, toCome),
+      ),
+    );
+  await tx
+    .delete(eventCars)
+    .where(
+      and(eq(eventCars.driverId, memberId), inArray(eventCars.eventId, toCome)),
+    );
+}
+
+/**
+ * What they wrote on events, and what officers wrote about them. Amounts and
+ * times stay, and so do the notes on credit and payments, which say what the
+ * credit was for and how the payment was made.
+ */
 async function forgetWords(tx: Database, memberId: string) {
   await tx
     .update(eventSignUps)
@@ -144,14 +177,6 @@ async function forgetWords(tx: Database, memberId: string) {
     .update(memberDues)
     .set({ note: "" })
     .where(eq(memberDues.memberId, memberId));
-  await tx
-    .update(duesPayments)
-    .set({ note: null })
-    .where(eq(duesPayments.memberId, memberId));
-  await tx
-    .update(credits)
-    .set({ note: null })
-    .where(eq(credits.memberId, memberId));
 }
 
 /**

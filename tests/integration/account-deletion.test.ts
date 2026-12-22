@@ -109,7 +109,7 @@ const COLUMNS: Record<string, string> = {
   "feature_switch.changed_by_member_id": did,
   // Events.
   "event_sign_ups.member_id":
-    "Events they went to, cancelled or missed. Their note goes.",
+    "Past events they went to, cancelled or missed. Their note goes, and so does every place at an event still to come.",
   "event_waitlist.member_id": CLEARED,
   "event_check_ins.member_id": event,
   "event_check_ins.by_member_id": did,
@@ -144,7 +144,8 @@ const COLUMNS: Record<string, string> = {
   "events.suggested_by_member_id": "Events they suggested.",
   "events.suggestion_decided_by_member_id": did,
   // Requirements, credit and tasks.
-  "credits.member_id": "Credit they earned. An officer's note about it goes.",
+  "credits.member_id":
+    "Credit they earned. An officer's note on it is kept, because it says what the credit was for.",
   "credits.added_by_member_id": did,
   "requirement_overrides.member_id":
     "The amount they owed, for past progress. The reason goes.",
@@ -157,7 +158,8 @@ const COLUMNS: Record<string, string> = {
   "tasks.created_by_member_id": did,
   "task_questions.options": nobody,
   // Money. Officers' notes about them go.
-  "dues_payments.member_id": "Payments they made. The note goes.",
+  "dues_payments.member_id":
+    "Payments they made. The note is kept, because it says how it was paid.",
   "dues_payments.recorded_by_member_id": did,
   "member_dues.member_id": "Dues changed for them. The note goes.",
   "member_dues.changed_by_member_id": did,
@@ -586,7 +588,7 @@ async function fillEverything() {
     amount: 60,
     reason: secret("reason"),
   });
-  await add(s.credits, { ...inTerm, amount: 30, note: secret("credit note") });
+  await add(s.credits, { ...inTerm, amount: 30, note: "Beach cleanup" });
   await add(s.duesTerms, { termId: ids.term, dueOn: "2027-03-19" });
   await add(s.memberDues, {
     memberId,
@@ -600,7 +602,7 @@ async function fillEverything() {
     cents: 1000,
     paidOn: "2027-02-01",
     duesTermId: ids.term,
-    note: secret("payment note"),
+    note: "Check 1042",
   });
   await add(s.taskSubmissions, {
     taskId: ids.task,
@@ -761,9 +763,11 @@ describe("deleting an account", () => {
         .select()
         .from(table as PgTable)
         .where(sql`member_id = ${jordan}`)) as T["$inferSelect"][];
-    expect(await theirs(s.credits)).toMatchObject([{ amount: 30, note: null }]);
+    expect(await theirs(s.credits)).toMatchObject([
+      { amount: 30, note: "Beach cleanup" },
+    ]);
     expect(await theirs(s.duesPayments)).toMatchObject([
-      { cents: 1000, note: null },
+      { cents: 1000, note: "Check 1042" },
     ]);
     expect(await theirs(s.memberDues)).toMatchObject([
       { cents: 4000, note: "" },
@@ -956,6 +960,42 @@ describe("deleting an account", () => {
     expect(sends.map((e) => e.address)).toEqual(
       sends.map((e) => `deleted:${e.id}`),
     );
+  });
+
+  it("takes them off the list of every event still to come, a cancelled place included, and keeps past ones", async () => {
+    const event = (title: string, startsAt: string, more: object = {}) =>
+      add(s.events, {
+        title,
+        startsAt: new Date(startsAt),
+        endsAt: new Date(new Date(startsAt).getTime() + 3_600_000),
+        ...more,
+      });
+    const next = await event("Next month", "2027-04-10T18:00:00Z");
+    const left = await event("Left already", "2027-04-11T18:00:00Z");
+    const calledOff = await event("Called off", "2027-04-12T18:00:00Z", {
+      cancelledAt: AT,
+    });
+    for (const [eventId, cancelledAt] of [
+      [ids.event!, null],
+      [next.id, null],
+      [left.id, AT],
+      [calledOff.id, null],
+    ] as const) {
+      await add(s.eventSignUps, { eventId, memberId: jordan, cancelledAt });
+    }
+    await add(s.eventSignUps, { eventId: next.id, memberId: sam });
+    await add(s.eventCars, { eventId: next.id, driverId: jordan, seats: 2 });
+    await remove();
+    const rows = await t.db.select().from(s.eventSignUps);
+    expect(
+      rows.map((r) => [r.eventId, r.memberId, r.cancelledAt]).sort(),
+    ).toEqual(
+      [
+        [ids.event, jordan, null],
+        [next.id, sam, null],
+      ].sort(),
+    );
+    expect(await t.db.$count(s.eventCars)).toBe(0);
   });
 
   it("refuses a note about them, and names them Former member as who suggested an event", async () => {
