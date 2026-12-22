@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   deleteAnnouncement,
@@ -155,6 +156,20 @@ it("names the account types a chosen one brings with it, after what was chosen",
       },
     }),
   ).toBe("PNMs, Executive Board, Actives and 2 more");
+});
+
+it("doesn't name a type deleted since as one it brings, and still names one it was for", async () => {
+  const who = await officer();
+  const pnms = await accountType("PNMs", 1);
+  const associates = await accountType("Associates", 2, pnms);
+  await t.db
+    .update(accountTypes)
+    .set({ deletedAt: NOW })
+    .where(eq(accountTypes.id, associates));
+  expect(await lineFor(who, { audience: toTypes(pnms) })).toBe("PNMs");
+  expect(await lineFor(who, { audience: toTypes(associates) })).toBe(
+    "Associates",
+  );
 });
 
 it("reaches the same people as before", async () => {

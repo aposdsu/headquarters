@@ -3214,7 +3214,9 @@ test("Confirm publishing a post says members were notified, and publishing it ag
   // A fresh page, so the first toast can't be taken for the second.
   await page.goto(`/blog/${id}/edit`);
   await click(button(page, "Publish"));
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Published.", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   await expect(page.getByText(/members were notified/i)).toHaveCount(0);
   await shot(page, testInfo, "published-a-second-time");
 });

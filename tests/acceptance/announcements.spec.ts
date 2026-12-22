@@ -726,6 +726,19 @@ test("Confirm Schedule… asks for a date and a quarter-hour time without past t
   );
 });
 
+/** The Scheduled tab with a counter of one or more. */
+const SCHEDULED_WITH_COUNT = /^Scheduled\s*[1-9]\d*$/;
+
+/**
+ * Deletes what a poster left waiting. Every poster's Manage announcements lists
+ * it, so one left behind shows up in other tests.
+ */
+const unschedule = (posterId: string) =>
+  query(
+    "delete from announcements where posted_by = $1 and posted_at is null",
+    [posterId],
+  );
+
 test("Confirm a scheduled announcement shows on the Scheduled tab with a counter, 'Posts ...', Edit and Post now, nobody else sees it until it posts, and Post now posts it at once with 'Posted.'", async ({
   context,
   page,
@@ -736,82 +749,87 @@ test("Confirm a scheduled announcement shows on the Scheduled tab with a counter
   const text = textOf("Spring social");
   const day = daysAhead(2);
 
-  await signIn(context, poster.email);
-  await openForm(page);
-  await textBox(page).fill(text);
-  await choose(whoFor(page), "Some account types");
-  await page.getByRole("checkbox", { name: /^Actives/ }).uncheck();
-  await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
-  await schedule(page, day, "9:00 AM");
-  await click(page.getByRole("button", { name: /^Schedule for/ }));
-  await expect(
-    said(page, `Scheduled for ${dayName(day)}, 9:00 AM.`),
-  ).toBeVisible();
-
-  await expect(tab(page, /^Scheduled\s*1$/)).toBeVisible();
-  await click(tab(page, /^Scheduled/));
-  const scheduled = rowOf(page, text);
-  await expect(scheduled).toContainText(`Posts ${dayName(day)}, 9:00 AM`);
-  await expect(scheduled.getByRole("button", { name: "Edit" })).toBeVisible();
-  await expect(
-    scheduled.getByRole("button", { name: "Post now" }),
-  ).toBeVisible();
-  await shot(page, testInfo, "scheduled-tab");
-
-  // Not seen, and nobody told, before it posts.
-  const reader = await openAs(browser, readers[0]!.email, "/announcements");
   try {
+    await signIn(context, poster.email);
+    await openForm(page);
+    await textBox(page).fill(text);
+    await choose(whoFor(page), "Some account types");
+    await page.getByRole("checkbox", { name: /^Actives/ }).uncheck();
+    await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
+    await schedule(page, day, "9:00 AM");
+    await click(page.getByRole("button", { name: /^Schedule for/ }));
     await expect(
-      MAIN(reader.page).getByRole("heading", { name: "Announcements" }),
+      said(page, `Scheduled for ${dayName(day)}, 9:00 AM.`),
     ).toBeVisible();
-    await expect(MAIN(reader.page).getByText(text)).toHaveCount(0);
-    await openNotifications(reader.page);
-    await expect(row(reader.page, /posted an announcement/)).toHaveCount(0);
 
-    await click(scheduled.getByRole("button", { name: "Post now" }));
-    await expect(said(page, "Posted.")).toBeVisible();
-    await expect(scheduled).toHaveCount(0);
-    await reader.page.goto("/announcements");
-    await expect(rowOf(reader.page, text)).toBeVisible();
-    await openNotifications(reader.page);
-    await expect(row(reader.page, /posted an announcement/)).toBeVisible();
+    // Others' waiting announcements are counted too, so only that there's a count.
+    await expect(tab(page, SCHEDULED_WITH_COUNT)).toBeVisible();
+    await click(tab(page, /^Scheduled/));
+    const scheduled = rowOf(page, text);
+    await expect(scheduled).toContainText(`Posts ${dayName(day)}, 9:00 AM`);
+    await expect(scheduled.getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(
+      scheduled.getByRole("button", { name: "Post now" }),
+    ).toBeVisible();
+    await shot(page, testInfo, "scheduled-tab");
+
+    // Not seen, and nobody told, before it posts.
+    const reader = await openAs(browser, readers[0]!.email, "/announcements");
+    try {
+      await expect(
+        MAIN(reader.page).getByRole("heading", { name: "Announcements" }),
+      ).toBeVisible();
+      await expect(MAIN(reader.page).getByText(text)).toHaveCount(0);
+      await openNotifications(reader.page);
+      await expect(row(reader.page, /posted an announcement/)).toHaveCount(0);
+
+      await click(scheduled.getByRole("button", { name: "Post now" }));
+      await expect(said(page, "Posted.")).toBeVisible();
+      await expect(scheduled).toHaveCount(0);
+      await reader.page.goto("/announcements");
+      await expect(rowOf(reader.page, text)).toBeVisible();
+      await openNotifications(reader.page);
+      await expect(row(reader.page, /posted an announcement/)).toBeVisible();
+    } finally {
+      await reader.context.close();
+    }
   } finally {
-    await reader.context.close();
+    await unschedule(poster.id);
   }
 });
 
-test("Confirm editing a scheduled announcement from its row keeps it scheduled with the new text, and an empty Scheduled tab says 'Nothing scheduled.'", async ({
+test("Confirm editing a scheduled announcement from its row keeps it scheduled with the new text", async ({
   context,
   page,
 }) => {
   const poster = await makePoster();
   const { type } = await makeAudience("Edits");
   await signIn(context, poster.email);
-  await page.goto("/announcements/manage");
-  await click(tab(page, /^Scheduled/));
-  await expect(page.getByText("Nothing scheduled.")).toBeVisible();
-
-  const text = textOf("Old plan");
-  const later = new Date(Date.now() + 3 * 86_400_000);
-  const wall = `${later.toISOString().slice(0, 10)}T09:00`;
-  await seedAnnouncement(poster, {
-    text,
-    audience: toAccountTypes(type),
-    postAt: wall,
-  });
-  await page.goto("/announcements/manage");
-  await click(tab(page, /^Scheduled/));
-  await click(rowOf(page, text).getByRole("button", { name: "Edit" }));
-  await expect(textBox(page)).toHaveValue(text);
-  await textBox(page).fill(`${text} changed`);
-  await click(
-    page.getByRole("button", { name: /^(Schedule for|Save changes)/ }),
-  );
-  await expect(said(page, /^Scheduled for /)).toBeVisible();
-  await page.goto("/announcements/manage");
-  await click(tab(page, /^Scheduled\s*1$/));
-  await expect(rowOf(page, `${text} changed`)).toBeVisible();
-  await expect(rowOf(page, `${text} changed`)).toContainText("Posts");
+  try {
+    const text = textOf("Old plan");
+    const later = new Date(Date.now() + 3 * 86_400_000);
+    const wall = `${later.toISOString().slice(0, 10)}T09:00`;
+    await seedAnnouncement(poster, {
+      text,
+      audience: toAccountTypes(type),
+      postAt: wall,
+    });
+    await page.goto("/announcements/manage");
+    await click(tab(page, /^Scheduled/));
+    await click(rowOf(page, text).getByRole("button", { name: "Edit" }));
+    await expect(textBox(page)).toHaveValue(text);
+    await textBox(page).fill(`${text} changed`);
+    await click(
+      page.getByRole("button", { name: /^(Schedule for|Save changes)/ }),
+    );
+    await expect(said(page, /^Scheduled for /)).toBeVisible();
+    await page.goto("/announcements/manage");
+    await click(tab(page, SCHEDULED_WITH_COUNT));
+    await expect(rowOf(page, `${text} changed`)).toBeVisible();
+    await expect(rowOf(page, `${text} changed`)).toContainText("Posts");
+  } finally {
+    await unschedule(poster.id);
+  }
 });
 
 test("Confirm editing a posted announcement changes it for everyone with 'Saved. Nobody is notified again.' and an Edited mark, and deleting asks first, then removes it for everyone with 'Deleted.'", async ({

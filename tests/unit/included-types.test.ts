@@ -54,6 +54,15 @@ describe("the account types a chosen one brings with it", () => {
     expect(reachedLine(types, [])).toBe("");
   });
 
+  it("leave out a type deleted since, unless it was chosen", () => {
+    const since = types.map((t) => ({ ...t, deleted: t.id === "half" }));
+    expect(reachedLine(since, ["pnm"])).toBe("PNMs, Actives, Leave of absence");
+    expect(reachedLine(since, ["half"])).toBe("Half actives");
+    expect(reachedLine(since, ["active", "half"])).toBe(
+      "Actives, Half actives, Leave of absence",
+    );
+  });
+
   it("are said by a picker, and locked once another choice brings them", () => {
     const counted = types.map((t) => ({ ...t, count: 2 }));
     const options = [

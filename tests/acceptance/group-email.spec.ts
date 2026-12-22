@@ -579,9 +579,14 @@ test("Confirm New email pressed again in the same visit, right after sending one
   await writeAnother(page);
   await expect(subjectField(page)).toHaveValue("");
   await expect(messageBox(page)).toContainText("Hi {first name},");
-  await expect(main(page)).not.toContainText(`Mailed${t}`);
+  // The first email's pages are still in the document, hidden.
+  await expect(main(page)).not.toContainText(`Mailed${t}`, {
+    useInnerText: true,
+  });
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("Picking up where you left off.")).toHaveCount(0);
+  await expect(
+    page.getByText("Picking up where you left off.").filter({ visible: true }),
+  ).toHaveCount(0);
   await shot(page, testInfo, "group-email-new-again");
 
   await chooseTo(page, `Mailed${t}`);
@@ -622,15 +627,20 @@ test("Confirm a changed second try at an email that had already gone out opens t
   await click(sendButton(page));
   await click(sendEmailButton(page));
   await expect(emailHeading(page, first)).toBeVisible();
-  await expect(main(page)).toContainText("Your first try did go out.");
+  await expect(main(page)).toContainText("Your first try did go out.", {
+    useInnerText: true,
+  });
   await expect(main(page)).toContainText(
     "What you changed after it wasn't sent.",
+    { useInnerText: true },
   );
   await shot(page, testInfo, "group-email-first-try-went-out");
   expect(await subjectsSentBy(sender.id)).toEqual([first]);
 
   await writeAnother(page);
-  await expect(page.getByText("Picking up where you left off.")).toBeVisible();
+  await expect(
+    page.getByText("Picking up where you left off.").filter({ visible: true }),
+  ).toBeVisible();
   await expect(subjectField(page)).toHaveValue(changed);
 });
 
@@ -690,12 +700,16 @@ test("Confirm an audience with nobody to write to says so under To, and Send ask
   const nobody = "Nobody would get this email. Choose someone else.";
   await startEmail(page, sender);
   await chooseTo(page, `Nobody${t}`);
-  await expect(page.getByText(nobody).first()).toBeVisible();
+  await expect(
+    page.getByText(nobody).filter({ visible: true }).first(),
+  ).toBeVisible();
 
   await subjectField(page).fill(`Into the void ${t}`);
   await click(sendButton(page));
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText(nobody).first()).toBeVisible();
+  await expect(
+    page.getByText(nobody).filter({ visible: true }).first(),
+  ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await shot(page, testInfo, "group-email-nobody");
   expect(await subjectsSentBy(sender.id)).toEqual([]);
@@ -721,7 +735,9 @@ test("Confirm the email's page keeps listing who was skipped after their address
   await click(sendButton(page));
   await click(sendEmailButton(page));
   await expect(emailHeading(page, `Keep the list ${t}`)).toBeVisible();
-  await expect(main(page)).toContainText(`Missed${t}`);
+  await expect(main(page)).toContainText(`Missed${t}`, {
+    useInnerText: true,
+  });
 
   const corrected = `corrected-${t}@example.test`;
   await query(
@@ -845,7 +861,7 @@ test("Confirm choosing an account type for an email includes the types that buil
   );
   await click(sendEmailButton(page));
   await expect(emailHeading(page, subject)).toBeVisible();
-  await expect(main(page)).toContainText(`To ${names}`);
+  await expect(main(page)).toContainText(`To ${names}`, { useInnerText: true });
 
   await page.goto("/group-email");
   await expect(main(page)).toContainText(subject);
@@ -938,4 +954,38 @@ test("Confirm an email held by Gmail's daily limit says how many are left and th
     await query("delete from email_sends where job_key = $1", [key]);
     await query("delete from outbox where key = $1", [key]);
   }
+});
+
+test("Confirm a skipped member who has since left the chapter is no longer listed under Skipped, the number skipped when it was sent stays, and the list says one more has left", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  const type = await makeType(`Mailed${t}`);
+  await typeMembers(type.id, 1, `Reached${t}`);
+  const stays = await makeMember({ lastName: `Stays${t}`, typeId: type.id });
+  const leaves = await makeMember({ lastName: `Leaves${t}`, typeId: type.id });
+  await query(
+    "update members set email_bounced_at = now() where id in ($1, $2)",
+    [stays.id, leaves.id],
+  );
+  await startEmail(page, sender);
+  await chooseTo(page, `Mailed${t}`);
+  await subjectField(page).fill(`Who is left ${t}`);
+  await click(sendButton(page));
+  await click(sendEmailButton(page));
+  await expect(emailHeading(page, `Who is left ${t}`)).toBeVisible();
+
+  await query("update members set removed_at = now() where id = $1", [
+    leaves.id,
+  ]);
+  await page.reload();
+  await expect(
+    main(page).getByRole("heading", { name: "Skipped" }),
+  ).toBeVisible();
+  await expect(main(page)).toContainText(`Stays${t}`);
+  await expect(main(page)).not.toContainText(`Leaves${t}`);
+  await expect(main(page)).toContainText("2 skipped");
+  await expect(main(page)).toContainText("1 more has left the chapter.");
+  await shot(page, testInfo, "group-email-skipped-member-left");
 });
