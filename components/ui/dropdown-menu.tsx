@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
-import type { ComponentProps } from "react";
+import { useRef, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import { returnFocusIfNone } from "./return-focus";
 
@@ -16,13 +16,25 @@ export function DropdownMenuContent({
   className,
   sideOffset = 4,
   onCloseAutoFocus,
+  onPointerDownOutside,
   ...props
-}: ComponentProps<typeof MenuPrimitive.Content>) {
+}: Omit<ComponentProps<typeof MenuPrimitive.Content>, "ref">) {
+  const menu = useRef<HTMLDivElement>(null);
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content
+        ref={menu}
         sideOffset={sideOffset}
         onCloseAutoFocus={returnFocusIfNone(onCloseAutoFocus)}
+        // Its own button opens and closes it. Counted as a press outside too, one
+        // that reopens a menu still fading out would close it again.
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event);
+          const id = menu.current?.getAttribute("aria-labelledby");
+          const button = id && document.getElementById(id);
+          if (button && button.contains(event.target as Node))
+            event.preventDefault();
+        }}
         className={cn(
           // A long menu (every account type, say) scrolls instead of running
           // off the screen.
