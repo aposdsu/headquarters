@@ -18,6 +18,9 @@ export const QUARTER_HOURS: TimeOption[] = Array.from(
   (_, i) => ({ minutes: i * 15, label: formatTime(i * 15) }),
 );
 
+/** In pixels, as the list's `w-[200px]`. */
+const LIST_WIDTH = 200;
+
 export function TimePicker({
   id,
   label,
@@ -44,6 +47,9 @@ export function TimePicker({
   const text = typing ?? (value === null ? "" : formatTime(value));
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // Whether the list lines up with the field's right edge: it's wider than the
+  // field, so near the window's right edge it would widen the page.
+  const [fromRight, setFromRight] = useState(false);
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -58,6 +64,8 @@ export function TimePicker({
     setOpen(true);
     const at = options.findIndex((o) => o.minutes === value);
     setActive(at);
+    const left = field.current?.getBoundingClientRect().left ?? 0;
+    setFromRight(left + LIST_WIDTH > document.documentElement.clientWidth);
   };
 
   // The chosen (or highlighted) time is scrolled into view.
@@ -130,9 +138,9 @@ export function TimePicker({
             );
           } else if (e.key === "Enter") {
             e.preventDefault();
-            const typed = text.trim().toLowerCase();
+            const typed = typing?.trim().toLowerCase();
             const highlighted = options[active];
-            // A highlighted row wins only while the text is still its time.
+            // A highlighted row wins unless another time has been typed.
             if (
               open &&
               highlighted &&
@@ -156,7 +164,10 @@ export function TimePicker({
           // A list that scrolls is a Tab stop of its own, and this one closes
           // when its field loses focus, which would leave focus nowhere.
           tabIndex={-1}
-          className="absolute top-full left-0 z-50 mt-1 max-h-[264px] w-[200px] overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay"
+          className={cn(
+            "absolute top-full z-50 mt-1 max-h-[264px] w-[200px] overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay",
+            fromRight ? "right-0" : "left-0",
+          )}
         >
           {options.map((o, i) => (
             <li
