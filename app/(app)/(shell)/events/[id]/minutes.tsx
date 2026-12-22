@@ -59,7 +59,7 @@ export type MinutesShown = {
 
 const members = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
 const told = (n: number) =>
-  `${members(n)} ${n === 1 ? "was" : "were"} notified.`;
+  n === 0 ? "" : ` ${members(n)} ${n === 1 ? "was" : "were"} notified.`;
 
 function Box({
   className,
@@ -423,7 +423,7 @@ export function LinkMinutesDialog({
       if (saved.ok) {
         const { changed, notified } = saved.data;
         toast.success(
-          `${changed ? "Minutes changed." : "Minutes linked."} ${told(notified)}`,
+          `${changed ? "Minutes changed." : "Minutes linked."}${told(notified)}`,
         );
         onClose();
       } else if (saved.error === "invalid-input") {
@@ -527,10 +527,12 @@ export function LinkMinutesDialog({
               </div>
               <div className={cn("text-fg-muted", TYPE.small)}>
                 {passed.replaces && <p>Replaces {passed.replaces}.</p>}
-                <p>
-                  {members(passed.notifies)} who can see this event{" "}
-                  {passed.notifies === 1 ? "gets" : "get"} a notification.
-                </p>
+                {passed.notifies > 0 && (
+                  <p>
+                    {members(passed.notifies)} who can see this event{" "}
+                    {passed.notifies === 1 ? "gets" : "get"} a notification.
+                  </p>
+                )}
               </div>
             </>
           )}
