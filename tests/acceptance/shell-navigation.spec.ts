@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
@@ -136,7 +137,7 @@ test("Confirm an administrator's menu lists every Officer page, then the Admin p
       link("Store"),
       heading("Officer"),
       link("Closing queue"),
-      link("Free time"),
+      ...(switchOn("calendar-reading") ? [link("Free time")] : []),
       link("Manage requirements"),
       link("Money"),
       link("Reports"),
