@@ -333,7 +333,10 @@ export function EditProfileForm({
               {...props}
               value={pronounChoice}
               disabled={disabled}
-              onChange={(e) => setPronounChoice(e.target.value)}
+              onChange={(e) => {
+                setPronounChoice(e.target.value);
+                setErrors((all) => ({ ...all, [pronounsField!.id]: undefined }));
+              }}
               className={fieldClass(
                 pronounChoice === OTHER ? undefined : errors[pronounsField!.id],
               )}
