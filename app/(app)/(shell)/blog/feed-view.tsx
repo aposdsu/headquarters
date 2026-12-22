@@ -47,15 +47,15 @@ export function FeedView({
     const now = parseFeed(
       Object.fromEntries(new URLSearchParams(window.location.search)),
     );
-    const to = feedQuery({ ...now, ...next });
+    // Words typed a moment ago go with any other change.
+    window.clearTimeout(waiting.current);
+    const q = search.current?.value.trim() ?? now.q;
+    const to = feedQuery({ ...now, q, ...next });
     window.history.replaceState(null, "", to ? `/blog?${to}` : "/blog");
   };
   const searchSoon = () => {
     window.clearTimeout(waiting.current);
-    waiting.current = window.setTimeout(
-      () => change({ q: search.current?.value.trim() ?? "" }),
-      SEARCH_WAIT,
-    );
+    waiting.current = window.setTimeout(() => change({}), SEARCH_WAIT);
   };
   const clearSearch = () => {
     if (search.current) search.current.value = "";
@@ -83,9 +83,10 @@ export function FeedView({
   useEffect(() => {
     const follow = (e: MouseEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if ((e.target as Element).closest("a[href]")) {
-        window.clearTimeout(waiting.current);
-      }
+      const link = (e.target as Element).closest("a[href]");
+      // These stay on the page or open another tab.
+      if (!link || link.matches("[href^='#'], [target='_blank']")) return;
+      window.clearTimeout(waiting.current);
     };
     document.addEventListener("click", follow, true);
     return () => {
