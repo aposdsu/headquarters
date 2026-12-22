@@ -96,7 +96,7 @@ const STATUS: Record<
 
 const LOCKED = {
   "profile-photo": "Remove it from the profile.",
-  logo: "Change it in Chapter settings.",
+  logo: "Change it in Settings.",
   // Placeholder copy, not yet worded by the designer.
   "blog-public": "HQ removes it when its post is no longer public.",
   backup: "Backups delete themselves after 30 days.",

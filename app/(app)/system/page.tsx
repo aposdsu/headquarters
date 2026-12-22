@@ -192,7 +192,7 @@ async function Boxes() {
                   TYPE.small,
                 )}
               >
-                An admin reconnects it in Chapter settings.
+                An admin reconnects it in Settings › Google connection.
               </p>
             )
           }

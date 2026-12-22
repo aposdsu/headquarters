@@ -57,8 +57,6 @@ export type Shell = {
   testing: Feature[];
   /** Whether "Your profile" shows: profiles are behind the roster switch. */
   profileOn: boolean;
-  /** Where "Your permissions" goes; absent while that page is switched off. */
-  permissionsHref?: string;
   /** Whether "Report a bug" shows in the menu. */
   bugReports: boolean;
   /** Whether Search offers announcements. */
@@ -144,11 +142,6 @@ export async function loadShell(): Promise<Shell | null> {
     ),
     testing: await testingFeatures(db, access),
     profileOn: on.has("roster"),
-    // The page lives under the members' pages, so it needs both switches.
-    ...(on.has("roles-and-grants") &&
-      on.has("roster") && {
-        permissionsHref: `/members/${actor.memberId}/permissions`,
-      }),
     bugReports: on.has("bug-reports"),
     announcements: on.has("announcements"),
     blog: on.has("blog"),

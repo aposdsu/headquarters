@@ -480,7 +480,7 @@ export function PositionAccount({
             href="/settings/chapter/general#workspace-domain"
             className="text-link underline"
           >
-            Go to chapter settings
+            Go to Settings
           </Link>
         </>
       ) : (

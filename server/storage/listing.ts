@@ -285,7 +285,7 @@ export async function listStoredFiles(
       locked = "blog-public";
     } else if (f.belongsToType === "chapter-settings") {
       belongsTo = {
-        label: "Chapter settings",
+        label: "Settings",
         href: "/settings/chapter/general",
       };
       inUse = f.kind === "logo" && settings.logoFileKey === f.key;

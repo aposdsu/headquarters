@@ -14,7 +14,6 @@ import {
   Settings,
   User,
   X,
-  KeyRound,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -687,7 +686,7 @@ function AccountGroup({
   onClose?: () => void;
 }) {
   const signInPage = useSignInPage();
-  const { profileOn, permissionsHref, systemAdmin, bugReports } = useShell();
+  const { profileOn, systemAdmin, bugReports } = useShell();
   const reportBug = useReportBug();
   const help = useHelp();
   const item = cn(
@@ -708,12 +707,6 @@ function AccountGroup({
         <Link href="/settings" className={item} onClick={onClose}>
           <Settings aria-hidden className={icon} />
           Settings
-        </Link>
-      )}
-      {withProfile && permissionsHref && (
-        <Link href={permissionsHref} className={item}>
-          <KeyRound aria-hidden className={icon} />
-          Your permissions
         </Link>
       )}
       <Link
