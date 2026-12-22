@@ -212,22 +212,23 @@ HQ removes:
 - your seats in other people's cars and, if you drove, where and when you left from
 - your current email address in HQ's records of the emails it sent
 
-You also come off the sign-up and waiting lists of upcoming events, and out of any position or role you have this term or later.
+You also come off upcoming events, including as a driver or chair, and out of any position or role you have this term or later. HQ stops sharing the chapter's Google calendars with your email address, as it does for anyone removed from the chapter.
 
 If you had an APOonline ID, HQ keeps a scrambled code made from it, only so a later import doesn't add you again.
 
 HQ keeps these as part of the chapter's history, with your name:
 
-- **Taking part:** past events you signed up for, went to or drove to, events you ran, the credit you earned, any requirement an officer adjusted for you, your account type for each term, and the positions and roles you had in past terms.
+- **Taking part:** past events you signed up for, went to or ran, the credit you earned, any requirement an officer adjusted for you, your account type for each term, and the positions and roles you had in past terms.
 - **Money:** your dues, fees, payments and store orders.
-- **What you did or shared for the chapter:** files and photos you added to events, shared files, events you suggested, tasks you finished, and your work as an officer, such as posting announcements or approving forms. The record of changes keeps your name too.
+- **What you did or shared for the chapter:** files and photos you added to events, shared files, and your work as an officer, such as posting announcements or approving forms. The record of changes keeps your name too.
 
 HQ keeps these too, but shows "Former member" instead of your name:
 
 - your profile page
 - your place in the family tree, linked to your bigs and littles
 - reports you shared
-- a calendar set up for only you to see
+- events you suggested, tasks you finished, and that you drove to an event
+- upcoming events you were organising
 
 Some copies last longer:
 
