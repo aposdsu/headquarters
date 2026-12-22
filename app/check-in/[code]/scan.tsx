@@ -4,10 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
 import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { Button } from "@/components/ui/button";
+import { sendCheckIn } from "@/lib/check-in-request";
 import { distanceWords } from "@/lib/distance";
-import { isSignedOut } from "@/lib/signed-out";
-import { failedOnServer, within15s } from "@/lib/utils";
-import { checkInHere } from "./actions";
 import { ScanResult, type Result } from "./results";
 
 // After a fresh scan: asks for the member's location once, then checks them
@@ -47,27 +45,17 @@ export function ScanForm({
   const sent = useRef<GeolocationCoordinates>(undefined);
   const checkIn = async (coords?: GeolocationCoordinates) => {
     sent.current = coords;
-    let answer: Awaited<ReturnType<typeof checkInHere>> | null = null;
-    let failure: "no-answer" | "refused" = "refused";
-    try {
-      answer = await within15s(
-        checkInHere({
-          eventId,
-          pass,
-          latitude: coords?.latitude,
-          longitude: coords?.longitude,
-        }),
-      );
-    } catch (error) {
-      if (!failedOnServer(error)) failure = "no-answer";
-    }
+    const answer = await sendCheckIn({
+      eventId,
+      pass,
+      latitude: coords?.latitude,
+      longitude: coords?.longitude,
+    });
     setBusy(false);
-    if (isSignedOut(answer)) return;
-    if (!answer?.ok) {
-      setResult({ kind: failure });
-      return;
-    }
-    const { outcome, at, distanceMeters } = answer.data;
+    // The "You're signed out" dialog says so.
+    if (answer === "signed-out") return;
+    if (typeof answer === "string") return setResult({ kind: answer });
+    const { outcome, at, distanceMeters } = answer;
     const time = at ? clock(new Date(at)) : "";
     switch (outcome) {
       case "checked-in":

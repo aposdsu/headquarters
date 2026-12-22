@@ -236,6 +236,10 @@ export const scanCheckIn = defineAction({
       outcome,
       ...more,
     });
+    // First, so trying again after an answer that got lost says they're in,
+    // even once their scan has expired or check-in has closed.
+    const done = await checkedInAt(tx, row.id, actor.memberId);
+    if (done) return result("already", { at: done });
     const at = now();
     if (
       checkPass(input.pass, row.id, actor.memberId, row.key, at) !== "valid"
@@ -247,9 +251,6 @@ export const scanCheckIn = defineAction({
     if (row.cancelledAt || window.state !== "open") {
       return result("closed", { at: window.closesAt });
     }
-
-    const done = await checkedInAt(tx, row.id, actor.memberId);
-    if (done) return result("already", { at: done });
 
     if (!waysIn(settings, row).online) {
       // Codes exist only once the screen has shared where it is, so a genuine
