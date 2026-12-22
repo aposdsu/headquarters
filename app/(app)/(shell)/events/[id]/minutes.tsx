@@ -8,7 +8,14 @@ import {
   FileText,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -61,6 +68,11 @@ const members = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
 const told = (n: number) =>
   n === 0 ? "" : ` ${members(n)} ${n === 1 ? "was" : "were"} notified.`;
 
+// Set while minutes are being linked, so the box scrolls into view once the
+// page shows them. The page can change before or after the dialog hears that
+// it worked, so the box looks for itself.
+const linked = { show: false };
+
 function Box({
   className,
   children,
@@ -72,7 +84,6 @@ function Box({
   const id = useId();
   return (
     <section
-      data-minutes-box
       aria-labelledby={id}
       className={cn(
         "overflow-hidden rounded-md border border-border-default bg-canvas",
@@ -101,6 +112,13 @@ export function MinutesBox({
 }) {
   const { name, unavailable, updated, linkedBy } = minutes;
   const Icon = unavailable ? CircleAlert : FileText;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Only the one of the page's two boxes that shows at this width.
+    if (!linked.show || !box.current?.getClientRects().length) return;
+    linked.show = false;
+    box.current.scrollIntoView({ block: "center" });
+  }, [minutes.url]);
   const words = (
     <>
       <span
@@ -147,7 +165,7 @@ export function MinutesBox({
   );
   return (
     <Box className={className}>
-      <div className="relative flex items-center gap-3 px-4 py-3">
+      <div ref={box} className="relative flex items-center gap-3 px-4 py-3">
         <span
           className={cn(
             "flex size-10 shrink-0 items-center justify-center rounded-md lg:size-8",
@@ -377,16 +395,6 @@ async function checkMinutes(
   return (await response.json()) as ActionResult<MinutesCheck>;
 }
 
-/** Scrolls to the box, whichever of the page's two is showing, clear of the toast. */
-function showMinutes() {
-  // After the dialog is gone, so the page is what scrolls.
-  setTimeout(() => {
-    [...document.querySelectorAll("[data-minutes-box]")]
-      .find((box) => box.getClientRects().length > 0)
-      ?.scrollIntoView({ block: "center" });
-  }, 0);
-}
-
 const PROBLEMS: Record<string, [string, string]> = {
   "not-a-doc": [
     "Minutes have to be a Google Doc.",
@@ -433,6 +441,7 @@ export function LinkMinutesDialog({
     if (!passed || busy) return;
     setSaving(true);
     setFailed(null);
+    linked.show = true;
     try {
       const saved = await within15s(
         link({ eventId, url: field.link, accessToken: field.accessToken }),
@@ -443,13 +452,15 @@ export function LinkMinutesDialog({
           `${changed ? "Minutes changed." : "Minutes linked."}${told(notified)}`,
         );
         onClose();
-        showMinutes();
       } else if (saved.error === "invalid-input") {
+        linked.show = false;
         await field.again();
       } else {
+        linked.show = false;
         field.cant();
       }
     } catch {
+      linked.show = false;
       setFailed(field.link);
     } finally {
       setSaving(false);
