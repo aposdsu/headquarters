@@ -251,6 +251,12 @@ export function noteStart(scope: HTMLElement) {
   }
 }
 
+/** Says what a field held before it was changed, such as after a save. */
+export function setStart(scope: HTMLElement, name: string, value: unknown) {
+  noteStart(scope);
+  starts.get(scope)!.values.set(name, value);
+}
+
 function changesIn(scope: HTMLElement): KeptForm | null {
   const start = starts.get(scope);
   if (!start) return null;

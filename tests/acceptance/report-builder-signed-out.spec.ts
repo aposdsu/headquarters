@@ -296,6 +296,96 @@ test("Confirm a changed filter on a saved report, refused Save changes, is back 
   expect(await search()).toEqual([`New${t}`]);
 });
 
+test("Confirm going back to the first kind just as the session ended has its usual columns after signing in, and Save enabled", async ({
+  context,
+  page,
+}) => {
+  const officer = await makeMember("view-reports");
+
+  await startSession(context, officer);
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Credit");
+  await expect(button(page, "Save")).toBeEnabled();
+  await ENDED_ON_SERVER.end(context, officer);
+  // Not pickSetting: on a phone it closes every window, this one too.
+  await openSettings(page);
+  await choose(page, "Report on", "Members");
+  await expect(signedOutDialog(page)).toBeVisible();
+  await goToSignIn(page);
+  await fillSignIn(page, officer);
+  await expect(page).toHaveURL((url) => url.pathname === NEW);
+
+  await expectAbout(page, "Members", seedTerms.fall2026.name);
+  await expect(button(page, "Save")).toBeEnabled();
+  await expect(columnHeader(page, "Name")).toBeVisible();
+  await expect(
+    isPhone(page)
+      ? main(page).getByText(/ · 1 column · /)
+      : page.getByRole("button", { name: /^Columns\s*1$/ }),
+  ).toBeVisible();
+});
+
+test("Confirm a filter changed back after a save, then refused Save changes, is the changed-back one after signing in, and Save changes stores it", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeMember("view-reports");
+  await makeRow({ lastName: `Old${t}` });
+  await makeRow({ lastName: `New${t}` });
+  const id = await savedReport(officer, {
+    name: `Back ${t}`,
+    search: `Old${t}`,
+  });
+  const path = `/reports/${id}`;
+  const search = async () =>
+    (
+      (await reportWhere({ id }))!.filters as { rows: { value: string }[] }
+    ).rows.map((r) => r.value);
+  const changeFilter = async (value: string) => {
+    await openFilter(page);
+    await page.getByRole("textbox", { name: "Value" }).fill(value);
+    await closePanels(page);
+    await expect(rows(page, value)).toHaveCount(1);
+  };
+
+  await startSession(context, officer);
+  await page.goto(path);
+  await expect(rows(page, `Old${t}`)).toHaveCount(1);
+  await changeFilter(`New${t}`);
+  // A save reads the page again from the server; wait for that answer too.
+  const refreshed = page.waitForResponse((response) => {
+    const request = response.request();
+    const headers = request.headers();
+    return (
+      new URL(response.url()).pathname === path &&
+      request.method() === "GET" &&
+      headers["rsc"] === "1" &&
+      !headers["next-router-prefetch"]
+    );
+  });
+  await click(button(page, "Save changes"));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await (await refreshed).finished();
+  expect(await search()).toEqual([`New${t}`]);
+  await changeFilter(`Old${t}`);
+
+  await ENDED_ON_SERVER.end(context, officer);
+  await click(button(page, "Save changes"));
+  await expectSignedOut(page);
+  await goToSignIn(page);
+  await fillSignIn(page, officer);
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expect(filterChip(page, `Old${t}`)).toBeVisible();
+  await expect(filterChip(page, `New${t}`)).toHaveCount(0);
+  await expect(rows(page, `Old${t}`)).toHaveCount(1);
+  await expect(rows(page, `New${t}`)).toHaveCount(0);
+  expect(await search()).toEqual([`New${t}`]);
+
+  await click(button(page, "Save changes"));
+  await expect.poll(search).toEqual([`Old${t}`]);
+});
+
 test("Confirm a different member who signs in on the same tab gets the report builder without the first member's filter, and the kept copy is gone", async ({
   context,
   page,
