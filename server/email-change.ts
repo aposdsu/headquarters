@@ -10,6 +10,7 @@ import {
   accounts,
   members,
   emailSends,
+  invitations,
   outbox,
   signInMethods,
   verifications,
@@ -17,7 +18,7 @@ import {
 import { escapeHtml, link, sendEmails, type Email } from "./email/send.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
 import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "./invitations.ts";
-import { queueSideEffect, type Handler } from "./jobs/outbox.ts";
+import { queueSideEffect, Waiting, type Handler } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import {
   memberName,
@@ -522,11 +523,23 @@ export async function queueInvitationMoved(
   });
 }
 
-// Placeholder copy, not yet worded by the designer.
+/**
+ * Tells the old address when the new invitation goes out, so one held until HQ
+ * opens holds this too. Placeholder copy, not yet worded by the designer.
+ */
 export function sendInvitationMovedEmail(send = sendEmails): Handler {
   return async ({ payload, db }) => {
     const { memberId, sendId, byMemberId, oldEmail, newEmail } =
       Notice.parse(payload);
+    const [invitation] = await db
+      .select({ sentAt: invitations.sentAt })
+      .from(invitations)
+      .where(eq(invitations.memberId, memberId));
+    if (invitation && invitation.sentAt > now()) {
+      throw new Waiting(
+        `Invitations wait until ${invitation.sentAt.toISOString()}.`,
+      );
+    }
     const member = await recipient(db, memberId);
     if (!oldEmail || !member) return;
     const app = appName(await getChapterSettings(db));

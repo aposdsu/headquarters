@@ -39,6 +39,7 @@ import {
   readInvitationLink,
 } from "@/server/invitations.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { Waiting } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -607,4 +608,26 @@ it("a confirmed email ends sign-ins waiting for a code", async () => {
   expect(await confirmEmailChange(t.db, token)).toMatchObject({ ok: true });
   const left = await t.db.select().from(verifications);
   expect(left.map((v) => v.id)).toEqual(["officers"]);
+});
+
+it("tells the old address only once a held invitation goes out", async () => {
+  const admin = await member("admin", true);
+  const pat = await invited("pat", new Date(NOW + DAY));
+  const payload = {
+    memberId: pat.id,
+    sendId: crypto.randomUUID(),
+    byMemberId: admin.id,
+    oldEmail: "pat@example.test",
+    newEmail: "pat.new@example.test",
+  };
+  const sent: Email[] = [];
+  const deliver = () =>
+    sendInvitationMovedEmail(async ({ emails }) => {
+      sent.push(...emails);
+    })({ payload, db: t.db, step: async (_name, run) => run() });
+  await expect(deliver()).rejects.toThrow(Waiting);
+  expect(sent).toHaveLength(0);
+  pinClock(new Date(NOW + DAY));
+  await deliver();
+  expect(sent).toHaveLength(1);
 });
