@@ -180,9 +180,11 @@ for (const scheme of ["light", "dark"] as const) {
     // The first chosen report column can't move up.
     await page.goto("/reports/new");
     await click(page.getByRole("button", { name: /^Columns/ }));
-    const up = page
-      .getByRole("dialog")
-      .getByRole("button", { name: /^Move .+ up$/ });
+    const panel = page.getByRole("dialog");
+    // A new report starts with one column, so tick another to compare with.
+    await click(panel.getByRole("checkbox", { name: "Email", exact: true }));
+    const up = panel.getByRole("button", { name: /^Move .+ up$/ });
+    await expect(up).toHaveCount(2);
     await expect(up.first()).toBeDisabled();
     const other = await restingAndHovered(page, up.nth(1));
     expect(other.hovered.background).not.toBe(other.resting.background);
