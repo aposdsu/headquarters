@@ -4,9 +4,13 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { updateCalendar } from "../../server/actions/calendars.ts";
 import { getDb } from "../../server/db/index.ts";
-import { calendarAudiences, calendars } from "../../server/db/schema.ts";
+import {
+  calendarAudiences,
+  calendars,
+  groups,
+} from "../../server/db/schema.ts";
 import { officer, tag } from "./closing-helpers";
-import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Calendars in chapter settings, screens. Who sees what, Google and the
 // refusals are in calendar-settings.test.ts. The one calendar made here has a
@@ -139,5 +143,119 @@ test("Confirm changing a calendar's name from a page loaded before someone limit
     await shot(page, testInfo, "renamed-calendar-still-limited");
   } finally {
     await db.delete(calendars).where(eq(calendars.id, id));
+  }
+});
+
+/** A calendar limited to these new groups, the deleted ones deleted since. */
+async function calendarFor(t: string, choices: { deleted: boolean }[]) {
+  const db = getDb();
+  const made = [];
+  for (const [i, { deleted }] of choices.entries()) {
+    const [group] = await db
+      .insert(groups)
+      .values({
+        name: `Choice ${i} ${t}`,
+        deletedAt: deleted ? new Date() : null,
+      })
+      .returning();
+    made.push(group!);
+  }
+  const [calendar] = await db
+    .insert(calendars)
+    .values({ name: `Choices ${t}`, color: "blue" })
+    .returning();
+  await db
+    .insert(calendarAudiences)
+    .values(made.map((g) => ({ calendarId: calendar!.id, groupId: g.id })));
+  return {
+    id: calendar!.id,
+    groups: made,
+    name: async () =>
+      (
+        await db.select().from(calendars).where(eq(calendars.id, calendar!.id))
+      ).at(0)?.name,
+    groupIds: async () =>
+      (
+        await db
+          .select()
+          .from(calendarAudiences)
+          .where(eq(calendarAudiences.calendarId, calendar!.id))
+      ).map((r) => r.groupId),
+    remove: () => db.delete(calendars).where(eq(calendars.id, calendar!.id)),
+  };
+}
+
+test("Confirm a calendar with one of its two choices since deleted can be renamed and stays limited to the live one", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const c = await calendarFor(t, [{ deleted: false }, { deleted: true }]);
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await page.getByLabel("Name").fill(`Renamed ${t}`);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect.poll(c.name).toBe(`Renamed ${t}`);
+    expect(await c.groupIds()).toContain(c.groups[0]!.id);
+    await page.reload();
+    await expect(
+      main(page).getByRole("button", { name: `Remove Choice 0 ${t}` }),
+    ).toBeVisible();
+    await shot(page, testInfo, "one-choice-deleted");
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm a calendar whose only choice was deleted shows nothing chosen, and saves a new name only once somebody is chosen", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const c = await calendarFor(t, [{ deleted: true }]);
+  const [live] = await getDb()
+    .insert(groups)
+    .values({ name: `Live ${t}` })
+    .returning();
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${CALENDARS}/${c.id}`);
+    const m = main(page);
+    await expect(
+      m.getByRole("combobox", { name: "Who can see it" }).first(),
+    ).toContainText("Something else…");
+    await expect(m.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+    await expect(m.getByText(/^Covers /)).toHaveCount(0);
+
+    await page.getByLabel("Name").fill(`Renamed ${t}`);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(
+      page.getByText("Choose who can see it.").first(),
+    ).toBeVisible();
+    expect(await c.name()).toBe(`Choices ${t}`);
+    expect(await c.groupIds()).toEqual([c.groups[0]!.id]);
+    await shot(page, testInfo, "only-choice-deleted");
+
+    const search = m
+      .getByPlaceholder("Search account types, groups, positions and members")
+      .first();
+    const option = page.getByRole("option", { name: new RegExp(`Live ${t}`) });
+    if (isPhone(page)) {
+      await click(search);
+      const sheet = page.getByRole("dialog", { name: "Who can see it" });
+      await sheet.getByRole("combobox").fill(`Live ${t}`);
+      await click(option);
+      await click(sheet.getByRole("button", { name: "Done" }));
+    } else {
+      await search.fill(`Live ${t}`);
+      await click(option);
+      await page.keyboard.press("Escape");
+    }
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect.poll(c.name).toBe(`Renamed ${t}`);
+    expect(await c.groupIds()).toEqual([live!.id]);
+  } finally {
+    await c.remove();
   }
 });

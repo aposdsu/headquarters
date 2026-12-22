@@ -258,3 +258,21 @@ it("starts someone undecided from approved, and from whether they offered to dri
   });
   expect(await w.row(w.ben)).toMatchObject({ drove: false });
 });
+
+it("forgets an amount for a credit the event no longer gives", async () => {
+  const w = await world();
+  await w.save([
+    {
+      memberId: w.ana.id,
+      decision: "approved",
+      amounts: { "attending:0": 30, "attending:1": 15 },
+    },
+  ]);
+  await t.db.delete(eventCredits).where(eq(eventCredits.position, 1));
+  await w.save([{ memberId: w.ana.id, decision: "rejected" }]);
+  expect(await w.row(w.ana)).toMatchObject({
+    decision: "rejected",
+    amounts: { "attending:0": 30 },
+  });
+  expect((await w.row(w.ana))?.amounts).not.toHaveProperty("attending:1");
+});

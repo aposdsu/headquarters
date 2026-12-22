@@ -933,3 +933,74 @@ test("Confirm the popover for a full event with one person waiting says 1 person
     await s.context.close();
   }
 });
+
+const HAS_ROOM = "This event has room. Sign up instead.";
+
+/** The spot's holder leaves it, with nobody waiting to take it. */
+async function freeSpot(eventId: string) {
+  await getDb()
+    .update(eventSignUps)
+    .set({ cancelledAt: new Date() })
+    .where(eq(eventSignUps.eventId, eventId));
+}
+
+test("Confirm joining from a popover after a spot freed up says the event has room, closes the dialog and offers Sign up", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openFullPopover(browser, 0);
+  try {
+    const { page, popover, entry } = s;
+    const d = dialog(page, "Join waiting list");
+    await click(popover.getByRole("button", { name: "Join waiting list" }));
+    await expect(d.getByText("You'd be 1st in line.")).toBeVisible();
+    await freeSpot(s.ev.id);
+
+    await click(d.getByRole("button", { name: "Join waiting list" }));
+    await expect(
+      page.getByRole("region", { name: /^Notifications/ }).getByText(HAS_ROOM),
+    ).toBeVisible();
+    await expect(d).toHaveCount(0);
+    if (!(await popover.isVisible())) {
+      await clickUntil(entry, () => expect(popover).toBeVisible());
+    }
+    await expect(
+      popover.getByRole("button", { name: "Sign up", exact: true }),
+    ).toBeVisible();
+    await expect(
+      popover.getByRole("button", { name: "Join waiting list" }),
+    ).toHaveCount(0);
+    expect(await waitingIds(s.ev.id)).toEqual([]);
+    await shot(page, testInfo, "popover-has-room");
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm joining from the event page after a spot freed up says the event has room, closes the dialog and offers Sign up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await fullEvent(1);
+  const me = await asNewMember(browser, `Freed${ev.t}`);
+  try {
+    const page = me.page;
+    await page.goto(`/events/${ev.id}`);
+    const join = control(page, "Join waiting list").filter({ visible: true });
+    const d = dialog(page, "Join waiting list");
+    await click(join.first());
+    await expect(d.getByText("You'd be 1st in line.")).toBeVisible();
+    await freeSpot(ev.id);
+
+    await click(d.getByRole("button", { name: "Join waiting list" }));
+    await expect(
+      page.getByRole("region", { name: /^Notifications/ }).getByText(HAS_ROOM),
+    ).toBeVisible();
+    await expect(d).toHaveCount(0);
+    await expect(visible(control(page, "Sign up"))).toBeVisible();
+    await expect(join).toHaveCount(0);
+    expect(await waitingIds(ev.id)).toEqual([]);
+    await shot(page, testInfo, "event-page-has-room");
+  } finally {
+    await me.context.close();
+  }
+});
