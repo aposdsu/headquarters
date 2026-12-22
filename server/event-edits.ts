@@ -387,18 +387,29 @@ export async function changedBy(
 }
 
 /**
- * Whether a calendar was deleted since then. That moves its events and can
- * change who sees them, and is logged under the calendar, not the event.
+ * Changes that reach events but are logged under what was deleted: a
+ * calendar's events move and can change who sees them, and a requirement goes
+ * from every event's credit.
  */
-async function calendarDeleted(tx: Database, since: Date): Promise<boolean> {
-  const [row] = await tx
-    .select({ id: auditLog.id })
+const LOGGED_ELSEWHERE: Partial<Record<EventPart, readonly string[]>> = {
+  audience: ["calendars.delete", "requirements.delete"],
+  attendCredit: ["requirements.delete"],
+  driverCredit: ["requirements.delete"],
+  chairs: ["requirements.delete"],
+};
+
+/** Which of those have happened since then. */
+async function deletedSince(tx: Database, since: Date): Promise<Set<string>> {
+  const rows = await tx
+    .selectDistinct({ action: auditLog.action })
     .from(auditLog)
     .where(
-      and(eq(auditLog.action, "calendars.delete"), gte(auditLog.at, since)),
-    )
-    .limit(1);
-  return row !== undefined;
+      and(
+        inArray(auditLog.action, [...LOGGED_ELSEWHERE.audience!]),
+        gte(auditLog.at, since),
+      ),
+    );
+  return new Set(rows.map((r) => r.action));
 }
 
 /** A sentence for each part: who changed it, and what it is now. */
@@ -427,11 +438,12 @@ async function whatChanged(
       : by === actorId
         ? "You"
         : (nameOf(by) ?? "Someone else");
-  const moved =
-    parts.includes("audience") && (await calendarDeleted(tx, since));
+  const deleted = await deletedSince(tx, since);
   const out: Record<string, string[]> = {};
   for (const part of parts) {
-    const who = part === "audience" && moved ? "Someone else" : one;
+    const who = LOGGED_ELSEWHERE[part]?.some((a) => deleted.has(a))
+      ? "Someone else"
+      : one;
     out[changedKey(part)] = [
       `${who} ${await changeWords(tx, event, part, timeZone, nameOf)}`,
     ];

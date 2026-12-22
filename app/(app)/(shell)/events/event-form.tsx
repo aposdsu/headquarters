@@ -62,6 +62,7 @@ import {
   type EventReminder,
 } from "@/lib/event-reminder";
 import { keySaved } from "@/lib/kept-rows";
+import { sanitizeRichText } from "@/lib/rich-text";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { parseDuration } from "@/lib/duration";
 import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
@@ -350,10 +351,14 @@ function withPart(
   return { ...into, ...Object.fromEntries(taken) };
 }
 
-const samePart = (a: EventValues, b: EventValues, part: EventPart) =>
-  VALUES_OF[part].every(
-    (key) => JSON.stringify(a[key]) === JSON.stringify(b[key]),
-  );
+export const samePart = (a: EventValues, b: EventValues, part: EventPart) =>
+  VALUES_OF[part].every((key) => comparable(a, key) === comparable(b, key));
+
+/** A description without its image links, which are signed afresh each time. */
+const comparable = (v: EventValues, key: keyof EventValues) =>
+  key === "description"
+    ? sanitizeRichText(v.description)
+    : JSON.stringify(v[key]);
 
 const idsOf = (a: Audience | string) =>
   typeof a === "string"
