@@ -250,6 +250,9 @@ describe("The end-to-end settings for a launch run", () => {
         require.resolve("@playwright/test/cli"),
         "test",
         "--list",
+        // Otherwise a filter that matches an -alone spec lists every spec of the
+        // projects it depends on.
+        "--no-deps",
         "--reporter=list",
         "budgets",
         "events",
@@ -287,7 +290,7 @@ describe("The launch check workflow", () => {
   const FILE = ".github/workflows/launch-check.yml";
 
   /** The workflow without its comments. */
-  const workflow = () => read(FILE).replace(/^\s*#.*$/gm, "");
+  const workflow = () => read(FILE).replace(/^ *#.*$/gm, "");
   /** The lines under a top-level key. */
   const block = (text: string, key: string) =>
     text.match(new RegExp(`^${key}:.*\\n((?:(?: .*)?\\n)*)`, "m"))?.[1] ?? "";
@@ -337,7 +340,7 @@ describe("The launch check workflow", () => {
     const text = workflow();
     expect(block(text, "permissions").trim()).toBe("contents: read");
     for (const [, granted] of text.matchAll(
-      /^\s+permissions:(.*(?:\n {6,}.*)*)/gm,
+      /^ +permissions:(.*(?:\n {6,}.*)*)/gm,
     ))
       expect(granted.trim()).toBe("contents: read");
     expect(text).not.toMatch(/\bsecrets\b/);
@@ -353,9 +356,9 @@ describe("The launch check workflow", () => {
   it("Confirm the launch check shares no concurrency group with ci and has its own Postgres written out", () => {
     const text = workflow();
     // A group starting like ci's could cancel, or be cancelled by, a ci run.
-    for (const [, group] of text.matchAll(/^\s*group:\s*["']?(.*)$/gm))
+    for (const [, group] of text.matchAll(/^ *group:\s*["']?(.*)$/gm))
       expect(group).not.toMatch(/^ci-/);
-    expect(text).not.toMatch(/^\s*concurrency:\s*["']?ci-/m);
+    expect(text).not.toMatch(/^ *concurrency:\s*["']?ci-/m);
 
     // GitHub reads this file on its own, so the service can't point at another's.
     expect(text).not.toMatch(/(:|-)\s+[&*][A-Za-z]/);
@@ -363,7 +366,7 @@ describe("The launch check workflow", () => {
       /image:\s*(\S*postgres:\d+)/,
     )?.[1];
     expect(image).toBeDefined();
-    expect(text).toMatch(/^\s+services:\s*\n\s+postgres:\s*$/m);
+    expect(text).toMatch(/^ +services: *\n +postgres: *$/m);
     expect(text).toContain(`image: ${image}`);
   });
 });
