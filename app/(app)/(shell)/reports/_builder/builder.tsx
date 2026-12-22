@@ -170,7 +170,8 @@ export function Builder({
     setSort(kept.sort);
     setLeftOut(kept.leftOut);
     const next = kept.definition;
-    if (next.subject === subject && next.term === definition.term) {
+    const loaded = next.subject === subject && next.term === definition.term;
+    if (loaded && next.columns.length > 0) {
       setDefinition(offered(next, data));
     } else read(next);
   }
@@ -394,6 +395,7 @@ export function Builder({
     <Page title={from ?? "New report"} width="full" actions={wide && actions}>
       <KeptState<SetUp>
         name="report"
+        start={{ definition: initial, sort: null, leftOut: initialLeftOut }}
         value={{ definition, sort, leftOut }}
         onRestore={restore}
       />

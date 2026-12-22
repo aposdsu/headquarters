@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { noteStart } from "./fields";
+import { setStart } from "./fields";
 import { useKeptControl } from "./use-kept-control";
 
 /**
@@ -12,10 +12,13 @@ import { useKeptControl } from "./use-kept-control";
  */
 export function KeptState<T>({
   name,
+  start,
   value,
   onRestore,
 }: {
   name: string;
+  /** What's saved, or what the page opened with: `value` is kept when it differs. */
+  start: T;
   /** Plain data: it's stored as JSON. */
   value: T;
   onRestore: (value: T) => void;
@@ -33,9 +36,12 @@ export function KeptState<T>({
     const element = scope.current;
     if (!element) return;
     element.setAttribute("data-kept-scope", "");
-    noteStart(element);
     return () => element.removeAttribute("data-kept-scope");
   }, []);
+  const startsAs = JSON.stringify(start);
+  useEffect(() => {
+    if (scope.current) setStart(scope.current, name, JSON.parse(startsAs));
+  }, [name, startsAs]);
   return (
     <div ref={scope} id={`kept-${name}`} hidden>
       <span ref={control} />
