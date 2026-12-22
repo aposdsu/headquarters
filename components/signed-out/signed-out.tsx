@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
-import { leaveFor } from "@/lib/leave";
+import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
 import { onSaveAnswers } from "@/lib/signed-out";
 import {
   changedForms,
@@ -37,6 +37,11 @@ export function SignedOut({
   const [open, setOpen] = useState(false);
   useStartingValues();
   useRestoredForms(owner);
+
+  useEffect(
+    () => onSignOutElsewhere(() => window.location.replace(signIn)),
+    [signIn],
+  );
 
   useEffect(
     () =>

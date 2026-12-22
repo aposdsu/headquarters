@@ -12,12 +12,41 @@ export function leaveFor(go: () => void) {
   go();
 }
 
+// Written and removed at once: only the event it causes in other tabs matters.
+const SIGNED_OUT_KEY = "hq:signed-out";
+
 /**
- * Deletes what a member typed and didn't send from this browser. Call it once
- * a sign-out has worked, then load a page in full: Next keeps recent pages in
- * the document with what was typed in them, and Back would show it.
+ * Deletes what a member typed and didn't send from this browser, and tells
+ * HQ's other tabs. Call it once a sign-out has worked, then load a page in
+ * full: Next keeps recent pages in the document with what was typed in them,
+ * and Back would show it.
  */
 export function forgetTyped() {
+  forget();
+  try {
+    localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()));
+    localStorage.removeItem(SIGNED_OUT_KEY);
+  } catch {
+    // Storage is full or turned off: other tabs find out on their next save.
+  }
+}
+
+/**
+ * Runs `leave` when the member signs out in another tab. A form still open
+ * here would show what they typed, and store its draft again on an edit.
+ */
+export function onSignOutElsewhere(leave: () => void): () => void {
+  const listen = (event: StorageEvent) => {
+    if (event.key !== SIGNED_OUT_KEY || event.newValue === null) return;
+    // This tab's own sessionStorage, and a draft stored since.
+    forget();
+    leaveFor(leave);
+  };
+  window.addEventListener("storage", listen);
+  return () => window.removeEventListener("storage", listen);
+}
+
+function forget() {
   try {
     dropDrafts(localStorage);
     dropKept(sessionStorage);
