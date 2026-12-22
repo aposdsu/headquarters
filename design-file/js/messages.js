@@ -41,7 +41,7 @@
     pr: { with: 'pr', when: '11:20 AM', m: ['Today', ['pr', 'Can you send me the minutes from Sunday?', '11:02 AM'], ['me', 'Just posted them in Shared files.', '11:20 AM', { seen: true }]] },
     // Photos, a file, a link's preview card, a reply, a mention, emoji on their own, and a pinned message.
     beach: { name: 'Beach cleanup', people: ['nw', 'jl', 'pr', 'gl', 'mc'], owner: 'nw', when: '3:05 PM', pin: ['nw', 'Meet at 2700 N Mission Bay Dr at 9:00. Park on the east side.'], m: ['Today',
-      ['nw', 'The volunteer page has the waiver.', '2:30 PM', { url: 'missionbayconservancy.org/volunteer', link: { kind: 'web', site: 'Mission Bay Conservancy', fav: 'M', title: 'Volunteer with us', desc: 'Shoreline cleanups every Saturday, all supplies provided.', img: 'right', url: 'https://missionbayconservancy.org/volunteer' } }],
+      ['nw', 'The volunteer page has the waiver.', '2:30 PM', { url: 'missionbayconservancy.org/volunteer', link: { kind: 'web', site: 'Mission Bay Conservancy', title: 'Volunteer with us', desc: 'Shoreline cleanups every Saturday, all supplies provided.', img: 'right', url: 'https://missionbayconservancy.org/volunteer' } }],
       ['jl', 'From last time:', '2:41 PM', { ph: 3 }], ['gl', '', '2:44 PM', { file: ['Cleanup checklist.pdf', 'PDF · 240 KB'] }],
       ['pr', '@ME can you bring the gloves?', '2:58 PM', { re: [['🧤', ['nw']], ['👍', ['gl', 'mc']]] }], ['me', 'Yes, two boxes.', '3:01 PM', { q: ['pr', '@ME can you bring the gloves?'] }], ['nw', '🎉🙌', '3:05 PM']] },
     trio: { people: ['ak', 'nw', 'gl', 'en'], owner: 'nw', when: 'Yesterday', m: ['Yesterday', ['nw', 'Carpool leaves from the library at 7:30.', '6:40 PM']] },
@@ -69,6 +69,10 @@
   function bigEmoji(t) { return /^(?:\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*\s*){1,3}$/u.test(t || ''); }
   function photo(i, act, more) { return '<button type="button" class="ms-ph" aria-label="Photo ' + (i + 1) + ' (placeholder), opens full size" data-act="' + act + 'overlay=photo">' + I('image', 24) + (more ? '<span class="more">+' + more + '</span>' : '') + '</button>'; }
   function photos(n, act) { var h = ''; for (var i = 0; i < Math.min(n, 4); i++) h += photo(i, act, i === 3 && n > 4 ? n - 4 : 0); return '<div class="ms-phs n' + Math.min(n, 4) + '">' + h + '</div>'; }
+  // A photo that didn't load ('fail'), or one HQ has deleted ('gone').
+  function noPhoto(why) { return '<div class="ms-ph no">' + I('image-off', 24) + '<span>' + (why === 'gone' ? 'This photo is no longer available.' : 'Couldn’t load this photo.') + '</span></div>'; }
+  // What a quote says when its message can't be shown. It goes nowhere, so it isn't a button.
+  var NOQUOTE = { del: 'Message deleted', blocked: 'Message from someone you blocked', early: 'An earlier message' };
   function fileRow(f) { return '<a href="#" class="ms-file" data-act="toast:Downloads the file."><span class="ic">' + I('file-text', 16) + '</span><span class="tx"><span class="nm">' + esc(f[0]) + '</span><span class="s">' + esc(f[1]) + '</span></span></a>'; }
   function what(l) { var o = l[3] || {}; return o.del ? 'Message deleted' : l[1] || (o.ph ? (o.ph === 1 ? 'Photo' : o.ph + ' photos') : o.file ? o.file[0] : ''); }
 
@@ -129,7 +133,7 @@
   function typingText(t) { var p = String(t).split('.'); return p.length === 1 ? first(p[0]) + ' is typing…' : p.length === 2 ? first(p[0]) + ' and ' + first(p[1]) + ' are typing…' : p.length + ' people are typing…'; }
   // The messages, grouped: messages one after another from the same person within 5 minutes share one name and one time.
   function thread(ctx, id, st) {
-    var c = CONV[id], g = isGroup(c), list = msgs(ctx, id).slice(), h = '', act = 'rsm:messages:', mineLast = -1;
+    var c = CONV[id], g = isGroup(c), list = st.ph ? msgs(ctx, id).slice(0, 3) : msgs(ctx, id).slice(), h = '', act = 'rsm:messages:', mineLast = -1;
     if (st.extra) list = list.concat(st.extra);
     if (st.fresh) list.splice(list.length - (+st.fresh), 0, { fresh: 1 });
     list.forEach(function (x, i) { if (Array.isArray(x) && x[0] === 'me' && !(x[3] && x[3].st)) mineLast = i; });
@@ -144,8 +148,8 @@
       if (firstOf && g && !me) h += '<div class="ms-by">' + U.av(x[0], 24) + '<span>' + esc(nm(x[0])) + '</span></div>';
       var inner = hid ? '<span class="ms-hid">Message from someone you blocked. <button type="button" class="linkbtn" data-act="' + act + 'blockedIn=">Show</button></span>'
         : o.del ? (me ? '<span class="ms-hid">You deleted this message.</span>' : '<div class="ms-hid" data-act="' + act + 'sel=' + (sel ? '' : i) + '">Message deleted</div><button type="button" class="ms-mo" aria-label="Message options" aria-expanded="' + (sel ? 'true' : 'false') + '" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + I('ellipsis', 16) + '</button>')
-        : '<div class="ms-bc">' + (o.ph ? photos(o.ph, act) : '') + (o.file ? fileRow(o.file) : '') +
-          (x[1] || o.q ? '<div class="ms-b' + (bigEmoji(x[1]) && !o.q ? ' big' : '') + (st.hit && +st.hit === i ? ' hit' : '') + '" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + (o.q ? '<button type="button" class="ms-qt" data-act="toast:Goes to that message."><b>' + esc(o.q[0] ? nm(o.q[0]) : 'Earlier message') + '</b><span>' + esc(o.q[1]) + '</span></button>' : '') + text(x[1] + (o.url ? ' ' + o.url : '')) + '</div>' : '') +
+        : '<div class="ms-bc">' + (o.ph ? (st.ph ? '<div class="ms-phs n1">' + noPhoto(st.ph) + '</div>' : photos(o.ph, act)) : '') + (o.file ? fileRow(o.file) : '') +
+          (x[1] || o.q ? '<div class="ms-b' + (bigEmoji(x[1]) && !o.q ? ' big' : '') + (st.hit && +st.hit === i ? ' hit' : '') + '" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + (o.q && st.noq ? '<span class="ms-qt"><span>' + NOQUOTE[st.noq] + '</span></span>' : o.q ? '<button type="button" class="ms-qt" data-act="toast:Goes to that message."><b>' + esc(o.q[0] ? nm(o.q[0]) : 'Earlier message') + '</b><span>' + esc(o.q[1]) + '</span></button>' : '') + text(x[1] + (o.url ? ' ' + o.url : '')) + '</div>' : '') +
           (o.link ? U.linkCard(o.link) : '') + '</div><button type="button" class="ms-mo" aria-label="Message options" aria-expanded="' + (sel ? 'true' : 'false') + '" data-act="' + act + 'sel=' + (sel ? '' : i) + '">' + I('ellipsis', 16) + '</button>';
       h += '<div class="ms-m' + side + (sel ? ' sel' : '') + '"><span class="sr">' + esc(me ? 'You' : nm(x[0])) + ', ' + esc(x[2]) + ': </span>' + inner + '</div>';
       if (!hid && !o.del) h += reacts(o.re, side, sel);
