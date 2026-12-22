@@ -203,6 +203,8 @@ async function openWithKeyboard(control: Locator, opened: Locator) {
   await control.evaluate((el) => {
     (el as HTMLElement).style.outline = "3px solid #e5484d";
   });
+  // One that is still fading out would count as open, and Enter be skipped.
+  await expect(opened).toHaveCount(0);
   await expect(async () => {
     if (!(await opened.isVisible())) await control.press("Enter");
     await expect(opened).toBeVisible({ timeout: 1000 });
