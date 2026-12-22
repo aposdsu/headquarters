@@ -3,13 +3,21 @@
 // server's rules are in blog.test.ts and blog-public.test.ts; what changes the
 // whole blog (featuring, categories, the chapter website box) is in
 // blog.alone.spec.ts.
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
+import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import { blogPosts, members } from "../../server/db/schema.ts";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  shot,
+} from "./shell-helpers";
 import {
   chooseImage,
   makePhoto,
@@ -867,6 +875,16 @@ test("Confirm an image's description and caption stay the words typed, in the ed
   await shot(page, testInfo, "image-words-post");
 });
 
+/** The next save the server takes that carries these words. */
+const takenSave = (page: Page, words: string) =>
+  page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/blog/draft") &&
+      r.ok() &&
+      (r.request().postData() ?? "").includes(words),
+    { timeout: 25_000 },
+  );
+
 test.describe("leaving the editor while its last save is still on the way", () => {
   // The save is held at the network, which a service worker would hide.
   test.use({ serviceWorkers: "block" });
@@ -995,16 +1013,6 @@ test.describe("leaving the editor while its last save is still on the way", () =
     }
     await expect(page).toHaveURL(address);
   }
-
-  /** The next save the server takes that carries these words. */
-  const takenSave = (page: Page, words: string) =>
-    page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/api/blog/draft") &&
-        r.ok() &&
-        (r.request().postData() ?? "").includes(words),
-      { timeout: 25_000 },
-    );
 
   /** What the server has, read in a browser that holds nothing of its own. */
   async function expectServerHas(
@@ -1977,4 +1985,123 @@ test("Confirm Back after publishing a new post skips its editor, and the post st
   await expect(button(page, "More for this post")).toBeVisible();
   expect(await page.evaluate(() => "stayed" in window)).toBe(true);
   await shot(page, testInfo, "after-back");
+});
+
+test.describe("signed out while writing a new post", () => {
+  const PASSWORD = "a-long-made-up-password-for-tests";
+
+  // Sign-in attempts are limited per client address, so each test has its own.
+  test.beforeEach(async ({ context }) => {
+    await context.setExtraHTTPHeaders({
+      "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
+    });
+  });
+
+  /** A member who can sign in again through the form. */
+  async function makeSignInMember() {
+    const db = getDb();
+    const t = tag();
+    const email = `blog-signed-out-${t}@example.test`;
+    const { id: accountId } = await createAccount(db, {
+      email,
+      password: PASSWORD,
+      name: `Pat ${t}`,
+    });
+    await db
+      .insert(members)
+      .values({ firstName: "Pat", lastName: t, email, accountId });
+    return { email };
+  }
+
+  for (const [press, savedFirst, name] of [
+    [
+      "Submit for approval",
+      true,
+      "Confirm signing in again after Submit for approval brings back a saved new post's words, as the one post",
+    ],
+    [
+      "Submit for approval",
+      false,
+      "Confirm signing in again after Submit for approval brings back a never-saved new post's words, as one post",
+    ],
+    [
+      "Save draft",
+      true,
+      "Confirm signing in again after Save draft brings back a saved new post's words, as the one post",
+    ],
+    [
+      "Save draft",
+      false,
+      "Confirm signing in again after Save draft brings back a never-saved new post's words, as one post",
+    ],
+  ] as const) {
+    test(name, async ({ context, page }, testInfo) => {
+      const member = await makeSignInMember();
+      const t = tag();
+      const title = `Signed out ${t}`;
+      const typed = savedFirst ? `${title} more` : title;
+      const words = "We cleared the creek.";
+      // Every post that any save names, which must only ever be one.
+      const posts = new Set<string>();
+      page.on("request", (r) => {
+        if (r.url().endsWith("/api/blog/draft")) {
+          posts.add((r.postDataJSON() as { id: string }).id);
+        }
+      });
+      await signIn(context, member.email);
+      await page.goto("/blog");
+      await openNewPost(page);
+
+      if (savedFirst) {
+        const taken = takenSave(page, title);
+        await writePost(page, title, words);
+        await taken;
+        await context.clearCookies();
+        await titleField(page).fill(typed);
+      } else {
+        await context.clearCookies();
+        await writePost(page, typed, words);
+      }
+      await click(button(page, press));
+      const signedOut = page
+        .getByRole("dialog", { name: "You're signed out" })
+        .or(page.getByRole("alertdialog", { name: "You're signed out" }));
+      await expect(signedOut).toBeVisible();
+      await click(control(signedOut, "Sign in"));
+      // Words typed before the page is ready are lost.
+      await clickReady(page.getByLabel("Email"));
+      await page.getByLabel("Email").fill(member.email);
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      const taken = takenSave(page, typed);
+      await click(page.getByRole("button", { name: "Sign in", exact: true }));
+
+      await expect(page).toHaveURL(/\/blog\/new$/);
+      await expect(titleField(page)).toHaveValue(typed);
+      await expect(postField(page)).toHaveText(words);
+      await taken;
+      await expect(savedLine(page)).toBeVisible();
+      await shot(page, testInfo, "signed-in-again");
+
+      const onePost = async () => {
+        const rows = await getDb()
+          .select({ id: blogPosts.id, title: blogPosts.title })
+          .from(blogPosts)
+          .where(like(blogPosts.title, `${title}%`));
+        expect(rows.map((r) => r.title)).toEqual([typed]);
+        expect([...posts], "every save named the one post").toEqual([
+          rows[0]!.id,
+        ]);
+      };
+      await onePost();
+      await throughBlogLink(page);
+      await openNewPost(page);
+      await expectEmptyEditor(page);
+      await throughBlogLink(page);
+      await click(tab(page, /Your drafts/));
+      await expect(MAIN(page).getByRole("link", { name: title })).toHaveCount(
+        1,
+      );
+      await onePost();
+    });
+  }
 });
