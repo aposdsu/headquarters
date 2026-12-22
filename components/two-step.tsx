@@ -9,7 +9,8 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { dropPushSubscription, pushDeviceHeader } from "@/lib/push-device";
+import { forgetMember } from "@/lib/leave";
+import { pushDeviceHeader } from "@/lib/push-device";
 import { postAuth } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
@@ -549,7 +550,7 @@ export function SignOutLink({
   async function signOut() {
     const ended = await postAuth("/sign-out", {}, await pushDeviceHeader());
     if (!ended.ok) return onFlash(OFFLINE);
-    await dropPushSubscription();
+    await forgetMember();
     onSignedOut();
   }
   return (
