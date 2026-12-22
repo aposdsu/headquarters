@@ -57,6 +57,11 @@
   function others(c) { return (c.people || []).filter(function (p) { return p !== D.me; }); }
   function title(c, st) { if (!isGroup(c)) return nm(c.with); return (st && st.gname) || c.name || others(c).map(first).join(', '); }
   function cav(c, size) { return isGroup(c) ? U.av(null, size, { icon: 'users' }) : c.with === FORMER ? '<span class="av s' + size + ' av-former" aria-hidden="true">' + I('user', 16) + '</span>' : U.av(c.with, size); }
+  // Who has HQ open now. st.nodots: the member turned it off.
+  var ONLINE = ['jl', 'mc', 'gl'], PINNED = { formal: 1 };
+  function isPinned(id, st) { return !!PINNED[id] && !(st && st.nopins); }
+  function isOn(st, p) { return !(st && st.nodots) && ONLINE.indexOf(p) >= 0; }
+  function dotted(html, on) { return on ? '<span class="ms-on">' + html + '</span>' : html; }
   function msgs(ctx, id) { var c = CONV[id]; return c.m.concat(ctx.demo && DEMO.sent[id] || []); }
   function last(ctx, id) { var l = msgs(ctx, id).filter(function (x) { return Array.isArray(x); }); return l[l.length - 1]; }
   // Web addresses are links, and @ with a member's name is a mention. Nothing else is formatted.
@@ -80,14 +85,14 @@
   function convRow(ctx, id, st) {
     var c = CONV[id], l = last(ctx, id), un = c.unread && st.id !== id && !(ctx.demo && DEMO.read[id]) ? c.unread : 0;
     var big = c.n > 20, by = big ? '' : l[0] === 'me' ? 'You: ' : isGroup(c) ? first(l[0]) + ': ' : '';
-    return '<a href="#" class="ms-row' + (st.id === id ? ' cur' : '') + (un ? ' un' : '') + '"' + (st.dock ? ' data-act="msg:dockid:' + id + '"' : ' data-go="messages:' + id + '"') + (st.id === id ? ' aria-current="true"' : '') + '>' + cav(c, 40) +
-      '<span class="ms-rm"><span class="ms-r1"><span class="nm">' + esc(title(c, id === 'formal' ? st : null)) + '</span>' + (c.muted ? I('bell-off', 16) + '<span class="sr">Muted</span>' : '') + '<span class="t">' + esc(ctx.demo && DEMO.sent[id] ? 'Now' : c.when) + '</span></span>' +
+    return '<a href="#" class="ms-row' + (st.id === id ? ' cur' : '') + (un ? ' un' : '') + '"' + (st.dock ? ' data-act="msg:dockid:' + id + '"' : ' data-go="messages:' + id + '"') + (st.id === id ? ' aria-current="true"' : '') + '>' + dotted(cav(c, 40), isOn(st, c.with)) +
+      '<span class="ms-rm"><span class="ms-r1"><span class="nm">' + esc(title(c, id === 'formal' ? st : null)) + '</span>' + (isOn(st, c.with) ? '<span class="sr">, online</span>' : '') + (isPinned(id, st) ? I('pin', 16) + '<span class="sr">Pinned</span>' : '') + (c.muted ? I('bell-off', 16) + '<span class="sr">Muted</span>' : '') + '<span class="t">' + esc(ctx.demo && DEMO.sent[id] ? 'Now' : c.when) + '</span></span>' +
       '<span class="ms-r2"><span class="s">' + esc(big ? (un ? (st.men ? 'Hannah mentioned you' : 'New messages') : c.n + ' people') : by + what(l)) + '</span>' + (un && big ? '<span class="ms-dot" aria-hidden="true"></span>' : un ? '<span class="badge" aria-label="' + un + ' unread"><span class="lt">' + un + '</span></span>' : '') + '</span></span></a>';
   }
   function skel(n) { var h = ''; for (var i = 0; i < n; i++) h += '<div class="ms-row sk"><span class="skel ms-ska"></span><span class="ms-rm"><span class="skel" style="width:' + [55, 40, 62, 48, 58][i % 5] + '%"></span><span class="skel" style="width:' + [80, 90, 70, 84, 66][i % 5] + '%"></span></span></div>'; return h; }
   var PAUSED = 'Messages are paused until 5:00 PM.';
   function listBody(ctx, st) {
-    var q = (st.q || '').toLowerCase(), ids = (st.big || st.id === 'chapter' ? ['jl', 'chapter'].concat(ORDER.slice(1)) : ORDER).filter(function (id) { var c = CONV[id]; return !q || (title(c) + ' ' + others(c).map(nm).join(' ')).toLowerCase().indexOf(q) >= 0; });
+    var q = (st.q || '').toLowerCase(), top = function (a, b) { return isPinned(b, st) - isPinned(a, st); }, ids = (st.big || st.id === 'chapter' ? ['jl', 'chapter'].concat(ORDER.slice(1)) : ORDER).slice().sort(top).filter(function (id) { var c = CONV[id]; return !q || (title(c) + ' ' + others(c).map(nm).join(' ')).toLowerCase().indexOf(q) >= 0; });
     var body;
     if (st.list === 'loading') body = '<div aria-busy="true" aria-label="Loading messages">' + skel(7) + '</div>';
     else if (st.list === 'slow') body = '<div aria-busy="true"><p class="ms-note" role="status">Still loading…</p>' + skel(5) + '</div>';
@@ -166,7 +171,7 @@
   function convMenu(ctx, id, st) {
     var c = CONV[id], R = 'rsm:messages:', un = st.muted || c.muted, g = isGroup(c), gone = c.with === FORMER;
     return '<div class="popover menu open-in" role="menu">' + (g ? menuItem('users', 'Group details', R + 'menu=|overlay=group') : gone ? '' : '<a href="#" class="menu-item" role="menuitem" data-go="profile:' + c.with + '">' + I('user', 16) + '<span>View profile</span></a>') +
-      menuItem('search', 'Search conversation', R + 'menu=|find=1') + menuItem(un ? 'bell' : 'bell-off', un ? 'Unmute' : 'Mute', R + 'menu=|muted=' + (un ? '' : 1)) + (gone ? '' : '<div class="menu-div"></div>') +
+      menuItem('search', 'Search conversation', R + 'menu=|find=1') + menuItem('pin', isPinned(id, st) ? 'Unpin from top' : 'Pin to top', 'toast:' + (isPinned(id, st) ? 'Unpinned.' : 'Pinned to the top.')) + menuItem(un ? 'bell' : 'bell-off', un ? 'Unmute' : 'Mute', R + 'menu=|muted=' + (un ? '' : 1)) + (gone ? '' : '<div class="menu-div"></div>') +
       (g ? menuItem('log-out', 'Leave group', R + 'menu=|overlay=leave', true) : gone ? '' : st.blocked ? menuItem('ban', 'Unblock ' + first(c.with), R + 'menu=|blocked=') : menuItem('ban', 'Block ' + first(c.with), R + 'menu=|overlay=block', true)) + '</div>';
   }
   // Search inside a conversation: its field takes the header's place, and the results take the messages' place.
@@ -185,9 +190,9 @@
   }
   function pinBar(ctx, id, st) { var p = CONV[id].pin; return !p || st.nopin ? '' : '<div class="ms-pin">' + I('pin', 16) + '<button type="button" class="ms-pt" data-act="toast:Goes to that message."><span class="sr">Pinned message from </span><b>' + esc(nm(p[0])) + '</b><span>' + esc(p[1]) + '</span></button></div>'; }
   function convHead(ctx, id, st, pop) {
-    var c = CONV[id], g = isGroup(c), sub = g ? (c.n || c.people.length) + ' people' : c.with === FORMER ? 'No longer in the chapter' : M(c.with).pos || M(c.with).type;
-    var who = '<span class="ms-hw"><span class="nm">' + esc(title(c, st)) + '</span><span class="s">' + (st.muted || c.muted ? 'Muted · ' : '') + esc(sub) + '</span></span>';
-    var link = c.with === FORMER ? '<span class="ms-hl">' + cav(c, 32) + who + '</span>' : '<a href="#" class="ms-hl"' + (g ? ' data-act="rsm:messages:overlay=group" aria-label="' + esc(title(c, st)) + ', group details"' : ' data-go="profile:' + c.with + '" aria-label="' + esc(title(c)) + ', view profile"') + '>' + cav(c, 32) + who + '</a>';
+    var c = CONV[id], g = isGroup(c), up = g && !(c.n > 20) ? others(c).filter(function (p) { return isOn(st, p); }).length : 0, sub = g ? (c.n || c.people.length) + ' people' + (up ? ', ' + up + ' online' : '') : c.with === FORMER ? 'No longer in the chapter' : M(c.with).pos || M(c.with).type;
+    var who = '<span class="ms-hw"><span class="nm">' + esc(title(c, st)) + '</span><span class="s">' + (st.muted || c.muted ? 'Muted · ' : '') + (isOn(st, c.with) ? 'Online · ' : '') + esc(sub) + '</span></span>';
+    var link = c.with === FORMER ? '<span class="ms-hl">' + cav(c, 32) + who + '</span>' : '<a href="#" class="ms-hl"' + (g ? ' data-act="rsm:messages:overlay=group" aria-label="' + esc(title(c, st)) + ', group details"' : ' data-go="profile:' + c.with + '" aria-label="' + esc(title(c)) + ', view profile"') + '>' + dotted(cav(c, 32), isOn(st, c.with)) + who + '</a>';
     return '<header class="ms-ch">' + (isP(ctx) ? '<a class="ms-back" href="#" data-go="messages" aria-label="Back to Messages">' + I('chevron-left', 20) + '</a>' : '') + link +
       '<span class="menu-anchor r">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'Conversation options', size: isP(ctx) ? null : 'md', act: 'rsm:messages:menu=' + (st.menu ? '' : 1) }) + (st.menu ? convMenu(ctx, id, st) : '') + '</span>' +
       (pop ? U.btn('', { v: 'icon', icon: 'maximize-2', aria: 'Open in Messages', size: 'md', go: 'messages:' + id }) + U.btn('', { v: 'icon', icon: 'x', aria: 'Close conversation', size: 'md', act: 'msg:dockid:' }) : '') + '</header>';
@@ -256,7 +261,7 @@
       var nameRow = st.rename ? '<div class="field"><div class="f-label"><span>Group name</span><span class="opt">Optional</span></div>' + U.input({ value: title(gc, st), state: 'focus' }) + '<div class="btn-row" style="margin-top:8px">' + U.btn('Save', { v: 'primary', size: sz, act: R + 'rename=' }) + U.btn('Cancel', { size: sz, act: R + 'rename=' }) + '</div></div>' :
         '<div class="ms-gn">' + cav(gc, 40) + '<div class="row-main"><div class="row-title">' + esc(title(gc, st)) + '</div><div class="row-meta">Started by ' + (own ? 'you' : esc(nm(gc.owner))) + '</div></div>' + U.btn('Rename', { size: sz, act: R + 'rename=1' }) + '</div>';
       var order = own ? [D.me].concat(others(gc)) : gc.people;
-      var ppl = order.map(function (p) { return '<div class="chosen"><a href="#" class="ms-pl" data-go="profile:' + p + '">' + U.av(p, 32) + '<span class="row-main"><span class="row-title">' + esc(nm(p)) + (p === D.me ? ' (you)' : '') + '</span><span class="row-meta">' + esc(M(p).pos || M(p).type) + '</span></span></a>' + (own && p !== D.me ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + nm(p) + ' from the group', act: R + 'overlay=kick' }) : '') + '</div>'; }).join('');
+      var ppl = order.map(function (p) { return '<div class="chosen"><a href="#" class="ms-pl" data-go="profile:' + p + '">' + dotted(U.av(p, 32), !(gc.n > 20) && isOn(st, p)) + '<span class="row-main"><span class="row-title">' + esc(nm(p)) + (p === D.me ? ' (you)' : '') + (!(gc.n > 20) && isOn(st, p) ? '<span class="sr">, online</span>' : '') + '</span><span class="row-meta">' + esc(M(p).pos || M(p).type) + '</span></span></a>' + (own && p !== D.me ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + nm(p) + ' from the group', act: R + 'overlay=kick' }) : '') + '</div>'; }).join('');
       return SCR.modal(ctx, { title: 'Group details', body: nameRow + '<div style="margin-top:16px">' + U.box({ title: 'People', counter: (gc.n || gc.people.length) + (st.lim ? ' of ' + st.lim : ''), aside: U.btn('Add people', { size: isD(ctx) ? 'sm' : 'md', icon: 'plus', act: R + 'overlay=add' }), body: (gc.n > 20 ? '<div class="ms-ps">' + U.input({ icon: 'search', ph: 'Search people' }) + '</div>' : '') + ppl + (gc.n > 20 ? U.skelRows(2) : '') }) + '</div><div class="ms-sw">' + U.switchRow('Mute this group', !!st.muted, R + 'muted=' + (st.muted ? '' : 1)) + '</div>' +
         '<div style="margin-top:8px">' + U.btn('Leave group', { v: 'danger-outline', icon: 'log-out', size: sz, act: R + 'overlay=leave' }) + '</div>' });
     }
@@ -331,7 +336,7 @@
   function privacyBox(ctx, st) {
     if (st.msgs === 'loading') return U.box({ title: 'Messages', body: U.skelRows(2) });
     var on = st.msgs !== 'off', bl = !on ? [] : ['sr', 'lr'], line = function (inner) { return '<div class="row" style="display:block">' + inner + '</div>'; };
-    return U.box({ title: 'Messages', body: line(U.switchRow('Show when I’ve seen a message or I’m typing', on, 'rsm:set-privacy:msgs=' + (on ? 'off' : '')) + '<p class="row-meta" style="margin-top:4px">Groups of more than 20 people never show either. ' + (on ? 'If you turn this off, you don’t see it for other people either.' : 'Nobody sees when you’ve read a message or are typing, and you don’t see it for them.') + '</p>') + (isD(ctx) ? line(U.switchRow('Show the Messages bar on every page', !st.nobar, 'rsm:set-privacy:nobar=' + (st.nobar ? '' : 1)) + '<p class="row-meta" style="margin-top:4px">The bar at the bottom right on computers.</p>') : '') }) +
+    return U.box({ title: 'Messages', body: line(U.switchRow('Show when I’ve seen a message or I’m typing', on, 'rsm:set-privacy:msgs=' + (on ? 'off' : '')) + '<p class="row-meta" style="margin-top:4px">Groups of more than 20 people never show either. ' + (on ? 'If you turn this off, you don’t see it for other people either.' : 'Nobody sees when you’ve read a message or are typing, and you don’t see it for them.') + '</p>') + line(U.switchRow('Show when I’m online', st.msgs !== 'nodots', 'rsm:set-privacy:msgs=' + (st.msgs === 'nodots' ? '' : 'nodots')) + '<p class="row-meta" style="margin-top:4px">' + (st.msgs === 'nodots' ? 'Nobody sees when you have HQ open, and you don’t see it for them.' : 'People you can message see a green dot while you have HQ open. If you turn this off, you don’t see it for other people either.') + '</p>') + (isD(ctx) ? line(U.switchRow('Show the Messages bar on every page', !st.nobar, 'rsm:set-privacy:nobar=' + (st.nobar ? '' : 1)) + '<p class="row-meta" style="margin-top:4px">The bar at the bottom right on computers.</p>') : '') }) +
       '<div style="margin-top:16px">' + U.box({ title: 'People you blocked', counter: bl.length || null, body: bl.length ? bl.map(function (b) { return '<div class="row">' + U.av(b, 32) + '<div class="row-main"><div class="row-title">' + esc(nm(b)) + '</div><div class="row-meta">Blocked Mar ' + (b === 'sr' ? 2 : 9) + '</div></div>' + U.btn('Unblock', { size: bsz(ctx) === 'md' ? 'sm' : 'lg', aria: 'Unblock ' + nm(b), act: 'toast:Unblocked.' }) + '</div>'; }).join('') : U.emptyRow('You haven’t blocked anyone. You can block someone from a conversation with them.') }) + '</div>';
   }
 

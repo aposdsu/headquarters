@@ -4029,14 +4029,18 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **The list**
 - **A row,** 64px: a 40px avatar (a group: a 40px square with 6px corners and the `users` icon), the name, the time at the right end, and under them the last message in small `fg-muted`, cut to one line. "You: " starts your own; a group's starts with the sender's first name. A message with no words says what it holds: "Photo", "3 photos", or the file's name.
 - **Unread:** the name and message in 600 `fg-default`, and a badge with the number of new messages. The open row has the `control-hover` background. Muted: a 16px `bell-off` after the name.
-- **Order:** the latest message first. **Time:** "2:14 PM" today, "Yesterday", the weekday within a week ("Sat"), then "Mar 10".
+- **Order:** pinned conversations first, then the rest, each with the latest message first. **Time:** "2:14 PM" today, "Yesterday", the weekday within a week ("Sat"), then "Mar 10".
 - **A group without a name** shows its people's first names: "Noah, Grace, Ethan".
 - **A group of more than 20 people** never shows a message's words in the list, because sending them to everyone would use up the day's limit. Its second line is "New messages", or "Hannah mentioned you" once someone has (600, `fg-default`), with an 8px `accent-emphasis` dot in the badge's place, or "150 people" when there's nothing new. The time is when it last had something new for you.
+- **Pinned to the top:** "Pin to top" in a conversation's "…" menu, up to 5. A 16px `pin` after the name (before `bell-off`), read out as "Pinned". Only you see it, and it changes nothing for anyone else. "Unpin from top" takes it back. A sixth: the toast "You can pin up to 5. Unpin one first." Failed: "Couldn't pin the conversation. Try again."
 - **Search conversations** filters by people's and groups' names as you type.
 - 30 load at a time as the list scrolls, with two skeleton rows at the bottom.
 
 **A conversation**
 - **Header:** avatar, name, and a small line: their position, or their account type without one; a group's says "6 people" and opens Group details. "Muted · " comes first when it's muted.
+- **Online:** a 10px `success-fg` dot with a 2px `canvas` ring at the bottom right of a person's avatar, while they have HQ open on their screen. It's on one-to-ones in the list, in the conversation's header and in the window, and beside people in Group details for groups of up to 20. The header also says it in words, so color isn't the only sign: "Online · Historian", or "5 people, 2 online". A screen reader hears "online" after the name in the list.
+  - It can be a minute behind, and up to 15 minutes if someone's connection drops. No dot means HQ isn't open, not that they can't be reached. There's never a "last active" time.
+  - It doesn't show between two people when either has blocked the other, for anyone who turned it off, or while messages are paused or HQ is reconnecting. A dot coming or going isn't announced.
 - **Bubbles:** 12px radius, 8px 12px padding, a 1px border, up to 88% of the width with the options button beside it (596px at most). Others' are `canvas-subtle` on the left, yours `accent-muted` on the right. A side and a fill both say whose it is, and a screen reader hears the name first.
 - **Grouping:** messages from one person within 5 minutes sit 2px apart and share one time under the last. In a group, their 24px avatar and name are above the first.
 - **Days** are a centred small 600 line: "Today", "Yesterday", "Fri, Mar 12". What happened to the group is a centred `fg-muted` line: "Hannah Park added Aisha Mohammed · 12:05 PM", "Grace Liu left", "Noah Williams removed Ethan Nguyen", "Priya Raman named the group Spring formal".
@@ -4049,7 +4053,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **In a group of more than 20 people** there's no Seen and no "Typing…": the space for the typing line isn't kept, and the last message shows its time alone. Both come back if the group drops to 20 or fewer.
 - **Older messages** load 50 at a time on scrolling up. At the very start: "Messages older than 12 months are deleted."
 - **A new conversation,** before the first message: their 48px avatar and name, and "Only the two of you can read this. Messages are deleted after 12 months." A group: "Only the people in this group can read it. Messages are deleted after 12 months."
-- **"…" menu:** one to one: View profile, Search conversation, Mute (or Unmute), then Block Jordan in `danger-fg`. A group: Group details, Search conversation, Mute, then Leave group.
+- **"…" menu:** one to one: View profile, Search conversation, Pin to top (or Unpin from top), Mute (or Unmute), then Block Jordan in `danger-fg`. A group: Group details, Search conversation, Pin to top, Mute, then Leave group.
 
 **Writing and sending**
 - **The box** is a field, "Write a message", that grows to 5 lines and then scrolls, with a `paperclip` button before it ("Add photos or files") and a `send` button after it, in `link` once there's something to send. Desktop also has a `smile` button ("Emoji") before Send. On desktop Enter sends and Shift+Enter starts a new line. On phones and tablets the keyboard's return key starts a new line and the button sends.
@@ -4178,7 +4182,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - A member can turn it off in Settings › Privacy.
 
 **Settings**
-- **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "Groups of more than 20 people never show either." and "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from a conversation with them."
+- **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "Groups of more than 20 people never show either." and "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), "Show when I'm online", with "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either." (off: "Nobody sees when you have HQ open, and you don't see it for them."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from a conversation with them."
 - **Notifications** adds a "Messages" group: "Someone messages you" (push on, email off, with "The email comes at most once a day, in the morning, if you haven't opened it by then."), and for people who can open reports, "A member reports a message" (both on).
 
 **Paused until the reset.** HQ's message service has a daily limit, which starts again at 5:00 PM in summer and 4:00 PM in winter, Pacific time. If it's reached:
