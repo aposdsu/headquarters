@@ -1,0 +1,1 @@
+ALTER TABLE "task_form_sections" ADD COLUMN "description" text;

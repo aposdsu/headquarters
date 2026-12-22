@@ -20,8 +20,13 @@
     "announcements-popups",
     "announcements-popups-onboarding"
   ],
+  "app/(app)/(shell)/blog": ["blog"],
   "app/(app)/(shell)/calendar": ["events-calendar"],
-  "app/(app)/(shell)/closing-queue": ["closing", "closing-queue"],
+  "app/(app)/(shell)/closing-queue": [
+    "closing",
+    "closing-queue",
+    "suggested-events"
+  ],
   "app/(app)/(shell)/events": [
     "calendar-connection",
     "carpools",
@@ -40,20 +45,25 @@
     "linked-events",
     "member-calendar-copies",
     "reminders-and-behind-notices",
+    "sign-out-drafts",
+    "signed-out-forms",
     "stored-files",
     "subscribed-calendars",
+    "suggested-events",
     "waiting-list"
   ],
   "app/(app)/(shell)/files": [
     "shared-files",
+    "shared-files-folders",
     "shared-files-list",
     "shared-files-manage",
     "shared-files-preview"
   ],
   "app/(app)/(shell)/free-time": ["find-a-time", "free-time"],
-  "app/(app)/(shell)/group-email": ["group-email"],
+  "app/(app)/(shell)/group-email": ["group-email", "loading-screens"],
   "app/(app)/(shell)/groups": [
     "groups-and-positions",
+    "loading-screens",
     "position-overrides",
     "transitions"
   ],
@@ -67,6 +77,7 @@
     "graduation",
     "groups-and-positions",
     "invitations",
+    "loading-screens",
     "member-filters",
     "member-progress",
     "member-timeline",
@@ -78,10 +89,15 @@
     "remove-members",
     "roster",
     "sign-in-email-change",
+    "signed-out-forms",
     "toast-position"
   ],
   "app/(app)/(shell)/members/family-tree": ["family-tree"],
-  "app/(app)/(shell)/members/import": ["apoonline-import", "people-import"],
+  "app/(app)/(shell)/members/import": [
+    "apoonline-import",
+    "loading-screens",
+    "people-import"
+  ],
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
@@ -109,7 +125,8 @@
     "admin-role",
     "feature-switches-page",
     "permission-sources",
-    "roles-and-grants"
+    "roles-and-grants",
+    "signed-out-forms"
   ],
   "app/(app)/(shell)/profile": [
     "groups-and-positions",
@@ -154,6 +171,7 @@
     "notifications-settings",
     "posthog",
     "profile-fields",
+    "push-notifications",
     "system-settings",
     "terms"
   ],
@@ -163,6 +181,7 @@
     "push-notifications",
     "sign-in",
     "sign-in-email-change",
+    "signed-out-forms",
     "two-step-sign-in"
   ],
   "app/(app)/(shell)/settings/chapter": ["chapter-settings"],
@@ -170,6 +189,7 @@
     "account-types",
     "graduation"
   ],
+  "app/(app)/(shell)/settings/chapter/blog": ["blog"],
   "app/(app)/(shell)/settings/chapter/calendars": [
     "calendar-edit-access",
     "calendar-settings",
@@ -211,12 +231,14 @@
   ],
   "app/(app)/(shell)/settings/privacy": [
     "delete-account",
+    "loading-screens",
     "notifications",
     "posthog"
   ],
   "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
   "app/(app)/(shell)/store": ["store"],
   "app/(app)/(shell)/tasks": [
+    "form-sections",
     "hq-tasks",
     "member-progress",
     "percentage-progress",
@@ -231,11 +253,13 @@
     "bug-reports",
     "push-notifications",
     "search",
-    "shell-navigation"
+    "shell-navigation",
+    "sign-out-drafts"
   ],
   "app/(app)/system": [
     "error-check",
     "feature-switches-page",
+    "loading-screens",
     "stored-files",
     "system-admin-login",
     "system-page",
@@ -247,6 +271,7 @@
   "app/about": ["about-privacy", "help-page", "installable-app"],
   "app/announcements": ["announcements"],
   "app/api/auth": ["google-sign-in", "sign-in"],
+  "app/api/blog": ["blog"],
   "app/api/error-check": ["error-check"],
   "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
@@ -256,7 +281,8 @@
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
-  "app/check-in": ["check-in"],
+  "app/blog-public": ["blog"],
+  "app/check-in": ["check-in", "signed-out-forms"],
   "app/confirm-email": ["sign-in-email-change"],
   "app/design": [],
   "app/forgot-password": ["sign-in"],
@@ -282,6 +308,6 @@
     "uploads",
     "waits-for-switch"
   ],
-  "app/two-step": ["push-notifications", "two-step-sign-in"],
+  "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"]
 }

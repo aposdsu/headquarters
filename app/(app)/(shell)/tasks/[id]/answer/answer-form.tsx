@@ -11,10 +11,12 @@ import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
 import { draftKey } from "@/lib/drafts";
 import { useHydrated } from "@/lib/use-media";
+import type { UploadSettings } from "@/lib/uploads";
 import { cn, within15s } from "@/lib/utils";
 import {
   askedQuestions,
   isEmptyAnswer,
+  isFileAnswer,
   pathOf,
   type Answer,
   type Answers,
@@ -23,6 +25,7 @@ import {
 } from "@/server/task-form-model";
 import { FormButtons } from "../../../members/form-buttons";
 import { sendAnswers } from "../../actions";
+import { FileQuestion, focusControl } from "./file-question";
 
 // The form a member fills in for a task: each question a field of its own
 // kind, "Send answers" at the end. Sending again replaces what they sent. A form
@@ -40,7 +43,9 @@ function valuesFor(questions: FormQuestion[], sent: Answers): Answers {
       const answer = sent[q.id];
       return q.kind === "checkboxes"
         ? [q.id, Array.isArray(answer) ? answer : []]
-        : [q.id, typeof answer === "string" ? answer : ""];
+        : q.kind === "file" && isFileAnswer(answer)
+          ? [q.id, answer]
+          : [q.id, typeof answer === "string" ? answer : ""];
     }),
   );
 }
@@ -83,6 +88,7 @@ type Props = {
   questions: FormQuestion[];
   /** What the member sent before, by question id. */
   initial: Answers;
+  uploadSettings: UploadSettings;
   /** When they sent it, or null when they haven't. */
   sentAt: number | null;
 };
@@ -101,6 +107,7 @@ function Form({
   sections,
   questions,
   initial,
+  uploadSettings,
   sentAt,
 }: Props) {
   const router = useRouter();
@@ -116,9 +123,11 @@ function Form({
   // "Next" becomes "Send answers" in the same place, so it rests for a moment
   // after a move: a double tap never sends a section nobody has seen.
   const [resting, setResting] = useState(false);
+  // The questions with a file still on its way.
+  const [uploading, setUploading] = useState<string[]>([]);
   useEffect(() => {
     if (!resting) return;
-    const timer = setTimeout(() => setResting(false), 400);
+    const timer = setTimeout(() => setResting(false), 500);
     return () => clearTimeout(timer);
   }, [resting]);
 
@@ -162,6 +171,8 @@ function Form({
     focusAfter.current = null;
     field?.scrollIntoView({ block: "center" });
     field?.focus();
+    // A question with several controls can't take the focus itself.
+    if (field && document.activeElement !== field) focusControl(field);
   });
 
   /** Opens a section, keeping the answers so far on this device. */
@@ -169,6 +180,8 @@ function Form({
     writeDraft(key, { values, at: id, sentAt });
     setAt(id);
     setErrors({});
+    // Leaving a section stops its uploads.
+    setUploading([]);
     setResting(true);
     focusAfter.current = "page-title";
   }
@@ -199,7 +212,7 @@ function Form({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (sending || resting || show(emptyIn(shown))) return;
+    if (sending || resting || uploading.length || show(emptyIn(shown))) return;
     if (next) {
       goTo(next.id);
       return;
@@ -249,22 +262,53 @@ function Form({
             Answer {missing} questions before sending.
           </Flash>
         )}
-        {shown.map((q) => (
-          <Question
-            key={q.id}
-            q={q}
-            value={values[q.id]}
-            error={errors[q.id]}
-            onChange={(v) => set(q.id, v)}
-          />
-        ))}
+        {shown.map((q) => {
+          const value = values[q.id];
+          const before = initial[q.id];
+          return q.kind === "file" ? (
+            <FileQuestion
+              key={q.id}
+              q={q}
+              taskId={taskId}
+              value={isFileAnswer(value) ? value : null}
+              sent={isFileAnswer(before) ? before.fileId : null}
+              inDraft={(fileId) => {
+                const saved = sectioned && readDraft(key, sentAt)?.values[q.id];
+                return isFileAnswer(saved) && saved.fileId === fileId;
+              }}
+              settings={uploadSettings}
+              error={errors[q.id]}
+              onChange={(file) => set(q.id, file ?? "")}
+              onBusy={(busy) =>
+                setUploading((all) => [
+                  ...all.filter((id) => id !== q.id),
+                  ...(busy ? [q.id] : []),
+                ])
+              }
+            />
+          ) : (
+            <Question
+              key={q.id}
+              q={q}
+              value={value}
+              error={errors[q.id]}
+              onChange={(v) => set(q.id, v)}
+            />
+          );
+        })}
       </div>
       <FormButtons
         submit={
-          next ? (next.title ? `Next: ${next.title}` : "Next") : "Send answers"
+          uploading.length
+            ? "Uploading…"
+            : next
+              ? next.title
+                ? `Next: ${next.title}`
+                : "Next"
+              : "Send answers"
         }
         busy={sending}
-        disabled={resting}
+        disabled={resting || uploading.length > 0}
         busyLabel="Sending…"
         quiet={step === 0}
         cancelLabel={step === 0 ? "Cancel" : "Back"}
@@ -288,10 +332,18 @@ function Form({
       <h1
         id="page-title"
         tabIndex={-1}
-        className="mb-4 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+        className={cn(
+          "text-xl leading-7 font-semibold lg:text-2xl lg:leading-8",
+          section.description ? "mb-1" : "mb-4",
+        )}
       >
         {section.title || taskTitle}
       </h1>
+      {section.description && (
+        <p className="mb-4 break-words whitespace-pre-line text-fg-muted">
+          {section.description}
+        </p>
+      )}
       {form}
     </>
   );
@@ -380,7 +432,7 @@ function Question({
             maxLength={5000}
             rows={4}
             onChange={(e) => onChange(e.target.value)}
-            className={cn(fieldClass(error), "h-auto py-2")}
+            className={cn(fieldClass(error), "h-auto py-2 md:h-auto lg:h-auto")}
           />
         ) : q.kind === "dropdown" ? (
           <select

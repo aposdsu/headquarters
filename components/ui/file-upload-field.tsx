@@ -20,6 +20,7 @@ export function FileUploadField({
   error,
   onChoose,
   onRemove,
+  preview,
 }: {
   id: string;
   label: string;
@@ -30,6 +31,8 @@ export function FileUploadField({
   error?: string;
   onChoose: (file: File) => void;
   onRemove: () => void;
+  /** In place of the file's icon, such as an image's crop. */
+  preview?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -106,9 +109,11 @@ export function FileUploadField({
       {file && (
         <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
           <li className="flex items-center gap-3 px-4 py-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
-              <FileSpreadsheet aria-hidden className="size-4 text-fg-muted" />
-            </span>
+            {preview ?? (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
+                <FileSpreadsheet aria-hidden className="size-4 text-fg-muted" />
+              </span>
+            )}
             <span className="min-w-0 flex-1">
               <span className={cn("block truncate", TYPE.itemTitle)}>
                 {file.name}

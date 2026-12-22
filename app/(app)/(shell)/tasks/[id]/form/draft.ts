@@ -44,6 +44,7 @@ export type SectionDraft = {
   /** Its saved id, chosen here for a new one. */
   key: string;
   title: string;
+  description: string;
   /** NEXT, SUBMIT or a section's key. */
   next: string;
 };
@@ -54,6 +55,7 @@ export const newSection = (): SectionDraft => ({
   type: "section",
   key: crypto.randomUUID(),
   title: "",
+  description: "",
   next: NEXT,
 });
 
@@ -109,6 +111,7 @@ export function itemsOf(form: {
       type: "section" as const,
       key: s.id,
       title: s.title,
+      description: s.description,
       next: choice(s.nextSectionId, at),
     },
     ...questions.filter((q) => q.sectionId === s.id).map((q) => draft(q, at)),
@@ -152,6 +155,7 @@ export function formOf(items: Item[]) {
           return {
             id: s.key,
             title: s.title,
+            description: s.description,
             nextSectionId: to === SUBMIT ? null : to,
           };
         })

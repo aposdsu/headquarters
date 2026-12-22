@@ -115,7 +115,7 @@ const PROBLEMS: Record<
 };
 
 /** PUTs the bytes to the signed link, reporting progress; resolves to whether it worked. */
-function put(
+export function putFile(
   url: string,
   blob: Blob,
   type: string,
@@ -231,7 +231,7 @@ export function AddFileDialog({
         });
       }
       patch(key, { fileId: link.data.fileId });
-      const sent = await put(
+      const sent = await putFile(
         link.data.url,
         blob,
         type,

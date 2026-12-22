@@ -50,7 +50,12 @@ export default async function TaskFormPage({
       }
     >
       <NeedsJavaScript />
-      <FormEditor taskId={id} form={form} answered={answered} />
+      <FormEditor
+        taskId={id}
+        form={form}
+        deleteUploads={task.deleteUploads}
+        answered={answered}
+      />
     </Page>
   );
 }

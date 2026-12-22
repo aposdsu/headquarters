@@ -272,7 +272,13 @@ test("Confirm a member opens the task, fills in the form, is stopped and told wh
   );
 
   await click(page.getByRole("radio", { name: "M", exact: true }));
-  await page.getByLabel("Notes").fill("Allergic to cats.");
+  // A Paragraph box shows every line typed into it, without scrolling.
+  const notes = page.getByLabel("Notes");
+  await notes.fill("Allergic to cats.\nAnd to dogs.");
+  expect(await notes.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(
+    true,
+  );
+  await notes.fill("Allergic to cats.");
   await click(page.getByRole("button", { name: "Send answers" }));
 
   await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));

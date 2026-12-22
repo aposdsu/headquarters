@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { StatusLabel } from "@/components/ui/status-label";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
@@ -37,6 +38,7 @@ import {
   SUBMIT,
   type QuestionKind,
 } from "@/server/task-form-model";
+import type { DeleteUploads } from "@/server/task-uploads";
 import type { TaskForm } from "@/server/tasks";
 import { FormButtons } from "../../../members/form-buttons";
 import { saveTaskForm } from "../../actions";
@@ -74,10 +76,12 @@ const LOOP = "Choose a later section or Submit form.";
 export function FormEditor({
   taskId,
   form,
+  deleteUploads: savedDeleteUploads,
   answered,
 }: {
   taskId: string;
   form: TaskForm;
+  deleteUploads: DeleteUploads;
   /** How many members have sent answers. */
   answered: number;
 }) {
@@ -86,6 +90,7 @@ export function FormEditor({
   const questions = questionsOf(items);
   const sections = sectionsOf(items);
   const [open, setOpen] = useState<string | null>(null);
+  const [deleteUploads, setDeleteUploads] = useState(savedDeleteUploads);
   const [problems, setProblems] = useState<Record<string, Problems>>({});
   const [saving, setSaving] = useState(false);
   // The element to focus once the screen has redrawn.
@@ -219,7 +224,7 @@ export function FormEditor({
     setSaving(true);
     try {
       const result = await within15s(
-        saveTaskForm({ taskId, ...formOf(items) }),
+        saveTaskForm({ taskId, ...formOf(items), deleteUploads }),
       );
       if (result.ok) {
         toast.success("Saved.");
@@ -323,6 +328,30 @@ export function FormEditor({
             Add section
           </Button>
         </div>
+        {questions.some((q) => q.kind === "file") && (
+          <div className="mt-2 border-t border-border-default pt-6">
+            <RadioGroup
+              label="When uploaded files are deleted"
+              value={deleteUploads}
+              onChange={setDeleteUploads}
+              options={[
+                {
+                  value: "after-approval",
+                  label: "After they're approved",
+                  hint: "The record of who sent what, and when, stays.",
+                },
+                { value: "when-task-closes", label: "When the task closes" },
+              ]}
+            />
+            <p
+              role="status"
+              className={cn("mt-2 text-fg-muted empty:hidden", TYPE.small)}
+            >
+              {deleteUploads !== savedDeleteUploads &&
+                "Files already deleted don't come back."}
+            </p>
+          </div>
+        )}
       </div>
       <FormButtons
         submit="Save form"
@@ -385,7 +414,7 @@ function GoToSelect({
   );
 }
 
-/** A section: its title and what comes after it. */
+/** A section: its title, its description and what comes after it. */
 function SectionBox({
   section,
   at,
@@ -450,6 +479,18 @@ function SectionBox({
               maxLength={200}
               onChange={(e) => change({ title: e.target.value })}
               className={fieldClass()}
+            />
+          )}
+        </Field>
+        <Field id={`${section.key}-description`} label="Description" optional>
+          {(props) => (
+            <textarea
+              {...props}
+              value={section.description}
+              maxLength={500}
+              rows={3}
+              onChange={(e) => change({ description: e.target.value })}
+              className={cn(fieldClass(), "h-auto py-2 md:h-auto lg:h-auto")}
             />
           )}
         </Field>
@@ -725,6 +766,12 @@ function OpenQuestion({
               </FieldError>
             )}
           </fieldset>
+        )}
+        {q.kind === "file" && (
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            Members can upload one image or PDF up to 10 MB. Only they and the
+            people who approve this task can see it.
+          </p>
         )}
         <div className="flex flex-col gap-4 border-t border-border-default pt-2">
           <SwitchRow
