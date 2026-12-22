@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, CircleAlert, Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,6 +18,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Flash } from "@/components/ui/flash";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchType, Sort } from "@/server/search";
 import {
@@ -614,17 +615,15 @@ function useAfter(on: boolean, ms: number): boolean {
 /** The page-failed flash, shared with error.tsx. */
 export function FailedFlash({ onRetry }: { onRetry: () => void }) {
   return (
-    <div
-      role="alert"
-      className="flex flex-col items-start gap-3 rounded-md border border-danger-border bg-danger-muted px-4 py-3"
+    <Flash
+      variant="danger"
+      action={
+        <button type="button" onClick={onRetry} className={CONTROL}>
+          Try again
+        </button>
+      }
     >
-      <p className="flex items-center gap-2">
-        <CircleAlert aria-hidden className="size-4 shrink-0 text-danger-fg" />
-        HQ couldn&rsquo;t load this page. Check your connection and try again.
-      </p>
-      <button type="button" onClick={onRetry} className={CONTROL}>
-        Try again
-      </button>
-    </div>
+      HQ couldn&rsquo;t load this page. Check your connection and try again.
+    </Flash>
   );
 }

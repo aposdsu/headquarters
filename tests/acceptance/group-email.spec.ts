@@ -152,7 +152,7 @@ test("Confirm an officer with Email a group has Group email in the menu and its 
   const t = tag();
   const sender = await makeSender();
   const other = await makeMember({ lastName: `Other${t}`, signIn: true });
-  const type = await makeType(`Actives${t}`);
+  const type = await makeType(`Mailed${t}`);
   await plantEmail(other.id, `Older news ${t}`, { typeId: type.id });
   await plantEmail(other.id, `Newer news ${t}`, {
     typeId: type.id,
@@ -182,7 +182,7 @@ test("Confirm an officer with Email a group has Group email in the menu and its 
   const [a, b] = await Promise.all([newer.boundingBox(), older.boundingBox()]);
   expect(a!.y, "newest first").toBeLessThan(b!.y);
   await expect(main(page)).toContainText("1 skipped");
-  await expect(main(page)).toContainText(`Actives${t}`);
+  await expect(main(page)).toContainText(`Mailed${t}`);
   await shot(page, testInfo, "group-email-list");
 });
 
@@ -296,7 +296,7 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   const t = tag();
   await giveChapterSendingAddress();
   const sender = await makeSender();
-  const type = await makeType(`Actives${t}`);
+  const type = await makeType(`Mailed${t}`);
   await typeMembers(type.id, 2, `Active${t}`);
   await startEmail(page, sender);
 
@@ -309,7 +309,7 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   await expect(dialog).toContainText("(nobody chosen yet)");
   await click(dialog.getByRole("button", { name: "Close" }));
 
-  await chooseTo(page, `Actives${t}`);
+  await chooseTo(page, `Mailed${t}`);
   await click(page.getByRole("button", { name: "Preview" }));
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Preview" })).toBeVisible();
@@ -338,14 +338,14 @@ test("Confirm Send asks first, names the audience and who replies, lists the ski
 }, testInfo) => {
   const t = tag();
   const sender = await makeSender();
-  const type = await makeType(`Actives${t}`);
+  const type = await makeType(`Mailed${t}`);
   const people = await typeMembers(type.id, 3, `Active${t}`);
   await query(
     "update members set email_bounced_at = now(), first_name = 'Grace', last_name = $2 where id = $1",
     [people[0]!.id, `Liu${t}`],
   );
   await startEmail(page, sender);
-  await chooseTo(page, `Actives${t}`);
+  await chooseTo(page, `Mailed${t}`);
   await subjectField(page).fill(`Dues reminder ${t}`);
   await click(page.getByRole("button", { name: "Send", exact: true }));
 
@@ -357,7 +357,7 @@ test("Confirm Send asks first, names the audience and who replies, lists the ski
     "Each member gets their own copy with their first name filled in.",
   );
   await expect(dialog).toContainText(`Replies go to ${sender.email}.`);
-  await expect(dialog).toContainText(`Actives${t}`);
+  await expect(dialog).toContainText(`Mailed${t}`);
   await expect(dialog).toContainText("1 skipped");
   await expect(dialog).toContainText(`Their email bounces: Grace Liu${t}.`);
   await shot(page, testInfo, "group-email-confirm");
@@ -375,14 +375,14 @@ test("Confirm confirming Send queues the email once, opens its page as Sending w
 }, testInfo) => {
   const t = tag();
   const sender = await makeSender();
-  const type = await makeType(`Actives${t}`);
+  const type = await makeType(`Mailed${t}`);
   const people = await typeMembers(type.id, 3, `Active${t}`);
   await query(
     "update members set email_bounced_at = now(), first_name = 'Noah', last_name = $2 where id = $1",
     [people[0]!.id, `Williams${t}`],
   );
   await startEmail(page, sender);
-  await chooseTo(page, `Actives${t}`);
+  await chooseTo(page, `Mailed${t}`);
   await subjectField(page).fill(`Chapter picnic ${t}`);
   await click(page.getByRole("button", { name: "Send", exact: true }));
   await click(
@@ -394,7 +394,7 @@ test("Confirm confirming Send queues the email once, opens its page as Sending w
   ).toBeVisible();
   await expect(page.getByText("Sending to 3 members.")).toBeVisible();
   await expect(main(page)).toContainText(/Sending|Sent/);
-  await expect(main(page)).toContainText(`Actives${t}`);
+  await expect(main(page)).toContainText(`Mailed${t}`);
   await expect(main(page)).toContainText(`Replies go to ${sender.email}`);
   await expect(main(page)).toContainText("Hi {first name},");
   const skipped = main(page).getByRole("heading", { name: "Skipped" });

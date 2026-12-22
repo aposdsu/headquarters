@@ -20,6 +20,7 @@ import { seedGroups } from "../../server/db/seed.ts";
 import { expect } from "../support/test";
 import { query } from "./officer-table-helpers";
 import { LAST_TERM, THIS_TERM } from "./roster-helpers";
+import { optionTexts } from "./select-helpers";
 import { click, isPhone } from "./shell-helpers";
 
 export const filterButton = (page: Page) =>
@@ -111,10 +112,7 @@ export async function offered(page: Page, field: Locator) {
   if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
     return (await field.locator("option").allInnerTexts()).map((t) => t.trim());
   }
-  await click(field);
-  const texts = await page.getByRole("option").allInnerTexts();
-  await page.keyboard.press("Escape");
-  return texts.map((t) => t.trim());
+  return optionTexts(field);
 }
 
 export async function makePosition(name: string) {
