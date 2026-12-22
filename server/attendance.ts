@@ -31,7 +31,10 @@ export type Tally = {
   excused: number;
   /** Left events they're signed up for that aren't over. */
   signedUp: number;
-  /** Left events they were signed up for that are over, not counted yet. */
+  /**
+   * Left events that are over and not counted yet: ones they were signed up
+   * for, and closed ones where the closer approved them.
+   */
   waiting: number;
 };
 
@@ -238,10 +241,10 @@ export async function tallies(
           if (decision === "approved") t.attended++;
         } else {
           t.left++;
-          if (!signed) continue;
-          if (e.endsAt > at) t.signedUp++;
           // Closed and waiting for its approval, only the approved will count.
-          else if (!e.closedAt || decision === "approved") t.waiting++;
+          if (e.closedAt ? decision === "approved" : signed && e.endsAt <= at) {
+            t.waiting++;
+          } else if (signed && e.endsAt > at) t.signedUp++;
         }
       }
     }

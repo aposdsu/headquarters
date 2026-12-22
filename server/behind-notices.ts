@@ -9,7 +9,11 @@ import type { DailyTask } from "./jobs/handlers.ts";
 import type { TextPart } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
-import { behindOnceCounted, memberProgress } from "./progress.ts";
+import {
+  behindOnceCounted,
+  memberProgress,
+  type ProgressRow,
+} from "./progress.ts";
 import { getTerm, termIncludingToday } from "./terms.ts";
 
 // Telling members they're behind, from the daily sweep: a summary once a week
@@ -35,6 +39,42 @@ function boldNames(names: string[]): TextPart[] {
     const before = i === 0 ? "" : i === names.length - 1 ? " and " : ", ";
     return [...(before ? [{ text: before }] : []), { text: name, bold: true }];
   });
+}
+
+/** What a notice names: the requirements they're behind on, can't meet apart. */
+type Behind = { behind: string[]; cantMeet: string[] };
+
+const namesOf = (b: Behind) => [...b.behind, ...b.cantMeet];
+
+/**
+ * "You're behind on Service.", after any opening words, and for ones they can
+ * no longer meet, that and who can help: signing up for more wouldn't.
+ */
+function wording(b: Behind, opening = ""): TextPart[] {
+  // Placeholder copy, not yet worded by the designer.
+  const help = " this term. Ask an officer what you can do.";
+  const start = (words: string) =>
+    opening
+      ? `${opening}${words}`
+      : words.charAt(0).toLocaleUpperCase() + words.slice(1);
+  if (b.behind.length === 0) {
+    return [
+      { text: start("you can't meet ") },
+      ...boldNames(b.cantMeet),
+      { text: help },
+    ];
+  }
+  return [
+    { text: start("you're behind on ") },
+    ...boldNames(b.behind),
+    ...(b.cantMeet.length === 0
+      ? [{ text: "." }]
+      : [
+          { text: ". You can't meet " },
+          ...boldNames(b.cantMeet),
+          { text: help },
+        ]),
+  ];
 }
 
 /** The Sunday on or before a "yyyy-mm-dd" day. */
@@ -68,10 +108,16 @@ export function createBehindNoticesTask(): DailyTask {
 
     const queued = await db.transaction(async (tx) => {
       for (const memberId of memberIds) {
-        const behind = (await memberProgress(tx, { memberId, termId: term.id }))
-          .filter(behindOnceCounted)
-          .map((r) => r.name);
-        if (behind.length === 0) continue;
+        const rows = (
+          await memberProgress(tx, { memberId, termId: term.id })
+        ).filter(behindOnceCounted);
+        if (rows.length === 0) continue;
+        const names = (keep: (r: ProgressRow) => boolean) =>
+          rows.filter(keep).map((r) => r.name);
+        const behind: Behind = {
+          behind: names((r) => r.status !== "cant-meet"),
+          cantMeet: names((r) => r.status === "cant-meet"),
+        };
         if (weekly) await sendSummary(tx, term.id, memberId, day, behind);
         if (emailDay) {
           await sendEndOfTermEmail(tx, term, memberId, behindEmailDays, behind);
@@ -88,7 +134,7 @@ async function sendSummary(
   termId: string,
   memberId: string,
   day: string,
-  behind: string[],
+  behind: Behind,
 ) {
   await sendNotification(tx, {
     key: `behind-week:${termId}:${memberId}:${weekStart(day)}`,
@@ -96,11 +142,13 @@ async function sendSummary(
     category: "attendance",
     kind: "falling-behind",
     icon: "circle-alert",
-    // Placeholder copy, not yet worded by the designer.
-    text: [{ text: "You're behind on " }, ...boldNames(behind), { text: "." }],
+    text: wording(behind),
     href: "/tasks",
     email: {
-      subject: `You're behind on ${listed(behind)}`.slice(0, SUBJECT_MAX),
+      subject: `You're behind on ${listed(namesOf(behind))}`.slice(
+        0,
+        SUBJECT_MAX,
+      ),
     },
   });
 }
@@ -110,7 +158,7 @@ async function sendEndOfTermEmail(
   term: { id: string; name: string; endsOn: string },
   memberId: string,
   days: number,
-  behind: string[],
+  behind: Behind,
 ) {
   await sendNotification(tx, {
     key: `behind-email:${term.id}:${memberId}`,
@@ -118,14 +166,7 @@ async function sendEndOfTermEmail(
     category: "attendance",
     kind: "falling-behind",
     icon: "circle-alert",
-    // Placeholder copy, not yet worded by the designer.
-    text: [
-      {
-        text: `${term.name} ends ${dayDate(term.endsOn)}, and you're behind on `,
-      },
-      ...boldNames(behind),
-      { text: "." },
-    ],
+    text: wording(behind, `${term.name} ends ${dayDate(term.endsOn)}, and `),
     href: "/tasks",
     email: {
       subject: `You're behind, and ${term.name} ends in ${days} days`.slice(

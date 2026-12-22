@@ -108,6 +108,7 @@ const row = (over: Partial<ProgressRow>): ProgressRow => ({
   allTime: 0,
   neededByNow: 450,
   signedUp: 0,
+  hasHandCredit: false,
   waiting: 0,
   blockHandCredit: false,
   cap: null,

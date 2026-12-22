@@ -1,25 +1,21 @@
-import { and, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { isBehind } from "../lib/progress-status.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { against, NO_EVENTS, tallies, type Tally } from "./attendance.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
-import { creditKey } from "./closing.ts";
 import { countCredits } from "./credit.ts";
+import { uncountedCredit } from "./uncounted-credit.ts";
 import type { Database } from "./db/index.ts";
 import {
   credits,
-  eventAttendanceDecisions,
-  eventCredits,
-  events,
-  eventSignUps,
   memberAccountTypes,
   members,
   requirementTerms,
   terms,
 } from "./db/schema.ts";
 import { loadAccounts } from "./dues.ts";
-import { countsTowardProgress } from "./events.ts";
 import { memberNameColumns, toMemberName } from "./members/name.ts";
 import { can, type Access } from "./permissions/check.ts";
 import {
@@ -76,6 +72,11 @@ export type ProgressRow = {
   term: number;
   year: number;
   allTime: number;
+  /**
+   * Credit from events that are over and haven't given it yet, so hours done
+   * never drop out between an event ending and someone closing it.
+   */
+  waiting: number;
   /** Where they'd be if the term's amount were spread evenly over the term. */
   neededByNow: number | null;
   /**
@@ -83,11 +84,8 @@ export type ProgressRow = {
    * over yet: coming, not counted.
    */
   signedUp: number;
-  /**
-   * The same from events that are over and haven't given their credit yet, so
-   * hours done never drop out between an event ending and someone closing it.
-   */
-  waiting: number;
+  /** They have credit for it this term that was added by hand. */
+  hasHandCredit: boolean;
   /** What counts toward it besides events: nothing, or hand credit up to a cap. */
   blockHandCredit: boolean;
   cap: number | null;
@@ -116,6 +114,7 @@ export type Standing = Pick<
   | "term"
   | "year"
   | "allTime"
+  | "waiting"
   | "neededByNow"
   | "status"
   | "attendance"
@@ -185,6 +184,7 @@ function standing(
   cap: number | null,
   owed: EffectiveTarget,
   given: readonly Given[],
+  waiting: number,
 ): Standing | null {
   // The cap on outside credit applies to each term on its own.
   const byTerm = new Map<string, number>();
@@ -220,6 +220,7 @@ function standing(
     term: done,
     year: sum((id) => w.sameYear.has(id)),
     allTime,
+    waiting,
     neededByNow,
     status,
   };
@@ -335,6 +336,7 @@ function attendanceStanding(
     term: term.attended,
     year: record.year.attended,
     allTime: record.allTime.attended,
+    waiting: term.waiting,
     neededByNow: null,
     status,
     attendance: {
@@ -388,94 +390,13 @@ const share = (r: Standing) => {
 };
 
 /**
- * What attending the term's events they're signed up for would give, by
- * requirement, for the credit they don't have yet: events still to come, and
- * ones that are over. An event over is waiting until its close is approved, or
- * in a linked set until every part's is, unless a closer has already marked
- * them as not there. Percentage requirements count events instead (tallies).
- */
-async function signUpCredit(
-  db: Database,
-  w: Window,
-  memberId: string,
-): Promise<Map<string, { signedUp: number; waiting: number }>> {
-  const theirs = and(
-    eq(eventAttendanceDecisions.eventId, events.id),
-    eq(eventAttendanceDecisions.memberId, memberId),
-  );
-  const closing = {
-    linkId: events.linkId,
-    closedAt: events.closedAt,
-    approvedAt: events.closeApprovedAt,
-    decision: eventAttendanceDecisions.decision,
-  };
-  const rows = await db
-    .select({
-      ...closing,
-      endsAt: events.endsAt,
-      amounts: eventAttendanceDecisions.amounts,
-      requirementId: eventCredits.requirementId,
-      position: eventCredits.position,
-      amount: eventCredits.amount,
-    })
-    .from(eventSignUps)
-    .innerJoin(events, eq(events.id, eventSignUps.eventId))
-    .innerJoin(eventCredits, eq(eventCredits.eventId, events.id))
-    .leftJoin(eventAttendanceDecisions, theirs)
-    .where(
-      and(
-        eq(eventSignUps.memberId, memberId),
-        isNull(eventSignUps.cancelledAt),
-        eq(eventCredits.kind, "attending"),
-        countsTowardProgress,
-        gte(events.startsAt, w.start),
-        lt(events.startsAt, w.end),
-      ),
-    );
-  const at = now();
-  const over = rows.filter((r) => r.endsAt <= at);
-  const linkIds = [...new Set(over.flatMap((r) => r.linkId ?? []))];
-  const linked = linkIds.length
-    ? await db
-        .select(closing)
-        .from(events)
-        .leftJoin(eventAttendanceDecisions, theirs)
-        .where(and(inArray(events.linkId, linkIds), countsTowardProgress))
-    : [];
-
-  const found = new Map<string, { signedUp: number; waiting: number }>();
-  for (const r of rows) {
-    const sum = found.get(r.requirementId) ?? { signedUp: 0, waiting: 0 };
-    found.set(r.requirementId, sum);
-    if (r.endsAt > at) {
-      sum.signedUp += r.amount;
-      continue;
-    }
-    const parts = r.linkId ? linked.filter((p) => p.linkId === r.linkId) : [r];
-    const given = parts.every((p) => p.approvedAt);
-    // An excused part counts toward its set, but gives nothing of its own.
-    const missed =
-      (r.closedAt && r.decision !== "approved") ||
-      parts.some(
-        (p) =>
-          p.closedAt && p.decision !== "approved" && p.decision !== "excused",
-      );
-    if (given || missed) continue;
-    // Until the close, a closer's changes to the amount aren't final.
-    const changed =
-      r.closedAt && r.amounts?.[creditKey("attending", r.position)];
-    sum.waiting += changed ?? r.amount;
-  }
-  return found;
-}
-
-/**
  * Whether a member is behind even once the events waiting to be counted are.
  * Their row's label goes by what's counted; telling them they're behind goes
- * by this, so nobody is chased for hours they've put in.
+ * by this, so nobody is chased for hours they've put in. Nothing waiting can
+ * bring back a requirement they can't meet, since it's among what's left.
  */
-export function behindOnceCounted(r: ProgressRow): boolean {
-  if (r.status !== "behind") return false;
+export function behindOnceCounted(r: Standing): boolean {
+  if (r.status !== "behind") return r.status === "cant-meet";
   const a = r.attendance;
   return a
     ? against(a.percent, {
@@ -528,7 +449,12 @@ export async function memberProgress(
           inArray(credits.termId, w.upTo),
         ),
       ),
-    signUpCredit(db, w, where.memberId),
+    uncountedCredit(
+      db,
+      w,
+      shown.flatMap((r) => (r.kind === "percentage" ? [] : r.id)),
+      [where.memberId],
+    ),
   ]);
   // Every percentage requirement they owe, read at once.
   const recordsOf = await attendanceRecords(
@@ -543,7 +469,7 @@ export async function memberProgress(
   const rows: ProgressRow[] = [];
   for (const r of shown) {
     let s: Standing | null;
-    let coming = toCome.get(r.id) ?? { signedUp: 0, waiting: 0 };
+    let coming = toCome(r.id, where.memberId);
     const target = owed.get(r.id)!;
     if (r.kind === "percentage") {
       const percent = target.amount;
@@ -557,6 +483,7 @@ export async function memberProgress(
         r.cap,
         target,
         given.filter((c) => c.requirementId === r.id),
+        coming.waiting,
       );
     }
     if (!s) continue;
@@ -567,7 +494,12 @@ export async function memberProgress(
       kind: r.kind,
       ...s,
       signedUp: coming.signedUp,
-      waiting: coming.waiting,
+      hasHandCredit: given.some(
+        (c) =>
+          c.requirementId === r.id &&
+          c.termId === w.termId &&
+          c.source === "hand",
+      ),
       blockHandCredit: r.blockHandCredit,
       cap: r.cap,
     });
@@ -622,12 +554,50 @@ export async function ownProgressSort(
 export async function requirementProgress(
   db: Database,
   where: { requirementId: string; termId: string },
+  as?: RequirementAs,
 ): Promise<RequirementProgressRow[]> {
-  const all = await requirementsProgress(db, {
-    requirementIds: [where.requirementId],
-    termId: where.termId,
-  });
+  const all = await requirementsProgress(
+    db,
+    { requirementIds: [where.requirementId], termId: where.termId },
+    as,
+  );
   return all.get(where.requirementId) ?? [];
+}
+
+/** A requirement as a form would save it, to see where members would stand. */
+export type RequirementAs = {
+  kind: Kind;
+  cap: number | null;
+  /** Each account type's own amount this term, by account type id. */
+  own: Map<string, number>;
+  /** Whether members' adjustments stay, which a new kind drops. */
+  adjusted: boolean;
+};
+
+/**
+ * What saving a requirement like this would do, worked out as its progress
+ * table is: how many more members would be behind (below 0 for fewer), and
+ * for how many a different amount of credit would count.
+ */
+export async function progressChange(
+  db: Database,
+  where: { requirementId: string; termId: string },
+  as: RequirementAs,
+): Promise<{ moreBehind: number; recounted: number }> {
+  const before = await requirementProgress(db, where);
+  const after = await requirementProgress(db, where, as);
+  const behind = (rows: RequirementProgressRow[]) =>
+    rows.filter((r) => isBehind(r.status)).length;
+  // Someone who owes nothing has no row once none of their credit counts.
+  const amounts = (rows: RequirementProgressRow[]) =>
+    new Map(rows.map((r) => [r.memberId, r.allTime]));
+  const [was, will] = [amounts(before), amounts(after)];
+  return {
+    moreBehind: behind(after) - behind(before),
+    recounted: [...new Set([...was.keys(), ...will.keys()])].filter(
+      (id) => (was.get(id) ?? 0) !== (will.get(id) ?? 0),
+    ).length,
+  };
 }
 
 /**
@@ -638,13 +608,14 @@ export async function requirementProgress(
 export async function requirementsProgress(
   db: Database,
   where: { requirementIds: readonly string[]; termId: string },
+  as?: RequirementAs,
 ): Promise<Map<string, RequirementProgressRow[]>> {
   const result = new Map<string, RequirementProgressRow[]>();
   if (where.requirementIds.length === 0) return result;
   const [w, set, owedOf, given] = await Promise.all([
     termWindow(db, where.termId),
     listRequirements(db, where.termId),
-    targetsOf(db, where.requirementIds, where.termId),
+    targetsOf(db, where.requirementIds, where.termId, undefined, as),
     db
       .select({
         requirementId: credits.requirementId,
@@ -663,13 +634,20 @@ export async function requirementsProgress(
       ),
   ]);
   if (!w) return result;
-  const shown = set.filter((r) => where.requirementIds.includes(r.id));
+  const shown = set
+    .filter((r) => where.requirementIds.includes(r.id))
+    .map((r) => (as ? { ...r, kind: as.kind, cap: as.cap } : r));
   const percentages = shown.filter((r) => r.kind === "percentage");
   const recordsOf = await attendanceRecords(
     db,
     w,
     percentages.map((r) => r.id),
     [...new Set(percentages.flatMap((r) => [...owedOf.get(r.id)!.keys()]))],
+  );
+  const uncounted = await uncountedCredit(
+    db,
+    w,
+    shown.flatMap((r) => (r.kind === "percentage" ? [] : r.id)),
   );
   const inWindow = new Set(w.upTo);
   for (const r of shown) {
@@ -709,6 +687,7 @@ export async function requirementsProgress(
         r.cap,
         owed.get(memberId) ?? NOTHING_OWED,
         byMember.get(memberId) ?? [],
+        uncounted(r.id, memberId).waiting,
       );
       return s ? [{ memberId, ...s }] : [];
     });
@@ -734,9 +713,7 @@ export async function behindCounts(
   return new Map(
     requirementIds.map((id) => [
       id,
-      (standings.get(id) ?? []).filter(
-        (s) => s.status === "behind" || s.status === "cant-meet",
-      ).length,
+      (standings.get(id) ?? []).filter((s) => isBehind(s.status)).length,
     ]),
   );
 }
@@ -838,9 +815,8 @@ export async function progressReport(
       accountType: (p.accountTypeId && typeName.get(p.accountTypeId)) || null,
       accountTypeId: p.accountTypeId,
       // A requirement that can no longer be met is behind, and worse.
-      behindOn: Object.values(progress).filter(
-        (s) => s.status === "behind" || s.status === "cant-meet",
-      ).length,
+      behindOn: Object.values(progress).filter((s) => isBehind(s.status))
+        .length,
       progress,
       ...(accounts
         ? { owedCents: Math.max(0, accounts.get(p.id)?.owedCents ?? 0) }

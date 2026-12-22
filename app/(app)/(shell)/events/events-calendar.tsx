@@ -70,6 +70,8 @@ const GROUP_HEADING =
   "px-2 pt-2 pb-1 text-xs leading-[18px] font-semibold text-fg-muted";
 const COUNTER =
   "inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-[18px] font-medium tabular-nums";
+const CHIP =
+  "inline-flex min-h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] hover:bg-control-hover";
 const SETTINGS = "/settings/google-calendar";
 const HOUR_PX = 48;
 
@@ -101,6 +103,11 @@ type Props = {
   view: ViewName;
   /** The views to pick from when the address has none: the member's last, by kind of screen. */
   chooseView: { phone: ViewName; large: ViewName } | null;
+  /**
+   * Set when the list is one requirement's events, the ones the member can
+   * still sign up for: its name, and how else to get its credit.
+   */
+  credit: { name: string; byHand: string | null } | null;
   /** Day, Week and Month exist (`month-calendar`). */
   months: boolean;
   /** The member's own Google Calendar can show (`calendar-reading`). */
@@ -217,6 +224,11 @@ function daysOf(entry: ViewEntry): string[] {
 /** The order a day's entries show in: signed up first, then the chapter's, then the member's own. */
 const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : hasSpot(e) ? 0 : 1);
 
+/** No spot left, counting ones held for members on its waiting list. */
+const isFull = (e: ViewEntry) =>
+  e.action === "join" ||
+  (e.attendanceLimit !== null && e.spotsTaken >= e.attendanceLimit);
+
 /** Signed up, or a spot held for them: both are drawn as theirs. */
 const hasSpot = (e: ViewEntry) => e.signedUp || e.waiting?.kind === "held";
 
@@ -255,6 +267,7 @@ export function EventsCalendar(props: Props) {
   const {
     view,
     chooseView,
+    credit,
     months,
     reading,
     date,
@@ -421,64 +434,94 @@ export function EventsCalendar(props: Props) {
         aria-label="Calendar"
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-2"
       >
+        {credit && (
+          <>
+            {/* From today to the end of the term, so there's nothing to page
+                through and no view to pick. */}
+            <h2 className={cn(SECTION_TITLE, "flex min-h-11 items-center")}>
+              {period.title}
+            </h2>
+            <div>
+              {/* A link, so it works before scripts have loaded. With no view
+                  or Show in the address, Events opens as they left it. */}
+              <Link
+                href="/events"
+                aria-label={`Remove filter: gives credit for ${credit.name}`}
+                className={cn(CHIP, "font-normal")}
+              >
+                <span>
+                  Gives credit for{" "}
+                  <span className="font-semibold">{credit.name}</span>
+                </span>
+                <X aria-hidden className="size-3.5 shrink-0" />
+              </Link>
+            </div>
+          </>
+        )}
         {/* Phones: one header row. */}
-        <div className="flex min-h-11 items-center gap-1 md:hidden">
-          <IconNav label="Previous" onClick={() => go(steps.previous)}>
-            <ChevronLeft aria-hidden />
-          </IconNav>
-          <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
-            {period.title}
-          </h2>
-          <IconNav label="Next" onClick={() => go(steps.next)}>
-            <ChevronRight aria-hidden />
-          </IconNav>
-          <Button size="small" onClick={() => go(today)}>
-            Today
-          </Button>
-          {filterable && (
-            <FilterSheet count={filters}>{panel(true)}</FilterSheet>
-          )}
-        </div>
+        {!credit && (
+          <div className="flex min-h-11 items-center gap-1 md:hidden">
+            <IconNav label="Previous" onClick={() => go(steps.previous)}>
+              <ChevronLeft aria-hidden />
+            </IconNav>
+            <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
+              {period.title}
+            </h2>
+            <IconNav label="Next" onClick={() => go(steps.next)}>
+              <ChevronRight aria-hidden />
+            </IconNav>
+            <Button size="small" onClick={() => go(today)}>
+              Today
+            </Button>
+            {filterable && (
+              <FilterSheet count={filters}>{panel(true)}</FilterSheet>
+            )}
+          </div>
+        )}
 
         {/* Tablet and desktop: the toolbar, one row. Where it can't hold
             everything, the view switch and Filter take a second. */}
-        <div className="hidden flex-wrap items-center gap-2 md:flex">
-          <Button className="lg:h-8" onClick={() => go(today)}>
-            Today
-          </Button>
-          <IconNav label="Previous" onClick={() => go(steps.previous)}>
-            <ChevronLeft aria-hidden />
-          </IconNav>
-          <IconNav label="Next" onClick={() => go(steps.next)}>
-            <ChevronRight aria-hidden />
-          </IconNav>
-          <h2 className={cn(SECTION_TITLE, "shrink-0 grow whitespace-nowrap")}>
-            <ToolbarTitle period={period} />
-          </h2>
-          <div className="flex max-w-full flex-wrap gap-2">
-            {months && (
-              <ViewSwitch views={views} view={shownView} onChange={pick} />
-            )}
-            {filterable && (
-              <FilterPopover count={filters}>{panel(false)}</FilterPopover>
-            )}
+        {!credit && (
+          <div className="hidden flex-wrap items-center gap-2 md:flex">
+            <Button className="lg:h-8" onClick={() => go(today)}>
+              Today
+            </Button>
+            <IconNav label="Previous" onClick={() => go(steps.previous)}>
+              <ChevronLeft aria-hidden />
+            </IconNav>
+            <IconNav label="Next" onClick={() => go(steps.next)}>
+              <ChevronRight aria-hidden />
+            </IconNav>
+            <h2
+              className={cn(SECTION_TITLE, "shrink-0 grow whitespace-nowrap")}
+            >
+              <ToolbarTitle period={period} />
+            </h2>
+            <div className="flex max-w-full flex-wrap gap-2">
+              {months && (
+                <ViewSwitch views={views} view={shownView} onChange={pick} />
+              )}
+              {filterable && (
+                <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
-        {shownShow !== "all" && (
+        {!credit && shownShow !== "all" && (
           <div>
             <button
               type="button"
               aria-label={`Remove filter: ${SHOW_LABELS[shownShow]}`}
               onClick={() => choose("all")}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] font-semibold hover:bg-control-hover"
+              className={cn(CHIP, "font-semibold")}
             >
               {SHOW_LABELS[shownShow]}
               <X aria-hidden className="size-3.5" />
             </button>
           </div>
         )}
-        {hiddenCount > 0 && (
+        {!credit && hiddenCount > 0 && (
           <p className={cn(SMALL, "text-fg-muted")}>
             <span>
               Showing {shownCalendars.length - hiddenCount} of{" "}
@@ -506,6 +549,7 @@ export function EventsCalendar(props: Props) {
         >
           {view === "list" ? (
             <ListView
+              credit={credit}
               onOpen={(id, anchor) => setOpen({ id, anchor })}
               entries={entries}
               days={period.days}
@@ -1206,7 +1250,7 @@ const WaitingLabel = ({ held }: { held: boolean }) => (
   <Label tone="attention">{held ? "Spot held" : "Waiting list"}</Label>
 );
 
-function Labels({ entry }: { entry: ViewEntry }) {
+function Labels({ entry, full = false }: { entry: ViewEntry; full?: boolean }) {
   const attendance = entry.attendance && ATTENDANCE[entry.attendance];
   const labels = [
     entry.suggestion && <SuggestionLabel key="w" entry={entry} />,
@@ -1222,6 +1266,11 @@ function Labels({ entry }: { entry: ViewEntry }) {
           Signed up
         </Label>
       )
+    ),
+    full && (
+      <Label key="f" tone="default">
+        Full
+      </Label>
     ),
     entry.waiting && (
       <WaitingLabel key="l" held={entry.waiting.kind === "held"} />
@@ -1252,6 +1301,7 @@ function InGoogle({ size = "size-4" }: { size?: string }) {
 // ---- List ---------------------------------------------------------------------
 
 function ListView({
+  credit,
   entries,
   days,
   date,
@@ -1266,6 +1316,7 @@ function ListView({
   cantTell,
   onOpen,
 }: {
+  credit: Props["credit"];
   onOpen: (id: string, anchor: HTMLElement) => void;
   entries: ViewEntry[];
   days: string[];
@@ -1321,18 +1372,21 @@ function ListView({
       {(ranked ? ranked.length === 0 : shown.length === 0) ? (
         <section className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <h3 className={SECTION_TITLE}>
-            {invite
-              ? "Connect Google Calendar to see events that fit your free time."
-              : cantTell
-                ? CANT_TELL
-                : show === "signed-up"
-                  ? `You're not signed up for anything in ${month}.`
-                  : show === "fits"
-                    ? `Nothing fits your free time in ${month}.`
-                    : hiddenCount > 0
-                      ? "No events in the calendars you're showing."
-                      : `No events in ${month}.`}
+            {credit
+              ? `No events to sign up for give ${credit.name} credit right now.`
+              : invite
+                ? "Connect Google Calendar to see events that fit your free time."
+                : cantTell
+                  ? CANT_TELL
+                  : show === "signed-up"
+                    ? `You're not signed up for anything in ${month}.`
+                    : show === "fits"
+                      ? `Nothing fits your free time in ${month}.`
+                      : hiddenCount > 0
+                        ? "No events in the calendars you're showing."
+                        : `No events in ${month}.`}
           </h3>
+          {credit?.byHand && <p className="text-fg-muted">{credit.byHand}</p>}
           {invite ? (
             <Link
               href={SETTINGS}
@@ -1340,7 +1394,7 @@ function ListView({
             >
               Connect Google Calendar
             </Link>
-          ) : cantTell ? null : show !== "all" ? (
+          ) : cantTell ? null : credit || show !== "all" ? (
             <Button className="mt-2" onClick={onShowAllEvents}>
               Show all events
             </Button>
@@ -1397,6 +1451,7 @@ function ListView({
                   key={`${entry.key}:${n}`}
                   entry={entry}
                   time={n > 0 ? `Day ${n + 1} of ${of}` : entry.time}
+                  full={credit !== null && isFull(entry)}
                   onOpen={onOpen}
                 />
               ))}
@@ -1412,6 +1467,7 @@ function ListRow({
   entry,
   time,
   dated = false,
+  full = false,
   onOpen,
 }: {
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1419,6 +1475,8 @@ function ListRow({
   time: string;
   /** The time is led by its date, so it takes the line under the title on every screen. */
   dated?: boolean;
+  /** Says it's full: among events to sign up for, that means its waiting list. */
+  full?: boolean;
 }) {
   const where =
     entry.kind === "google"
@@ -1475,7 +1533,7 @@ function ListRow({
           </span>
           {where}
         </span>
-        <Labels entry={entry} />
+        <Labels entry={entry} full={full} />
       </span>
       {entry.kind === "chapter" && (
         <ChevronRight
