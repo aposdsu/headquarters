@@ -37,15 +37,17 @@ export function GuestAnswersRefresh({
   if (!failed) return null;
   return (
     <li
-      role="status"
       className={cn(
         "border-t border-border-muted px-4 py-3 text-fg-muted",
         TYPE.small,
       )}
     >
-      {readAt
-        ? `Couldn't check Google for guests' answers. Last checked ${readAt}.`
-        : "Couldn't check Google for guests' answers. They'll show here once HQ reads them."}
+      {/* Not on the <li>: there it would replace the list item's own role. */}
+      <span role="status">
+        {readAt
+          ? `Couldn't check Google for guests' answers. Last checked ${readAt}.`
+          : "Couldn't check Google for guests' answers. They'll show here once HQ reads them."}
+      </span>
     </li>
   );
 }
