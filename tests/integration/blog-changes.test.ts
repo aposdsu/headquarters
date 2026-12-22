@@ -1,12 +1,21 @@
 // Changes to a post that's already approved, and images deleted from under one.
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { deleteStoredFiles } from "../../server/actions/stored-files.ts";
-import { deleteBlogPost, sendBackBlogPost } from "../../server/actions/blog.ts";
+import {
+  deleteBlogPost,
+  publishBlogPost,
+  restoreBlogVersion,
+  saveBlogDraft,
+  sendBackBlogPost,
+} from "../../server/actions/blog.ts";
 import {
   findBlogPosts,
   getBlogPost,
   getEditorPost,
+  listVersions,
 } from "../../server/blog/read.ts";
+import type { BlogFields } from "../../lib/blog.ts";
 import { loadAccess } from "../../server/permissions/check.ts";
 import { hooks, useBlogWorld as blogWorld } from "../acceptance/blog-world.ts";
 
@@ -167,5 +176,159 @@ describe("an editor still open on a draft that was published since", () => {
     });
 
     await w.ok(deleteBlogPost(w.db, as, { postId: id }));
+  });
+});
+
+const EMPTY: BlogFields = {
+  title: "",
+  coverFileId: null,
+  coverDescription: "",
+  categoryIds: [],
+  tags: [],
+  body: "",
+  excerpt: "",
+  readers: "members",
+  slug: null,
+  metaDescription: null,
+  sharingImageFileId: null,
+};
+
+describe("one post open on two devices", () => {
+  /** Both have the draft as it was first saved. */
+  async function open() {
+    const w = await world();
+    const exec = await w.publisher();
+    const as = { memberId: exec.id };
+    const id = randomUUID();
+    await w.ok(
+      saveBlogDraft(w.db, as, {
+        id,
+        base: { savedAt: null, saves: [] },
+        fields: { ...EMPTY, title: "First" },
+      }),
+    );
+    const access = (await loadAccess(w.db, exec.id))!;
+    const read = async () => (await getEditorPost(w.db, access, id))!;
+    const start = await read();
+    const send = (
+      title: string,
+      base: { savedAt: string | null; saves: string[] },
+      saveId = randomUUID(),
+    ) =>
+      saveBlogDraft(w.db, as, {
+        id,
+        saveId,
+        base,
+        fields: { ...start.fields, title },
+      });
+    const titles = async () =>
+      (
+        await w.rows(
+          `select fields->>'title' as title from blog_post_versions where post_id = '${id}'`,
+        )
+      ).map((r) => r.title as string);
+    const base = { savedAt: start.savedAt, saves: [] as string[] };
+    return { w, as, id, read, start, send, titles, base };
+  }
+
+  it.each([
+    ["phone", "laptop"],
+    ["laptop", "phone"],
+  ])(
+    "keeps the first save, from the %s, and the other's words as a version",
+    async (one, two) => {
+      const { w, as, id, read, send, titles, base } = await open();
+      expect(await send(one, base)).toMatchObject({ data: { newer: false } });
+      expect(await send(two, base)).toMatchObject({
+        ok: true,
+        data: { newer: true },
+      });
+      // Sent again, it's still refused, and kept once.
+      expect(await send(two, base)).toMatchObject({ data: { newer: true } });
+      const now = await read();
+      expect(now.fields.title).toBe(one);
+      expect((await titles()).sort()).toEqual(["First", one, two].sort());
+
+      // The post's own copy leads, and the refused words are under it.
+      const listed = (await listVersions(
+        w.db,
+        (await loadAccess(w.db, as.memberId))!,
+        id,
+      ))!;
+      const byId = new Map(
+        (
+          await w.rows(
+            "select id, fields->>'title' as title from blog_post_versions",
+          )
+        ).map((r) => [r.id, r.title]),
+      );
+      expect(listed.map((v) => byId.get(v.id))).toEqual([one, two, "First"]);
+
+      const [mine] = await w.rows(
+        `select id from blog_post_versions where fields->>'title' = '${two}'`,
+      );
+      const input = { postId: id, versionId: mine.id };
+      expect(
+        await restoreBlogVersion(w.db, as, { ...input, base }),
+      ).toMatchObject({ data: { newer: true } });
+      expect((await read()).fields.title).toBe(one);
+      await w.ok(
+        restoreBlogVersion(w.db, as, {
+          ...input,
+          base: { savedAt: now.savedAt, saves: [] },
+        }),
+      );
+      expect((await read()).fields.title).toBe(two);
+    },
+  );
+
+  it("doesn't take a device's own unanswered saves for someone else's", async () => {
+    const { read, send, base } = await open();
+    const [a, b] = [randomUUID(), randomUUID()];
+    // It landed, and the answer was lost.
+    await send("A", { ...base, saves: [a] }, a);
+    expect(await send("A", { ...base, saves: [a] }, a)).toMatchObject({
+      data: { newer: false },
+    });
+    expect(await send("B", { ...base, saves: [a, b] }, b)).toMatchObject({
+      data: { newer: false },
+    });
+    expect((await read()).fields.title).toBe("B");
+    // Someone else saves after that, so the next one is refused.
+    const { savedAt } = await read();
+    await send("Elsewhere", { savedAt, saves: [] });
+    expect(await send("C", { ...base, saves: [a, b] })).toMatchObject({
+      data: { newer: true },
+    });
+    expect((await read()).fields.title).toBe("Elsewhere");
+  });
+
+  it("doesn't publish from an older copy", async () => {
+    const { w, as, id, read, start, send, base } = await open();
+    await send("Newer", base);
+    expect(
+      await publishBlogPost(w.db, as, {
+        id,
+        base,
+        fields: { ...start.fields, title: "Older" },
+      }),
+    ).toMatchObject({ ok: true, data: { state: "newer" } });
+    expect(await read()).toMatchObject({
+      state: "draft",
+      fields: { title: "Newer" },
+    });
+  });
+
+  it("doesn't make a deleted post again", async () => {
+    const { w, as, id, start, send, base } = await open();
+    await w.ok(deleteBlogPost(w.db, as, { postId: id }));
+    expect(await send("Typed since", base)).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+    expect(
+      await publishBlogPost(w.db, as, { id, base, fields: start.fields }),
+    ).toMatchObject({ ok: false, error: "not-found" });
+    expect(await w.rows("select id from blog_posts")).toEqual([]);
   });
 });

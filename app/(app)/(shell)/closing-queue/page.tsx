@@ -53,7 +53,8 @@ export default async function ClosingQueuePage() {
             id: e.id,
             title: e.title,
             mine: e.mine,
-            ended: day(e.endsAt),
+            // An event that ends at midnight ended the day before.
+            ended: day(new Date(e.endsAt.getTime() - 1)),
             waitedDays: Math.floor(waited / DAY),
             // The chapter's goal is to close within a week.
             overdue: waited > 7 * DAY,

@@ -35,7 +35,8 @@ type Row = {
    */
   about: string;
   /** The row shows only while this feature is on. */
-  feature?: "events" | "requirements" | "subscribed-calendars" | "blog";
+  feature?:
+    "events" | "requirements" | "subscribed-calendars" | "blog" | "dues";
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
@@ -44,7 +45,8 @@ type Row = {
     | "manage-shared-files"
     | "close-events"
     | "manage-calendars"
-    | "publish-blog-posts";
+    | "publish-blog-posts"
+    | "manage-dues-and-fees";
 };
 
 const ROWS = [
@@ -328,6 +330,18 @@ const ROWS = [
     feature: "events",
     // Also shown to anyone who organises an event.
     permission: "close-events",
+  },
+  {
+    id: "paid-more-than-owed",
+    group: "officers",
+    label: "A member has paid more than they owe",
+    push: true,
+    email: true,
+    happenings: ["paid-more-than-owed"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "members who have paid more than they owe",
+    feature: "dues",
+    permission: "manage-dues-and-fees",
   },
 ] as const satisfies readonly Row[];
 

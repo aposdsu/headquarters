@@ -9,6 +9,7 @@ import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
+import { draftKey } from "@/lib/drafts";
 import { useHydrated } from "@/lib/use-media";
 import type { UploadSettings } from "@/lib/uploads";
 import { cn, within15s } from "@/lib/utils";
@@ -111,10 +112,8 @@ function Form({
 }: Props) {
   const router = useRouter();
   const sectioned = sections.length > 0;
-  const draftKey = `task-form-draft:${memberId}:${taskId}`;
-  const [draft] = useState(() =>
-    sectioned ? readDraft(draftKey, sentAt) : null,
-  );
+  const key = draftKey("task-form-draft", memberId, taskId);
+  const [draft] = useState(() => (sectioned ? readDraft(key, sentAt) : null));
   const [values, setValues] = useState<Answers>(() =>
     valuesFor(questions, draft?.values ?? initial),
   );
@@ -178,7 +177,7 @@ function Form({
 
   /** Opens a section, keeping the answers so far on this device. */
   function goTo(id: string) {
-    writeDraft(draftKey, { values, at: id, sentAt });
+    writeDraft(key, { values, at: id, sentAt });
     setAt(id);
     setErrors({});
     // Leaving a section stops its uploads.
@@ -222,12 +221,12 @@ function Form({
     if (show(emptyIn(askedQuestions(sections, questions, values)))) return;
     setSending(true);
     // The last section's answers survive a send that fails, too.
-    if (section) writeDraft(draftKey, { values, at: section.id, sentAt });
+    if (section) writeDraft(key, { values, at: section.id, sentAt });
     try {
       const result = await within15s(sendAnswers({ taskId, answers: values }));
       if (result.ok) {
         toast.success("Sent.");
-        writeDraft(draftKey, null);
+        writeDraft(key, null);
         sentOk.current = true;
         router.push(`/tasks/${taskId}`);
         return;
@@ -243,7 +242,7 @@ function Form({
       }
       // The task closed, or the answers were approved, while this was open.
       if (result.error === "closed") {
-        writeDraft(draftKey, null);
+        writeDraft(key, null);
         router.push(`/tasks/${taskId}`);
         return;
       }

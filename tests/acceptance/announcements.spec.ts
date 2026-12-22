@@ -35,6 +35,7 @@ import {
   toAccountTypes,
   uploads,
   whoFor,
+  TZ,
 } from "./announcements-helpers";
 
 // Announcements, screens: reading them (Announcements, home, notifications,
@@ -618,13 +619,40 @@ test("Confirm a link pasted on a line of its own shows its card under the text b
   }
 });
 
+/** The chapter's date ("2026-03-19") and minutes past midnight, now. */
+function chapterNow() {
+  const at = new Date();
+  const [hour, minute] = new Intl.DateTimeFormat("en-US", {
+    timeZone: TZ,
+    hourCycle: "h23",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+    .format(at)
+    .split(":")
+    .map(Number);
+  return {
+    date: new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(at),
+    minutes: hour! * 60 + minute!,
+  };
+}
+
 test("Confirm Schedule… asks for a date and a quarter-hour time without past times, the button then reads 'Schedule for ...', and Post now in its menu undoes it", async ({
   context,
   page,
 }, testInfo) => {
   const poster = await makePoster();
   await signIn(context, poster.email);
+  // The dialog counts from when the form loaded, which is between these two
+  // readings. Loaded again if the chapter's day turns in between.
+  let before = chapterNow();
   await openForm(page);
+  let after = chapterNow();
+  while (before.date !== after.date) {
+    before = chapterNow();
+    await openForm(page);
+    after = chapterNow();
+  }
   await textBox(page).fill(textOf("Later"));
 
   await click(page.getByRole("button", { name: "More ways to post" }));
@@ -640,7 +668,23 @@ test("Confirm Schedule… asks for a date and a quarter-hour time without past t
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Posts at the time you pick.")).toBeVisible();
 
-  // Quarter hours only: today's list holds :00, :15, :30 and :45 and nothing past.
+  // It opens on today, or on tomorrow once no quarter hour is left today:
+  // from 11:45 PM.
+  const today = new Date(`${before.date}T12:00:00Z`);
+  const tomorrow = new Date(today.getTime() + 86_400_000);
+  const lastQuarter = 23 * 60 + 45;
+  const openings = [
+    ...(before.minutes < lastQuarter ? [dayName(today)] : []),
+    ...(after.minutes >= lastQuarter ? [dayName(tomorrow)] : []),
+  ];
+  const dateField = dialog.getByLabel(/^Date\b/);
+  await expect(dateField).toHaveAccessibleName(
+    new RegExp(`^Date, (${openings.join("|")})$`),
+  );
+  const onTomorrow = (await dateField.innerText()).trim() === dayName(tomorrow);
+
+  // Quarter hours only: :00, :15, :30 and :45, on today nothing past, and on
+  // tomorrow every one of the day's.
   const time = dialog.getByLabel("Time", { exact: true });
   await click(time);
   const listed = (await page.getByRole("option").allInnerTexts()).map((o) =>
@@ -648,18 +692,16 @@ test("Confirm Schedule… asks for a date and a quarter-hour time without past t
   );
   expect(listed.length).toBeGreaterThan(0);
   for (const o of listed) expect(o).toMatch(/^\d{1,2}:(00|15|30|45) [AP]M$/);
-  const nowLA = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date());
   const minutes = (s: string) => {
     const [, h, m, ap] = /^(\d+):(\d+) ([AP]M)$/.exec(s)!;
     return (Number(h) % 12) * 60 + Number(m) + (ap === "PM" ? 720 : 0);
   };
-  expect(Math.min(...listed.map(minutes))).toBeGreaterThanOrEqual(
-    minutes(nowLA) - 14,
-  );
+  if (onTomorrow) {
+    expect(listed).toHaveLength(96);
+    expect(new Set(listed.map(minutes)).size).toBe(96);
+  } else {
+    expect(Math.min(...listed.map(minutes))).toBeGreaterThan(before.minutes);
+  }
   await page.keyboard.press("Escape");
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await expect(dialog).toBeHidden();

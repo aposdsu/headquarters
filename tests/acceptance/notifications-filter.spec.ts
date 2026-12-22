@@ -7,6 +7,7 @@ import {
   bell,
   closeFilter,
   comeBack,
+  earlierToday,
   filterButton,
   itemRows,
   kindBox,
@@ -17,6 +18,7 @@ import {
   noteMany,
   openFilter,
   openNotifications,
+  openSeededToday,
   pickDate,
   readStates,
   row,
@@ -39,8 +41,12 @@ const spot = ["accept-spot", "decline-spot"] as const;
 
 /** Nine notifications: 3 events, 2 tasks, 1 money, 3 announcements. */
 async function seed(m: Member) {
-  await note(m, { text: "Spot at Trivia.", ago: 60_000, actions: [...spot] });
-  await note(m, { text: "Beach cleanup moved.", ago: 120_000 });
+  await note(m, {
+    text: "Spot at Trivia.",
+    createdAt: earlierToday(1),
+    actions: [...spot],
+  });
+  await note(m, { text: "Beach cleanup moved.", createdAt: earlierToday(2) });
   await note(m, { text: "Yesterday's event.", createdAt: middayAgo(1) });
   const task = {
     category: "tasks",
@@ -50,16 +56,16 @@ async function seed(m: Member) {
   await note(m, {
     ...task,
     text: "Task A.",
-    ago: 180_000,
+    createdAt: earlierToday(3),
     actions: ["mark-done"],
   });
-  await note(m, { ...task, text: "Task B.", ago: 240_000 });
+  await note(m, { ...task, text: "Task B.", createdAt: earlierToday(4) });
   await note(m, {
     category: "money",
     kind: "dues",
     icon: "wallet",
     text: "Dues due.",
-    ago: 300_000,
+    createdAt: earlierToday(5),
   });
   const ann = {
     category: "announcements",
@@ -69,7 +75,7 @@ async function seed(m: Member) {
   await note(m, {
     ...ann,
     text: "Important announcement.",
-    ago: 360_000,
+    createdAt: earlierToday(6),
     announcement: {
       tone: null,
       priority: "important",
@@ -80,7 +86,7 @@ async function seed(m: Member) {
   await note(m, {
     ...ann,
     text: "Plain announcement.",
-    ago: 420_000,
+    createdAt: earlierToday(7),
     announcement: {
       tone: null,
       priority: "standard",
@@ -91,7 +97,7 @@ async function seed(m: Member) {
   await note(m, {
     ...ann,
     text: "Banner announcement.",
-    ago: 480_000,
+    createdAt: earlierToday(8),
     announcement: {
       tone: "warning",
       priority: "standard",
@@ -172,10 +178,7 @@ test("Confirm choosing a kind narrows the list, the Filter button counts the fil
   context,
   page,
 }) => {
-  const m = await makeMember();
-  await seed(m);
-  await signIn(context, m.email);
-  await openNotifications(page);
+  await openSeededToday(context, page, seed);
 
   await openFilter(page);
   await kindBox(page, "Tasks").check();
@@ -242,10 +245,7 @@ test("Confirm From and To dates narrow the list to those days", async ({
   context,
   page,
 }) => {
-  const m = await makeMember();
-  await seed(m);
-  await signIn(context, m.email);
-  await openNotifications(page);
+  await openSeededToday(context, page, seed);
 
   await openFilter(page);
   await pickDate(page, "From", new Date());
