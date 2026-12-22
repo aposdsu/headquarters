@@ -2526,9 +2526,9 @@ A group added later goes before Google connection. There is no group for renamin
   - Other errors: "Enter the account type's name.", "Enter the name for more than one.", and for either name "Keep the name to 40 characters or fewer." Couldn't save: "Couldn't save the account type. Try again."
   - Buttons: green "Create account type" or "Save changes", and "Cancel".
 - **Deleting:** a danger outline "Delete account type…" at the bottom, as on a term.
-  - Members have it this term: a refusing dialog, "Active can't be deleted", "52 members have it this term. Give them another account type first.", with a "See them in Members" link and a default "Close".
-  - Nobody has it this term: "Delete Associate?", "Members who had it in past terms keep it in those terms' records.", danger "Delete account type".
-  - Another type builds on it: refused, "Active builds on Potential New Member. Change Active first."
+  - Members have it this term: a refusing dialog, "Alumni can't be deleted", "531 members have it this term. Give them another status first.", with a "See them in Members" link and a default "Close".
+  - Nobody has it this term: "Delete Honorary?", "Members who had it in past terms keep it in those terms' records. Roles and feature switches given to it are taken away.", danger "Delete account type".
+  - Other types build on it: refused, naming all of them at once, so nobody fixes one only to be refused for the next: "Half active, Leave of absence and Bad standing build on Active. Change them first." ("Active builds on Potential New Member. Change it first." for one.)
 
 **Calendars** (Kingsley, 2026-12-09: "Exec should be able to create calendars that are not associated with requirements and have different view permissions for specific groups or account types, or individual positions, or just individual people", and "an option for admin to add subscribed calendars … if another google chapter wants to share an entire calendar with us … we can also rename that calendar in HQ but not necessarily the google calendar name itself"). Every calendar the chapter has, in one place: the requirements' calendars, the chapter's own calendars, and subscribed calendars from outside HQ.
 - **Who:** people with "Manage calendars" (the executive board's starter role, to start; admins have every permission). They always see every calendar and its events, whoever it's for, so they can look after it. **A calendar's editors** (Who can edit, below) see the group too, with only the calendars they can edit, and on each one's page only its Who can edit box is theirs to change: the name, color and who can see it show as a facts box ("Name", "Color" with its dot, "Who can see it"), with "People with Manage calendars change these." in small `fg-muted` under it. With neither, the group isn't listed, and its addresses show the no-permission empty state.
@@ -3673,7 +3673,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - **A box,** "Graduation order" with a counter, and one row per account type in it: "1." in `fg-muted` tabular, the account type in item title type, then on the right a "Move up" and a "Move down" icon button (`arrow-up`, `arrow-down`, `aria-label` "Move Active up") and an x icon button ("Remove Active from the graduation order"). The first row's up and the last row's down are disabled.
 - Under the box, 8px: "Add an account type" (a default button with the plus icon), which opens a menu of the account types not in the order. With none left, it's hidden.
 - There's no setting for what graduating gives: it's always the next status in this order.
-- Saved with the group's green "Save changes", like any field. Types not in the order still exist; they're just not in it.
+- Each move, add or remove saves at once, with "Saved.", as the list above it does, so the page has no "Save changes": with one, moving a type would look unsaved. Nobody's status changes until someone uses Graduate members. Types not in the order still exist; they're just not in it.
 - **The officer table** lists statuses in its Status select in the graduation order; the column sorts in Chapter settings › Account types' order, alumni last (Kingsley, 2026-12-09).
 - **The Account types table's column** is "Graduation order" too: "1st", "2nd", or "Not in it" in `fg-muted`.
 

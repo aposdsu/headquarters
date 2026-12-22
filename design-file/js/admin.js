@@ -208,10 +208,10 @@
   // Deleting: refused while members have it this term or another type builds on it; otherwise confirmed.
   function typeDelete(ctx, id) {
     var t = TYPE_BY[id] || TYPE_BY.active;
-    var on = TYPES0.filter(function (x) { return x[2] === t[0]; })[0];
-    if (t[4] > 0 && !on) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + (t[4] === 1 ? '1 member has' : t[4] + ' members have') + ' it this term. Give them another account type first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them in Members</a></p>');
-    if (on) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + esc(on[0]) + ' builds on ' + esc(t[0]) + '. Change ' + esc(on[0]) + ' first.</p>');
-    return confirmIt(ctx, { title: 'Delete ' + t[0] + '?', text: 'Members who had it in past terms keep it in those terms’ records.', go: 'Delete account type', act: 'rsm:ch-types:overlay=|menu=|deleted=' + t[5] + '|toast=Deleted.' });
+    var on = TYPES0.filter(function (x) { return x[2] === t[0]; }).map(function (x) { return x[0]; });
+    if (t[4] > 0 && !on.length) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + (t[4] === 1 ? '1 member has' : t[4] + ' members have') + ' it this term. Give them another status first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them in Members</a></p>');
+    if (on.length) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + esc(on.length > 1 ? on.slice(0, -1).join(', ') + ' and ' + on[on.length - 1] + ' build on ' + t[0] + '. Change them first.' : on[0] + ' builds on ' + t[0] + '. Change it first.') + '</p>');
+    return confirmIt(ctx, { title: 'Delete ' + t[0] + '?', text: 'Members who had it in past terms keep it in those terms’ records. Roles and feature switches given to it are taken away.', go: 'Delete account type', act: 'rsm:ch-types:overlay=|menu=|deleted=' + t[5] + '|toast=Deleted.' });
   }
   // st.empty ; st.added (Honorary, just made, at the end) ; st.deleted (an id) ; st.order ('.'-separated ids) ; st.menu (a type's … menu open) ; st.overlay: delete
   // st.stageAdded, st.stageMenu: the Graduation order section under the list (members.js)
@@ -246,9 +246,8 @@
       ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Potential New Member, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: add }) }) })
       : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(all.length), aside: !isP(ctx) ? addBtnHead('New account type', add) : '', body: listBody, cls: st.menu ? 'ad-open' : '' }) + addBtnBelow(ctx, 'New account type', add);
     var stages = window.MB && !st.empty ? window.MB.stagesSection(ctx, st) : '';
-    var sb = window.MB ? window.MB.saveBar(ctx, 'Save changes', 'toast:Saved.', 'chapter') : {};
     var overlay = st.overlay === 'delete' ? typeDelete(ctx, st.del) : '';
-    return frame(ctx, CH, 'types', 'Account types', list + stages, { lead: 'The order here is the order of the tabs in Members.', bar: stages ? sb.bar : null, deskFoot: stages ? sb.deskFoot : '', overlay: overlay, toast: st.toast, only: st.only });
+    return frame(ctx, CH, 'types', 'Account types', list + stages, { lead: 'The order here is the order of the tabs in Members.', overlay: overlay, toast: st.toast, only: st.only });
   };
   // The Graduation order page is this group, opened at its section.
   S.stages = function (ctx, st) { st = st || {}; return S.chTypes(ctx, { stageMenu: st.menu, stageAdded: st.added, toast: st.toast }); };
@@ -261,7 +260,7 @@
     var names = c.length > 1 ? c.slice(0, -1).join(', ') + ' and ' + c[c.length - 1] : c[0];
     return '<p class="t-small muted ad-chain" style="margin-top:8px">Also gets everything set for ' + esc(names) + ': ' + (c.length > 1 ? 'their' : 'its') + ' roles, required amounts, dues amounts, and what’s meant for ' + (c.length > 1 ? 'them' : 'it') + ', like announcements, tasks, events and calendars.</p>';
   }
-  var DEL_OF = { active: 'refuse', pledge: 'builds', associate: 'delete', half: 'delete', alumni: 'refuse', honorary: 'delete' };
+  var DEL_OF = { active: 'refuse', pledge: 'refuse', associate: 'refuse', half: 'refuse', alumni: 'refuse', honorary: 'delete' };
   S.chType = function (ctx, st) {
     st = st || {};
     var isNew = st.mode === 'new', e = st.err;
@@ -278,7 +277,7 @@
       extra: '<div style="margin-top:16px">' + U.box({ body: (st.overpaid ? ['Required amounts: Service 15h → 10h', 'Dues: $85.00 → $0.00'] : ['Required amounts: Service 10h → 15h']).concat(['Roles: 1 added, 1 no longer given', 'What’s meant for them: 4 announcements, 2 calendars']).map(function (r) { return U.row({ title: esc(r) }); }).join('') }) + '</div>' +
         // Lowering dues below what someone has paid still saves, and says so (Chapter settings › Account types › Builds on).
         (st.overpaid ? '<div style="margin-top:16px">' + U.flash('attention', '6 half actives have paid more toward Spring 2027 dues than they’ll owe, up to $85.00 more. It still saves, and their dues show as paid in full. The Treasurer can give back the difference outside HQ and change those payments to match.') + '</div>' : '') });
-    var overlay = st.overlay === 'changes' ? change : st.overlay ? typeDelete(ctx, st.overlay === 'refuse' ? (id === 'alumni' ? 'alumni' : 'active') : st.overlay === 'builds' ? 'pledge' : id === 'honorary' ? 'honorary' : 'associate') : '';
+    var overlay = st.overlay === 'changes' ? change : st.overlay ? typeDelete(ctx, id) : '';
     return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
   };
 

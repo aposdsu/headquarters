@@ -530,7 +530,7 @@ window.DEMO = (function () {
         if (hit) { hit.scrollIntoView({ block: 'center' }); var fc = hit.querySelector('input, textarea, [contenteditable], .inp.error, .inp, .ta') || hit; if (!/^(INPUT|TEXTAREA|BUTTON|A)$/.test(fc.tagName) && !fc.isContentEditable) fc.setAttribute('tabindex', '-1'); fc.focus(); }
         return;
       }
-      // Form edits: they're kept until the form's Save (the graduation order saves with its group's "Save changes").
+      // Form edits: they're kept until the form's Save (the graduation order saves as it changes).
       case 'dx-drop': x.drop.push(dxLab(el)); return;
       case 'dx-move': x.moves.push(dxLab(el)); return;
     }
