@@ -97,14 +97,18 @@ const PLACES: Record<string, { id: string; label: string }> = {
 
 const barButton = "max-lg:h-11 max-lg:font-semibold";
 
-/** Writes a new post, or edits `post`. */
-export function PostEditor({
-  data,
-  post,
-}: {
-  data: EditorData;
-  post?: EditorPost;
-}) {
+type Props = { data: EditorData; post?: EditorPost };
+
+/**
+ * Writes a new post, or edits `post`. The app keeps a page it left as it was,
+ * so without the key New post would open the last one again and write over it.
+ * Going back still finds the words where they were.
+ */
+export function PostEditor(props: Props) {
+  return <Editor key={useRouter().bfcacheId} {...props} />;
+}
+
+function Editor({ data, post }: Props) {
   const router = useRouter();
   const { publisher, timeZone } = data;
   const [id] = useState(() => post?.id ?? crypto.randomUUID());
@@ -122,6 +126,14 @@ export function PostEditor({
   >(null);
   const [open, setOpen] = useState<"schedule" | "history" | "delete" | null>(
     null,
+  );
+  // Going back shows the editor as it was left, ready to use again.
+  useEffect(
+    () => () => {
+      setBusy(null);
+      setOpen(null);
+    },
+    [],
   );
   // The text area keeps its own copy, so a restored version opens a new one.
   const [bodyVersion, setBodyVersion] = useState(0);
