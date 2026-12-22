@@ -5010,6 +5010,49 @@ What each notification says, wherever it arrives. Every kind is in the table und
   - **In HQ itself** (the frame around every page): a plain page with no app bar or menu, the chapter's 48px logo mark, "Something went wrong" (as the sign-in page's heading), "Reload HQ to try again. If it keeps happening, tell an officer." in `fg-muted`, and a full-width default "Reload HQ".
 - **Signed out while working** (the session ended, the password was changed on another device, or an admin signed them out): the next thing that saves doesn't fail silently and doesn't throw away what was typed. A dialog (a sheet on phones), "You're signed out", says "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed." with a green "Sign in" and a default "Not now". Signing in returns to the same page with the form filled in as it was; then the member presses Save again. "Not now" leaves the page as it is, and the next save asks again. Passwords are never kept this way. **A download** ("Download CSV" and any other file a button makes) opens the same dialog with "Your session ended, so the file didn't download. Sign in again and HQ brings you back here to download it." Signing in returns to the same page, and the member presses the button again: nothing downloads by itself. Anything typed on the page is still kept, though the dialog doesn't mention it (2026-12-22). **A copy button** that asks HQ for what it copies ("Copy emails", "Copy phones") works the same way, with "Your session ended, so nothing was copied. Sign in again and HQ brings you back here to try again."
 
+### Wording of messages (2026-12-22)
+The small messages a form, a button or a list needs, worded one way everywhere, so an engineer never has to make one up. What a screen's own section says comes first; these cover the rest.
+
+- **An action failed:** "Couldn't {what the button does}. Try again." It names the action and the thing, never "do that", "save that", "open that" or "load that": a member who pressed two buttons has to know which one failed. "Couldn't pin the announcement. Try again.", "Couldn't save the carpool. Try again."
+- **No answer came back** (offline, or 15 seconds passed; Error states › An action took too long): the same sentence with "Check your connection and try again." Only then. When HQ did answer and said no, the connection is fine, and sending the member to check it wastes their time.
+- **HQ said no for a reason:** the reason, then what to do, and no "Couldn't": "This event is full.", "It has started, so it can't be cancelled.", "Leave your car before you offer to drive."
+- **Someone else changed it first:** "This has changed since you opened it. Reload the page to see it." Gone altogether: "This {thing} isn't in HQ anymore." ("anymore" is one word.)
+- **Copying failed:** "Couldn't copy. Select the text instead." where the text is on the screen; "Couldn't copy. Try again." where it isn't.
+- **A field left empty:** "Enter …" for something typed ("Enter the item's name."), "Choose …" for something picked ("Choose a member."), "Add …" for a list ("Add at least one option."). Never "Pick", "Select" or "Provide". A reason is asked for in plain words: "Say what it's for."
+- **Too long:** "Keep the {field} to {number} characters or fewer." One form, with the field's name.
+- **A number:** what fits, with an example: "Enter a whole number, like 2.", "Enter a number of days from 0 to 365, like 7."
+- **A time off the quarter hour:** "Choose a time on the quarter hour, like 2:15 PM." A time already gone: "Choose a time that hasn't passed."
+- **No term yet:** "Add a term first, in Settings › Terms." where the reader can add one; "There's no term yet. An admin adds one in Settings › Terms." where they can't.
+- **Done:** past tense, one or two words when the page shows the rest ("Saved.", "Added.", "Removed."), and the thing's name when it's gone from the page ("Position deleted.", "Budget deleted."). A person is named, not "them": "Removed Maya Chen from Treasurer."
+- **Who else is told:** said only when someone is ("Added 1 person. They were told."), or when the member would expect it and it doesn't happen ("Saved. Nobody is notified again.").
+- **A select with nothing chosen:** "Choose a {thing}" ("Choose a role", "Choose a size", "Choose a permission").
+- **Never in a message:** "error", "invalid", "failed", "request", a code, a field's name from the code, or an exclamation mark.
+
+**The ones that need their own words:**
+
+| Where | Words |
+|---|---|
+| Manage announcements, a row's menu | Couldn't pin the announcement. Try again. (or "unpin", "post", "delete") |
+| A blog post's menu | Couldn't feature the post. Try again. (or "stop featuring", "pin", "unpublish", "delete") |
+| Change sign-in email (officer) | Couldn't send the link. Try again. For its cancel: Couldn't cancel the change. Try again. |
+| Settings › Account, the waiting email change | Couldn't send the link again. Try again. / Couldn't cancel the change. Try again. |
+| Deleting a calendar, before the dialog opens | Couldn't check what deleting this calendar changes. Try again. |
+| Cancelling or deleting an event, before the dialog opens | Couldn't check who this affects. Try again. |
+| Closing an event, one decision | Couldn't save the decision for {name}. Try again. |
+| Approving a form's answers | Couldn't approve the answers. Try again. / Couldn't send the answers back. Try again. / Couldn't reopen the answers. Try again. |
+| The hand-over task | Couldn't save the step. Try again. / Couldn't finish the hand-over. Try again. |
+| Carpools | Couldn't save the carpool. Try again. / Couldn't take the seat. Try again. / Couldn't leave the car. Try again. |
+| A guest's answer | Couldn't save {name}'s answer. Try again. |
+| Shared files | Couldn't rename {name}. Try again. / Couldn't move {name}. Try again. / Couldn't remove {name}. Try again. |
+| Record payment, Add fee | Couldn't record the payment. Try again. / Couldn't add the fee. Try again. / Couldn't save the fee. Try again. |
+| Like, on a blog post or comment | Couldn't save your like. Try again. |
+| Family tree and a family's form | Couldn't save the change. Someone may have changed the tree since you opened it. Reload the page and try again. |
+| Two-step sign-in's ten minutes ran out | Your code step ran out of time. Sign in again to get a new code. |
+| A member who only signs in with Google, on Reset password | {name} signs in with Google, so there's no password to reset. |
+| Officer table, a row someone else changed | This row can't be changed anymore. Reload the page. |
+| What I owe on a requirement the member doesn't owe (Adjust) | Required now: nothing. |
+| An address HQ doesn't know, or something this member may not see | "This is no longer available", then "It may have been deleted, or you may not be able to see it anymore." and a default "Go to Home". One wording for both, so the page never gives away that something exists |
+
 ### Family tree diagram
 The family tree's Tree view (see Screens designed so far › Family tree). Laid out the way family trees are drawn on paper and on APOonline: top to bottom, one generation per level.
 - **A person** (upright, Kingsley, 2026-12-08): a 136px card, 120px tall on desktop and 128px on phones and tablets (every card the same height), `canvas`, 1px `border-default`, 6px radius, 10px 8px padding, its content centred: the 40px photo on top, 6px gap, then the preferred first name and last name in small type 600, centred (two lines at most, ending with "…"), then their PNM class in label type `fg-muted` ("Fall 2025"). Alumni and actives look the same; the class says when.
