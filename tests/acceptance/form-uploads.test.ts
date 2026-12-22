@@ -17,6 +17,9 @@
 //         task, or the file already in their submission (deleted or not).
 //         Anything else is "invalid-input" on the question and changes nothing.
 //         After a send, the member's other finished uploads to the task go.
+//     discardTaskUpload(db, actor, { fileId }) deletes the member's own upload
+//         that isn't in the answers they sent; "closed" when it is; "not-found"
+//         for anyone else's, another kind of file or one already deleted.
 //     saveForm takes deleteUploads: "after-approval" (the start) |
 //         "when-task-closes"; left out, the setting stays.
 //     approveSubmission -> data.filesDeleted.
@@ -508,6 +511,27 @@ describe("Uploading to a file question", () => {
     expect(await w.db.select().from(w.s.storedFiles)).toEqual([]);
   });
 
+  it("Confirm the general upload way in refuses a task upload, whatever it says it belongs to, and keeps nothing", async () => {
+    const w = await world();
+    const task = await w.formTask();
+    for (const belongsToId of [
+      `${task.taskId}:${w.ana.id}`,
+      "-".repeat(36),
+      w.ana.id,
+    ]) {
+      const r = await w.files.requestUpload(w.db, w.who(w.ana), {
+        kind: "task-upload",
+        contentType: "application/pdf",
+        size: KB,
+        belongsToType: "task-submission",
+        belongsToId,
+      });
+      expect(r.ok, belongsToId).toBe(false);
+      expect(r.error).toBe("invalid-input");
+    }
+    expect(await w.db.select().from(w.s.storedFiles)).toEqual([]);
+  });
+
   it("Confirm nobody signed out or outside the task can upload, and a task with no file question takes none", async () => {
     const w = await world();
     const task = await w.formTask();
@@ -947,6 +971,64 @@ describe("Deleting files a member's answers no longer use", () => {
   });
 });
 
+// ---- taking an upload back before sending ---------------------------------------
+
+describe("Discarding an upload", () => {
+  const discard = (
+    w: Awaited<ReturnType<typeof world>>,
+    m: Id,
+    fileId: string,
+  ) => w.actions.discardTaskUpload(w.db, w.who(m), { fileId });
+
+  it("Confirm a member discards their own upload that isn't in the answers they sent, and nothing else goes", async () => {
+    const { w, task, file } = await sent();
+    const spare = await w.upload(w.ana, task);
+    const bens = await w.upload(w.ben, task);
+    const r = await discard(w, w.ana, spare);
+    expect(r.ok, messages(r)).toBe(true);
+    expect(await w.deleted(spare, file, bens)).toEqual([true, false, false]);
+    // Before anything has been sent, too.
+    const own = await discard(w, w.ben, bens);
+    expect(own.ok, messages(own)).toBe(true);
+    expect(await w.deleted(bens)).toEqual([true]);
+  });
+
+  it("Confirm discarding a file that is in the sent answers is refused as closed and deletes nothing", async () => {
+    const { w, task, file } = await sent();
+    const before = await w.submission(w.ana, task);
+    expect((await discard(w, w.ana, file)).error).toBe("closed");
+    expect(await w.deleted(file)).toEqual([false]);
+    expect(await w.submission(w.ana, task)).toEqual(before);
+  });
+
+  it("Confirm discarding someone else's upload, another kind of file or one already deleted is not found", async () => {
+    const w = await world();
+    const task = await w.formTask();
+    const bens = await w.upload(w.ben, task);
+    expect((await discard(w, w.ana, bens)).error).toBe("not-found");
+
+    const photo = await w.files.requestUpload(w.db, w.who(w.ana), {
+      kind: "profile-photo",
+      contentType: "image/png",
+      size: KB,
+      belongsToType: "member",
+      belongsToId: w.ana.id,
+    });
+    expect(photo.ok, messages(photo)).toBe(true);
+    expect((await discard(w, w.ana, photo.data.fileId)).error).toBe(
+      "not-found",
+    );
+    expect((await w.record(photo.data.fileId)).deletedAt).toBeNull();
+
+    const gone = await w.upload(w.ana, task);
+    const first = await discard(w, w.ana, gone);
+    expect(first.ok, messages(first)).toBe(true);
+    expect((await discard(w, w.ana, gone)).error).toBe("not-found");
+    expect((await discard(w, w.ana, NOWHERE)).error).toBe("not-found");
+    expect(await w.deleted(bens)).toEqual([false]);
+  });
+});
+
 // ---- the daily sweep ----------------------------------------------------------
 
 /**
@@ -1053,6 +1135,40 @@ describe("The daily sweep of closed tasks' uploads", () => {
     await w.db.delete(w.s.tasks).where(eq(w.s.tasks.id, task.taskId));
     expect(await w.sweep()).toEqual({ deleted: 1 });
     expect(await w.deleted(orphan, kept)).toEqual([true, false]);
+  });
+
+  /** An upload record whose owner isn't a task's and a member's id. */
+  const oddUpload = async (w: Awaited<ReturnType<typeof world>>, m: Id) =>
+    w.insert(w.s.storedFiles, {
+      key: "task-upload/odd",
+      bucket: "hq-test-private",
+      kind: "task-upload",
+      size: KB,
+      contentType: "application/pdf",
+      uploadedBy: m.id,
+      belongsToType: "task-submission",
+      belongsToId: "-".repeat(36),
+      confirmedAt: new Date(PINNED),
+    });
+
+  it("Confirm an upload record with a malformed owner doesn't stop the sweep deleting a closed task's files", async () => {
+    const w = await world();
+    const closed = await w.formTask();
+    const later = await w.formTask({ title: "Waiver", dueOn: "2027-05-30" });
+    const gone = await w.upload(w.ana, closed);
+    const kept = await w.upload(w.ana, later);
+    await oddUpload(w, w.ana);
+    w.at(DAY_AFTER);
+    await w.sweep();
+    expect(await w.deleted(gone, kept)).toEqual([true, false]);
+  });
+
+  it("Confirm the list of stored files still answers when an upload record has a malformed owner", async () => {
+    const w = await world();
+    const odd = await oddUpload(w, w.ana);
+    const { listStoredFiles } = await load("@root/server/storage/listing.ts");
+    const { files } = await listStoredFiles(w.db);
+    expect(files.map((f: Id) => f.id)).toContain(odd.id);
   });
 
   it("Confirm the daily work deletes a closed task's files", async () => {
