@@ -17,8 +17,9 @@ window.SCR = (function () {
   var YOU_GROUPS = [['account', 'Account', 'shield', 'set-account'], ['notifications', 'Notifications', 'bell', 'set-notifications'], ['gcal', 'Google Calendar', 'calendar', 'gcal'], ['privacy', 'Privacy', 'eye', 'set-privacy']];
   function canChapter(ctx) { return ctx.role !== 'member' && ctx.role !== 'officer-only' && ctx.role !== 'money-only' && ctx.role !== 'sysadmin'; }
   // The sub-navigation (tablet and desktop): cur is the current group's name or route; ch replaces the chapter groups (Requirements adds one).
-  function setSub(ctx, cur, ch) {
-    var item = function (g) { var on = g[1] === cur || g[3] === cur || g[0] === cur; return '<a href="#" class="nav-item' + (on ? ' cur' : '') + '" data-go="' + g[3] + '"' + (on ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + esc(g[1]) + '</span></a>'; };
+  function setSub(ctx, cur, ch, warn) {
+    // warn: { group key: [danger | attention, its summary line] }, a group with a problem: a mark at the row's end.
+    var item = function (g) { var on = g[1] === cur || g[3] === cur || g[0] === cur, w = warn && warn[g[0]]; return '<a href="#" class="nav-item' + (on ? ' cur' : '') + '" data-go="' + g[3] + '"' + (on ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + esc(g[1]) + '</span>' + (w ? '<span class="set-mark ' + w[0] + '" title="' + esc(w[1]) + '">' + I('circle-alert', 16) + '<span class="sr-only">' + esc(w[1]) + '</span></span>' : '') + '</a>'; };
     var chg = ch || window.CH_GROUPS || [];
     return '<nav class="set-sub" aria-label="Settings"><div class="set-gh">You</div>' + YOU_GROUPS.map(item).join('') +
       (canChapter(ctx) ? '<div class="set-gh">Chapter</div>' + chg.map(item).join('') : '') +
@@ -224,7 +225,7 @@ window.SCR = (function () {
     return '<div class="' + cls + '"' + style + '><div class="body-row">' + sidebar(ctx, p) + '<div class="main-col">' + gflash + main + '</div></div>' + ov + '</div>';
   }
   // A form page: its save bar plus a form body (Page patterns › 4. Form page). Detail pages with a sticky action (Sign up) keep the tab bar.
-  function formPage(p) { return !!p.actionBar && (p.form || />Cancel</.test(p.actionBar) && (p.width === 'form' || /class="(form|evf)[" ]/.test(p.body || ''))); }
+  function formPage(p) { return !!p.actionBar && (p.form || />(Cancel|Back)</.test(p.actionBar) && (p.width === 'form' || /class="(form|evf)[" ]/.test(p.body || ''))); }
   function toastSlot(ctx, p) {
     var bottom = ctx.size === 'phone' ? (formPage(p) ? 0 : 48 + 8) + (p.actionBar ? 69 + 8 : 0) : ctx.size === 'tablet' ? (p.actionBar ? 69 + 8 : 24) : 24; // Toast › Position: tablet bottom right, 24px, or 8px above the action bar
     return '<div class="toast-slot open-in" style="bottom:' + bottom + 'px">' + p.toast + '</div>';
@@ -259,7 +260,7 @@ window.SCR = (function () {
     ['Shared files', 'folder', 'Chapter', 'files', 'documents bylaws', ''], ['Announcements', 'megaphone', 'Chapter', 'announcements', 'news', ''], ['Blog', 'newspaper', 'Chapter', 'blog', 'posts news recap stories', ''], ['Store', 'shopping-bag', 'Chapter', 'store', 'merch shop', ''],
     ['Notifications', 'bell', 'Your account', 'notifications', 'alerts', ''], ['Your profile', 'user', 'Your account', 'profile:' + D.me, 'photo', ''],
     ['Settings', 'settings', 'Your account', 'settings', 'preferences account', ''], ['Notification settings', 'bell', 'Settings › You', 'set-notifications', 'email push', ''],
-    ['Change password', 'lock', 'Settings › You', 'set-password:change', 'password', ''], ['Two-step verification', 'shield', 'Settings › You', 'set-account', '2fa security authenticator', ''],
+    ['Change password', 'lock', 'Settings › You', 'set-password:change', 'password', ''], ['Two-step sign-in', 'shield', 'Settings › You', 'set-account', '2fa two factor verification security authenticator', ''],
     ['Google Calendar', 'calendar', 'Settings › You', 'gcal', 'sync', ''], ['Privacy', 'eye', 'Settings › You', 'set-privacy', 'recording', ''],
     ['Closing queue', 'inbox', 'Officer', 'closing', 'close events', 'o'], ['Free time', 'calendar-clock', 'Officer', 'free-time', 'heat map availability', 'o'],
     ['Manage requirements', 'clipboard-list', 'Officer', 'requirements', 'credit tasks', 'o'], ['Money', 'banknote', 'Officer', 'money', 'dues budget payments', 'o'],
@@ -389,8 +390,7 @@ window.SCR = (function () {
     var side = hidden && ctx.size !== 'phone' ? '' : '<aside class="sum-side" aria-label="' + esc(label || 'Totals') + '">' + boxes.join('') + '</aside>';
     return '<div class="sumcols' + (side ? '' : ' hid') + '"><div class="sum-main">' + main + '</div>' + side + '</div>';
   }
-  // what: the words for what the column holds, "totals" unless the page says otherwise ("payment details" on What I owe,
-  // "sign-ups and free time" on Events). Kingsley, 2026-12-09: "Hide summary" named our layout, not what it hides.
+  // what: the words for what the column holds, "totals" unless the page says otherwise ("sign-ups and free time" on Events). Kingsley, 2026-12-09: "Hide summary" named our layout, not what it hides.
   function hideSummaryBtn(ctx, hidden, act, what) {
     if (ctx.size === 'phone') return '';
     // A labelled default button at the header row's height, 32px on desktop and 40px on tablets (Kingsley, 2026-12-08: the icon-only square next to New event was unclear).
@@ -858,13 +858,13 @@ window.SCR = (function () {
         '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered || !longTab ? '' : isD(ctx) ? U.pager({ total: nOf(tab) }) : roMore);
     } else if (isD(ctx)) {
       // An empty phone or email (Edge cases: missing required fields) is an empty cell, "—" in fg-muted, with nothing to copy.
-      var copyCell = function (v, cls) { return '<td' + cls + '>' + (v ? '<a href="#" data-act="toast:Copied." title="Copy">' + esc(v) + '</a>' : '<span class="muted">—</span>') + '</td>'; };
+      var copyCell = function (v, cls) { return '<td' + cls + '>' + (v ? '<button type="button" class="ro-copy" title="Copy" data-act="toast:Copied."><span>' + esc(v) + '</span>' + I('copy', 16) + '</button>' : '<span class="muted">—</span>') + '</td>'; };
       var rowsH = shown.map(function (x) {
         return '<tr class="link" data-go="profile:' + x.id + '"><td><span class="who">' + U.av(x, 24) + '<span><span class="strong">' + esc(U.name(x)) + '</span> <span class="muted t-small">' + esc(x.pronouns) + '</span></span></span></td><td>' + (x.pos ? U.posLbl(x) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(x.cls) + '</td>' +
           copyCell(x.phone, ' class="nw"') + copyCell(x.email, '') + '</tr>';
       }).join('');
       body = U.box({ head: '<h2 class="t-section">' + (st.filtered || q ? people.length + (people.length === 1 ? ' member' : ' members') : nOf(tab) + ' members') + '</h2>',
-        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + roSort('name', 'Name') + '</th><th>Position</th><th>' + roSort('cls', 'PNM class') + '</th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' }) +
+        body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + roSort('name', 'Name') + '</th><th>Position</th><th>' + roSort('cls', 'PNM class') + '</th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' + (st.panel ? '<span class="fade-edge"></span>' : '') + '</div>' }) +
         (longTab ? U.pager({ total: nOf(tab) }) : '');
     } else {
       // Phones and tablets: rows (no copy buttons: the directory doesn't copy contacts).
@@ -887,7 +887,7 @@ window.SCR = (function () {
     if (isD(ctx)) body = body.replace(/data-go="profile:([\w-]+)"/g, function (m, id) { return 'data-act="rs:roster:panel:' + id + '"' + (sel && id === sel.id ? ' data-dp-on="" aria-current="true"' : ''); });
     if (sel) {
       // Kingsley, 2026-12-09: the member's basics, minus family ("Members is about members, not about the chapter").
-      var copyFact = function (icon, v, what) { return v ? U.fact(icon, '<a href="#" data-act="toast:Copied." title="Copy">' + esc(v) + '</a>', null, { tail: U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy ' + what, act: 'toast:Copied.', size: 'md' }) }) : ''; };
+      var copyFact = function (icon, v, what) { return v ? U.fact(icon, '<button type="button" class="ro-copy" aria-label="Copy ' + esc(U.name(sel)) + '’s ' + what + '" data-act="toast:Copied."><span>' + esc(v).replace('@', '<wbr>@') + '</span>' + I('copy', 16) + '</button>') : ''; };
       var status = { Alum: 'Alumni', 'Potential New Member': 'Potential New Member' }[sel.type] || sel.type;
       var card = U.box({ cls: 'ro-pick', body: '<div class="ro-pick-b">' + U.av(sel, 96) + '<div class="ro-pick-n">' + esc(U.name(sel)) + '</div>' + (sel.pronouns ? '<div class="t-small muted">' + esc(sel.pronouns) + '</div>' : '') +
         '<div class="labels ro-pick-l">' + U.lbl('', status) + (sel.pos ? U.posLbl(sel) : '') + '</div></div>' +
@@ -980,7 +980,7 @@ window.SCR = (function () {
     if (window.CROP) {
       var cb = window.CROP.body(), pick = U.btn('Choose another photo', { v: 'invisible', act: 'crop-pick', cls: 'crop-pick' });
       return isD(ctx) ? dialog(ctx, { title: 'Crop your photo', body: cb, foot: pick + U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save photo', { v: 'primary', act: 'save-photo' }) })
-        : sheet(ctx, { title: 'Crop your photo', body: cb, foot: U.btn('Save photo', { v: 'primary', size: 'lg', act: 'save-photo' }) + U.btn('Choose another photo', { size: 'lg', act: 'crop-pick' }) + U.btn('Cancel', { v: 'invisible', size: 'lg', act: 'close-overlay' }), stack: true, cls: 'tall' });
+        : sheet(ctx, { title: 'Crop your photo', body: cb, foot: U.btn('Save photo', { v: 'primary', size: 'lg', act: 'save-photo' }) + (ctx.size === 'phone' ? U.btn('Choose another photo', { size: 'lg', act: 'crop-pick' }) + U.btn('Cancel', { v: 'invisible', size: 'lg', act: 'close-overlay' }) : U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) + U.btn('Choose another photo', { v: 'invisible', size: 'lg', act: 'crop-pick', cls: 'crop-pick' })), stack: true, cls: 'tall' });
     }
     var body = '<div class="stage" tabindex="0" aria-label="Photo. Drag to move it."><div class="photo">' + I('image', 32) + '<span class="t-small" style="margin-top:-40%">Placeholder photo</span></div><div class="dim"><div class="circ"></div></div></div>' +
       '<div class="slider">' + U.btn('', { v: 'icon', icon: 'zoom-out', aria: 'Zoom out', size: 'md' }) + '<div class="trk"><i style="width:40%"></i><span class="knob" style="left:40%" role="slider" aria-label="Zoom" aria-valuenow="40"></span></div>' + U.btn('', { v: 'icon', icon: 'zoom-in', aria: 'Zoom in', size: 'md' }) + '</div>' +
@@ -1014,7 +1014,7 @@ window.SCR = (function () {
     var R = manage ? 'ann-manage' : 'announcements', d = isD(ctx);
     // In a frame, st.pins is for that frame alone; in the demo, pinning carries to Announcements and home.
     if (manage) ANN_PINS = st.pins != null ? String(st.pins).split(',').filter(Boolean) : ctx.demo ? ANN_PINS : ['springformalticketsar'];
-    var mine = { key: 'mine', who: D.me, when: 'Just now', aud: st.postedAud === 'exec' ? 'Executive board' : st.postedAud === 'types' ? postedTypes(st.postedTypes) : st.postedAud === 'other' ? (st.postedEx === 'types' ? postedTypes('pnm', ['Executive Board']) : 'Service committee, Executive Board') : 'Everyone', exec: st.postedAud === 'exec', banner: st.postedBn || null, popup: st.postedPop ? 'Spring formal tickets' : null, important: st.postedPrio === 'important', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } };
+    var mine = { key: 'mine', who: D.me, when: 'Just now', aud: st.postedAud === 'exec' ? 'Executive board' : st.postedAud === 'types' ? postedTypes(st.postedTypes) : st.postedAud === 'other' ? (st.postedEx === 'types' ? postedTypes('pnm', ['Executive Board']) : 'Service committee, Executive Board') : 'Everyone', exec: st.postedAud === 'exec', banner: st.postedBn || null, popup: st.postedPop ? 'Spring formal tickets' : null, important: st.postedPrio === 'important', text: 'Spring formal tickets are on sale until Fri, Mar 26. What I owe says how to pay for yours.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } };
     var gone = String(st.gone || '').split(',');
     var list = annAll(ctx, st.posted ? [mine] : null).filter(function (a) { return gone.indexOf(annKey(a)) < 0; });
     var tab = manage && st.tab === 'scheduled' ? 'scheduled' : 'posted';
@@ -1095,7 +1095,7 @@ window.SCR = (function () {
     return U.descSelect({ label: 'Who it’s for', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Groups, positions or single members.']],
       cur: aud, open: !!st.audOpen, act: 'rs:' + R + ':audOpen:' + !st.audOpen, pick: 'rsm:' + R + ':audOpen=false|aud=', w: isD(ctx) ? 320 : 0, after: after });
   }
-  var ANN_TEXT = 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.';
+  var ANN_TEXT = 'Spring formal tickets are on sale until Fri, Mar 26. What I owe says how to pay for yours.';
   var ANN_LP = { drive: 'https://drive.google.com/file/d/1aB2/view', min: 'https://drive.google.com/file/d/private-9xQ/view', x: 'https://x.com/sdsuvolunteer/status/1897', web: 'https://missionbayconservancy.org/volunteer', video: 'https://www.youtube.com/watch?v=food-bank-101', none: 'https://example.org/spring-formal' };
   function annLinks(ctx, st) {
     if (st.txt != null) return { text: st.txt, cards: [], limit: false }; // editing: the announcement's own text
@@ -1452,11 +1452,11 @@ window.SCR = (function () {
     if (step === 1) {
       var f = st.file || 'none';
       var upload = ctx.size !== 'phone' // tablets get the drop area too (File upload field)
-        ? '<div class="drop' + (f === 'over' ? ' over' : '') + '" data-act="choose-file">' + I('upload', 24) + (f === 'over' ? '<div class="lead">Drop to upload</div>' : '<div class="lead">Drag files here or <a href="#">choose files</a></div><div class="t-small">A CSV file with a column of names and, if you have them, a column of emails.</div>') + '</div>'
+        ? '<div class="drop' + (f === 'over' ? ' over' : '') + '" data-act="choose-file">' + I('upload', 24) + (f === 'over' ? '<div class="lead">Drop to upload</div>' : '<div class="lead">Drag a file here or <a href="#">choose a file</a></div><div class="t-small">A CSV file with a column of names and, if you have them, a column of emails.</div>') + '</div>'
         : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'choose-file' });
       var fileBox = f === 'chosen' ? U.box({ body: U.fileRow({ name: 'apoonline-members.csv', meta: 'CSV · 48 KB', icon: 'file-spreadsheet', one: true }) })
         : f === 'uploading' ? U.box({ body: U.fileRow({ name: 'apoonline-members.csv', uploading: '1.2 of 3.4 MB', pct: 35, icon: 'file-spreadsheet' }) })
-        : f === 'wrong' ? U.box({ body: U.fileRow({ name: 'members.xlsx', bad: 'HQ can’t use this kind of file. Choose a CSV.' }) }) : '';
+        : f === 'wrong' ? U.box({ body: U.fileRow({ name: 'members.xlsx', bad: 'HQ can’t use this kind of file. Save your spreadsheet as a CSV, then choose that.' }) }) : '';
       body = '<div class="field"><div class="f-label">Spreadsheet</div>' + (ctx.size !== 'phone' ? '' : '<div class="f-hint">A CSV file with a column of names and, if you have them, a column of emails.</div>') + (f === 'chosen' || f === 'uploading' ? '' : upload) + (fileBox ? '<div style="margin-top:8px">' + fileBox + '</div>' : '') + '</div>';
       next = U.btn(f === 'uploading' ? 'Uploading…' : 'Match columns', { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', disabled: f !== 'chosen', act: 'import-next' });
     } else if (step === 2) {
@@ -1468,16 +1468,19 @@ window.SCR = (function () {
       next = U.btn('Preview import', { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', act: 'import-next' });
     } else if (step === 3) {
       var tab = st.tab || 'all';
-      var rows = D.importRows.filter(function (r) { return tab === 'all' || (tab === 'ready' ? r[1][0] !== 'danger' : r[1][0] === 'danger'); });
+      // st.check: 2 rows share a name with someone (the "To check" tab) ; st.changed: HQ changed after the preview was made
+      var CHECK = [['Alex Kim', ['success', 'Ready'], 'alexkim.sd@example.com', 'Spring 2022', 'Same name as someone already in HQ. Check they aren’t the same person.', 'Alumni', '(760) 555-0118'], ['Sam Rivera', ['success', 'Ready'], 'sam.rivera2@example.com', 'Fall 2021', 'Same name as another row. Check they aren’t the same person.', 'Alumni', '(619) 555-0163']];
+      var chk = !!(st.check || st.changed), src = chk ? D.importRows.slice(0, 2).concat(CHECK, D.importRows.slice(2)) : D.importRows;
+      var rows = src.filter(function (r) { return tab === 'all' || (tab === 'check' ? CHECK.indexOf(r) >= 0 : tab === 'ready' ? r[1][0] !== 'danger' : r[1][0] === 'danger'); });
       // The intro stays in the 640px column with the step indicator; the tabs and table take the page's full width.
-      body = '<p class="measure">Nothing is saved until you import, and HQ doesn’t keep the file.</p><p style="margin-top:12px" class="tnum"><b>197</b> ready · <span class="danger-text strong">3 won’t import</span></p>' + heldLine(st.held) + '</div><div class="im-wide">' +
-        '<div class="bleed">' + U.tabs([{ t: 'All', n: 200, cur: tab === 'all', act: 'itab:all' }, { t: 'Ready', n: 197, cur: tab === 'ready', act: 'itab:ready' }, { t: 'Won’t import', n: 3, cur: tab === 'bad', act: 'itab:bad' }]) + '</div><div style="height:16px"></div>' +
+      body = (st.changed ? U.flash('attention', '<b>Nothing was imported.</b> HQ’s members changed after you opened this preview.', 'Look through To check, then import again.') : '<p class="measure">Nothing is saved until you import, and HQ doesn’t keep the file.</p>') + '<p style="margin-top:12px" class="tnum"><b>197</b> ready' + (chk ? ', <span class="attention-text strong">2 to check</span>' : '') + ' · <span class="danger-text strong">3 won’t import</span></p>' + heldLine(st.held) + '</div><div class="im-wide">' +
+        '<div class="bleed">' + U.tabs([{ t: 'All', n: 200, cur: tab === 'all', act: 'itab:all' }].concat(chk ? [{ t: 'To check', n: 2, cur: tab === 'check', act: 'itab:check' }] : [], [{ t: 'Ready', n: 197, cur: tab === 'ready', act: 'itab:ready' }, { t: 'Won’t import', n: 3, cur: tab === 'bad', act: 'itab:bad' }])) + '</div><div style="height:16px"></div>' + (tab === 'check' ? '<p class="t-small muted" style="max-width:640px;margin-bottom:16px">These import too. To leave someone out, delete their row from the file and choose it again.</p>' : '') +
         U.box({ body: ctx.size === 'phone' ? '<ul class="im-list" aria-label="People in the file">' + rows.map(function (r) {
-          return '<li class="row" style="display:block"><div class="im-top"><span class="row-title">' + esc(r[0]) + '</span>' + U.lbl(r[1][0], r[1][1]) + '</div><div class="row-meta im-vals">' + esc([r[2], r[3] && r[3] + ' PNM class'].filter(Boolean).join(' · ')) + '</div>' + (r[4] ? '<div class="row-meta im-warn">' + esc(r[4]) + '</div>' : '') + '</li>';
-        }).join('') + '</ul>' : '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Name</th><th>Result</th><th>Email</th><th>PNM class</th></tr></thead><tbody>' + rows.map(function (r) {
-          return '<tr><td class="sticky-col strong nw">' + esc(r[0]) + '</td><td class="im-res">' + U.lbl(r[1][0], r[1][1]) + (r[4] ? '<div class="row-meta im-warn">' + esc(r[4]) + '</div>' : '') + '</td><td>' + (r[2] ? esc(r[2]) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(r[3]) + '</td></tr>';
-        }).join('') + '</tbody></table>' + (isD(ctx) ? '' : '<span class="fade-edge"></span>') + '</div>' });
-      next = U.btn('Import 197 people', { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', act: 'import-next' });
+          return '<li class="row" style="display:block"><div class="im-top"><span class="row-title">' + esc(r[0]) + '</span>' + U.lbl(r[1][0], r[1][1]) + '</div><div class="row-meta im-vals">' + esc([r[5], r[2], r[6], r[3] && r[3] + ' PNM class'].filter(Boolean).join(' · ')) + '</div>' + (r[4] ? '<div class="row-meta im-warn">' + esc(r[4]) + '</div>' : '') + '</li>';
+        }).join('') + '</ul>' : '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Name</th><th>Result</th><th>Status</th><th>Email</th><th>Phone</th><th>PNM class</th></tr></thead><tbody>' + rows.map(function (r) {
+          return '<tr><td class="sticky-col strong nw">' + esc(r[0]) + '</td><td class="im-res">' + U.lbl(r[1][0], r[1][1]) + (r[4] ? '<div class="row-meta im-warn">' + esc(r[4]) + '</div>' : '') + '</td><td class="nw">' + esc(r[5]) + '</td><td>' + (r[2] ? esc(r[2]) : '<span class="muted">—</span>') + '</td><td class="nw">' + (r[6] || '<span class="muted">—</span>') + '</td><td class="nw">' + esc(r[3]) + '</td></tr>';
+        }).join('') + '</tbody></table><span class="fade-edge"></span></div>' });
+      next = U.btn(st.checking ? 'Checking…' : 'Import 197 people', { disabled: !!st.checking, v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', act: 'import-next' });
     } else {
       body = U.box({ body: U.empty({ icon: 'check', title: '197 people imported', text: st.held ? heldText(st.held) + (st.held === 'zone' ? ' ' + HELD_THERE + ' If the time zone is wrong, change it before then, and the invitations move with it.' : '') : 'Invitations go out over the next few minutes.', btn: U.btn('See invitations', { size: isD(ctx) ? 'md' : 'lg', go: 'members' }) }) });
     }
@@ -1521,7 +1524,7 @@ window.SCR = (function () {
   S.system = function (ctx, st) {
     st = st || {};
     var boxes = D.meters.map(function (b) { return U.box({ title: b.box, aside: esc(b.plan), body: b.items.map(function (mt) { return U.meterRow(mt, st.loading); }).join('') }); }).join('');
-    var backup = U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Sat, Mar 13, 3:12 AM' : 'Sun, Mar 14, 3:12 AM'), st.overdue ? '54 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) });
+    var backup = U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Sat, Mar 13, 3:12 AM' : 'Mon, Mar 15, 3:12 AM'), st.overdue ? '54 hours ago' : '6 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) });
     return { sys: !st.member, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p><div class="stack">' + boxes + backup + '</div>', toast: st.toast };
   };
 
@@ -1542,7 +1545,7 @@ window.SCR = (function () {
     var field = st.backup
       ? U.field({ label: 'Backup code', inp: { value: st.used ? '4f7k-29qd' : '', mono: true, state: st.used ? 'error' : '', live: !!ctx.demo, aria: 'Backup code' }, err: st.used ? 'That code didn’t work. Check it, or try another one: each works once.' : null })
       : U.field({ label: 'Code', inp: { value: st.wrong ? '482 913' : '', mono: true, state: st.wrong ? 'error' : '', live: !!ctx.demo, inputmode: 'numeric', autocomplete: 'one-time-code', aria: 'Code' }, err: st.wrong ? 'That code didn’t work. Try the newest code in the app.' : null });
-    return auth(ctx, U.mark(48) + '<h1>Two-step sign-in</h1><div class="panel"><p style="margin-bottom:16px">' + (st.backup ? 'Enter one of your backup codes.' : st.emailed ? 'We emailed a 6-digit code to a•••••@example.edu. It works for 10 minutes.' : 'Enter the 6-digit code from your authenticator app.') + '</p>' + field +
+    return auth(ctx, U.mark(48) + '<h1>Two-step sign-in</h1>' + (st.sendFail ? U.flash('danger', 'Couldn’t send the code. Check your connection and try again.') : '') + '<div class="panel"><p style="margin-bottom:16px">' + (st.backup ? 'Enter one of your backup codes.' : st.sending ? 'Sending a code to a•••••@example.edu…' : st.emailed ? 'We emailed a 6-digit code to a•••••@example.edu. It works for 10 minutes.' : 'Enter the 6-digit code from your authenticator app.') + '</p>' + field +
       U.btn('Verify', { v: 'primary', full: true, size: 'lg', act: 'verify' }) + '</div><div class="auth-foot" style="display:flex;flex-direction:column;gap:8px">' +
       (st.backup ? '<a href="#" data-act="use-app-code">Use a code from the app</a>' : '<a href="#" data-act="use-backup">Use a backup code</a>') + (st.emailed ? '<a href="#" data-act="toast:Code sent.">Send another code</a>' : '<a href="#" data-act="rs:twostep:emailed:true">Email me a code</a>') + '</div><p class="t-small muted" style="margin-top:16px;text-align:center">Lost your phone and your backup codes? Ask an officer to reset your two-step sign-in. If you’re an admin, ask the system admin.</p>');
   };
@@ -1555,7 +1558,7 @@ window.SCR = (function () {
     return '<p><b>1.</b> Add HQ to your authenticator app, such as Google Authenticator.</p>' +
       '<a class="btn full lg tf-add" href="#" data-act="toast:Opened your authenticator app." aria-label="Add to authenticator app (opens your authenticator app)">' + I('key-round', 16) + '<span class="lt">Add to authenticator app</span></a>' +
       '<p class="t-small muted" style="margin:12px 0 8px">Or enter this key in the app:</p>' + key +
-      '<button type="button" class="tf-disc" aria-expanded="' + open + '" data-act="rs:' + (st.route || 'setup-2fa') + ':qr:' + (open ? '' : 'true') + '">Setting up on another device? Show QR code' + I('chevron-down', 16) + '</button>' +
+      '<button type="button" class="tf-disc" aria-expanded="' + open + '" data-act="rs:' + (st.route || 'setup-2fa') + ':qr:' + (open ? '' : 'true') + '">Setting up on another device? ' + (open ? 'Hide' : 'Show') + ' QR code' + I('chevron-down', 16) + '</button>' +
       (open ? '<div class="tf-qr">' + U.qr() + '</div>' : '');
   }
   S.tfStep1 = tfStep1;
@@ -1580,10 +1583,11 @@ window.SCR = (function () {
   S.invite = function (ctx, st) {
     st = st || {};
     if (st.expired || st.used) {
-      return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'This invitation was already used' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:4px">Ask an officer to send you a new one.</div>' + (st.used ? '<div style="width:100%;margin-top:16px">' + U.btn('Sign in', { full: true, size: 'lg', go: 'signin' }) + '</div>' : ''));
+      return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'You already have an account' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:4px">' + (st.used ? 'Sign in with the email your invitation went to.' : 'Open the newest invitation in your email. If that one doesn’t work either, ask an officer to send another.') + '</div>' +
+        (st.used ? '<div style="width:100%;margin-top:16px">' + U.btn('Sign in', { full: true, size: 'lg', go: 'signin' }) + '</div><div class="auth-foot" style="margin-top:16px"><a href="#" data-go="forgot">Forgot password?</a></div>' : '') + authFoot());
     }
     return auth(ctx, U.mark(48) + '<h1>Join ' + esc(D.chapter.app) + '</h1><div class="sub">liam.patel@example.edu</div><div class="panel">' +
-      U.field({ label: 'Password', hint: 'At least 8 characters.', inp: {} }) + U.btn('Create account', { v: 'primary', full: true, size: 'lg', go: 'onboarding' }) + '</div>');
+      U.field({ label: 'Password', hint: 'At least 8 characters.', inp: {} }) + U.btn('Create account', { v: 'primary', full: true, size: 'lg', go: 'onboarding' }) + '</div>' + authFoot());
   };
   function readHeader(ctx, signedIn, right) {
     return '<header class="read-h"><a href="#" class="home" data-go="signin" style="display:flex;align-items:center;gap:8px;color:var(--fg-default)">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a><div class="end">' + (right || (signedIn ? U.av(p.me || ME(), 32) : '<a href="#" data-go="signin">Sign in</a>')) + '</div></header>';
@@ -1603,7 +1607,7 @@ window.SCR = (function () {
       body = U.field({ label: 'Phone', hint: 'Every member can see it.', inp: { value: '(619) 555-0119' } }) + U.field({ label: 'Email', hint: 'You sign in with this, and every member can see it. You can change it later in Settings, under Account.', inp: { value: 'liam.patel@example.edu', state: 'disabled' } });
     } else {
       // Birthday: two selects side by side, Month and Day, never a date typed by hand.
-      body = '<div class="field"><div class="f-label"><span>Birthday</span></div><div class="f-hint">Members see it; the year stays private.</div><div class="ob-bday">' + U.input({ select: true, ph: 'Month' }) + U.input({ select: true, ph: 'Day' }) + '</div></div>' + U.field({ label: 'Major', inp: {} });
+      body = '<div class="field"><div class="f-label"><span>Birthday</span></div><div class="f-hint">Every member can see it.</div><div class="ob-bday">' + U.input({ select: true, ph: 'Month' }) + U.input({ select: true, ph: 'Day' }) + '</div></div>' + U.field({ label: 'Major', inp: {} });
     }
     var nextLabel = { 1: 'Add contact details', 2: 'Add chapter details', 3: 'Go to HQ' }[step];
     // The sticky action bar on phones and tablets (on tablet it lines up with the form); desktop puts the buttons under the form.
@@ -1618,7 +1622,7 @@ window.SCR = (function () {
     return { bare: true, body: inner };
   };
   function reading(ctx, key) {
-    return { bare: true, body: readHeader(ctx, false) + '<article class="reading">' + U.md(window.CONTENT[key]) + '<footer class="read-foot muted-links"><a href="#" data-go="about">About</a> · <a href="#" data-go="privacy">Privacy notice</a></footer></article>' };
+    return { bare: true, body: readHeader(ctx, false) + '<article class="reading">' + U.md(window.CONTENT[key].replace(/\[Chapter name\]/g, 'APO').replace(/\[contact address\]/g, 'hq@example.org').replace('[Privacy notice](/privacy) · Contact', 'Contact')) + '<footer class="read-foot muted-links"><a href="#" data-go="about">About</a> · <a href="#" data-go="privacy">Privacy notice</a></footer></article>' };
   }
   S.about = function (ctx) { return reading(ctx, 'about'); };
   S.privacy = function (ctx) { return reading(ctx, 'privacy'); };

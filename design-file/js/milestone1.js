@@ -55,14 +55,14 @@
     o = o || {};
     return '<section class="box hm-box">' + (o.head || '') + weekRow({ canvas: !!o.head, wk: o.wk }) + '<div class="hm">' + grid(o.from || 0, o.to == null ? 31 : o.to, o.sel, o.wk) + '</div>' + (o.more || '') + legend() + '</section>';
   }
-  var AUD = [['Actives', 'Account type · 52 members'], ['PNMs', 'Account type · 18 members']];
-  function chosenList(list) { return '<div class="box" style="margin-top:8px">' + list.map(function (a) { return U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: a[0], meta: a[1] }); }).join('') + '</div>'; }
+  var AUD = [['PNMs', 'Account type · 84 members', 'Includes ' + U.atNames(U.atInclude('pnm'), 3)]]; // 84 with the types built on PNMs
+  function chosenList(list) { return '<div class="box" style="margin-top:8px">' + list.map(function (a) { return U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: a[0], meta: a[1], meta2: a[2] }); }).join('') + '</div>'; }
   var whoField = function (label) { return U.field({ label: label || 'Who', inp: { icon: 'search', ph: 'Search account types, groups and positions' } }); };
-  var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 70</b> have connected Google Calendar. You see how many are free, never who.</span></p>'; };
+  var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 84</b> have connected Google Calendar. You see how many are free, never who.</span></p>'; };
   var lead = '<div class="ph-sub">How many people are free at each time, from those who connected Google Calendar.</div>';
   // Phones: "Who" is one picker button summing up the choice; it opens the picker sheet (Components › Picker button).
   function whoButton(list) {
-    var v = list.length ? list.map(function (a) { return a[0]; }).join(', ') + ' · ' + (list.length === 2 ? 70 : 18) + ' people' : 'Choose who';
+    var v = list.length ? list.map(function (a) { return a[0]; }).join(', ') + ' · ' + (/\d+/.exec(list[0][1]) || [0])[0] + ' people' : 'Choose who';
     return '<div class="field"><div class="f-label"><span>Who</span></div><button type="button" class="btn lg ft-pick hm-pick" aria-haspopup="dialog" aria-label="Who: ' + esc(v) + '" data-act="rs:free-time:overlay:who"><span class="v">' + esc(v) + '</span>' + I('chevron-down', 16) + '</button></div>';
   }
 
@@ -71,11 +71,11 @@
     st = st || {};
     var s = st.state || 'map', d = isD(ctx);
     var head = '<div class="ph hm-ph"><div style="flex:1;min-width:0"><h1 class="t-page">Free time</h1>' + lead + '</div></div>';
-    var list = s === 'nobody' ? [] : s === 'map' ? AUD : [['Service committee', 'Group · 18 members']];
+    var list = s === 'nobody' ? [] : s === 'map' ? AUD : [['Service committee', 'Group · 6 members']];
     var who = isP(ctx) ? whoButton(list) : whoField() + (list.length ? chosenList(list) : '');
     var box;
     if (s === 'nobody') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.emptyRow('Choose who to see when they’re free.') + '</section>';
-    else if (s === 'nocal') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these 18 members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
+    else if (s === 'nocal') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these 6 members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
     else if (s === 'loading') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + '<div class="hm"><div class="hm-grid">' + dayHeads(7) + [0, 1, 2, 3, 4, 5].map(function () { return '<div></div>' + '<span class="skel hm-sk"></span>'.repeat(7); }).join('') + '</div></div></section>';
     else if (s === 'error') box = U.flash('danger', 'Couldn’t load free time.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' });
     else box = mapBox({ wk: st.wk == null || st.wk === '' ? 1 : +st.wk });
@@ -86,7 +86,7 @@
     var whoSheet = st.overlay === 'who' ? SCR.sheet(ctx, { title: null, cls: 'tall', body: U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'focus' }) + (list.length ? chosenList(list) : ''), foot: '<span class="muted" style="align-self:center">' + list.length + ' chosen</span><span style="flex:1"></span>' + U.btn('Done', { v: 'primary', size: 'lg', act: 'close-overlay' }) }) : '';
     if (isP(ctx)) return { nav: 'free-time', body: head + who + '<div style="margin-top:16px">' + box + '</div>' + (cov ? cov.replace('class="hm-cover"', 'class="hm-cover under"') : '') + note, overlay: whoSheet };
     if (!d) return { nav: 'free-time', body: head + '<div style="max-width:480px">' + who + '</div>' + cov + '<div style="margin-top:16px">' + box + '</div>' + note };
-    var side = U.box({ title: 'About these counts', body: U.fact('users', '<b>34 of 70</b> have connected Google Calendar', 'Counts come only from them.') + U.fact('lock', 'How many are free, never who', 'Names and event details never show here.') + U.fact('calendar', 'Busy times only', 'From the calendars each member chose to show, for the next 8 weeks.') });
+    var side = U.box({ title: 'About these counts', body: U.fact('users', '<b>34 of 84</b> have connected Google Calendar', 'Counts come only from them.') + U.fact('lock', 'How many are free, never who', 'Names and event details never show here.') + U.fact('calendar', 'Busy times only', 'From the calendars each member chose to show, for the next 8 weeks.') });
     // Desktop: the title in the main column, so the right column's top is level with it.
     return { nav: 'free-time', body: head + '<div class="detail"><div>' + '<div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
   };
@@ -224,7 +224,7 @@
       cell('<span class="ai-safe dk">' + logo(192, { k: 0.56 }) + '</span>', 'Maskable') + cell('<span class="ai-check">' + logo(192, { r: 0.2 }) + '</span>', '“Any”') + cell('<span class="ai-mono">' + logo(192, { bg: null, k: 0.56, color: '#FFFFFF' }) + '</span>', 'Monochrome') +
       cell(logo(48, { k: 0.86, r: 6 / 28 }), '48') + cell(logo(28, { k: 0.86, r: 6 / 28 }), '28') + '</div></div>';
   }
-  window.M1 = { iconsDoc: iconsDoc, monogram: function (px) { return icon(px, { k: 1.36, bg: null }); } };
+  window.M1 = { logo: logo, iconsDoc: iconsDoc, monogram: function (px) { return icon(px, { k: 1.36, bg: null }); } };
 
   var NAMES = { 'free-time': 'freeTime', 'event-heat': 'eventHeat', setup: 'setup', 'setup-home': 'setupHome', 'setup-exec': 'setupExec' };
   for (var n in NAMES) S[n] = S[NAMES[n]];

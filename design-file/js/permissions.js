@@ -76,7 +76,7 @@
   var NEW_GROUP = { id: 'alumni', name: 'Alumni Relations Committee', pos: [] };
   function holders(g) { var s = {}; g.pos.forEach(function (p) { p[1].forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).length; }
   var PERMS = [
-    ['Members', ['Invite and import members', 'Manage the roster', 'Edit member details', 'Change a member’s status', 'Remove members', 'Delete an account', 'Force a password reset', 'Download CSVs', 'Edit the family tree', 'Manage families']],
+    ['Members', ['Invite and import members', 'Manage members', 'Edit member details', 'Change a member’s status', 'Remove members', 'Delete an account', 'Force a password reset', 'Download CSVs', 'Edit the family tree', 'Manage families']],
     ['Events', ['Edit all calendars', 'Suggest events (needs approval)', 'Close events', 'Share calendars', 'Manage calendars']], // 2026-12-09: Suggest events (they need approval)
     ['Requirements and tasks', ['Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers']], // 2026-12-09: tasks are set on Manage requirements
     ['Money', ['Manage dues and fees', 'Manage the ledger', 'Manage the store']], // 2026-12-17: the store is its own permission

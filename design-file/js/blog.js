@@ -26,7 +26,7 @@
   };
   for (var ic in ADD) if (!window.ICONS[ic]) window.ICONS[ic] = ADD[ic];
   // Chapter settings › Blog (a group of the one Settings page) and its summary line on phones.
-  if (window.CH_GROUPS && !window.CH_GROUPS.some(function (g) { return g[0] === 'blog'; })) window.CH_GROUPS.push(['blog', 'Blog', 'newspaper', 'ch-blog']);
+  if (window.CH_GROUPS && !window.CH_GROUPS.some(function (g) { return g[0] === 'blog'; })) window.CH_GROUPS.splice(window.CH_GROUPS.length - 1, 0, ['blog', 'Blog', 'newspaper', 'ch-blog']); // before Google connection, which stays last
   if (window.CH_SUM) window.CH_SUM.blog = '4 categories';
 
   // What the demo changed (approving, sending back, unpublishing, deleting). Read only in the demo, so the canvas's frames stay as drawn.
@@ -564,7 +564,7 @@
   // What each tone does, under the segments: Urgent reaches phones whatever members chose, so it says so before it's posted.
   var TONE_LINE = { urgent: 'Also goes to every phone with HQ installed, whatever members chose. Use it when it can’t wait.', warning: 'For a change members need to know about.', notice: 'For news that’s good to know.' };
   function annSections(ctx, st) {
-    var R = 'announcement-form', full = st.txt || 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', first = firstLine(full), tone = st.bnTone || 'warning';
+    var R = 'announcement-form', full = st.txt || 'Spring formal tickets are on sale until Fri, Mar 26. What I owe says how to pay for yours.', first = firstLine(full), tone = st.bnTone || 'warning';
     var TONES = [['urgent', 'Urgent', 'danger'], ['warning', 'Warning', 'attention'], ['notice', 'Notice', 'info']];
     var row = function (key, title, on) {
       return '<button type="button" class="ax-row" aria-expanded="' + on + '" data-act="rsm:' + R + ':' + key + '=' + (on ? '' : 'true') + '|tp=">' + I(on ? 'chevron-down' : 'chevron-right', 16) + '<span class="ax-rt"><span class="ax-t">' + title + '</span>' + (on ? '' : '<span class="t-small muted">Off</span>') + '</span></button>';

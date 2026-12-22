@@ -265,7 +265,7 @@
 .app-ui .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Layout › Tablets: buttons keep their natural width. A button a phone shows full width (under the title, under a box, two
    sharing a row) sits at its own width on a tablet. Side columns, sign-in panels and overlays keep their full-width buttons. */
-.app-ui.sz-tablet .main .btn.full:not(.side .btn, .auth .btn, .ci-act .btn, .panel .btn, .box-full .btn) { width: auto; flex: none; }
+.app-ui.sz-tablet .main .btn.full:not(.side .btn, .auth .btn, .ci-act .btn, .panel .btn, .box-full .btn, .mn-earlier .btn) { width: auto; flex: none; }
 
 /* ---------- Box ---------- */
 .app-ui .box { background: var(--canvas); border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; }
@@ -910,6 +910,9 @@
 .app-ui .ph > .set-h1 { margin: 0; } /* the header row does its own spacing, so every page's title and line sit level */
 .app-ui .set-cols { display: flex; gap: 24px; align-items: flex-start; }
 .app-ui .set-sub { width: 220px; flex: none; }
+.app-ui .set-sub .set-mark { margin-left: auto; display: inline-flex; color: var(--attention-fg); }
+.app-ui .set-sub .set-mark.danger { color: var(--danger-fg); }
+.app-ui .set-sub .set-mark .i { color: inherit; }
 .app-ui.sz-tablet .set-cols { gap: 24px; }
 .app-ui.sz-tablet .set-sub { width: 200px; } /* Page patterns › Settings › Tablet: a 200px sub-navigation with 44px items */
 .app-ui.sz-tablet .set-sub .nav-item { height: 44px; }
@@ -981,6 +984,7 @@
 .app-ui .rp-sets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .app-ui.sz-desktop .rp-sets { grid-template-columns: 240px 240px; }
 .app-ui .rp-sets .field { margin-top: 0; }
+.app-ui.sz-tablet .rp-sets + .sumcols { margin-top: 16px; } /* the boxes above the results, clear of the two selects */
 .app-ui .rp-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
 .app-ui .rp-tools .grow { flex: 1; }
 .app-ui .rp-tools + .chips, .app-ui .rp-tools ~ .chips { margin-top: 12px; }
@@ -1148,6 +1152,14 @@
 .app-ui.sz-desktop .mn-col, .app-ui.sz-tablet .mn-col { max-width: none; } /* one page width (DESIGN.md › The shell): no 720px column */
 .app-ui .mn-gap { height: var(--box-gap); }
 .app-ui .mn-gap16 { height: 16px; }
+.app-ui .mn-earlier { padding: 4px 8px; } /* Show earlier, a full-width button as the box's last row */
+.app-ui .mn-damt { text-align: right; }
+.app-ui .mn-viewp { margin: -4px 0 16px; }
+.app-ui .mn-lclear { margin-left: 8px; line-height: 32px; } /* beside the filter fields, level with them, not their labels */
+.app-ui.sz-tablet .mn-ltools + .chips { margin-top: -4px; }
+.app-ui .tbl td.rs-omem { max-width: 128px; white-space: normal; }
+.app-ui .rs-om { display: flex; align-items: center; }
+.app-ui .ta .ph-text { color: var(--fg-muted); }
 .app-ui .mn-tl { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; }
 .app-ui .mn-ml { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .app-ui .mn-amt { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg-default); }
@@ -1169,7 +1181,7 @@
 .app-ui .mn-howto { margin-top: 8px; }
 .app-ui .mn-howto b { color: var(--fg-default); font-weight: 600; }
 .app-ui .mn-show { width: 152px; }
-.app-ui.sz-phone .mn-show { width: 136px; }
+.app-ui .side .mn-acct .fact-l { grid-template-columns: 48px minmax(0, 1fr); } /* a narrow column: the address gets the room */
 .app-ui .mn-copy { display: block; }
 .app-ui .mn-due { display: inline-flex; align-items: center; gap: 8px; }
 .app-ui .mn-term { margin-bottom: 16px; }
@@ -1208,8 +1220,6 @@
 .app-ui .mn-none { margin: 16px 0 0; }
 /* The store's Orders tab: Mark paid, then the row's "…" (Cancel order…) */
 .app-ui .rs-obtn { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.app-ui .mn-wrap { overflow-wrap: normal; overflow: hidden; }
-.app-ui .mn-wrap a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 
 /* ================= Requirements, credit and tasks (DESIGN.md › Layout › Requirements, credit and tasks) ================= */
@@ -1286,6 +1296,7 @@
 .app-ui .mb-inv-top { display: flex; align-items: center; gap: 8px; }
 .app-ui .mb-inv-top .row-title { flex: 1; min-width: 0; }
 .app-ui .mb-inv-top .btn.icon { margin-block: -9px; margin-right: -8px; }
+.app-ui .mb-iacts { display: inline-flex; align-items: center; gap: 4px; }
 .app-ui .mb-menu { min-width: 240px; }
 .app-ui .mb-dis { height: auto; padding-block: 6px; align-items: flex-start; cursor: not-allowed; }
 .app-ui .mb-dis > .i, .app-ui .mb-dis .mb-dis-t { opacity: 0.5; } /* the reason under it stays at full fg-muted */
@@ -1309,7 +1320,11 @@
 .app-ui .btn.sq { padding: 0; } .app-ui .btn.sq.md { width: 32px; } .app-ui .btn.sq.lg { width: 40px; }
 .app-ui.sz-phone .btn.sq.md, .app-ui.sz-tablet .btn.sq.md { width: 40px; }
 .app-ui .btn.sq .i { color: var(--fg-muted); }
-.app-ui .mb-deleted { display: flex; gap: 16px; align-items: flex-start; }
+.app-ui .mb-deleted { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
+.app-ui .mb-deleted .labels { justify-content: center; }
+.app-ui .mb-edit-gone { justify-content: center; }
+.app-ui.sz-desktop .mb-tbl .sticky-col .who { display: flex; }
+.app-ui.sz-desktop .mb-tbl .sticky-col .btn.icon { margin-left: auto; }
 .app-ui .mb-stage { align-items: center; gap: 4px; padding-block: 6px; }
 .app-ui .mb-stage .mb-n { width: 24px; flex: none; }
 .app-ui .mb-auth-line { margin-top: 8px; text-align: center; color: var(--fg-muted); }
@@ -1351,7 +1366,7 @@
 .app-ui .f-label .right .ad-tipwrap, .app-ui .f-label .ad-tipwrap { margin-left: -4px; }
 .app-ui .btn.icon.ad-info { width: 24px; height: 24px; position: relative; }
 .app-ui .btn.icon.ad-info::after { content: ""; position: absolute; inset: -10px; } /* 44px tap area on phones */
-.app-ui .ad-tip { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content; z-index: 5; font-weight: 400; }
+.app-ui .ad-tip { position: absolute; left: 0; top: calc(100% + 6px); width: max-content; z-index: 5; font-weight: 400; }
 .app-ui .ad-gright { flex: none; display: flex; align-items: center; gap: 12px; align-self: center; }
 .app-ui .ad-gunder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .app-ui .ad-gunder .btn { width: 100%; }
@@ -1787,7 +1802,14 @@
 .app-ui .ft-fill { flex: 1; min-height: 0; margin: 12px calc(var(--page-pad) * -1) calc(var(--page-pad) * -1); }
 .app-ui .ft-cv { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
 .app-ui .ft-svg { position: absolute; left: 0; top: 0; overflow: visible; }
-.app-ui .ft-svg path { fill: none; stroke: var(--border-default); stroke-width: 1; }
+.app-ui .ft-svg path { fill: none; stroke: var(--border-field); stroke-width: 1; } /* the line is the relationship here, so it's 3:1 */
+.app-ui .ft-far .ft-svg path { stroke-width: 2; }
+.app-ui .ft-far .ft-card .ft-nm, .app-ui .ft-far .ft-card .ft-cls { display: none; }
+.app-ui .ft-far .ft-card { border-color: transparent; background: none; padding: 0; }
+.app-ui .ft-far .ft-card.cur { border-color: var(--accent-emphasis); }
+.app-ui .ft-far .ft-card > .av { width: 104px; height: 104px; margin: 0; font-size: 40px; }
+.app-ui .ft-far .ft-lname { font-size: 40px; line-height: 44px; margin-top: -24px; left: auto; width: var(--lw); margin-left: calc(120px - var(--lw) / 2); overflow: hidden; text-overflow: ellipsis; }
+.app-ui .ft-far .ft-ftitle { font-size: 56px; line-height: 60px; margin-top: -52px; }
 .app-ui .ft-svg.skel-lines path { stroke: var(--skeleton); stroke-width: 2; }
 .app-ui .ft-card { position: absolute; width: 152px; height: 72px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--canvas); border: 1px solid var(--border-default); border-radius: 6px; color: var(--fg-default); font: inherit; text-align: left; cursor: pointer; }
 .app-ui.sz-phone .ft-card, .app-ui.sz-tablet .ft-card { height: 80px; }
@@ -1864,9 +1886,7 @@
 .app-ui .ob-bday { display: flex; gap: 8px; }
 .app-ui .ob-bday > .inp { flex: 1; min-width: 0; }
 /* Members tab on tablets: the desktop's columns at touch sizes; the Name cell isn't the phone's 240px sticky cell */
-.app-ui.sz-tablet .mb-tbl.mb-tab .sticky-col { position: static; width: auto; min-width: 0; max-width: none; padding-right: 16px; }
 .app-ui.sz-tablet .mb-tbl.mb-tab td.r { width: 56px; padding-top: 0; padding-bottom: 0; }
-.app-ui.sz-tablet .mb-tbl.mb-tab td.nw { white-space: normal; }
 .app-ui.sz-tablet .mb-tbl.mb-tab th, .app-ui.sz-tablet .mb-tbl.mb-tab td { padding-left: 12px; padding-right: 12px; }
 .app-ui .mb-name { position: relative; }
 /* Family tree: the phone's Tree/List icon switch in the title row; the tablet person dialog; the path's "…" tap area */
@@ -2197,6 +2217,7 @@
 /* Page header › Tablet and desktop: one 48px row (desktop: level with the sidebar's 56px top row, so 4px from the window's top) */
 .app-ui.sz-desktop .main { padding-top: 4px; }
 .app-ui.sz-desktop .content > .no-ph, .app-ui.sz-desktop .content > .form-w > .no-ph { padding-top: 20px; }
+.app-ui .ph.row1:not(:has(> .ph-tabs, > .btn, > .btn-row, > .ph-acts, > .searchrow)) > .t-page { max-width: 100%; flex: 0 1 auto; } /* nothing beside it: the title has the row */
 .app-ui .ph.row1 { height: 48px; align-items: center; gap: 12px; margin-bottom: 16px; }
 .app-ui .ph.row1 > .t-page { flex: none; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .ph.row1 > .desk-back { margin: 0 -4px 0 -4px; flex: none; font-size: var(--fs-body); line-height: var(--lh-body); }
@@ -2233,6 +2254,7 @@
 .app-ui .ph.row1 > .t-page.has-term { max-width: none; overflow: visible; flex-wrap: nowrap; }
 
 /* Summary column: a main column and a 296px column of summary boxes (desktop); tablet: the boxes above, two across; phone: above, stacked */
+.app-ui .tbl-wrap.rs-menu-open { overflow: visible; } /* an order's menu can reach past the table while it's open */
 .app-ui .sumcols { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: 24px; align-items: start; }
 .app-ui .sumcols.hid { grid-template-columns: minmax(0, 1fr); }
 .app-ui .sumcols > .sum-side { display: flex; flex-direction: column; gap: 16px; }
@@ -2482,6 +2504,7 @@
 
 /* Feedback 2026-12-08: Roster and family tree */
 /* Filter panels open under their button: 4px below, right-aligned to it (Components › Filter panel) */
+.app-ui .menu-anchor > .popover.ro-fpop.rp-fpop { left: 0; right: auto; } /* a report's Filter sits at its row's left end */
 .app-ui .menu-anchor > .popover.ro-fpop { left: auto; right: 0; top: calc(100% + 4px); width: 360px; padding: 16px; z-index: 20; }
 .app-ui .ro-fpop .field:first-child { margin-top: 0; }
 .app-ui .searchrow .menu-anchor { flex: none; align-self: center; }
@@ -2612,6 +2635,8 @@
 .app-ui .mb-frow { display: flex; align-items: center; gap: 8px; }
 .app-ui .mb-frow > .inp { flex: 1; min-width: 0; }
 .app-ui .mb-frow > .mb-eyerow { margin-top: 0; flex: none; }
+.app-ui .mb-frow .btn.mb-eye { width: 264px; } /* one width, so every field on the form ends at the same place */
+.app-ui .mb-frow .btn.mb-eye .lt { flex: 1; text-align: left; }
 .app-ui.sz-tablet .mb-frow .btn.mb-eye { height: 40px; }
 .app-ui .mb-frow .mb-eyemenu { left: auto; right: 0; }
 .app-ui .evf-mainreq { flex: none; width: 40px; text-align: center; }
@@ -2623,7 +2648,11 @@
 .app-ui .ro-pick-l { justify-content: center; margin-top: 8px; } /* the status and positions (Kingsley, 2026-12-09) */
 .app-ui .ro-pick-f { margin-top: 16px; padding: 0 16px; } /* PNM class, phone and email, as facts rows */
 .app-ui .ro-pick-f .fact { min-width: 0; }
-.app-ui .ro-pick-f .fact a { overflow-wrap: anywhere; }
+.app-ui .ro-copy { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: var(--fg-default); text-align: left; cursor: pointer; }
+.app-ui .ro-pick .ro-copy > span { overflow-wrap: anywhere; }
+.app-ui .ro-copy .i { flex: none; color: var(--fg-muted); }
+.app-ui .tbl .ro-copy .i { opacity: 0; } /* in the table the icon shows on the row in hand, so 50 of them don't fill the page */
+.app-ui .tbl tr:hover .ro-copy .i, .app-ui .tbl .ro-copy:focus-visible .i { opacity: 1; }
 .app-ui .ro-pick-a { margin: 16px; }
 .app-ui .ro-pick-x { position: absolute; top: 8px; right: 8px; }
 /* Notifications (Kingsley, 2026-12-08): one endless list, and the pill for ones that arrive while scrolled down */
@@ -2739,6 +2768,7 @@
 
 /* 2026-12-08: stored files */
 .app-ui .sf-gap { height: 16px; }
+.app-ui .sf-top > .box + .box { margin-top: 0; } /* side by side: both start level */
 .app-ui .sf-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px; align-items: start; } /* desktop: the meter beside By kind */
 .app-ui .sf-kgrid { display: grid; grid-template-columns: minmax(0, 1fr); }
 .app-ui.sz-desktop .sf-kgrid, .app-ui.sz-tablet .sf-kgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0; }

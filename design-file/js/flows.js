@@ -128,8 +128,8 @@
           st('onboarding', { step: 2 }, '2. Contact', 'Phone. The email is the one the invitation went to, read only.', 'Taps <b>Add chapter details</b>', 'Add chapter details'),
           st('onboarding', { step: 3 }, '3. Chapter details', 'Fields the chapter marks required.', 'Taps <b>Go to HQ</b>', 'Go to HQ'),
           st('home', { newMember: true }, 'Home', 'His first home page: nothing done yet, only tasks due from now on, no events yet.', null, null, M)] },
-        { label: 'The invitation is older than 7 days', from: 'inv', act: 'Opens the link', steps: [st('invite', { expired: true }, 'Expired', 'Asks the officer for a new one.')] },
-        { label: 'Already joined', from: 'inv', act: 'Opens the link again', steps: [st('invite', { used: true }, 'Already used', 'Points to sign-in.')] }
+        { label: 'The invitation is older than 7 days', from: 'inv', act: 'Opens the link', steps: [st('invite', { expired: true }, 'Expired', 'Points to the newest invitation, then to an officer.')] },
+        { label: 'Already joined', from: 'inv', act: 'Opens the link again', steps: [st('invite', { used: true }, 'You already have an account', 'Points to sign-in.')] }
       ] },
     { page: 'Events', id: 'signup', title: 'Signing up for an event', who: ['Member'], ref: 'Layout › Event page; Components › waiting list and held spots',
       intro: 'Signing up is the only way onto a member’s calendar. A full event takes a waiting list; a spot that opens is held for the next person.',
@@ -264,7 +264,7 @@
     { page: 'People and admin', id: 'invite', title: 'Inviting members', who: ['Officer with “invite and import members”'], ref: 'Layout › Members and access; Import a spreadsheet',
       intro: 'One at a time, or a spreadsheet (including the APOonline export).',
       lanes: [
-        { label: 'One person', steps: [st('members', {}, 'Members', null, 'Taps <b>Invite someone</b>', 'Invite someone', { size: 'desktop' }), st('members', { overlay: 'invite', newPerson: true }, 'Invite someone', 'Someone not on the roster yet.', 'Taps <b>Send invitation</b>', 'Send invitation', { size: 'desktop' }), st('members', { sent: true, newPerson: true, toast: 'Invitation sent to Olivia Wong.' }, 'Sent', '“Invitation sent to Olivia Wong.” Listed first, sent Mar 15.', null, null, { size: 'desktop' })] },
+        { label: 'One person', steps: [st('members', {}, 'Members', null, 'Taps <b>Invite someone</b>', 'Invite someone', { size: 'desktop' }), st('members', { overlay: 'invite', newPerson: true }, 'Invite someone', 'Someone not in HQ yet.', 'Taps <b>Send invitation</b>', 'Send invitation', { size: 'desktop' }), st('members', { sent: true, newPerson: true, toast: 'Invitation sent to Olivia Wong.' }, 'Sent', '“Invitation sent to Olivia Wong.” Listed first, sent Mar 15.', null, null, { size: 'desktop' })] },
         { label: 'A spreadsheet', steps: [st('import', { step: 1, file: 'chosen' }, '1. Choose a file', null, 'Taps <b>Match columns</b>', 'Match columns', { size: 'desktop' }), st('import', { step: 2 }, '2. Match columns', null, 'Taps <b>Preview import</b>', 'Preview import', { size: 'desktop' }), st('import', { step: 3 }, '3. Check the preview', null, 'Taps <b>Import 197 people</b>', 'Import 197 people', { size: 'desktop' }), st('import', { step: 4 }, '4. Done', null, null, null, { size: 'desktop' })] }
       ] },
     { page: 'People and admin', id: 'perm', title: 'Giving someone a permission', who: ['Admin'], ref: 'Layout › Groups, positions and permissions',
@@ -274,7 +274,7 @@
         st('role', { id: 'organiser' }, 'Event organiser', 'The “Granted to” box, under its permissions.', 'Taps <b>Grant this role</b>', 'Grant this role', { size: 'desktop', scroll: 1000 }),
         st('grant-form', {}, 'Grant a role', 'The role is already chosen. Gives it to Fellowship Chair, which doesn’t have it yet, for Spring 2027.', 'Taps <b>Grant role</b>', 'Grant role', { size: 'desktop' }),
         st('permissions', { tab: 'grants', added: true, toast: T('Granted Event organiser to Fellowship Chair for Spring 2027.') }, 'Grants', 'The new grant is last in the list. It takes effect at once; nothing waits for approval.', null, null, { size: 'desktop' })] }] },
-    { page: 'People and admin', id: 'family', title: 'The family tree', who: ['Member', 'Officer with “manage the roster”'], ref: 'Layout › Family tree',
+    { page: 'People and admin', id: 'family', title: 'The family tree', who: ['Member', 'Officer with “manage members”'], ref: 'Layout › Family tree',
       intro: 'A family holds several lines; a line is a big, their littles, those littles’ littles, and so on.',
       lanes: [
         { label: 'A member browses the tree', steps: [st('roster', {}, 'Members', null, 'Taps <b>Family tree</b>', 'Family tree', M), st('family-tree', { member: true }, 'The tree, centred on them', 'Drag to move around; the buttons zoom, fit the family and find you.', 'Taps <b>Priya Raman</b>', 'Priya Raman', { role: 'member', id: 'ft' }), st('family-tree', { member: true, sel: 'pr', overlay: 'person' }, 'Priya’s sheet', 'Her big and littles, and View profile.', null, null, M)] },
@@ -328,7 +328,7 @@
     ]],
     ['Profiles by account type, and by who is looking', 'Layout › Member profile. What shows follows the account type’s requirements and the viewer’s permissions; the layout is the same.', [
       ['Active, seen by a member with no position: no Progress box, private fields, notes or “…”', three('mprofile', { id: 'jl' }, 'member', 'gl')],
-      ['Active, seen by an officer who manages the roster: private fields, timeline notes, the “…” menu', three('mprofile', { id: 'jl' }, 'officer')],
+      ['Active, seen by an officer who manages members: private fields, timeline notes, the “…” menu', three('mprofile', { id: 'jl' }, 'officer')],
       ['Potential New Member, seen by an officer: the Progress box shows what a PNM owes', three('mprofile', { id: 'lp' }, 'officer')],
       ['Alumni, seen by an officer: owes nothing, so no Progress box', three('mprofile', { id: 'bc' }, 'officer')],
       ['Associate (an account type the chapter added), seen by an officer: owes only what its type owes', three('mprofile', { id: 'sr' }, 'officer')],

@@ -356,10 +356,7 @@
         { label: 'Google refused or failed', from: 'gg', act: 'Google says no', steps: [
           st('set-account', { google: 'none', flash: 'failed' }, 'Couldn’t connect to Google', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'Disconnecting', from: 'gok', act: 'Taps <b>Disconnect…</b>', steps: [
-          st('set-account', { google: 'connected', overlay: 'gdisc' }, 'Disconnect Google sign-in?', 'Google Calendar stays connected.', 'Taps <b>Disconnect</b>', null, { role: 'member', next: 'Back to “Not connected”, with the toast “Disconnected.”' })] },
-        { label: 'Connected, with no password set', steps: [
-          st('set-account', { google: 'nopass', tf: 'off' }, 'No Disconnect button', 'A password comes first, so they can still sign in.', 'Taps <b>Set a password</b>', 'Set a password', M),
-          st('set-password', { mode: 'set' }, 'Set a password', 'No Current password field.', 'Taps <b>Set password</b>', 'Set password', { role: 'member', next: 'Back to Account, where “Disconnect…” shows.' })] }
+          st('set-account', { google: 'connected', overlay: 'gdisc' }, 'Disconnect Google sign-in?', 'Google Calendar stays connected.', 'Taps <b>Disconnect</b>', null, { role: 'member', next: 'Back to “Not connected”, with the toast “Disconnected.”' })] }
       ] },
 
     /* ---------- Two-step sign-in ---------- */
@@ -417,14 +414,14 @@
         { label: 'Changing them', steps: [
           st('money', { tab: 'dues' }, 'Dues and fees', null, 'Taps <b>Edit</b>', 'Edit', DK),
           st('money-dues-form', {}, 'Spring 2027 dues', 'Actives changed to $90.00, and Leave of absence to 0.00. Half actives and Bad standing follow Actives.', 'Taps <b>Save dues</b>', 'Save dues', o(DK, { id: 'df' })),
-          st('money-dues-form', { overlay: 'confirm' }, 'Change Spring 2027 dues?', 'Lists only what changes, including the types that follow Actives. Payments stay, and changed dues keep their own amount.', 'Taps <b>Change dues</b>', 'Change dues', DK)] },
+          st('money-dues-form', { overlay: 'confirm' }, 'Change Spring 2027 dues?', 'Lists only what changes, including the types that follow Actives, and how many had paid in full. Payments stay, and changed dues keep their own amount.', 'Taps <b>Change dues</b>', 'Change dues', DK)] },
         { label: 'Something’s missing', from: 'df', act: 'Taps <b>Save dues</b>', steps: [
           st('money-dues-form', { errors: true }, 'Fix 2 problems', 'A due date, and an amount in dollars and cents.', null, null, DK)] },
         { label: 'Turning on late fees', steps: [
           st('money', { tab: 'dues' }, 'Dues and fees', null, 'Taps <b>Late fees</b>', 'Late fees', DK),
           st('money-late-fees', { hitCheck: true }, 'Late fees: off', 'For dues only.', 'Ticks “Add a late fee automatically”', null, DK),
           st('money-late-fees', { on: true }, 'Amount and grace period', 'The line says when the fee is added.', 'Taps <b>Save changes</b>', 'Save changes', o(DK, { id: 'lf' })),
-          st('money-late-fees', { on: true, overlay: 'confirm' }, 'Turn on late fees?', '14 members owe Spring 2027 dues now.', 'Taps <b>Turn on late fees</b>', 'Turn on late fees', DK),
+          st('money-late-fees', { on: true, overlay: 'confirm' }, 'Turn on late fees?', '7 members owe Spring 2027 dues now.', 'Taps <b>Turn on late fees</b>', 'Turn on late fees', DK),
           st('money', { tab: 'dues', lateOn: true }, 'Late fees on', 'Toast: “Saved.”', null, null, DK)] },
         { label: 'This term’s grace period has ended', from: 'lf', act: 'Turns them on after the grace period ended', steps: [
           st('money-late-fees', { on: true, passed: true }, 'Starts with the next dues', 'Late fees never go back in time.', null, null, DK)] }
@@ -439,15 +436,16 @@
           st('money', { tab: 'dues', noTicket: true, overlay: 'fee' }, 'Add fee', 'Spring formal ticket, $40.00, for the Spring formal guests group: 23 members.', 'Taps <b>Add fee for 23 members</b>', 'Add fee for 23 members', o(DK, { next: 'Toast: “Added Spring formal ticket for 23 members.”' }))] },
         { label: 'Changing its amount', steps: [
           st('money', { tab: 'dues', overlay: 'editfee' }, 'Edit fee', 'From the fee’s “…”. It changes for everyone who has it.', 'Changes it to $45.00, taps <b>Save fee</b>', 'Save fee', DK),
-          st('money', { tab: 'dues', overlay: 'changefee' }, 'Change Spring formal ticket to $45.00?', '23 members will owe $5.00 more.', 'Taps <b>Change fee</b>', 'Change fee', DK)] },
+          st('money', { tab: 'dues', overlay: 'changefee' }, 'Change Spring formal ticket to $45.00?', '23 members will owe $5.00 more, 19 of them after paying in full.', 'Taps <b>Change fee</b>', 'Change fee', DK)] },
         { label: 'Removing it', steps: [
-          st('money', { tab: 'dues', overlay: 'removefee' }, 'Remove Spring formal ticket?', '23 members won’t owe it.', 'Taps <b>Remove fee</b>', 'Remove fee', DK)] },
+          st('money', { tab: 'dues', photo: true, menu: 'fee0' }, 'Chapter photo', 'Nobody has paid it yet.', 'Taps <b>Remove fee…</b>', 'Remove fee', DK),
+          st('money', { tab: 'dues', photo: true, overlay: 'removefee' }, 'Remove Chapter photo?', '12 members won’t owe it.', 'Taps <b>Remove fee</b>', 'Remove fee', DK)] },
         { label: 'A fee for one member', steps: [
           st('money-member', {}, 'Jordan Lee’s account', null, 'Taps <b>Add fee</b>', 'Add fee', DK),
           st('money-member', { overlay: 'fee' }, 'Add fee', 'Jordan Lee is already chosen.', 'Taps <b>Add fee</b>', null, DK)] },
         { label: 'Lowering or removing a fee someone has paid toward', steps: [
-          st('money', { tab: 'dues', overlay: 'editfee', feeAmt: '20.00' }, 'Edit fee', 'Hannah Park has paid $40.00 toward the Spring formal ticket.', 'Changes it to $20.00, taps <b>Save fee</b>', 'Save fee', o(DK, { id: 'fp' })),
-          st('money', { tab: 'dues', overlay: 'editfeepaid' }, 'Refused under the amount', '“Hannah Park has paid $40.00 toward Spring formal ticket. Enter $40.00 or more, or change that payment first.” Nothing changes.', null, null, DK)] },
+          st('money', { tab: 'dues', overlay: 'editfee', feeAmt: '20.00' }, 'Edit fee', '19 members have paid $40.00 toward the Spring formal ticket.', 'Changes it to $20.00, taps <b>Save fee</b>', 'Save fee', o(DK, { id: 'fp' })),
+          st('money', { tab: 'dues', overlay: 'editfeepaid' }, 'Refused under the amount', '“19 members have paid up to $40.00 toward Spring formal ticket. Enter $40.00 or more, or change those payments first.” Nothing changes.', null, null, DK)] },
         { label: 'Removing it instead', from: 'fp', act: 'Taps <b>Remove fee…</b> from the fee’s “…”', steps: [
           st('money', { tab: 'dues', overlay: 'removefeepaid' }, 'Spring formal ticket can’t be removed', 'A refusing dialog in place of the confirmation, with only a Close button.', null, null, DK)] },
         { label: 'Removing one member’s fee', steps: [
@@ -537,11 +535,11 @@
           st('store-item-form', { mode: 'new' }, 'New item', 'Blank to start: name, sizes and prices, and “Show in the store”.', 'Fills it in, taps <b>Create item</b>', 'Create item', DK)] },
         { label: 'Marking an order paid', from: 'si', act: 'Taps <b>Orders</b>', steps: [
           st('store-orders', {}, 'Orders not paid', 'Jordan Lee’s service polo, order 1041, is second.', 'Taps <b>Mark paid</b> on Jordan’s order', 'Mark paid', o(DK, { id: 'so', hitN: 2 })),
-          st('store-orders', { markedPaid: true }, 'Marked paid', 'The order drops out of Not paid, and Jordan is notified. Undo lasts 8 seconds.', null, null, DK)] },
+          st('store-orders', { markedPaid: true }, 'Marked paid', 'The order drops out of Not paid. Undo lasts 8 seconds, and Jordan is notified once it’s gone.', null, null, DK)] },
         { label: 'Several at once', from: 'so', act: 'Ticks three orders', steps: [
           st('store-orders', { selected: true }, 'Three selected', null, 'Taps <b>Mark paid</b>', 'Mark paid', DK)] },
         { label: 'Cancelling an order', from: 'so', act: 'Opens the “…” on Alex Kim’s order, taps <b>Cancel order…</b>', steps: [
-          st('store-orders', { overlay: 'cancel' }, 'Cancel Alex Kim’s order 1042?', 'Red “Cancel order” and “Keep order”, so two buttons never both say Cancel.', 'Taps <b>Cancel order</b>', 'Cancel order', DK)] }
+          st('store-orders', { overlay: 'cancel', which: '1042' }, 'Cancel Alex Kim’s order 1042?', 'Red “Cancel order” and “Keep order”, so two buttons never both say Cancel.', 'Taps <b>Cancel order</b>', 'Cancel order', DK)] }
       ] },
 
     /* ---------- Offline and errors ---------- */

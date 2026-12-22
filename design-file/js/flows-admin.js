@@ -82,7 +82,7 @@
         { label: 'Records belong to it', from: 'del', act: 'Taps <b>Delete term…</b>', steps: [st('ch-term', { overlay: 'refuse' }, 'Summer 2027 can’t be deleted', 'Lists its records with counts. Only a Close button.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-types', title: 'Account types and what they build on', who: ['Admin'], ref: 'Chapter settings › Account types',
-      intro: 'A type that builds on another also gets every role given to that type. The order of the list is the order of the roster’s tabs.',
+      intro: 'A type that builds on another also gets every role given to that type. The order of the list is the order of the tabs in Members.',
       lanes: [
         { label: 'Adding a type', steps: [
           st('ch-types', {}, 'Account types', 'A table: what each builds on, its place in the graduation order and its members this term. Graduation order sits under it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
@@ -96,7 +96,7 @@
           st('ch-type', { id: 'pledge' }, 'Potential New Member, building on nothing', null, 'Picks Active in Builds on, taps <b>Save changes</b>', 'Save changes', D),
           st('ch-type', { id: 'pledge', err: 'loop' }, 'A loop is refused', 'Active builds on Potential New Member already. Choose another type.', null, null, D)] },
         { label: 'Members have it this term', from: 'tye', act: 'Taps <b>Delete account type…</b>', steps: [
-          st('ch-type', { overlay: 'refuse' }, 'Active can’t be deleted', '52 members have it. Give them another account type first.', 'Taps <b>See them on the roster</b>', 'See them on the roster', D),
+          st('ch-type', { overlay: 'refuse' }, 'Active can’t be deleted', '52 members have it. Give them another account type first.', 'Taps <b>See them in Members</b>', 'See them in Members', D),
           st('roster', {}, 'Members', null, null, null, D)] },
         { label: 'Another type builds on it', from: 'tyl', act: 'Opens <b>Potential New Member</b>', steps: [
           st('ch-type', { id: 'pledge' }, 'Potential New Member', null, 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
@@ -128,13 +128,13 @@
           st('profile-fields', { toast: 'Saved.' }, 'Saved', '“Saved.”', null, null, D)] },
         { label: 'Who can see it', from: 'pfn', act: 'Opens <b>Who can see it</b>', steps: [
           st('profile-field', { id: 'major', seeOpen: true }, 'The list', 'Every member, Only some people…, Officers, Private.', 'Picks <b>Only some people…</b>', 'Only some people', D),
-          st('profile-field', { id: 'major', see: 'some' }, 'The picker', 'Account types, groups and positions. Officers who manage the roster always see every field.', null, null, D)] },
+          st('profile-field', { id: 'major', see: 'some' }, 'The picker', 'Account types, groups and positions. Officers who manage members always see every field.', null, null, D)] },
         { label: 'A built-in field', from: 'pf', act: 'Taps <b>Birth year</b>', steps: [st('profile-field', { id: 'birth' }, 'Birth year', 'Its name and kind are read only, and it can’t be deleted. Private, and each member chooses.', null, null, D)] },
-        { label: 'A field the chapter decides', from: 'pf', act: 'Taps <b>Contact phone</b>', steps: [st('profile-field', { id: 'phone' }, 'Contact phone', 'Every member sees it and the chapter decides, so the roster is the chapter’s directory.', null, null, D)] },
+        { label: 'A field the chapter decides', from: 'pf', act: 'Taps <b>Contact phone</b>', steps: [st('profile-field', { id: 'phone' }, 'Contact phone', 'Every member sees it and the chapter decides, so Members works as the chapter’s directory.', null, null, D)] },
         { label: 'What a member sees', steps: [
           st('profile-edit', {}, 'Edit profile', 'A field the chapter decides says so. One each member chooses for has its own select.', 'Taps <b>Officers</b> under Birthday', 'Officers', { scroll: 1040 }),
-          st('profile-edit', { eye: 'birthday' }, 'Who can see your birthday', '“Officers who manage the roster always see it.”', 'Keeps <b>Officers</b>, saves', null, { scroll: 1040 }),
-          st('profile', { id: 'ak' }, 'Your profile', 'A field others can’t see names who does: “Officers”, “Only you and roster officers”.', null, null, { scroll: 260 })] },
+          st('profile-edit', { eye: 'birthday' }, 'Who can see your birthday', '“Officers who manage members can see everything here.”', 'Keeps <b>Officers</b>, saves', null, { scroll: 1040 }),
+          st('profile', { id: 'ak' }, 'Your profile', 'A field others can’t see has an eye that says who can.', null, null, { scroll: 260 })] },
         { label: 'Deleting a field', from: 'pf', act: 'Taps the <b>…</b> on Major', steps: [
           st('profile-fields', { overlay: 'fieldmenu' }, 'A field’s menu', 'Move up and Move down save at once.', 'Taps <b>Delete field…</b>', 'Delete field…', { size: 'desktop', scroll: 300 }),
           st('profile-fields', { overlay: 'delete' }, 'Delete the Major field?', 'The answers 48 members gave are deleted.', 'Taps <b>Delete field</b>', 'Delete field', D),

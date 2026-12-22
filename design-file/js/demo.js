@@ -69,7 +69,7 @@ window.DEMO = (function () {
     ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: grouped by PNM class', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
   ];
   var PLACEHOLDER = {
-    link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
+    link0: ['Chapter website', 'external-link'], link1: ['Discord', 'external-link'], link2: ['Service hour form', 'external-link']
   };
   // A sidebar link (the chapter's own, from data.js or a test data set) opens the placeholder page with its name.
   function ph(r) { if (PLACEHOLDER[r]) return PLACEHOLDER[r]; var m = /^link(\d+)$/.exec(r); return m && D.links[+m[1]] ? [D.links[+m[1]], 'external-link'] : null; }

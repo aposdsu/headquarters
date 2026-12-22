@@ -111,9 +111,10 @@
   function behindOn() { return ((D.progressBy || {})[D.me] || D.progress || []).filter(function (p) { return p.status === 'behind'; }).map(function (p) { return p.name; }); }
   function givesTo(e, req) { return e.k !== 'g' && creditOf(e).some(function (c) { return c.replace(/ [\d.]+[hm]?( \d+m)?$/, '') === req; }); }
   function helps(e) { return behindOn().some(function (r) { return givesTo(e, r); }) ? 1 : 0; }
-  function whyFirst() {
+  // each: List goes by day, so there they come first within each day.
+  function whyFirst(each) {
     var b = behindOn(); if (!b.length) return '';
-    return 'You’re behind on ' + (b.length > 2 ? b.length + ' requirements' : b.join(' and ')) + ', so events that count toward ' + (b.length > 1 ? 'them' : 'it') + ' come first.';
+    return 'You’re behind on ' + (b.length > 2 ? b.length + ' requirements' : b.join(' and ')) + ', so events that count toward ' + (b.length > 1 ? 'them' : 'it') + ' come first' + (each ? ' each day.' : '.');
   }
   // Show (DESIGN.md › Events and the calendar › Show): Signed up is sign-ups, held spots and waiting-list places;
   // Fits your free time is open events from today on that the member can sign up for and that don't clash.
@@ -340,10 +341,12 @@
     if (st.show === 'fits' && st.gc === false) return U.box({ body: connectEmpty(sz) });
     var from = per.from, trimmed = false, days = [];
     if (TODAY > per.from && TODAY <= per.to && !st.early) { from = TODAY; trimmed = true; }
-    for (var d = from; d <= per.to; d++) if (entries(d, st).length) days.push(d);
+    // While Show narrows the list, a day with only the member's own Google events answers nothing, so it's left out.
+    var narrowed = st.show && st.show !== 'all';
+    for (var d = from; d <= per.to; d++) if (entries(d, st).some(function (e) { return !narrowed || e.k !== 'g'; })) days.push(d);
     if (st.show === 'fits' && noGoogle(st)) return U.box({ body: U.empty({ icon: 'calendar', title: NO_GOOGLE }) });
     var earlier = trimmed && st.show !== 'fits' ? '<div class="ev-earlier">' + U.btn('Show earlier days', { v: 'invisible', size: sz, act: 'calearly' }) + '</div>' : '';
-    var why = st.show === 'fits' && days.length && whyFirst() ? '<p class="cal-note ev-why">' + whyFirst() + '</p>' : '';
+    var why = st.show === 'fits' && days.length && whyFirst() ? '<p class="cal-note ev-why">' + whyFirst(true) + '</p>' : '';
     if (!days.length && st.gives) return U.box({ body: U.empty({ icon: 'calendar', title: 'No events to sign up for give ' + st.gives + ' credit right now.', text: { Service: 'An officer can also add credit for service outside the chapter, up to 5h this term.', Leadership: 'An officer can also add credit for leadership outside the chapter, up to 1 this term.' }[st.gives], btn: U.btn('Show all events', { go: 'events', size: sz }) }) });
     if (!days.length) {
       var se = showEmpty(st, per);
@@ -629,7 +632,7 @@
     } else if (state === 'none' || state === 'cancelled' || state === 'failed') {
       var fl = state === 'cancelled' ? U.flash('attention', 'Google Calendar wasn’t connected. Connect it when you’re ready.') + '<div style="height:16px"></div>'
         : state === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg', act: 'calconnect' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
-      body = fl + U.box({ body: U.empty({ icon: 'calendar', title: 'Google Calendar isn’t connected', text: 'Connect it to see your own events next to the chapter’s and add events you sign up for to your calendar. Officers only ever see how many people are free, never who or why.', btn: U.btn('Connect Google Calendar', { v: 'primary', size: d ? 'md' : 'lg', act: 'calconnect' }) }) });
+      body = fl + U.box({ body: U.empty({ icon: 'calendar', title: 'Google Calendar isn’t connected', text: 'Connect it to see your own events next to the chapter’s' + (st.adding === false ? '' : ' and add events you sign up for to your calendar') + '. Officers only ever see how many people are free, never who or why.', btn: U.btn('Connect Google Calendar', { v: 'primary', size: d ? 'md' : 'lg', act: 'calconnect' }) }) });
     } else {
       var catchup = state === 'catchup' || state === 'adding' ? U.flash('info', 'You’re signed up for 6 events this term that aren’t in your Google Calendar.', null, { extra: '<div style="margin-top:8px">' + U.btn(state === 'adding' ? 'Adding…' : 'Add 6 events to Personal', { size: 'sm', loading: state === 'adding', loadingText: 'Adding…', act: 'caladd6' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
       var auto = st.auto !== false;

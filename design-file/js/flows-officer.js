@@ -1,5 +1,5 @@
 /* Flows: officer work. Requirements, credit and leaderboards; setting and managing tasks; reports;
-   fixing the roster in the officer table, the graduation order and graduating; removing, deleting and restoring members,
+   changing member data in Membership, the graduation order and graduating; removing, deleting and restoring members,
    resetting a password and changing someone's sign-in email. Every step is a screen state the
    design file already draws. Every name, number and date is placeholder data. */
 (function () {
@@ -21,7 +21,6 @@
         { label: 'Counter only, hand entry blocked', from: 'rf', act: 'Chooses <b>Counter only</b>', steps: [st('req-form', { name: 'Fundraising hours', kind: 'none', blocked: true }, 'Counter only', 'Nothing is required, so nobody is behind on it.', null, null, D)] },
         { label: 'Something’s wrong', from: 'rf', act: 'Clears the name, types 75 minutes for Active, taps <b>Create requirement</b>', steps: [st('req-form', { name: 'Fundraising hours', errors: true }, 'Two problems', 'Each field says what to fix: a name, and minutes from 0 to 59.', null, null, W({ full: true }))] },
         { label: 'No requirements yet', steps: [st('requirements', { empty: true }, 'Empty', 'The page explains what a requirement is.', null, 'New requirement', D)] },
-        { label: 'Permission for some requirements only', steps: [st('requirements', { limited: true }, 'Only theirs', 'No New requirement.', null, null, D)] },
         { label: 'A past term', steps: [st('requirements', { past: true }, 'Read only', 'No New requirement, Edit or Add credit.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-req-edit', title: 'Changing or deleting a requirement', who: ['Officer with “set requirements”'], ref: 'Requirements, credit and tasks › The requirement form (Saving, Delete)',
@@ -50,7 +49,7 @@
         { label: 'The officer’s table', steps: [st('req', { kind: 'pct' }, 'Chapter meetings', 'Progress “3 of 12”, Required “75% (9)”.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-req-adjust', title: 'Adjusting one member’s requirement', who: ['Officer with “set requirements”', 'Member'], ref: 'Requirements, credit and tasks › Required amounts tab; Adjusting one member; One member on one requirement',
-      intro: 'An officer lowers or raises what one member owes this term, with a reason. Only officers with permission for the requirement see the reason. Everyone else sees “Adjusted”.',
+      intro: 'An officer lowers or raises what one member owes this term, with a reason. Only officers who set requirements see the reason. Everyone else sees “Adjusted”.',
       lanes: [
         { label: 'From the Required amounts tab', steps: [
           st('req', { adjusted: ['zm'] }, 'Service', 'Jordan Lee owes Active’s 15h and is behind.', 'Taps <b>Required amounts</b>', 'Required amounts', D),
@@ -99,7 +98,7 @@
         { label: 'A long list on a computer', steps: [
           st('leaderboards', {}, '50 at a time', 'Pagination under the table, with Rows per page.', 'Opens <b>Rows per page</b>', 'Rows per page', W({ full: true, role: 'member' })),
           st('leaderboards', { overlay: 'per' }, 'Rows per page', '25, 50 or 100. HQ remembers the choice for this table.', 'Taps <b>100</b>', '100', W({ full: true, role: 'member', hitLast: true })),
-          st('leaderboards', { per: 100 }, 'Everyone on one page', '1–71 of 71.', null, null, W({ full: true, role: 'member' }))] },
+          st('leaderboards', { per: 100 }, 'Everyone on one page', '1–84 of 84.', null, null, W({ full: true, role: 'member' }))] },
         { label: 'Nobody has credit yet', from: 'lb', act: 'Opens a requirement with no credit', steps: [st('leaderboards', { empty: true }, 'Empty', '“No Service credit yet this term.”', null, null, M)] },
         { label: 'An officer, from a requirement', steps: [
           st('req', {}, 'Service', 'The Leaderboard link is in the header line.', 'Taps <b>Leaderboard</b>', 'Leaderboard', W({ hitN: 2 })),
@@ -155,7 +154,7 @@
       intro: 'Reports is the chapter’s report card for one term: where everyone stands on each requirement, who’s behind, each member’s progress, and the profiles that need fixing. Fixing a detail happens in Membership.',
       lanes: [
         { label: 'From the report card to one member', steps: [
-          st('reports', {}, 'Overview', 'Each requirement split by members on pace and behind; the term, events, money and profiles on the right.', 'Taps <b>See all 11 in Member progress</b>', 'See all 11 in Member progress', W({ id: 'rc' })),
+          st('reports', {}, 'Overview', 'Each requirement split by members on pace and behind; the term, events, money and profiles on the right.', 'Taps <b>See all 84 in Member progress</b>', 'See all 84 in Member progress', W({ id: 'rc' })),
           st('reports', { tab: 'progress', show: 'behind' }, 'Member progress: Behind on something', 'Every requirement as a column, most behind first. Copy emails or phones for all of them.', 'Taps <b>Service</b> to sort', 'Service', D),
           st('reports', { tab: 'progress', sort: 'Service' }, 'Sorted by Service', 'Least done first.', 'Opens a member', null, D),
           st('profile', { id: 'nw' }, 'Their profile', 'Their progress on every requirement.', null, null, D)] },
@@ -177,12 +176,12 @@
         { label: 'As a bar chart', from: 'rp', act: 'Taps <b>Bar</b>', steps: [st('report', { view: 'bar' }, 'Bar chart', 'Largest first.', null, null, D)] },
         { label: 'A line chart: another saved report, Chapter meetings by week', steps: [
           st('report', { view: 'line' }, 'Line chart', 'By week or month.', 'Taps a week', null, D),
-          st('report', { view: 'line', tip: 5 }, 'One week', 'The tooltip repeats what the table has.', null, null, D)] },
+          st('report', { view: 'line', tip: 1 }, 'One week', 'The tooltip repeats what the table has.', null, null, D)] },
         { label: 'Nothing matches', from: 'rp', act: 'Adds a filter', steps: [st('report', { empty: true }, 'Nothing matches', '“Nothing matches these filters.”', 'Taps <b>Clear filters</b>', 'Clear filters', W({ next: 'Every row again' }))] }
       ] },
 
-    /* ---------- The roster, stages and graduating ---------- */
-    { page: 'Officer work', id: 'off-roster-check', title: 'Changing member data in Membership', who: ['Officer with “manage the roster”'], ref: 'Members and access › The officer table; Components › Table (Editable cells); Components › Name type-ahead',
+    /* ---------- Membership, stages and graduating ---------- */
+    { page: 'Officer work', id: 'off-roster-check', title: 'Changing member data in Membership', who: ['Officer with “manage members”'], ref: 'Members and access › The officer table; Components › Table (Editable cells); Components › Name type-ahead',
       intro: 'Membership only changes member data (Kingsley, 2026-12-09). The table opens read only; Edit table turns the cells into fields. Reports does the auditing.',
       lanes: [
         { label: 'Editing the table', steps: [
@@ -206,7 +205,7 @@
           st('stages', { menu: true }, 'Types not in the order', null, 'Picks one, taps <b>Save changes</b>', null, W({ full: true, next: 'Saved' }))] },
         { label: 'Where the order shows: the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'The officer table’s Status column lists and sorts in the graduation order.', null, null, D)] }
       ] },
-    { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage the roster”'], ref: 'Members and access › Graduate members',
+    { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage members”'], ref: 'Members and access › Graduate members',
       intro: 'Each selected member moves to the next status in the graduation order, for this term or a later one. Earlier terms don’t change.',
       lanes: [
         { label: 'The usual way', steps: [

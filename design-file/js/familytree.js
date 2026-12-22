@@ -15,7 +15,7 @@
   // Lucide icons the diagram names that icons.js doesn't have (ISC licence, from lucide-icons/lucide icons/*.svg on main).
   window.ICONS['scan'] = window.ICONS['scan'] || '<path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" />';
   window.ICONS['locate-fixed'] = window.ICONS['locate-fixed'] || '<line x1="2" x2="5" y1="12" y2="12" /><line x1="19" x2="22" y1="12" y2="12" /><line x1="12" x2="12" y1="2" y2="5" /><line x1="12" x2="12" y1="19" y2="22" /><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="3" />';
-  window.ICONS['minimize'] = window.ICONS['minimize'] || '<path d="M8 3v3a2 2 0 0 1-2 2H3" /><path d="M21 8h-3a2 2 0 0 1-2-2V3" /><path d="M3 16h3a2 2 0 0 1 2 2v3" /><path d="M16 21v-3a2 2 0 0 1 2-2h3" />';
+  window.ICONS['minimize-2'] = window.ICONS['minimize-2'] || '<path d="m14 10 7-7" /><path d="M20 10h-6V4" /><path d="m3 21 7-7" /><path d="M4 14h6v6" />';
 
   /* ---------- The placeholder tree ---------- */
   // Each little's first big. A member with no big starts a line, named after them.
@@ -138,7 +138,7 @@
         if (!li) { var rel = place(root, 0, 0, ch, { cards: [], paths: [] }).x; x = Math.max(x, 16 - rel - CW / 2 + 120); }
         var w = width(root), top = y + 20 + 8;
         var r = place(root, x, top, ch, out);
-        out.labels.push({ text: lineName(root), x: r.x + CW / 2, y: y });
+        out.labels.push({ text: lineName(root), x: r.x + CW / 2, y: y, w: w });
         maxR = Math.max(maxR, r.x + CW / 2 + 120 + 16);
         h = Math.max(h, 20 + 8 + depth(root) * ch + (depth(root) - 1) * VGAP);
         x += w;
@@ -174,25 +174,27 @@
   // The transform that puts canvas point (ax, ay) at the middle of the view, panned by (px, py), at zoom z (25% to 200%).
   function tf(v) { return 'translate(' + v.px + 'px,' + v.py + 'px) scale(' + v.z + ') translate(' + (-v.ax) + 'px,' + (-v.ay) + 'px)'; }
   var VIEW_PX = { phone: [390, 560], tablet: [672, 760], desktop: [960, 640] }; // roughly how big the view is, for the drawn "fit" state
-  function fitView(ctx, lay) { var p = VIEW_PX[ctx.size]; return { ax: lay.w / 2, ay: lay.h / 2, px: 0, py: 0, z: Math.max(0.25, Math.min(2, Math.min(p[0] / lay.w, p[1] / lay.h))) }; }
+  // Fitted, but never below 25%: a tree wider than that starts from the person's own line, and the member pans.
+  function fitView(ctx, lay, f) { var p = VIEW_PX[ctx.size]; return { ax: f && lay.w * 0.25 > p[0] ? Math.max(p[0] * 2, Math.min(lay.w - p[0] * 2, f.x + CW / 2)) : lay.w / 2, ay: lay.h / 2, px: 0, py: 0, z: Math.max(0.25, Math.min(2, Math.min(p[0] / lay.w, p[1] / lay.h))) }; }
+  var FAR = 0.6; // below 60% a card is its photo alone, and the names are drawn larger
   // o: { fams, titled, sel, focus (the card to centre on), fit, key, box, panel (the details panel's HTML), shift (the panel is open) }
   function diagram(ctx, o) {
     var lay = layout(ctx, o.fams, o.titled), phone = isP(ctx);
     var f = o.focus && lay.at[o.focus] ? lay.at[o.focus] : lay.cards[0], ch = CH(ctx);
     // With the panel open, the chosen card is centred in the part of the tree the panel leaves.
-    var v = o.fit ? fitView(ctx, lay) : { ax: f.x + CW / 2, ay: f.y + ch / 2, px: o.shift ? -160 : 0, py: 0, z: o.z || 1 };
+    var v = o.fit ? fitView(ctx, lay, f) : { ax: f.x + CW / 2, ay: f.y + ch / 2, px: o.shift ? -160 : 0, py: 0, z: o.z || 1 };
     // In the demo the view stays where the member left it while they choose people in the same drawing.
     if (ctx.demo) { var w = window.FT_VIEW; if (w && w.key === o.key) v = w; else window.FT_VIEW = { key: o.key, ax: v.ax, ay: v.ay, px: v.px, py: v.py, z: v.z }; }
     var me = lay.at[D.me];
     var svg = '<svg class="ft-svg" width="' + lay.w + '" height="' + lay.h + '" viewBox="0 0 ' + lay.w + ' ' + lay.h + '" aria-hidden="true"><path d="' + lay.paths.join('') + '" />' + (lay.dots.length ? '<path class="dot" d="' + lay.dots.join('') + '" />' : '') + '</svg>';
-    var labels = lay.labels.map(function (l) { return '<div class="ft-lname" style="left:' + (l.x - 120) + 'px;top:' + l.y + 'px">' + esc(l.text) + '</div>'; }).join('') +
+    var labels = lay.labels.map(function (l) { return '<div class="ft-lname" style="left:' + (l.x - 120) + 'px;top:' + l.y + 'px;--lw:' + (l.w + LGAP - 8) + 'px">' + esc(l.text) + '</div>'; }).join('') +
       lay.titles.map(function (t) { return '<h2 class="t-section ft-ftitle" style="left:' + t.x + 'px;top:' + t.y + 'px">' + esc(t.text) + '</h2>'; }).join('');
     var cards = lay.cards.map(function (c) { return cardHtml(ctx, c, { sel: o.sel, phone: phone }); }).join('');
     var zs = isD(ctx) ? 'md' : 'lg';
     var zoom = '<div class="ft-zoom" role="group" aria-label="Zoom">' + [['zoom-in', 'Zoom in', 'in'], ['zoom-out', 'Zoom out', 'out'], ['scan', 'Fit the family', 'fit'], ['locate-fixed', 'Find me', 'me']].map(function (b) {
       return U.btn('', { icon: b[0], aria: b[1], size: zs, cls: 'sq', attrs: { 'data-ft': b[2], 'data-act': 'ft:' + b[2], title: b[1] } });
     }).join('') + '</div>';
-    return '<div class="ft-dia' + (o.box ? ' box' : '') + (o.panel && o.shift ? ' has-panel' : '') + '" role="group" aria-label="Family tree diagram. Drag to move around." data-ftkey="' + esc(o.key) + '" data-w="' + lay.w + '" data-h="' + lay.h + '"' +
+    return '<div class="ft-dia' + (v.z < FAR ? ' ft-far' : '') + (o.box ? ' box' : '') + (o.panel && o.shift ? ' has-panel' : '') + '" role="group" aria-label="Family tree diagram. Drag to move around." data-ftkey="' + esc(o.key) + '" data-w="' + lay.w + '" data-h="' + lay.h + '"' +
       (me ? ' data-mex="' + (me.x + CW / 2) + '" data-mey="' + (me.y + ch / 2) + '"' : '') + '>' +
       '<div class="ft-cv" style="width:' + lay.w + 'px;height:' + lay.h + 'px;transform:' + tf(v) + '">' + svg + labels + cards + '</div>' + zoom + (o.panel || '') + '</div>';
   }
@@ -284,8 +286,8 @@
   }
   // The toolbar row: the family picker, the search, then (tablet and desktop) Tree and List, and in the Tree view, Expand at the row's end.
   function toolbar(ctx, value, st, perms, list) {
-    var expand = list ? '' : isP(ctx) ? U.btn('', { icon: 'maximize', aria: 'Expand', size: 'lg', cls: 'sq ft-expbtn', act: 'rs:family-tree:expand:true', attrs: { title: 'Expand' } })
-      : U.btn('Expand', { icon: 'maximize', size: isD(ctx) ? 'md' : 'lg', cls: 'ft-expbtn', act: 'rs:family-tree:expand:true' });
+    var expand = list ? '' : isP(ctx) ? U.btn('', { icon: 'maximize-2', aria: 'Expand', size: 'lg', cls: 'sq ft-expbtn', act: 'rs:family-tree:expand:true', attrs: { title: 'Expand' } })
+      : U.btn('Expand', { icon: 'maximize-2', size: isD(ctx) ? 'md' : 'lg', cls: 'ft-expbtn', act: 'rs:family-tree:expand:true' });
     var sw = isP(ctx) ? '' : U.segs([['Tree'], ['List']], list ? 1 : 0, { act: 'rs:family-tree:mode', aria: 'Show the family tree as', style: 'width:200px;flex:none' });
     return '<div class="ft-tool">' + picker(ctx, value, st.overlay === 'picker', perms) + U.input({ icon: 'search', ph: 'Find a member', style: isD(ctx) ? 'max-width:320px' : '' }) + sw +
       (expand ? '<span class="ft-tgap"></span>' + expand : '') + '</div>';
@@ -323,9 +325,10 @@
     return '<div class="ft-ebtns' + (v === 'invisible' ? ' col' : '') + '">' + U.btn(bigLabel, { v: v, icon: 'pencil', size: size, act: 'rs:family-tree:overlay:' + bigOv }) + U.btn('Edit littles', { v: v, icon: 'pencil', size: size, act: 'rs:family-tree:overlay:littles' }) + '</div>';
   }
   // The details panel over the tree's right side (tablet and desktop), and the List view's right column.
-  function details(ctx, id, perms, fam) {
+  // The List view's rows already say the bigs and littles, so its column leaves them out (o.list)
+  function details(ctx, id, perms, fam, o) {
     var f = fam && famsOf(id).indexOf(fam) >= 0 ? fam : famOf(id);
-    return personCard(ctx, id) + '<div class="box ft-rel-box">' + relFacts(id) + '</div>' + editBtns(ctx, id, perms, 'invisible') +
+    return personCard(ctx, id) + (o && o.list ? '' : '<div class="box ft-rel-box">' + relFacts(id) + '</div>') + editBtns(ctx, id, perms, 'invisible') +
       '<h3 class="ft-fam-h">' + esc(famTitle(f)) + '</h3><div class="box">' + familyFacts(f, lineIn(id, f)) + '</div>';
   }
   function panel(ctx, id, perms, fam) {
@@ -345,19 +348,19 @@
     sync();
     st = st || {};
     var view = st.view || 'member', perms = permsOf(st), d = isD(ctx), ph = isP(ctx);
-    var list = st.mode === 'list' || st.mode === '1';
+    var list = st.mode === 'list' || st.mode === '1' || (ph && st.view === 'all' && !st.mode); // phones: All families starts as the list, since the drawing can't be read at that size
     var chosen = st.sel && M(st.sel) ? st.sel : null; // someone this data set doesn't have: nobody chosen
     var sel = chosen || (view === 'start' ? 'cw' : D.me); // the List view always has a member; the Tree view centres on them
     var fam = view === 'all' ? null : view === 'family' ? (st.fam || 'Phoenix') : famOf(sel);
     if (view === 'family' && famMembers(fam).indexOf(sel) < 0) { sel = null; chosen = null; } // a family on its own: nobody chosen until a person is
-    var value = view === 'all' ? 'All families' : fam;
+    var value = view === 'all' || st.empty || (!FAMS.length && !NOFAM.length) ? 'All families' : fam;
     var body = head(ctx, perms, list), main = '', side = '', overlay = '';
     var top = toolbar(ctx, value, st, perms, list);
     var wide = !ph; // the List view's detail layout: tablet and desktop
     var page = function (b) { return { nav: 'roster', back: 'Members', body: b, overlay: overlay, toast: st.toast }; };
 
     if (st.empty || (!FAMS.length && !NOFAM.length)) { // a chapter with no bigs on record yet (test data: New chapter)
-      main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above, then add their big. Bigs can also be added from a member’s profile.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
+      main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above and add their big, or add many at once in Membership: show the Bigs column, then Edit table.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
       return page(body + main);
     }
     if (st.error) {
@@ -366,9 +369,9 @@
     }
     if (st.loading) {
       if (list) {
-        main = top + '<div class="ft-path"><span class="skel" style="width:220px;height:12px;display:inline-block"></span></div>' +
+        main = '<div class="ft-path"><span class="skel" style="width:220px;height:12px;display:inline-block"></span></div>' +
           U.box({ title: 'Big and littles', body: [0, 1, 2].map(function () { return '<div class="row ft-row"><span class="av s32 skel-av"></span><div class="row-main"><span class="skel" style="width:60%;display:block"></span><span class="skel" style="width:35%;display:block;margin-top:8px"></span></div></div>'; }).join('') });
-        return page(body + (wide ? '<div class="detail"><div>' + main + '</div><div></div></div>' : main));
+        return page(body + top + (wide ? '<div class="detail"><div>' + main + '</div><div></div></div>' : main));
       }
       return page(d ? body + top + diagramLoading(ctx, true) : '<div class="ft-page">' + body + top + diagramLoading(ctx, false) + '</div>');
     }
@@ -387,7 +390,7 @@
       if (st.expand) {
         var xo = {}; for (var k in dOpts) xo[k] = dOpts[k]; xo.box = false;
         overlay = '<div class="ft-exp" role="dialog" aria-modal="true" aria-label="Family tree, expanded"><div class="ft-exp-bar"><h2 class="t-section">' + esc(view === 'all' ? 'All families' : famTitle(fam)) + '</h2>' +
-          (d ? '<span class="t-small muted">Esc to exit</span>' : '') + U.btn('Exit', { icon: 'minimize', size: d ? 'md' : 'lg', act: 'rs:family-tree:expand:', attrs: { 'data-autofocus': '' } }) + '</div>' + diagram(ctx, xo) + '</div>' + overlay;
+          (d ? '<span class="t-small muted">Esc to exit</span>' : '') + U.btn('Exit', { icon: 'minimize-2', size: d ? 'md' : 'lg', act: 'rs:family-tree:expand:', attrs: { 'data-autofocus': '' } }) + '</div>' + diagram(ctx, xo) + '</div>' + overlay;
       }
       return page(body);
     }
@@ -403,8 +406,8 @@
     } else {
       var root = rootOf(sel);
       main = top + crumbs(ctx, pathTo(sel), nm(sel)) + U.box({ title: 'Big and littles', aside: esc(lineName(root)), body: listRows(ctx, sel) });
-      if (wide) side = details(ctx, sel, perms, famOf(sel));
-      else main += '<div style="margin-top:12px">' + personCard(ctx, sel) + '</div>' + '<div class="box ft-rel-box">' + relFacts(sel) + '</div>' + editBtns(ctx, sel, perms) +
+      if (wide) side = details(ctx, sel, perms, famOf(sel), { list: true });
+      else main += '<div style="margin-top:12px">' + personCard(ctx, sel) + '</div>' + editBtns(ctx, sel, perms) +
         '<div style="margin-top:16px">' + familyBox(famOf(sel), rootOf(sel)) + '</div>';
     }
     overlay = overlays(ctx, st, sel, perms, value, fam);
@@ -432,11 +435,9 @@
     var d = isD(ctx), ov = st.overlay;
     if (ov === 'picker' && isP(ctx)) return SCR.sheet(ctx, { title: 'Choose a family', body: '<div class="ft-sheet-list">' + pickerItems(value, perms) + '</div>' });
     // Phones: tapping a person opens their sheet. Tablet and desktop use the details panel over the tree instead.
-    if ((ov === 'person' || ov === 'person-menu') && sel && isP(ctx)) {
+    if (ov === 'person' && sel && isP(ctx)) {
       var mm = M(sel);
-      var more = '<span class="menu-anchor r">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: 'lg', act: 'rs:family-tree:overlay:' + (ov === 'person-menu' ? 'person' : 'person-menu') }) +
-        (ov === 'person-menu' ? '<div class="popover menu open-in ft-pmenu" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="rs:family-tree:overlay:family">' + I('network', 16) + 'Family</a></div>' : '') + '</span>';
-      var pb = personCard(ctx, sel, { more: more }) + '<div class="box ft-rel-box">' + relFacts(sel) + '</div>' + editBtns(ctx, sel, perms);
+      var pb = personCard(ctx, sel) + '<div class="box ft-rel-box">' + relFacts(sel) + U.fact('network', esc(famTitle(fam && famsOf(sel).indexOf(fam) >= 0 ? fam : famOf(sel))), null, { link: true, act: 'rs:family-tree:overlay:family' }) + '</div>' + editBtns(ctx, sel, perms);
       return SCR.sheet(ctx, { body: pb, cls: 'ft-psheet', keepSheet: true });
     }
     // Family, from the sheet's … menu (phones).
@@ -516,11 +517,12 @@
       U.field({ label: 'Name', inp: { value: fam, ph: fam ? '' : 'Family name' } }) +
       U.field({ label: 'Lines', hint: 'Search for the member each line starts with. A line moved here leaves its old family.', inp: { icon: 'search', ph: 'Search members who start a line' } }) +
       (lines ? '<div class="box" style="margin-top:8px">' + lines + '</div><p class="t-small muted" style="margin-top:8px">' + c.n + ' members in ' + c.lines + ' lines</p>' : '') +
-      (fam ? '<div style="margin-top:32px">' + U.btn('Delete family…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:family-form:overlay:delete' }) + '</div>' : '');
+      '';
+    var del = fam ? '<div style="margin-top:' + (d ? 24 : 32) + 'px">' + U.btn('Delete family…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:family-form:overlay:delete' }) + '</div>' : '';
     var foot = d ? '<div class="btn-row" style="margin-top:24px">' + U.btn(fam ? 'Save changes' : 'Create family', { v: 'primary', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', go: 'families' }) + '</div>' : '';
     var overlay = st.overlay === 'delete' ? SCR.modal(ctx, { title: 'Delete the ' + esc(fam) + ' family?', body: '<p>Its ' + c.lines + ' lines move to No family. Nobody’s bigs or littles change.</p>', stack: !d,
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Delete family', { v: 'danger', act: 'toast:Deleted the ' + fam + ' family.' }) : U.btn('Delete family', { v: 'danger', size: 'lg', act: 'toast:Deleted the ' + fam + ' family.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
-    return { nav: 'roster', back: 'Families', width: 'form', body: body + foot, actionBar: d ? null : U.btn(fam ? 'Save changes' : 'Create family', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'families' }), overlay: overlay, toast: st.toast };
+    return { nav: 'roster', back: 'Families', width: 'form', body: body + foot + del, actionBar: d ? null : U.btn(fam ? 'Save changes' : 'Create family', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'families' }), overlay: overlay, toast: st.toast };
   };
 
   // The facts row on a member's profile (DESIGN.md › Family tree › Where it lives).
@@ -550,7 +552,7 @@
   var drag = null, dragged = 0; // when the last drag ended: the click that ends a drag on a card doesn't choose it
   var NOT_DRAG = '.ft-zoom, .ft-panel, .ft-show';
   function view(dia) { var v = window.FT_VIEW; if (!v || v.key !== dia.getAttribute('data-ftkey')) return null; return v; }
-  function apply(dia) { var v = view(dia), cv = dia.querySelector('.ft-cv'); if (v && cv) cv.style.transform = tf(v); }
+  function apply(dia) { var v = view(dia), cv = dia.querySelector('.ft-cv'); if (v && cv) { cv.style.transform = tf(v); dia.classList.toggle('ft-far', v.z < FAR); } }
   function scaleOf(dia) { var app = dia.closest('.app-ui.app'); return app ? app.getBoundingClientRect().width / app.offsetWidth : 1; }
   function zoomTo(dia, z) { var v = view(dia); if (!v) return; z = Math.max(0.25, Math.min(2, z)); v.px = v.px * z / v.z; v.py = v.py * z / v.z; v.z = z; apply(dia); }
   function inDemo(el) { return el && el.closest && el.closest('#device'); }
@@ -579,7 +581,7 @@
     var k = b.getAttribute('data-ft');
     if (k === 'in') zoomTo(dia, v.z * 1.25);
     else if (k === 'out') zoomTo(dia, v.z / 1.25);
-    else if (k === 'fit') { var W = +dia.getAttribute('data-w'), H = +dia.getAttribute('data-h'), pw = dia.classList.contains('has-panel') ? 320 : 0; v.ax = W / 2; v.ay = H / 2; v.px = -pw / 2; v.py = 0; v.z = Math.max(0.25, Math.min(2, Math.min((dia.clientWidth - pw) / W, dia.clientHeight / H))); apply(dia); }
+    else if (k === 'fit') { var W = +dia.getAttribute('data-w'), H = +dia.getAttribute('data-h'), pw = dia.classList.contains('has-panel') ? 320 : 0; v.ax = W / 2; v.ay = H / 2; v.px = -pw / 2; v.py = 0; v.z = Math.max(0.25, Math.min(2, Math.min((dia.clientWidth - pw) / W, dia.clientHeight / H))); if (W * v.z > dia.clientWidth && dia.hasAttribute('data-mex')) v.ax = +dia.getAttribute('data-mex'); apply(dia); }
     else if (k === 'me' && dia.hasAttribute('data-mex')) { v.ax = +dia.getAttribute('data-mex'); v.ay = +dia.getAttribute('data-mey'); v.px = dia.classList.contains('has-panel') ? -160 : 0; v.py = 0; v.z = 1; apply(dia); }
   }, true);
   document.addEventListener('wheel', function (e) {

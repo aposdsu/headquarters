@@ -218,6 +218,7 @@
     var d = isD(ctx), push = st.push || 'off';
     var fl = { off: U.flash('info', 'Push goes to devices where you turn it on.', null, { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
       blocked: U.flash('attention', 'This browser blocks notifications from HQ.', 'Allow them in the browser’s site settings to get push here.'),
+      none: U.flash('info', 'This browser can’t get push.', 'Your choices still count on your other devices.'),
       ios: U.flash('info', 'To get push on an iPhone or iPad, add HQ to your Home Screen and open it from there.', '<a href="#" data-go="help">How to add HQ</a>') }[push] || '';
     var head = '<thead><tr><th><span class="sr-only">Notification</span></th>' + CH.map(function (c) { return '<th class="c">' + c + '</th>'; }).join('') + '</tr></thead>';
     var rows;
@@ -227,7 +228,7 @@
       rows = KINDS.filter(function (g) { return !(st.member && g[0] === 'For officers'); }).map(function (g) {
         var gi = KINDS.indexOf(g);
         return '<tr class="grp"><td colspan="3">' + g[0] + '</td></tr>' + g[1].map(function (k, ki) {
-          if (k[3] && !st[k[3]]) return '';
+          if (k[3] && !st[k[3]] || st.member && k[0] === 'A file you shared stopped opening') return ''; // only people who add shared files can get that one
           return '<tr><td class="kind"><div>' + esc(k[0]) + '</div>' + (k[1] ? '<div class="row-meta">' + esc(k[1]) + '</div>' : '') + '</td>' + k[2].map(function (v, ci) { return cbCell(k[0], v, ci, gi + '.' + ki + '.' + ci, st.over); }).join('') + '</tr>';
         }).join('');
       }).join('');

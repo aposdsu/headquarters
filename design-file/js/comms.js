@@ -932,7 +932,7 @@
 
   /* ================= Meeting minutes ================= */
   // A past chapter meeting for the minutes frames. Added to DATA.past only while its page is drawn, so other frames' lists don't change.
-  var MEETING = { id: 'm1', title: 'Chapter meeting', date: 'Sun, Mar 14', time: '6:00–7:30 PM', credit: ['Chapter meetings 1'], signed: 52, cap: 80, lock: 'Sun, Mar 14 at 12:00 PM', locked: true, state: 'closed', org: 'df', chair: 'jl', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar',
+  var MEETING = { id: 'm1', title: 'Chapter meeting', date: 'Sun, Mar 14', time: '6:00–7:30 PM', credit: ['Chapter meetings 1'], signed: 65, cap: 80, lock: 'Sun, Mar 14 at 12:00 PM', locked: true, state: 'closed', org: 'df', chair: 'jl', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar',
     about: 'The weekly chapter meeting: committee reports, the spring retreat budget vote and announcements.' };
   function minutesBox(ctx, st) {
     var m = st.minutes, linker = /linker/.test(m), gone = /gone/.test(m), d = isD(ctx);

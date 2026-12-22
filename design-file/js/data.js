@@ -17,7 +17,7 @@ window.DATA = (function () {
     m('hp', 'Hannah', 'Park', 'she/her', 'Active', 'Fall 2024', 'VP Fellowship', { birthday: 'July 23' }),
     m('nw', 'Noah', 'Williams', 'he/him', 'Active', 'Spring 2025', '', { birthday: 'April 2' }),
     m('am', 'Aisha', 'Mohammed', 'she/her', 'Active', 'Fall 2025', 'VP Leadership', { birthday: 'October 5' }),
-    m('en', 'Ethan', 'Nguyen', 'he/him', 'Active', 'Spring 2024', '', { birthday: 'February 27' }),
+    m('en', 'Ethan', 'Nguyen', 'he/him', 'Active', 'Spring 2024', 'Treasurer', { birthday: 'February 27' }),
     m('gl', 'Grace', 'Liu', 'she/her', 'Active', 'Fall 2025', '', { birthday: 'September 30' }),
     m('mb', 'Marcus', 'Brown', 'he/him', 'Active', 'Spring 2025', 'Parliamentarian', { birthday: 'May 19' }),
     m('sg', 'Sofia', 'Garcia', 'she/her', 'Active', 'Fall 2024', ''), // no birthday: the officer table marks her Missing fields
@@ -27,7 +27,7 @@ window.DATA = (function () {
     m('ed', 'Emma', 'Davis', 'she/her', 'Potential New Member', 'Spring 2027', '', { birthday: 'July 8' }),
     m('kt', 'Kai', 'Tanaka', 'they/them', 'Potential New Member', 'Spring 2027', '', { birthday: 'January 25' }),
     m('lr', 'Lucia', 'Romero', 'she/her', 'Potential New Member', 'Spring 2027', '', { birthday: 'October 17' }),
-    m('bc', 'Ben', 'Carter', 'he/him', 'Alum', 'Fall 2019', '', { birthday: 'April 29' }),
+    m('bc', 'Ben', 'Carter', 'he/him', 'Alum', 'Fall 2019', '', { birthday: 'April 29', email: '' }),
     m('ns', 'Nina', 'Shah', 'she/her', 'Alum', 'Spring 2020', '', { birthday: 'December 12' }),
     m('oh', 'Omar', 'Haddad', 'he/him', 'Alum', 'Fall 2020', '', { birthday: 'June 30' }),
     m('cw', 'Chloe', 'Wright', 'she/her', 'Alum', 'Spring 2021', '', { birthday: 'September 6' }),
@@ -62,10 +62,10 @@ window.DATA = (function () {
   MORE_PNM.forEach(function (s, i) { var p = s.split(' '); others.push(['qp' + i, p[0], p[1], PRON[p[2]], 'Potential New Member', 'Spring 2027']); });
   others = others.map(function (o) { return m(o[0], o[1], o[2], o[3], o[4], o[5], ''); });
   // The chapter's other account types (Kingsley, 2026-12-09: the Members directory has a tab for every account type): a few
-  // members for the Associates, Half actives, Leave of absence and Bad standing tabs. Kept out of `members` and `others`, so the
-  // lists, leaderboards and tables that draw those stay as they were.
+  // members for the Associates (with Sam Rivera, above), Half actives, Leave of absence and Bad standing tabs. Kept out of `members`
+  // and `others`, so the lists that draw those stay as they were; Reports and the leaderboards add them, since they owe requirements too.
   var rosterMore = [
-    m('ah', 'Ava', 'Hughes', 'she/her', 'Associate', 'Fall 2024', ''), m('bw', 'Blake', 'Ward', 'he/him', 'Associate', 'Spring 2025', ''), m('ck', 'Cora', 'Kemp', 'she/her', 'Associate', 'Fall 2025', ''),
+    m('ah', 'Ava', 'Hughes', 'she/her', 'Associate', 'Fall 2024', ''), m('bw', 'Blake', 'Ward', 'he/him', 'Associate', 'Spring 2025', ''),
     m('dn', 'Dante', 'Nolan', 'he/him', 'Half active', 'Fall 2023', ''), m('ep', 'Erin', 'Pace', 'she/her', 'Half active', 'Spring 2024', ''), m('fb', 'Finn', 'Bauer', 'he/him', 'Half active', 'Fall 2024', ''),
     m('gm', 'Gia', 'Marsh', 'she/her', 'Half active', 'Spring 2025', ''), m('hq', 'Hugo', 'Quinn', 'he/him', 'Half active', 'Fall 2025', ''), m('iv', 'Iris', 'Vance', 'she/her', 'Half active', 'Spring 2026', ''),
     m('jw', 'Jude', 'Wolfe', 'they/them', 'Leave of absence', 'Fall 2023', ''), m('kd', 'Kira', 'Dunn', 'she/her', 'Leave of absence', 'Spring 2024', ''), m('lb', 'Luca', 'Black', 'he/him', 'Leave of absence', 'Fall 2025', ''),
@@ -73,14 +73,55 @@ window.DATA = (function () {
   ];
   var byId = {}; members.forEach(function (x) { byId[x.id] = x; }); others.forEach(function (x) { byId[x.id] = x; }); rosterMore.forEach(function (x) { byId[x.id] = x; });
 
+  // Where each member stands this term, the one source for Reports, the leaderboards and other members' profiles, so no two screens
+  // disagree: id: [service hours, fellowship events, leadership events, chapter meetings of the 12 (4 held so far), interviews].
+  // Chapter totals, all 84 who owe something: Service 605h, Fellowship 254, Leadership 75 (the 63 on Active's amounts), Chapter meetings
+  // 256 of 336, Interviews 46 (PNMs only).
+  var standing = {
+    ak: [9.5, 3, 1, 2, 0], pr: [15, 3, 1, 4, 0], jl: [4.5, 5, 1, 3, 0], mc: [12, 3, 1, 4, 0], df: [15, 4, 1, 3, 0], hp: [16.5, 6, 1, 4, 0], nw: [2, 3, 1, 2, 0], am: [9.25, 2, 1, 3, 0],
+    en: [3.5, 3, 1, 3, 0], gl: [6, 3, 1, 3, 0], mb: [9, 3, 1, 2, 0], sg: [5, 3, 1, 3, 0], lp: [5, 1, 0, 4, 3], zm: [8.25, 1, 0, 3, 3], rc: [2.75, 2, 0, 3, 2], ed: [8.75, 2, 0, 4, 4], kt: [1.5, 2, 0, 0, 1], lr: [8.5, 2, 0, 3, 3]
+  };
+  var HRS = { ar: 9, dw: 9, si: 9, ny: 8.5, tk: 8.5, lh: 8.25, f03: 8, f04: 8, f08: 8, im: 7.75 }, nA = 0, nP = 0;
+  others.forEach(function (x) {
+    if (x.type === 'Active') { standing[x.id] = [HRS[x.id] || [6.75, 7, 7.5, 7.5][nA % 4], nA % 13 === 5 ? 6 : 3, nA % 3 === 1 && nA < 36 ? 2 : 1, nA % 20 === 2 ? 4 : 3, 0]; nA++; }
+    if (x.type === 'Potential New Member') { standing[x.id] = [HRS[x.id] || [5.75, 5.5, 6][nP % 3], nP < 5 ? 4 : 2, 0, nP === 7 ? 4 : 3, nP % 2 ? 2 : 3]; nP++; }
+  });
+
+  // Associates owe what PNMs do; half actives, members on leave and in bad standing owe what actives do.
+  var MORE = { sr: [5, 2, 0, 3, 0], ah: [4.5, 2, 0, 3, 0], bw: [5.5, 3, 0, 3, 0], dn: [7, 3, 1, 3, 0], ep: [7.5, 3, 1, 3, 0], fb: [6.75, 3, 1, 3, 0], gm: [8, 3, 1, 4, 0], hq: [7, 3, 1, 4, 0], iv: [7, 3, 1, 4, 0],
+    jw: [6.75, 3, 1, 3, 0], kd: [7, 3, 1, 3, 0], lb: [6.75, 3, 1, 3, 0], mf: [7, 3, 1, 3, 0], nh: [6.75, 3, 1, 2, 0] };
+  for (var mk in MORE) standing[mk] = MORE[mk];
+
+  // A member's progress rows from their standing, in week 7 of 16 (7/16 of an amount is an even share).
+  var hm = function (h) { var w = Math.floor(h + 1e-9), n = Math.round((h - w) * 60); return w && n ? w + 'h ' + n + 'm' : n ? n + 'm' : w + 'h'; };
+  function progressOf(id) {
+    var s = standing[id], act = ['Potential New Member', 'Associate'].indexOf(byId[id].type) < 0, rows = [];
+    var row = function (name, done, of, unit, all) {
+      var pct = Math.min(100, Math.round(done / of * 100)), even = of * 7 / 16, hrs = unit === 'h', st = done >= of ? 'met' : done >= even ? 'pace' : 'behind', f = hrs ? hm : String;
+      var short = hrs ? hm(Math.ceil((even - done) * 60) / 60) : String(Math.ceil(even - done));
+      rows.push({ name: name, status: st, pct: pct, all: act ? all : f(done), done: f(done) + ' of ' + f(of) + (hrs ? '' : ' events'),
+        need: st === 'met' ? 'Done for this term' : st === 'pace' ? (hrs ? hm(Math.ceil(even * 60) / 60) : Math.ceil(even)) + ' needed by now' : 'Needs ' + short + (hrs ? '' : ' more') + ' to be on pace', aria: pct + '%, ' + { met: 'met', pace: 'on pace', behind: 'behind' }[st] });
+    };
+    row('Service', s[0], id === 'jl' ? 8 : act ? 15 : 10, 'h', '61h'); // Jordan's amount is adjusted to 8h
+    row('Fellowship', s[1], act ? 6 : 4, '', '22');
+    if (act) row('Leadership', s[2], 2, '', '6');
+    var n = s[3], cant = n === 0, mst = cant ? 'cant' : 9 - n > 4 ? 'behind' : 'pace', // behind: needs more than half of the 8 left
+       need = cant ? 'Needs 9, only 8 left' : 'Needs ' + (9 - n) + ' of the 8 left', mp = Math.round(n / 9 * 100);
+    rows.push({ name: 'Chapter meetings', status: mst, pct: mp, all: act ? '41 of 48' : n + ' of 4', done: n + ' of 12 attended', need: need, aria: mp + '%, ' + (cant ? 'can’t meet this term' : (mst === 'pace' ? 'on pace' : 'behind') + ', ' + need.charAt(0).toLowerCase() + need.slice(1)) });
+    return rows;
+  }
+  var progressBy = {};
+  Object.keys(standing).forEach(function (id) { if (id !== 'ak') progressBy[id] = progressOf(id); }); // Alex's own rows are 'progress', with what he's signed up for
+
   return {
+    standing: standing,
     chapter: { app: 'APO HQ', term: 'Spring 2027', week: 'Week 7 of 16', today: 'Mon, Mar 15' },
     me: 'ak',
     members: members,
     others: others, // the rest of the chapter (see above): everyone = members.concat(others)
     member: function (id) { return byId[id]; },
     rosterMore: rosterMore,
-    counts: { Active: 52, 'Potential New Member': 18, Alum: 531, Associate: 3, 'Half active': 6, 'Leave of absence': 3, 'Bad standing': 2, Officers: 8 },
+    counts: { Active: 52, 'Potential New Member': 18, Alum: 531, Associate: 3, 'Half active': 6, 'Leave of absence': 3, 'Bad standing': 2, Officers: 9 },
 
     // The signed-in member's progress. Statuses follow DESIGN.md's Progress row table.
     progress: [
@@ -95,7 +136,7 @@ window.DATA = (function () {
     progressOther: [
       { name: 'Service', status: 'met', pct: 100, all: '61h', done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
       { name: 'Fellowship', status: 'cant', pct: 17, all: '22', done: '1 of 6 events', need: 'Needs 5, only 4 left', aria: '17%, can’t meet this term' },
-      { name: 'Chapter meetings', status: 'pace', pct: 27, all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' },
+      { name: 'Chapter meetings', status: 'behind', pct: 33, all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '33%, behind, needs 6 of the 8 left' },
       { name: 'Interviews', status: 'count', all: '19', done: '4 this term' }
     ],
     // A requirement the member's account type is set to 0 for: Met from the start (DESIGN.md › Progress row › A requirement set to 0).
@@ -110,28 +151,10 @@ window.DATA = (function () {
       { name: 'Service', status: 'met', pct: 100, all: '61h', done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
       { name: 'Fellowship', status: 'cant', pct: 17, all: '22', done: '1 of 6 events', need: 'Needs 5, only 4 left', aria: '17%, can’t meet this term' },
       { name: 'Leadership', status: 'pace', pct: 50, all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
-      { name: 'Chapter meetings', status: 'pace', pct: 27, all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' }
+      { name: 'Chapter meetings', status: 'behind', pct: 33, all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '33%, behind, needs 6 of the 8 left' }
     ],
-    // Members whose own figures show elsewhere (the requirement tables and leaderboards), by id.
-    progressBy: {
-      jl: [
-        { name: 'Service', status: 'pace', pct: 56, all: '61h', done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace' },
-        { name: 'Fellowship', status: 'pace', pct: 83, all: '22', done: '5 of 6 events', need: '3 needed by now', aria: '83%, on pace' },
-        { name: 'Leadership', status: 'pace', pct: 50, all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
-        { name: 'Chapter meetings', status: 'pace', pct: 25, all: '41 of 48', done: '3 of 12 attended', need: 'Needs 6 of the 8 left', aria: '25%, on pace, needs 6 of the 8 left' }
-      ],
-      gl: [
-        { name: 'Service', status: 'behind', pct: 40, all: '61h', done: '6h of 15h', need: 'Needs 34m to be on pace', aria: '40%, behind' },
-        { name: 'Fellowship', status: 'pace', pct: 50, all: '22', done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace' },
-        { name: 'Leadership', status: 'behind', pct: 0, all: '6', done: '0 of 2 events', need: 'Needs 1 more to be on pace', aria: '0%, behind' },
-        { name: 'Chapter meetings', status: 'pace', pct: 25, all: '41 of 48', done: '3 of 12 attended', need: 'Needs 6 of the 8 left', aria: '25%, on pace, needs 6 of the 8 left' }
-      ],
-      lp: [
-        { name: 'Service', status: 'pace', pct: 50, all: '61h', done: '5h of 10h', need: '4h 23m needed by now', aria: '50%, on pace' },
-        { name: 'Fellowship', status: 'behind', pct: 25, all: '22', done: '1 of 4 events', need: 'Needs 1 more to be on pace', aria: '25%, behind' },
-        { name: 'Chapter meetings', status: 'pace', pct: 33, all: '41 of 48', done: '4 of 12 attended', need: 'Needs 5 of the 8 left', aria: '33%, on pace, needs 5 of the 8 left' }
-      ]
-    },
+    // Every other member's progress on their profile, from standing above.
+    progressBy: progressBy,
 
     tasks: [
       { id: 't1', title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', label: ['attention', 'Due soon'] },
@@ -180,7 +203,7 @@ window.DATA = (function () {
 
     announcements: [
       { who: 'df', when: '2h ago', aud: 'PNMs, Actives, Associates and 3 more', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
-      { who: 'hp', when: 'Yesterday', aud: 'Everyone', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer' } },
+      { who: 'hp', when: 'Yesterday', aud: 'Everyone', text: 'Spring formal tickets are on sale until Fri, Mar 26. What I owe says how to pay for yours.', img: { h: 200, alt: 'Spring formal flyer' } },
       { who: 'mc', when: 'Mon, Mar 8', aud: 'Actives', text: 'Spring dues are $85.00 and due Fri, Mar 19. Need a payment plan? Fill this in and I’ll get back to you:', links: [{ url: 'https://docs.google.com/forms/d/payment-plan' }] },
       // Link preview cards for readers (DESIGN.md › Components › Link preview card): an X post, and a page with no preview (a plain link).
       { who: 'jl', when: 'Sun, Mar 7', aud: 'Everyone', text: 'Great work at the beach cleanup, everyone. The Volunteer Center shared this:', links: [{ url: 'https://x.com/sdsuvolunteer/status/1897' }, 'Photos from the day are up too:', { url: 'https://example.org/cleanup-photos' }] }
@@ -218,7 +241,7 @@ window.DATA = (function () {
       { name: 'Meeting minutes, Mar 7.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Mar 8' }
     ],
 
-    links: ['Chapter website', 'National APO site', 'Service hour form'],
+    links: ['Chapter website', 'Discord', 'Service hour form'],
 
     rosterCheck: [
       { id: 'nw', email: 'noah.williams@example.ed', phone: '', type: 'Active', birthday: 'Apr 2', major: '', flag: ['attention', 'Missing fields'], flag2: ['danger', 'Email bounces'] },
@@ -238,14 +261,14 @@ window.DATA = (function () {
       { col: 'Notes', sample: 'Moved to Austin, (blank)', to: 'Don’t import' }
     ],
     importRows: [
-      ['Diego Flores', ['success', 'Ready'], 'diego.flores@example.edu', 'Fall 2023'],
-      ['Devon Marsh', ['success', 'Ready'], 'devon.marsh@example.edu', 'Fall 1987', 'PNM class “Fall 1987” isn’t one of HQ’s terms. It’s kept as written.'],
-      ['Maya Chen', ['danger', 'Bad email'], 'maya.chen@example', 'Spring 2025'],
-      ['—', ['danger', 'Missing name'], 'old.member@example.edu', 'Fall 2016'],
-      ['Diego Flores', ['danger', 'Duplicate'], 'diego.flores@example.edu', 'Fall 2023'],
-      ['Nina Shah', ['', 'No email'], '', 'Spring 2020'],
-      ['Ben Carter', ['success', 'Ready'], 'ben.carter@example.edu', 'Fall 2019'],
-      ['Chloe Wright', ['success', 'Ready'], 'chloe.wright@example.edu', 'Spring 2021']
+      ['Diego Flores', ['success', 'Ready'], 'diego.flores@example.edu', 'Fall 2023', '', 'Active', '(619) 555-0119'],
+      ['Devon Marsh', ['success', 'Ready'], 'devon.marsh@example.edu', 'Fall 1987', 'PNM class “Fall 1987” isn’t one of HQ’s terms. It’s kept as written.', 'Alumni', '(858) 555-0104'],
+      ['Maya Chen', ['danger', 'Bad email'], 'maya.chen@example', 'Spring 2025', '', 'Active', '(619) 555-0137'],
+      ['—', ['danger', 'Missing name'], 'old.member@example.edu', 'Fall 2016', '', 'Alumni', ''],
+      ['Diego Flores', ['danger', 'Duplicate'], 'diego.flores@example.edu', 'Fall 2023', '', 'Active', '(619) 555-0119'],
+      ['Nina Shah', ['', 'No email'], '', 'Spring 2020', '', 'Alumni', '(619) 555-0152'],
+      ['Ben Carter', ['success', 'Ready'], 'ben.carter@example.edu', 'Fall 2019', '', 'Alumni', '(619) 555-0129'],
+      ['Chloe Wright', ['success', 'Ready'], 'chloe.wright@example.edu', 'Spring 2021', '', 'Alumni', '(619) 555-0150']
     ],
 
     meters: [
@@ -310,7 +333,7 @@ window.DATA = (function () {
     // popup: the pop-up's title (shown in one window on opening HQ). Live banners page "1 of 3", latest first.
     annMore: [
       { key: 'exec', who: 'pr', when: '5h ago', aud: 'Executive board', exec: true, banner: 'warning', after: 0, text: 'Tonight’s exec meeting moves to 8:00 PM, on Zoom. The link is in the exec chat.' },
-      { key: 'pop2', who: 'pr', when: '7h ago', aud: 'Everyone', important: true, popup: 'Only pay dues on What I owe', after: 0, text: 'The chapter’s bank card was reported lost. Don’t pay anyone who asks for dues outside HQ: dues are only paid on What I owe.' },
+      { key: 'pop2', who: 'pr', when: '7h ago', aud: 'Everyone', important: true, popup: 'Pay dues only to the Treasurer', after: 0, text: 'Someone is asking members for dues by text. Pay only the Treasurer, Maya Chen, or @apo-sdsu on Venmo, as What I owe says.' },
       { key: 'notice', who: 'am', when: 'Sun, Mar 14, 8:45 PM', aud: 'PNMs, Actives, Associates and 3 more', banner: 'notice', after: 1, text: 'Leadership workshop sign-ups lock Tue, Mar 23. It’s full, so join the waiting list if you want in.' },
       { key: 'pop1', who: 'df', when: 'Sun, Mar 14, 8:30 PM', aud: 'Everyone', popup: 'License and insurance by Fri, Mar 19', after: 1, text: 'Everyone driving to a service event needs their license and insurance on file by Fri, Mar 19. Add them on your profile, or you can’t drive in a carpool after that.', img: { h: 180, alt: 'A driver’s license and an insurance card on a table' } }
     ],

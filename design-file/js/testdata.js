@@ -229,7 +229,7 @@ window.TD = (function () {
   // Announcements: 40 posted (3 pop-ups, 4 live banners, one announcement with both), 5 scheduled. The pop-up window opens on switching.
   define('busy', 'announcements', function (H) {
     var who = ['df', 'hp', 'pr', 'mc', 'am', 'jl', 'ak'];
-    var TXT = ['Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.', 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', 'Food bank shifts are back every Saturday this term. Sign up on Events.',
+    var TXT = ['Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.', 'Spring formal tickets are on sale until Fri, Mar 26. What I owe says how to pay for yours.', 'Food bank shifts are back every Saturday this term. Sign up on Events.',
       'Big–little reveal is Friday at 7:00 PM. Bring a snack to share.', 'The service hour form closes at midnight on the last day of the term.', 'Photos from the beach cleanup are in Shared files.', 'Interview slots for PNMs open Monday at noon.',
       'Leadership workshop sign-ups close Thursday. Six spots left.', 'Please update your emergency contact on your profile before the retreat.', 'The exec board is looking for a new Historian. Ask Diego if you’re interested.'];
     var when = function (i) { return i < 2 ? (i + 1) + 'h ago' : i < 4 ? 'Yesterday' : day(Math.max(1, 14 - Math.floor(i / 3))); };
@@ -257,7 +257,7 @@ window.TD = (function () {
       'Sign the photo release', 'Submit your service reflection', 'Bring a canned food item to chapter', 'RSVP for the spring formal', 'Pick a big–little family', 'Take the chapter survey', 'Upload your volunteer waiver'];
     var ST = ['overdue', 'due', 'none', 'none', 'waiting', 'none', 'none', 'sentback', 'due', 'none', 'overdue', 'none', 'due', 'none', 'none'];
     var todo = TT.map(function (t, i) { return { id: 't-b' + i, how: ['tick', 'auto', 'app', 'form'][i % 4], title: t, meta: ST[i] === 'overdue' ? 'Was due Fri, Mar 12' : 'Due ' + day(17 + i * 2), st: ST[i] }; });
-    var items = [{ t: 'Fall 2026 dues', lbl: ['danger', 'Overdue'], meta: 'Due Fri, Oct 16, 2026', metaShort: 'Fri, Oct 16, 2026', amt: '$85.00' }, { t: 'Late fee', meta: 'Fall 2026 dues not paid by Fri, Oct 23, 2026', amt: '$10.00' },
+    var items = [{ t: 'Fall 2026 dues', lbl: ['danger', 'Overdue'], meta: 'Due Fri, Oct 16, 2026', metaShort: 'Fri, Oct 16, 2026', amt: '$85.00' }, { t: 'Late fee', lbl: ['danger', 'Overdue'], meta: 'Fall 2026 dues not paid by Fri, Oct 23, 2026', metaShort: 'Fall 2026 dues', amt: '$10.00' },
       { t: 'Spring 2027 dues', lbl: ['attention', 'Due soon'], meta: '$85.00 · Due Fri, Mar 19', metaShort: 'Fri, Mar 19', amt: '$85.00' }, { t: 'Spring formal ticket', meta: '$40.00 · $20.00 paid · Due Fri, Mar 26', amt: '$20.00' },
       { t: 'Chapter hoodie, M', meta: 'Store order 1042 · Pay on Venmo', metaShort: 'Store order 1042', amt: '$35.00', link: true, go: 'store-order' }, { t: 'Retreat fee', meta: 'Due Fri, Mar 26', amt: '$60.00' }];
     return { progress: progress, 'tasks.todo': todo, 'owe.items': items, 'owe.total': '$295.00' };
@@ -450,7 +450,7 @@ window.TD = (function () {
       var pnm = m.type === 'Potential New Member', late = i < 9, dues = late ? 170 : pnm ? 120 : [85, 85, 45, 0][i % 4], fees = late ? 10 + (i % 2) * 40 : [40, 0, 10, 50][i % 4], store = [0, 35, 0, 28, 0][i % 5];
       return [m.id, pnm ? 'Potential New Member' : 'Active', dues, fees, store, late ? 'Fri, Oct 16, 2026' : i % 3 ? 'Fri, Mar 19' : 'Fri, Mar 26', late ? 'danger' : i % 3 ? 'attention' : ''];
     }).filter(function (x) { return x[2] + x[3] + x[4] > 0; }).sort(function (a, b) { return (b[2] + b[3] + b[4]) - (a[2] + a[3] + a[4]); });
-    var owed = owers.reduce(function (a, x) { return a + x[2] + x[3] + x[4]; }, 0), od = owers.filter(function (x) { return x[6] === 'danger'; });
+    var sumOf = function (g) { return owers.reduce(function (a, x) { return a + g(x); }, 0); }, all = sumOf(function (x) { return x[2] + x[3] + x[4]; }), stores = sumOf(function (x) { return x[4]; }), earlier = 95 * owers.filter(function (x) { return x[6] === 'danger'; }).length, owed = all - stores - earlier, od = owers.filter(function (x) { return x[6] === 'danger'; });
     var hist = [{ t: 'Retreat fee', date: 'Wed, Mar 10', amt: '$60.00' }, { t: 'Spring formal ticket', date: 'Mon, Mar 8', amt: '$40.00', subs: [{ t: 'Payment', date: 'Fri, Mar 12', meta: 'Recorded by Maya Chen · Venmo', amt: '−$20.00' }] },
       { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }, { t: 'Late fee', date: 'Fri, Oct 23, 2026', meta: 'For Fall 2026 dues', amt: '$10.00' }];
     // Fundraising is a count (requirements have no dollar kind: DESIGN.md › The requirement form), so its row counts events.
@@ -458,9 +458,9 @@ window.TD = (function () {
     list[5].t = 'Active 10'; list[5].td = 'Active 10';
     return { progress: progress, calColors: cc, 'reqs.list': list, 'lb.reqs': L.map(function (x) { return x[0]; }), 'lb.hours': ['Service', 'Study hours', 'Campus service'], 'req.stats': { members: 476, behind: 188, met: 61, credits: 1912, week: '412h 30m' }, 'req.prog': prog, 'req.credit': credit,
       'tasks.done': done, 'tasks.closed': closed, 'tasks.managing': managing, taskMembers: { rows: tmRows, counts: { all: 476, overdue: 41, waiting: 12, done: 380 } },
-      'owe.hist': hist, 'owe.due': [['Fall 2026 dues', '<span class="ad-bad">Overdue</span>'], ['Spring 2027 dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat fee', 'Fri, Mar 26']],
-      'money.owers': owers, 'money.counts': { paid: 416, all: 476 }, 'money.paidFull': '398 of 476',
-      'money.sum': { billed: '$44,620.00', paid: usd(44620 - owed), owed: usd(owed), due: [['Dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat fee', 'Fri, Mar 26']], overdueN: String(od.length), overdue: usd(od.reduce(function (a, x) { return a + x[2] + x[3] + x[4]; }, 0)) } };
+      'owe.hist': hist, 'owe.due': [['Fall 2026 dues', '<span class="ad-bad">Overdue</span>'], ['Late fee, Fall 2026', '<span class="ad-bad">Overdue</span>'], ['Spring 2027 dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat fee', 'Fri, Mar 26']],
+      'money.owers': owers, 'money.counts': { paid: 416, all: 476 }, 'money.paidFull': (476 - owers.filter(function (x) { return x[2] > 0; }).length) + ' of 476',
+      'money.sum': { billed: '$44,620.00', paid: usd(44620 - owed), owed: usd(owed), earlier: usd(earlier), store: usd(stores), total: usd(all), due: [['Dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat fee', 'Fri, Mar 26']], overdueN: String(od.length), overdue: usd(earlier) } };
   });
   // New chapter: nothing set up. No requirements (the Requirements list's empty state; Leaderboards has no boards), no tasks in any
   // tab, nothing owed and no history, and every Money tab empty.
@@ -506,7 +506,7 @@ window.TD = (function () {
     var managing = [{ id: 'm-e1', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For Actives, PNMs, Associates, Alumni, the executive board and 4 more · 0 of 1,284 done', st: 'none', go: 'task-members' }];
     var items = [{ t: 'Spring 2027 dues', lbl: ['danger', 'Overdue'], meta: '$1,285.00 · $85.00 paid · Due Fri, Mar 12', metaShort: 'Fri, Mar 12', amt: '$1,200.00' },
       { t: 'National convention registration, hotel share and bus seat to Indianapolis', lbl: ['attention', 'Due soon'], meta: '$2,450.00 · $1,000.00 paid · Due Fri, Mar 19', metaShort: 'Fri, Mar 19', amt: '$1,450.00' },
-      { t: 'Late fee', meta: 'Spring 2027 dues not paid by Fri, Mar 12', amt: '$10.00' },
+      { t: 'Late fee', lbl: ['danger', 'Overdue'], meta: 'Spring 2027 dues not paid by Fri, Mar 12', metaShort: 'Spring 2027 dues', amt: '$10.00' },
       { t: 'Chapter hoodie, XXXL', meta: 'Store order 10428 · Pay on Venmo', metaShort: 'Store order 10428', amt: '$35.00', link: true, go: 'store-order' }];
     var hist = [{ t: 'National convention registration, hotel share and bus seat to Indianapolis', date: 'Mon, Mar 1', amt: '$2,450.00', subs: [{ t: 'Payment', date: 'Mon, Mar 15', meta: 'Recorded by Maya Chen · Check 4471, from the scholarship fund for the national convention', amt: '−$1,000.00' }] },
       { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$1,325.00', subs: [{ t: 'Payment', date: 'Tue, Mar 2', meta: 'Recorded by Maya Chen · Cash', amt: '−$85.00' }, { t: 'Dues changed', date: 'Wed, Mar 10', meta: '$1,325.00 to $1,285.00', amt: '−$40.00' }] }];
@@ -514,9 +514,9 @@ window.TD = (function () {
     return { calColors: cc, progress: progress, 'reqs.list': list, 'lb.reqs': list.map(function (q) { return q.k; }), 'lb.hours': ['Service', LONGREQ], 'req.stats': { members: 1284, behind: 2, met: 1282, credits: 3, week: '1,293h 15m' }, 'req.prog': prog, 'req.credit': credit,
       'tasks.todo': todo, 'tasks.done': done, 'tasks.closed': [], 'tasks.managing': managing,
       taskMembers: { rows: [['ak', 'overdue', null], ['pr', 'sentback', null], ['nw', 'waiting', null], ['jl', 'done', 'Mar 4'], ['hp', 'done', 'Mar 5']], counts: { all: 1284, overdue: 1, waiting: 1, done: 1282 } },
-      'owe.items': items, 'owe.total': '$2,695.00', 'owe.hist': hist, 'owe.due': [['Spring 2027 dues', '<span class="ad-bad">Overdue</span>'], ['National convention registration, hotel share and bus seat to Indianapolis', 'Fri, Mar 19']],
+      'owe.items': items, 'owe.total': '$2,695.00', 'owe.hist': hist, 'owe.due': [['Spring 2027 dues', '<span class="ad-bad">Overdue</span>'], ['National convention registration, hotel share and bus seat to Indianapolis', 'Fri, Mar 19'], ['Late fee, Spring 2027', '<span class="ad-bad">Overdue</span>']],
       'money.owers': owers, 'money.counts': { paid: 1279, all: 1284 },
-      'money.sum': { billed: '$1,650,330.00', paid: '$1,645,054.49', owed: '$5,275.51', due: [['Dues', 'Fri, Mar 12'], ['National convention registration, hotel share and bus seat to Indianapolis', 'Fri, Mar 19']], overdueN: '2', overdue: '$3,980.00' },
+      'money.sum': { billed: '$1,650,330.00', paid: '$1,646,224.99', owed: '$4,105.01', store: '$1,215.50', total: '$5,320.51', due: [['Dues', 'Fri, Mar 12'], ['National convention registration, hotel share and bus seat to Indianapolis', 'Fri, Mar 19']], overdueN: '2', overdue: '$2,495.00' },
       'reqForm.st': { errors: true, typed: { 'Potential New Member': '1:75', Active: '15 hrs and a half' }, capTyped: 'five hours' },
       'reqForm.edit': { typed: { 'Potential New Member': '600m', Active: '15:30', Associate: '15.5h', Alumni: '1.5' }, capTyped: '12 hours 30 min' } };
   });

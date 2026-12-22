@@ -329,7 +329,7 @@
 
   /* ---------- Find a time: the free-time map you can pick on (Components › Heat map › Picking a time) ---------- */
   function findTab(ctx, st, f) {
-    var d = isD(ctx), aud = f.signup === 'some' ? 63 : 70, conn = Math.round(aud * 34 / 70), hw = +st.hw || 0;
+    var d = isD(ctx), aud = f.signup === 'some' ? 63 : 615, conn = f.signup === 'some' ? 28 : 34, hw = +st.hw || 0;
     var ws = f.ds - wdOf(f.ds) + 7 * hw;
     var free = function (dd, s) {
       var h = 7 + s / 2, p, k = (dd + 7 * hw) % 7;
@@ -494,7 +494,7 @@
     var signPick = !someSign ? '' : st.audErr ? '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 63 members' }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'PNMs', meta: 'Account type · 84 members', err: 'PNMs can’t see this event. Add them to who can see it first.' }) + '</div></div>' : picker([AUD[0]], 'Covers 63 members');
     var org = D.member(f.organiser);
     var side = sec('Who can see and sign up', calCtl + fld('Who can see it', selCtl(ctx, st, 'see', [[calLimit ? 'Everyone who can see ' + f.cal : 'Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? (calLimit ? 'Only the people you choose from the executive board.' : 'Only the account types, groups and positions you choose.') : calLimit ? 'Covers 11 members.' : 'Every member can see it and its details.' })) + (someSee ? picker(AUD, 'Covers 66 members') : '') +
-        fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers ' + (calLimit ? 11 : 70) + ' members.' })) + signPick) +
+        fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers ' + (calLimit ? '11' : 'all 615') + ' members.' })) + signPick) +
       sec('Organiser and chairs', fld('Organiser', st.orgClear ? U.input({ icon: 'search', ph: 'Search members' }) : '<div class="inp ev-one">' + U.av(org, 24) + '<span class="v"><span class="vt">' + esc(U.name(org)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear', act: 'ev:set:orgClear:true' }) + '</div>') +
         fld('Event chairs', U.input({ icon: 'search', ph: 'Search members' }) + (f.chairs.length ? '<div class="box" style="margin-top:8px">' + f.chairs.map(function (c) { return U.chosen({ lead: U.av(D.member(c), d ? 24 : 32), name: U.name(D.member(c)), meta: 'Member', act: 'ev:fchairrm:' + c }); }).join('') + '</div>' : ''),
           { opt: true, hint: st.chairsEdit ? 'Chairs can edit the event, run check-in, add guests and close it.' : 'Chairs run check-in, add guests and close the event.' }) + peopleExtras(ctx, st)) +
@@ -644,7 +644,8 @@
     // A suggested event (Kingsley, 2026-12-09): st.suggested 'waiting' | 'declined'; st.approver: seen by an editor of the calendar it would go on
     // (the suggestion is Jordan Lee's), otherwise by the person who suggested it. Off the calendar, and nobody can sign up, until approved.
     var sug = st.suggested || null, appr = !!st.approver && sug === 'waiting';
-    if (sug) e = mix(e, SUGGESTED, { org: appr ? 'jl' : D.me }, st.fresh || {});
+    if (sug) e = mix(e, SUGGESTED, { org: appr ? 'jl' : D.me }, st.passed ? { date: 'Fri, Mar 12', lock: 'Thu, Mar 11 at 5:00 PM' } : {}, st.fresh || {});
+    var sugOn = st.passed ? 'Mon, Mar 8' : 'Mon, Mar 15'; // when it was suggested
     var past =!!(D.past.filter(function (x) { return x.id === e.id; })[0]);
     var my = sug ? 'sug' : st.cancelled ? 'cancelled' : st.my || (past ? (e.state === 'closed' ? 'closed' : 'to-close') : 'none');
     var orgM = D.member(e.org), chair = D.member(e.chair);
@@ -657,7 +658,7 @@
     var credit = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="muted">Credit</span>' + (e.credit.map(function (c) { return U.reqLbl(c); }).join('') || U.lbl('', 'No credit')) + '</div>' + (e.drive && !sug && !st.online ? '<div class="t-small muted" style="margin-top:4px">Drivers get ' + esc(e.drive) + ' on top.</div>' : '');
     var sugBy = esc(U.name(orgM));
     var cancelledFlash = sug === 'declined' ? U.flash('attention', '<b>Diego Flores</b> declined this event on Mon, Mar 15.', (st.noReason ? '' : '“We already have a social that night. Could it move to Saturday?” ') + 'Edit it and submit it again, or delete it.')
-      : appr ? U.flash('attention', '<b>' + sugBy + '</b> suggested this event on Mon, Mar 15.', 'It isn’t on the calendar, and only officers who approve events can see it' + (st.passed ? '.' : ', until you approve it.'))
+      : appr ? U.flash('attention', '<b>' + sugBy + '</b> suggested this event on ' + sugOn + '.', 'It isn’t on the calendar, and only officers who approve events can see it' + (st.passed ? '.' : ', until you approve it.'))
       : sug && st.passed ? U.flash('attention', 'This event’s date has passed, so it can’t be approved.', 'Change the date, or delete it.')
       : sug ? U.flash('info', 'It isn’t on the calendar yet, and nobody can sign up.', 'You’ll get a notification when an officer approves or declines it.')
       : my === 'close-wait' && st.member && !d ? U.flash('info', 'Your hours and credit count once the close is approved.') // desktop says it in the action box
@@ -668,7 +669,7 @@
       (st.repeat ? U.fact('repeat', 'Repeats every Thursday', 'Until Thu, May 6 · 8 events') : '') +
       (st.online ? U.fact('video', 'Google Meet', '<a href="#" class="ul">meet.google.com/abc-defg-hij</a>') : e.place ? placeFact(e.place, e.address) : '') +
       (sug ? U.fact('users', 'Up to ' + e.cap + ' people', 'Sign-ups open once it’s approved') : U.fact('users', '<span class="num">' + (signedN + guests.length) + ' of ' + e.cap + ' signed up</span>', lock, guests.length ? { second2: 'Includes ' + guests.length + ' guests' } : {})) +
-      (appr ? U.fact('calendar-x', 'Same time as Board games night', 'Fri, Mar 26, 7:00–9:00 PM · Fellowship calendar') : '') +
+      (appr ? U.fact('calendar-x', 'Same time as Board games night', (st.passed ? 'Fri, Mar 12' : 'Fri, Mar 26') + ', 7:00–9:00 PM · Fellowship calendar') : '') +
       (e.carpools && !past && my !== 'cancelled' && !st.online ? U.fact('car', 'Carpools', CAR_ROW[st.carState] || e.carpools, { link: true, act: 'ev:go:carpools' }) : '') +
       (e.cal ? U.fact('calendar-days', U.calDot(e.cal) + ' ' + esc(e.cal)) : '') });
     var about = !e.about ? '' : '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about) + '</p>' + (e.aboutLinks ? '<div class="lp-read">' + U.linkText(e.aboutLinks) + '</div>' : ''); // its links' preview cards (Components › Link preview card)
@@ -734,7 +735,7 @@
         if (appr && st.passed) {
           var gone = '<div class="t-small muted">This event’s date has passed.</div>';
           bar = gone + '<span class="grow"></span>' + U.btn('Decline…', { size: sz, act: 'ev:ov:decline' });
-          top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · Mon, Mar 15', { box: '<div style="display:flex;flex-direction:column;gap:8px">' + gone + U.btn('Decline…', { size: 'lg', full: true, act: 'ev:ov:decline' }) + '</div>' });
+          top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · ' + sugOn, { box: '<div style="display:flex;flex-direction:column;gap:8px">' + gone + U.btn('Decline…', { size: 'lg', full: true, act: 'ev:ov:decline' }) + '</div>' });
         } else if (appr) {
           bar = U.btn('Approve', { v: 'primary', size: sz, cls: 'grow', act: 'ev:toast:Approved. It’s on the calendar.' }) + U.btn('Decline…', { size: sz, act: 'ev:ov:decline' });
           top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · Mon, Mar 15', { box: '<div style="display:flex;flex-direction:column;gap:8px">' + U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'ev:toast:Approved. It’s on the calendar.' }) + U.btn('Decline…', { size: 'lg', full: true, act: 'ev:ov:decline' }) + '</div>' });
