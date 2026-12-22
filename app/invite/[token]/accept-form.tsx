@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -64,8 +65,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
           {failed}
         </Flash>
       )}
-      {/* POST, so without JavaScript a password never lands in the address. */}
-      <form method="post" onSubmit={submit} noValidate className={panelClass}>
+      <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         {/* For password managers: which account this password is for. */}
         <input
           type="email"
@@ -101,7 +101,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
           {/* "Creating account…" is placeholder copy. */}
           {busy ? "Creating account…" : "Create account"}
         </Button>
-      </form>
+      </EarlyForm>
     </>
   );
 }

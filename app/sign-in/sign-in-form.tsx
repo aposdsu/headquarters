@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -40,12 +41,6 @@ export function SignInForm() {
   const emailInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
 
-  // On a slow connection a member can type before the page's scripts run. The
-  // form takes that over before its next render, which would empty the fields.
-  useLayoutEffect(() => {
-    if (emailInput.current) setEmail(emailInput.current.value);
-    if (passwordInput.current) setPassword(passwordInput.current.value);
-  }, []);
   // Signing in starts a visit, so the news window may open on its first page.
   useEffect(() => sessionStorage.removeItem(POPUPS_SHOWN_KEY), []);
   // What was typed before being signed out is only for the page signing in
@@ -132,8 +127,7 @@ export function SignInForm() {
           </Flash>
         )
       )}
-      {/* POST, so without JavaScript a password never lands in the address. */}
-      <form method="post" onSubmit={signIn} noValidate className={panelClass}>
+      <EarlyForm onSubmit={signIn} noValidate className={panelClass}>
         <Field id="email" label="Email" error={emailError}>
           {(props) => (
             <input
@@ -177,7 +171,7 @@ export function SignInForm() {
           {/* "Signing in…" is placeholder copy. */}
           {busy ? "Signing in…" : "Sign in"}
         </Button>
-      </form>
+      </EarlyForm>
       <GoogleSignInButton
         next={query?.get("next") ?? null}
         onFailed={setFailed}

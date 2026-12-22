@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -101,7 +102,7 @@ export function ResetForm() {
           {failed ?? `Fix ${problems} problems before saving.`}
         </Flash>
       )}
-      <form method="post" onSubmit={submit} noValidate className={panelClass}>
+      <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <Field
           id="new-password"
           label="New password"
@@ -145,7 +146,7 @@ export function ResetForm() {
         >
           {busy ? "Saving…" : "Set password"}
         </Button>
-      </form>
+      </EarlyForm>
     </AuthScreen>
   );
 }

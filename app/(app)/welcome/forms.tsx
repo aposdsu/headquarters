@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { EarlyForm } from "@/components/early-form";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Toaster } from "@/components/ui/toaster";
 import { within15s } from "@/lib/utils";
@@ -90,8 +91,7 @@ function StepForm({
 }) {
   const router = useRouter();
   return (
-    <form
-      method="post"
+    <EarlyForm
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -115,7 +115,7 @@ function StepForm({
         cancelLabel="Back"
       />
       <Toaster />
-    </form>
+    </EarlyForm>
   );
 }
 

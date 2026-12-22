@@ -7,6 +7,7 @@ import {
   authLinkClass,
   panelClass,
 } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -109,7 +110,7 @@ export function ForgotForm({ app }: { app: string }) {
           {failed}
         </Flash>
       )}
-      <form method="post" onSubmit={submit} noValidate className={panelClass}>
+      <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <Field id="email" label="Email" error={error}>
           {(props) => (
             <input
@@ -131,7 +132,7 @@ export function ForgotForm({ app }: { app: string }) {
         >
           {busy ? "Sending…" : "Email me a link"}
         </Button>
-      </form>
+      </EarlyForm>
       <p className="mt-4 text-center">
         <Link href="/" className={authLinkClass}>
           Back to sign in

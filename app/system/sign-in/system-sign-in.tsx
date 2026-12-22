@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import {
   AuthenticatorSetup,
   BackupCodesStep,
@@ -194,8 +195,7 @@ function PasswordStep({
   }
 
   return (
-    // POST, so without JavaScript a password never lands in the address.
-    <form method="post" onSubmit={signIn} noValidate className={panelClass}>
+    <EarlyForm onSubmit={signIn} noValidate className={panelClass}>
       <Field id="email" label="Email" error={emailError}>
         {(props) => (
           <input
@@ -231,6 +231,6 @@ function PasswordStep({
         {/* "Signing in…" is placeholder copy. */}
         {busy ? "Signing in…" : "Sign in"}
       </Button>
-    </form>
+    </EarlyForm>
   );
 }
