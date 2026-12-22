@@ -117,7 +117,7 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
 
   return (
     <>
-      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[296px_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_296px]">
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[296px_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_var(--side-column)]">
         <div className="flex flex-col gap-4 md:col-start-1 md:row-start-1 lg:col-start-2">
           <div className="hidden lg:block">{orderButton(false)}</div>
           <div className="flex justify-center rounded-md bg-canvas-subtle md:block md:bg-transparent">

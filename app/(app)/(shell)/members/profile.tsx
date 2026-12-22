@@ -45,9 +45,9 @@ export type ProfileViewer = {
 const ONLY_YOU_AND_ROSTER = "Only you and roster officers can see this";
 
 /** Tablet and desktop: the left column (256px, 296px on desktop). */
-const LEFT = "md:float-left md:clear-left md:mb-4 md:w-64 lg:w-[296px]";
+const LEFT = "md:float-left md:clear-left md:mb-4 md:w-64 lg:w-(--side-column)";
 /** Tablet and desktop: the main column, 24px right of the left one. */
-const RIGHT = "md:mb-4 md:ml-[280px] lg:ml-[320px]";
+const RIGHT = "md:mb-4 md:ml-[280px] lg:ml-[calc(var(--side-column)+24px)]";
 
 export function MemberProfile({
   profile: p,

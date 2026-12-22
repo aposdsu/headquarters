@@ -35,6 +35,8 @@
   --radius: 6px;
   /* 280px at normal text size. It grows with the text, up to 28% of the window. */
   --sidebar-width: min(17.5rem, 28vw);
+  /* A page's side column on desktop: 296px at normal text size, up to 29%. */
+  --side-column: min(18.5rem, 29vw);
   --sidebar: #ffffff;
   --sidebar-foreground: #1f2328;
   --sidebar-accent: #eff2f5;

@@ -370,7 +370,7 @@ export function FamilyTreeScreen({
       })),
     ];
     return (
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_296px]">
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_var(--side-column)]">
         <div className="flex min-w-0 flex-col gap-3">
           <Path steps={steps} go={go} shorten={!tablet} />
           <MemberRows

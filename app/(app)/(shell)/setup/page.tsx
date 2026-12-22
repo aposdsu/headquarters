@@ -55,7 +55,7 @@ export default async function SetupPage() {
           Starting permissions were given then.
         </Flash>
       )}
-      <div className="grid grid-cols-1 items-start gap-4 pb-24 md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_296px] lg:pb-0">
+      <div className="grid grid-cols-1 items-start gap-4 pb-24 md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:pb-0">
         <div className="min-w-0">
           <p className={cn("mb-2 text-fg-muted", TYPE.small)}>
             <strong className="font-semibold text-fg-default">

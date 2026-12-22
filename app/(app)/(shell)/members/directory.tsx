@@ -607,7 +607,7 @@ function ChosenMember({
   onClose: () => void;
 }) {
   return (
-    <aside aria-label="Chosen member" className="w-[296px] shrink-0">
+    <aside aria-label="Chosen member" className="w-(--side-column) shrink-0">
       <div className="relative rounded-md border border-border-default bg-canvas p-4">
         <button
           type="button"

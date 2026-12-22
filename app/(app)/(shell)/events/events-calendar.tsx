@@ -2085,7 +2085,7 @@ function SummaryColumn({
   return (
     <aside
       aria-label="Your sign-ups and free time"
-      className="hidden w-[min(18.5rem,29vw)] shrink-0 flex-col gap-4 overflow-y-auto lg:flex"
+      className="hidden w-(--side-column) shrink-0 flex-col gap-4 overflow-y-auto lg:flex"
     >
       <SummaryBox
         title="Your sign-ups"
