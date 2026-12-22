@@ -20,6 +20,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { focusRings, reachByKeyboard } from "./focus-ring-helpers";
 import {
   expectGone,
   expectNotOnScreen,
@@ -350,7 +351,7 @@ test("Confirm Schedule in the split button takes a date and a quarter-hour, and 
   await shot(page, testInfo, "scheduled");
 });
 
-test("Confirm feed cards show categories, title, excerpt, author, read time and who can read them, and a category label filters the feed", async ({
+test("Confirm feed cards show categories, title, excerpt, author, read time and who can read them, a title shows one focus ring around its card, and a category label filters the feed", async ({
   context,
   page,
 }, testInfo) => {
@@ -379,6 +380,9 @@ test("Confirm feed cards show categories, title, excerpt, author, read time and 
   await expect(item(page, `Outside ${t}`)).toContainText("3 min read");
   await expect(item(page, `Outside ${t}`)).toContainText("Public");
   await shot(page, testInfo, "feed");
+
+  await reachByKeyboard(page, titleLink(page, `Inside ${t}`));
+  await expect.poll(() => focusRings(page)).toEqual(["around it"]);
 
   await click(inside.getByRole("link", { name: "Recap" }));
   await expect(MAIN(page).getByText(/Category\s*Recap/)).toBeVisible();
@@ -787,7 +791,7 @@ test("Confirm Waiting for approval lists the oldest submission first", async ({
   ]);
 });
 
-test("Confirm Tags turns words into lower-case chips and suggests tags already used", async ({
+test("Confirm Tags turns words into lower-case chips and suggests tags already used, and the editor's tags, address and text each show one focus ring", async ({
   context,
   page,
 }) => {
@@ -801,6 +805,25 @@ test("Confirm Tags turns words into lower-case chips and suggests tags already u
   await tags.fill("Mission-Bay");
   await tags.press("Enter");
   await expect(MAIN(page).getByText("mission-bay")).toBeVisible();
+
+  const oneRing = (where: "its own" | "around it", on: string) =>
+    expect.poll(() => focusRings(page), { message: on }).toEqual([where]);
+  // The field's box draws the ring for the text box; a chip draws its own.
+  await tags.focus();
+  await oneRing("around it", "the tags text box");
+  await reachByKeyboard(
+    page,
+    page.getByRole("button", { name: "Remove tag mission-bay" }),
+  );
+  await oneRing("its own", "a tag's chip");
+
+  await click(page.getByLabel("Who can read it"));
+  await click(page.getByRole("option", { name: /^Public/ }));
+  await page.getByLabel("Address").focus();
+  await oneRing("around it", "the address");
+  await postField(page).focus();
+  await oneRing("around it", "the post's text");
+
   await tags.fill(used.slice(0, 6));
   await expect(page.getByRole("option", { name: used })).toBeVisible();
 });
