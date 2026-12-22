@@ -13,13 +13,15 @@ import {
 import { sessionCookies } from "../support/auth";
 import { test, expect } from "../support/test";
 import { THIS_TERM } from "./roster-helpers";
+import { driveFile, enterLink, openAddLink } from "./shared-files-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // A member whose session ends while a form is open: the save opens "You're
 // signed out", signing in brings them back with what they typed, and they save
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
-// Change password (passwords), and the typed-code page at /check-in.
+// Change password (passwords), the Add file dialog (fields that only show once a
+// link has been checked), and the typed-code page at /check-in.
 //
 // Each test makes its own member, so parallel tests share nothing.
 needsDatabase();
@@ -544,3 +546,57 @@ for (const ending of ENDINGS) {
     await expect(signedOutDialog(page)).toHaveCount(0);
   });
 }
+
+// ---- Add file: a dialog whose fields come with the link's check ----------------
+
+test("Confirm a link and name typed in Add file come back after signing in again, are still there after a reload, and go once the file is added", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember("manage-shared-files");
+  const file = await driveFile({ name: `Rush plan ${tag()}`, anyone: true });
+  const typed = `Kept name ${tag()}`;
+  const dialog = page.getByRole("dialog", { name: "Add file" });
+  const link = dialog.getByRole("textbox", { name: "Link" });
+  const name = dialog.getByRole("textbox", { name: "Name in HQ" });
+  const add = dialog.getByRole("button", { name: "Add file", exact: true });
+  await startSession(context, member);
+  await openAddLink(page);
+  await enterLink(dialog, file.link);
+  await expect(name).toHaveValue(file.name);
+  await name.fill(typed);
+  await COOKIE_GONE.end(context, member);
+
+  await click(add);
+  await expectSignedOut(page);
+  await goToSignIn(page);
+  await expectStored(page, file.link, typed);
+  await fillSignIn(page, member);
+  await expect(page).toHaveURL((url) => url.pathname === "/files/manage");
+
+  // The dialog is closed after signing in; opening it again brings both back.
+  const reopen = async () => {
+    await click(page.getByRole("button", { name: "Add file", exact: true }));
+    await expect(
+      dialog.getByRole("radio", { name: "Link", exact: true }),
+    ).toBeChecked();
+    await expect(link).toHaveValue(file.link);
+    // Leaving the link field checks it, which is what shows the name.
+    await link.focus();
+    await link.blur();
+    await expect(dialog.getByText("Anyone can open it")).toBeVisible();
+    await expect(name).toHaveValue(typed);
+  };
+  await reopen();
+  await shot(page, testInfo, "add-file-restored");
+
+  // Nothing is saved yet, so the copy is still needed.
+  await page.reload();
+  await reopen();
+
+  await click(add);
+  await expect(
+    page.getByText(`Added ${typed}. Members were notified.`),
+  ).toBeVisible();
+  await expectNotStored(page, file.link, typed);
+});
