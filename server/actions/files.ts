@@ -29,7 +29,7 @@ import {
 const fileId = z.object({ fileId: z.uuid() });
 
 const uploadInput = z.object({
-  kind: z.enum(STORED_FILE_KINDS),
+  kind: z.enum(STORED_FILE_KINDS).exclude(["blog-public"]),
   contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),
@@ -247,5 +247,9 @@ async function canSee(
   if (file.kind === "task-upload") {
     return file.uploadedBy === actor.memberId || isAdmin(db, actor);
   }
+  // A post's readers get its images' links with the post, so a link by id is
+  // only for the uploader. The public copies have their own addresses.
+  if (file.kind === "blog-image") return file.uploadedBy === actor.memberId;
+  if (file.kind === "blog-public") return false;
   return true;
 }

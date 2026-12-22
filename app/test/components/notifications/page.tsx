@@ -34,6 +34,7 @@ export default async function NotificationExamplesPage() {
         profileOn: true,
         bugReports: false,
         announcements: false,
+        blog: false,
         testing: [],
         collapsed: false,
         googleWarning: null,

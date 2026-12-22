@@ -257,6 +257,12 @@
       "paths": ["/announcements"]
     },
     {
+      "name": "blog",
+      "label": "Blog",
+      "covers": "The Blog, writing and approving posts, author pages, Chapter settings › Blog, and blog posts in Search",
+      "paths": ["/blog", "/settings/chapter/blog"]
+    },
+    {
       "name": "dues",
       "label": "Dues",
       "covers": "What I owe, and the Money page's dues, fees and recorded payments",
@@ -334,6 +340,12 @@
           "href": "/announcements",
           "icon": "megaphone",
           "feature": "announcements"
+        },
+        {
+          "label": "Blog",
+          "href": "/blog",
+          "icon": "newspaper",
+          "feature": "blog"
         },
         {
           "label": "Store",
@@ -533,6 +545,11 @@
             "icon": "megaphone"
           },
           {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
+          },
+          {
             "label": "Store",
             "href": "/store",
             "icon": "shopping-bag"
@@ -668,6 +685,11 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone"
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
           },
           {
             "label": "Store",
@@ -812,6 +834,11 @@
             "icon": "megaphone"
           },
           {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
+          },
+          {
             "label": "Store",
             "href": "/store",
             "icon": "shopping-bag"
@@ -862,6 +889,11 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone"
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
           }
         ]
       },
@@ -1005,6 +1037,11 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone"
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
           },
           {
             "label": "Store",
@@ -1177,6 +1214,15 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper",
             "shown": true,
             "first": false,
             "alwaysShown": false,
@@ -1378,6 +1424,15 @@
             "first": false,
             "alwaysShown": false,
             "phoneTab": false
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
           }
         ]
       },
@@ -1544,6 +1599,15 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper",
             "shown": true,
             "first": false,
             "alwaysShown": false,

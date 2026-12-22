@@ -19,6 +19,7 @@ export type MenuIcon =
   | "list-ordered"
   | "folder"
   | "megaphone"
+  | "newspaper"
   | "shopping-bag"
   | "inbox"
   | "calendar-clock"

@@ -2,8 +2,11 @@ import { inArray } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
+import { imageIds } from "../blog/fields.ts";
+import { POST_OWNER } from "../blog/public-images.ts";
 import {
   backups,
+  blogPosts,
   eventFiles,
   events,
   members,
@@ -36,7 +39,7 @@ export type StoredFileRow = {
   uploadedBy: string | null;
   status: StoredFileStatus;
   /** Why it can't be deleted here, or null when it can. */
-  locked: null | "profile-photo" | "logo" | "backup";
+  locked: null | "profile-photo" | "logo" | "blog-public" | "backup";
   deletedAt: Date | null;
   /** "the system admin", the member's name, or "HQ" for a timed rule. */
   deletedBy: string | null;
@@ -73,6 +76,9 @@ export const KIND_LABELS: Record<string, { many: string; one: string }> = {
     many: "Shared file pictures",
     one: "Shared file picture",
   },
+  // Placeholder copy, not yet worded by the designer.
+  "blog-image": { many: "Blog images", one: "Blog image" },
+  "blog-public": { many: "Public blog files", one: "Public blog file" },
   logo: { many: "Logo", one: "Logo" },
   backup: { many: "Backups", one: "Backup" },
   // Placeholder copy, not yet worded by the designer.
@@ -106,6 +112,10 @@ export async function listStoredFiles(
   const sharedIds = files
     .filter((f) => f.belongsToType === "shared-file")
     .map((f) => f.belongsToId);
+  const blogRows = files.some((f) => f.belongsToType === POST_OWNER)
+    ? await db.select().from(blogPosts)
+    : [];
+  const postsById = new Map(blogRows.map((p) => [p.id, p]));
   const [eventRows, attached, memberRows, uploaders, sharedRows] =
     await Promise.all([
       eventIds.length
@@ -213,6 +223,26 @@ export async function listStoredFiles(
         };
         inUse = shared.thumbnailFileId === f.id;
       }
+    } else if (f.belongsToType === POST_OWNER) {
+      const post = postsById.get(f.belongsToId);
+      if (post) {
+        belongsTo = {
+          // A draft's title is its author's alone.
+          // Placeholder copy, not yet worded by the designer.
+          label: post.state === "published" ? post.title : "A blog draft",
+          href: post.state === "published" ? `/blog/${post.id}` : null,
+        };
+        const fields = [post, ...(post.pendingEdit ? [post.pendingEdit] : [])];
+        inUse =
+          f.kind === "blog-public" ||
+          fields.some((p) => imageIds(p).includes(f.id));
+        if (f.kind === "blog-public") locked = "blog-public";
+      }
+    } else if (f.belongsToType === "blog") {
+      // The RSS feed and the list of public posts.
+      belongsTo = { label: "Blog", href: "/settings/chapter/blog" };
+      inUse = true;
+      locked = "blog-public";
     } else if (f.belongsToType === "chapter-settings") {
       belongsTo = {
         label: "Chapter settings",

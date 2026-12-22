@@ -2,6 +2,7 @@ import { isNull } from "drizzle-orm";
 import { getAccountSettings } from "@/server/account-settings";
 import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
+import { listCategories } from "@/server/blog/read";
 import { getCheckInSettings } from "@/server/check-in";
 import { getDb } from "@/server/db";
 import { calendars } from "@/server/db/schema";
@@ -47,6 +48,7 @@ export type SettingsGroup = {
     | "calendars"
     | "events"
     | "positions"
+    | "blog"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -67,6 +69,7 @@ export type SettingsGroup = {
     | "calendar-days"
     | "calendar-check"
     | "briefcase"
+    | "newspaper"
     | "link-2";
   summary: string;
   /** Set when the group needs attention, as Google connection does when an account is disconnected. */
@@ -292,6 +295,17 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
             summary: `${treasurer.name} · ${president?.name ?? "No President chosen"}`,
           }
         : { summary: "No Treasurer chosen", tone: "attention" as const }),
+    });
+  }
+  if (on("blog") && can(access, "publish-blog-posts")) {
+    const { length } = await listCategories(db);
+    groups.push({
+      slug: "blog",
+      section: "Chapter",
+      label: "Blog",
+      href: "/settings/chapter/blog",
+      icon: "newspaper",
+      summary: `${length} ${length === 1 ? "category" : "categories"}`,
     });
   }
   if (can(access, "manage-hqs-google-connection")) {

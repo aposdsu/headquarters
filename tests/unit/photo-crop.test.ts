@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  areaInFrame,
   clampCrop,
   MAX_ZOOM,
   moveBy,
@@ -53,5 +54,30 @@ describe("photo crop", () => {
     const clamped = clampCrop({ zoom: 1, cx: 0, cy: 0 }, photo, d);
     expect(clamped.cx).toBe(1500);
     expect(clamped.cy).toBe(1500);
+  });
+});
+
+describe("a 16:9 frame", () => {
+  const frame = { width: 400, height: 225 };
+
+  it("starts just covering the frame, centred", () => {
+    // 3000 × 2000 is taller than 16:9, so its width fills the frame.
+    const tall = { width: 3000, height: 2000 };
+    expect(areaInFrame(startCrop(tall), tall, frame)).toEqual({
+      x: 0,
+      y: 156.25,
+      width: 3000,
+      height: 1687.5,
+    });
+  });
+
+  it("keeps the frame inside the photo on each side", () => {
+    const wide = { width: 4000, height: 900 };
+    const crop = moveBy(startCrop(wide), 10_000, 10_000, wide, frame);
+    const area = areaInFrame(crop, wide, frame);
+    expect(area.x).toBeCloseTo(0);
+    expect(area.y).toBeCloseTo(0);
+    expect(area.width).toBeCloseTo(1600);
+    expect(area.height).toBeCloseTo(900);
   });
 });

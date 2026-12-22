@@ -1,0 +1,148 @@
+"use client";
+
+import {
+  Ellipsis,
+  MessageCircle,
+  Pencil,
+  Pin,
+  Trash2,
+  Undo2,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button, buttonClass } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { saved } from "@/lib/utils";
+import type { PostPage } from "@/server/blog/read";
+import { feature, removePost, setComments, unpublish } from "../actions";
+import { ConfirmDialog } from "../confirm-dialog";
+
+// Placeholder copy, not yet worded by the designer.
+const FAILED = "Couldn't do that. Try again.";
+
+/** Edit and the "…" menu, for the post's author and publishers. */
+export function PostMenu({ post }: { post: PostPage }) {
+  const router = useRouter();
+  const [asking, setAsking] = useState<"unpublish" | "delete" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { can } = post;
+  const { name } = post.author;
+  const isPublic = post.readers === "public";
+
+  async function change(action: Promise<{ ok: boolean }>, done: string) {
+    if (await saved(action)) toast.success(done);
+    else toast.error(FAILED);
+  }
+  async function confirm(
+    action: (input: unknown) => Promise<{ ok: boolean }>,
+    done: string,
+  ) {
+    setBusy(true);
+    if (await saved(action({ postId: post.id }))) {
+      toast.success(done);
+      router.push("/blog");
+      return;
+    }
+    setBusy(false);
+    toast.error(FAILED);
+  }
+
+  return (
+    <div className="mt-4 flex gap-2">
+      {can.edit && (
+        <Link href={`/blog/${post.id}/edit`} className={buttonClass()}>
+          <Pencil aria-hidden />
+          Edit
+        </Link>
+      )}
+      {can.delete && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon" aria-label="More for this post">
+              <Ellipsis aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-52">
+            {can.feature && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void change(
+                    feature({ postId: post.id, featured: !post.featured }),
+                    post.featured
+                      ? "Stopped featuring it."
+                      : "Featured at the top of the Blog.",
+                  )
+                }
+              >
+                <Pin aria-hidden />
+                {post.featured ? "Stop featuring" : "Feature at the top"}
+              </DropdownMenuItem>
+            )}
+            {can.turnOffComments && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void change(
+                    setComments({ postId: post.id, off: !post.commentsOff }),
+                    post.commentsOff ? "Comments are on." : "Comments are off.",
+                  )
+                }
+              >
+                <MessageCircle aria-hidden />
+                {post.commentsOff ? "Turn on comments" : "Turn off comments"}
+              </DropdownMenuItem>
+            )}
+            {can.unpublish && (
+              <DropdownMenuItem onSelect={() => setAsking("unpublish")}>
+                <Undo2 aria-hidden />
+                Unpublish…
+              </DropdownMenuItem>
+            )}
+            {(can.feature || can.turnOffComments) && <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              onSelect={() => setAsking("delete")}
+              className="text-danger-fg [&_svg]:text-danger-fg"
+            >
+              <Trash2 aria-hidden />
+              Delete…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {asking === "unpublish" && (
+        <ConfirmDialog
+          title={`Unpublish ${post.title}?`}
+          action="Unpublish"
+          busy={busy}
+          onConfirm={() =>
+            void confirm(unpublish, `Unpublished. It's in ${name}'s drafts.`)
+          }
+          onClose={() => setAsking(null)}
+        >
+          It goes back to {name}&apos;s drafts. Members stop seeing it
+          {isPublic && ", and it leaves the chapter website"}.
+        </ConfirmDialog>
+      )}
+      {asking === "delete" && (
+        <ConfirmDialog
+          title={`Delete ${post.title}?`}
+          action="Delete post"
+          danger
+          busy={busy}
+          onConfirm={() => void confirm(removePost, "Deleted.")}
+          onClose={() => setAsking(null)}
+        >
+          It&apos;s gone for good, from HQ
+          {isPublic && " and the chapter website"}.
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}

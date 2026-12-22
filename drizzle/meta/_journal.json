@@ -470,6 +470,20 @@
       "when": 1797619742913,
       "tag": "0066_calendar_edit_access",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797891878239,
+      "tag": "0067_suggested_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797895654265,
+      "tag": "0068_chapter_blog",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
   NOTIFICATION_CATEGORIES,
@@ -29,16 +30,16 @@ export default async function NotificationsPage() {
   if (!access) return null;
   const db = getDb();
   const { timeZone } = await getChapterSettings(db);
-  const [list, counts] = await Promise.all([
+  const [list, counts, blog] = await Promise.all([
     listNotifications(db, access.memberId, { filters: NO_FILTERS, timeZone }),
     countNotifications(db, access.memberId, NO_FILTERS, timeZone),
+    isOn(db, "blog", access),
   ]);
   return (
     <NotificationsView
       initial={list}
       initialCounts={counts}
-      // The blog's kind appears once the blog has its own switch.
-      categories={NOTIFICATION_CATEGORIES.filter((c) => c !== "blog")}
+      categories={NOTIFICATION_CATEGORIES.filter((c) => c !== "blog" || blog)}
       timeZone={timeZone}
       today={chapterToday(timeZone)}
       nowIso={now().toISOString()}
