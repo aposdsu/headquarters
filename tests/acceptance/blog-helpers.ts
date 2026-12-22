@@ -19,6 +19,7 @@ import {
 import { getDb } from "../../server/db/index.ts";
 import {
   blogCategories,
+  blogPosts,
   grants,
   rolePermissions,
   roles,
@@ -90,6 +91,15 @@ async function done<T extends { ok: boolean }>(result: Promise<T>) {
   if (!r.ok) throw new Error(`Seeding a post failed: ${JSON.stringify(r)}`);
 }
 
+/** The base an editor that just read the post would send with its words. */
+export async function baseOf(id: string) {
+  const [post] = await getDb()
+    .select({ savedAt: blogPosts.savedAt })
+    .from(blogPosts)
+    .where(eq(blogPosts.id, id));
+  return { savedAt: post?.savedAt.toISOString() ?? null, saves: [] };
+}
+
 /** A post in the state asked for, seeded the way the editor's actions leave it. */
 export async function seedPost(
   author: Person,
@@ -100,14 +110,15 @@ export async function seedPost(
   const id = randomUUID();
   const actor = { memberId: author.id };
   const fields = await fieldsFor(title, over);
-  await done(saveBlogDraft(getDb(), actor, { id, fields }));
+  const written = async () => ({ id, fields, base: await baseOf(id) });
+  await done(saveBlogDraft(getDb(), actor, await written()));
   if (state === "submitted") {
-    await done(submitBlogPost(getDb(), actor, { id, fields, publishAt: null }));
+    const input = { ...(await written()), publishAt: null };
+    await done(submitBlogPost(getDb(), actor, input));
   }
   if (state === "published") {
-    await done(
-      publishBlogPost(getDb(), actor, { id, fields, publishAt: null }),
-    );
+    const input = { ...(await written()), publishAt: null };
+    await done(publishBlogPost(getDb(), actor, input));
   }
   return id;
 }

@@ -16,6 +16,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { draftKey } from "@/lib/drafts";
 import {
   andList,
   emailHtml,
@@ -107,7 +108,21 @@ export function EmailForm(props: {
   data: GroupEmailFormData;
   memberId: string;
 }) {
-  if (!useHydrated()) return <Page title="New email" width="form" />;
+  // Without JavaScript this is as far as the form gets: the draft lives in the
+  // browser.
+  if (!useHydrated()) {
+    return (
+      <Page title="New email" width="form">
+        <noscript>
+          {/* Placeholder copy, not yet worded by the designer. */}
+          <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+            Group email needs JavaScript. Turn it on in your browser to write
+            and send an email.
+          </p>
+        </noscript>
+      </Page>
+    );
+  }
   return <Form {...props} />;
 }
 
@@ -119,7 +134,7 @@ function Form({
   memberId: string;
 }) {
   const router = useRouter();
-  const key = `group-email-draft:${memberId}`;
+  const key = draftKey("group-email-draft", memberId);
   const [saved] = useState(() => readDraft(key));
   const [draft, setDraft] = useState<Draft>(() => saved ?? blank());
   const [resumed, setResumed] = useState(saved !== null);

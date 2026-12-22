@@ -1,0 +1,325 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { and, asc, eq } from "drizzle-orm";
+import {
+  addToEventList,
+  approveSuggestion,
+  cancelEvent,
+  createEvent,
+  declineSuggestion,
+  updateEvent,
+} from "@/server/actions/events.ts";
+import { createRequirement } from "@/server/actions/requirements.ts";
+import * as s from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
+import { getEvent } from "@/server/events.ts";
+import { eventsAtSameTime, listSuggestions } from "@/server/suggestions.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import { createTestDb } from "../support/db.ts";
+
+// A repeating suggestion is one suggestion: one row in the closing queue,
+// decided and submitted again as a whole. And what an officer reads before
+// deciding: the other events at the same time.
+
+// Wednesday, noon in the chapter (America/Los_Angeles).
+const NOW = new Date("2027-02-10T20:00:00Z");
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let savedSwitches: string | undefined;
+
+beforeEach(async () => {
+  savedSwitches = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+  vi.stubEnv("BETTER_AUTH_SECRET", "suggested-events-test-secret");
+  vi.stubEnv("BETTER_AUTH_URL", "https://hq.example.test");
+  clearSwitchCache();
+  pinClock(NOW);
+  t = await createTestDb();
+});
+afterEach(async () => {
+  unpinClock();
+  vi.unstubAllEnvs();
+  await t.close();
+  if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = savedSwitches;
+  clearSwitchCache();
+});
+
+type Result<T> = { ok: true; data: T } | { ok: false; error: string };
+function ok<T>(r: Result<T>): T {
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r.data;
+}
+
+async function world() {
+  const { db } = t;
+  const [term] = await db
+    .insert(s.terms)
+    .values({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    })
+    .returning();
+  await db.insert(s.featureSwitches).values(
+    ["requirements", "events", "notifications"].map((name) => ({
+      name,
+      state: "everyone" as const,
+    })),
+  );
+  await db
+    .insert(s.chapterSettings)
+    .values({ name: "timeZone", value: "America/Los_Angeles" });
+  clearSwitchCache();
+
+  const person = async (firstName: string, ...permissions: string[]) => {
+    const [m] = await db
+      .insert(s.members)
+      .values({
+        firstName,
+        lastName: "Lee",
+        email: `${firstName.toLowerCase()}@example.test`,
+      })
+      .returning();
+    if (permissions.length) {
+      const [role] = await db
+        .insert(s.roles)
+        .values({ name: `Role ${firstName}` })
+        .returning();
+      await db
+        .insert(s.rolePermissions)
+        .values(
+          permissions.map((permission) => ({ roleId: role!.id, permission })),
+        );
+      await db
+        .insert(s.grants)
+        .values({ roleId: role!.id, termId: term!.id, memberId: m!.id });
+    }
+    return { memberId: m!.id };
+  };
+  const suggester = await person("Jordan", "suggest-events");
+  const officer = await person("Priya", "edit-all-calendars");
+  const setter = await person("Robin", "set-requirements");
+  const { id: requirementId } = ok(
+    await createRequirement(db, setter, { name: "Service", kind: "hours" }),
+  );
+  const input = {
+    title: "Movie night",
+    starts: "2027-03-02T19:00",
+    ends: "2027-03-02T21:00",
+    attendCredit: [{ requirementId, credit: "2h" }],
+  };
+  const suggestWeekly = async () =>
+    ok(
+      await createEvent(db, suggester, {
+        ...input,
+        repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
+      }),
+    ).id;
+  const dates = async (id: string) => {
+    const [{ seriesId }] = (await db
+      .select({ seriesId: s.events.seriesId })
+      .from(s.events)
+      .where(eq(s.events.id, id))) as [{ seriesId: string }];
+    return db
+      .select({ id: s.events.id, state: s.events.suggestionState })
+      .from(s.events)
+      .where(eq(s.events.seriesId, seriesId))
+      .orderBy(asc(s.events.startsAt));
+  };
+  const waitingFor = async (who: { memberId: string }) =>
+    listSuggestions(db, await loadAccess(db, who.memberId));
+  return {
+    db,
+    suggester,
+    officer,
+    setter,
+    input,
+    suggestWeekly,
+    dates,
+    waitingFor,
+  };
+}
+
+it("shows a repeating suggestion as one row, to those who can approve it", async () => {
+  const w = await world();
+  await w.suggestWeekly();
+  expect(await w.waitingFor(w.officer)).toEqual([
+    expect.objectContaining({
+      title: "Movie night",
+      suggestedBy: "Jordan Lee",
+      startsAt: new Date("2027-03-03T03:00:00Z"),
+      credit: [expect.objectContaining({ text: "Service 2h" })],
+    }),
+  ]);
+  expect(await w.waitingFor(w.suggester)).toEqual([]);
+});
+
+it("approves every date still to come at once, and leaves a passed one waiting", async () => {
+  const w = await world();
+  const id = await w.suggestWeekly();
+  pinClock(new Date("2027-03-05T20:00:00Z"));
+  const [passed, next] = await w.dates(id);
+  expect(await w.waitingFor(w.officer)).toEqual([
+    expect.objectContaining({ id: next!.id }),
+  ]);
+  ok(await approveSuggestion(w.db, w.officer, { eventId: next!.id }));
+  expect((await w.dates(id)).map((d) => d.state)).toEqual([
+    "waiting",
+    null,
+    null,
+  ]);
+  expect(await w.waitingFor(w.officer)).toEqual([]);
+  expect(
+    await approveSuggestion(w.db, w.officer, { eventId: passed!.id }),
+  ).toMatchObject({ ok: false, error: "invalid-input" });
+});
+
+it("submits every declined date again when its suggester changes one, and tells the editors again", async () => {
+  const w = await world();
+  const id = await w.suggestWeekly();
+  const told = async () =>
+    (
+      await w.db
+        .select()
+        .from(s.notifications)
+        .where(
+          and(
+            eq(s.notifications.memberId, w.officer.memberId),
+            eq(s.notifications.kind, "event-suggested"),
+          ),
+        )
+    ).length;
+  ok(await declineSuggestion(w.db, w.officer, { eventId: id }));
+  expect((await w.dates(id)).map((d) => d.state)).toEqual([
+    "declined",
+    "declined",
+    "declined",
+  ]);
+  expect(await told()).toBe(1);
+
+  // An officer changing it doesn't submit it for its suggester.
+  ok(await updateEvent(w.db, w.officer, { ...w.input, id, title: "Films" }));
+  expect((await w.dates(id))[0]!.state).toBe("declined");
+
+  ok(await updateEvent(w.db, w.suggester, { ...w.input, id }));
+  expect((await w.dates(id)).map((d) => d.state)).toEqual([
+    "waiting",
+    "waiting",
+    "waiting",
+  ]);
+  expect(await told()).toBe(2);
+});
+
+it("lists the events at the same time that are on the calendar, not other suggestions", async () => {
+  const w = await world();
+  const suggested = ok(await createEvent(w.db, w.suggester, w.input)).id;
+  ok(await createEvent(w.db, w.suggester, { ...w.input, title: "Another" }));
+  ok(
+    await createEvent(w.db, w.officer, {
+      ...w.input,
+      title: "Board games",
+      starts: "2027-03-02T20:30",
+      ends: "2027-03-02T22:00",
+    }),
+  );
+  // Starts as the suggestion ends.
+  ok(
+    await createEvent(w.db, w.officer, {
+      ...w.input,
+      title: "Late",
+      starts: "2027-03-02T21:00",
+      ends: "2027-03-02T22:00",
+    }),
+  );
+  const event = (await getEvent(w.db, suggested))!;
+  expect(
+    await eventsAtSameTime(
+      w.db,
+      await loadAccess(w.db, w.officer.memberId),
+      event,
+    ),
+  ).toEqual([
+    expect.objectContaining({ title: "Board games", calendarName: "Service" }),
+  ]);
+});
+
+it("refuses to cancel a suggestion or put people on its list", async () => {
+  const w = await world();
+  const id = ok(await createEvent(w.db, w.suggester, w.input)).id;
+  expect((await cancelEvent(w.db, w.suggester, { id })).ok).toBe(false);
+  expect(
+    (
+      await addToEventList(w.db, w.officer, {
+        eventId: id,
+        memberIds: [w.setter.memberId],
+      })
+    ).ok,
+  ).toBe(false);
+  expect(await w.db.select().from(s.eventSignUps)).toEqual([]);
+});
+
+it("leaves a date on a calendar the officer can't edit waiting for its own editors", async () => {
+  const w = await world();
+  const { id: social } = ok(
+    await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
+  );
+  const id = await w.suggestWeekly();
+  // Whoever creates a requirement edits its calendar, and the one member set
+  // both up, so they're taken off the first.
+  const [service] = await w.db
+    .select({ id: s.calendars.id })
+    .from(s.calendars)
+    .where(eq(s.calendars.name, "Service"));
+  await w.db
+    .delete(s.calendarEditors)
+    .where(eq(s.calendarEditors.calendarId, service!.id));
+  ok(
+    await updateEvent(w.db, w.suggester, {
+      ...w.input,
+      attendCredit: [{ requirementId: social, credit: "2h" }],
+      id,
+    }),
+  );
+  ok(await approveSuggestion(w.db, w.setter, { eventId: id }));
+  expect((await w.dates(id)).map((d) => d.state)).toEqual([
+    null,
+    "waiting",
+    "waiting",
+  ]);
+});
+
+it("changes only the dates still suggested from a suggested one, and only those on the calendar from one on it", async () => {
+  const w = await world();
+  const id = await w.suggestWeekly();
+  pinClock(new Date("2027-03-05T20:00:00Z"));
+  const [passed, next] = await w.dates(id);
+  ok(await approveSuggestion(w.db, w.officer, { eventId: next!.id }));
+  const titles = async () =>
+    Promise.all(
+      (await w.dates(id)).map(async (d) => (await getEvent(w.db, d.id))!.title),
+    );
+
+  ok(
+    await updateEvent(w.db, w.officer, {
+      ...w.input,
+      id: passed!.id,
+      title: "Old one",
+      applyTo: "all",
+    }),
+  );
+  expect(await titles()).toEqual(["Old one", "Movie night", "Movie night"]);
+
+  ok(
+    await updateEvent(w.db, w.officer, {
+      ...w.input,
+      starts: "2027-03-09T19:00",
+      ends: "2027-03-09T21:00",
+      id: next!.id,
+      title: "Live ones",
+      applyTo: "all",
+    }),
+  );
+  expect(await titles()).toEqual(["Old one", "Live ones", "Live ones"]);
+});

@@ -104,7 +104,7 @@ export default async function BlogPostPage({
           </span>
         </div>
         {(post.can.edit || post.can.delete) && !post.can.approve && (
-          <PostMenu post={post} />
+          <PostMenu post={post} memberId={access.memberId} />
         )}
         <div className="mt-6 flex flex-col gap-2">
           {/* Each previewed link's card goes under its paragraph. */}

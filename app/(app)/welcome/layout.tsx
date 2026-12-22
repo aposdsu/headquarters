@@ -2,10 +2,11 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/components/logo-mark";
+import { SignedOut } from "@/components/signed-out/signed-out";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
-import { signOutAction } from "../_shell/sign-out-action";
+import { SignOutForm } from "../_shell/sign-out";
 
 // Onboarding, without the app shell: the logo and name, and Sign out as the
 // way out.
@@ -17,7 +18,8 @@ export default async function WelcomeLayout({
 }) {
   await connection();
   // Home sorts out anyone who isn't a signed-in member.
-  if (!(await getRequestActor())) redirect("/");
+  const actor = await getRequestActor();
+  if (!actor) redirect("/");
   const name = appName(await getChapterSettings(getDb()));
   return (
     <>
@@ -26,19 +28,15 @@ export default async function WelcomeLayout({
           <LogoMark className="size-7" />
           {name}
         </span>
-        <form action={signOutAction}>
-          <button
-            type="submit"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 font-medium hover:bg-control-hover"
-          >
-            Sign out
-          </button>
-        </form>
+        <SignOutForm className="flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 font-medium hover:bg-control-hover">
+          Sign out
+        </SignOutForm>
       </header>
       {/* Room below for the action bar on phones and tablets. */}
       <main className="mx-auto w-full max-w-[688px] px-4 pt-4 pb-[calc(85px+env(safe-area-inset-bottom))] md:px-6 md:pt-6 lg:max-w-[704px] lg:px-8 lg:pt-8 lg:pb-8">
         {children}
       </main>
+      <SignedOut owner={actor.memberId} />
     </>
   );
 }

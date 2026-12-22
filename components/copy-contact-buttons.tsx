@@ -36,7 +36,7 @@ export function CopyContactButtons({
       let count = 0;
       // The clipboard is written as the answer arrives, so the browser still
       // counts it as the click's doing.
-      const text = within15s(copy(field)).then((result) => {
+      const text = within15s(copy(field), { read: true }).then((result) => {
         if (!result.ok || result.data.length === 0) throw new Error();
         count = result.data.length;
         return new Blob([result.data.join(", ")], { type: "text/plain" });

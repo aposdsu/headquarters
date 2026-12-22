@@ -17,10 +17,9 @@ import { cn } from "@/lib/utils";
 import { CoverThumb } from "../post-parts";
 import { useImageCrop } from "./use-image-crop";
 
-const INPUT = "blog-sharing-image";
-
 /** What the chapter website uses of a public post. Each follows its default until it's changed. */
 export function WebsiteFields({
+  at,
   postId,
   fields,
   images,
@@ -30,6 +29,8 @@ export function WebsiteFields({
   onChange,
   onImage,
 }: {
+  /** A field's id in this editor. */
+  at: (field: string) => string;
   postId: string;
   fields: BlogFields;
   images: Record<string, string>;
@@ -52,7 +53,7 @@ export function WebsiteFields({
   };
   const crop = useImageCrop({
     postId,
-    inputId: INPUT,
+    inputId: at("sharing-image"),
     onSaved: ({ fileId, url }) => {
       onImage(fileId, url);
       onChange({ sharingImageFileId: fileId });
@@ -77,7 +78,7 @@ export function WebsiteFields({
         For the chapter website
       </legend>
       <div className="flex flex-col gap-4">
-        <Field id="blog-slug" label="Address" error={errors.slug}>
+        <Field id={at("slug")} label="Address" error={errors.slug}>
           {(props) => (
             <div
               className={cn(
@@ -106,7 +107,7 @@ export function WebsiteFields({
           )}
         </Field>
         <Field
-          id="blog-meta"
+          id={at("meta")}
           label="Description for search and sharing"
           error={errors.metaDescription}
           aside={
@@ -131,7 +132,7 @@ export function WebsiteFields({
           <p className="font-semibold">Sharing image</p>
           <input
             ref={input}
-            id={INPUT}
+            id={at("sharing-image")}
             type="file"
             accept={PHOTO_ACCEPT}
             aria-label="Sharing image file"
@@ -166,7 +167,7 @@ export function WebsiteFields({
             )}
           </div>
           {errors.sharingImageFileId && (
-            <FieldError id={`${INPUT}-error`}>
+            <FieldError id={`${at("sharing-image")}-error`}>
               {errors.sharingImageFileId}
             </FieldError>
           )}

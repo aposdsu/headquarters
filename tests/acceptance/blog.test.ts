@@ -179,13 +179,19 @@ describe("writing and who may do what", () => {
     const other = await w.member("Sam", "Ortiz");
     const id = await w.draft(jordan, { title: "Mine alone" });
     const fields = await w.fields({ title: "Taken over" });
+    const base = await w.baseOf(id);
     for (const who of [other, exec]) {
-      const r = await w.actions.saveBlogDraft(w.db, w.as(who), { id, fields });
+      const r = await w.actions.saveBlogDraft(w.db, w.as(who), {
+        id,
+        fields,
+        base,
+      });
       expect(r.ok).toBe(false);
     }
     const submitted = await w.actions.submitBlogPost(w.db, w.as(other), {
       id,
       fields,
+      base,
     });
     expect(submitted.ok).toBe(false);
     const deleted = await w.actions.deleteBlogPost(w.db, w.as(other), {
@@ -541,6 +547,7 @@ describe("versions", () => {
       w.actions.restoreBlogVersion(w.db, w.as(jordan), {
         postId: id,
         versionId: first.versionId,
+        base: await w.baseOf(id),
       }),
     );
     expect((await w.post(id)).title).toBe("First title");
@@ -561,6 +568,167 @@ describe("versions", () => {
     await w.sweepAt(after(91));
     expect(await count()).toBe(0);
     expect((await w.post(id)).state).toBe("published");
+  });
+});
+
+describe("saving from a copy that's behind", () => {
+  type World = Awaited<ReturnType<typeof world>>;
+  /** Each save happens a minute after the one before. */
+  const later = (w: World, minutes: number) =>
+    w.pin(new Date(w.now.getTime() + minutes * 60_000).toISOString());
+  const versionId = async (w: World, id: string, title: string) =>
+    (
+      await w.rows(
+        "select id from blog_post_versions where post_id = $1 and fields->>'title' = $2",
+        id,
+        title,
+      )
+    )[0]?.id as string | undefined;
+  /** A post two devices have both read, then saved from one of them. */
+  const behind = async (w: World, who: { id: string }) => {
+    const id = await w.draft(who, { title: "As both read it" });
+    const stale = await w.baseOf(id);
+    later(w, 1);
+    await w.ok(w.save(who, id, { title: "Saved first" }));
+    later(w, 2);
+    return { id, stale };
+  };
+
+  it.each([
+    ["From the phone", "From the laptop"],
+    ["From the laptop", "From the phone"],
+  ])(
+    "Confirm when two devices save from the same copy, %s then %s, the first is kept and the second's words can be restored",
+    async (first, second) => {
+      const w = await world();
+      const jordan = await w.member("Jordan", "Lee");
+      const id = await w.draft(jordan, { title: "As both read it" });
+      const base = await w.baseOf(id);
+      later(w, 1);
+      const taken = await w.ok(w.save(jordan, id, { title: first }, { base }));
+      expect(taken.newer).toBe(false);
+      later(w, 2);
+      const refused = await w.ok(
+        w.save(jordan, id, { title: second }, { base }),
+      );
+      expect(refused.newer).toBe(true);
+      expect((await w.post(id)).title).toBe(first);
+
+      const kept = await versionId(w, id, second);
+      expect(kept, "the refused words are in Version history").toBeTruthy();
+      later(w, 3);
+      const restored = await w.ok(
+        w.actions.restoreBlogVersion(w.db, w.as(jordan), {
+          postId: id,
+          versionId: kept,
+          base: await w.baseOf(id),
+        }),
+      );
+      expect(restored.newer).toBe(false);
+      expect((await w.post(id)).title).toBe(second);
+    },
+  );
+
+  it("Confirm a save sent again with the same id after it landed isn't a conflict", async () => {
+    const w = await world();
+    const jordan = await w.member("Jordan", "Lee");
+    const id = await w.draft(jordan, { title: "As read" });
+    const from = { base: await w.baseOf(id), saveId: randomUUID() };
+    later(w, 1);
+    await w.ok(w.save(jordan, id, { title: "Sent twice" }, from));
+    later(w, 2);
+    const again = await w.ok(w.save(jordan, id, { title: "Sent twice" }, from));
+    expect(again.newer).toBe(false);
+    expect((await w.post(id)).title).toBe("Sent twice");
+  });
+
+  it("Confirm a next save that lists the save it never heard back from is taken", async () => {
+    const w = await world();
+    // A real clock, as in use, where no two moments are the same.
+    (await load("@root/server/clock.ts")).unpinClock();
+    const jordan = await w.member("Jordan", "Lee");
+    const id = await w.draft(jordan, { title: "As read" });
+    const base = await w.baseOf(id);
+    const saveId = randomUUID();
+    await w.ok(w.save(jordan, id, { title: "Unheard" }, { base, saveId }));
+    const next = await w.ok(
+      w.save(
+        jordan,
+        id,
+        { title: "Typed on" },
+        { base: { ...base, saves: [saveId] } },
+      ),
+    );
+    expect(next.newer).toBe(false);
+    expect((await w.post(id)).title).toBe("Typed on");
+  });
+
+  it("Confirm listing its own unheard save doesn't let an editor write over a later save from elsewhere", async () => {
+    const w = await world();
+    const jordan = await w.member("Jordan", "Lee");
+    const id = await w.draft(jordan, { title: "As read" });
+    const base = await w.baseOf(id);
+    const saveId = randomUUID();
+    later(w, 1);
+    await w.ok(w.save(jordan, id, { title: "Unheard" }, { base, saveId }));
+    later(w, 2);
+    await w.ok(w.save(jordan, id, { title: "From elsewhere" }));
+    later(w, 3);
+    const stale = await w.ok(
+      w.save(
+        jordan,
+        id,
+        { title: "Typed on" },
+        { base: { ...base, saves: [saveId] } },
+      ),
+    );
+    expect(stale.newer).toBe(true);
+    expect((await w.post(id)).title).toBe("From elsewhere");
+  });
+
+  it("Confirm publishing from an older copy is refused and the words are kept as a version", async () => {
+    const w = await world();
+    const exec = await w.publisher();
+    const { id, stale } = await behind(w, exec);
+    const r = await w.ok(
+      w.publish(exec, id, { title: "Too late" }, null, { base: stale }),
+    );
+    expect(r.state).toBe("newer");
+    expect(await w.post(id)).toMatchObject({
+      state: "draft",
+      title: "Saved first",
+    });
+    expect(await versionId(w, id, "Too late")).toBeTruthy();
+  });
+
+  it("Confirm submitting from an older copy is refused and the words are kept as a version", async () => {
+    const w = await world();
+    const jordan = await w.member("Jordan", "Lee");
+    const { id, stale } = await behind(w, jordan);
+    const r = await w.ok(
+      w.submit(jordan, id, { title: "Too late" }, null, { base: stale }),
+    );
+    expect(r.newer).toBe(true);
+    expect(await w.post(id)).toMatchObject({
+      state: "draft",
+      title: "Saved first",
+    });
+    expect(await versionId(w, id, "Too late")).toBeTruthy();
+  });
+
+  it("Confirm restoring a version from an older copy is refused and changes nothing", async () => {
+    const w = await world();
+    const jordan = await w.member("Jordan", "Lee");
+    const { id, stale } = await behind(w, jordan);
+    const r = await w.ok(
+      w.actions.restoreBlogVersion(w.db, w.as(jordan), {
+        postId: id,
+        versionId: await versionId(w, id, "As both read it"),
+        base: stale,
+      }),
+    );
+    expect(r.newer).toBe(true);
+    expect((await w.post(id)).title).toBe("Saved first");
   });
 });
 
@@ -916,17 +1084,18 @@ describe("the blog switch", () => {
     await w.switchBlog("off");
     const who = w.as(admin);
     const fields = await w.fields({ title: "Off" });
+    const base = await w.baseOf(id);
     const calls: [string, Record<string, unknown>][] = [
-      ["saveBlogDraft", { id: randomUUID(), fields }],
-      ["publishBlogPost", { id, fields }],
-      ["submitBlogPost", { id, fields }],
+      ["saveBlogDraft", { id: randomUUID(), fields, base }],
+      ["publishBlogPost", { id, fields, base }],
+      ["submitBlogPost", { id, fields, base }],
       ["approveBlogPost", { postId: id }],
       ["sendBackBlogPost", { postId: id, note: "No" }],
       ["unpublishBlogPost", { postId: id }],
       ["deleteBlogPost", { postId: id }],
       ["featureBlogPost", { postId: id, featured: true }],
       ["setBlogComments", { postId: id, off: true }],
-      ["restoreBlogVersion", { postId: id, versionId: randomUUID() }],
+      ["restoreBlogVersion", { postId: id, versionId: randomUUID(), base }],
       ["likeBlogPost", { postId: id, liked: true }],
       ["likeBlogComment", { commentId: randomUUID(), liked: true }],
       [

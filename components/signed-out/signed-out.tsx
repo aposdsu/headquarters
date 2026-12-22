@@ -1,0 +1,188 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { dropDrafts } from "@/lib/drafts";
+import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
+import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
+import { onSaveAnswers } from "@/lib/signed-out";
+import {
+  changedForms,
+  forgetSent,
+  isChanged,
+  noteSent,
+  noteStart,
+  restoreForm,
+  scopeOf,
+} from "./fields";
+
+// For a member signed out while a page is open: the next save opens "You're
+// signed out". Signing in brings them back to the page with what they typed in
+// it, and they save again. Nothing is kept until they choose "Sign in", and
+// the copy goes once the form is saved, closed or left.
+
+const here = () => window.location.pathname + window.location.search;
+
+export function SignedOut({
+  owner,
+  signIn = "/session-ended",
+}: {
+  /** Whose page this is; only they get what was typed back. */
+  owner: string;
+  /** Where to sign in; it opens the page in `next` afterwards. */
+  signIn?: "/session-ended" | "/system/sign-in";
+}) {
+  const [open, setOpen] = useState(false);
+  useStartingValues();
+  useRestoredForms(owner);
+
+  // After a session ends, someone else may sign in here. The system admin's
+  // sign-in is apart from the member's, who may still be signed in.
+  useEffect(() => {
+    if (signIn !== "/session-ended") return;
+    try {
+      dropDrafts(sessionStorage, owner);
+    } catch {
+      // Storage is turned off, so nothing was kept.
+    }
+  }, [owner, signIn]);
+
+  useEffect(
+    () => onSignOutElsewhere(() => window.location.replace(signIn)),
+    [signIn],
+  );
+
+  useEffect(
+    () =>
+      onSaveAnswers({
+        saved: forgetSent,
+        signedOut: () => {
+          const before = new Set(toast.getToasts().map((t) => t.id));
+          // The form handles its answer first. The dialog says what happened,
+          // so the "Couldn't save" toast it raised goes.
+          setTimeout(() => {
+            for (const { id } of toast.getToasts()) {
+              if (!before.has(id)) toast.dismiss(id);
+            }
+            setOpen(true);
+          });
+        },
+      }),
+    [],
+  );
+
+  const goToSignIn = () => {
+    const page = here();
+    keepForms(sessionStorage, page, owner, changedForms());
+    // Nothing is lost by leaving: what was typed is kept.
+    leaveFor(() =>
+      window.location.assign(`${signIn}?next=${encodeURIComponent(page)}`),
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent
+        title="You're signed out"
+        description="Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed."
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button>Not now</Button>
+            </DialogClose>
+            <Button variant="primary" onClick={goToSignIn}>
+              Sign in
+            </Button>
+          </>
+        }
+      />
+    </Dialog>
+  );
+}
+
+/** Notes each form's values before the member changes them. */
+function useStartingValues() {
+  useEffect(() => {
+    const note = ({ target }: Event) => {
+      const scope = target instanceof Element && scopeOf(target);
+      if (scope) noteStart(scope);
+    };
+    const send = ({ target }: SubmitEvent) => {
+      if (target instanceof HTMLElement) noteSent(target);
+    };
+    // A field focused as the page opened was focused before this listened.
+    const focused = document.activeElement && scopeOf(document.activeElement);
+    if (focused) noteStart(focused);
+
+    const events = ["focusin", "pointerdown", "click", "beforeinput"];
+    for (const name of events) document.addEventListener(name, note, true);
+    document.addEventListener("submit", send, true);
+    return () => {
+      for (const name of events) document.removeEventListener(name, note, true);
+      document.removeEventListener("submit", send, true);
+    };
+  }, []);
+}
+
+/** Types back what this page kept, and drops the copy when it's done with. */
+function useRestoredForms(owner: string) {
+  const pathname = usePathname();
+  useEffect(() => {
+    forgetSent();
+    const page = here();
+    // Opening another page discards what was typed on the last one.
+    dropKept(sessionStorage, page);
+    let waiting = readKept(sessionStorage, page, owner);
+    if (waiting.length === 0) return;
+    let restored: HTMLElement[] = [];
+
+    const dropIfDone = () => {
+      if (restored.length > 0 || waiting.length > 0) return;
+      dropKept(sessionStorage);
+      stop();
+    };
+    const restore = () => {
+      // A form that's gone was closed or left.
+      restored = restored.filter((scope) => scope.isConnected);
+      waiting = waiting.filter((form) => {
+        const scope = restoreForm(form);
+        if (scope) restored.push(scope);
+        return !scope;
+      });
+      dropIfDone();
+    };
+    // Changed back by hand, or by the form's own Cancel.
+    const undone = () =>
+      setTimeout(() => {
+        restored = restored.filter(isChanged);
+        dropIfDone();
+      });
+
+    // The form may arrive after the page, become interactive later, or be in
+    // a dialog the member opens.
+    const changes = new MutationObserver(restore);
+    changes.observe(document.body, { childList: true, subtree: true });
+    const retry = setInterval(restore, 250);
+    const stopRetrying = setTimeout(() => clearInterval(retry), 10_000);
+    document.addEventListener("click", undone);
+    const stopHearing = onSaveAnswers({
+      saved: () => {
+        if (restored.length === 0) return;
+        restored = [];
+        waiting = [];
+        dropIfDone();
+      },
+    });
+    function stop() {
+      changes.disconnect();
+      clearInterval(retry);
+      clearTimeout(stopRetrying);
+      document.removeEventListener("click", undone);
+      stopHearing();
+    }
+    return stop;
+  }, [pathname, owner]);
+}

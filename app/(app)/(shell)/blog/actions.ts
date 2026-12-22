@@ -29,12 +29,36 @@ import { getRequestAccess, getRequestActor } from "@/server/request";
 
 // ---- the editor ------------------------------------------------------------
 
+/** The post as the server has it now, for an editor that has an older one. */
+async function copy(id: string) {
+  const post = await getEditorPost(getDb(), (await getRequestAccess())!, id);
+  if (!post) throw new Error("The post can't be edited any more.");
+  const { fields, images, savedAt } = post;
+  return { fields, images, savedAt };
+}
+
 export async function publish(input: unknown) {
-  return publishBlogPost(getDb(), await getRequestActor(), input);
+  const db = getDb();
+  const result = await publishBlogPost(db, await getRequestActor(), input);
+  if (!result.ok) return result;
+  const newer = result.data.state === "newer" && (await copy(result.data.id));
+  return { ok: true as const, newer };
 }
 
 export async function submit(input: unknown) {
-  return submitBlogPost(getDb(), await getRequestActor(), input);
+  const db = getDb();
+  const result = await submitBlogPost(db, await getRequestActor(), input);
+  if (!result.ok) return result;
+  const newer = result.data.newer && (await copy(result.data.id));
+  return { ok: true as const, newer };
+}
+
+/** Links to a post's images, as it was last saved; none for one they can't edit. */
+export async function savedImages(postId: string) {
+  const access = await getRequestAccess();
+  const db = getDb();
+  if (!access || !(await isOn(db, "blog", access))) return {};
+  return (await getEditorPost(db, access, postId))?.images ?? {};
 }
 
 /** A draft's saved versions, the newest first; none for a post they can't read. */
@@ -50,19 +74,14 @@ export async function restore(input: unknown) {
   const db = getDb();
   const result = await restoreBlogVersion(db, await getRequestActor(), input);
   if (!result.ok) return null;
-  const post = await getEditorPost(
-    db,
-    (await getRequestAccess())!,
-    result.data.id,
-  );
-  return (
-    post && {
-      fields: post.fields,
-      images: post.images,
-      savedAt: result.data.savedAt,
-      previousVersionId: result.data.previousVersionId,
-    }
-  );
+  const now = await copy(result.data.id);
+  return result.data.newer
+    ? { ...now, newer: true as const }
+    : {
+        ...now,
+        newer: false as const,
+        previousVersionId: result.data.previousVersionId,
+      };
 }
 
 /** A pasted link's preview card; null when it has none. */

@@ -21,6 +21,7 @@ import {
   type RefObject,
 } from "react";
 import { toast } from "sonner";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import {
@@ -140,6 +141,16 @@ export function RichTextEditor({
     onChange(html);
   };
   const links = useLinkCards(area, readPreview, changed);
+  useKeptControl(area, {
+    label,
+    get: () => (area.current ? htmlWithoutCards(area.current) : ""),
+    set: (kept) => {
+      if (!area.current) return;
+      area.current.innerHTML = sanitizeRichText(String(kept));
+      links.open();
+      changed();
+    },
+  });
 
   useEffect(() => {
     if (!area.current) return;

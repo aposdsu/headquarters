@@ -6,7 +6,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
-import type { When } from "@/lib/announcement-windows";
+import { firstDayToPost, type When } from "@/lib/announcement-windows";
 import { chapterWhen } from "@/lib/chapter-when";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +30,7 @@ export function ScheduleDialog({
   onDone: (when: When | null) => void;
 }) {
   const now = chapterWhen(nowIso, timeZone);
-  const [date, setDate] = useState(start?.date ?? now.date);
+  const [date, setDate] = useState(start?.date ?? firstDayToPost(now));
   const [time, setTime] = useState<number | null>(start?.time ?? null);
   const options =
     date === now.date

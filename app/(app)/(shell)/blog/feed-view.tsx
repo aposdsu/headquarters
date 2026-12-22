@@ -47,15 +47,15 @@ export function FeedView({
     const now = parseFeed(
       Object.fromEntries(new URLSearchParams(window.location.search)),
     );
-    const to = feedQuery({ ...now, ...next });
+    // Words typed a moment ago go with any other change.
+    window.clearTimeout(waiting.current);
+    const q = search.current?.value.trim() ?? now.q;
+    const to = feedQuery({ ...now, q, ...next });
     window.history.replaceState(null, "", to ? `/blog?${to}` : "/blog");
   };
   const searchSoon = () => {
     window.clearTimeout(waiting.current);
-    waiting.current = window.setTimeout(
-      () => change({ q: search.current?.value.trim() ?? "" }),
-      SEARCH_WAIT,
-    );
+    waiting.current = window.setTimeout(() => change({}), SEARCH_WAIT);
   };
   const clearSearch = () => {
     if (search.current) search.current.value = "";
@@ -78,7 +78,23 @@ export function FeedView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the address's search changes
   }, [q]);
-  useEffect(() => () => window.clearTimeout(waiting.current), []);
+  // Changing the address calls off a page that's still opening, so following a
+  // link right after typing calls off the search instead.
+  useEffect(() => {
+    const follow = (e: MouseEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element).closest("a[href]");
+      // These stay on the page, open the menu or open another tab.
+      const stays = "[href^='#'], [role='button'], [target='_blank']";
+      if (!link || link.matches(stays)) return;
+      window.clearTimeout(waiting.current);
+    };
+    document.addEventListener("click", follow, true);
+    return () => {
+      document.removeEventListener("click", follow, true);
+      window.clearTimeout(waiting.current);
+    };
+  }, []);
 
   const empty = q ? (
     <EmptyBox icon={Search} title={`No posts match "${q}".`}>
