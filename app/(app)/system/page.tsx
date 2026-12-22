@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type ComponentProps, type ReactNode } from "react";
 import { Meter, MeterUnreadable } from "@/components/meter";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
@@ -59,17 +59,34 @@ function Loading() {
 
 type Readings = ReturnType<typeof startSystemPage>;
 
-/** A box's rows, standing in until its own service has answered. */
-function Reading({ children }: { children: ReactNode }) {
+/**
+ * A box that stands on a skeleton until its own service has answered. The
+ * whole box is swapped, title and all: without JavaScript the answered one
+ * shows at the end of the page, so it has to say what it is.
+ */
+function ReadBox({
+  children,
+  after,
+  ...box
+}: ComponentProps<typeof Box> & {
+  /** Shown under the rows, before and after the answer. */
+  after?: ReactNode;
+}) {
   return (
     <Suspense
       fallback={
-        <div aria-busy>
-          <SkeletonRows widths={[50]} />
-        </div>
+        <Box {...box}>
+          <div aria-busy>
+            <SkeletonRows widths={[50]} />
+          </div>
+          {after}
+        </Box>
       }
     >
-      {children}
+      <Box {...box}>
+        {children}
+        {after}
+      </Box>
     </Suspense>
   );
 }
@@ -120,31 +137,33 @@ async function Boxes() {
         {`Read when you opened this page, ${formatChapterTime(readings.readAt, timeZone, "h:mm a")}. `}
         <ReadAgain />
       </p>
-      <Suspense>
-        <NeedsLook readings={readings} />
-      </Suspense>
+      {/* Its own element: it has no loading state, so without one the boxes
+          after it would be taken for its loading state without JavaScript. */}
+      <div className="contents">
+        <Suspense>
+          <NeedsLook readings={readings} />
+        </Suspense>
+      </div>
       {/* One column in this order on phones; on wider screens they alternate. */}
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-        <Box id="database" title="Database" aside="Neon free plan">
-          <Reading>
-            <Database readings={readings} />
-          </Reading>
-        </Box>
-        <Box
+        <ReadBox id="database" title="Database" aside="Neon free plan">
+          <Database readings={readings} />
+        </ReadBox>
+        <ReadBox
           id="email"
           title="Email"
           aside="Gmail, through the sending account"
         >
-          <Reading>
-            <Emails readings={readings} />
-          </Reading>
-        </Box>
-        <Box id="jobs" title="Background jobs" aside="Upstash QStash free plan">
-          <Reading>
-            <Jobs readings={readings} />
-          </Reading>
-        </Box>
-        <Box
+          <Emails readings={readings} />
+        </ReadBox>
+        <ReadBox
+          id="jobs"
+          title="Background jobs"
+          aside="Upstash QStash free plan"
+        >
+          <Jobs readings={readings} />
+        </ReadBox>
+        <ReadBox
           id="storage"
           title="File storage"
           aside={
@@ -160,16 +179,23 @@ async function Boxes() {
             )
           }
         >
-          <Reading>
-            <Storage
-              readings={readings}
-              linksFiles={viewer === "system-admin"}
-            />
-          </Reading>
-        </Box>
-        <Box
+          <Storage readings={readings} linksFiles={viewer === "system-admin"} />
+        </ReadBox>
+        <ReadBox
           id="google"
           title="Google connection"
+          after={
+            viewer === "system-admin" && (
+              <p
+                className={cn(
+                  "border-t border-border-muted px-4 py-3 text-fg-muted",
+                  TYPE.small,
+                )}
+              >
+                An admin reconnects it in Chapter settings.
+              </p>
+            )
+          }
           aside={
             viewer === "manages-google" && (
               <Link href={GOOGLE_PAGE} className="text-link underline">
@@ -178,25 +204,11 @@ async function Boxes() {
             )
           }
         >
-          <Reading>
-            <Google readings={readings} />
-          </Reading>
-          {viewer === "system-admin" && (
-            <p
-              className={cn(
-                "border-t border-border-muted px-4 py-3 text-fg-muted",
-                TYPE.small,
-              )}
-            >
-              An admin reconnects it in Chapter settings.
-            </p>
-          )}
-        </Box>
-        <Box id="backups" title="Backups">
-          <Reading>
-            <Backups readings={readings} />
-          </Reading>
-        </Box>
+          <Google readings={readings} />
+        </ReadBox>
+        <ReadBox id="backups" title="Backups">
+          <Backups readings={readings} />
+        </ReadBox>
       </div>
       <Box id="usage" title="Usage elsewhere">
         {[

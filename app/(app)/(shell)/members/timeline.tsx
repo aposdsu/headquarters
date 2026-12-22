@@ -17,7 +17,9 @@ export function MemberTimeline(props: {
     <Suspense
       fallback={
         <TimelineFrame>
-          <SkeletonRows />
+          <div aria-busy>
+            <SkeletonRows />
+          </div>
         </TimelineFrame>
       }
     >

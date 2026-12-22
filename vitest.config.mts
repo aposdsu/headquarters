@@ -27,6 +27,11 @@ export default defineConfig({
     // One file at a time below 12 GB (an 8 GB laptop also running the e2e
     // server and browsers runs out otherwise), two on CI's 16 GB runners.
     maxWorkers: totalmem() < 12 * 2 ** 30 ? 1 : 2,
+    // As in playwright.config.ts: none on a pull request, where a test that
+    // only passes on a second try should show, and one in the merge queue, so it
+    // doesn't send every queued pull request back to the start. Vitest lists
+    // the ones it retried in the job's summary.
+    retry: process.env.GITHUB_EVENT_NAME === "merge_group" ? 1 : 0,
     include: [
       "tests/unit/**/*.test.ts",
       "tests/integration/**/*.test.ts",

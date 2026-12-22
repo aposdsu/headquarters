@@ -11,8 +11,9 @@ import {
   events,
   eventSignUps,
 } from "./db/schema.ts";
+import { notSuggested } from "./events.ts";
 import { isOn } from "./features/check.ts";
-import type { Handlers } from "./jobs/outbox.ts";
+import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { slotFor } from "./jobs/slots.ts";
@@ -31,7 +32,8 @@ const SUBJECT_MAX = 200;
  * Schedules the notice for when each event ends, or at once for one that
  * already has. Call it inside the change that sets an event's end or adds
  * someone to its list. Asking twice for the same time schedules it once, and
- * a job left at an old time finds nothing to do or schedules the new one.
+ * a job left at an old time finds nothing to do or schedules the new one. A
+ * suggested event gets its job when it's approved.
  */
 export async function scheduleAttendanceNotices(
   tx: Database,
@@ -41,7 +43,7 @@ export async function scheduleAttendanceNotices(
   const rows = await tx
     .select({ id: events.id, endsAt: events.endsAt })
     .from(events)
-    .where(inArray(events.id, [...eventIds]));
+    .where(and(inArray(events.id, [...eventIds]), notSuggested));
   for (const event of rows) {
     const due = event.endsAt > now() ? event.endsAt : now();
     await scheduleJob(tx, getQStash(), {
@@ -139,7 +141,11 @@ export function attendanceNoticeHandlers(): Handlers {
   return {
     [ATTENDANCE_NOTICE_KIND]: async ({ payload, db }) => {
       const { eventId } = Payload.parse(payload);
-      await db.transaction((tx) => sendAttendanceNotices(tx, eventId));
+      const queued = await db.transaction(async (tx) => {
+        await sendAttendanceNotices(tx, eventId);
+        return queuedWorkIn(tx);
+      });
+      if (queued) await deliverSoon();
     },
   };
 }

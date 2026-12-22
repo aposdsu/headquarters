@@ -14,6 +14,7 @@ import {
   positions,
   taskAudiences,
   taskCompletions,
+  taskFormSections,
   taskQuestions,
   taskSubmissions,
   tasks,
@@ -26,6 +27,7 @@ import {
   readOptions,
   type Answers,
   type FormQuestion,
+  type FormSection,
   type QuestionKind,
 } from "./task-form-model.ts";
 
@@ -563,8 +565,44 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
     );
 }
 
+export type TaskForm = { sections: FormSection[]; questions: FormQuestion[] };
+
+/** A task's sections and questions in the order saved, whoever is asking. */
+export async function loadForm(
+  db: Database,
+  taskId: string,
+): Promise<TaskForm> {
+  const [sections, questions] = await Promise.all([
+    db
+      .select()
+      .from(taskFormSections)
+      .where(eq(taskFormSections.taskId, taskId))
+      .orderBy(asc(taskFormSections.position)),
+    db
+      .select()
+      .from(taskQuestions)
+      .where(eq(taskQuestions.taskId, taskId))
+      .orderBy(asc(taskQuestions.position)),
+  ]);
+  return {
+    sections: sections.map((s) => ({
+      id: s.id,
+      title: s.title ?? "",
+      nextSectionId: s.nextSectionId,
+    })),
+    questions: questions.map((q) => ({
+      id: q.id,
+      sectionId: q.sectionId,
+      kind: q.kind as QuestionKind,
+      label: q.label,
+      required: q.required,
+      ...readOptions(q.options),
+    })),
+  };
+}
+
 /**
- * A form task's questions in the order saved, for the officers who manage
+ * A form task's sections and questions in the order saved, for the officers who manage
  * tasks, the people who approve its answers and the members it's for. Null
  * for anyone else, for a task nobody asked a form of, and for no such task.
  */
@@ -572,7 +610,7 @@ export async function getTaskForm(
   db: Database,
   access: Access,
   taskId: string,
-): Promise<{ questions: FormQuestion[] } | null> {
+): Promise<TaskForm | null> {
   const [task] = await db
     .select({ how: tasks.how })
     .from(tasks)
@@ -583,20 +621,7 @@ export async function getTaskForm(
     can(access, "approve-form-answers") ||
     (await isTaskFor(db, taskId, access.memberId));
   if (!mayRead) return null;
-  const rows = await db
-    .select()
-    .from(taskQuestions)
-    .where(eq(taskQuestions.taskId, taskId))
-    .orderBy(asc(taskQuestions.position));
-  return {
-    questions: rows.map((r) => ({
-      id: r.id,
-      kind: r.kind as QuestionKind,
-      label: r.label,
-      required: r.required,
-      ...readOptions(r.options),
-    })),
-  };
+  return loadForm(db, taskId);
 }
 
 /** How many members have sent a task's form. */
@@ -676,10 +701,13 @@ export async function saveDuesTask(
     await db.delete(tasks).where(eq(tasks.duesTermId, term.id));
     return null;
   }
+  const [existing] = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(eq(tasks.duesTermId, term.id));
   const [task] = await db
     .insert(tasks)
     .values({
-      // Placeholder copy, not yet worded by the designer.
       title: `Pay ${term.name} dues`,
       termId: term.id,
       dueOn,
@@ -699,6 +727,7 @@ export async function saveDuesTask(
   await syncDuesTasks(
     db,
     holders.map((h) => h.memberId),
+    existing ? undefined : task!.id,
   );
   return task!.id;
 }
@@ -707,11 +736,13 @@ export async function saveDuesTask(
  * Ticks off, or reopens, these members' dues tasks to match what they've
  * paid: done once the term's dues are covered (dues of $0 are covered from
  * the start). Called by everything that changes what a member owes or has
- * paid. A closed task stays as it is.
+ * paid. A closed task stays as it is, except one only just added, which says
+ * nothing about anyone yet.
  */
 export async function syncDuesTasks(
   db: Database,
   memberIds: readonly string[],
+  addedTaskId?: string,
 ): Promise<void> {
   if (!memberIds.length) return;
   const [rows, today] = await Promise.all([
@@ -727,7 +758,9 @@ export async function syncDuesTasks(
       .where(eq(tasks.how, "dues")),
     taskToday(db),
   ]);
-  const open = rows.filter((t) => today <= closesOn(t.dueOn, t.endsOn));
+  const open = rows.filter(
+    (t) => t.id === addedTaskId || today <= closesOn(t.dueOn, t.endsOn),
+  );
   if (!open.length) return;
   const accounts = await loadAccounts(db, memberIds);
   for (const task of open) {

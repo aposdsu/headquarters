@@ -202,6 +202,8 @@ export async function tallies(
       organiserId: e.organiserId,
       chairIds: chairsOf.get(e.id) ?? [],
       signedUpIds,
+      // The query leaves suggested events out.
+      suggestion: null,
     };
     for (const w of termOf(e)) {
       const key = `${e.requirementId}:${w.termId}`;

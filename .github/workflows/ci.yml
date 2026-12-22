@@ -6,15 +6,19 @@ on:
   pull_request:
   # GitHub's merge queue runs this on each queued merge before it lands.
   merge_group:
+  # A push made with a workflow's own token starts no pull_request run, so the
+  # screenshots workflow starts this by hand on the branch it pushed to. It runs
+  # what a pull_request run would, on the branch's own commit.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # A new push to a pull request cancels the run it replaces. Each merge queue
-# run has a group of its own, so each queued merge gets checked.
+# run has a branch, and so a group, of its own, so each queued merge gets checked.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 # The jobs below run side by side. Branch protection requires only the last
 # one, `ci`, which passes when every other job passed.
@@ -37,18 +41,32 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      # The commit this change is compared with.
+      base: ${{ steps.diff.outputs.base }}
       docs_only: ${{ steps.diff.outputs.docs_only }}
       screenshots: ${{ steps.diff.outputs.screenshots }}
     steps:
+      # Two commits deep: a pull request run checks its merge into main, whose
+      # first parent (HEAD^1) is main.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - name: List the changed files
         id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$BASE"
-          files=$(git diff --name-only "$BASE" HEAD)
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base=$(git rev-parse HEAD^1) ;;
+            merge_group) base=$QUEUE_BASE ;;
+            # Where the branch left main.
+            *) base=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) ;;
+          esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          git fetch --no-tags --depth=1 origin "$base"
+          files=$(git diff --name-only "$base" HEAD)
           other=$(grep -vE '^(docs/|design-file/|\.impeccable/|\.claude/|[^/]+\.md$)' <<< "$files" || true)
           if [ -n "$files" ] && [ -z "$other" ]; then
             echo "Only docs, design files and agent settings changed, so the app checks are skipped."
@@ -64,16 +82,14 @@ jobs:
             echo "Nothing that draws a component changed, so the screenshot comparison is skipped."
           fi
 
-  # Lint, typecheck and Vitest (unit, integration and the acceptance tests with
-  # no screen), plus the checks on what a branch may change.
+  # Lint and typecheck, plus the checks on what a branch may change.
   quick:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     # Pinned: on ubuntu-latest's newer image (26.04) Playwright can't install
     # the system fonts it needs, so `playwright install-deps` fails.
     runs-on: ubuntu-24.04
-    # Usually 8 to 14 minutes, so 15 left no room for a slow runner.
-    timeout-minutes: 25
+    timeout-minutes: 15
     services: &postgres
       postgres:
         # Google's copy of Docker Hub: anonymous Docker Hub pulls get rate-limited
@@ -97,17 +113,18 @@ jobs:
       # vercel.json skips deployments for design/, decisions/ and docs/ branches,
       # so app code on one of them would get no preview for QA. Fail instead.
       - name: Docs branches change docs only
-        if: startsWith(github.head_ref, 'design/') || startsWith(github.head_ref, 'decisions/') || startsWith(github.head_ref, 'docs/')
+        if: startsWith(github.head_ref || github.ref_name, 'design/') || startsWith(github.head_ref || github.ref_name, 'decisions/') || startsWith(github.head_ref || github.ref_name, 'docs/')
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
         run: |
-          bad=$(git diff --name-only HEAD^1 HEAD | grep -vE '^(docs/|design-file/|\.github/|\.impeccable/|content/[^/]+\.md$|[^/]+\.md$|vercel\.json$|eslint\.config\.mjs$)' || true)
+          git fetch --no-tags --depth=1 origin "$BASE"
+          bad=$(git diff --name-only "$BASE" HEAD | grep -vE '^(docs/|design-file/|\.github/|\.impeccable/|content/[^/]+\.md$|[^/]+\.md$|vercel\.json$|eslint\.config\.mjs$)' || true)
           if [ -n "$bad" ]; then
             echo "::error::These files change the app, but this branch gets no Vercel preview. Move them to a branch that doesn't start with design/, decisions/ or docs/:"
             echo "$bad"
             exit 1
           fi
       - uses: ./.github/actions/setup
-        with:
-          postgres-client: true
       # Vercel's preview build runs the same check before it migrates the shared
       # development database (vercel.json).
       - name: Migrations follow main's
@@ -117,7 +134,7 @@ jobs:
       - name: Run agency.json commands
         run: |
           set -euo pipefail
-          for key in install lint typecheck test; do
+          for key in install lint typecheck; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
             echo "::group::$key: $cmd"
@@ -125,39 +142,91 @@ jobs:
             echo "::endgroup::"
           done
 
-  # A pull request runs only the acceptance specs it adds or changes, at both
-  # widths, on one runner. The merge queue runs every spec (the e2e job below)
-  # before anything lands. GitHub's free plan runs 20 jobs at once across the
-  # whole account, and the full suite on every push left jobs waiting up to 20
-  # minutes for a runner.
-  e2e-changed:
-    name: e2e (changed specs)
+  # Vitest: the unit and integration tests, and the acceptance tests with no
+  # screen. On one runner it took 13 minutes, longer than any end-to-end shard,
+  # so every pull request waited for it.
+  tests:
+    name: tests (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request'
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
-    # 20 spec files at both widths can be 340 tests or more, which has taken 15
-    # minutes on top of the build.
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services: *postgres
     steps:
-      # The pull request's merge commit, and the base it was merged onto (HEAD^1).
       - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
         with:
-          fetch-depth: 2
+          postgres-client: true
+      - name: Run agency.json commands
+        run: |
+          set -euo pipefail
+          for key in install test; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            if [ "$key" = test ]; then cmd="$cmd --shard=${{ matrix.shard }}/${{ strategy.job-total }}"; fi
+            echo "::group::$key: $cmd"
+            bash -c "$cmd"
+            echo "::endgroup::"
+          done
+
+  # Lists the specs a pull request runs before the merge queue, and splits them
+  # over as many runners as they need: the specs it adds or changes, the specs of
+  # each app folder it changes (.github/e2e-map.json), and the specs that import
+  # a file it changes. A change that picks more than four runners can finish
+  # leaves the rest to the merge queue, so a pull request never holds more of the
+  # 20 jobs GitHub's free plan runs at once across the whole account.
+  e2e-plan:
+    name: e2e (pick specs)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true' && github.event_name != 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      specs: ${{ steps.plan.outputs.specs }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: plan
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$BASE"
+
+  e2e-changed:
+    name: e2e (changed specs ${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: [changes, e2e-plan]
+    if: needs.e2e-plan.outputs.shards != '[]' && github.event_name != 'merge_group'
+    runs-on: ubuntu-24.04
+    # A runner gets up to 300 tests, about 13 minutes with the build.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.e2e-plan.outputs.shards) }}
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
         with:
           playwright: true
           next-cache: true
-      # --only-changed also picks every spec that imports a changed file, test
-      # helpers included. When that's more than 20 spec files (a change to a
-      # helper or a list most specs use), one runner can't finish them in time,
-      # so they're left to the merge queue's six. The specs the change itself
-      # adds or edits still run here, so a new spec doesn't meet the app for the
-      # first time in the queue; only if those alone are over 20 does the queue
-      # run everything. The -alone projects run with --no-deps, since their
-      # dependencies would otherwise come back unfiltered and run the whole
-      # suite first.
+      # The -alone projects run after the others, with --no-deps, since their
+      # dependencies would otherwise run the whole suite first.
       - name: Run agency.json commands
+        env:
+          SPECS: ${{ needs.e2e-plan.outputs.specs }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
           set -euo pipefail
           for key in install build e2e; do
@@ -169,22 +238,9 @@ jobs:
               echo "::endgroup::"
               continue
             fi
-            changed="--only-changed=HEAD^1 --pass-with-no-tests"
-            files=$(pnpm exec playwright test --list $changed --project=phone --project=desktop | sed -n 's/^Total: .* in \([0-9]*\) files\{0,1\}$/\1/p')
-            if [ "${files:-0}" -gt 20 ]; then
-              # --no-renames: a renamed spec counts as added, so it runs too.
-              own=$(git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- 'tests/acceptance/*.spec.ts')
-              count=$(echo $own | wc -w)
-              if [ "$count" -eq 0 ] || [ "$count" -gt 20 ]; then
-                echo "::notice::This change picks $files spec files, so the merge queue runs them across six runners instead."
-                continue
-              fi
-              echo "::notice::This change picks $files spec files, so the merge queue runs the rest across six runners. The $count it adds or changes run here."
-              changed="$(echo $own) --pass-with-no-tests"
-            fi
-            for projects in "--project=phone --project=desktop" "--project=phone-alone --no-deps" "--project=desktop-alone --no-deps"; do
-              echo "::group::e2e: $cmd $changed $projects"
-              bash -c "$cmd $changed $projects"
+            for projects in "--project=phone --project=desktop" "--project=phone-alone" "--project=desktop-alone"; do
+              echo "::group::e2e: $cmd $projects"
+              bash -c "$cmd $SPECS $projects --no-deps --shard=$SHARD --pass-with-no-tests"
               echo "::endgroup::"
             done
           done
@@ -192,10 +248,10 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-e2e-changed
+          name: playwright-traces-e2e-changed-${{ matrix.shard }}
           path: test-results/
 
-  # The Playwright acceptance tests, split across six runners. Each width is
+  # The Playwright acceptance tests, split across nine runners. Each width is
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
   # last, which then runs out of time. The specs that change something the whole
@@ -206,17 +262,22 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
-    # A busy shard takes about 2 minutes to set up and 13 to run, and a test
-    # retried once in the queue adds more; 25 leaves room as the suite grows.
+    # A shard should finish in under two thirds of this, so a slow runner or a
+    # retried test doesn't drop a pull request whose tests all pass. With about
+    # 1,080 tests at each width, that's 12 to 13 minutes. Add a shard to a width
+    # when its shards pass 16.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { project: desktop, shard: 1, shards: 2 }
-          - { project: desktop, shard: 2, shards: 2 }
-          - { project: phone, shard: 1, shards: 2 }
-          - { project: phone, shard: 2, shards: 2 }
+          - { project: desktop, shard: 1, shards: 4 }
+          - { project: desktop, shard: 2, shards: 4 }
+          - { project: desktop, shard: 3, shards: 4 }
+          - { project: desktop, shard: 4, shards: 4 }
+          - { project: phone, shard: 1, shards: 3 }
+          - { project: phone, shard: 2, shards: 3 }
+          - { project: phone, shard: 3, shards: 3 }
           - { project: desktop-alone, shard: 1, shards: 1 }
           - { project: phone-alone, shard: 1, shards: 1 }
     services: *postgres
@@ -284,13 +345,15 @@ jobs:
   # since a skipped required check would count as passed. A skipped job passes
   # only when `changes` found docs, design files and agent settings alone, when
   # it's the screenshot job and `changes` found nothing that draws a component,
-  # or when it's the end-to-end job meant for the other event (pull request or
-  # merge queue).
+  # when it's an end-to-end job meant for the other event (pull request or merge
+  # queue), or when the plan found no specs for the pull request to run.
   ci:
     if: always()
-    needs: [changes, quick, e2e-changed, e2e, screenshots]
+    needs: [changes, quick, tests, e2e-plan, e2e-changed, e2e, screenshots]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      statuses: write
     steps:
       - name: Every job passed
         env:
@@ -298,6 +361,7 @@ jobs:
           SCREENSHOTS: ${{ needs.changes.outputs.screenshots }}
           CHANGES: ${{ needs.changes.result }}
           EVENT: ${{ github.event_name }}
+          SHARDS: ${{ needs.e2e-plan.outputs.shards }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           for pair in $(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<< "$NEEDS"); do
@@ -305,8 +369,21 @@ jobs:
             if [ "$result" = success ]; then continue; fi
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = screenshots ] && [ "$CHANGES" = success ] && [ "$SCREENSHOTS" != true ]; then continue; fi
-            if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && [ "$EVENT" = merge_group ]; then continue; fi
-            if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "$EVENT" = pull_request ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = e2e-plan ] && [ "$EVENT" = merge_group ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && { [ "$EVENT" = merge_group ] || [ "$SHARDS" = "[]" ]; }; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "$EVENT" != merge_group ]; then continue; fi
             echo "::error::$job didn't pass ($result). Open it above to see why."
             exit 1
           done
+      # GitHub doesn't show a hand-started run on the pull request, so report its
+      # result there as a commit status with the required check's name.
+      - name: Report a hand-started run on its commit
+        if: always() && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: >-
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA"
+          -f context=ci -f state="$STATE"
+          -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          -f description="Started by hand on this commit" > /dev/null
