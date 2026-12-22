@@ -134,7 +134,7 @@ async function imported(email = OLD) {
   const result = await importPeople(t.db, inviter, {
     id: randomUUID(),
     accountTypeId: typeId,
-    rows: [{ name: "Pat Reed", email }],
+    rows: [{ id: randomUUID(), name: "Pat Reed", email }],
   });
   expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
   return (await invitation()).memberId;
