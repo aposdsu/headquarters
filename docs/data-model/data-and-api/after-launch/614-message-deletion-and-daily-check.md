@@ -4,7 +4,7 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 
 #### #614 Delete messages after 12 months and with an account, and the daily check (switch `messages`)
 
-- **Column added:** `conversations.restore` (jsonb: `{ at, step, deleted, edited, lastNumber, revision }`, numbers only; null unless a restore is under way). The daily check skips a conversation that has one, and HQ's actions on it are refused.
+- **Column added:** `conversations.restore` (jsonb: `{ at, step, deleted, edited, lastNumber, revision }`, numbers only; null unless a restore is under way). The daily check skips a conversation that has one, and HQ's actions on it are refused, except removing a member from the chapter and deleting an account, which always go through (the restore sends the current people when it finishes).
 - **Tables written:** `conversations.emptied_at`; rows of empty conversations deleted.
 - **Jobs:** `messages-account-deleted` (one row per account, a step per 20 conversations), and `messages-check` in the 6:00 am sweep (a seventh of the conversations a day, by id).
 - **Tables written:** `push_subscriptions` (gone devices deleted).
