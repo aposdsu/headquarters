@@ -645,7 +645,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - The current tab's icon (and name) is `fg-default`, the name in 600, with a 2px `accent` orange line along the bar's top edge over that tab. The others are `fg-muted`.
   - On a page reached from the drawer (Members, Announcements, the Officer and Admin pages, Settings), no tab is current; the drawer marks the page when it's open.
 - **The menu's groups** (Kingsley, 2026-12-08), the same on every size:
-  1. **The top group, no heading:** the member's own pages. Home, Events, Requirements, What I owe.
+  1. **The top group, no heading:** the member's own pages. Home, Events, Requirements, What I owe, and Messages while it's switched on.
   2. **Chapter:** what the chapter shares. Members, Leaderboards, Shared files, Announcements, Blog (built in milestone 4; see The chapter blog), Store.
   3. **Officer:** Closing queue, Free time, Manage requirements, Money, Reports, Group email, Manage announcements, Manage shared files (Kingsley, 2026-12-09), Membership, Groups and positions. Each item shows only with its permission.
   4. **Admin:** Permissions, Audit log, System (for anyone given "see the System page") and the Setup checklist. Shown only with permission. This group can't be hidden or reordered.
@@ -2367,7 +2367,7 @@ A group added later goes before Google connection. There is no group for renamin
 **Menu** (decided 2026-12-06, Kingsley: "we should be able to hide or show certain parts of the nav if we're not using that part of the site, and reorganize the menu, as a permission"). What everyone's menu holds and in what order: the sidebar on desktop, the rail and tab bar on tablets and phones, and More. Anyone with "Change the menu" (admins, to start) can change it. It changes the menu for the whole chapter; each member's own home page order is theirs (see Page patterns › Home).
 - **The menu's groups** (Kingsley, 2026-12-08; The shell › The menu's groups): one box per group, and each page moves and hides **within its group** only. Nothing moves a page to another group.
 - **Above the boxes,** in small `fg-muted`: "Pages move and hide within their group. Home is always first; on phones this group is the tabs at the bottom, and every page is in the menu."
-- **"Your pages" box,** with a counter: the top group, in menu order: Home, Events, Requirements, What I owe. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` "Phone tab" line on the ones after Home, a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first".
+- **"Your pages" box,** with a counter: the top group, in menu order: Home, Events, Requirements, What I owe, and Messages while it's switched on. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` "Phone tab" line on the ones after Home, a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first".
 - **"Chapter" box:** the same rows for Members, Leaderboards, Shared files, Announcements, Blog and Store. A page whose feature isn't switched on yet (Feature switches) isn't listed.
 - **"Officer" box:** the same rows for Closing queue, Free time, Manage requirements, Money, Reports, Group email, Membership, and Groups and positions. Officers still see only the ones their permissions allow; hiding one hides it from everyone. Membership and Groups and positions move but can't be hidden, because they're how people get their permissions: their switch is on and disabled, with "Always shown, to people with its permission" under the name.
 - **The Admin group isn't here.** It can't be hidden or reordered, so the way back to these settings never disappears.
@@ -4038,7 +4038,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **A conversation**
 - **Header:** avatar, name, and a small line: their position, or their account type without one; a group's says "6 people" and opens Group details. "Muted · " comes first when it's muted.
-- **Online:** a 10px `success-fg` dot with a 2px `canvas` ring at the bottom right of a person's avatar, while they have HQ open on their screen. It's on one-to-ones in the list, in the conversation's header and in the window, and beside people in Group details for groups of up to 20. The header also says it in words, so color isn't the only sign: "Online · Historian", or "5 people, 2 online". A screen reader hears "online" after the name in the list.
+- **Online:** a 10px `success-fg` dot with a 2px `canvas` ring at the bottom right of a person's avatar, while they have HQ open on their screen. It's on one-to-ones in the list, in the conversation's header and in the window, and beside people in Group details for groups of up to 20. The header also says it in words, so color isn't the only sign: "Online · Historian", or "5 people, 2 online", which doesn't count you. A screen reader hears "online" after the name in the list.
   - It can be a minute behind, and up to 15 minutes if someone's connection drops. No dot means HQ isn't open, not that they can't be reached. There's never a "last active" time.
   - It doesn't show between two people when either has blocked the other, for anyone who turned it off, or while messages are paused or HQ is reconnecting. A dot coming or going isn't announced.
 - **Bubbles:** 12px radius, 8px 12px padding, a 1px border, up to 88% of the width with the options button beside it (596px at most). Others' are `canvas-subtle` on the left, yours `accent-muted` on the right. A side and a fill both say whose it is, and a screen reader hears the name first.
@@ -4087,26 +4087,33 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Your own message's options have "Remove preview" (`x`) while it has a card. Failed: the toast "Couldn't remove the preview. Try again." Editing the message never adds or changes one; taking the address out removes it.
 
 **Event cards**
-- When the first web address in a message is one of HQ's own events, the event shows under the bubble, in place of a link preview. A box as wide as a preview card (360px at most), 12px padding: the title in 600, which opens the event; the date and time; the place; and "14 of 20 spots", in small `fg-muted`, each with its 16px icon (`calendar`, `map-pin`, `users`).
+- When the first web address in a message is one of HQ's own events, the event shows under the bubble, in place of a link preview. A box as wide as a preview card (360px at most), 12px padding: the title in 600, which opens the event; the date and time; the place (the first one and "+1 more" when there are several; for a call, its kind, such as "Google Meet", without the link); and "14 of 20 spots", or "14 signed up" with no limit, in small `fg-muted`, each with its 16px icon (`calendar`, `map-pin`, `users`).
 - **At the bottom,** one line that says where the member stands, in the event page's own words and icons:
-  - can sign up: a default "Sign up" button, full width. One tap signs up, with the toast "You're signed up." It isn't green, because a conversation can hold several;
+  - can sign up: a default "Sign up" button, full width. One tap signs up, with the toast "Signed up." It isn't green, because a conversation can hold several;
   - signed up: `circle-check` in `success-fg`, "You're signed up";
   - full: "This event is full", with "View event" for the waiting list;
-  - `lock`, "Sign-ups are locked"; `clock`, "You're 4th in line"; "This event is over"; or a danger "Cancelled" label by the title.
-- **It's what's true now,** not when the message was sent: it's read when it comes on screen, and again after 5 minutes on screen.
+  - a spot held from the waiting list: `clock` in `attention-fg`, "A spot is held for you", with "View event" to accept or decline it;
+  - waiting: `clock` in `attention-fg`, "You're 4th in line";
+  - not open yet: `clock` in `fg-muted`, "Sign-ups open Tue, Mar 9 at 5:00 PM";
+  - `lock`, "Only some people can sign up", or `lock`, "Sign-ups are locked";
+  - ended, closed or not: "This event is over";
+  - cancelled: a danger "Cancelled" label by the title, and no line.
+- When more than one is true, the first of these wins: cancelled, over, only some people, not open yet, signed up, locked, held, waiting, full. An event someone suggested that isn't approved yet has no card for anyone.
+- **It's close to what's true now,** not what was true when the message was sent. It's read when it comes on screen, when the member comes back to the tab after 5 minutes or more, and after they try to sign up. It never refreshes on its own, so the spots can be a little behind. Signing up always checks again.
 - **Someone who can't see the event,** or whose card can't be read, gets only the link, as for one that was deleted. Nothing says why.
-- It appears a moment after the message, without moving your place. Failed to sign up: a toast with the event page's own reason ("This event is full.").
+- It appears a moment after the message, without moving your place. Failed to sign up: a toast with the event page's own reason ("This event is full."), or "Couldn't sign you up. Check your connection and try again."
 
 **Polls**
 - **Making one:** "Poll" in the `plus` menu opens "New poll" (a sheet on phones): "Question" (up to 200 characters), two "Option" fields (up to 80 each) with "Add an option" up to 10, a "People can choose more than one" checkbox, and "Send poll". Under it, in small `fg-muted`: "Everyone in the conversation can see who voted for what." Errors: "Write a question.", "Add at least two options.", "Two options are the same."
 - **In the conversation** it's a box of its own, 320px at most, `canvas`, 12px radius: the question in 600, "Choose one" or "Choose any" in small `fg-muted`, then a row for each option: a radio or checkbox, its words, its votes at the right end, and a 4px `accent-emphasis` bar on `progress-track` under them. At the bottom, "14 people voted" and "See who voted". Nobody yet: "No votes yet".
-- **Voting:** tapping a row votes at once, tapping it again takes the vote back, and tapping another moves it (or adds it, when more than one is allowed). Counts change as votes come in; nothing else moves. In a group of more than 20 people they can be a few seconds behind.
+- **Voting:** pressing a row votes at once, pressing it again takes the vote back, and pressing another moves it (or adds it, when more than one is allowed). Counts change as votes come in; nothing else moves. In a group of more than 20 people they can be a few seconds behind.
 - **See who voted** opens a dialog (a sheet on phones) with a box for each option and its people.
 - **Ending it:** "End poll" (`circle-check`) in its options, for whoever made it. Then it says "Poll ended" in place of "Choose one", the rows can't be chosen, and what won is in 600. It can't be opened again.
 - It can be replied to, pinned, reacted to, deleted and reported like any message, but not edited. The list, a quote and the pinned bar say "Poll: Where should we eat?" Search finds its question and options.
 - A vote is never something unread and never notifies. Someone who can't write there can see the poll but not vote.
 - Failed: "Couldn't save your vote. Try again.", "Couldn't send the poll. Try again.", "Couldn't end the poll. Try again."
-- Each row is a real radio or checkbox in a group named by the question, read out as "Tacos, 6 votes". Counts that change aren't announced.
+- Each row is a toggle button (`aria-pressed`) in a group named by the question, read out as "Tacos, 6 votes, pressed". Tab moves between them, and Space or Enter votes or takes it back. They only look like radios and checkboxes: a real radio would vote as the arrow keys pass it, and couldn't be taken back.
+- Someone you blocked: their poll is hidden until "Show", like any message of theirs. Their vote on someone else's poll counts and is named as usual, because the list is the group's.
 
 **Emoji**
 - **In a message,** any emoji. Phones use their own keyboard. On desktop the `smile` button opens the picker above the box, 320px wide: a search field, "Used lately", then every emoji by kind, and a skin tone at the bottom that's remembered on that device. Choosing one adds it and leaves the picker open; Escape closes it.

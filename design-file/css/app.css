@@ -3445,7 +3445,7 @@
 .app-ui .ms-evc .ln .i, .app-ui .ms-evc .st .i { flex: none; }
 .app-ui .ms-evc .st { margin-top: 12px; font-weight: 600; color: var(--fg-default); }
 .app-ui .ms-evc .st.in svg { color: var(--success-fg); }
-.app-ui .ms-evc .st.line svg { color: var(--attention-fg); }
+.app-ui .ms-evc .st.line svg, .app-ui .ms-evc .st.held svg { color: var(--attention-fg); }
 .app-ui .ms-evc .btn { margin-top: 12px; }
 .app-ui .ms-poll { width: 320px; border-radius: 12px; }
 .app-ui .ms-poll .q { font-size: var(--fs-item); line-height: var(--lh-item); font-weight: 600; color: var(--fg-default); cursor: pointer; }
