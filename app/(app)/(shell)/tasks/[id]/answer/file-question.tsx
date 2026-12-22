@@ -192,9 +192,8 @@ export function FileQuestion({
         type="file"
         accept="image/*"
         capture="environment"
-        aria-label="Take a photo"
-        tabIndex={-1}
-        className="sr-only"
+        // The "Take a photo" button opens it, so nobody meets it twice.
+        className="hidden"
         onChange={chosen}
       />
       {!row && !value && (
