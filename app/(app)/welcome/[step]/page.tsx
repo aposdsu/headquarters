@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { StepIndicator } from "@/components/ui/step-indicator";
@@ -19,16 +18,12 @@ const TITLES: Record<Step, string> = {
   details: "Chapter details",
 };
 
-export async function generateMetadata({
-  params,
-}: PageProps<"/welcome/[step]">): Promise<Metadata> {
-  const { step } = await params;
-  return { title: TITLES[step as Step] };
-}
-
 // One step of onboarding. A step past the one the member reached goes back to
 // that one.
 export const instant = false;
+
+// The title is on the page, not in its metadata: Next.js keeps a page's metadata
+// when it turns out not to exist, next to the not-found page's own title.
 export default async function OnboardingStepPage({
   params,
 }: PageProps<"/welcome/[step]">) {
@@ -45,6 +40,7 @@ export default async function OnboardingStepPage({
   if (number > reached) redirect(stepPath(reached));
   return (
     <>
+      <title>{TITLES[step]}</title>
       <StepIndicator step={number} steps={steps} className="mb-3" />
       <h1
         id="page-title"
