@@ -34,10 +34,12 @@
 //     today, `startsLater` is null and there's no `note`.
 //     Once setup is finished, both go by the grants. A term "has roles" when a
 //     role is given for it to the executive board group, a position in it, or
-//     the Treasurer position. `startsLater` is then the soonest term still
-//     ahead that has roles, or null once a term that has them has started since
-//     setup was finished. `noRoles` is today's term, else the next to start,
-//     when it has no roles; before setup is finished it's always null.
+//     the Treasurer position. `startsLater` is then the term with roles that
+//     the day setup was finished falls in, or else the first one to start after
+//     that day, and only while that term is still ahead of today: what was
+//     given at once, or has since started, isn't waiting. `noRoles` is today's
+//     term, else the next to start, when it has no roles; before setup is
+//     finished it's always null.
 //
 //   server/actions/setup.ts, called as action(db, { memberId }, input), both
 //   needing "change-permissions" and behind the "chapter-setup" switch (off:
@@ -854,9 +856,11 @@ describe("finishing", () => {
     await give(spring.id, others.id);
     expect((await w.progress()).noRoles).toEqual(next);
 
+    // Setup was finished during Fall 2026, so what it gave started at once:
+    // a role given since for Spring 2027 isn't what's waiting.
     await give(spring.id, board.id);
     expect(await w.progress()).toMatchObject({
-      startsLater: { name: "Spring 2027", startsOn: "2027-01-19" },
+      startsLater: null,
       noRoles: null,
     });
   });
