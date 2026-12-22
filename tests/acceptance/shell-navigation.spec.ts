@@ -16,6 +16,7 @@ import {
   type Rect,
 } from "./large-text-helpers";
 import { sidewaysScroll } from "./layout-helpers";
+import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
   SEEDED,
@@ -375,7 +376,8 @@ async function pageEdges(
   ).toHaveCount(0);
   const title = scope.getByRole("heading", { level: 1 });
   await expect(title).toBeVisible();
-  const box = (await title.locator("..").boundingBox())!;
+  const header = title.locator("xpath=ancestor::header[1]");
+  const box = (await header.boundingBox())!;
   return {
     left: box.x,
     right: (await clientWidth(page)) - (box.x + box.width),
@@ -903,4 +905,59 @@ test("Confirm with the page's text at 200% in a short window the sidebar's last 
   } finally {
     await close();
   }
+});
+
+test("Confirm on a tablet a profile's left column and main column stay apart with the page's text at 200%, with no sideways scrolling", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const type = await makeAccountType(`Profile type ${t}`);
+  const member = await makeMember({
+    firstName: "Rowan",
+    lastName: `Columns${t}`,
+    // Their own profile then shows the full first name, so it has an About
+    // box for the main column.
+    preferredFirstName: "Ro",
+    typeId: type.id,
+    pronouns: "they/them",
+    phone: "619-555-0142",
+    birthday: [3, 14],
+    signIn: true,
+  });
+  await signIn(context, member.email!);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`/members/${member.id}`);
+  // The left column: picture and name, Edit profile, contact.
+  const header = page.getByRole("heading", { level: 1 }).locator("..");
+  const left = [
+    ["picture and name", header],
+    ["Edit profile", page.getByRole("link", { name: "Edit profile" })],
+    ["contact", page.getByRole("region", { name: "Contact" })],
+  ] as const;
+  const about = page.getByRole("region", { name: "About" });
+  for (const [, at] of left) await expect(at).toBeVisible();
+  await expect(about).toBeVisible();
+
+  const normal = await boxOf(header);
+  expect(normal.right - normal.left, "left column's width").toBe(256);
+  expect((await boxOf(about)).left - normal.right, "the space between").toBe(
+    24,
+  );
+
+  await enlarge(page, "page");
+  await shot(page, testInfo, "tablet-profile-large-text");
+  const main = (await seen(about))!;
+  for (const [name, at] of left) {
+    expect
+      .soft(
+        overlaps((await seen(at))!, main),
+        `${name} overlaps the main column`,
+      )
+      .toBe(false);
+  }
+  expect
+    .soft(await sidewaysScroll(page), "sideways scroll")
+    .toBeLessThanOrEqual(0);
 });
