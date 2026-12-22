@@ -698,7 +698,8 @@ function FileTiles(props: ViewProps) {
             kind={file.kind}
             unavailable={file.unavailable}
             iconClass="size-8"
-            className="aspect-[4/3] w-full rounded-none border-b border-border-muted outline-none"
+            // Beneath the link's focus ring, which goes round the whole tile.
+            className="-z-1 aspect-[4/3] w-full rounded-none border-b border-border-muted outline-none"
           />
         );
         const text = (
@@ -747,7 +748,7 @@ function FileTiles(props: ViewProps) {
             key={file.id}
             data-index={i}
             className={cn(
-              "group/tile relative overflow-hidden rounded-md border border-border-muted",
+              "group/tile relative isolate overflow-hidden rounded-md border border-border-muted",
               faded(file.id, drag),
             )}
           >
