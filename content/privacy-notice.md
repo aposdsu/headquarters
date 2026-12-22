@@ -1,6 +1,6 @@
 # Privacy notice
 
-Last updated: December 10, 2026
+Last updated: December 21, 2026
 
 HQ is the website the Alpha Phi Omega chapter at San Diego State University uses to run each semester: members, requirements, events, tasks and dues. The chapter runs HQ for its own members. San Diego State University and Alpha Phi Omega's national office don't run it.
 
@@ -87,7 +87,7 @@ When you scan an event's check-in code, HQ asks your phone for its location to c
 
 HQ sends email from `notifications@app.aposdsu.org`: your invitation, password resets, reminders, notifications you've chosen to get by email, and emails officers send to groups of members. Replies go to the officer who sent the email, or to the chapter's contact address. If an email to you bounces, HQ marks your address as not working so an officer can fix it.
 
-When you sign up for an event, HQ adds you to that event in Google Calendar, and Google sends you an invitation from `calendar@app.aposdsu.org`. That's how the event gets into your own calendar. You can turn these invitations off with the "Send me Google Calendar invitations" switch on your notification settings page.
+HQ doesn't send members Google Calendar invitations when they sign up for an event. To get an event into your own calendar, use "Add to calendar" on the event's page. Guests do get an invitation from `calendar@app.aposdsu.org`, as the section on guests explains.
 
 The chapter's calendars are public Google calendars, so anyone can see an event's title, time, place and description there.
 
@@ -108,9 +108,11 @@ HQ uses what it reads for these things only:
 3. Suggesting chapter events that fit your free time, starting with the requirements you're behind on.
 4. The free-time heat map officers see when they plan an event. It shows how many of the invited members are free at each time. Officers see only those counts, never your name, your events or anything about them.
 
-HQ fetches your events from Google when you look at them and doesn't save them. For the heat map, it saves only the start and end times of when you're busy over the next 8 weeks, from the calendars you chose to show, and refreshes them once a day and when you use HQ.
+HQ fetches your events from Google when you look at them and doesn't save them. For the heat map, it saves only when you're busy over the next 8 weeks: each start and end time and which calendar it came from, from the calendars you chose to show, and refreshes them once a day and when you use HQ.
 
-Apart from the counts in the heat map, nothing HQ reads from your calendar is shown to anyone but you. It isn't shared with anyone, sold, used for ads, or used to build or train AI models, and HQ never writes it back to Google. Nobody in the chapter reads it. The one exception is someone maintaining HQ who has to fix a bug or a security problem, and even then they see only the busy times HQ saved.
+HQ also keeps the address of the Google account you connected, the keys Google gives it to read your calendar (stored encrypted), and which of your calendars you've chosen to hide. When you disconnect, these are deleted, except that HQ holds one encrypted key until Google confirms that HQ's access is removed. If you remove access on Google's side instead, the busy times are deleted when HQ next tries to read your calendar, and the rest stays until you disconnect in HQ.
+
+Apart from the counts in the heat map, nothing HQ reads from your calendar is shown to anyone but you. It isn't shared with anyone, sold, used for ads, or used to build or train AI models, and HQ never writes it back to Google. Nobody in the chapter reads it. The one exception is someone maintaining HQ who has to fix a bug or a security problem, and even then they see only what HQ saved.
 
 You can disconnect your calendar in HQ at any time. HQ then deletes the busy times it saved and asks Google to remove its access. You can also remove HQ's access from your Google Account, on the [third-party connections page](https://myaccount.google.com/connections).
 
@@ -165,7 +167,7 @@ HQ runs on these services, which handle your information only to run HQ:
 | Neon | Stores HQ's database |
 | Cloudflare R2 | Stores uploaded files and the nightly backups |
 | Upstash | Tells HQ when a timed job is due, such as a reminder |
-| Google (Gmail, Google Calendar, Google Drive, Google sign-in) | Sends HQ's email and calendar invitations, holds the chapter's calendars and the shared files officers upload, and handles Sign in with Google and calendar connections |
+| Google (Gmail, Google Calendar, Google Drive, Google sign-in) | Sends HQ's email and guests' calendar invitations, holds the chapter's calendars and the shared files officers upload, and handles Sign in with Google and calendar connections |
 | PostHog (hosted in the United States) | Recordings of visits and error reports |
 | GitHub | Holds bug reports, which are public |
 
@@ -189,7 +191,7 @@ HQ may also share information if the law requires it.
 ## Your choices
 
 - See and correct most of your details on your profile.
-- Turn off recordings, email or push notifications, and Google Calendar invitations in your settings.
+- Turn off recordings, and email or push notifications, in your settings.
 - Disconnect Sign in with Google or your Google Calendar at any time.
 - Ask what HQ holds about you, or for a copy of it.
 - Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to, the credit you earned and the record of changes.

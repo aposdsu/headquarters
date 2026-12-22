@@ -6,7 +6,14 @@ import {
   PickerBox,
   type PickerData,
 } from "@/components/heat-map-picker";
+import { EmailAddressesField } from "@/components/email-addresses-field";
 import { LocationField, type LocationValue } from "@/components/location-field";
+import {
+  MinutesBox,
+  MinutesFailed,
+  type MinutesLinking,
+  type MinutesShown,
+} from "@/app/(app)/(shell)/events/[id]/minutes";
 import { CheckInFields } from "@/app/(app)/(shell)/events/check-in-fields";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { TimePicker } from "@/components/ui/time-picker";
@@ -45,10 +52,25 @@ const WEEK: PickerData = {
   }),
 };
 
-/** The event form's parts in their usual states. */
+const MINUTES: MinutesShown = {
+  url: "https://docs.google.com/document/d/example/edit",
+  name: "Chapter meeting minutes, Mar 14",
+  updated: { full: "Mon, Mar 15 at 9:40 AM", short: "Mar 15" },
+  linkedBy: "Priya Shah",
+  unavailable: false,
+};
+const LINKING: MinutesLinking = {
+  eventId: "00000000-0000-4000-8000-000000000001",
+  accounts: [],
+  picker: null,
+};
+
+/** The event form's parts, and the event page's minutes, in their usual states. */
 export function EventsExamples() {
   const [start, setStart] = useState<number | null>(14 * 60);
   const [locations, setLocations] = useState(LOCATIONS);
+  const [email, setEmail] = useState("");
+  const [emails, setEmails] = useState(["sam@example.com", "jordan@example"]);
   const [when, setWhen] = useState({
     start: { date: "2027-03-09", time: (19 * 60) as number | null },
     end: { date: "2027-03-09", time: (21 * 60) as number | null },
@@ -163,6 +185,20 @@ export function EventsExamples() {
         />
       </section>
       <section
+        data-testid="email-addresses"
+        aria-label="Several email addresses"
+        className="max-w-[640px] p-4"
+      >
+        <EmailAddressesField
+          label="Email addresses"
+          hint="They can see all event details. Google emails them a link."
+          text={email}
+          onText={setEmail}
+          addresses={emails}
+          onAddresses={setEmails}
+        />
+      </section>
+      <section
         data-testid="rich-text-editor"
         aria-label="Rich-text editor"
         className="max-w-[640px] p-4"
@@ -189,6 +225,19 @@ export function EventsExamples() {
           placeholder="What to bring, where to meet, who to ask."
           uploadImage={async () => ({ ok: false, reason: "Not here." })}
         />
+      </section>
+      <section
+        data-testid="minutes"
+        aria-label="Event minutes"
+        className="flex max-w-[640px] flex-col gap-4 p-4"
+      >
+        <MinutesBox minutes={MINUTES} linking={null} />
+        <MinutesBox minutes={MINUTES} linking={LINKING} />
+        <MinutesBox
+          minutes={{ ...MINUTES, unavailable: true }}
+          linking={LINKING}
+        />
+        <MinutesFailed />
       </section>
     </TooltipProvider>
   );

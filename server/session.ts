@@ -17,13 +17,25 @@ export async function getSignedInAccount(
   return { id, email, name };
 }
 
-/** The signed-in account and whether it has two-step sign-in set up, or null. */
+/**
+ * The signed-in account, its session and whether it has two-step sign-in set
+ * up, or null. The session may have been ended since the cookie was last
+ * checked, so whoever grants access must also look its row up.
+ */
 export async function getSignedInTwoStep(
   headers: Headers,
   auth: Pick<ReturnType<typeof getAuth>, "api"> = getAuth(),
-): Promise<{ id: string; twoFactorEnabled: boolean } | null> {
+): Promise<{
+  id: string;
+  sessionId: string;
+  twoFactorEnabled: boolean;
+} | null> {
   const session = await auth.api.getSession({ headers });
   if (!session) return null;
   const { id, twoFactorEnabled } = session.user;
-  return { id, twoFactorEnabled: Boolean(twoFactorEnabled) };
+  return {
+    id,
+    sessionId: session.session.id,
+    twoFactorEnabled: Boolean(twoFactorEnabled),
+  };
 }

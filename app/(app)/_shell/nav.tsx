@@ -97,7 +97,7 @@ export function useCurrentHref(): string | null {
   // it, not of Members.
   const path =
     all.includes("/members/manage") &&
-    /^\/members\/(invitations|import)(\/|$)/.test(pathname)
+    /^\/members\/(invitations|removed|import|update)(\/|$)/.test(pathname)
       ? "/members/manage"
       : pathname;
   const hrefs = all.filter(

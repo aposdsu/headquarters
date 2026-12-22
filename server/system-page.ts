@@ -194,6 +194,9 @@ export function startSystemPage(deps: Deps) {
       google.read &&
         google.accounts.calendar.state === "broken" &&
         "calendar-disconnected",
+      google.read &&
+        google.accounts.files.state === "broken" &&
+        "files-disconnected",
       !google.read && "google-unreadable",
       backups.overdue && "backup-overdue",
     ] as const;

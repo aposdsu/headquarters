@@ -5,6 +5,7 @@ import {
   CalendarOff,
   CalendarX,
   Ellipsis,
+  FileText,
   Paperclip,
   Trash2,
   UserPlus,
@@ -14,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, INVISIBLE_ON_DESKTOP } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -28,6 +29,7 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { AddGuestsDialog } from "./[id]/add-guests-dialog";
+import { LinkMinutesDialog, type MinutesLinking } from "./[id]/minutes";
 import { cancel, describeCancel, describeDelete, remove } from "./actions";
 
 // Cancelling and deleting an event: each asks first what it changes, and a
@@ -413,26 +415,56 @@ export function MoreActions({
   event,
   editable = true,
   guests = null,
+  minutes = null,
 }: {
   event: LifecycleEvent;
   /** False for an organiser or chair without edit access: no danger items. */
   editable?: boolean;
   guests?: GuestsOffer | null;
+  /** For someone who may link minutes, while there are none. On desktop it's a button of its own. */
+  minutes?: MinutesLinking | null;
 }) {
   const { ask, busy, dialog } = useEventLifecycle(event);
   const [adding, setAdding] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const addsGuests = guests !== null && !event.cancelled;
   return (
     <>
       {/* Not modal: a modal menu hides the rest of the page from screen readers. */}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button className="w-full" busy={busy !== null}>
-            <Ellipsis aria-hidden />
-            More actions
+          {/* The icon alone on phones, as wide as it is tall. */}
+          <Button
+            className={cn("max-md:w-9 max-md:px-0", INVISIBLE_ON_DESKTOP)}
+            busy={busy !== null}
+          >
+            <Ellipsis
+              aria-hidden
+              className={cn(busy !== null && "max-md:hidden")}
+            />
+            <span className="max-md:sr-only">More actions</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {guests && !event.cancelled && (
+        {/* On phones the button is near the left edge, so the menu is moved
+            in to line up with the page. */}
+        <DropdownMenuContent align="end" collisionPadding={16}>
+          {minutes && (
+            <>
+              <DropdownMenuItem
+                className="lg:hidden"
+                onSelect={() => setLinking(true)}
+              >
+                <FileText aria-hidden />
+                Link minutes
+              </DropdownMenuItem>
+              {editable && !addsGuests && (
+                <div className="lg:hidden">
+                  <DropdownMenuSeparator />
+                </div>
+              )}
+            </>
+          )}
+          {addsGuests && (
             <>
               <DropdownMenuItem onSelect={() => setAdding(true)}>
                 <UserPlus aria-hidden />
@@ -462,6 +494,12 @@ export function MoreActions({
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog}
+      {minutes && linking && (
+        <LinkMinutesDialog
+          linking={minutes}
+          onClose={() => setLinking(false)}
+        />
+      )}
       {guests && (
         <AddGuestsDialog
           open={adding}

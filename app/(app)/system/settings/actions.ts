@@ -7,7 +7,10 @@ import {
   saveAlertSettings,
 } from "@/server/actions/alert-settings";
 import type { ActionResult } from "@/server/actions/define";
-import { saveUploadSettings } from "@/server/actions/upload-settings";
+import {
+  chooseSharedFileUploadFolder,
+  saveUploadSettings,
+} from "@/server/actions/upload-settings";
 import { getAuth } from "@/server/auth";
 import { getDb, type Database } from "@/server/db";
 import { systemAdminVisit } from "@/server/system-admin";
@@ -34,3 +37,5 @@ export const saveAdvisor = async (input: unknown) =>
   asSystemAdmin(saveAdvisorEmail, input);
 export const saveUploads = async (input: unknown) =>
   asSystemAdmin(saveUploadSettings, input);
+export const saveUploadFolder = async (input: unknown) =>
+  asSystemAdmin(chooseSharedFileUploadFolder, input);

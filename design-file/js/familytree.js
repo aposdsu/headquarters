@@ -170,7 +170,7 @@
   }
   // The transform that puts canvas point (ax, ay) at the middle of the view, panned by (px, py), at zoom z (25% to 200%).
   function tf(v) { return 'translate(' + v.px + 'px,' + v.py + 'px) scale(' + v.z + ') translate(' + (-v.ax) + 'px,' + (-v.ay) + 'px)'; }
-  var VIEW_PX = { phone: [390, 560], tablet: [696, 760], desktop: [960, 640] }; // roughly how big the view is, for the drawn "fit" state
+  var VIEW_PX = { phone: [390, 560], tablet: [672, 760], desktop: [960, 640] }; // roughly how big the view is, for the drawn "fit" state
   function fitView(ctx, lay) { var p = VIEW_PX[ctx.size]; return { ax: lay.w / 2, ay: lay.h / 2, px: 0, py: 0, z: Math.max(0.25, Math.min(2, Math.min(p[0] / lay.w, p[1] / lay.h))) }; }
   // o: { fams, titled, sel, focus (the card to centre on), fit, key, box, panel (the details panel's HTML), shift (the panel is open) }
   function diagram(ctx, o) {
@@ -405,7 +405,7 @@
         '<div style="margin-top:16px">' + familyBox(famOf(sel), rootOf(sel)) + '</div>';
     }
     overlay = overlays(ctx, st, sel, perms, value, fam);
-    // Tablet: the toolbar spans the page above the two columns (a 368px main column can't hold the picker, search and switch).
+    // Tablet: the toolbar spans the page above the two columns (a 344px main column can't hold the picker, search and switch).
     if (wide && side && !d && main.indexOf(top) === 0) body += top + '<div class="detail" style="margin-top:12px"><div>' + main.slice(top.length) + '</div><div>' + side + '</div></div>';
     else body += wide && side ? '<div class="detail"><div>' + main + '</div><div>' + side + '</div></div>' : main;
     return page(body);

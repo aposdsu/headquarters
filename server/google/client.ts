@@ -11,9 +11,9 @@ import { googleUrl } from "./urls.ts";
 
 // The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
-// answer. Called from outbox handlers only, never from a request,
-// so a retry can't repeat a side effect. Errors carry the status, never Google's body, which can
-// quote an address.
+// answer. Calls that retry come from outbox handlers only, so a retry can't
+// repeat a side effect; one a page waits for asks once (`retries: 0`). Errors
+// carry the status, never Google's body, which can quote an address.
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;
@@ -33,10 +33,15 @@ export type GoogleDeps = {
   retries?: number;
 };
 
+// Fields are set by hand: the scripts that load this file run on plain Node,
+// which can't read `constructor(readonly status: number)`.
+
 /** Google kept answering 429 or 5xx after every retry. */
 export class GoogleUnavailable extends Error {
-  constructor(readonly status: number) {
-    super(`Google still answered ${status} after ${RETRIES} retries.`);
+  readonly status: number;
+  constructor(status: number, retries: number) {
+    super(`Google still answered ${status} after ${retries} retries.`);
+    this.status = status;
     this.name = "GoogleUnavailable";
   }
 }
@@ -51,12 +56,13 @@ export class GoogleTimeout extends Error {
 
 /** Google answered with an error HQ doesn't retry, such as 400 or 404. */
 export class GoogleRequestFailed extends Error {
-  constructor(
-    readonly status: number,
-    /** Google's machine-readable reason, such as "rateLimitExceeded". */
-    readonly reason?: string,
-  ) {
+  readonly status: number;
+  /** Google's machine-readable reason, such as "rateLimitExceeded". */
+  readonly reason?: string;
+  constructor(status: number, reason?: string) {
     super(`Google answered ${status}.`);
+    this.status = status;
+    this.reason = reason;
     this.name = "GoogleRequestFailed";
   }
 }
@@ -67,8 +73,10 @@ export class GoogleRequestFailed extends Error {
  * retried here.
  */
 export class GoogleDailyLimit extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+  constructor(status: number) {
     super(`Google answered ${status}: a daily limit is used up.`);
+    this.status = status;
     this.name = "GoogleDailyLimit";
   }
 }
@@ -88,28 +96,43 @@ export class GoogleBadResponse extends Error {
  * wait, without counting attempts, until an admin connects it again.
  */
 export class GoogleConnectionBroken extends Waiting {
-  constructor(readonly account: GoogleAccount) {
+  readonly account: GoogleAccount;
+  constructor(account: GoogleAccount) {
     super(`HQ's ${account} Google account needs connecting.`);
+    this.account = account;
     this.name = "GoogleConnectionBroken";
   }
 }
+
+type GoogleRequest = {
+  db: Database;
+  account: GoogleAccount;
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+};
 
 /**
  * Calls a Google API as one of HQ's accounts and returns its answer checked
  * against `schema`.
  */
 export async function googleRequest<T>(
-  request: {
-    db: Database;
-    account: GoogleAccount;
-    url: string;
-    method?: string;
-    body?: unknown;
-    schema: z.ZodType<T>;
-  },
+  { schema, ...request }: GoogleRequest & { schema: z.ZodType<T> },
   deps: GoogleDeps = {},
 ): Promise<T> {
-  const { db, account, url, method = "GET", body, schema } = request;
+  return checked(await googleAnswer(request, deps), schema);
+}
+
+/**
+ * Calls a Google API as one of HQ's accounts, for a call whose answer is in its
+ * headers or doesn't matter. Throws when Google refuses.
+ */
+export async function googleAnswer(
+  request: GoogleRequest,
+  deps: GoogleDeps = {},
+): Promise<Answer> {
+  const { db, account, url, method = "GET", headers, body } = request;
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
@@ -147,6 +170,7 @@ export async function googleRequest<T>(
     {
       method,
       headers: {
+        ...headers,
         Authorization: `Bearer ${access_token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
@@ -155,12 +179,13 @@ export async function googleRequest<T>(
     deps,
     errors,
   );
-  return checked(response, schema);
+  refuseFailed(response);
+  return response;
 }
 
 const TokenAnswer = z.object({ access_token: z.string().min(1) });
 
-type Answer = { status: number; json: unknown };
+type Answer = { status: number; headers: Headers; json: unknown };
 
 /**
  * One call, retried with growing waits while Google answers 429 or 5xx. The
@@ -175,6 +200,7 @@ async function call(
   const fetchFn = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
+  const retries = deps.retries ?? RETRIES;
 
   for (let attempt = 0; ; attempt++) {
     let answer: Answer;
@@ -184,7 +210,11 @@ async function call(
         signal: AbortSignal.timeout(timeoutMs),
       });
       const text = await response.text();
-      answer = { status: response.status, json: parseJson(text) };
+      answer = {
+        status: response.status,
+        headers: response.headers,
+        json: parseJson(text),
+      };
     } catch (error) {
       if (error instanceof DOMException && error.name === "TimeoutError") {
         throw new GoogleTimeout(timeoutMs);
@@ -193,8 +223,8 @@ async function call(
     }
     if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
     if (answer.status !== 429 && answer.status < 500) return answer;
-    if (attempt === (deps.retries ?? RETRIES)) {
-      const error = new GoogleUnavailable(answer.status);
+    if (attempt === retries) {
+      const error = new GoogleUnavailable(answer.status, retries);
       errors.captureException(error);
       throw error;
     }
@@ -247,10 +277,14 @@ function isDailyLimit({ status, json }: Answer): boolean {
   );
 }
 
-function checked<T>({ status, json }: Answer, schema: z.ZodType<T>): T {
+function refuseFailed({ status, json }: Answer) {
   if (status < 200 || status > 299)
     throw new GoogleRequestFailed(status, reasonOf(json));
-  const parsed = schema.safeParse(json);
+}
+
+function checked<T>(answer: Answer, schema: z.ZodType<T>): T {
+  refuseFailed(answer);
+  const parsed = schema.safeParse(answer.json);
   if (!parsed.success) throw new GoogleBadResponse(parsed.error.issues);
   return parsed.data;
 }
