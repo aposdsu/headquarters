@@ -14,7 +14,7 @@ import {
   storedFiles,
 } from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
-import { createEvent } from "../../server/actions/events.ts";
+import { createEvent, deleteEvent } from "../../server/actions/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import {
@@ -28,6 +28,7 @@ import {
 import { openList, optionTexts } from "./select-helpers";
 import { makeMember } from "./roster-helpers";
 import { personRow } from "./closing-helpers";
+import { expectGonePage, expectOnlyTitle } from "./title-helpers";
 
 // Check-in, screens: the event form's two check-in fields, /events/{id}/check-in
 // (the organiser's screen), the member's "Check in" sheet on the event page and
@@ -1447,5 +1448,74 @@ test("Confirm the Close event page shows a photo check-in as Sent a photo with a
   } finally {
     await m.context.close();
     await context.close();
+  }
+});
+
+// ---- one tab title ----------------------------------------------------------
+
+test("Confirm the typed-code page, the scan page and the photo page each have one tab title of their own", async ({
+  browser,
+}) => {
+  const ev = await OPEN();
+  const m = await memberIn(browser, null, `Titles${ev.t}`, ev);
+  try {
+    for (const [path, title] of [
+      ["/check-in", "Check in"],
+      // A made-up code is refused on the page itself, which stays found.
+      ["/check-in/not-a-real-code", "Check in"],
+      [`/check-in/${ev.id}/photo`, "Check in with a photo"],
+    ] as const) {
+      await m.page.goto(path);
+      await expect(m.page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expectOnlyTitle(m.page, title);
+    }
+  } finally {
+    await m.context.close();
+  }
+});
+
+test("Confirm the photo page for an event that isn't there has one tab title, No longer available", async ({
+  browser,
+}) => {
+  const m = await memberIn(browser, null, `Gone${tag()}`);
+  try {
+    for (const id of [randomUUID(), "not-an-event"]) {
+      await m.page.goto(`/check-in/${id}/photo`);
+      await expectGonePage(m.page);
+    }
+  } finally {
+    await m.context.close();
+  }
+});
+
+test("Confirm following Send a photo instead after the event was deleted leaves one tab title, No longer available", async ({
+  browser,
+}) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  const m = await memberIn(browser, FAR, `Deleted${ev.t}`, ev);
+  try {
+    await m.page.goto(await currentPath(org.page));
+    await click(m.page.getByRole("button", { name: "Share my location" }));
+    const link = control(m.page, "Send a photo instead");
+    await expect(link).toBeVisible();
+    await expectOnlyTitle(m.page, "Check in");
+    const deleted = await deleteEvent(
+      getDb(),
+      { memberId: await execId() },
+      { id: ev.id },
+    );
+    expect(deleted.ok).toBe(true);
+    // A full page load would lose this mark: the link changes pages in place.
+    await m.page.evaluate(() => Object.assign(window, { stayed: true }));
+
+    await click(link);
+
+    await expect(m.page).toHaveURL(new RegExp(`/check-in/${ev.id}/photo$`));
+    await expectGonePage(m.page);
+    expect(await m.page.evaluate(() => "stayed" in window)).toBe(true);
+  } finally {
+    await m.context.close();
+    await org.context.close();
   }
 });
