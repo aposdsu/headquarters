@@ -483,7 +483,7 @@ export function EventsCalendar(props: Props) {
                 e.preventDefault();
                 showAll();
               }}
-              className="text-link"
+              className="text-link underline"
             >
               Show all
             </a>
