@@ -4,17 +4,19 @@ import type { RemovalImpact } from "@/server/members/removal-impact";
 
 // How the confirmations say what removing a member ends.
 
-const some = (names: string[], shown: number) =>
-  names.length > shown
-    ? `${names.slice(0, shown).join(", ")}, and ${names.length - shown} more`
-    : names.join(", ");
+/** The first few of `count` things, some of which may have no name to show. */
+function some(names: string[], count: number, most: number): string | null {
+  const shown = names.slice(0, most);
+  if (!shown.length) return null;
+  const more = count - shown.length;
+  return `${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
+}
 
 const tasksEnd = (n: number) =>
   `${plural(n, "open task")} no longer ${n === 1 ? "applies" : "apply"}`;
 
 /** Each thing it ends, in words, with what it is under it. */
 export function removalLines({ positions, events, tasks }: RemovalImpact) {
-  const others = events.count - 1;
   return {
     positions: positions.length > 0 && {
       title: `Leaves ${plural(positions.length, "position")}`,
@@ -22,14 +24,11 @@ export function removalLines({ positions, events, tasks }: RemovalImpact) {
     },
     events: events.count > 0 && {
       title: `Comes off ${plural(events.count, "upcoming sign-up")}`,
-      detail:
-        events.first && others > 0
-          ? `${events.first}, and ${others} more`
-          : events.first,
+      detail: some(events.first ? [events.first] : [], events.count, 1),
     },
-    tasks: tasks.length > 0 && {
-      title: tasksEnd(tasks.length),
-      detail: some(tasks, 3),
+    tasks: tasks.count > 0 && {
+      title: tasksEnd(tasks.count),
+      detail: some(tasks.titles, tasks.count, 3),
     },
   };
 }
@@ -40,7 +39,7 @@ export function removalSummary(impact: RemovalImpact): string {
   const ends = [
     positions.length > 0 && `leaves ${plural(positions.length, "position")}`,
     events.count > 0 && `comes off ${plural(events.count, "sign-up")}`,
-    tasks.length > 0 && tasksEnd(tasks.length),
+    tasks.count > 0 && tasksEnd(tasks.count),
   ].filter((part) => part !== false);
   if (!ends.length) ends.push("No positions, upcoming sign-ups or open tasks");
   if (typeof owedCents === "number") ends.push(`owes ${money(owedCents)}`);

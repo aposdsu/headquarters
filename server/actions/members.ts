@@ -19,6 +19,7 @@ import {
   storedFiles,
   systemGrants,
 } from "../db/schema.ts";
+import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import { sendAgain } from "../invitations.ts";
@@ -575,6 +576,8 @@ export const deleteAccount = defineAction({
   run: async ({ tx, actor, input }) => {
     // Nobody deletes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
+    // Someone already removed may still have places from before.
+    await leaveUpcomingEvents(tx, input.memberId);
     const [member] = await tx
       .select({
         ...memberNameColumns,
@@ -589,10 +592,8 @@ export const deleteAccount = defineAction({
     const name = memberName(member);
     // Already deleted (a second tab, say): nothing changes.
     if (member.deletedAt) return { id: member.id, name, changed: false };
-    if (!member.removedAt) {
-      await leaveUpcomingEvents(tx, member.id);
-      await removeFromChapter(tx, member, actor.memberId);
-    }
+    if (!member.removedAt) await removeFromChapter(tx, member, actor.memberId);
+    await forgetStoppedDriver(tx, member.id);
     await forgetGoogleCalendar(tx, member);
     // The last-admin check can still refuse after this, so the photo's
     // objects go only once the deletion commits.

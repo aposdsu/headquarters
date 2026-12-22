@@ -20,8 +20,11 @@ export type RemovalImpact = {
    * one the officer may see: "Beach cleanup, Sat, Mar 20".
    */
   events: { count: number; first: string | null };
-  /** Their open tasks' titles, without the dues task: the money is still owed. */
-  tasks: string[];
+  /**
+   * Their open tasks, without the dues task: the money is still owed. A task
+   * for an event the officer may not see is counted, with no title.
+   */
+  tasks: { count: number; titles: string[] };
   /**
    * What they still owe; null when that's nothing or dues are off, and
    * "hidden" for an officer who may not see money, whether or not they owe.
@@ -65,11 +68,8 @@ async function positionsLeft(db: Database, memberId: string) {
 
 async function eventsLeft(db: Database, access: Access, memberId: string) {
   const places = await upcomingPlaces(db, memberId);
-  // An event can be for some members only, so its name is shown only to an
-  // officer who could open it.
   for (const place of places) {
-    const event = await getEvent(db, place.id);
-    if (!event || !canSeeEvent(access, event)) continue;
+    if (!(await maySee(db, access, place.id))) continue;
     const { timeZone } = await getChapterSettings(db);
     const day = formatChapterTime(place.startsAt, timeZone, "EEE, MMM d");
     return { count: places.length, first: `${place.title}, ${day}` };
@@ -77,15 +77,33 @@ async function eventsLeft(db: Database, access: Access, memberId: string) {
   return { count: places.length, first: null };
 }
 
+/**
+ * Whether the officer could open the event. It can be for some members only,
+ * so nothing here names one they couldn't.
+ */
+async function maySee(db: Database, access: Access, eventId: string) {
+  const event = await getEvent(db, eventId);
+  return event !== null && canSeeEvent(access, event);
+}
+
 async function openTasks(db: Database, access: Access, memberId: string) {
-  if (!(await isOn(db, "tasks", access))) return [];
+  const none = { count: 0, titles: [] };
+  if (!(await isOn(db, "tasks", access))) return none;
   const term = await currentTerm(db);
-  if (!term) return [];
+  if (!term) return none;
   const { todo } = await listOwnTasks(db, memberId, {
     termId: term.id,
     transitions: await transitionsOn(db, memberId),
   });
-  return todo.filter((t) => t.how !== "dues").map((t) => t.title);
+  const open = todo.filter((t) => t.how !== "dues");
+  const titles: string[] = [];
+  for (const task of open) {
+    // An event's task has the event's id after the kind: "close:<event id>".
+    const eventId = task.event && task.id.slice(task.id.indexOf(":") + 1);
+    if (eventId && !(await maySee(db, access, eventId))) continue;
+    titles.push(task.title);
+  }
+  return { count: open.length, titles };
 }
 
 async function stillOwed(db: Database, access: Access, memberId: string) {
