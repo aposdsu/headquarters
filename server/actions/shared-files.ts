@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   members,
@@ -885,7 +886,7 @@ export const starSharedItemForEveryone = defineAction({
         .update(table)
         .set({
           starredForEveryoneByMemberId: input.on ? actor.memberId : null,
-          starredForEveryoneAt: input.on ? new Date() : null,
+          starredForEveryoneAt: input.on ? now() : null,
         })
         .where(eq(table.id, id));
     }
