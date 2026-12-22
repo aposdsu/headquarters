@@ -46,8 +46,8 @@ As a Workspace admin, in the Google Admin console:
 9. **The files buckets.** The app keeps its files in `<slug>-files` for the live site and `<slug>-files-dev` for previews:
    1. **R2 › Create bucket** for each, with location **Automatic** and storage class **Standard**. Leave public access and the `r2.dev` address off: the app shares files through links that expire.
    2. Make the app's token as in step 7, with permission **Object Read & Write** on these two buckets only. Its keys go into Vercel (section 10).
-   3. Browsers may upload to a bucket only from an address it allows. In `<slug>-files`, open **Settings › CORS Policy › Add CORS policy › JSON**, replace what's there with the contents of `server/storage/cors.json`, and click **Save**. Its address must be the live site's exactly, with no slash at the end. If the live address changes, change it in that file and here.
-   4. Don't use that file on `<slug>-files-dev`: it allows only the live site. To try uploads from a preview or your own computer, give that bucket a rule of its own with that address.
+   3. Browsers may upload to a bucket only from an address it allows. In `<slug>-files`, open **Settings › CORS Policy › Add CORS policy › JSON**, replace what's there with what `node scripts/storage-cors.ts` prints, and click **Save**. It allows only the live address in `agency.json` (`production_url`). If that address changes, do this step again.
+   4. Don't use that rule on `<slug>-files-dev`: it allows only the live site. To try uploads from a preview or your own computer, give that bucket a rule of its own with that address.
 
 ## 3. Neon (the database)
 
