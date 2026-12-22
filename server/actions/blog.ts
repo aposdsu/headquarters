@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   CATEGORY_NAME_MAX,
@@ -78,7 +78,21 @@ const publisher = {
 const anyMember = { feature, permission: "any-member" } as const;
 
 const postId = z.object({ postId: z.uuid() });
-const written = z.object({ id: z.uuid(), fields: fieldsInput });
+/** What an editor's words were based on. */
+const baseInput = z.object({
+  /** The last save it knows of; null for a post it hasn't saved. */
+  savedAt: z.iso.datetime().nullable(),
+  /** The ids of saves it sent and never heard back from. */
+  saves: z.array(z.uuid()).max(50),
+});
+type Base = z.infer<typeof baseInput>;
+const written = z.object({
+  id: z.uuid(),
+  fields: fieldsInput,
+  base: baseInput,
+  /** The save's own id, the same when it's sent again. */
+  saveId: z.uuid().optional(),
+});
 
 const entry = (summary: string, post: { id: string; title: string }) => ({
   summary,
@@ -116,32 +130,107 @@ async function writable(
   return { post, access, created: made !== undefined };
 }
 
+/** A time after the post's last save, so no two saves share one. */
+const nextSave = (post: BlogPost) =>
+  new Date(Math.max(now().getTime(), post.savedAt.getTime() + 1));
+
+/**
+ * Whether an editor's words were based on the post as it is now: its last save
+ * is the one the editor knows, or one the editor sent and never heard back from.
+ * The post is locked, so nothing else saves between this and the write.
+ */
+async function isLatest(tx: Database, post: BlogPost, base: Base) {
+  if (base.savedAt === post.savedAt.toISOString()) return true;
+  if (base.saves.length === 0) return false;
+  const [own] = await tx
+    .select({ id: blogPostVersions.id })
+    .from(blogPostVersions)
+    .where(
+      and(
+        eq(blogPostVersions.postId, post.id),
+        eq(blogPostVersions.savedAt, post.savedAt),
+        inArray(blogPostVersions.id, base.saves),
+      ),
+    );
+  return own !== undefined;
+}
+
+async function sameVersion(tx: Database, post: BlogPost, fields: BlogFields) {
+  const [same] = await tx
+    .select({ id: blogPostVersions.id })
+    .from(blogPostVersions)
+    .where(
+      and(
+        eq(blogPostVersions.postId, post.id),
+        sql`${blogPostVersions.fields} = ${JSON.stringify(fields)}::jsonb`,
+      ),
+    )
+    .orderBy(desc(blogPostVersions.savedAt))
+    .limit(1);
+  return same?.id;
+}
+
+/**
+ * Whether these words may be saved. When the post was changed somewhere else
+ * they aren't, and are kept as a version instead, for the member to restore.
+ */
+async function mayWrite(
+  tx: Database,
+  actor: Actor,
+  { post, created }: { post: BlogPost; created: boolean },
+  fields: BlogFields,
+  { base, saveId }: { base: Base; saveId?: string },
+): Promise<boolean> {
+  if (created || (await isLatest(tx, post, base))) return true;
+  if (sameFields(fields, await editableFields(tx, post))) return true;
+  if (!(await sameVersion(tx, post, fields))) {
+    await tx
+      .insert(blogPostVersions)
+      .values({
+        id: saveId,
+        postId: post.id,
+        savedByMemberId: actor.memberId,
+        fields,
+        savedAt: nextSave(post),
+      })
+      .onConflictDoNothing();
+  }
+  return false;
+}
+
 /** Adds a version, unless the fields are what the post already had. */
 async function keepVersion(
   tx: Database,
   actor: Actor,
   post: BlogPost,
   fields: BlogFields,
+  saveId?: string,
 ): Promise<string> {
   if (sameFields(fields, await editableFields(tx, post))) {
-    const [same] = await tx
-      .select({ id: blogPostVersions.id })
-      .from(blogPostVersions)
-      .where(
-        and(
-          eq(blogPostVersions.postId, post.id),
-          sql`${blogPostVersions.fields} = ${JSON.stringify(fields)}::jsonb`,
-        ),
-      )
-      .orderBy(desc(blogPostVersions.savedAt))
-      .limit(1);
-    if (same) return same.id;
+    const same = await sameVersion(tx, post, fields);
+    if (same) return same;
   }
-  const [version] = await tx
-    .insert(blogPostVersions)
-    .values({ postId: post.id, savedByMemberId: actor.memberId, fields })
-    .returning({ id: blogPostVersions.id });
-  return version!.id;
+  // The version and the post share the time, which says which one is current.
+  post.savedAt = nextSave(post);
+  const version = {
+    postId: post.id,
+    savedByMemberId: actor.memberId,
+    fields,
+    savedAt: post.savedAt,
+  };
+  const add = (id?: string) =>
+    tx
+      .insert(blogPostVersions)
+      .values({ ...version, id })
+      .onConflictDoNothing()
+      .returning({ id: blogPostVersions.id });
+  const [added] = await add(saveId);
+  const id = added?.id ?? (await add())[0]!.id;
+  await tx
+    .update(blogPosts)
+    .set({ savedAt: post.savedAt })
+    .where(eq(blogPosts.id, post.id));
+  return id;
 }
 
 /** Saves the fields where they wait: on a draft itself, or beside a post that's approved. */
@@ -150,8 +239,9 @@ async function saveFields(
   actor: Actor,
   post: BlogPost,
   fields: BlogFields,
+  saveId?: string,
 ): Promise<{ versionId: string; savedAt: string }> {
-  const versionId = await keepVersion(tx, actor, post, fields);
+  const versionId = await keepVersion(tx, actor, post, fields, saveId);
   if (post.state === "scheduled" || post.state === "published") {
     const unchanged = sameFields(fields, await liveFields(tx, post));
     await tx
@@ -164,9 +254,7 @@ async function saveFields(
   } else {
     await applyFields(tx, post, fields);
   }
-  const savedAt = now();
-  await tx.update(blogPosts).set({ savedAt }).where(eq(blogPosts.id, post.id));
-  return { versionId, savedAt: savedAt.toISOString() };
+  return { versionId, savedAt: post.savedAt.toISOString() };
 }
 
 export const saveBlogDraft = defineAction({
@@ -176,8 +264,18 @@ export const saveBlogDraft = defineAction({
   run: async ({ tx, actor, input }) => {
     const { post, created } = await writable(tx, actor, input.id);
     const fields = await savedFields(tx, post.id, input.fields);
-    const { versionId, savedAt } = await saveFields(tx, actor, post, fields);
+    if (!(await mayWrite(tx, actor, { post, created }, fields, input))) {
+      return { newer: true as const, id: post.id };
+    }
+    const { versionId, savedAt } = await saveFields(
+      tx,
+      actor,
+      post,
+      fields,
+      input.saveId,
+    );
     return {
+      newer: false as const,
       id: post.id,
       versionId,
       savedAt,
@@ -188,7 +286,7 @@ export const saveBlogDraft = defineAction({
   // The editor saves every few seconds and each save is kept as a version with
   // who made it and when, so only starting the post goes in the audit log.
   audit: (_input, post) =>
-    post.created ? entry("Started a blog post", post) : null,
+    !post.newer && post.created ? entry("Started a blog post", post) : null,
 });
 
 const noNote = {
@@ -229,15 +327,18 @@ export const publishBlogPost = defineAction({
   name: "blog.publish",
   input: written.extend({ publishAt: publishAtInput }),
   run: async ({ tx, actor, input }) => {
-    const { post } = await writable(tx, actor, input.id);
+    const { post, created } = await writable(tx, actor, input.id);
     // It would change right away instead of at the time asked for.
     if (input.publishAt && post.state === "published") {
       throw new NotFound("That draft");
     }
     const fields = await savedFields(tx, post.id, input.fields);
+    if (!(await mayWrite(tx, actor, { post, created }, fields, input))) {
+      return { state: "newer" as const, id: post.id };
+    }
     await checkReady(tx, post.id, fields);
     const at = await publishTime(tx, input.publishAt);
-    await keepVersion(tx, actor, post, fields);
+    await keepVersion(tx, actor, post, fields, input.saveId);
     const done = { id: post.id, title: fields.title };
     if (post.state === "published") {
       await applyChanges(tx, post, fields, actor.memberId);
@@ -262,14 +363,16 @@ export const publishBlogPost = defineAction({
     return { ...done, state: "published" as const };
   },
   audit: (_input, post) =>
-    entry(
-      {
-        changed: "Published changes to a blog post",
-        scheduled: "Scheduled a blog post",
-        published: "Published a blog post",
-      }[post.state],
-      post,
-    ),
+    post.state === "newer"
+      ? null
+      : entry(
+          {
+            changed: "Published changes to a blog post",
+            scheduled: "Scheduled a blog post",
+            published: "Published a blog post",
+          }[post.state],
+          post,
+        ),
 });
 
 export const submitBlogPost = defineAction({
@@ -277,10 +380,13 @@ export const submitBlogPost = defineAction({
   name: "blog.submit",
   input: written.extend({ publishAt: publishAtInput }),
   run: async ({ tx, actor, input }) => {
-    const { post } = await writable(tx, actor, input.id);
+    const { post, created } = await writable(tx, actor, input.id);
     // Submitting is asking for your own post to be published.
     if (post.authorMemberId !== actor.memberId) throw new Forbidden();
     const fields = await savedFields(tx, post.id, input.fields);
+    if (!(await mayWrite(tx, actor, { post, created }, fields, input))) {
+      return { newer: true as const, id: post.id };
+    }
     await checkReady(tx, post.id, fields);
     const at = await publishTime(tx, input.publishAt);
     // Asking for another time asks for the whole post to be approved again,
@@ -293,6 +399,7 @@ export const submitBlogPost = defineAction({
       actor,
       retimed ? { ...post, state: "submitted" } : post,
       fields,
+      input.saveId,
     );
     const approved =
       post.state === "published" || (post.state === "scheduled" && !retimed);
@@ -306,9 +413,10 @@ export const submitBlogPost = defineAction({
       })
       .where(eq(blogPosts.id, post.id));
     await tellPublishers(tx, actor, { id: post.id, title: fields.title });
-    return { id: post.id, title: fields.title };
+    return { newer: false as const, id: post.id, title: fields.title };
   },
-  audit: (_input, post) => entry("Submitted a blog post for approval", post),
+  audit: (_input, post) =>
+    post.newer ? null : entry("Submitted a blog post for approval", post),
 });
 
 async function tellPublishers(
@@ -553,7 +661,7 @@ export const setBlogComments = defineAction({
 export const restoreBlogVersion = defineAction({
   ...anyMember,
   name: "blog.restore-version",
-  input: postId.extend({ versionId: z.uuid() }),
+  input: postId.extend({ versionId: z.uuid(), base: baseInput }),
   run: async ({ tx, actor, input }) => {
     // Read first: writing to a post that isn't there would make one.
     await readable(tx, actor, input.postId);
@@ -568,6 +676,9 @@ export const restoreBlogVersion = defineAction({
         ),
       );
     if (!version) throw new NotFound("That version");
+    if (!(await isLatest(tx, post, input.base))) {
+      return { newer: true as const, id: post.id };
+    }
     // What the post has now, to go back to with Undo.
     const previousVersionId = await keepVersion(
       tx,
@@ -597,6 +708,7 @@ export const restoreBlogVersion = defineAction({
     });
     const { versionId, savedAt } = await saveFields(tx, actor, post, fields);
     return {
+      newer: false as const,
       id: post.id,
       title: fields.title,
       versionId,
@@ -604,7 +716,8 @@ export const restoreBlogVersion = defineAction({
       savedAt,
     };
   },
-  audit: (_input, post) => entry("Restored a version of a blog post", post),
+  audit: (_input, post) =>
+    post.newer ? null : entry("Restored a version of a blog post", post),
 });
 
 /** A published post the actor is reading. */

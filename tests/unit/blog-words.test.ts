@@ -1,116 +1,86 @@
-// Which words the blog's editor opens with: the post's, or newer ones this tab knows.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// The latest words a tab keeps for each post, while their saves are answered.
+import { beforeEach, expect, it, vi } from "vitest";
 import type { BlogFields } from "../../lib/blog.ts";
 import {
   forgetWords,
   keepWords,
-  newerWords,
+  readWords,
   wordsLanded,
 } from "../../lib/blog-words.ts";
 
-const words = (title: string) => ({ title }) as BlogFields;
-const at = (seconds: number) =>
-  new Date(Date.UTC(2027, 1, 12, 17, 0, seconds)).toISOString();
-const ms = (seconds: number) => Date.parse(at(seconds));
-
-const left = (title: string, typed: number, after: number, late = false) =>
-  keepWords("me", "post", {
-    fields: words(title),
-    typedAt: ms(typed),
-    landed: null,
-    after: at(after),
-    late,
-  });
-const landed = (title: string, typed: number, when: number) =>
+const words = (title: string, saveId: string, saves: string[] = []) => ({
+  fields: { title } as BlogFields,
+  base: { savedAt: null, saves },
+  saveId,
+});
+const leave = (title: string, saveId: string) =>
+  keepWords("me", "post", { ...words(title, saveId), landed: null });
+const land = (
+  title: string,
+  saveId: string,
+  landed: string,
+  saves?: string[],
+) =>
   wordsLanded("me", "post", {
-    fields: words(title),
-    typedAt: ms(typed),
-    landed: at(when),
+    ...words(title, saveId, saves),
+    landed,
   });
-/** The title the editor takes over a post saved at `savedAt`, if any. */
-const taken = (savedAt: number, member = "me", post = "post") =>
-  newerWords(member, post, at(savedAt))?.fields.title;
+const title = () => readWords("me", "post")?.fields.title;
 
 beforeEach(() => {
+  const hidden = (value: unknown) => ({ value });
+  type Store = Record<string, string>;
   vi.stubGlobal(
     "sessionStorage",
-    Object.defineProperties({} as Record<string, string>, {
-      getItem: {
-        value(this: Record<string, string>, k: string) {
-          return this[k] ?? null;
-        },
-      },
-      setItem: {
-        value(this: Record<string, string>, k: string, v: string) {
-          this[k] = v;
-        },
-      },
-      removeItem: {
-        value(this: Record<string, string>, k: string) {
-          delete this[k];
-        },
-      },
+    Object.defineProperties({} as Store, {
+      getItem: hidden(function (this: Store, k: string) {
+        return this[k] ?? null;
+      }),
+      setItem: hidden(function (this: Store, k: string, v: string) {
+        this[k] = v;
+      }),
+      removeItem: hidden(function (this: Store, k: string) {
+        delete this[k];
+      }),
     }),
   );
 });
 
-describe("words whose save wasn't answered", () => {
-  it("win over the post as it was, and stay until something newer", () => {
-    left("mine", 5, 1);
-    expect(taken(1)).toBe("mine");
-    expect(taken(1)).toBe("mine");
-    expect(taken(1, "someone else")).toBeUndefined();
-    expect(taken(1, "me", "another post")).toBeUndefined();
-  });
-
-  it("give way to any newer save, soon or much later", () => {
-    left("mine", 5, 1);
-    left("mine", 5, 1);
-    expect(taken(6)).toBeUndefined();
-    expect(taken(50)).toBeUndefined();
-  });
-
-  it("win over this tab's own earlier save that landed late, but not over one well after", () => {
-    left("mine", 5, 1, true);
-    expect(taken(6)).toBe("mine");
-    expect(taken(50)).toBeUndefined();
-  });
-
-  it("aren't replaced when an earlier save is answered late", () => {
-    left("mine", 5, 1);
-    landed("earlier", 3, 6);
-    expect(taken(6)).toBe("mine");
-    expect(taken(7)).toBeUndefined();
-  });
+it("words left unsaved stay when an earlier save is answered late", () => {
+  leave("mine", "b");
+  land("earlier", "a", "2027-02-12T17:00:05.000Z");
+  expect(title()).toBe("mine");
+  expect(readWords("me", "post")?.landed).toBeNull();
 });
 
-describe("words the server has", () => {
-  it("win over a page read or built from before them, and no other", () => {
-    left("mine", 5, 1);
-    landed("mine", 5, 6);
-    expect(taken(1)).toBe("mine");
-    expect(taken(6)).toBeUndefined();
-    expect(taken(9)).toBeUndefined();
-  });
-
-  it("aren't replaced by an older answer", () => {
-    landed("newer", 5, 6);
-    landed("older", 3, 4);
-    expect(taken(1)).toBe("newer");
-  });
+it("their own answer, or a later save's, replaces them", () => {
+  leave("mine", "b");
+  land("mine", "b", "2027-02-12T17:00:05.000Z");
+  expect(readWords("me", "post")?.landed).toBe("2027-02-12T17:00:05.000Z");
+  leave("next", "c");
+  land("after that", "d", "2027-02-12T17:00:09.000Z", ["c", "d"]);
+  expect(title()).toBe("after that");
 });
 
-it("nothing stays after signing out", () => {
+it("an older answer never replaces a newer one", () => {
+  land("newer", "b", "2027-02-12T17:00:09.000Z");
+  land("older", "a", "2027-02-12T17:00:05.000Z");
+  expect(title()).toBe("newer");
+});
+
+it("another member or post has its own, and signing out clears them all", () => {
   sessionStorage.setItem("other", "kept");
-  left("mine", 5, 1);
+  leave("mine", "a");
+  expect(readWords("you", "post")).toBeNull();
+  expect(readWords("me", "another")).toBeNull();
   forgetWords();
-  expect(taken(1)).toBeUndefined();
+  expect(title()).toBeUndefined();
   expect(sessionStorage.getItem("other")).toBe("kept");
 });
 
 it("a browser without storage is fine", () => {
   vi.stubGlobal("sessionStorage", undefined);
-  left("mine", 5, 1);
+  leave("mine", "a");
   forgetWords();
-  expect(taken(1)).toBeUndefined();
+  expect(title()).toBeUndefined();
 });

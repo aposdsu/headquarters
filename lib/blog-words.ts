@@ -1,36 +1,42 @@
 import type { BlogFields } from "./blog";
 
+/** What an editor's words were based on, for the server to compare. */
+export type Base = {
+  /** The last save it knows of; null for a post it hasn't saved. */
+  savedAt: string | null;
+  /** The ids of saves it sent and never heard back from. */
+  saves: string[];
+};
+
 /**
- * The latest words this tab knows for a post. An editor can open on older ones:
+ * The latest words this tab has for a post. An editor can open on older ones:
  * its page may be read before the save sent on leaving lands, that save may
  * never land, and Back can build an editor again from the page's first data.
+ * The server decides whether unsent words may replace what it has.
  */
 export type Words = {
   fields: BlogFields;
-  /** When they were typed, by this device's clock. */
-  typedAt: number;
   /** When they reached the server, by its clock; null until it says so. */
   landed: string | null;
-  /** The last save the server confirmed before them. */
-  after: string | null;
-  /** Whether an earlier save, of other words, may still land after `after`. */
-  late: boolean;
+  base: Base;
+  saveId: string;
 };
 
-/** How long after newer typing that earlier save can take to land. */
-const LATE = 20_000;
 const PREFIX = "blog-words:";
 const key = (member: string, post: string) => `${PREFIX}${member}:${post}`;
 
-function read(k: string): Words | null {
+export function readWords(member: string, post: string): Words | null {
   try {
-    return JSON.parse(sessionStorage.getItem(k) ?? "null") as Words | null;
+    return JSON.parse(
+      sessionStorage.getItem(key(member, post)) ?? "null",
+    ) as Words | null;
   } catch {
     return null;
   }
 }
 
-function write(k: string, words: Words) {
+export function keepWords(member: string, post: string, words: Words) {
+  const k = key(member, post);
   try {
     // First, so older words don't stay when there's no room for these.
     sessionStorage.removeItem(k);
@@ -40,47 +46,23 @@ function write(k: string, words: Words) {
   }
 }
 
-/** Keeps words whose save hasn't been answered. */
-export function keepWords(member: string, post: string, words: Words) {
-  write(key(member, post), words);
-}
-
-/** The server has `fields` since `landed`. */
+/** The server took these words, unless the tab has others still on their way. */
 export function wordsLanded(
   member: string,
   post: string,
-  {
-    fields,
-    typedAt,
-    landed,
-  }: Pick<Words, "fields" | "typedAt"> & { landed: string },
+  words: Words & { landed: string },
 ) {
-  const k = key(member, post);
-  const known = read(k);
-  if (known?.landed && known.landed > landed) return;
-  // An earlier save answered late: the newer words are still on their way.
-  if (known && !known.landed && known.typedAt > typedAt) {
-    if (!known.after || known.after < landed) {
-      write(k, { ...known, after: landed });
-    }
+  const known = readWords(member, post);
+  if (known?.landed && known.landed > words.landed) return;
+  if (
+    known &&
+    !known.landed &&
+    known.saveId !== words.saveId &&
+    !words.base.saves.includes(known.saveId)
+  ) {
     return;
   }
-  write(k, { fields, typedAt, landed, after: null, late: false });
-}
-
-/** This tab's words, when they're newer than a post saved at `savedAt`. */
-export function newerWords(
-  member: string,
-  post: string,
-  savedAt: string,
-): Words | null {
-  const words = read(key(member, post));
-  if (!words) return null;
-  const newer = words.landed
-    ? savedAt < words.landed
-    : (words.after !== null && savedAt <= words.after) ||
-      (words.late && Date.parse(savedAt) < words.typedAt + LATE);
-  return newer ? words : null;
+  keepWords(member, post, words);
 }
 
 /** Leaves nothing for the next person to sign in here. */

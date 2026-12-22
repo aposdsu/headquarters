@@ -3,16 +3,25 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BlogFields } from "@/lib/blog";
-import { keepWords, newerWords, wordsLanded } from "@/lib/blog-words";
+import { keepWords, readWords, wordsLanded, type Base } from "@/lib/blog-words";
+import type { EditorPost } from "@/server/blog/read";
 
 /** How long after the last change a draft saves by itself. */
 const PAUSE = 2_000;
 const RETRY = 10_000;
 /** The most a browser sends for a page that's gone, less room for the headers. */
 const KEEPALIVE_MAX = 60_000;
+/** The most unanswered saves the server compares. */
+const SAVES_MAX = 50;
 
+/** The copy the server kept instead of a save based on an older one. */
+export type Newer = Pick<EditorPost, "fields" | "images" | "savedAt">;
 type Result =
-  { ok: true; data: { savedAt: string } } | { ok: false; error: string };
+  | { ok: true; data: { newer: false; savedAt: string } }
+  | { ok: true; data: { newer: true }; post: Newer | null }
+  | { ok: false; error: string };
+/** "newer": the editor has switched to a copy saved somewhere else. */
+type Outcome = "saved" | "failed" | "newer";
 
 export type SaveState = {
   /** When the draft was last saved; null for a post that never was. */
@@ -23,13 +32,15 @@ export type SaveState = {
 /**
  * Keeps a post's fields saved: after a pause, and as the member leaves. A save
  * that can't reach the server is tried again until it does; one the server
- * refuses waits for the next change.
+ * refuses waits for the next change. When the post was changed somewhere else,
+ * the server keeps that copy and `onNewer` shows it.
  */
 export function useAutosave(
   member: string,
   id: string,
   start: BlogFields,
   startSavedAt: string | null,
+  onNewer: (post: Newer) => void,
 ) {
   const router = useRouter();
   const [state, setState] = useState<SaveState>({
@@ -43,56 +54,153 @@ export function useAutosave(
   const flight = useRef<Promise<unknown>>(Promise.resolve());
   /** The last save the server confirmed. */
   const confirmed = useRef(startSavedAt);
-  const typedAt = useRef(0);
-  /** Fields sent since then without an answer: any of them may have landed. */
-  const unanswered = useRef<string[]>([]);
+  /** Saves sent since then without an answer: any of them may have landed. */
+  const unanswered = useRef<{ id: string; fields: string }[]>([]);
+  const showNewer = useRef(onNewer);
+  useEffect(() => {
+    showNewer.current = onNewer;
+  });
+
+  const base = useCallback(
+    (): Base => ({
+      savedAt: confirmed.current,
+      saves: unanswered.current.slice(-SAVES_MAX).map((save) => save.id),
+    }),
+    [],
+  );
+
+  /** Shows what the server has: `fields`, saved at `savedAt`. */
+  const adopt = useCallback(
+    (fields: BlogFields, savedAt: string) => {
+      window.clearTimeout(timer.current);
+      latest.current = fields;
+      kept.current = JSON.stringify(fields);
+      confirmed.current = savedAt;
+      unanswered.current = [];
+      keepWords(member, id, {
+        fields,
+        landed: savedAt,
+        base: { savedAt, saves: [] },
+        saveId: "",
+      });
+      setState({ savedAt, now: "idle" });
+    },
+    [member, id],
+  );
+
+  /** Sends the fields once. The same fields sent again are the same save. */
+  const send = useCallback(
+    async (fields: string, leaving: boolean): Promise<Result | null> => {
+      const last = unanswered.current.at(-1);
+      const saveId = last?.fields === fields ? last.id : crypto.randomUUID();
+      if (saveId !== last?.id) unanswered.current.push({ id: saveId, fields });
+      const from = base();
+      const words = JSON.parse(fields) as BlogFields;
+      if (leaving) {
+        keepWords(member, id, {
+          fields: words,
+          landed: null,
+          base: from,
+          saveId,
+        });
+      }
+      const body = `{"id":"${id}","saveId":"${saveId}","base":${JSON.stringify(from)},"fields":${fields}}`;
+      const result = await fetch("/api/blog/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        // ponytail: a post over 60 KB is sent without keepalive, which the browser may drop; its last pause's save stands.
+        keepalive: leaving && new Blob([body]).size < KEEPALIVE_MAX,
+        signal: AbortSignal.timeout(15_000),
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<Result>) : null))
+        .catch(() => null);
+      if (result?.ok && !result.data.newer) {
+        const { savedAt } = result.data;
+        // Those sent before this one are settled too; a later one isn't.
+        const at = unanswered.current.findIndex((save) => save.id === saveId);
+        unanswered.current.splice(0, at + 1);
+        if (!confirmed.current || confirmed.current < savedAt) {
+          confirmed.current = savedAt;
+          setState({ savedAt, now: "idle" });
+        }
+        wordsLanded(member, id, {
+          fields: words,
+          landed: savedAt,
+          base: from,
+          saveId,
+        });
+      }
+      return result;
+    },
+    [base, id, member],
+  );
+
+  /** Saves the fields, or switches to the newer copy the server has. */
+  const save = useCallback(
+    async (first: string, leaving = false): Promise<Outcome | "refused"> => {
+      let fields = first;
+      for (;;) {
+        const sent = unanswered.current.length;
+        const result = await send(fields, leaving);
+        if (!result) return "failed";
+        if (!result.ok) return "refused";
+        if (!("post" in result)) return "saved";
+        const newer = result.post;
+        if (!newer) return "refused";
+        // A save sent on leaving, after this one, may have landed first.
+        if (!leaving && unanswered.current.length > sent + 1) {
+          await flight.current;
+        }
+        if (confirmed.current && confirmed.current >= newer.savedAt) {
+          return "saved";
+        }
+        // What was typed meanwhile is kept beside the newer copy too.
+        const typed = JSON.stringify(latest.current);
+        if (typed !== fields) {
+          fields = typed;
+          continue;
+        }
+        adopt(newer.fields, newer.savedAt);
+        if (JSON.stringify(newer.fields) === fields) return "saved";
+        showNewer.current(newer);
+        return "newer";
+      }
+    },
+    [adopt, send],
+  );
 
   const saveNow = useCallback(
-    async (always = false): Promise<boolean> => {
+    async (always = false): Promise<Outcome> => {
       window.clearTimeout(timer.current);
       await flight.current;
       const fields = JSON.stringify(latest.current);
       if (fields === kept.current) {
         setState((s) => (s.now === "idle" ? s : { ...s, now: "idle" }));
-        return true;
+        return "saved";
       }
       // A new post isn't made until something is written in it.
-      if (!always && !kept.current && fields === untouched.current) return true;
-      setState((s) => ({ ...s, now: "saving" }));
-      const typed = typedAt.current;
-      unanswered.current.push(fields);
-      const request = fetch("/api/blog/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: `{"id":"${id}","fields":${fields}}`,
-        signal: AbortSignal.timeout(15_000),
-      }).then((r) => {
-        if (!r.ok) throw new Error(`Saving answered ${r.status}.`);
-        return r.json() as Promise<Result>;
-      });
-      flight.current = request.catch(() => {});
-      try {
-        const result = await request;
-        if (!result.ok) {
-          setState((s) => ({ ...s, now: "refused" }));
-          return false;
-        }
-        kept.current = fields;
-        confirmed.current = result.data.savedAt;
-        unanswered.current = [];
-        wordsLanded(member, id, {
-          fields: JSON.parse(fields) as BlogFields,
-          typedAt: typed,
-          landed: result.data.savedAt,
-        });
-        setState({ savedAt: result.data.savedAt, now: "idle" });
-        return true;
-      } catch {
-        setState((s) => ({ ...s, now: "retrying" }));
-        return false;
+      if (!always && !kept.current && fields === untouched.current) {
+        return "saved";
       }
+      setState((s) => ({ ...s, now: "saving" }));
+      const sent = save(fields);
+      flight.current = sent;
+      const outcome = await sent;
+      if (outcome === "newer") return "newer";
+      if (outcome === "saved") {
+        // Unless a later save, sent on leaving, has set it since.
+        if (flight.current === sent) kept.current = fields;
+        setState((s) => (s.now === "saving" ? { ...s, now: "idle" } : s));
+        return "saved";
+      }
+      setState((s) => ({
+        ...s,
+        now: outcome === "failed" ? "retrying" : "refused",
+      }));
+      return "failed";
     },
-    [id, member],
+    [save],
   );
 
   const { now } = state;
@@ -105,49 +213,21 @@ export function useAutosave(
   useEffect(() => {
     // The page may be gone before an answer, so nothing waits for one. If it's
     // still here and the save failed, the words count as unsaved again.
-    // ponytail: a post over 60 KB is sent without keepalive, which the browser may drop; its last pause's save stands.
-    const send = async (fields: string, before: string | null) => {
-      const typed = typedAt.current;
-      const body = `{"id":"${id}","fields":${fields}}`;
-      const result = await fetch("/api/blog/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-        keepalive: new Blob([body]).size < KEEPALIVE_MAX,
-        signal: AbortSignal.timeout(15_000),
-      })
-        .then((r) => (r.ok ? (r.json() as Promise<Result>) : null))
-        .catch(() => null);
-      if (result?.ok) {
-        confirmed.current = result.data.savedAt;
-        unanswered.current = [];
-        wordsLanded(member, id, {
-          fields: JSON.parse(fields) as BlogFields,
-          typedAt: typed,
-          landed: result.data.savedAt,
-        });
-        setState({ savedAt: result.data.savedAt, now: "idle" });
-      } else {
-        // Unless something else was saved meanwhile.
-        if (kept.current === fields) kept.current = before;
-        setState((s) => ({ ...s, now: result ? "refused" : "retrying" }));
-      }
-    };
     const leave = () => {
       window.clearTimeout(timer.current);
       const fields = JSON.stringify(latest.current);
       const before = kept.current;
       if (fields === (before ?? untouched.current)) return;
       kept.current = fields;
-      keepWords(member, id, {
-        fields: latest.current,
-        typedAt: typedAt.current,
-        landed: null,
-        after: confirmed.current,
-        late: unanswered.current.some((sent) => sent !== fields),
+      const sent = save(fields, true).then((outcome) => {
+        if (outcome !== "failed" && outcome !== "refused") return;
+        // Unless something else was saved meanwhile.
+        if (kept.current === fields) kept.current = before;
+        setState((s) => ({
+          ...s,
+          now: outcome === "failed" ? "retrying" : "refused",
+        }));
       });
-      unanswered.current.push(fields);
-      const sent = send(fields, before);
       flight.current = sent;
       return sent;
     };
@@ -165,60 +245,54 @@ export function useAutosave(
         if (pathname === "/blog" && tab === "drafts") router.refresh();
       });
     };
-  }, [id, member, router]);
+  }, [save, router]);
 
-  /** Something changed: it saves once the member pauses. */
-  const changed = useCallback(
-    (fields: BlogFields, typed = Date.now()) => {
-      typedAt.current = typed;
+  return {
+    state,
+    base,
+    saveNow,
+    /** Something changed: it saves once the member pauses. */
+    changed: (fields: BlogFields) => {
       latest.current = fields;
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void saveNow(), PAUSE);
     },
-    [saveNow],
-  );
-
-  return {
-    state,
-    changed,
-    saveNow,
-    /** This tab's words when they're newer than the editor's. */
+    /** This tab's words, when the editor opened on others. */
     takeBack: useCallback(() => {
-      const words =
-        confirmed.current && newerWords(member, id, confirmed.current);
-      if (!words) return null;
-      const fields = JSON.stringify(words.fields);
-      if (fields === JSON.stringify(latest.current)) return null;
+      const words = readWords(member, id);
+      if (!words || !confirmed.current) return null;
       if (words.landed) {
-        window.clearTimeout(timer.current);
-        latest.current = words.fields;
-        typedAt.current = words.typedAt;
-        kept.current = fields;
-        confirmed.current = words.landed;
-        unanswered.current = [];
-        setState({ savedAt: words.landed, now: "idle" });
-      } else {
-        // They were sent on leaving, and maybe others before them.
-        unanswered.current.push(fields, ...(words.late ? [""] : []));
-        changed(words.fields, words.typedAt);
+        if (confirmed.current >= words.landed) return null;
+        adopt(words.fields, words.landed);
+        return words.fields;
       }
+      const fields = JSON.stringify(words.fields);
+      if (fields === JSON.stringify(latest.current)) {
+        // The page has them already, unless this editor is still sending them.
+        if (fields === kept.current && unanswered.current.length === 0) {
+          adopt(latest.current, confirmed.current);
+        }
+        return null;
+      }
+      // Sent as they were, so the server can tell whether it has newer ones.
+      confirmed.current = words.base.savedAt;
+      unanswered.current = [
+        ...words.base.saves
+          .filter((save) => save !== words.saveId)
+          .map((save) => ({ id: save, fields: "" })),
+        { id: words.saveId, fields },
+      ];
+      latest.current = words.fields;
+      kept.current = null;
+      void saveNow();
       return words.fields;
-    }, [id, member, changed]),
+    }, [id, member, adopt, saveNow]),
+    adopt,
     /** The server has these fields already, or no longer wants them. */
-    settled: (fields: BlogFields, savedAt?: string) => {
+    settled: (fields: BlogFields) => {
       window.clearTimeout(timer.current);
       latest.current = fields;
       kept.current = JSON.stringify(fields);
-      typedAt.current = Date.now();
-      if (savedAt) confirmed.current = savedAt;
-      if (confirmed.current) {
-        wordsLanded(member, id, {
-          fields,
-          typedAt: typedAt.current,
-          landed: confirmed.current,
-        });
-      }
-      if (savedAt) setState({ savedAt, now: "idle" });
     },
   };
 }

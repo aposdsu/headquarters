@@ -43,7 +43,7 @@ import { SaveLine } from "./save-line";
 import { TagsField } from "./tags-field";
 import { uploadBlogImage } from "./upload-image";
 import { useOnLeave } from "../use-on-leave";
-import { useAutosave } from "./use-autosave";
+import { useAutosave, type Newer } from "./use-autosave";
 import { useImageCrop } from "./use-image-crop";
 import { VersionHistory } from "./version-history";
 import { WebsiteFields } from "./website-fields";
@@ -123,6 +123,7 @@ function Editor({ data, post }: Props) {
     id,
     fields,
     post?.savedAt ?? null,
+    showNewer,
   );
   const exists = autosave.state.savedAt !== null;
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -130,6 +131,7 @@ function Editor({ data, post }: Props) {
   const [busy, setBusy] = useState<
     "publish" | "save" | "delete" | "restore" | null
   >(null);
+  const [changedElsewhere, setChangedElsewhere] = useState(false);
   const [open, setOpen] = useState<"schedule" | "history" | "delete" | null>(
     null,
   );
@@ -158,7 +160,22 @@ function Editor({ data, post }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when problems are found, not as each is fixed
   }, [count > 0]);
 
+  function show(copy: Pick<Newer, "fields" | "images">) {
+    setFields(copy.fields);
+    setImages((all) => ({ ...all, ...copy.images }));
+    setCoverName(undefined);
+    setErrors({});
+    setBodyVersion((n) => n + 1);
+  }
+  /** The post was changed somewhere else, and that copy stays. */
+  function showNewer(copy: Newer) {
+    show(copy);
+    setOpen(null);
+    setChangedElsewhere(true);
+  }
+
   const change = (next: Partial<BlogFields>) => {
+    setChangedElsewhere(false);
     const all = { ...fields, ...next };
     setFields(all);
     autosave.changed(all);
@@ -197,13 +214,23 @@ function Editor({ data, post }: Props) {
   async function finish(when: When | null) {
     if (busy) return;
     setBusy("publish");
-    const input = { id, fields, publishAt: when && wall(when) };
     try {
       // The last save finishes first, so it never lands on top of this.
-      await autosave.saveNow();
+      if ((await autosave.saveNow()) === "newer") return setBusy(null);
+      const input = {
+        id,
+        fields,
+        base: autosave.base(),
+        publishAt: when && wall(when),
+      };
       const result = await within15s(
         publisher ? publish(input) : submit(input),
       );
+      if (result.ok && result.newer) {
+        autosave.adopt(result.newer.fields, result.newer.savedAt);
+        showNewer(result.newer);
+        return setBusy(null);
+      }
       if (result.ok) {
         autosave.settled(fields);
         toast.success(
@@ -240,7 +267,7 @@ function Editor({ data, post }: Props) {
 
   async function saveDraft() {
     setBusy("save");
-    if (await autosave.saveNow(true)) {
+    if ((await autosave.saveNow(true)) === "saved") {
       toast.success("Saved to your drafts.");
       router.push("/blog?tab=drafts");
       return;
@@ -265,15 +292,18 @@ function Editor({ data, post }: Props) {
   async function putBack(versionId: string, done: (previous: string) => void) {
     setBusy("restore");
     try {
-      await autosave.saveNow();
-      const version = await within15s(restore({ postId: id, versionId }));
+      if ((await autosave.saveNow()) === "newer") return setBusy(null);
+      const version = await within15s(
+        restore({ postId: id, versionId, base: autosave.base() }),
+      );
       if (!version) throw new Error("Not restored.");
-      setFields(version.fields);
-      setImages((all) => ({ ...all, ...version.images }));
-      setCoverName(undefined);
-      setErrors({});
-      setBodyVersion((n) => n + 1);
-      autosave.settled(version.fields, version.savedAt);
+      autosave.adopt(version.fields, version.savedAt);
+      if (version.newer) {
+        showNewer(version);
+        return setBusy(null);
+      }
+      show(version);
+      setChangedElsewhere(false);
       setOpen(null);
       done(version.previousVersionId);
     } catch {
@@ -370,6 +400,21 @@ function Editor({ data, post }: Props) {
             &quot;
           </span>
           <span className="block">Make your changes and submit it again.</span>
+        </Flash>
+      )}
+      {changedElsewhere && (
+        <Flash
+          variant="attention"
+          className="mb-4"
+          action={
+            <Button onClick={() => void openHistory()} className={barButton}>
+              Version history
+            </Button>
+          }
+        >
+          {/* Placeholder copy, not yet worded by the designer. */}
+          This post was changed somewhere else, so this is the newer copy. Your
+          words are in Version history.
         </Flash>
       )}
       {count > 0 && (
