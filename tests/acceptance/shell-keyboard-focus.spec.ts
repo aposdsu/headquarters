@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
+import { eventCredits, events, eventSignUps } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import {
@@ -11,6 +12,7 @@ import {
 import { officer } from "./closing-helpers";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { officerWith, openTable } from "./officer-table-helpers";
+import { openSearch } from "./search-helpers";
 import {
   makeRequirement,
   openProgress,
@@ -29,6 +31,8 @@ import { makeOfficer, searchBox, seedMany, tag } from "./shared-files-helpers";
 // Someone using a keyboard must always see where they are: the browser scrolls a
 // focused control into view, and it must not stop behind the app bar at the top,
 // the tab bar or a form's action bar at the bottom, or a heading row that sticks.
+// In a table or row that scrolls sideways it must be wholly in sight too: the
+// browser leaves one alone once a small part of it shows.
 // Only what is painted is measured, so these tests don't care how the room for
 // the bars is made.
 //
@@ -310,7 +314,11 @@ test("Confirm tabbing through the new event form on a phone and a tablet never l
 });
 
 /** A saved members report that lists only the members whose name holds `search`. */
-async function membersReport(by: { id: string }, search: string) {
+async function membersReport(
+  by: { id: string },
+  search: string,
+  columns = ["name", "email"],
+) {
   const actions: Record<string, unknown> = await import(
     /* @vite-ignore */ "../../server/actions/reports.ts"
   );
@@ -327,7 +335,7 @@ async function membersReport(by: { id: string }, search: string) {
         name: `Keys ${search}`,
         subject: "members",
         term: "current",
-        columns: ["name", "email"],
+        columns,
         filters: {
           rows: [{ column: "name", condition: "contains", value: search }],
         },
@@ -594,12 +602,56 @@ const emptySpotOnBar = (page: Page) =>
   });
 
 /**
- * Tabs from a table's first heading to past its last control and back, and
- * returns the headings reached, everything the name column covered, and whether
- * the first heading showed when focus came back to it. A control partly past the
- * window's right edge is left where the browser puts it, so that isn't checked.
+ * What's wrong if the focused control isn't wholly in sight in the box that
+ * scrolls sideways around it: within the box's two edges and, in a table, to the
+ * right of the column of names that stays put. One wider than that room has to
+ * show its start. Null when it's in sight, or nothing around it scrolls.
  */
-async function acrossTable(page: Page, where: string) {
+const cutOff = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as HTMLElement;
+    let box = el.parentElement;
+    while (
+      box &&
+      !(
+        box.scrollWidth > box.clientWidth &&
+        /auto|scroll/.test(getComputedStyle(box).overflowX)
+      )
+    )
+      box = box.parentElement;
+    if (!box) return null;
+    const edge = box.getBoundingClientRect().left + box.clientLeft;
+    const end = Math.min(edge + box.clientWidth, window.innerWidth);
+    const cell = el.closest("th, td");
+    const column = [...(cell?.parentElement?.children ?? [])].find(
+      (c) => getComputedStyle(c).position === "sticky",
+    );
+    const start =
+      column && column !== cell ? column.getBoundingClientRect().right : edge;
+    const at = el.getBoundingClientRect();
+    // 1px is rounding.
+    const wider = at.width > end - start + 1;
+    if (at.left >= start - 1 && (wider ? at.left < end : at.right <= end + 1))
+      return null;
+    const name = (el.getAttribute("aria-label") || el.innerText)
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+    return `"${name}" (x ${Math.round(at.left)} to ${Math.round(at.right)}) is cut off: the room for it is x ${Math.round(start)} to ${Math.round(end)}`;
+  });
+
+/**
+ * Tabs from a table's first heading to past its last control and back, and
+ * returns the headings reached, every control that was cut off or behind the
+ * name column, and whether the first heading showed when focus came back to it.
+ * With `headingsOnly`, for a table with any number of rows, Tab turns back at
+ * the first control under the headings.
+ */
+async function acrossTable(
+  page: Page,
+  where: string,
+  { headingsOnly = false } = {},
+) {
   const first = page.getByRole("main").locator("table thead button").first();
   await first.focus();
   const headings = new Set<string>();
@@ -627,8 +679,11 @@ async function acrossTable(page: Page, where: string) {
           ),
         };
       });
-      inTable = at.inTable;
+      inTable =
+        at.inTable && !(headingsOnly && key === "Tab" && at.heading === null);
       if (!inTable) continue;
+      const cut = await cutOff(page);
+      if (cut) failures.add(`${where}, ${key}: ${cut}`);
       if (at.heading) headings.add(at.heading);
       if (key === "Shift+Tab" && at.first) nameShows = at.painted;
       for (const found of (await focusedStop(page)).covered)
@@ -682,7 +737,7 @@ test("Confirm moving along the app bar's controls with the keyboard leaves a scr
   expect(moved, moved.join("\n")).toEqual([]);
 });
 
-test("Confirm tabbing through the column headings on Manage members on a phone never leaves the focused heading behind the Name column", async ({
+test("Confirm tabbing through the column headings on Manage members on a phone keeps the focused heading wholly in sight, clear of the Name column", async ({
   context,
   page,
 }, testInfo) => {
@@ -706,7 +761,7 @@ test("Confirm tabbing through the column headings on Manage members on a phone n
   expect(across.nameShows, "tabbing back to Name shows Name").toBe(true);
 });
 
-test("Confirm tabbing across the progress report and who owes dues on a phone never leaves the focused control behind the name column", async ({
+test("Confirm tabbing across the progress report and who owes dues on a phone keeps the focused control wholly in sight, clear of the name column", async ({
   context,
   page,
 }, testInfo) => {
@@ -740,5 +795,204 @@ test("Confirm tabbing across the progress report and who owes dues on a phone ne
   for (const table of [progress, owes])
     expect(table.headings.length, "headings reached").toBeGreaterThan(2);
   const failures = [...progress.failures, ...owes.failures];
+  expect(failures, failures.join("\n")).toEqual([]);
+});
+
+/** `count` closed events in March 2011, a month no other test dates events in. */
+async function eventsInOneMonth(mark: string, count: number) {
+  const db = getDb();
+  const requirement = await makeRequirement(`Keys ${mark}`, "hours");
+  const member = await makeMember({ lastName: `Came${mark}` });
+  for (let i = 1; i <= count; i++) {
+    const startsAt = new Date(`2011-03-0${i}T19:00:00Z`);
+    const [event] = await db
+      .insert(events)
+      .values({
+        title: `Neighborhood cleanup number ${i} ${mark}`,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 60 * 60_000),
+        closedAt: startsAt,
+        closeApprovedAt: startsAt,
+      })
+      .returning({ id: events.id });
+    await db.insert(eventCredits).values({
+      eventId: event!.id,
+      kind: "attending",
+      position: 0,
+      requirementId: requirement.id,
+      amount: 60,
+    });
+    await db
+      .insert(eventSignUps)
+      .values({ eventId: event!.id, memberId: member.id });
+  }
+}
+
+test("Confirm tabbing across the headings of attendance on a phone and a tablet, and of a built report on a phone, keeps the focused control wholly in sight", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  test.slow();
+  const mark = tag();
+  const viewer = await officer(`Keys${mark}`, "view-reports");
+  await eventsInOneMonth(mark, 6);
+  const listed = `Row${mark}`;
+  const type = await makeAccountType(`Keys type ${mark}`);
+  await makeMany(listed, 3, type.id);
+  const report = await membersReport(viewer, listed, [
+    "name",
+    "account-type",
+    "positions",
+    "email",
+  ]);
+  await signIn(context, viewer.email);
+  const main = page.getByRole("main");
+  const tableScrolls = () =>
+    main.getByRole("table").evaluate((table) => {
+      const box = table.parentElement!;
+      return box.scrollWidth - box.clientWidth;
+    });
+
+  const failures: string[] = [];
+  for (const size of [PHONE, TABLET]) {
+    await page.setViewportSize(size);
+    await page.goto("/reports/attendance?from=2011-03-01&to=2011-03-31");
+    await expect(
+      main.getByRole("link", { name: new RegExp(`number 6 ${mark}`) }),
+    ).toBeVisible();
+    expect(await tableScrolls(), "attendance scrolls").toBeGreaterThan(0);
+    const where = `Attendance at ${size.width}x${size.height}`;
+    const across = await acrossTable(page, where, { headingsOnly: true });
+    expect(across.headings.length, "headings reached").toBeGreaterThan(6);
+    failures.push(...across.failures);
+  }
+
+  await page.setViewportSize(PHONE);
+  await page.goto(`/reports/${report}`);
+  await expect(
+    main.getByRole("link", { name: new RegExp(listed) }),
+  ).toHaveCount(3);
+  expect(await tableScrolls(), "the report scrolls").toBeGreaterThan(0);
+  const built = await acrossTable(page, "A built report");
+  expect(built.headings.length, "headings reached").toBeGreaterThan(3);
+  failures.push(...built.failures);
+
+  await shot(page, testInfo, "headings-wholly-in-sight");
+  expect(failures, failures.join("\n")).toEqual([]);
+});
+
+/** The narrowest phone HQ is laid out for. */
+const SMALL_PHONE = { width: 320, height: 844 };
+
+/**
+ * Presses the key `times` times along a row that scrolls sideways, expecting
+ * focus on each of `controls` in turn from `from`, and returns those cut off.
+ */
+async function alongRow(
+  page: Page,
+  controls: Locator,
+  key: string,
+  from: number,
+  times: number,
+  where: string,
+) {
+  const step = key === "Shift+Tab" || key === "ArrowLeft" ? -1 : 1;
+  const failures: string[] = [];
+  for (let i = 1; i <= times; i++) {
+    await page.keyboard.press(key);
+    await expect(controls.nth(from + i * step)).toBeFocused();
+    await settle(page);
+    const cut = await cutOff(page);
+    if (cut) failures.push(`${where}, ${key}: ${cut}`);
+  }
+  return failures;
+}
+
+const rowScrolls = (row: Locator) =>
+  row.evaluate((el) => el.scrollWidth - el.clientWidth);
+
+test("Confirm tabbing along the search window's type choices on a phone keeps the focused choice wholly in sight", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  await signIn(context, SEEDED.exec);
+
+  const failures: string[] = [];
+  for (const size of [PHONE, SMALL_PHONE]) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await openSearch(page);
+    const row = page.getByRole("group", { name: "What to search" });
+    const choices = row.getByRole("button");
+    await expect(choices.nth(3)).toBeAttached();
+    const count = await choices.count();
+    expect(await rowScrolls(row), "the choices scroll").toBeGreaterThan(0);
+    // Past whatever is between the search field and the first choice.
+    for (let press = 0; press < 4; press++) {
+      await page.keyboard.press("Tab");
+      if (await choices.first().evaluate((el) => el === document.activeElement))
+        break;
+    }
+    await expect(choices.first()).toBeFocused();
+    const where = `Search at ${size.width}x${size.height}`;
+    failures.push(
+      ...(await alongRow(page, choices, "Tab", 0, count - 1, where)),
+      ...(await alongRow(
+        page,
+        choices,
+        "Shift+Tab",
+        count - 1,
+        count - 1,
+        where,
+      )),
+    );
+  }
+  await shot(page, testInfo, "search-choices-in-sight");
+  expect(failures, failures.join("\n")).toEqual([]);
+});
+
+test("Confirm moving along the text editor's toolbar with the arrow keys on a phone keeps the focused button wholly in sight", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  const sender = await officerWith("email-a-group");
+  // The e2e chapter has no sending address, which New email shows.
+  await getDb().$client.query(
+    "insert into chapter_settings (name, value) values ('sendingEmail', 'notifications@example.test') on conflict (name) do nothing",
+  );
+  await signIn(context, sender.email);
+
+  const failures: string[] = [];
+  for (const size of [PHONE, SMALL_PHONE]) {
+    await page.setViewportSize(size);
+    await page.goto("/group-email/new");
+    const row = page.getByRole("toolbar", { name: "Message formatting" });
+    const buttons = row.getByRole("button");
+    await expect(
+      row.getByRole("button", { name: "Insert first name" }),
+    ).toBeAttached();
+    const count = await buttons.count();
+    expect(await rowScrolls(row), "the toolbar scrolls").toBeGreaterThan(0);
+    // Back from the message into the toolbar's one Tab stop, its first button.
+    await page.getByRole("textbox", { name: "Message" }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(buttons.first()).toBeFocused();
+    const where = `The toolbar at ${size.width}x${size.height}`;
+    failures.push(
+      ...(await alongRow(page, buttons, "ArrowRight", 0, count - 1, where)),
+      ...(await alongRow(
+        page,
+        buttons,
+        "ArrowLeft",
+        count - 1,
+        count - 1,
+        where,
+      )),
+    );
+  }
+  await shot(page, testInfo, "toolbar-in-sight");
   expect(failures, failures.join("\n")).toEqual([]);
 });
