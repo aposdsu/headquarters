@@ -2,7 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { inPace } from "../../app/(app)/(shell)/requirements/[id]/progress.tsx";
-import { ProgressRows } from "../../app/(app)/(shell)/requirements/progress-rows.tsx";
+import {
+  countsLine,
+  ProgressRows,
+} from "../../app/(app)/(shell)/requirements/progress-rows.tsx";
 import type { ProgressRow } from "@/server/progress.ts";
 
 // What a member reads on their own progress rows about what's left to sign up
@@ -22,6 +25,7 @@ const service: ProgressRow = {
   neededByNow: 6 * H + 34,
   waiting: 0,
   signedUp: 0,
+  hasHandCredit: false,
   blockHandCredit: false,
   cap: null,
   status: "on-pace",
@@ -84,9 +88,18 @@ describe("hours waiting to be counted", () => {
     expect(text).toContain("2h more to sign up for");
   });
 
-  it("say nothing when there are none, or on someone else's row", () => {
+  it("say nothing when there are none", () => {
     expect(read({}).text).not.toContain("waiting");
-    expect(read({ waiting: 3 * H }, false).text).not.toContain("waiting");
+    expect(read({}, false).text).toContain("8h of 15h");
+    expect(read({}, false).text).not.toContain("done");
+  });
+
+  it("show to an officer too, but never what's only signed up for", () => {
+    const { text, bar } = read({ waiting: 3 * H, signedUp: 2 * H }, false);
+    expect(text).toContain("8h of 15h done · 3h waiting to be counted");
+    expect(text).not.toContain("signed up");
+    expect(text).not.toContain("sign up");
+    expect(bar).toBe("53%, on pace, 3h waiting to be counted");
   });
 
   it("show on a percentage requirement as events", () => {
@@ -114,6 +127,26 @@ describe("hours waiting to be counted", () => {
       "0 of 12 attended · 1 waiting to be counted · 2 signed up",
     );
     expect(text).toContain("6 more to sign up for");
+  });
+});
+
+describe("what counts while hand credit is blocked", () => {
+  const line = (over: Partial<ProgressRow>) =>
+    countsLine({ ...service, blockHandCredit: true, ...over });
+
+  it("says credit already added by hand still counts, up to the cap", () => {
+    expect(line({ hasHandCredit: true, cap: 5 * H })).toBe(
+      "Events only. Credit already added by hand counts up to 5h.",
+    );
+    expect(line({ hasHandCredit: true })).toBe(
+      "Events only. Credit already added by hand still counts.",
+    );
+  });
+
+  it("names only events for someone with none", () => {
+    expect(line({ cap: 5 * H })).toBe(
+      "Counts: events that give Service credit.",
+    );
   });
 });
 

@@ -26,7 +26,7 @@ test.afterEach(removeMeetings);
 // all-time line under it says the same words after "This year".
 const MAIN = (page: Page) => page.getByRole("main");
 
-test("Confirm a member who attended 3 of the first 4 of 12 meetings reads 3 of 12 attended and needs 6 of the 8 left", async ({
+test("Confirm a member who attended 3 of the first 4 of 12 meetings reads 3 of 12 attended with 6 more to sign up for", async ({
   context,
   page,
 }, testInfo) => {
@@ -38,7 +38,10 @@ test("Confirm a member who attended 3 of the first 4 of 12 meetings reads 3 of 1
     await expect(main.getByText(s.name, { exact: true })).toBeVisible();
     await expect(main.getByText(/^3 of 12 attended/)).toBeVisible();
     await expect(
-      main.getByText("Needs 6 of the 8 left", { exact: true }),
+      main.getByRole("link", {
+        name: `6 more to sign up for, ${s.name}`,
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(main.getByText("Behind", { exact: true })).toBeVisible();
     await expect(
@@ -102,7 +105,12 @@ test("Confirm a member who needs 2 of the last 3 meetings shows as behind", asyn
   await page.goto("/tasks");
   const main = MAIN(page);
   await expect(main.getByText(/^7 of 12 attended/)).toBeVisible();
-  await expect(main.getByText("Needs 2 of the 3 left")).toBeVisible();
+  await expect(
+    main.getByRole("link", {
+      name: `2 more to sign up for, ${s.name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(main.getByText("Behind", { exact: true })).toBeVisible();
   await shot(page, testInfo, "percentage-progress-behind-2-of-3");
 });
@@ -116,7 +124,12 @@ test("Confirm a member who needs 1 of the last 5 meetings doesn't show as behind
   await page.goto("/tasks");
   const main = MAIN(page);
   await expect(main.getByText(/^11 of 16 attended/)).toBeVisible();
-  await expect(main.getByText("Needs 1 of the 5 left")).toBeVisible();
+  await expect(
+    main.getByRole("link", {
+      name: `1 more to sign up for, ${s.name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(main.getByText("On pace", { exact: true })).toBeVisible();
   await expect(main.getByText("Behind", { exact: true })).toHaveCount(0);
   await shot(page, testInfo, "percentage-progress-on-pace");
@@ -160,7 +173,12 @@ test("Confirm a meeting the member is excused from comes off the total and what 
   const main = MAIN(page);
   await expect(main.getByText(/^2 of 8 attended/)).toBeVisible();
   await expect(main.getByText(/·\s*1 excused/)).toBeVisible();
-  await expect(main.getByText("Needs 4 of the 6 left")).toBeVisible();
+  await expect(
+    main.getByRole("link", {
+      name: `4 more to sign up for, ${s.name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
   await shot(page, testInfo, "percentage-progress-excused");
 });
 

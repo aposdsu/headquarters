@@ -8,7 +8,10 @@ import {
   requiredAmountsTab,
   save,
 } from "./requirement-targets-helpers";
-import { makeMember, tag as memberTag } from "./roster-helpers";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { credits, requirements } from "../../server/db/schema.ts";
+import { makeMember, tag as memberTag, THIS_TERM } from "./roster-helpers";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 
 // Required amounts by account type and adjusting one member, screens: the
@@ -276,4 +279,90 @@ test("Confirm the member who was adjusted can't open the officer's pages and is 
     expect(await res.text(), path).not.toContain(reason);
   }
   await other.close();
+});
+
+// The clock can't be pinned here, so the amounts read the same on almost any
+// day of the term: nothing done is behind, 2h meets 1h, and 2h is far short of
+// what 5000h asks by any day but the term's first minutes.
+test("Confirm saving new required amounts says how many more or fewer will be behind, and nothing about it when that doesn't change", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const w = await chapter();
+  const name = `Service ${w.t}`;
+  const id = await makeRequirement(page, name, { [w.base]: "1" });
+  await getDb().insert(credits).values({
+    requirementId: id,
+    termId: THIS_TERM,
+    memberId: w.a.id,
+    amount: 120,
+  });
+  const change = async (amount: string) => {
+    await page.goto(`/requirements/${id}/edit`);
+    await page.getByLabel(w.base, { exact: true }).fill(amount);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    return page.getByRole("dialog", { name: "Save new required amounts?" });
+  };
+  const owe = `This changes what 3 members owe for ${name} this term.`;
+
+  let dialog = await change("1h 30m");
+  await expect(dialog.getByText(`${owe} Nobody is notified.`)).toBeVisible();
+
+  dialog = await change("5000");
+  await expect(
+    dialog.getByText(`${owe} 1 more will be behind. Nobody is notified.`),
+  ).toBeVisible();
+  await shot(page, testInfo, "more-will-be-behind");
+  await click(dialog.getByRole("button", { name: "Save new amounts" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  dialog = await change("1");
+  await expect(
+    dialog.getByText(`${owe} 1 fewer will be behind. Nobody is notified.`),
+  ).toBeVisible();
+});
+
+test("Confirm lowering the cap on outside credit asks first, saying whose counted credit changes and who'll be behind", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const w = await chapter();
+  const id = await makeRequirement(page, `Service ${w.t}`, {
+    [w.base]: "5000",
+  });
+  const where = eq(requirements.id, id);
+  await getDb().update(requirements).set({ outsideCap: 300_000 }).where(where);
+  await getDb().insert(credits).values({
+    requirementId: id,
+    termId: THIS_TERM,
+    memberId: w.a.id,
+    amount: 300_000,
+  });
+  const lower = async () => {
+    await page.goto(`/requirements/${id}/edit`);
+    await page.getByLabel("Cap on outside credit").fill("2h");
+    await click(page.getByRole("button", { name: "Save changes" }));
+    return page.getByRole("dialog", { name: "Save the new cap?" });
+  };
+  const saved = async () =>
+    (await getDb().select().from(requirements).where(where))[0]!.outsideCap;
+
+  let dialog = await lower();
+  await expect(
+    dialog.getByText(
+      /The cap goes from 5,?000h to 2h\. That changes what counts for 1 member\. 1 more will be behind\. Nobody is notified\./,
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "save-the-new-cap");
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toHaveCount(0);
+  expect(await saved()).toBe(300_000);
+
+  dialog = await lower();
+  await click(dialog.getByRole("button", { name: "Save new cap" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(await saved()).toBe(120);
 });

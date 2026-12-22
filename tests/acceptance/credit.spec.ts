@@ -5,6 +5,7 @@ import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
+  events,
   grants,
   requirementParts,
   requirements,
@@ -12,7 +13,7 @@ import {
   rolePermissions,
   roles,
 } from "../../server/db/schema.ts";
-import { makeMember, tag, THIS_TERM } from "./roster-helpers";
+import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { endedEvent } from "./closing-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 
@@ -347,4 +348,48 @@ test("Confirm credit from closing an event names the event and links to it, whil
   ).toBeVisible();
   await click(link);
   await expect(page).toHaveURL(new RegExp(`/events/${ev.id}$`));
+});
+
+test("Confirm credit from an event the officer can't see reads From an event you can't see, never its title or a link", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerFor();
+  const student = await makeMember({ lastName: `Student${tag()}` });
+  const service = await makeRequirement();
+  const type = await makeAccountType(`Closed audience ${tag()}`);
+  const title = `Private dinner ${tag()}`;
+  const db = getDb();
+  const startsAt = new Date("2030-03-02T18:00:00Z");
+  const [event] = await db
+    .insert(events)
+    .values({
+      title,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 3_600_000),
+      whoCanSee: { accountTypeIds: [type.id], groupIds: [], positionIds: [] },
+    })
+    .returning({ id: events.id });
+  await db.insert(credits).values({
+    requirementId: service.id,
+    termId: THIS_TERM,
+    memberId: student.id,
+    amount: 120,
+    source: "event",
+    eventId: event!.id,
+  });
+  await signIn(context, officer.email);
+  await openCreditTab(page, service.id);
+  const main = page.getByRole("main");
+  await expect(
+    main
+      .getByText(/From an event you can't see/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await expect(main.getByText(title)).toHaveCount(0);
+  await expect(
+    main.getByRole("link", { name: /From an event|Private dinner/ }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "credit-from-unseen-event");
 });
