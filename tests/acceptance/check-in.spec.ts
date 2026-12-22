@@ -861,16 +861,18 @@ async function expectInWindow(target: Locator, what: string) {
   );
 }
 
-/** The code is square, the countdown is as wide, and both fit with Close. */
-async function expectCodeFits(view: Locator) {
+/** However small the window, a camera needs this much code. */
+const SMALLEST_CODE = 240;
+
+/** The code is square, big enough to scan, and the countdown is as wide. */
+async function expectCodeShape(view: Locator) {
   const code = view.getByRole("img", { name: "QR code" });
-  await expectInWindow(code, "the QR code");
-  await expectInWindow(view.getByRole("button", { name: "Close" }), "Close");
   const { width, height } = (await code.boundingBox())!;
   expect(
     Math.abs(width - height),
     `the code is square: ${width} by ${height}`,
   ).toBeLessThanOrEqual(1);
+  expect(width, "the code's size").toBeGreaterThanOrEqual(SMALLEST_CODE - 1);
   const bar = await barWidth(view);
   expect(
     Math.abs(bar - width),
@@ -878,7 +880,62 @@ async function expectCodeFits(view: Locator) {
   ).toBeLessThanOrEqual(1);
 }
 
-test("Confirm full screen at an online event fits the QR code, the typed code and Close in the window, and Close stays reachable in a very short one", async ({
+async function expectCodeFits(view: Locator) {
+  await expectCodeShape(view);
+  await expectInWindow(
+    view.getByRole("img", { name: "QR code" }),
+    "the QR code",
+  );
+  await expectInWindow(view.getByRole("button", { name: "Close" }), "Close");
+}
+
+/**
+ * Scrolls as a person would, so content that only a script could bring into
+ * view doesn't count.
+ */
+async function wheelUntil(
+  page: Page,
+  distance: number,
+  check: () => Promise<void>,
+) {
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width / 2, height / 2);
+  await expect(async () => {
+    await page.mouse.wheel(0, distance);
+    await check();
+  }).toPass({ timeout: 5_000 });
+}
+
+/**
+ * A window too short for the smallest code: the code keeps that size, nothing
+ * is cut off above it, and Close is a scroll away.
+ */
+async function expectSmallestCode(view: Locator) {
+  const page = view.page();
+  const code = view.getByRole("img", { name: "QR code" });
+  await expect(async () => {
+    await expectCodeShape(view);
+    const box = (await code.boundingBox())!;
+    expect(
+      Math.abs(box.width - SMALLEST_CODE),
+      `the code is ${SMALLEST_CODE}px: ${box.width}`,
+    ).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5_000 });
+  await wheelUntil(page, -2_000, async () => {
+    const box = (await code.boundingBox())!;
+    expect(box.y, "the code's top can be seen").toBeGreaterThanOrEqual(-1);
+    expect(box.y, "the code's top can be seen").toBeLessThan(
+      page.viewportSize()!.height,
+    );
+  });
+}
+
+const scrollToClose = (view: Locator) =>
+  wheelUntil(view.page(), 2_000, () =>
+    expectInWindow(view.getByRole("button", { name: "Close" }), "Close"),
+  );
+
+test("Confirm full screen at an online event fits everything where there's room, and where there isn't keeps the QR code 240px with the rest a scroll away", async ({
   browser,
 }, testInfo) => {
   const ev = await onlineEvent(true);
@@ -886,54 +943,49 @@ test("Confirm full screen at an online event fits the QR code, the typed code an
   try {
     const { page } = org;
     const view = await fullScreen(page);
+    const typed = view.getByText(/^[A-Z0-9]{6}$/);
+    const close = view.getByRole("button", { name: "Close" });
     for (const [width, height] of [
       [320, 568],
       [390, 844],
-      [844, 390],
       [1280, 800],
     ] as const) {
       await test.step(`${width}x${height}`, async () => {
         await page.setViewportSize({ width, height });
         await expect(async () => {
           await expectCodeFits(view);
-          await expectInWindow(
-            view.getByText(/^[A-Z0-9]{6}$/),
-            "the typed code",
-          );
+          await expectInWindow(typed, "the typed code");
         }).toPass({ timeout: 5_000 });
         await shot(page, testInfo, `full-screen-${width}x${height}`);
       });
     }
 
-    await test.step("a window too short for everything", async () => {
-      await page.setViewportSize({ width: 844, height: 200 });
-      const close = view.getByRole("button", { name: "Close" });
-      // Without this the step would pass with nothing to scroll.
-      await expect
-        .poll(
-          async () => {
-            const box = (await close.boundingBox())!;
-            return box.y + box.height;
-          },
-          { message: "Close starts below the window" },
-        )
-        .toBeGreaterThan(200);
-      // Scrolls as a person would, so content that only a script could bring
-      // into view doesn't count.
-      await page.mouse.move(422, 100);
-      await expect(async () => {
-        await page.mouse.wheel(0, 2_000);
-        await expectInWindow(close, "Close");
-      }).toPass({ timeout: 5_000 });
-      await click(close);
-      await expect(view).toHaveCount(0);
-    });
+    for (const height of [390, 200]) {
+      await test.step(`844x${height}`, async () => {
+        await page.setViewportSize({ width: 844, height });
+        await expectSmallestCode(view);
+        if (height === 200) {
+          // Without this the step would pass with nothing to scroll.
+          const box = (await close.boundingBox())!;
+          expect(
+            box.y + box.height,
+            "Close starts below the window",
+          ).toBeGreaterThan(height);
+        }
+        await scrollToClose(view);
+        await expectInWindow(typed, "the typed code");
+        await shot(page, testInfo, `full-screen-844x${height}`);
+      });
+    }
+
+    await click(close);
+    await expect(view).toHaveCount(0);
   } finally {
     await org.context.close();
   }
 });
 
-test("Confirm full screen at an in-person event shows a square QR code with a countdown bar of the same width", async ({
+test("Confirm full screen at an in-person event keeps the QR code square, at least 240px and as wide as its countdown bar", async ({
   browser,
 }) => {
   const ev = await OPEN();
@@ -950,6 +1002,11 @@ test("Confirm full screen at an in-person event shows a square QR code with a co
         await expect(() => expectCodeFits(view)).toPass({ timeout: 5_000 });
       });
     }
+    await test.step("844x390", async () => {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expectSmallestCode(view);
+      await scrollToClose(view);
+    });
   } finally {
     await org.context.close();
   }
