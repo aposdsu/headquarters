@@ -462,7 +462,7 @@
     ['check-in', 'Check-in', 'QR check-in at events', 2, '', 0, 'Feb 27 by a developer'],
     ['two-step-sign-in', 'Two-step sign-in', 'Two-step sign-in for admins and members', 1, 'Testers', 6, 'Mar 1 by System admin'],
     ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 6, 'Mar 10 by System admin'],
-    ['blog', 'Blog', 'Posts, the Blog page and its chapter settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
+    ['blog', 'Blog', 'Posts, the Blog page and its settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
     ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
     ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
     ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed'],
